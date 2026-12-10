@@ -63,3 +63,4 @@ Status values: **owner** (waiting on the owner), **research** (analysis in progr
 | D14 | Boot tests on the Mac use plain QEMU with swtpm, installed with Homebrew. Closes Q30. | 2026-12-10 | Owner |
 | D15 | The repository `rougeos/rouge` is public. | 2026-12-10 | Owner |
 | D16 | The orchestrator commits and pushes specs. Delegated agents do not commit or push. | 2026-12-10 | Owner |
+| D17 | Local builds and boot tests run on the owner's own Mac for now. The remote Rex host is a macOS virtual machine and cannot run OrbStack or accelerated QEMU; a Linux VM on its physical host remains an option later. Closes Q39. | 2026-12-10 | Owner |
