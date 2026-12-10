@@ -1,0 +1,29 @@
+# Vision
+
+Status: draft. The pillars and refinements below are the owner's brief of 2026-12-10. What is still undecided is tracked in [open-questions.md](open-questions.md).
+
+## The seven pillars
+
+1. **Immutable base image and updates.** Similar to Fedora Silverblue. The base is chosen after a comparative analysis; a from-scratch distro is an option.
+2. **100% reproducible builds.** Built entirely in the cloud from Dockerfile-style configuration, producing an OCI image.
+3. **A new desktop environment written in Rust.** 100% Wayland. Either an existing UI framework or a new one. Ships a GTK theme so third-party Linux apps fit in.
+4. **One app model.** Either 100% Flatpak or 100% OCI.
+5. **All mutable files live in the home folder.**
+   - User files: a single `~/` folder.
+   - App files: one folder per app under `~/apps/`, close to the iOS model. No small files scattered around.
+   - System config: `~/config`.
+   - Removing config and apps returns the system to a clean, as-new state.
+6. **All dev environments run in containers.** There is no terminal with access to the main system.
+7. **A first-class app to manage agents.** Agents have full access to the user folder, and each has its own environment with its own desktop, software rendered, not a VM.
+
+## Refinements from the owner
+
+- **Audience and targets.** A product for others to install, probably open source. Both x86_64 and aarch64.
+- **Users.** Mostly single user. Whether it is strictly single user is open.
+- **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
+- **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
+- **Agent harnesses.** Claude Code, Codex and Antigravity for now.
+
+## Open questions and decisions
+
+Tracked in [open-questions.md](open-questions.md).

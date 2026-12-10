@@ -1,0 +1,465 @@
+# Desktop environment: technical foundation
+
+Status: **Proposed, awaiting owner decision.** Nothing in this document is decided. It answers open question Q4 in [open-questions.md](open-questions.md). Research date: 2026-12-10.
+
+Sources are linked inline. "Unverified" means I could not confirm a claim from a primary source. Version numbers and dates come from crates.io, GitHub or GitLab release pages, checked on 2026-12-10.
+
+## Terms used
+
+- **Compositor**: on Wayland, the compositor is the display server. It owns the screen, draws every window, routes input and implements the Wayland protocols that apps speak.
+- **Smithay**: a Rust library for building Wayland compositors. Every serious Rust compositor (niri, COSMIC's cosmic-comp, Olo) is built on it.
+- **wlroots**: the equivalent C library, used by Sway and many others.
+- **Toolkit**: the library apps use to draw widgets, lay them out, shape text and handle input (GTK and Qt are toolkits).
+- **Layer shell** (`wlr-layer-shell`): the Wayland protocol that panels, docks, launchers and wallpapers use to sit at a fixed layer of the screen.
+- **Software rendering**: drawing pixels on the CPU with no GPU. On Linux this is done by a CPU rasteriser in the toolkit (tiny-skia, vello_cpu, Skia's raster backend, pixman) or by Mesa's CPU emulations of GPU APIs: **llvmpipe** for OpenGL and **lavapipe** for Vulkan.
+- **Accessibility tree**: the tree of controls (role, name, value, state, position) a toolkit exposes for screen readers. **AT-SPI** is the Linux D-Bus protocol for it. **AccessKit** is a Rust library that builds such trees and translates them to AT-SPI and to the Windows and macOS equivalents.
+- **libei / EIS**: the freedesktop library and protocol for injecting emulated input into a Wayland compositor. **reis** is its pure-Rust implementation.
+- **Portal** (xdg-desktop-portal): the D-Bus services apps, sandboxed ones especially, use to ask the desktop for things: settings such as dark mode, screen capture, remote control, file pickers.
+- **XWayland**: the X11 server that runs X11 apps inside a Wayland session.
+
+## 1. Summary
+
+**Recommended stack**
+
+| Layer | Recommendation |
+| --- | --- |
+| Compositor | Our own compositor on **upstream Smithay** (MIT), pinned to a git revision. Not a fork of niri, cosmic-comp or Olo. Read niri as a reference design and lift specific MIT modules from Olo with attribution. |
+| Shell and first-party apps toolkit | Our own kit (design system, widgets, app framework) on **Linebender's stack**: **Masonry** for the widget tree, **vello_cpu** for drawing on the CPU, **Parley** for text, **AccessKit** for the semantic tree, and smithay-client-toolkit for Wayland and layer shell. This depends on the proof experiment in section 8 passing. |
+| Agent interface | **AccessKit as the single semantic schema.** First-party apps push AccessKit trees (with mandatory stable ids) to the compositor. The compositor bridges GTK and Qt apps from AT-SPI and Chromium apps from its accessibility tree. It exposes one tree per desktop, with actions and events, through a CLI and an MCP server. Synthetic input through EIS and screenshots stay as fallbacks. |
+| Agent desktops | **One headless compositor process per agent**, from the same binary, rendering on the CPU (pixman, or GLES on llvmpipe). Each has its own Wayland socket, D-Bus session bus, cgroup and EIS input context. The agent manager app shows it live through a capture stream and lets the user take over. |
+| Third-party apps | A GTK3 theme, a GTK4 and libadwaita stylesheet built on CSS variables, a Qt platform theme plugin, icon and cursor themes, and our own portal backend serving the Settings keys GTK actually reads. |
+
+**Runner-up:** the same compositor and agent design with **Slint 1.19** as the toolkit, using its CPU-only Skia renderer and a custom Wayland platform backend for layer shell. Slint is far more mature, ships a 1.x stable API, has a company behind it, and already has an MCP server that exposes its accessibility tree. It loses because its built-in software renderer only handles Western scripts and has no layer shell. Its declarative `.slint` language is also a second language that AI coding agents know less well than plain Rust. Section 3 has the full comparison.
+
+**What would flip the toolkit choice to Slint:**
+
+- The proof experiment shows Masonry's text editing or IME too immature to build on within weeks rather than months.
+- Masonry's churn costs more than a few days per upstream release.
+- The owner values a stable API and outside app developers more than owning the whole stack.
+
+GPUI drops out because it has no CPU renderer. iced and libcosmic drop out because upstream iced has no accessibility, libcosmic is coupled to COSMIC, and tiny-skia is slow on ARM. "Write everything from scratch" drops out because the Linebender parts already are the from-scratch toolkit's lower half, free and permissively licensed.
+
+**Olo:** borrow ideas and specific MIT code, do not fork it. Olo is the closest existing thing to this project, and its agent design (named control trees, headless per-agent desktops, live watch and take-over, action history) is the best prior art I found. Forking it would mean adopting about 1.1 million lines of Rust written in six and a half weeks by one person with coding agents, with:
+
+- a Smithay fork that never syncs with upstream,
+- an installer, updater and docs built around Fedora,
+- a hard GPU requirement on the main desktop,
+- a toolkit with no AT-SPI output,
+- a BeOS look built into the kit's drawing primitives.
+
+Section 2.5 has the details.
+
+## 2. Compositor
+
+### 2.1 Options
+
+| Option | Latest release | License | Who maintains it | Fit |
+| --- | --- | --- | --- | --- |
+| **Smithay directly** | 0.7.0 on crates.io, 2025-06-24 ([crates.io](https://crates.io/crates/smithay)). Active on master through 2026-12-09 ([commits](https://github.com/Smithay/smithay/commits/master)); niri and cosmic-comp both pin git revisions. | MIT | Several maintainers. System76 engineers (Drakulix, ids1024) do the largest share. | **Recommended.** Permissive, Rust, everyone's foundation. |
+| **Fork niri** | v26.04, 2026-04-25 ([release](https://github.com/niri-wm/niri/releases/tag/v26.04)) | GPL-3.0 | Effectively one person: YaLTeR has about 2,600 commits; the next human contributor has about 32. | Strong code and the best animations, but GPL-3.0, a scrolling-tiling design, and bus factor 1. |
+| **Fork cosmic-comp** | epoch-1.12.0, 2026-11-20 ([repo](https://github.com/pop-os/cosmic-comp)) | GPL-3.0 | System76, concentrated in two engineers; 1,100+ open issues and PRs | Most complete protocol and portal coverage (it has RemoteDesktop via EIS), but GPL-3.0, tied to COSMIC's settings and shell, and the owner is unconvinced by COSMIC's reliability. |
+| **Fork Olo's app_server** | Daily releases ([releases](https://github.com/benmyles/olo/releases)) | MIT | One person | See 2.5. |
+| **wlroots through Rust bindings** | wlroots 0.20.2, 2026-07-07 ([releases](https://gitlab.freedesktop.org/wlroots/wlroots/-/releases)); `wlroots-rs` archived since 2019 ([repo](https://github.com/swaywm/wlroots-rs)) | MIT | wlroots is healthy; the Rust bindings are dead | We would maintain unsafe FFI against an API that breaks every release. |
+| Louvre (C++), Mir (C++), KWin | Louvre v2.18.1, 2025-05; Mir 2.32.0, 2026-12-03; KWin 6.8.4 | LGPL-2.1 / GPL / GPL-2+ | Louvre bus factor 1; Mir by Canonical; KWin by KDE | Not Rust. KWin is not built to be embedded. |
+
+### 2.2 Feature coverage
+
+Per Smithay's [`src/wayland`](https://github.com/Smithay/smithay/tree/master/src/wayland) modules and niri's and cosmic-comp's handlers at their December 2026 heads:
+
+| Feature | Smithay | niri | cosmic-comp | Olo |
+| --- | --- | --- | --- | --- |
+| Multi-GPU | `GpuManager` / `MultiRenderer` | Yes | Yes | Yes (per-display GPU, discrete GPU kept asleep) |
+| Fractional scaling (`wp-fractional-scale-v1`) | Yes | Yes | Yes | Yes |
+| HDR / color management (`wp-color-management-v1`) | **No** (PRs [#982](https://github.com/Smithay/smithay/pull/982), [#1143](https://github.com/Smithay/smithay/pull/1143) open since 2023) | No | No ([#1384](https://github.com/pop-os/cosmic-comp/issues/1384) open) | Partial, its own code in its fork (`color_management.rs`) |
+| VRR | DRM-level | Yes | Yes | Yes |
+| XWayland | Built-in X11 window manager | Through xwayland-satellite, v0.8.3, MPL-2.0 ([releases](https://github.com/Supreeeme/xwayland-satellite/releases)) | In-process | **None**: deliberately compiled out |
+| Session lock, layer shell, text-input-v3 / input-method-v2 | Yes | Yes | Yes | Yes |
+| Screen capture (`ext-image-copy-capture-v1`) | Yes | Yes | Yes | Own capture and portal |
+| Portal ScreenCast / RemoteDesktop | Not Smithay's job | ScreenCast only, through xdg-desktop-portal-gnome | Both, through its own portal; EIS merged 2026-08 ([PR #2442](https://github.com/pop-os/cosmic-comp/pull/2442)) | Both, through its own portal (`apps/portal`) |
+| Explicit sync | Yes | No ([#843](https://github.com/niri-wm/niri/issues/843)) | Yes | Mentioned in its docs (unverified) |
+| Tearing control | No ([PR #1325](https://github.com/Smithay/smithay/pull/1325) open) | No | No | Unverified |
+| Session management (`xdg-session-management`, wayland-protocols 1.48, ~2026-04) | No | No | No | No |
+| Blur (`ext-background-effect`) | Yes | Yes, since 26.04 | Yes, since 2026-07 ([PR #2179](https://github.com/pop-os/cosmic-comp/pull/2179)) | Not found |
+| Vulkan renderer | Early draft only ([PR #2165](https://github.com/Smithay/smithay/pull/2165)) | No | No | No |
+
+**Gaps across the whole Smithay family:** HDR/color management, tearing control, session management and a production Vulkan renderer. wlroots 0.20 has color management and a Vulkan renderer ([0.20.0 notes](https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.0)). That is the main thing Rust gives up today. I judge it acceptable for a first version: HDR matters for video and games, not for the agent-first desktop described in the vision.
+
+**XWayland:** whether X11 apps are supported at all is owner question Q11. If they are, the cheapest path is to run xwayland-satellite as a separate process, as niri does. That keeps X11 code out of the compositor and lets it be removed later.
+
+### 2.3 Reliability
+
+- **niri** describes itself as "stable for day-to-day use" ([README](https://github.com/niri-wm/niri)), and enthusiast reviews through 2026 agree ([LWN](https://lwn.net/Articles/1025866)). I found no independent crash data. There has been no release in 7.5 months.
+- **cosmic-comp** shipped Epoch 1 in December 2025 with freezes reported on older Nvidia hardware ([The Register](https://www.theregister.com/2025/12/22/popos_2404_cosmic_epoch_1/)). Point releases through 2026 were largely stability work:
+  - 1.1: slowdowns in long sessions ([Phoronix](https://phoronix.com/news/COSMIC-Epoch-1.1)).
+  - 1.4: compositor fixes ([report](https://www.linuxcompatible.org/story/system76-releases-cosmic-epoch-140-with-stability-fixes-and-compositor-updates/)).
+  - 1.5: a GPU reset no longer logs the user out ([report](https://ubuntuhandbook.org/index.php/2026/07/cosmic-1-5-0-released-with-improved-multi-monitor-hybrid-gpu-support/)).
+
+  A video-memory leak issue is still open ([#1179](https://github.com/pop-os/cosmic-comp/issues/1179)). This fits the owner's doubts. It also says that a Smithay compositor reaches daily-driver quality only after a year of hardware-specific fixing, whoever writes it.
+- **Smithay's renderers:** the GLES renderer is the production path for everyone. A pixman (CPU) renderer exists and is on by default, but no major compositor uses it as its main output path. cosmic-comp falls back to llvmpipe through EGL when there is no GPU ([kms/mod.rs](https://github.com/pop-os/cosmic-comp/blob/master/src/backend/kms/mod.rs)), and so does Olo.
+
+### 2.4 Effects: animations, shadows, blur
+
+- **niri** has spring- and easing-based animations with user-supplied GLSL shaders for open, close and resize ([wiki](https://github.com/niri-wm/niri/blob/main/docs/wiki/Configuration:-Animations.md)), plus shadows and, since 26.04, blur ([wiki](https://github.com/niri-wm/niri/blob/main/docs/wiki/Window-Effects.md)).
+- **cosmic-comp** added rounded corners and shadows in January 2026 ([PR #1871](https://github.com/pop-os/cosmic-comp/pull/1871)). Its blur needed "invasive changes to smithay's public api and damage-tracking", which are now upstream in Smithay ([PR #2179](https://github.com/pop-os/cosmic-comp/pull/2179)).
+- Both prove that Smithay's GLES renderer can carry the look the owner wants. Both also show it is real work: damage tracking for blur is the hard part.
+- Software rendering affects effects: a blur on every frame is expensive on the CPU. Agent desktops should draw shadows from cached, pre-blurred pieces (as Olo's `shell/shadow.rs` does) and use no live background blur.
+
+### 2.5 Olo, examined
+
+I read the repository at its 2026-12-10 head ([github.com/benmyles/olo](https://github.com/benmyles/olo)), its [site](https://olo-desktop.com/), its manual (`website/assets/manual.md`, the source of [manual.html](https://olo-desktop.com/assets/manual.html)), `docs/OLO-BOOK.md`, `docs/HACKING.md` and `docs/BRAND.md`.
+
+**What it is**
+
+| | |
+| --- | --- |
+| History | The first commit, "Import Anvil as the app_server baseline", is dated 2026-10-26; the repo has about 3,100 commits through 2026-12-10. All but about ten are by its author ([contributors](https://github.com/benmyles/olo/graphs/contributors)). The project was earlier called Tabula. |
+| Size | About **1.1 million lines** of Rust outside `vendor/` and its Smithay fork, which adds 113,000 more: the compositor 63,000; the toolkit 108,000 for the interface kit and 53,000 for the widget kit; the apps 432,000. `docs/HACKING.md` alone is 46,000 lines. There are about 5,000 `#[test]` functions. |
+| Apps | About 60 programs. They include a mail client, Slack, Telegram, AirPlay and AirPods support, a phone link, a password manager with a 1Password-compatible `op`, kernel modules, a disk backup tool and an installer. |
+| License | MIT for the workspace. The interface kit is Apache-2.0, because its lower half came from GPUI. |
+| Requirements | Fedora Workstation 44+, x86_64 for the released build (aarch64 from source only). A GPU with 3D is required: "Olo doesn't fall back to drawing in software as GNOME does" (README). |
+| How it is built | Written with coding agents. `CLAUDE.md` and `AGENTS.md` (758 lines each) set the house rules: "agent-first, as much as people-first", "fast and light", pixel-perfect at 1×, 1.5× and 2×, and a writing style. |
+
+**Compositor (`crates/app_server`).** It started from Smithay's example compositor, Anvil, and runs on a **fork of Smithay 0.7.0 that is "Olo's own now: changed as Olo needs, never synced with upstream"** (`smithay/README.md`). XWayland is compiled out. Its feature coverage is broad: multi-GPU, VRR, fractional scaling, its own portal, screen recording and remote control, seven tiling layouts. It also draws shadows, springs, glides and the yellow tabs.
+
+**Toolkit (`crates/interface`, `crates/kit`).** It is retained-mode and models BeOS: one thread (a "looper") per window, views that react to messages, a display thread that keeps animating while app threads work. Its lower half (the Wayland client, text, scene and GPU renderer) began as **GPUI 0.2.2**. GPUI was removed on 2026-11-11, and the rules say "never bring it back". The pieces underneath:
+- **Rendering:** Vulkan through `blade-graphics`.
+- **Text:** HarfRust plus skrifa.
+- **Layout:** Taffy (flexbox).
+- **Vector outlines:** vello_cpu.
+
+It has **no AccessKit or AT-SPI output**. Its nodes borrow AccessKit's role names, but the tree only reaches Olo's own agent tooling over Olo's private IPC. On a headless desktop it draws through lavapipe.
+
+**Control tree for agents.** Every kit view records a node: role, name, value, bounds, enabled, focused, checked, selected (`crates/interface/src/agent.rs`). The compositor collects each kit app's tree, offsets it to screen coordinates and serves it via `olo-screen tree`. Agents then call `click --name Save`, `type`, `key Cmd+S`, `invoke` (menu commands), `wait --text`. Other apps are covered two ways:
+- **GTK and Qt** are bridged from AT-SPI (`atspi.rs`). It locates each app's accessibility connection by process id, gives each query 1.5 s, and reuses AccessKit role names.
+- **Chrome** is covered by a browser extension that walks the DOM's accessibility view, iframes included.
+
+**Nodes have no stable id.** Agents address controls by role and name.
+
+**Agent Screens (`apps/screen`).** `olo-screen start` launches a full second Olo session in headless mode: its own compositor process, Deskbar, focus and pointer. Each screen also gets:
+- **Its own D-Bus session bus.** Without it, a GTK app started on the agent's screen found the user's running copy and opened its window on the user's display, and portal dialogs and notifications showed there too. This is a lesson worth keeping.
+- **The user's HOME,** with no lock screen and no sound.
+- **An action history in JSONL,** plus a tile-based frame recorder that can scrub back and export MP4.
+
+The user can watch a screen live and take control with ⌘K. Agent input never moves the user's pointer. The user can move windows between their desktop and an agent's: the app reopens the window on the other side with its state.
+
+The headless compositor runs on the GPU by default, so windows can move between screens with their GPU buffers. It falls back to llvmpipe and lavapipe when there is no GPU or when asked (`crates/app_server/src/headless.rs`). The docs report a measured idle agent screen at 0.1% of a core and 8 wake-ups a second on release builds. Agents themselves run unsandboxed: the agent supervisor's init has "no sandbox, no privilege drop, no path limits" (HACKING.md, "Olo Agent Armada").
+
+**Look.** I viewed the manual's 1280-pixel desktop screenshot (`website/assets/img/desktop-1280.webp`). It shows square windows with small yellow title tabs, per-window menu bars, bevelled controls, a dense 12-point Noto Sans UI, and a Deskbar column at top right. Shadows are small (6 px blur). The site lists five "looks": Classic, Platinum, BeOS, AmigaOS and Aqua, each with its own frames and icons, and 23 colour schemes. The kit's `style` module is described as "BeOS's drawing primitives on whole device pixels": bevels, insets, sunken and raised edges. Spacing comes from fixed BeOS-derived metrics.
+
+**Assessment of forking it**
+
+| Factor | Finding |
+| --- | --- |
+| Overlap with our goals | Very high on the agent side: tree, agent desktops, watch and take-over, agent manager. High on the compositor. Low on the look. Its app scope (mail, chat clients, phone, kernel modules) is far wider than this project wants. |
+| Code quality | The code I sampled is careful and heavily commented, and comes with tests and measurement tools. The scale is the problem: about 1.1M lines in 6.5 weeks is more than any one person can have reviewed line by line. It is formatted at 200-column width, and its comments and docs are written in an idiosyncratic house prose. Taking it over means owning code we did not review. |
+| Bus factor | 1. Most of the code was written by agents under one person's direction. |
+| Upstream | Its Smithay fork never merges upstream, so every Smithay fix and new protocol would be ours to port. |
+| Fedora coupling | Deep: the installer uses PackageKit and dnf, `OS Updates` drives dnf, and it ships kernel modules and Fedora-specific session setup. It assumes a mutable Fedora host, which conflicts with an immutable OCI-built base. |
+| GPU coupling | The main desktop requires a GPU, and the kit renders only through Vulkan, using lavapipe on the CPU. Lavapipe is a GPU emulation, which is slower and heavier than a native CPU rasteriser. |
+| Accessibility | Kit apps are invisible to screen readers. The agent tree is private and has no stable ids. |
+| Restyling to modern | The palette, metrics and frames are centralised, and Olo already switches between five looks, so window frames are themeable. A modern look still means redrawing every kit widget (its `style` primitives are bevel-based), adding larger and softer shadows, rounded corners and blur to the compositor, and relaxing the whole-device-pixel rule that the house style enforces. That reaches most of the 108k-line interface kit and 53k-line widget kit, and touches every app that paints its own controls. |
+
+**Recommendation: borrow, do not fork.**
+
+Worth taking, as designs:
+- `olo-screen`'s command set (tree, click by name, type, key, invoke menu, wait for text).
+- A D-Bus session bus per agent desktop.
+- An action history with a damage-driven frame recorder.
+- Take-over with agent input locked out.
+- The AT-SPI bridge's per-query timeout and role mapping.
+- The Chrome extension approach for web content.
+- Its "idle costs nothing" measurements.
+
+Worth taking as code, under MIT with attribution, after review: small self-contained modules such as the headless backend's renderer selection and the shadow cache. Do not take its Smithay fork or its toolkit.
+
+It may be worth the owner contacting Olo's author. The overlap is large, and an exchange of ideas, or upstream contributions to shared pieces such as an AT-SPI bridge crate, costs little.
+
+### 2.6 Compositor recommendation
+
+Build our own compositor on upstream Smithay at a pinned git revision.
+
+- **Why not a fork:** niri and cosmic-comp are GPL-3.0, and their code can only be copied if our desktop is GPL-3.0 too. That depends on the license decision (Q12). Olo's app_server is MIT but sits on a diverged Smithay.
+- **What to read:** niri's architecture (render-element pipeline, animation system, headless backend) as reference, without copying code unless we choose the GPL.
+- **What to write ourselves:**
+  - the per-agent headless mode (section 5);
+  - a portal backend with Settings, ScreenCast, RemoteDesktop via EIS, and Screenshot (reuse xdg-desktop-portal-gtk for the file chooser at first);
+  - shadows, rounded corners and animations in the GLES renderer.
+- **Accept for v1:** no HDR and no tearing control.
+
+## 3. UI toolkit for the shell and first-party apps
+
+### 3.1 Why software rendering dominates the choice
+
+Every first-party app will also run, many times over, inside agent desktops with no GPU. A toolkit whose only path is GPU rendering (GPUI, Makepad, Slint's Vello renderer) would run there through lavapipe or llvmpipe. Those emulate a whole GPU pipeline on the CPU, which is far slower and uses more memory than a rasteriser designed for the CPU. Zed, GPUI's main user, states it "requires a GPU" ([zed.dev](https://zed.dev/docs/linux)).
+
+The CPU rasterisers that matter:
+- **vello_cpu** (0.5.0, 2026-12-07): "broadly usable, with a reasonably complete imaging model and competitive performance", with SIMD and a multithreaded mode ([releases](https://github.com/linebender/vello/releases)). In Linebender's July 2025 benchmark on an Apple M1 it was second only to Blend2D and often ahead of Skia and Cairo ([blog](https://linebender.org/blog/tmil-19/)).
+- **tiny-skia**: 20–100% slower than Skia on x86-64 and **100–300% slower on ARM**, per its own README ([repo](https://github.com/linebender/tiny-skia)). That matters for aarch64.
+- **Skia's raster backend**: excellent, but a large C++ dependency.
+
+### 3.2 Comparison
+
+| Toolkit | Latest (date) | License | CPU rendering | Modern look (shadow / blur / rounded / animation) | Text and IME | Accessibility | Layer shell | API stability, governance |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Masonry / Xilem** (Linebender) | 0.5.0 (2026-12-03) ([releases](https://github.com/linebender/xilem/releases)) | Apache-2.0 | vello_cpu, via the `imaging` abstraction (April 2026, [blog](https://linebender.org/blog/tmil-25/)). The 0.5 notes only mention it in the test harness, so app windows on vello_cpu are **unverified** in a release. | vello_cpu has blur and fast blurred rounded rects / yes / yes / no animation framework found | Parley 0.14: full shaping and bidi. IME through `ui-events`. | **AccessKit built in from the start** | Not provided. It is moving off winit, which helps a custom host. | Alpha; "major breaking changes" expected. Two core developers employed at Canva. |
+| **Slint** | 1.19.1 (2026-11-24) | GPL-3.0, royalty-free 2.0, or commercial | Built-in software renderer (mature, dirty-region) **"limited to western scripts"**, no inner shadows ([docs](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/)). New CPU-only Skia build in 1.19 ([blog](https://slint.dev/blog/slint-1.19-released)). | Yes / backdrop blur on Skia and FemtoVG / yes / springs since 1.18 | Skia: full. Software renderer: Western only. IME through winit. | AccessKit through its winit backend. MCP server exposing the tree, input and screenshots since 1.17 ([blog](https://slint.dev/blog/slint-1.17-released)). | Not upstream, blocked on winit ([discussion](https://github.com/slint-ui/slint/discussions/1765)). Third-party crates are AGPL or GPL. | Stable 1.x, company-backed, release every 2–3 months |
+| **iced** | 0.14.0 (2025-12-07), no release in 12 months | MIT | tiny-skia fallback | Shadows, rounded corners, animation API in 0.14 / no blur found | cosmic-text; input methods in 0.14 | **None upstream**: [#552](https://github.com/iced-rs/iced/issues/552) open since 2020 | `iced_layershell` (third party) | 0.x churn, essentially one lead maintainer |
+| **libcosmic** | git only | MPL-2.0 | softbuffer plus tiny-skia | As iced; themeable but COSMIC-shaped | cosmic-text | "Experimental" a11y feature | Yes (COSMIC's panels) | Follows System76's needs and its iced fork |
+| **GPUI** (Zed) | 0.3.0 (2026-12-09), now a standalone repo ([crates.io](https://crates.io/crates/gpui), [repo](https://github.com/zed-industries/gpui)) | Apache-2.0 | **None**: wgpu only, so lavapipe at best | Shadows, rounded corners, animation / blur unverified | text-input-v3 implemented | AccessKit re-exported in 0.3 ([docs.rs](https://docs.rs/gpui/0.3.0/gpui/)); Zed itself sets little a11y data | Yes, a `layer_shell` module | Pre-1.0, driven by Zed's needs. Olo used it and then removed it. |
+| **egui** | 0.38.0 (2026-12-01) | MIT / Apache | Third-party backend at 0.0.x only | Basic shadows, rounding / no blur | skrifa plus vello_cpu glyphs; non-Latin scripts since 0.37 | **Excellent** AccessKit coverage, plus `egui_mcp` for agents | Not first-party | Immediate mode fits an animated, polished shell poorly. Good for internal tools. |
+| **Freya** | 0.5.4; 0.6 alpha (2026-12-06) | MIT | Skia; CPU raster unverified | Yes on all four | Skia | AccessKit | Not mentioned | One maintainer |
+| **Dioxus Native / Blitz** | 0.7.10; Blitz "beta… still many bugs" ([repo](https://github.com/DioxusLabs/blitz)) | MIT / Apache | **vello_cpu** via AnyRender | CSS coverage of shadow, blur and transitions unverified | Parley | Optional AccessKit | Not mentioned | Beta. HTML and CSS are what AI agents know best. |
+| **Floem** (Lapce) | crates.io 0.2.0 (2024); active on git | MIT | tiny-skia fallback | Unverified | Unverified | Not mentioned | Not mentioned | Git dependency only |
+| **Vizia** | 0.4.0 (2026-04-23) | MIT | Skia (CPU unverified) | Animations | Skia | AccessKit | Not mentioned | Small; audio-plugin focus |
+| **Makepad** | 1.0.0 (2025-05-13) | MIT / Apache | **GPU only** | Shaders | Own | **None** | Not mentioned | Disqualified for this use |
+| **Write a new one** | — | Ours | Our choice (vello_cpu) | Ours | Parley | AccessKit | smithay-client-toolkit | See 3.3 |
+
+Shared building blocks, all current on crates.io:
+
+| Crate | Purpose | Version |
+| --- | --- | --- |
+| accesskit | Accessibility tree | 0.25.2 |
+| accesskit_unix | AT-SPI adapter | 0.24.2, 2026-12-06 |
+| parley | Text layout | 0.14.0 |
+| taffy | Layout | 0.16.1 |
+| smithay-client-toolkit | Wayland client and layer shell | 0.21.1 |
+| reis | EIS input | 0.7.1 |
+
+### 3.3 The cost of writing a new toolkit, honestly
+
+A toolkit is much more than drawing rectangles:
+
+- **Text:** shaping, bidirectional text, line breaking, font fallback, emoji, and a rich-text editor with IME support (Wayland's text-input-v3).
+- **Layout and change tracking:** layout, plus redrawing only what changed (damage tracking).
+- **Interaction:** focus and keyboard navigation, scrolling with momentum, virtualised lists and tables, drag and drop, clipboard.
+- **Accessibility:** a correct tree with every role and action.
+- **Platform:** multi-window and popups, fractional scaling, and theming.
+
+The parts that are hard research problems (text, rasterisation, accessibility protocol, layout) exist as maintained Rust crates. Assembling them into a polished toolkit for about 20 apps is still, by conventional estimates, several person-years. The toolkit research thread estimated 1.5–2 person-years for a minimal shell toolkit and 5–8 for a polished one. That is an estimate, not a measurement.
+
+Olo is a counterpoint. One developer directing coding agents built a GPUI-derived kit, removed GPUI, and shipped about 60 programs on it in six and a half weeks. So agent-driven development compresses the calendar dramatically. It does not compress the review burden, and Olo shows what you get without it: a very large codebase with no AT-SPI output and one person who understands it.
+
+The cost of owning a toolkit is less the first version than the years after it: IME bugs, accessibility gaps, every new Wayland protocol. That is why the recommendation is a **thin layer of our own on top of Linebender's crates**, not a from-scratch toolkit.
+
+### 3.4 Toolkit recommendation
+
+**Primary: our own kit on Masonry, vello_cpu, Parley and AccessKit, hosted on smithay-client-toolkit.**
+
+- **CPU rendering:** vello_cpu is the best CPU rasteriser in Rust and has blur and fast blurred rounded rectangles, the two effects a modern look needs most.
+- **Agent tree for free:** accessibility is built into Masonry, so every widget carries an AccessKit node. The agent tree comes from the toolkit at no extra cost, and the same tree serves screen readers through accesskit_unix.
+- **Plain Rust:** coding agents are better at plain Rust than at a custom DSL. Masonry's small training corpus is offset by our own kit's documentation: Olo's 1,500-line "Book" written for agents is a good model.
+- **License:** Apache-2.0 everywhere, so we can vendor and patch when Linebender's pace and ours differ.
+- **What we write:**
+  - the design system and widgets;
+  - a layer-shell host;
+  - an animation layer (Masonry has none worth relying on);
+  - rich-text editing beyond Masonry's basics.
+- **Risk:** Masonry is alpha. The mitigation is section 8's proof, and pinning plus vendoring.
+
+**Runner-up: Slint 1.19** with its CPU-only Skia renderer, through a custom platform backend on smithay-client-toolkit for layer shell.
+
+- **For it:** the most mature option, a stable API, and an MCP tree server already built.
+- **Against it:**
+  - Its own software renderer cannot do non-Western scripts, so Skia, a large C++ dependency, is mandatory.
+  - Its AccessKit integration lives in the winit backend we would replace, so we would wire it ourselves. That is unverified effort.
+  - Outside developers using the royalty-free license take on its terms. I recall an attribution requirement; unverified, so read the license before choosing.
+
+**Not recommended:**
+- **GPUI:** no CPU renderer.
+- **iced / libcosmic:** no upstream accessibility, slow on ARM, and COSMIC's direction.
+- **egui:** immediate mode does not suit an animated, polished shell.
+- **Makepad:** no accessibility.
+- **Freya, Floem, Vizia:** single-maintainer or unreleased.
+- **Dioxus Native:** worth re-checking in 2027; its HTML and CSS model is the easiest for agents to write.
+
+## 4. Agent-first UI
+
+### 4.1 How agents drive GUIs today
+
+| Approach | Examples | Strengths | Failure modes |
+| --- | --- | --- | --- |
+| Screenshot plus coordinates | Anthropic's computer-use toolset ([docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool)); OpenAI's GPT-5.4 computer use; Gemini 3 computer use ([docs](https://ai.google.dev/gemini-api/docs/computer-use)) | Works on any pixels. Top models report 80–86% on OSWorld-Verified, nearly all lab-reported ([aggregator](https://benchlm.ai/md/benchmarks/osworld-verified.md)); the human baseline is about 72%. | Coordinate scaling mistakes; small targets; dropdowns and scrollbars; assuming success without checking; prompt injection from screen content; 1,000–1,800 tokens per screenshot (Anthropic docs); slow. |
+| OS accessibility trees | Windows UI Automation (UIA) via Windows-MCP ([repo](https://github.com/CursorTouch/Windows-MCP)); macOS AX via MCP servers ([MacOS-MCP](https://github.com/CursorTouch/MacOS-MCP)); Linux AT-SPI via linux-desktop-mcp, kwin-mcp | Structured, cheap, precise when present | Incomplete for custom or canvas widgets. Ids missing or unstable: UIA's `AutomationId` is "not guaranteed to be stable across releases" ([MS docs](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/use-the-automationid-property)). Deep nesting. AT-SPI is chatty and blocking, and on Wayland apps cannot report screen positions ([at-spi2-core #72](https://gitlab.gnome.org/GNOME/at-spi2-core/-/issues/72)) or synthesise pointer input. |
+| Hybrids | Microsoft UFO² combines UIA with vision and prefers app-native APIs ([paper](https://arxiv.org/abs/2504.14603)) | Covers each method's gaps | Complexity |
+| Browser DOM and accessibility snapshots | Playwright MCP's ARIA snapshots with element refs ([docs](https://playwright.dev/mcp/snapshots)); Chrome DevTools MCP `take_snapshot` with uids ([reference](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/tool-reference.md)) | The best-working structured case today | Refs go stale after any change; canvas content is invisible |
+| App-declared actions | Windows' on-device agent registry, where apps ship MCP "agent connectors" run under a separate agent account ([MS Learn](https://learn.microsoft.com/en-us/windows/ai/mcp/overview)); Apple App Intents ([WWDC26](https://developer.apple.com/videos/play/wwdc2026/240/)); Android AppFunctions plus a UI-automation framework with a user "live view" ([blog](https://android-developers.googleblog.com/2026/02/the-intelligent-os-making-ai-agents.html)) | Reliable, semantic | Only what developers chose to expose |
+| Olo | Named control tree in screen coordinates, act by name, AT-SPI and Chrome bridges (section 2.5) | Uniform across its own apps; agents never touch the user's pointer | No stable ids; private protocol; its own apps are invisible to screen readers |
+
+The industry is converging on a hybrid:
+- a tree for structure,
+- stable ids for targeting,
+- app-declared actions where they exist,
+- screenshots for whatever the tree misses.
+
+**On Linux, the compositor is the one party that can fix AT-SPI's Wayland gaps.** It knows where every window is, can translate window-relative positions to screen positions, and can inject input. GNOME's "Newton" project proposed pushing AccessKit trees from apps to the compositor over Wayland ([GNOME a11y blog, June 2024](https://blogs.gnome.org/a11y/)). I found no public progress since then and no merged protocol; treat it as stalled (unverified).
+
+### 4.2 What this desktop should expose
+
+**One semantic tree per desktop, owned by the compositor.**
+
+1. **Schema: AccessKit.** Roles, names, values, states, bounds and actions (click, focus, set value, scroll into view, expand, select) are already defined, and screen readers get the same data through accesskit_unix. One tree serves people with disabilities and agents. Olo's split, a private agent tree and nothing for screen readers, should not be repeated.
+2. **Transport for first-party apps:** a private Wayland protocol extension. Each window pushes full and incremental AccessKit updates to the compositor, as Newton proposed. The compositor holds the latest tree, so reading it costs no round-trips into a possibly busy app. Action requests travel back to the app over the same protocol and act on the widget directly, not through a synthetic mouse click.
+3. **Stable identifiers.** Every interactive widget in our kit must carry an author id. AccessKit has the field (`author_id`, [docs.rs](https://docs.rs/accesskit/latest/accesskit/struct.Node.html)). A lint in the kit fails the build when one is missing. Agents address nodes as `app-id / window-role / author-id`, with role-plus-name as a fallback. Ids survive relayout, restyling and translation; names do not.
+4. **Actions and commands.** Beyond widget actions, each app declares its commands (menu items and shortcuts with names and arguments) as a list agents can call directly. Olo's `invoke` and Windows' agent connectors both do this. Commands are how agents avoid clicking through menus at all.
+5. **Events.** The compositor streams tree diffs, focus changes, window open and close, notifications, and an "idle" signal (no pending frames or work). With these, agents can wait for a condition instead of polling screenshots; Olo's `wait --text` is the model.
+6. **Agent API surface.** A CLI (`<name>-screen tree|click|type|key|invoke|wait|look`), and an **MCP server** served per desktop that exposes the same operations as tools. Screenshots, zoomed and cropped to a node, remain available for visual checks.
+7. **Input fallback.** Synthetic pointer and keyboard input through one EIS context per agent desktop, implemented with reis, which Smithay already integrates. The compositor knows such input is emulated, and it never reaches the user's seat.
+8. **Third-party apps.**
+
+   | App type | How it joins the tree |
+   | --- | --- |
+   | GTK and Qt | The compositor runs an AT-SPI client that caches each app's tree, converts its positions to screen coordinates (the compositor knows the window's place), and maps roles to AccessKit roles, with a timeout per query as Olo does. Ids come from AT-SPI's `AccessibleId`: Qt fills it from the chain of widget `objectName`s ([Qt MR](https://invent.kde.org/qt/qt/qtbase/-/merge_requests/213)); I found no evidence GTK4 fills it (unverified), so GTK nodes fall back to a path of role and name. |
+   | Electron and Chromium | Need `--force-renderer-accessibility` or `app.setAccessibilitySupportEnabled` ([Chromium](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/accessibility/overview.md)) set by the launcher in agent desktops. For the browser itself, a Chrome DevTools Protocol bridge or an extension (Olo's approach) gives DOM-level detail. |
+   | Anything else | Screenshot plus coordinates. |
+
+9. **Permissions.** By default an agent sees and drives only its own desktop. Reading or driving the user's desktop, or a window the user hands over, is a grant the user gives. The tree can contain secrets: password fields are marked as protected in AccessKit and their values are never served.
+
+## 5. Virtual invisible desktops for agents
+
+### 5.1 Two designs
+
+| | One compositor, many headless outputs and seats | One compositor process per agent desktop (recommended) |
+| --- | --- | --- |
+| Isolation | A Wayland client connected to the shared compositor can talk to any global it exposes. Keeping agents apart relies on our policy code. | Separate sockets, processes and cgroups. An agent's apps cannot reach the user's compositor at all. |
+| Crash containment | A crash in an agent desktop takes down the user's session | A crash ends one agent desktop |
+| Session services | All desktops share one D-Bus session bus. Olo found this sends GTK windows, portal dialogs and notifications to the wrong display. | Each desktop gets its own D-Bus session bus, portal instance and runtime directory (Olo's design) |
+| Rendering | Each output needs its own renderer choice. Mixing a GPU renderer for the user with a CPU renderer for agents in one process is possible with Smithay's multi-renderer but untested territory. | Each process picks its renderer: GPU for the user, CPU for agents |
+| Resource accounting | Shared, hard to cap | One systemd scope or cgroup per desktop: CPU and memory limits, kill on stop |
+| Cost | Lowest: one compositor | Compositor overhead per desktop. Unmeasured for Smithay. Mir quotes about 200 MB for a simple compositor with one app ([Mir docs](https://canonical.com/mir/docs/stable/explanation/performance/)); I expect a lean Smithay instance to be well under that (unverified, measure in the proof). |
+| Moving windows between desktops | Possible within one process in principle, though Wayland clients cannot migrate between compositor connections either way | Requires the app to reopen its window on the other side, as Olo does. Only our own apps can do this. |
+| Prior art | sway headless outputs with wayvnc ([man page](https://man.archlinux.org/man/wayvnc.1)); niri's open "virtual outputs" PR ([#3800](https://github.com/niri-wm/niri/pull/3800)) | GNOME's headless remote sessions, one headless session per user ([SUSE](https://www.suse.com/c/headless-remote-sessions-in-gnome-part-2)); Olo's Agent Screens; `kwin_wayland --virtual` |
+
+**Recommendation: one compositor process per agent, from the same binary run in a headless mode.**
+
+- **Isolation and crash containment:** these outweigh the memory cost.
+- **Packaging and isolation:** the design matches whatever boundary owner question Q7 settles on (same user, separate user, or container), because each desktop is just a process tree we can place anywhere.
+- **Code reuse:** the compositor code for the user's desktop and for agent desktops is the same; only the backend differs.
+
+### 5.2 Rendering
+
+- **Agent compositor:** draws with Smithay's pixman renderer, or with its GLES renderer on a software EGL device (llvmpipe) if we want identical shaders, effects included. niri's open software rendering PR ([#3959](https://github.com/niri-wm/niri/pull/3959)) reports all effects, blur included, working on llvmpipe on aarch64, though it is not merged. Start with GLES on llvmpipe so there is one renderer code path; switch to pixman if the proof shows llvmpipe's per-instance memory or thread cost is too high.
+- **First-party apps:** draw with vello_cpu into shared-memory buffers (`wl_shm`). No GPU emulation.
+- **GTK4 apps:** use GTK's GL renderer on llvmpipe or its Cairo renderer (`GSK_RENDERER=cairo`); measure both.
+- **Chromium:** uses its own CPU path (`--disable-gpu`); WebGL falls back to SwiftShader.
+- **Agent desktops never touch the GPU.** One agent cannot stall the user's display, and Olo's documented incident, where a dozen GPU-rendered test desktops froze the user's session (HACKING.md, `gpu_priority`), cannot happen.
+
+### 5.3 Watching and taking over
+
+- **Viewer:** the agent manager app, a first-party app on the user's desktop, shows each agent desktop live. The agent compositor exports frames through `ext-image-copy-capture-v1` with damage, or through a shared-memory ring for lower latency. A PipeWire stream adds screen-sharing and recording for free. Frames are sent only when something changed, so an idle desktop costs nothing; Olo measured 0.1% of a core.
+- **Take-over:** the viewer forwards the user's input into the agent desktop's EIS context and tells the agent compositor to drop agent input until the user hands control back.
+- **History:** a JSONL log of every agent action plus damage-based frame recording, as Olo has, so the user can scrub back through what an agent did.
+
+### 5.4 Cost per desktop
+
+Back-of-envelope, to be measured in the proof:
+- A 1920×1080 32-bit frame is 8.3 MB; three buffers is about 25 MB.
+- Each client window adds its own buffers.
+- llvmpipe adds a Mesa context and worker threads per process; pixman does not.
+- At rest, a desktop that draws nothing should use no CPU: no timers, frames only on damage.
+
+### 5.5 Isolation
+
+The compositor split gives display isolation. Isolating files and network belongs to the agent runtime decision (Q7, `05-agent-runtime.md`). The vision gives agents full access to the user folder, so an agent desktop is a separate view, not a security boundary.
+
+The desktop can still add useful limits:
+- per-desktop cgroup limits;
+- no access to the user's clipboard unless granted;
+- no portal access to the user's screen;
+- secrets typed into an agent desktop without passing through the agent's transcript (Olo's vault feature).
+
+## 6. Third-party app integration
+
+What a theme can achieve in December 2026:
+
+| Target | What we can control | What we cannot |
+| --- | --- | --- |
+| **GTK3** | Everything: a full CSS theme. Flatpak installs matching `org.gtk.Gtk3theme.*` extensions automatically ([Flatpak docs](https://docs.flatpak.org/en/latest/desktop-integration.html)). | Apps that hard-code their own styling. |
+| **GTK4 without libadwaita** | A named theme or `~/.config/gtk-4.0/gtk.css` on the host | **Inside Flatpak, no GTK4 theme mechanism exists** ([request](https://gitlab.gnome.org/GNOME/gnome-build-meta/-/issues/697)) |
+| **libadwaita** (most modern GNOME apps) | Dark/light, accent colour from a fixed palette since 1.6 ([post](https://blogs.gnome.org/alicem/2024/09/)), fonts (1.7), high contrast, reduced motion. Unofficially, a user `gtk.css` that redefines libadwaita's CSS variables (`--accent-bg-color` and others) still works on the host ([discussion](https://discourse.gnome.org/t/why-and-how-libadwaita-prevents-theming/17079)). | It ignores GTK themes by design; there is no theming API as of 1.9. Header bars are always drawn by the app, so widget shapes, metrics and corner radii stay Adwaita's. |
+| **Qt** | A Qt platform theme plugin of our own (palette, fonts, icons, dialogs) plus a Kvantum theme for widget shapes. Qt honours server-side decorations, so we draw its frames. | adwaita-qt and QGnomePlatform are unmaintained ([repo](https://github.com/FedoraQt/adwaita-qt)) |
+| **Electron and Chromium** | Dark mode and accent colour through the portal ([source](https://chromium.googlesource.com/chromium/src.git/+/main/ui/linux/dark_mode_manager_linux.cc)); server-side frames | Everything inside the window |
+| **Icons** | A freedesktop icon theme, respected by GTK and Qt | Icons apps bundle themselves, increasingly common in libadwaita apps |
+| **Cursors** | Everything, through `wp-cursor-shape-v1`: the compositor draws the cursor ([protocol](https://wayland.app/protocols/cursor-shape-v1)). GTK3, GTK4, Qt, Chromium and Electron all support it, and Smithay implements it. | — |
+| **Fonts** | fontconfig defaults, plus the keys below | — |
+
+**The Settings portal must serve more than the standard keys.** Our backend has to serve:
+
+- **`org.freedesktop.appearance`** ([spec](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)):
+  - `color-scheme`
+  - `accent-color`
+  - `contrast`
+  - `reduced-motion` (added in portal 1.21, January 2026)
+  - `button-placement`
+- **GNOME's `org.gnome.desktop.interface` keys**, because GTK inside Flatpak reads fonts, cursor theme, icon theme and text scaling from them:
+  - `font-name`
+  - `monospace-font-name`
+  - `cursor-theme`
+  - `icon-theme`
+  - `text-scaling-factor`
+  - hinting and antialiasing
+
+  GTK 4.20 stopped falling back to gsettings when the portal lacks them, which broke fonts on KDE ([Arch report](https://gitlab.archlinux.org/archlinux/packaging/packages/gtk4/-/issues/14)). Olo does the same: it publishes its palette through dconf and serves the same keys from its portal.
+
+**How close to "fits in" is realistic.**
+- **Consistent everywhere:** colour scheme, accent, fonts, cursors, icons, motion settings and window frames for every app that accepts server-side decorations.
+- **Close:** GTK3 apps.
+- **Partial:** GTK4, libadwaita and Qt apps.
+- **Not themeable:** the interiors of Electron apps.
+
+**Design implication.** libadwaita apps will always look like libadwaita apps in shape and spacing. A design language whose geometry stays near Adwaita's (rounded corners, similar control heights, flat controls) will make GNOME apps look native. A strongly different geometry (BeOS bevels, for instance) will make every GNOME app stand out, whatever the theme does. This is a design decision for the owner.
+
+## 7. Risks of the recommendation and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Masonry is alpha; breaking changes and gaps (animation, rich text, IME polish). | Pin and vendor. Keep our kit's public API independent of Masonry's so a swap stays possible. Run the proof first. Slint is the prepared fallback. |
+| vello_cpu performance at agent-desktop scale on aarch64 is unmeasured by us. | Section 8 measures frame time and CPU at 1080p on both architectures. |
+| A self-built compositor takes a year of hardware fixes to become reliable, as cosmic-comp's 2026 history shows. | VM-first (working assumption under Q8). Smithay's DRM code is shared with niri and cosmic-comp, so their fixes flow to us. Narrow the hardware support list early. |
+| Smithay lacks HDR, tearing control, session management and Vulkan. | Accept for v1. Track upstream; contribute if needed. |
+| GPL code from niri or cosmic-comp is tempting to copy. | Decide the license (Q12) first. Until then, reference only. |
+| Agent tree protocol is our own; third-party toolkits will never speak it. | AT-SPI bridge in the compositor; screenshots as fallback. Offer the protocol upstream (the Newton idea) once it works. |
+| AT-SPI is slow and fragile. | Cache in the compositor, timeouts per query (Olo's 1.5 s), walk only visible windows. |
+| Per-agent compositor memory with llvmpipe. | Measure; switch agent desktops to pixman if needed. |
+| Coding agents write most of the code, and the codebase grows faster than anyone reviews it (Olo's situation). | A kit book written for agents, lint rules (ids required, no hard-coded colours), screenshot tests on vello_cpu that are deterministic, and a size budget per component. |
+| Bus factor of our dependencies: niri (1), xwayland-satellite (2), Masonry (small team), reis (mostly one person). | Prefer MIT/Apache dependencies we can vendor; keep XWayland out-of-process and optional. |
+
+## 8. Proposed first proof experiment
+
+**Goal:** the smallest thing that shows the stack works end to end, on x86_64 and aarch64, in a VM.
+
+**Pass criteria, checked in order:**
+
+1. **Compositor boots.** A Smithay compositor starts in a VM on a DRM or virtio-gpu output and shows a wallpaper and one layer-shell panel drawn with the kit.
+
+   One question here is practical. OrbStack machines have no display, so the boot test needs a VM with a virtual display (QEMU or UTM with virtio-gpu on the owner's Mac; unverified which works best). Everything from step 3 on runs headless and works in OrbStack.
+2. **The look works.** A kit app opens a window with:
+   - rounded corners and a large soft shadow drawn by the compositor;
+   - an open and close animation;
+   - a backdrop blur behind the panel;
+   - a text field that shapes Latin, Arabic and CJK text and accepts input from an input method (fcitx5 or IBus through text-input-v3).
+3. **Headless agent desktop.** A second, headless compositor instance starts with a CPU renderer, runs the same kit app plus one GTK4 app (GNOME Calculator), and uses its own D-Bus session bus.
+4. **The tree.** A CLI reads one merged tree of the agent desktop: the kit app through the AccessKit protocol with author ids, and Calculator through the AT-SPI bridge. An agent (Claude Code) then:
+   - computes 12×34 in Calculator by clicking buttons by name;
+   - types in the kit app's text field;
+   - waits for the result text;
+
+   all without screenshots.
+5. **Watch and take over.** The kit app on the user's desktop shows the agent desktop live. Pressing a key takes over input, and agent input is refused while the user holds control.
+6. **Numbers recorded:**
+   - frame time and CPU of the kit app on vello_cpu at 1080p and 2× scale on both architectures;
+   - idle CPU of an agent desktop;
+   - memory per agent desktop, with llvmpipe and with pixman;
+   - tree read latency for the kit app and for Calculator.
+7. **Tells us whether Masonry holds.** Note every Masonry gap hit and the time spent on it. If the text field with IME and the animation layer cannot be made to work in reasonable time, run steps 2 and 4 again with Slint and its Skia CPU renderer before deciding.
+
+## 9. Questions only the owner can answer
+
+1. **Stability or ownership.** Do you accept building on an alpha toolkit (Masonry) and owning the gaps, for a better long-term fit? Or do you prefer a mature toolkit with a stable API and a second language (Slint)?
+2. **License (Q12).** Is the desktop GPL-3.0 or permissive? GPL would let us copy code from niri and cosmic-comp. Permissive keeps the door open to Olo's code and to a wider set of contributors and users.
+3. **X11 apps (Q11).** Must X11 apps run at all? If yes, is an out-of-process XWayland (xwayland-satellite) acceptable?
+4. **Look versus "fits in."** How far from Adwaita's geometry should the design go? The closer it stays, the better GNOME apps will blend in. Olo's square, bevelled BeOS shapes are at the far end.
+5. **Agent desktop boundary (Q7).** Do agent desktops run as the user, as a separate user, or in containers? Should apps and windows move between the user's desktop and an agent's, as in Olo?
+6. **Software rendering as an absolute.** Do agents ever need GPU-backed apps (WebGL-heavy sites, video), or is "software rendered" absolute for agent desktops?
+7. **Screen readers.** Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
+8. **Olo.** Do you want to contact Olo's author about collaboration or shared components, given how much the two projects overlap?
+9. **HDR and VRR.** Does the first version need HDR? It would push the compositor toward wlroots or toward funding HDR work in Smithay.

@@ -1,0 +1,36 @@
+# Rouge
+
+Rouge is a new Linux-based operating system: immutable base, reproducible cloud builds, a Rust desktop environment, containerized apps and dev environments, and a first-class agent manager. The product vision lives in [specs/00-vision.md](specs/00-vision.md). Read it before doing any work.
+
+This file holds the working rules for every agent in this repo. It grows as the project owner gives guidelines; do not add rules they have not given.
+
+## How work is organized
+
+- An orchestrator agent (Claude Fable) plans the work, writes and maintains the specs, delegates, and reviews results. It does not do most of the implementation itself.
+- Implementation and research are delegated to Claude 5.5 agents by default.
+- Codex Astra 6.2 (`codex exec`) is the escape hatch: use it when work is stuck or not making progress, or for a review or a second look.
+- If you are a delegated agent: stay inside the scope of your brief, and report what you did, what you verified, and what you could not verify.
+- Delegated agents do not commit or push. The orchestrator commits after reviewing the work.
+- The repository is public. Never write secrets, personal details, or local machine paths into tracked files.
+
+## Specs
+
+- `specs/` holds one Markdown file per area, indexed in [specs/README.md](specs/README.md).
+- Specs are the source of truth for decisions. When a decision is made or changed, update the spec in the same change.
+- Each spec separates what is **decided** from what is **open**. Do not treat an open question as settled.
+- Only the orchestrator changes a decision in a spec. Delegated agents propose changes in their report.
+- [specs/open-questions.md](specs/open-questions.md) is the single list of open questions and decisions. The orchestrator maintains it. If you hit a question that is the owner's to answer, report it; do not answer it yourself.
+
+## Targets and infrastructure
+
+- The repository is `rougeos/rouge`. The org's older repos (`rougelegacy`, `rouge-akmods`, `rouge-config`, `rouge-registry`) are legacy; do not read from or write to them unless asked.
+- The base is Fedora image mode (bootc): the OS is a Containerfile built on Fedora packages and shipped as an OCI image. See [specs/01-base-system.md](specs/01-base-system.md). This is under review against a from-source base; see Q38 in the open questions.
+- Every build input is pinned. Bit-for-bit identical images are a goal, measured on every build.
+- Keep our own code and configuration independent of Fedora specifics where practical, so the base can change later.
+- Rouge targets both x86_64 and aarch64.
+- Builds run on GitHub Actions and publish to GHCR.
+- On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.
+
+## Privacy
+
+- Do not put the project name, the owner's name, or any detail of this repo into web searches or requests to outside services.
