@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "ids": [
+    "basics.counter",
+    "basics.name",
+    "basics.notes",
+    "nav.basics",
+    "nav.tasks",
+    "nav.text",
+    "nav.visuals"
+  ]
+}

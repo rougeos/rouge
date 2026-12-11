@@ -1,0 +1,410 @@
+{
+  "ok": true,
+  "tree": {
+    "root": "af",
+    "gpui_focus": "i",
+    "active_descendant_focus": null,
+    "frame": {
+      "rendered_at": "2026-12-10T17:49:25.296-08:00",
+      "frame_number": 8,
+      "window_title": "GPUI spike",
+      "node_count": 32,
+      "tab_stop_count": 5,
+      "viewport_size": {
+        "width": 1280.0,
+        "height": 800.0
+      },
+      "scale_factor": 1.0
+    },
+    "nodes": {
+      "a": {
+        "accesskit_id": "7654319062044394547",
+        "element_id": "Name(\"nav.basics\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:79:17",
+        "aria": {
+          "role": "Tab",
+          "on_action": [
+            "Click",
+            "Focus"
+          ],
+          "label": "Basics",
+          "selected": true
+        }
+      },
+      "b": {
+        "accesskit_id": "8023549956517130118",
+        "element_id": "Name(\"nav.tasks\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:79:17",
+        "aria": {
+          "role": "Tab",
+          "on_action": [
+            "Click",
+            "Focus"
+          ],
+          "label": "Tasks",
+          "selected": false
+        }
+      },
+      "c": {
+        "accesskit_id": "8115648237588734141",
+        "element_id": "Name(\"nav.text\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:79:17",
+        "aria": {
+          "role": "Tab",
+          "on_action": [
+            "Click",
+            "Focus"
+          ],
+          "label": "Text",
+          "selected": false
+        }
+      },
+      "d": {
+        "accesskit_id": "17802109085363555416",
+        "element_id": "Name(\"nav.visuals\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:79:17",
+        "aria": {
+          "role": "Tab",
+          "on_action": [
+            "Click",
+            "Focus"
+          ],
+          "label": "Visuals",
+          "selected": false
+        }
+      },
+      "e": {
+        "accesskit_id": "2315165999244011301",
+        "children": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ],
+        "element_id": "Name(\"nav\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:71:27",
+        "aria": {
+          "role": "TabList",
+          "label": "Sections"
+        }
+      },
+      "f": {
+        "accesskit_id": "13475071355203737461",
+        "element_id": "Name(\"basics.label\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:131:20",
+        "aria": {
+          "role": "Label",
+          "label": "Hello, Set by an agent"
+        }
+      },
+      "g": {
+        "accesskit_id": "16612723840710785321",
+        "element_id": "Name(\"basics.counter\")",
+        "view": "demo::Demo",
+        "source_location": "src/kit/mod.rs:32:5",
+        "aria": {
+          "role": "Button",
+          "on_action": [
+            "Click",
+            "Focus"
+          ],
+          "label": "Clicked 2 times"
+        }
+      },
+      "h": {
+        "accesskit_id": "2049233829783857603",
+        "element_id": "Name(\"basics.name\")",
+        "source_location": "src/kit/text_field.rs:575:9",
+        "aria": {
+          "role": "TextInput",
+          "on_action": [
+            "Focus",
+            "SetValue"
+          ],
+          "label": "Your name",
+          "value": "Set by an agent",
+          "placeholder": "Type your name"
+        }
+      },
+      "i": {
+        "accesskit_id": "4491304627246648618",
+        "element_id": "Name(\"basics.notes\")",
+        "source_location": "src/kit/text_field.rs:575:9",
+        "aria": {
+          "role": "MultilineTextInput",
+          "on_action": [
+            "Focus",
+            "SetValue"
+          ],
+          "label": "Notes",
+          "value": "",
+          "placeholder": "Several lines of notes…"
+        }
+      },
+      "j": {
+        "accesskit_id": "761996226587847357",
+        "element_id": "NamedInteger(\"item\", 0)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 0"
+        }
+      },
+      "k": {
+        "accesskit_id": "12919897345847050408",
+        "element_id": "NamedInteger(\"item\", 1)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 1"
+        }
+      },
+      "l": {
+        "accesskit_id": "6631054391396701844",
+        "element_id": "NamedInteger(\"item\", 2)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 2"
+        }
+      },
+      "m": {
+        "accesskit_id": "342211436946353280",
+        "element_id": "NamedInteger(\"item\", 3)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 3"
+        }
+      },
+      "n": {
+        "accesskit_id": "12500112556205556331",
+        "element_id": "NamedInteger(\"item\", 4)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 4"
+        }
+      },
+      "o": {
+        "accesskit_id": "6211269601755207767",
+        "element_id": "NamedInteger(\"item\", 5)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 5"
+        }
+      },
+      "p": {
+        "accesskit_id": "18369170721014410818",
+        "element_id": "NamedInteger(\"item\", 6)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 6"
+        }
+      },
+      "q": {
+        "accesskit_id": "12080327766564062254",
+        "element_id": "NamedInteger(\"item\", 7)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 7"
+        }
+      },
+      "r": {
+        "accesskit_id": "5791484812113713690",
+        "element_id": "NamedInteger(\"item\", 8)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 8"
+        }
+      },
+      "s": {
+        "accesskit_id": "17949385931440025605",
+        "element_id": "NamedInteger(\"item\", 9)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 9"
+        }
+      },
+      "t": {
+        "accesskit_id": "11660542976989677041",
+        "element_id": "NamedInteger(\"item\", 10)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 10"
+        }
+      },
+      "u": {
+        "accesskit_id": "5371700022539328477",
+        "element_id": "NamedInteger(\"item\", 11)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 11"
+        }
+      },
+      "v": {
+        "accesskit_id": "17529601141798531528",
+        "element_id": "NamedInteger(\"item\", 12)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 12"
+        }
+      },
+      "w": {
+        "accesskit_id": "11240758187348182964",
+        "element_id": "NamedInteger(\"item\", 13)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 13"
+        }
+      },
+      "x": {
+        "accesskit_id": "4951915232897834400",
+        "element_id": "NamedInteger(\"item\", 14)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 14"
+        }
+      },
+      "y": {
+        "accesskit_id": "17109816352157037451",
+        "element_id": "NamedInteger(\"item\", 15)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 15"
+        }
+      },
+      "z": {
+        "accesskit_id": "10820973397706688887",
+        "element_id": "NamedInteger(\"item\", 16)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 16"
+        }
+      },
+      "aa": {
+        "accesskit_id": "4532130443256340323",
+        "element_id": "NamedInteger(\"item\", 17)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 17"
+        }
+      },
+      "ab": {
+        "accesskit_id": "16690031562515543374",
+        "element_id": "NamedInteger(\"item\", 18)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 18"
+        }
+      },
+      "ac": {
+        "accesskit_id": "10401188608065194810",
+        "element_id": "NamedInteger(\"item\", 19)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 19"
+        }
+      },
+      "ad": {
+        "accesskit_id": "4112345653614846246",
+        "element_id": "NamedInteger(\"item\", 20)",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:145:33",
+        "aria": {
+          "role": "ListItem",
+          "label": "Item 20"
+        }
+      },
+      "ae": {
+        "accesskit_id": "7558140468966981942",
+        "children": [
+          "e",
+          "f",
+          "g",
+          "h",
+          "i",
+          "j",
+          "k",
+          "l",
+          "m",
+          "n",
+          "o",
+          "p",
+          "q",
+          "r",
+          "s",
+          "t",
+          "u",
+          "v",
+          "w",
+          "x",
+          "y",
+          "z",
+          "aa",
+          "ab",
+          "ac",
+          "ad"
+        ],
+        "element_id": "Name(\"root\")",
+        "view": "demo::Demo",
+        "source_location": "src/bin/demo.rs:105:9",
+        "aria": {
+          "role": "Application",
+          "label": "GPUI spike"
+        }
+      },
+      "af": {
+        "accesskit_id": "0",
+        "children": [
+          "ae"
+        ],
+        "aria": {
+          "role": "Window",
+          "label": "GPUI spike"
+        }
+      }
+    }
+  }
+}

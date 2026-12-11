@@ -1,0 +1,459 @@
+{
+  "app": "demo",
+  "read_ms": 1933.8,
+  "nodes": [
+    {
+      "role": "page tab",
+      "name": "Basics",
+      "id": "nav.basics",
+      "states": [
+        "focusable",
+        "selected",
+        "enabled",
+        "showing"
+      ],
+      "actions": [
+        "click"
+      ],
+      "bounds": [
+        12,
+        12,
+        156,
+        42
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "page tab",
+      "name": "Tasks",
+      "id": "nav.tasks",
+      "states": [
+        "focusable",
+        "enabled",
+        "showing"
+      ],
+      "actions": [
+        "click"
+      ],
+      "bounds": [
+        12,
+        58,
+        156,
+        42
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "page tab",
+      "name": "Text",
+      "id": "nav.text",
+      "states": [
+        "focusable",
+        "enabled",
+        "showing"
+      ],
+      "actions": [
+        "click"
+      ],
+      "bounds": [
+        12,
+        104,
+        156,
+        42
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "page tab",
+      "name": "Visuals",
+      "id": "nav.visuals",
+      "states": [
+        "focusable",
+        "enabled",
+        "showing"
+      ],
+      "actions": [
+        "click"
+      ],
+      "bounds": [
+        12,
+        150,
+        156,
+        42
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "button",
+      "name": "Clicked 2 times",
+      "id": "basics.counter",
+      "states": [
+        "focusable",
+        "enabled",
+        "showing"
+      ],
+      "actions": [
+        "click"
+      ],
+      "bounds": [
+        200,
+        75,
+        145,
+        42
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "entry",
+      "name": "Your name",
+      "id": "basics.name",
+      "states": [
+        "focusable",
+        "editable",
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        200,
+        133,
+        360,
+        44
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "entry",
+      "name": "Notes",
+      "id": "basics.notes",
+      "states": [
+        "focused",
+        "focusable",
+        "editable",
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        200,
+        185,
+        360,
+        122
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 0",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        134,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 1",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        166,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 2",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        198,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 3",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        230,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 4",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        262,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 5",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        294,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 6",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        326,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 7",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        358,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 8",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        390,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 9",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        422,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 10",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        454,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 11",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        486,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 12",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        518,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 13",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        550,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 14",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        582,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 15",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        614,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 16",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        646,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 17",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        678,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 18",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        710,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 19",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        742,
+        682,
+        32
+      ],
+      "editable_text": false
+    },
+    {
+      "role": "list item",
+      "name": "Item 20",
+      "states": [
+        "enabled",
+        "showing"
+      ],
+      "bounds": [
+        577,
+        774,
+        682,
+        32
+      ],
+      "editable_text": false
+    }
+  ]
+}

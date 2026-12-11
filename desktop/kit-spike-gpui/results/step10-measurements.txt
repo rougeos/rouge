@@ -1,0 +1,39 @@
+== 1920x1080 scale 1, idle (first window ready after 1.312410526s)
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.5% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+RSS 389876 kB, peak 392240 kB
+load: 11.76 16.80 22.61
+== 1920x1080 scale 1, animate (first window ready after 1.54846332s)
+bench: 23.5 fps, cpu 302.9% of a core, 129.15 ms cpu/frame
+bench: 24.5 fps, cpu 319.0% of a core, 130.20 ms cpu/frame
+bench: 24.6 fps, cpu 306.4% of a core, 124.71 ms cpu/frame
+bench: 24.3 fps, cpu 340.0% of a core, 140.00 ms cpu/frame
+bench: 20.5 fps, cpu 341.9% of a core, 167.05 ms cpu/frame
+bench: 22.6 fps, cpu 299.8% of a core, 132.92 ms cpu/frame
+RSS 328736 kB, peak 328752 kB
+load: 12.99 16.61 22.36
+== 1920x1080 scale 2, idle (first window ready after 525.720947ms)
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+bench: 0.0 fps, cpu 0.0% of a core, 0.00 ms cpu/frame
+RSS 392324 kB, peak 392324 kB
+load: 11.73 16.02 22.01
+== 1920x1080 scale 2, animate (first window ready after 1.080695788s)
+bench: 6.7 fps, cpu 153.9% of a core, 230.71 ms cpu/frame
+bench: 8.1 fps, cpu 157.7% of a core, 195.88 ms cpu/frame
+bench: 7.4 fps, cpu 154.8% of a core, 208.67 ms cpu/frame
+bench: 8.1 fps, cpu 194.8% of a core, 240.56 ms cpu/frame
+bench: 7.9 fps, cpu 190.4% of a core, 240.62 ms cpu/frame
+bench: 9.2 fps, cpu 218.3% of a core, 237.37 ms cpu/frame
+RSS 295796 kB, peak 302492 kB
+load: 13.52 16.08 21.87
+release/demo: 42050152 bytes, stripped 28128712 bytes
+release/panel: 38088048 bytes, stripped 25078088 bytes
+release/hello: 37784824 bytes, stripped 24910024 bytes

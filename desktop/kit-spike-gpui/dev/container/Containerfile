@@ -1,0 +1,9 @@
+# Runtime-only image for step 9: run the demo in an unprivileged, rootless container with no
+# devices, rendering on Mesa's software Vulkan (lavapipe) or GL (llvmpipe).
+# Build: podman build -t gpui-spike-runtime dev/container
+FROM registry.fedoraproject.org/fedora:44@sha256:1a95ddbfa90bd7ba00da7237fc7647d73409fd78ab0d12eec82cc70da46b7e59
+RUN dnf install -y --setopt=install_weak_deps=False \
+      mesa-vulkan-drivers mesa-dri-drivers mesa-libEGL vulkan-loader \
+      libxkbcommon wayland-devel fontconfig \
+      google-noto-sans-fonts google-noto-sans-cjk-fonts \
+    && dnf clean all

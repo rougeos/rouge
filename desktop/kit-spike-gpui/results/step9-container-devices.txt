@@ -1,0 +1,17 @@
+uid=501(user) gid=501(user) groups=501(user)
+core
+fd
+full
+mqueue
+null
+ptmx
+pts
+random
+shm
+stderr
+stdin
+stdout
+tty
+urandom
+zero
+devices=[] privileged=false caps=[] net=none

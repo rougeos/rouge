@@ -1,0 +1,5 @@
+[toolchain]
+# The toolchain GPUI 0.3.0's own repository builds with.
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
