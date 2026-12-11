@@ -128,6 +128,12 @@ pub struct Comp {
     pub redraw_timer: Option<RegistrationToken>,
     pub last_frame: Option<Instant>,
     pub stats: Stats,
+    /// The DRM/KMS backend, when started with --kms.
+    pub kms: Option<crate::drm::Kms>,
+    /// Pointer position for the on-screen cursor (KMS only) and the ids of
+    /// its two elements.
+    pub cursor_pos: Point<f64, Logical>,
+    pub cursor_ids: (smithay::backend::renderer::element::Id, smithay::backend::renderer::element::Id),
 }
 
 #[derive(Default, Clone, serde::Serialize)]
@@ -148,6 +154,13 @@ pub struct Stats {
     /// First output frame drawn that contains a client window.
     pub first_window_frame_ms: Option<f64>,
     pub commits: u64,
+    /// Commits whose attached buffer is a dmabuf / shm / single-pixel buffer.
+    pub commits_dmabuf: u64,
+    pub commits_shm: u64,
+    pub commits_single_pixel: u64,
+    /// linux-dmabuf buffer creations the renderer accepted or refused.
+    pub dmabuf_imports_ok: u64,
+    pub dmabuf_imports_failed: u64,
 }
 
 impl Comp {
@@ -187,11 +200,22 @@ impl Comp {
         let mut space = Space::default();
         space.map_output(&output, (0, 0));
 
-        // linux-dmabuf v3 (no feedback: there may be no DRM device to name).
+        // linux-dmabuf: v4 with default feedback naming the render node when
+        // rendering on a GPU (Mesa clients need it to pick their driver; with
+        // v3 only they fall back to zink or software), else v3.
         let mut dmabuf_state = DmabufState::new();
         let formats = gfx.dmabuf_formats();
-        let dmabuf_global = if formats.iter().next().is_none() {
+        // Only on a GPU: Mesa's llvmpipe accepts dmabufs it cannot map (from
+        // a virtio-gpu client) and then crashes sampling them (SIGSEGV in
+        // lp_rast_shade_quads_mask_sample, seen in the GPU VM). Software
+        // paths offer shm only, as on a machine without /dev/dri.
+        let software = gfx.render_node().is_none() && std::env::var_os("SPIKE_SOFTWARE_DMABUF").is_none();
+        let dmabuf_global = if formats.iter().next().is_none() || software {
             None
+        } else if let Some(node) = gfx.render_node()
+            && let Ok(fb) = smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(node, formats.clone()).build()
+        {
+            Some(dmabuf_state.create_global_with_default_feedback::<Self>(&dh, &fb))
         } else {
             Some(dmabuf_state.create_global::<Self>(&dh, formats))
         };
@@ -232,6 +256,9 @@ impl Comp {
             redraw_timer: None,
             last_frame: None,
             stats: Stats::default(),
+            kms: None,
+            cursor_pos: (0.0, 0.0).into(),
+            cursor_ids: (smithay::backend::renderer::element::Id::new(), smithay::backend::renderer::element::Id::new()),
         }
     }
 
@@ -244,6 +271,10 @@ impl Comp {
     pub fn schedule_redraw(&mut self) {
         self.dirty = true;
         if self.redraw_timer.is_some() {
+            return;
+        }
+        if self.kms.as_ref().is_some_and(|k| k.flip_pending) {
+            // Page-flip driven: the vblank handler repaints.
             return;
         }
         let frame = Duration::from_micros(16_667);
@@ -385,6 +416,15 @@ impl CompositorHandler for Comp {
     fn commit(&mut self, surface: &WlSurface) {
         self.stats.commits += 1;
         on_commit_buffer_handler::<Self>(surface);
+        {
+            use smithay::backend::renderer::{BufferType, buffer_type, utils::with_renderer_surface_state};
+            match with_renderer_surface_state(surface, |s| s.buffer().and_then(|b| buffer_type(b))).flatten() {
+                Some(BufferType::Dma) => self.stats.commits_dmabuf += 1,
+                Some(BufferType::Shm) => self.stats.commits_shm += 1,
+                Some(BufferType::SinglePixel) => self.stats.commits_single_pixel += 1,
+                _ => {}
+            }
+        }
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(parent) = get_parent(&root) {
@@ -467,8 +507,11 @@ impl DmabufHandler for Comp {
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         if self.gfx.import_dmabuf(&dmabuf) {
+            self.stats.dmabuf_imports_ok += 1;
             let _ = notifier.successful::<Comp>();
         } else {
+            self.stats.dmabuf_imports_failed += 1;
+            { use smithay::backend::allocator::Buffer; tracing::warn!(format = ?dmabuf.format(), "dmabuf import failed"); }
             notifier.failed();
         }
     }
@@ -563,6 +606,16 @@ impl XdgShellHandler for Comp {
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        if self.cfg.single_app {
+            // The app always fills the output in single-app mode. GNOME
+            // Calculator asks to unmaximize at start (it restores its saved
+            // window state); honouring that dropped the size to 0x0 and the
+            // app chose its own 360x616. Answer with the full-size state.
+            if surface.is_initial_configure_sent() {
+                surface.send_pending_configure();
+            }
+            return;
+        }
         surface.with_pending_state(|s| {
             s.size = None;
             s.states.unset(xdg_toplevel::State::Maximized);

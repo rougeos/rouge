@@ -18,6 +18,7 @@ use smithay::{
             element::{
                 Element, Id, Kind, RenderElement, UnderlyingStorage,
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
+                solid::SolidColorRenderElement,
                 texture::TextureRenderElement,
                 utils::RescaleRenderElement,
             },
@@ -63,6 +64,8 @@ pub struct GlesGfx {
     age: usize,
     fx: GlesFx,
     pub desc: String,
+    /// The DRM render node the EGL display runs on (GPU path only).
+    pub render_node: Option<libc::dev_t>,
 }
 
 pub struct PixmanGfx {
@@ -84,8 +87,10 @@ struct GlesFx {
 impl Gfx {
     pub fn new(choice: RendererChoice, size: Size<i32, Physical>, scale: f64) -> Result<Gfx, String> {
         let gles = |want_gpu: bool| -> Result<Gfx, String> {
-            let (renderer, desc) = init_gles(want_gpu)?;
-            Ok(Gfx::Gles(GlesGfx::new(renderer, desc, size, scale)?))
+            let (renderer, desc, node) = init_gles(want_gpu)?;
+            let mut g = GlesGfx::new(renderer, desc, size, scale)?;
+            g.render_node = node;
+            Ok(Gfx::Gles(g))
         };
         match choice {
             RendererChoice::Gpu => gles(true),
@@ -126,6 +131,14 @@ impl Gfx {
             Gfx::Gles(g) if g.desc.contains("llvmpipe") => "llvmpipe",
             Gfx::Gles(_) => "gles",
             Gfx::Pixman(_) => "pixman",
+        }
+    }
+
+    /// The render node to name in linux-dmabuf v4 feedback, if any.
+    pub fn render_node(&self) -> Option<libc::dev_t> {
+        match self {
+            Gfx::Gles(g) => g.render_node,
+            Gfx::Pixman(_) => None,
         }
     }
 
@@ -198,15 +211,16 @@ impl Gfx {
     }
 }
 
-fn init_gles(want_gpu: bool) -> Result<(GlesRenderer, String), String> {
+fn init_gles(want_gpu: bool) -> Result<(GlesRenderer, String, Option<libc::dev_t>), String> {
     let devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| format!("EGL device enumeration: {e}"))?.collect();
+    let mut node = None;
     let display = if want_gpu {
-        // A real GPU: an EGL device backed by a DRM render node. Untested in
-        // the spike's environment (no /dev/dri there).
+        // A real GPU: an EGL device backed by a DRM render node.
         let dev = devices
             .into_iter()
             .find(|d| !d.is_software() && matches!(d.try_get_render_node(), Ok(Some(_))))
             .ok_or("no hardware EGL device with a DRM render node")?;
+        node = dev.try_get_render_node().ok().flatten().map(|n| n.dev_id());
         unsafe { EGLDisplay::new(dev) }.map_err(|e| format!("EGL display on GPU: {e}"))?
     } else {
         // Mesa's software device (llvmpipe) if enumerable, else the
@@ -219,7 +233,16 @@ fn init_gles(want_gpu: bool) -> Result<(GlesRenderer, String), String> {
     };
     let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
     let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES renderer: {e}"))?;
-    let desc = renderer
+    let desc = gl_renderer_name(&mut renderer);
+    if want_gpu && desc.contains("llvmpipe") {
+        return Err("the hardware EGL device turned out to be llvmpipe".into());
+    }
+    Ok((renderer, format!("OpenGL ES on {desc}"), node))
+}
+
+/// GL_RENDERER of a GLES renderer ("virgl", "llvmpipe (...)", ...).
+pub fn gl_renderer_name(renderer: &mut GlesRenderer) -> String {
+    renderer
         .with_context(|gl| unsafe {
             let p = gl.GetString(ffi::RENDERER);
             if p.is_null() {
@@ -228,11 +251,22 @@ fn init_gles(want_gpu: bool) -> Result<(GlesRenderer, String), String> {
                 std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned()
             }
         })
-        .unwrap_or_default();
-    if want_gpu && desc.contains("llvmpipe") {
-        return Err("the hardware EGL device turned out to be llvmpipe".into());
+        .unwrap_or_default()
+}
+
+impl Gfx {
+    /// The OpenGL ES path on a renderer the KMS backend created.
+    pub fn from_kms_renderer(
+        renderer: GlesRenderer,
+        desc: String,
+        node: Option<libc::dev_t>,
+        size: Size<i32, Physical>,
+        scale: f64,
+    ) -> Result<Gfx, String> {
+        let mut g = GlesGfx::new(renderer, desc, size, scale)?;
+        g.render_node = node;
+        Ok(Gfx::Gles(g))
     }
-    Ok((renderer, format!("OpenGL ES on {desc}")))
 }
 
 impl GlesGfx {
@@ -267,6 +301,7 @@ impl GlesGfx {
             age: 0,
             fx: GlesFx { clip, shadow, shadows: HashMap::new() },
             desc,
+            render_node: None,
         })
     }
 }
@@ -457,6 +492,8 @@ where
     Win(Clip<RescaleRenderElement<WaylandSurfaceRenderElement<R>>>),
     Closing(Clip<RescaleRenderElement<TextureRenderElement<R::TextureId>>>),
     Shadow(Shadow),
+    /// A plain square pointer (KMS backend only; the spike has no cursor theme).
+    Solid(SolidColorRenderElement),
 }
 
 impl<R: Renderer> From<WaylandSurfaceRenderElement<R>> for OutElem<R>
@@ -475,6 +512,7 @@ macro_rules! each {
             OutElem::Win($e) => $body,
             OutElem::Closing($e) => $body,
             OutElem::Shadow($e) => $body,
+            OutElem::Solid($e) => $body,
         }
     };
 }
@@ -531,7 +569,13 @@ where
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        each!(self, e => e.draw(frame, src, dst, damage, opaque_regions, cache))
+        match self {
+            OutElem::Solid(e) => RenderElement::<R>::draw(e, frame, src, dst, damage, opaque_regions, cache),
+            OutElem::Surface(e) => e.draw(frame, src, dst, damage, opaque_regions, cache),
+            OutElem::Win(e) => e.draw(frame, src, dst, damage, opaque_regions, cache),
+            OutElem::Closing(e) => e.draw(frame, src, dst, damage, opaque_regions, cache),
+            OutElem::Shadow(e) => e.draw(frame, src, dst, damage, opaque_regions, cache),
+        }
     }
 
     fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
@@ -621,15 +665,21 @@ impl SceneFx<GlesRenderer> for GlesFx {
         );
         let area: Rectangle<i32, Logical> = area_phys.to_logical(scale).to_i32_round();
         let area_phys_i = area.to_f64().to_physical(scale);
-        // Box and hole relative to the element, in physical pixels.
+        // Box and hole relative to the element. The shader works in the
+        // element's own units: Smithay passes the area's *logical* size as
+        // `size`, so `v_coords * size` is logical. Everything given to the
+        // shader is therefore converted from physical pixels to logical ones
+        // (dividing by the scale); at scale 1 the two are the same.
+        let k = 1.0 / scale;
         let bx = [
-            (rect.loc.x - area_phys_i.loc.x) as f32,
-            (rect.loc.y + off_y - area_phys_i.loc.y) as f32,
-            (rect.loc.x + rect.size.w - area_phys_i.loc.x) as f32,
-            (rect.loc.y + off_y + rect.size.h - area_phys_i.loc.y) as f32,
+            ((rect.loc.x - area_phys_i.loc.x) * k) as f32,
+            ((rect.loc.y + off_y - area_phys_i.loc.y) * k) as f32,
+            ((rect.loc.x + rect.size.w - area_phys_i.loc.x) * k) as f32,
+            ((rect.loc.y + off_y + rect.size.h - area_phys_i.loc.y) * k) as f32,
         ];
-        let hole = [bx[0], bx[1] - off_y as f32, bx[2], bx[3] - off_y as f32];
-        let params = [radius, sigma as f32, p.opacity * alpha, 0.0];
+        let off_l = (off_y * k) as f32;
+        let hole = [bx[0], bx[1] - off_l, bx[2], bx[3] - off_l];
+        let params = [(radius as f64 * k) as f32, (sigma * k) as f32, p.opacity * alpha, 0.0];
         let key = [bx[0], bx[1], bx[2], bx[3], params[1], params[2]];
         let uniforms = || {
             vec![Uniform::new("box", bx), Uniform::new("hole", hole), Uniform::new("params", params)]
@@ -860,6 +910,31 @@ impl Comp {
             fb_height,
         };
         let result = match &mut self.gfx {
+            Gfx::Gles(g) if self.kms.is_some() => {
+                let kms = self.kms.as_mut().unwrap();
+                if !kms.active || kms.flip_pending {
+                    // The next page flip will repaint.
+                    self.dirty = true;
+                    return;
+                }
+                let t = Instant::now();
+                let (mut elems, animating) = build_scene(&mut g.renderer, &mut g.fx, &scene);
+                let build_us = t.elapsed().as_micros() as u64;
+                // The pointer, on top.
+                let p = self.cursor_pos.to_physical(scale).to_i32_round::<i32>();
+                let sz = (12.0 * scale).round() as i32;
+                let b = (2.0 * scale).round().max(1.0) as i32;
+                elems.insert(0, OutElem::Solid(SolidColorRenderElement::new(
+                    self.cursor_ids.1.clone(), Rectangle::new((p.x + b, p.y + b).into(), (sz - 2 * b, sz - 2 * b).into()),
+                    CommitCounter::default(), [1.0, 1.0, 1.0, 1.0], Kind::Cursor)));
+                elems.insert(1, OutElem::Solid(SolidColorRenderElement::new(
+                    self.cursor_ids.0.clone(), Rectangle::new(p, (sz, sz).into()),
+                    CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Cursor)));
+                kms.render(&mut g.renderer, &elems).map(|drawn| {
+                    let full = Rectangle::from_size(self.cfg.size);
+                    FrameOut { drawn, damage: if drawn { vec![full] } else { vec![] }, animating, build_us }
+                })
+            }
             Gfx::Gles(g) => {
                 let age = g.age;
                 let r = (|| {
@@ -930,7 +1005,23 @@ impl Comp {
 
     /// Read the whole output as RGBA8 (top-left origin).
     pub fn read_output(&mut self) -> Result<(u32, u32, Vec<u8>), String> {
-        if self.dirty || self.stats.frames_drawn == 0 {
+        if self.kms.is_some() {
+            // The screen's buffers belong to KMS: draw the same scene into
+            // the offscreen buffer, in full, and read that.
+            if let Gfx::Gles(g) = &mut self.gfx {
+                let scene = SceneInput {
+                    space: &self.space,
+                    output: &self.output,
+                    closing: &self.closing,
+                    scale: self.cfg.scale,
+                    effects: self.cfg.effects && !self.cfg.single_app,
+                    radius: self.cfg.corner_radius,
+                    fb_height: self.cfg.size.h as f32,
+                };
+                let mut fb = g.renderer.bind(&mut g.fb).map_err(|e| format!("bind: {e}"))?;
+                render_into(&mut g.renderer, &mut fb, &mut g.damage, 0, &mut g.fx, &scene)?;
+            }
+        } else if self.dirty || self.stats.frames_drawn == 0 {
             self.repaint();
         }
         let size = self.cfg.size;

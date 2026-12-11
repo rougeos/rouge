@@ -2,10 +2,12 @@
 //!
 //! One process is one desktop. The headless backend renders into an
 //! offscreen buffer with OpenGL ES (a GPU render node, else llvmpipe) or
-//! pixman. A DRM/KMS backend would sit beside `render.rs` (see README).
+//! pixman. With `--kms`, the same scene goes to a display through DRM/KMS
+//! (`drm.rs`).
 
 mod anim;
 mod control;
+mod drm;
 mod effects;
 mod render;
 mod state;
@@ -41,12 +43,13 @@ struct Args {
     effects: bool,
     spawn: Vec<String>,
     app: Option<Vec<String>>,
+    kms: bool,
 }
 
 fn usage() -> ! {
     eprintln!(
         "usage: compositor-spike [--size WxH] [--scale F] [--renderer auto|gpu|llvmpipe|pixman]\n\
-         \x20                       [--socket NAME] [--control PATH] [--no-effects]\n\
+         \x20                       [--socket NAME] [--control PATH] [--no-effects] [--kms]\n\
          \x20                       [--spawn 'shell command']... [--app PROGRAM ARGS...]\n\
          --app starts single-app mode: the program is shown full-size with no shell\n\
          and the compositor exits when it exits."
@@ -64,6 +67,7 @@ fn parse_args() -> Args {
         effects: true,
         spawn: vec![],
         app: None,
+        kms: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -87,6 +91,7 @@ fn parse_args() -> Args {
             "--socket" => a.socket = Some(val()),
             "--control" => a.control = Some(val()),
             "--no-effects" => a.effects = false,
+            "--kms" => a.kms = true,
             "--spawn" => a.spawn.push(val()),
             "--app" => {
                 let rest: Vec<String> = it.by_ref().collect();
@@ -149,19 +154,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(PostAction::Continue)
     })?;
 
-    // The one virtual output.
-    let size = smithay::utils::Size::from(args.size);
+    // With --kms: a seat session, the GPU and the display's connector first,
+    // since the output takes the connector's mode.
+    let kms_open = if args.kms { Some(drm::open()?) } else { None };
+
+    // The one output: virtual, or the display's.
+    let (size, refresh) = match &kms_open {
+        Some((_, _, k)) => (k.mode.size, k.mode.refresh),
+        None => (smithay::utils::Size::from(args.size), 60_000),
+    };
     let output = Output::new(
-        "HEADLESS-1".into(),
+        kms_open.as_ref().map(|(_, _, k)| k.connector_name.clone()).unwrap_or_else(|| "HEADLESS-1".into()),
         PhysicalProperties {
             size: (0, 0).into(),
             subpixel: Subpixel::Unknown,
             make: "Spike".into(),
-            model: "Headless".into(),
+            model: if args.kms { "KMS".into() } else { "Headless".into() },
             serial_number: "0".into(),
         },
     );
-    let mode = Mode { size, refresh: 60_000 };
+    let mode = Mode { size, refresh };
     output.change_current_state(
         Some(mode),
         Some(Transform::Normal),
@@ -170,7 +182,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     output.set_preferred(mode);
 
-    let gfx = Gfx::new(args.renderer, size, args.scale)?;
+    let (gfx, kms_pending) = match kms_open {
+        Some((renderer, desc, k)) => {
+            let node = k.render_node();
+            (Gfx::from_kms_renderer(renderer, desc, node, size, args.scale)?, Some(k))
+        }
+        None => (Gfx::new(args.renderer, size, args.scale)?, None),
+    };
     let control_path = args.control.clone().map(std::path::PathBuf::from).unwrap_or_else(|| {
         std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap())
             .join(format!("{}.ctl", socket_name.to_string_lossy()))
@@ -196,6 +214,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         control,
         start_time,
     );
+
+    if let Some(k) = kms_pending {
+        let render::Gfx::Gles(g) = &mut state.gfx else { unreachable!() };
+        let kms = k.start(&state.output, &mut g.renderer, &event_loop.handle())?;
+        state.kms = Some(kms);
+        let c = state.output_logical_rect().size;
+        state.cursor_pos = (c.w as f64 / 2.0, c.h as f64 / 2.0).into();
+    }
 
     // Reap ordinary children automatically.
     unsafe {
@@ -228,8 +254,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         socket_name.to_string_lossy(),
         control_path.display(),
         state.gfx.describe(),
-        args.size.0,
-        args.size.1,
+        size.w,
+        size.h,
         args.scale
     );
     use std::io::Write;

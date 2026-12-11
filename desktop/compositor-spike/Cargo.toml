@@ -27,7 +27,11 @@ base64 = "0.22"
 git = "https://github.com/Smithay/smithay.git"
 rev = "18f064c34da9d5d4aa32f0ba44408e5934f2475c"
 default-features = false
-features = ["wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm"]
+features = [
+    "wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm",
+    # DRM/KMS backend (--kms): seat session, udev, libinput, GBM.
+    "backend_session_libseat", "backend_udev", "backend_libinput", "backend_gbm",
+]
 
 [profile.release]
 debug = "line-tables-only"

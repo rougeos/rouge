@@ -5,6 +5,8 @@ source "$(dirname "$0")/lib.sh"
 R="${1:-llvmpipe}"; S="${2:-10}"
 OUT="$RES/step5-measure-$R${TAG:+-$TAG}"; rm -rf "$OUT"; mkdir -p "$OUT"
 M() { python3 "$HERE/dev/measure.py" "$@"; }
+# Never leave desktops behind if a step fails.
+trap 'for n in 1 2 3; do stop_comp "m-$n"; done' EXIT
 app_pid() { ctl "$1" list | python3 -c "import json,sys; print([w['pid'] for w in json.load(sys.stdin)['windows'] if w['app_id']=='$2'][0])"; }
 
 {

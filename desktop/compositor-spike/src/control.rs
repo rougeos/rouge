@@ -164,6 +164,7 @@ fn handle_request(state: &mut Comp, req: Request) -> Value {
             "single_app": state.cfg.single_app,
             "human_lock": state.control.human_lock,
             "dmabuf": state.dmabuf_global.is_some(),
+            "dmabuf_feedback_render_node": state.gfx.render_node().map(|d| format!("{}:{}", libc::major(d), libc::minor(d))),
         }),
         Request::List => json!({"ok": true, "windows": list_windows(state)}),
         Request::Stats => {
@@ -418,7 +419,7 @@ pub fn pointer_button(state: &mut Comp, button: u32, bstate: ButtonState) {
     pointer.frame(state);
 }
 
-fn scroll(state: &mut Comp, dx: f64, dy: f64) {
+pub fn scroll(state: &mut Comp, dx: f64, dy: f64) {
     let mut frame = AxisFrame::new(now()).source(AxisSource::Wheel);
     if dy != 0.0 {
         frame = frame.value(Axis::Vertical, dy).v120(Axis::Vertical, (dy / 15.0 * 120.0) as i32);
@@ -431,7 +432,7 @@ fn scroll(state: &mut Comp, dx: f64, dy: f64) {
     pointer.frame(state);
 }
 
-fn send_key(state: &mut Comp, evdev: u32, pressed: bool) {
+pub fn send_key(state: &mut Comp, evdev: u32, pressed: bool) {
     let kb = state.seat.get_keyboard().unwrap();
     let st = if pressed { KeyState::Pressed } else { KeyState::Released };
     kb.input::<(), _>(state, Keycode::new(evdev + 8), st, SERIAL_COUNTER.next_serial(), now(), |_, _, _| {
