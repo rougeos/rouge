@@ -343,7 +343,7 @@ The industry is converging on a hybrid:
 - **First-party apps:** draw with vello_cpu into shared-memory buffers (`wl_shm`). No GPU emulation.
 - **GTK4 apps:** use GTK's GL renderer on llvmpipe or its Cairo renderer (`GSK_RENDERER=cairo`); measure both.
 - **Chromium:** uses its own CPU path (`--disable-gpu`); WebGL falls back to SwiftShader.
-- **Agent desktops never touch the GPU.** One agent cannot stall the user's display, and Olo's documented incident, where a dozen GPU-rendered test desktops froze the user's session (HACKING.md, `gpu_priority`), cannot happen.
+- **GPU use (revised after D40).** The original text here said agent desktops never touch the GPU. The owner has since decided that rendering is GPU-first, with CPU rendering as the fallback for cloud agents. Two costs of giving agent desktops the GPU remain and are open as Q64: a GPU shared with agents lets a busy agent stall the user's display (Olo documents a dozen GPU-rendered test desktops freezing the user's session; HACKING.md, `gpu_priority`), and a GPU device inside an agent's container exposes the GPU driver to code the agent runs ([05-agent-runtime.md](05-agent-runtime.md)).
 
 ### 5.3 Watching and taking over
 
@@ -554,4 +554,31 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 - GTK 4, libadwaita and Qt on the host, and a fallback portal backend. Third-party apps bring their own toolkits in their Flatpak runtimes.
 
 One gap in what is present: the SDK's aarch64 Mesa has no virtio (Venus) Vulkan driver, so Rouge in an aarch64 VM would fall back to software Vulkan unless the base adds it.
+
+## 12. Requirements from the state, app and agent decisions
+
+Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the original analysis did not cover. The details of the state model are in [04-state-model.md](04-state-model.md). Nothing here is designed yet.
+
+**Sign-in screen and user switching (D22, D28)**
+
+- The system is multi-user. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by that user's password at our own sign-in screen, the only prompt after power-on.
+- The sign-in screen is ours: a compositor session that runs before any user's folder is unlocked. The proposed route is that it talks to systemd-homed directly.
+- It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
+- Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session.
+- Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
+
+**Folder layout (D25)**
+
+- A user's folder holds exactly `apps`, `config` and `user`. Nothing writes to the folder's root.
+- The file manager presents `user` as Home.
+- The session's XDG locations live under `~/config/xdg/`. The shell and first-party apps keep their own state under `config` or `apps`, never elsewhere.
+
+**Apps and agents (D21, D23, D24, D26)**
+
+- Apps are Flatpaks with read-write access to `~/user`, and no access to other apps or to settings.
+- Agents get `~/user` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
+
+**Settings (D30, D31)**
+
+- Settings must show which values belong to the machine and which to the user. A Wi-Fi network or Bluetooth device is private to the user unless they deliberately share it with the machine.
 
