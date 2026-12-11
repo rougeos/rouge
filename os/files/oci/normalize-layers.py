@@ -42,19 +42,9 @@ def strip_dot(name):
 
 
 def rewrite_layer(src, dst, keep_checksum, keep_dot):
-    sha = hashlib.sha256()
-
-    class Hashing:
-        def __init__(self, f):
-            self.f = f
-
-        def write(self, b):
-            sha.update(b)
-            return self.f.write(b)
-
     with open(src, "rb") as fin, open(dst, "wb") as fout:
         tin = tarfile.open(fileobj=fin, mode="r:")
-        tout = tarfile.open(fileobj=Hashing(fout), mode="w:", format=tarfile.PAX_FORMAT)
+        tout = tarfile.open(fileobj=fout, mode="w:", format=tarfile.PAX_FORMAT)
         for member in tin:
             if not keep_dot:
                 if member.name in (".", "./"):
@@ -73,6 +63,10 @@ def rewrite_layer(src, dst, keep_checksum, keep_dot):
                 tout.addfile(member)
         tout.close()
         tin.close()
+    sha = hashlib.sha256()
+    with open(dst, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            sha.update(chunk)
     return "sha256:" + sha.hexdigest(), os.path.getsize(dst)
 
 
