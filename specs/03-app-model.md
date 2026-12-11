@@ -1,84 +1,64 @@
-# 03: App model, Flatpak or OCI
+# 03: App model: Flatpak
 
-Status: **Proposed, awaiting owner decision.** Nothing here is decided. This spec answers open question Q5 in [open-questions.md](open-questions.md).
+Status: **The app model is decided: Flatpak (D21).** The layout and access rules below follow D18, D22 to D26, D28, D30 and D31 in [open-questions.md](open-questions.md), and [04-state-model.md](04-state-model.md), which is the reference for the user's folder, encryption, the runtime cache and access rules. What is still open is marked with its question ID: app source and policy (Q15), the Flatpak data-directory patch (Q16), per-app network policy (Q17), paid apps (Q18), X11 apps (Q11), and how agents use apps (Q29, a proposal in section 8).
 
-Research date: 2026-12-10. Facts were checked on the web on that date and are cited inline. Anything I could not confirm is marked **unverified**. Numbers labelled "measured" come from Flathub's public API (`https://flathub.org/api/v2/...`), which I queried on 2026-12-10.
+Research date: 2026-12-10. Facts were checked on the web on that date and are cited inline. Anything not confirmed is marked **unverified**. Numbers labelled "measured" come from Flathub's public API (`https://flathub.org/api/v2/...`), queried on 2026-12-10.
 
 ## Terms used
 
 - **Flatpak**: a Linux app packaging and sandboxing system. An app is built against a shared **runtime** (a versioned base set of libraries such as the Freedesktop, GNOME or KDE platform) and runs in a sandbox built by **bubblewrap** (`bwrap`), a small tool that sets up Linux namespaces.
-- **Flathub**: the main public Flatpak repository, run by the GNOME Foundation community.
+- **Installation**: a directory where Flatpak keeps apps and runtimes. A **system installation** is written by Flatpak's privileged helper; a **user installation** is written by the user directly.
+- **Flathub**: the main public Flatpak repository.
 - **OSTree**: a content-addressed, git-like file store. Flathub ships apps as OSTree commits.
-- **OCI**: Open Container Initiative. Here it means OCI images (layered tarballs plus a JSON manifest, stored in registries such as GHCR) and OCI runtimes (`crun`, `runc`) that start containers from them. **Podman** is the usual rootless container engine on top.
-- **Portal**: a D-Bus service (`xdg-desktop-portal`) that a sandboxed app calls to get something from outside the sandbox (pick a file, open a URL, take a screenshot). The generic **frontend** checks who is calling and forwards the request to a desktop-specific **backend** that shows the UI. The desktop writes the backends.
-- **Static permission**: a hole in the sandbox declared in the app's manifest at build time (for example "full home directory access"), granted at install with no prompt.
-- **Document portal**: a FUSE filesystem at `/run/user/<uid>/doc` that exposes only the files the user picked to a given app.
+- **Portal**: a D-Bus service (`xdg-desktop-portal`) that a sandboxed app calls to get something from outside the sandbox (pick a file, open a URL, take a screenshot). The generic **frontend** checks who is calling and forwards the request to a desktop-specific **backend** that shows the UI. We write the backends.
+- **Static permission**: a hole in the sandbox declared in the app's manifest at build time (for example "full home folder access"), granted at install with no prompt.
+- **Override**: a permission change applied on top of the manifest, stored in an installation's `overrides/` folder.
+- **Runtime cache**: the machine-level Flatpak installation that holds runtimes only, shared by all users (D31; [04](04-state-model.md) section 4.1).
 
-## 1. Summary
+## 1. Decision and summary
 
-**Recommendation: Flatpak**, run as one Flatpak installation per app under `~/apps/<app-id>/`, with a shared, garbage-collected pool of runtimes, a small carried patch (or a symlink workaround) to move per-app data out of `~/.var/app`, our own Rust portal backends, and our own store on top of Flathub's catalog.
+**Decided (D21): every app the user installs is a Flatpak.** There is one way to install an app, and it is the store. Dev environments and agent environments are containers ([05](05-agent-runtime.md)); they are a different product surface, not a second app model (section 2).
 
-The reasons, in order:
+The design, in one paragraph: each user's apps live in that user's encrypted folder, one Flatpak user installation per app at `~/apps/<id>/` (D25). Runtimes, GL drivers and theme and locale extensions live in one machine-level system installation, the runtime cache, shared by all users and holding no settings or secrets (D31). A global override generated from the OS image gives every app read-write access to `~/user` and denies the rest of the home folder and the host (D24, D26). The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/` with a small Flatpak patch (Q16). We write the portal backends, the permission UI and the store, on top of Flathub's catalog (Q15).
 
-1. **Ecosystem on day one.** Flathub lists 3,822 desktop apps, 2,295 of them verified by their developers ([Flathub statistics](https://flathub.org/statistics)). In a random sample of 600 Flathub apps, 88% have aarch64 builds; among the 150 most popular, 80% do (measured). An OCI-only app model starts at zero apps, and nobody but us would package for it.
-2. **The work we would have to do anyway is the same in both options.** Portal backends, a permission UI, a store UI and theme integration are needed for any sandboxed app on our desktop, OCI or Flatpak. OCI adds, on top of that, a sandbox profile, app identity in the portal frontend, a manifest and permission format, build tooling, signing, an update service and a catalog. That is a multi-year, multi-person effort (my estimate in section 5).
-3. **`~/apps/<app>/` is reachable with Flatpak.** Flatpak's install location is configurable per installation, and runtime lookup already falls through to other installations (verified in the source, section 4). Only the per-app data directory (`~/.var/app/<id>`) is hard-coded, and it is hard-coded in three places.
-4. **Flatpak is healthy again and moving toward OCI.** It stagnated in 2024 and early 2025, but has had a new maintainer team since late 2025, regular releases through November 2026, and a published plan ("Flatpak Next") that makes the storage backend swappable between OSTree, OCI and disk images ([heise, June 2026](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)).
+What we build:
 
-**Runner-up: OCI**, in its only realistic form: a curated catalog that we package ourselves, run with Podman/crun, plus a new xdg-desktop-portal app-identity backend upstream. It wins on uniform tooling (one runtime for apps, dev environments and agents; GHCR for everything) and on finer per-app network control, and it loses badly on catalog size and on the amount of new infrastructure.
+- **Portal backends** in Rust: at least FileChooser, Access (permission prompts), Settings (color scheme, accent color, reduced motion; the last added in 1.21.0, [NEWS](https://github.com/flatpak/xdg-desktop-portal/blob/main/NEWS.md)), Screenshot, ScreenCast and RemoteDesktop (with PipeWire), Notification, AppChooser, Inhibit, Background, GlobalShortcuts, Print, DynamicLauncher, and probably Secret. COSMIC's Rust backend shows the scale: its `.portal` file declares six interfaces ([xdg-desktop-portal-cosmic](https://github.com/pop-os/xdg-desktop-portal-cosmic)), and the `ashpd` crate provides Rust backend traits ([docs.rs](https://docs.rs/crate/ashpd/latest)). `xdg-desktop-portal-gtk` can cover missing interfaces during bring-up, but it needs GTK on the host, which freedesktop-sdk does not provide as an element ([07](07-from-source-base.md) section 11); so bring-up uses it only in a development image, or we add an element.
+- **A permission UI**: each app's overrides and portal grants.
+- **A store**: UI over `libflatpak` or the `flatpak` CLI. Flathub publishes AppStream metadata and a public API; GNOME Software, KDE Discover and [Bazaar](https://github.com/kolunmi/Bazaar) show the job is mostly UI.
+- **Layout glue**: per-app installations, the runtime cache rules, the data-directory patch, and the cleanup collector (sections 4 and 9).
 
-**What would flip it to OCI:**
+freedesktop-sdk provides Flatpak, bubblewrap, the portal frontend and OSTree as elements ([07](07-from-source-base.md) section 11). The Flatpak runtimes are themselves built from freedesktop-sdk, so the host and the Freedesktop runtime share their libraries' origin.
 
-- The owner decides that a small curated catalog (tens to low hundreds of apps we package) is acceptable for the product, and that uniform container tooling and per-app network policy matter more than breadth.
-- Flatpak's maintenance relapses, or Flatpak Next forces a disruptive migration before it is ready.
-- The proof experiment (section 10) shows the per-app layout cannot be made to work without a large, uncarriable Flatpak fork.
+## 2. Why Flatpak and not OCI (the record)
 
-A middle path that keeps Flatpak but uses OCI for distribution (Flatpak apps stored in an OCI registry such as GHCR, as Fedora already does) is covered in section 6. It stays one app model.
+Pillar 4 offered 100% Flatpak or 100% OCI. The comparison, kept short:
 
-## 2. Comparison
-
-| Dimension | Flatpak | OCI (Podman/crun, our own app layer) |
+| | Flatpak | OCI as the app model (Podman/crun, our own app layer) |
 | --- | --- | --- |
-| Apps available day one | ~3,800 desktop apps on Flathub, ~2,300 verified ([Flathub](https://flathub.org/statistics)) | None. Generic container images exist, but not packaged desktop apps with metadata and sandbox profiles |
-| aarch64 coverage | 88% of a random sample, 80% of the top 150 (measured); gaps include Steam, Discord, Spotify, Zoom, OBS, Blender, Thunderbird | Whatever we build |
-| Sandbox | Mature, bubblewrap-based, per-app; known holes from static permissions; one critical escape fixed in April 2026 | Namespaces, seccomp, SELinux/AppArmor available; no desktop-app profile exists; we would design it |
-| Permission model | Exists (manifest permissions plus portals). Being tightened in Flatpak Next | Must be invented |
-| Portal integration | Native: the portal frontend identifies Flatpak apps | Portal frontend sees a containerized app as a host app; needs an upstream change to identify it and to map document paths |
-| Fit with `~/apps/<app>/` | Install dir configurable; per-app data dir hard-coded to `~/.var/app` (small patch or symlinks) | Fully ours to design |
-| Shared dependencies | Runtimes (0.7–1.1 GB each) shared across apps | Image layers shared if images share bases; otherwise duplicated |
-| Updates | Built in, OSTree deltas; OCI remotes supported | Registry pulls by layer; update service, policy and UI are ours |
-| GPU / Nvidia | Mesa from the runtime; Nvidia userspace as a version-matched Flatpak extension | Nvidia via CDI from the host driver; Mesa in the image or bind-mounted from host |
-| CLI apps | Flathub refuses console apps | Natural |
-| Agents and dev environments | Different stack from the dev/agent containers | Same stack |
-| Store / catalog | AppStream metadata and APIs exist; we write the UI | All ours, including hosting and review |
-| New code we must write | Portal backends, permission UI, store UI, layout glue, GC | All of the left, plus sandbox, launcher, identity, manifest format, builder, signing, update service, catalog, and packaging every app |
-| Upstream health | Recovered since late 2025; rewrite planned | Podman and crun are healthy, but there is no upstream for "desktop apps as OCI" |
+| Apps on day one | 3,822 desktop apps on Flathub, 2,295 verified ([Flathub statistics](https://flathub.org/statistics)) | None. No upstream ships desktop apps as OCI images with a sandbox manifest; we would package every app |
+| aarch64 | 88% of a random 600 apps, 80% of the top 150 (measured) | Whatever we build |
+| Sandbox, permissions, portal identity | Exist and mature; the portal frontend identifies Flatpak apps | All to invent: sandbox profile, manifest format, and an upstream portal change so a container is not treated as a host app ([xdp-app-info-host.c](https://github.com/flatpak/xdg-desktop-portal/blob/main/shared/xdp-app-info-host.c)) |
+| Updates, signing, catalog | Built in; OSTree deltas; AppStream | Ours to build |
+| Per-app network policy | On or off only today | Natural, with a network namespace per container |
+| Tooling | A different stack from dev and agent containers | One stack for apps, dev environments and agents |
+| New code beyond what both need | Layout glue | Sandbox, launcher, identity, manifest, builder, signing, update service, catalog, and packaging every app: a multi-year, multi-person effort (estimate) |
 
-## 3. Flatpak as the only app model
+Portal backends, permission UI, store UI and theming are needed either way. OCI's real advantages, uniform tooling and per-app network namespaces, did not outweigh starting with no apps. OCI remains in two roles: as a **distribution format** for Flatpaks (Flatpak supports `oci+https://` remotes; Fedora ships its whole Flatpak catalog this way, [Fedora docs](https://docs.fedoraproject.org/pt/flatpak/installation/)), which is an option under Q15 (section 7), and as the format of dev and agent environments ([05](05-agent-runtime.md)).
+
+## 3. Flatpak as it is today
 
 ### How it works
 
-An app is a directory tree mounted at `/app` inside the sandbox. Its runtime is mounted at `/usr`. Both are stored in an OSTree repository and "deployed" (checked out with hard links) under the installation directory. Flatpak also supports `oci+https://` remotes, where apps and runtimes are OCI images in a container registry; Fedora ships all its Flatpaks this way from `registry.fedoraproject.org` ([Fedora docs](https://docs.fedoraproject.org/pt/flatpak/installation/), [LWN, Nov 2025](https://lwn.net/SubscriberLink/1045247/b10b84a92c27c08a/)). Flathub itself still uses OSTree.
-
-`flatpak run` builds the sandbox with bubblewrap. By default the app gets no network, no devices beyond `/dev/null`, no view of host processes, a filtered session bus (through `xdg-dbus-proxy`), and a writable private directory at `~/.var/app/<id>` ([Flatpak sandbox permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html)). Everything else comes from static permissions or portals.
-
-Host fonts appear read-only at `/run/host/fonts` and `/run/host/user-fonts`, and host icons at `/run/host/share/icons` ([Flatpak desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html)).
-
-### What our desktop must implement
-
-- **Portal backends.** The frontend (`xdg-desktop-portal`) is reusable. We write the backends that show UI: at least FileChooser, Access (permission prompts), Settings (color scheme, accent color, reduced motion; the last was added in 1.21.0, [NEWS](https://github.com/flatpak/xdg-desktop-portal/blob/main/NEWS.md)), Screenshot, ScreenCast and RemoteDesktop (with PipeWire), Notification, AppChooser, Inhibit, Background, GlobalShortcuts, Print, DynamicLauncher, and probably Secret. COSMIC's Rust backend shows the scale and the route: its `.portal` file declares six interfaces (Access, FileChooser, RemoteDesktop, Screenshot, Settings, ScreenCast) ([xdg-desktop-portal-cosmic](https://github.com/pop-os/xdg-desktop-portal-cosmic)), and the `ashpd` crate provides Rust backend traits ([docs.rs](https://docs.rs/crate/ashpd/latest)). We can fall back to `xdg-desktop-portal-gtk` for missing interfaces during bring-up.
-- **Permission UI.** Showing and editing each app's static permissions (the `overrides` file in the installation) and portal grants (the permission store).
-- **A store.** Flathub publishes AppStream metadata and a public API; existing front ends (GNOME Software, KDE Discover, [Bazaar](https://github.com/kolunmi/Bazaar)) show the job is UI over `libflatpak`. A Rust store would use `libflatpak` bindings or drive the `flatpak` CLI.
-- **Our layout glue** (section 4) and a garbage collector for shared runtimes and leftover portal state.
-
-Note: all of these except the layout glue are needed in the OCI option too.
+An app is a directory tree mounted at `/app` inside the sandbox; its runtime is mounted at `/usr`. Both are stored in an OSTree repository and deployed (checked out with hard links) under the installation directory. `flatpak run` builds the sandbox with bubblewrap. By default the app gets no network, no devices beyond `/dev/null`, no view of host processes, a filtered session bus (through `xdg-dbus-proxy`), and a writable private data directory ([sandbox permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html)). Everything else comes from static permissions, overrides or portals. Host fonts appear read-only at `/run/host/fonts` and `/run/host/user-fonts`, and host icons at `/run/host/share/icons` ([desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html)).
 
 ### Ecosystem (measured 2026-12-10 unless cited)
 
-- 3,822 desktop apps, 2,295 verified, 5.16 billion downloads since 2018 ([Flathub statistics](https://flathub.org/statistics)). "Verified" means the developer proved ownership of the app ID; community-packaged apps cannot be verified ([Flathub docs](https://docs.flathub.org/docs/for-users/verification)).
-- Flathub builds x86_64 and aarch64 by default; apps opt out with `flathub.json` ([Flathub requirements](https://docs.flathub.org/docs/for-app-authors/requirements)). aarch64 is 1.3% of downloads ([Flathub 2025 year in review](https://flathub.org/ja/year-in-review/2025)).
-- aarch64: 527 of a random 600 apps (88%) and 120 of the 150 most popular (80%) have aarch64 builds. Popular apps without aarch64 include Steam, Discord, Spotify, Zoom, OBS Studio, Blender, Thunderbird, Lutris, Bottles, Wine, Microsoft Edge, Opera, WPS Office and Android Studio. Most are proprietary binaries or x86 game tooling, so they are missing for any app model.
-- Runtime sizes from Flathub's API (installed, x86_64): Freedesktop Platform 25.08 about 671 MB, Freedesktop 26.08 about 724 MB, GNOME 51 about 1,119 MB, KDE 6.11 about 1,093 MB. A small GNOME app like Calculator is 5 MB on top of its runtime.
+- 3,822 desktop apps, 2,295 verified, 5.16 billion downloads since 2018 ([Flathub statistics](https://flathub.org/statistics)). "Verified" means the developer proved ownership of the app ID ([Flathub docs](https://docs.flathub.org/docs/for-users/verification)).
+- Flathub builds x86_64 and aarch64 by default; apps opt out with `flathub.json` ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements)). aarch64 is 1.3% of downloads ([2025 year in review](https://flathub.org/ja/year-in-review/2025)).
+- aarch64 gaps among popular apps: Steam, Discord, Spotify, Zoom, OBS Studio, Blender, Thunderbird, Lutris, Bottles, Wine, Microsoft Edge, Opera, WPS Office, Android Studio. Most are proprietary binaries or x86 game tooling, missing in every format.
+- Runtime sizes (installed, x86_64): Freedesktop 25.08 about 671 MB, Freedesktop 26.08 about 724 MB, GNOME 51 about 1,119 MB, KDE 6.11 about 1,093 MB. A small GNOME app like Calculator is 5 MB on top of its runtime.
+- Flathub refuses console apps ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements)). That fits: CLI tools belong in dev containers.
 
 ### Known weaknesses
 
@@ -90,218 +70,220 @@ Note: all of these except the layout glue are needed in the OCI option too.
 | `--filesystem=host` (read-write) | 300 | 9% |
 | `--device=all` | 674 | 20% |
 | `--socket=x11` (not only fallback) | 1,441 | 42% |
-| Talk to `org.freedesktop.Flatpak` (can run commands on the host via `flatpak-spawn --host`; a deliberate full escape) | 157 | 5% |
+| Talk to `org.freedesktop.Flatpak` (run commands on the host through `flatpak-spawn --host`; a deliberate full escape) | 157 | 5% |
 | `--share=network` | 2,079 | 61% |
 
-An app with home or host access can read every document and write anywhere in the home folder, which breaks both the sandbox and the "no scattered files" rule. The Flatpak maintainers acknowledge this: Flatpak Next plans a "confined mode" that disallows static permissions, plus an "unconfined mode" only for trusted remotes ([heise](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)). We can override any static permission per app (`flatpak override --nofilesystem=home`), at the cost of breaking apps that assume it.
+Our global override cancels `home` and `host` for every app (section 5). Apps that assume them may break; which ones is measured in the proof (section 11). The Flatpak maintainers plan a "confined mode" that disallows static permissions in Flatpak Next ([heise](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)).
 
-**Sandbox escapes.** In April 2026, a Codean Labs audit funded by the Sovereign Tech Agency produced CVE-2026-34078 (critical: any app could read and write host files and run code on the host through symlinks in the Flatpak portal) and CVE-2026-34079 (arbitrary host file deletion), fixed in 1.16.4 ([oss-security](https://openwall.com/lists/oss-security/2026/04/09/3)). Further fixes landed in 1.18.1 and 1.18.4 ([releases](https://github.com/flatpak/flatpak/releases)), and in the portal frontend (arbitrary host file trashing, 1.21.1). The same audit found an escape through the OpenURI portal launching an unsandboxed host app (Yelp) ([Michael Catanzaro, May 2026](https://blogs.gnome.org/mcatanzaro/2026/05/11/flatpak-sandbox-escape-via-yelp/)). That last class matters to us: every unsandboxed host app reachable from a portal is attack surface. Our base should ship as few of them as possible.
+**Sandbox escapes.** In April 2026 a Codean Labs audit funded by the Sovereign Tech Agency produced CVE-2026-34078 (critical: any app could read and write host files and run code on the host through symlinks in the Flatpak portal) and CVE-2026-34079 (arbitrary host file deletion), fixed in 1.16.4 ([oss-security](https://openwall.com/lists/oss-security/2026/04/09/3)). Further fixes landed in 1.18.1 and 1.18.4 ([releases](https://github.com/flatpak/flatpak/releases)) and in the portal frontend (arbitrary host file trashing, 1.21.1). The same audit found an escape through the OpenURI portal launching an unsandboxed host app ([Catanzaro, May 2026](https://blogs.gnome.org/mcatanzaro/2026/05/11/flatpak-sandbox-escape-via-yelp/)). Every unsandboxed host app reachable from a portal is attack surface; our image ships as few as possible.
 
 **Other structural limits** ([LWN, May 2025](https://lwn.net/Articles/1020571/)):
 
-- No network namespace per app. Every app with network shares the host's, so it can reach services bound to localhost. Network sandboxing via `pasta` is on the roadmap ([Wick, Nov 2025](https://blog.sebastianwick.net/posts/flatpak-happenings/)).
+- No network namespace per app. Every app with network shares the host's and can reach services bound to localhost. Network sandboxing through `pasta` is on the roadmap ([Wick, Nov 2025](https://blog.sebastianwick.net/posts/flatpak-happenings/)).
 - Audio goes through the PulseAudio socket, which grants microphone and speakers together; a microphone portal is planned.
 - Nested sandboxing (browsers' own sandboxes) is fragile.
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
-**Runtime size and duplication.** Runtimes are large and versioned. A user with GNOME, KDE and Freedesktop apps across two runtime generations can have 4–6 GB of runtimes. OSTree deduplicates identical files within one repository only.
+**Apps that need host access.** IDEs, system tools, VPN clients, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image.
 
-**CLI apps.** Flathub refuses console software ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements)). That fits this project: CLI tools belong in dev containers.
+### Maintenance health and direction
 
-**Apps that need host access.** IDEs, system tools, VPN clients, backup tools and hardware utilities either break or poke large holes. On this system most of them belong in dev containers or in the base image instead.
+- **2024 to mid-2025: stagnation.** At Linux App Summit 2025 Flatpak was described as "not being actively developed anymore" ([LWN](https://lwn.net/Articles/1020571/)).
+- **Late 2025: recovery.** A new maintainer team (Sebastian Wick with Alex Larsson, Owen Taylor, bbhtt and Adrian Vovk); 1.17.0 added declarative and OCI pre-installation ([Flatpak Happenings](https://blog.sebastianwick.net/posts/flatpak-happenings/)).
+- **2026: steady releases.** 1.18.0 (June), 1.18.1 to 1.18.4 (August to September), 1.18.6 and 1.19.4 (24 November 2026); 1.19 leads to 1.20.0 ([releases](https://github.com/flatpak/flatpak/releases)).
+- **Flatpak Next**, announced May 2026: a Rust rewrite installable beside current Flatpak, with swappable storage (OSTree, OCI, disk images), no bubblewrap, confined and unconfined modes, conditional permissions, isolated XWayland per X11 app, and portals moving from D-Bus to Varlink ([heise](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)). App identity and permissions move to a new **systemd-appd** service; its pull-request status as of October 2026 is **unverified** ([Phoronix](https://www.phoronix.com/news/systemd-appd)). No official code found. Treat it as a 2027-or-later direction. Its systemd dependency is not a constraint for us: freedesktop-sdk ships systemd and we choose its build options (D18).
 
-### Current direction and maintenance health
+## 4. Fitting Flatpak into the per-user layout
 
-- **2024 to mid-2025: stagnation.** At Linux App Summit 2025, Sebastian Wick said Flatpak was "not being actively developed anymore"; reviews took months and key maintainers had left ([LWN](https://lwn.net/Articles/1020571/)).
-- **Late 2025: recovery.** Wick took over maintenance with Alex Larsson, Owen Taylor, bbhtt and Adrian Vovk; the backlog shrank; 1.17.0 added declarative pre-installation and OCI pre-installation (used by bootc-based Aurora and Bluefin and planned for RHEL 10) ([Flatpak Happenings, Nov 2025](https://blog.sebastianwick.net/posts/flatpak-happenings/)).
-- **2026: steady releases.** 1.18.0 (June), 1.18.1 to 1.18.4 (security and fixes, August to September), 1.18.6 and 1.19.4 (24 November 2026). The 1.19 branch leads to 1.20.0 ([GitHub releases](https://github.com/flatpak/flatpak/releases)). Flathub telemetry shows the newest versions in use across distros (measured).
-- **Flatpak Next.** Announced at Linux App Summit, May 2026: a Rust rewrite, installable in parallel with current Flatpak, with swappable storage (OSTree, OCI, DDI), no bubblewrap, confined and unconfined modes, conditional permissions, isolated XWayland per X11 app, and portals moving from D-Bus to Varlink ([heise](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)). App identity and permission management move to a new **systemd-appd** service. As of early October 2026 systemd-appd was being drafted for an initial pull request (reported by Phoronix, [search summary](https://www.phoronix.com/news/systemd-appd); I could not load the page, so the PR status is **unverified**). I found no official Flatpak Next code; a community experiment exists ([razzeee/flatpak-rs](https://github.com/razzeee/flatpak-rs)). Treat Flatpak Next as a 2027-or-later direction, not something to build on now.
-- **Consequence for us:** systemd-appd ties future Flatpak to systemd. Every candidate base under consideration uses systemd, so this is not a blocker, but it is a constraint on the base choice (Q3).
-
-## 4. Fitting Flatpak into `~/apps/<app>/`
-
-### Where Flatpak puts things today
+### Where Flatpak puts things by default
 
 | What | Default location | Configurable? |
 | --- | --- | --- |
-| System installation (apps, runtimes, OSTree repo) | `/var/lib/flatpak` | `FLATPAK_SYSTEM_DIR`; extra installations in `installations.d` under `FLATPAK_CONFIG_DIR` ([command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html)) |
-| User installation | `~/.local/share/flatpak` (`$XDG_DATA_HOME/flatpak`) | `FLATPAK_USER_DIR`; or `flatpak_installation_new_for_path()` in libflatpak |
-| Per-installation overrides (permission changes) | `<installation>/overrides/<id>` | Moves with the installation |
+| System installation | `/var/lib/flatpak` | `FLATPAK_SYSTEM_DIR`; extra installations in `installations.d` ([command reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html)) |
+| User installation | `$XDG_DATA_HOME/flatpak` | `FLATPAK_USER_DIR`, or `flatpak_installation_new_for_path()` in libflatpak |
+| Overrides | `<installation>/overrides/<id>` and `overrides/global` | Moves with the installation |
 | Exported `.desktop` files and icons | `<installation>/exports/share` | Moves with the installation |
-| Per-app data (config, data, cache, state) | `~/.var/app/<id>/{config,data,cache,.local/state}` | **No.** Hard-coded as `g_get_home_dir() + ".var/app"` in `flatpak_get_data_dir()` and two other places ([flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c), [flatpak-run.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-run.c)); community answers confirm it cannot be configured ([Flathub Discourse](https://discourse.flathub.org/t/custom-home-env-variable-for-all-apps/6588)) |
+| Per-app data (config, data, cache, state) | `~/.var/app/<id>/` | **No.** Hard-coded as `g_get_home_dir() + ".var/app"` in `flatpak_get_data_dir()` and two other places ([flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c), [flatpak-run.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-run.c); [Flathub Discourse](https://discourse.flathub.org/t/custom-home-env-variable-for-all-apps/6588)) |
 | Portal permission store and document grants | `$XDG_DATA_HOME/flatpak/db` (one database for all apps) | Follows `XDG_DATA_HOME` |
-| Per-app runtime files | `$XDG_RUNTIME_DIR/app/<id>` | tmpfs, gone at logout |
+| Per-app runtime files | `$XDG_RUNTIME_DIR/app/<id>` | tmpfs, gone at sign-out |
 
-Two facts from the source make a per-app layout possible without forking:
+Two facts from the source make the layout possible without a fork:
 
-1. **Runtime lookup falls through installations.** `flatpak_find_deploy_for_ref()` searches the user installation first, then every system installation ([flatpak-dir-utils.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-dir-utils.c)). So an app can live in its own installation and use a runtime from another one.
-2. **Installs reuse runtimes from system installations.** The CLI transaction calls `flatpak_transaction_add_default_dependency_sources()`, which treats all system installations as sources for already-installed dependencies ([flatpak-transaction.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-transaction.c)). A per-app user installation therefore does not re-download a runtime that is already in the shared pool.
+1. **Runtime lookup falls through installations.** `flatpak_find_deploy_for_ref()` searches the user installation first, then every system installation ([flatpak-dir-utils.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-dir-utils.c)). An app in its own user installation can use a runtime from the system installation.
+2. **Installs reuse runtimes already in system installations.** The CLI transaction calls `flatpak_transaction_add_default_dependency_sources()`, which treats system installations as sources of already-installed dependencies ([flatpak-transaction.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-transaction.c)). A runtime that is missing is, by default, installed into the same installation as the app, so the store installs the runtime into the runtime cache first and then the app (section 4.2).
 
-Writes to a system installation normally go through a root helper over D-Bus, but user installations never use it (`flatpak_dir_use_system_helper()` returns false for user dirs). So the shared pool is written as a *user* installation and read at run time as a *system* installation. **Unverified in practice**: that `FLATPAK_SYSTEM_DIR` pointing at a user-owned directory is read without complaint at run time. The proof experiment tests it.
+### 4.1 The runtime cache (decided, D31)
 
-### Proposed approach
+- Flatpak's own system installation at `/var/lib/flatpak`, on the `@runtimes` subvolume of the machine's data partition, used for runtimes only: platforms, GL drivers, our GTK theme, locale extensions ([04](04-state-model.md) sections 1.3 and 4.1). Apps are never installed there.
+- It is written only by Flatpak's privileged system helper, and objects are checked against the remote's signatures. Flatpak's polkit policy makes `runtime-install` `auth_admin_keep` for active users ([policy](https://github.com/flatpak/flatpak/blob/main/system-helper/org.freedesktop.Flatpak.policy.in)); we ship a rule that allows runtime installs and updates for any active local user without a prompt and denies app installs into this installation.
+- Remotes and the global override come from the OS image (`/etc/flatpak/remotes.d`, regenerated each boot), so the cache holds no settings. Deleting it loses only download time.
+- It may be updated before anyone signs in, when a shared or wired network is up ([04](04-state-model.md) section 7, H7). That is a proposal under Q50.
 
-- Each app is its own Flatpak user installation at `~/apps/<id>/flatpak/` (the store passes the path to libflatpak, or sets `FLATPAK_USER_DIR`).
-- Runtimes, GL drivers, theme extensions and locale extensions live in one shared pool at `~/apps/.shared/flatpak/`, written as a user installation and exposed to every app through `FLATPAK_SYSTEM_DIR` (or an `installations.d` entry generated into `~/config`).
-- Per-app data moves to `~/apps/<id>/data/`. There are two ways to do it:
-  - **Preferred: a small patch** making the per-app data root configurable (about 3 call sites), proposed upstream as an option. Flatpak Next is a natural place to land it, since it is redesigning storage anyway.
-  - **No-patch fallback:** `~/.var/app/<id>` as a symlink to `~/apps/<id>/data`. This leaves a `~/.var` directory of symlinks in home, and Flatpak has hardened symlink handling after several CVEs, so this must be tested before relying on it (**unverified**).
-- The session sets `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` for host processes to places decided in the state-model spec (Q6), so the portal permission store and document database are not scattered.
-- Default policy: the store installs apps with `--nofilesystem=home --nofilesystem=host` overrides unless the user grants them. This is what keeps apps inside their folders. Whether to allow exceptions is an owner question.
+### 4.2 One user installation per app
 
-### Can "delete the folder and the app is gone" be true?
+- Each app is its own Flatpak user installation at `~/apps/<id>/flatpak/`. The store and the desktop's launcher pass that path (`FLATPAK_USER_DIR`, or the libflatpak path API) for every operation on that app, including `flatpak run`.
+- **Install order:** the store resolves the app's runtime and extensions; installs any that are missing into the runtime cache through the system helper; then installs the app into its own installation, where the dependency is found in the system installation and not downloaded again. Step 2 of the proof (section 11) checks that no runtime ever lands in a per-app installation.
+- **Several users.** Each user installs their own apps in their own folder. Two users with the same app store its code twice (tens to hundreds of MB), because encrypted folders cannot share files. Runtimes, the large part, are stored once.
+- **App updates** run only while the user is signed in, because their folder is encrypted otherwise. Runtime updates run at machine level.
 
-Mostly yes, with one honest caveat.
+### 4.3 The app's private data folder (Q16)
 
-- **Gone immediately:** the app's code, its private OSTree repo, its overrides, its desktop file and icons, all its data, config, cache and state.
-- **Left behind until garbage collection:** the shared runtime it used (if no other app uses it), its entries in the portal permission store and document portal, and anything it handed to other services (autostart entries via the Background portal, launchers via DynamicLauncher, notifications). The store runs a collector on every start and on a file-watch of `~/apps/`. It drops runtimes no app references and portal entries for app IDs that no longer have a folder. This is the iOS model too: system frameworks are shared, and the OS cleans up app records.
-- **Not covered:** files an app wrote into user documents with permission (correct, since they belong to the user), and anything an app wrote with a home or host permission the user granted.
+The app's data must move from `~/.var/app/<id>` to `~/apps/<id>/data/`.
 
-Putting each runtime inside every app folder would make the deletion literal. It would cost 0.7–1.1 GB per app, unless the filesystem supports reflinks (btrfs, XFS) and the store copies with them. That is possible, but I do not recommend it.
+- **Proposed: a small patch** making the per-app data root configurable (about three call sites), carried until it lands upstream. Flatpak Next, which redesigns storage, is a natural place for it. Flatpak 1.20 has not shipped and has no such option, as far as could be found ([04](04-state-model.md) section 9.1).
+- **The symlink fallback no longer works.** Earlier this spec offered `~/.var/app/<id>` as a symlink to `~/apps/<id>/data`. Under D25 the folder root is read-only and holds exactly `apps`, `config` and `user` ([04](04-state-model.md) section 1.1), so `~/.var` cannot exist. A remaining no-patch route is for the launcher to start each app in a private mount namespace where `~/.var/app/<id>` is a bind mount of `~/apps/<id>/data` over a tmpfs home view (**unverified**; it adds a layer under bubblewrap). In practice Q16 becomes "carry the patch".
 
-## 5. OCI as the only app model
+### 4.4 Host session XDG locations
 
-### What exists today
+Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`. The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents`.
 
-- **Podman with Wayland, PipeWire and portal sockets passed in.** This works and is documented: bind-mount `$XDG_RUNTIME_DIR/wayland-0`, the PipeWire socket and `/dev/dri`, and disable or relabel SELinux for the socket ([guide, Mar 2026](https://oneuptime.com/blog/post/2026-03-18-use-podman-fedora-silverblue/view)). [x11docker](https://github.com/mviereck/x11docker) packages this with a security focus but is old. [Litterbox](https://github.com/Gerharddc/Litterbox) (Rust, 2025–26) does it for developer sandboxes with Landlock, and its own slides list full compositor and clipboard access and PipeWire as open risks ([FOSS North 2026](https://foss-north.se/2026/slides/gdeclercq-litterbox.pdf)). None of these is an app platform: there is no manifest, permission model, catalog or update story.
-- **Distrobox and Toolbx.** These run a whole distro in a container and export apps to the host menu. They are explicitly not sandboxes: "Isolation and sandboxing are not the main aims of the project", and the container has full home access ([distrobox.it](https://distrobox.it/)). Vanilla OS uses this (Apx) for CLI tools and still uses Flatpak for GUI apps ([Register](https://www.theregister.com/2024/07/31/vanilla_os_friendly_radical/)). Useful for dev environments, wrong for apps.
-- **systemd portable services and sysexts.** Portable services are for system services, not desktop apps ([systemd.io](https://systemd.io/PORTABLE_SERVICES/)). sysexts overlay `/usr` and so extend the base. That conflicts with "nothing installs into the base". KDE Linux uses sysext only for CLI tools and developers, and Flatpak for apps ([KDE Linux docs](https://linux.kde.org/docs/apps-and-games/)).
-- **Flatpak's own OCI support.** `oci+https` remotes, OCI pre-installation and OCI bundles with zstd layers (1.17+). This is OCI as a *transport* for Flatpak, not an OCI app model. It is the basis of the hybrid in section 6.
-- **Linyaps (Linglong, from deepin).** The newest serious attempt at a cross-distro app format. It ships its own small OCI runtime (`ll-box`) and runtime layering, and got first-class support in xdg-desktop-portal 1.21 ([Phoronix](https://phoronix.com/news/XDG-Desktop-Portal-1.21), [Arch package](https://archlinux.org/packages/extra/x86_64/linyaps-box/)). Its catalog is small and China-focused outside deepin (**unverified** count). It shows that a new format can get portal support upstream, and also that building a catalog is the hard part.
-- **ChromeOS Crostini** is the best-known product that runs Linux GUI apps from containers. It uses one shared container with a Wayland proxy (sommelier), not one sandbox per app ([guide](https://kravemir.org/how-to/run-graphical-application-in-container-with-sommelier-wayland-and-xwayland/)).
+## 5. Access rules (D24, D26)
 
-I found no project, as of December 2026, that offers per-app sandboxed desktop apps distributed as plain OCI images with a catalog.
+**Decided:** an app reaches its own folder and the user's `user` folder, not other apps or settings (D24). It gets read-write access to all of `~/user` by default, not per-file grants (D26).
 
-### What we would have to invent
+| Need | How |
+| --- | --- |
+| App reaches its own folder | Its data folder `~/apps/<id>/data/` (section 4.3) is mounted into its sandbox, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` pointing into it. Its code is at `/app`, read-only. |
+| App reaches `~/user` read-write | A global override in the runtime cache installation, `overrides/global`, generated from the image: `filesystems=~/user;!home;!host;!host-etc;!host-os`. Flatpak merges system-global, system-per-app, user-global and user-per-app overrides in that order (`flatpak-dir.c`, read 2026-12-10), so an app's own `--filesystem=home` or `host` is cancelled and `~/user` is granted to all ([04](04-state-model.md) section 9.1). |
+| App does not reach other apps or `~/config` | Nothing else from the folder is mounted. Two gaps the global override does not close, handled at install by the store: (1) an app's manifest can name a specific path such as `~/config/...` or `~/apps/...`; a negation of `home` does not obviously cancel a more specific path (**unverified**; proof step 5), so the store writes a per-app override negating every requested filesystem path outside `~/user` and the `xdg-*` directories; (2) `--talk-name=org.freedesktop.Flatpak` (host command escape) is refused by store policy (Q15). Requests for other paths in the home root fail harmlessly: the root is read-only, so they cannot be created. |
+| What the app sees as home | `HOME=/home/<user>`. Inside the sandbox that directory contains only `user/` and the app's own data folder. `~/config` and other apps' folders do not exist there. |
+| Extra permissions | Static changes: the app's own `~/apps/<id>/flatpak/overrides/<id>`, mirrored in `~/apps/<id>/app.toml` as the source of truth. Dynamic portal grants (camera, location, background, screenshots): the portal permission store, keyed by app ID. Both are removed with the app (section 9). |
+| Per-app tightening | A "files only through the picker" switch sets `!~/user` for one app. Some apps will break; that is the user's choice. |
 
-| Piece | What it involves | Rough size (my estimate) |
-| --- | --- | --- |
-| Sandbox profile and launcher | crun/Podman config per app: user namespace, seccomp, read-only rootfs, per-app writable dirs under `~/apps/<id>`, Wayland/PipeWire/portal sockets, fonts, icons, themes, locale, GPU (DRI, Nvidia CDI), a systemd scope per app | 2–4 engineer-months for a usable MVP, then ongoing |
-| App identity in portals | The portal frontend identifies Flatpak, Snap and Linyaps apps; anything else is a "host app" identified only by its systemd scope name ([xdp-app-info-host.c](https://github.com/flatpak/xdg-desktop-portal/blob/main/shared/xdp-app-info-host.c)). Host apps get real file paths back from the file chooser, which a container cannot see. We need a new app-info type upstream (as Linyaps did) or systemd-appd | 1–3 months plus upstream review time |
-| Manifest and permission format | Declaring sockets, devices, network, file access, D-Bus names; versioning it | 1–2 months to design, then lives forever |
-| Build tooling and base images | Reproducible app builds for two architectures, shared base layers (GTK, Qt, Mesa), CVE rebuilds | 3–6 months, then a permanent team |
-| Signing, update service, rollback | Image signing (cosign or similar), update checks, delta downloads (zstd:chunked), UI | 2–4 months |
-| Catalog and store | Metadata (AppStream), screenshots, review, hosting, takedowns | 2–4 months for software, plus ongoing curation |
-| **Packaging the apps** | Every app, both architectures, kept current | The dominant cost: plausibly 2–5 people full time to keep a few hundred apps current |
+### What D26 costs, and what limits the damage
 
-Portal backends, permission UI, store UI and theming are the same work as in the Flatpak option and are not counted above.
+Any installed app can read, change, encrypt or delete every document: ransomware-style damage, exfiltration (61% of Flathub apps have network access, section 3) and silent corruption. Mitigations, in order of value, as proposed in [04](04-state-model.md) section 9.1:
 
-### The ecosystem problem
+1. **Snapshots of `~/user`** inside the user's own filesystem: periodic (proposed hourly, plus at every app install and update), read-only, within a disk budget (Q31). The same mechanism serves agent undo ([05](05-agent-runtime.md)). Restoring one file or the whole folder is a Settings action.
+2. **A per-app write journal.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the desktop can record "files changed by app X" and offer "undo everything this app changed since …" (design idea; cost to measure).
+3. **Mass-change detection.** If one app rewrites or deletes many files quickly, freeze its cgroup and ask the user.
+4. **Store policy and curation:** verified apps first, network access shown at install, no host escapes (Q15).
+5. **Per-app tightening**, above.
+6. **Backup** of `~/user` off the machine, later.
 
-No upstream app ships an OCI desktop image with a sandbox manifest, because no such format exists. Every app would be packaged by us. Proprietary vendors (browsers, chat clients, office suites) target Flatpak, Snap, AppImage and distro packages; they would not target a new OS's private format. A day-one catalog of more than a few dozen apps is unrealistic.
+None of these stops an app with network access from reading documents and sending them out. Only per-app tightening or per-app network policy (Q17) reduces that.
 
-### Converting or wrapping existing packages
+## 6. Layout
 
-- **Wrapping Flatpaks into OCI.** `flatpak build-bundle --oci` exports an app as an OCI image, and runtimes can be exported the same way. But running the result means mounting the app at `/app` and the runtime at `/usr`, applying its `finish-args`, setting up `~/.var/app`-style dirs, and wiring portals with Flatpak semantics. That is reimplementing `flatpak run`. If we do that, we have adopted the Flatpak app model under a different launcher, which is not a reason to avoid Flatpak.
-- **Wrapping AppImages.** AppImages are unsandboxed single-file binaries that assume host libraries (glibc, often FUSE and GTK). They can be dropped onto a base image layer, but they carry no permission metadata, are often x86_64-only, and vary in quality. They would be a source of breakage, not a catalog.
-- **Rebuilding from Flathub manifests.** Possible (they are open), but it means rebuilding Flathub's 3,800 apps on our infrastructure to get an OCI catalog that is a copy of Flathub with a different launcher.
+```
+/home/alice/
+├── apps/
+│   ├── org.gnome.TextEditor/           one folder per app; deleting it removes the app
+│   │   ├── app.toml                    our manifest: app id, remote, branch, installed commit,
+│   │   │                                 user-granted permissions, install date (source of truth for cleanup and backup)
+│   │   ├── flatpak/                    this app's own Flatpak user installation
+│   │   │   ├── repo/                   OSTree objects for this app only
+│   │   │   ├── app/org.gnome.TextEditor/<arch>/stable/<commit>/files/   deployed code, mounted at /app
+│   │   │   ├── exports/share/applications/, icons/   launcher entry and icons the desktop reads
+│   │   │   └── overrides/org.gnome.TextEditor        permission overrides set by the store or the user
+│   │   └── data/                       the app's private folder (today ~/.var/app/<id>; section 4.3)
+│   │       ├── config/  data/  cache/  .local/state/
+│   └── org.kde.kate/ …
+├── config/
+│   └── xdg/data/flatpak/db/            portal permission store and document grants (all apps)
+└── user/                               documents, downloads, …: read-write for every app (D26)
 
-## 6. Hybrids
+/var/lib/flatpak/                       runtime cache (machine level, D31): runtimes only
+├── repo/
+├── runtime/
+│   ├── org.freedesktop.Platform/<arch>/25.08/
+│   ├── org.gnome.Platform/<arch>/51/
+│   ├── org.kde.Platform/<arch>/6.11/
+│   ├── org.freedesktop.Platform.GL.default/…        Mesa
+│   ├── org.freedesktop.Platform.GL.nvidia-<ver>/…   only on Nvidia machines
+│   └── org.gtk.Gtk3theme.<OurTheme>/…               our GTK3 theme
+└── overrides/global                    generated from the image: ~/user;!home;!host;…
+```
 
-1. **Flatpak for GUI apps; OCI only for dev environments and agents.** This is already implied by the vision: dev environments and agents run in containers regardless (pillar 6). It does honor "one app model". "App" means what the user installs from the store, and there is exactly one way to do that. Dev containers and agent environments are a different product surface with different needs: full toolchains, no store, no portal UI. The cost is two sandboxing stacks to secure (bubblewrap and crun) and two sets of GPU and Wayland plumbing.
-2. **Flatpak apps distributed through an OCI registry.** Flatpak natively consumes `oci+https` remotes. Fedora runs its whole Flatpak catalog this way ([Fedora docs](https://docs.fedoraproject.org/pt/flatpak/installation/)), and RHEL 10 pre-installs Flatpaks from OCI ([Wick](https://blog.sebastianwick.net/posts/flatpak-happenings/)). We could mirror a curated subset of Flathub into GHCR next to our OS images, with one registry, one signing story and one CDN. This is still 100% Flatpak. Downsides: OCI support has been a recent source of Flatpak security fixes (token exposure, symlink and buffer bugs in 1.18.1 to 1.18.4, [releases](https://github.com/flatpak/flatpak/releases)), Fedora users hit OCI-remote update bugs ([Fedora discussion](https://discussion.fedoraproject.org/t/discover-fails-to-fetch-updates-due-to-fedora-oci-flatpak-remotes-system-oci/199734)), and mirroring means we redistribute Flathub content and take on its licensing obligations. Fedora's project leader found license-notice gaps in Flathub runtimes in 2025 ([LWN](https://lwn.net/SubscriberLink/1045247/b10b84a92c27c08a/)).
-3. **Flatpak Next with OCI storage (future).** If Flatpak Next ships as described, the two options converge: Flatpak semantics on OCI storage. Picking Flatpak now puts us on that path. Picking raw OCI now means building something Flatpak Next may make redundant.
+Deleting all of `~/apps/` (as a user reset does, [04](04-state-model.md) section 10) returns that user's apps to a clean, as-new state.
 
 ## 7. Interaction with the rest of the system
 
-| Topic | Flatpak | OCI |
-| --- | --- | --- |
-| **GPU (Mesa)** | Mesa ships as a runtime extension (`GL.default`), so the driver version follows the runtime, not the host. Works on both architectures | Mesa inside each image, or bind-mount the host's. Host Mesa breaks image self-containment; image Mesa repeats Flatpak's model by hand |
-| **GPU (Nvidia)** | Flatpak reads the kernel module version and needs a matching `org.freedesktop.Platform.GL.nvidia-<ver>` extension. Host driver updates break apps until it is installed ([KDE bug](https://bugs.kde.org/show_bug.cgi?id=427616), [Fedora](https://discussion.fedoraproject.org/t/nvidia-flatpak-opengl-error-after-every-driver-update/182187)). On an image-based OS we control both sides: the OS build can ship or pre-pull the matching extension atomically with the driver | Nvidia Container Toolkit generates a CDI spec and Podman injects host libraries with `--device nvidia.com/gpu=all` ([Nvidia docs](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html)). Built for compute; desktop Wayland/EGL use is less trodden (**unverified** for GUI apps) |
-| **Theming** | Settings portal gives color scheme, accent, contrast and reduced motion to modern GTK4/libadwaita and Qt apps. GTK3 themes must be packaged as Flatpak extensions, installed automatically if the name matches. Qt styles come from `org.kde.KStyle.*` extensions ([desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html)). 856 Flathub apps read `kdeglobals` (measured), so writing a `kdeglobals` from our theme colors reaches all KDE apps. Our GTK theme ships as a Flatpak extension | Same portal; theme files must be bind-mounted from the host or baked into images |
-| **Fonts** | Host fonts are bind-mounted at `/run/host/fonts`; host fontconfig config is *not* shared, so font substitution rules differ slightly | Bind-mount host fonts; ours to wire |
-| **Input methods** | GTK4 and Qt6 use the Wayland `text-input-v3` protocol, which our compositor implements. GTK3 and Qt5 use IBus through its portal or Fcitx5 modules shipped in runtimes (**unverified** per runtime) | Same protocols; IM modules must be present in each image |
-| **File access to `~/`** | Document portal and FileChooser; our backend decides what to show. 492 apps want home and 300 want host (measured); the store overrides those by default | Same portal, but only once the portal can identify our containers and map document paths into them (section 5) |
-| **Per-app network policy** | Only on or off today. Finer control is possible outside Flatpak: each app runs in a systemd scope `app-flatpak-<id>-<n>.scope`, which nftables can match with `socket cgroupv2` (**unverified** in this exact combination). Flatpak plans `pasta`-based network sandboxing | Natural: a network namespace per container, with Podman's `pasta` or netavark plus nftables. A real advantage of OCI |
-| **Backup and migration** | Back up `~/apps/<id>/data` plus a small manifest (app ID, branch, commit, overrides). Do not back up the OSTree repo; re-download binaries on restore. The OSTree repo is full of hard links, so naive copies inflate | Same pattern: back up data and the image reference, re-pull layers |
-| **Updates** | Built in, with OSTree static deltas; the store schedules and shows them. Runtime end-of-life is flagged by Flathub | Registry pulls by layer; update policy, rollback and UI are ours |
-| **Agents** | Apps always run on the host, launched by the host-side agent manager with `WAYLAND_DISPLAY` pointed at the agent's virtual desktop, so the agent sees and drives the app. Running Flatpak *inside* an agent container needs nested user namespaces, which Flatpak handles poorly. An agent's file access to apps goes through the same portals, which our backends can auto-answer according to agent policy (Q7) | Same model, with one container engine for agents and apps, which simplifies tooling. Nested containers are still a bad idea |
+| Topic | Design |
+| --- | --- |
+| **GPU (Mesa)** | Mesa ships as a runtime extension (`GL.default`), so the driver version follows the runtime, not the host. Works on both architectures. |
+| **GPU (Nvidia, D13)** | Flatpak reads the kernel module version and needs a matching `org.freedesktop.Platform.GL.nvidia-<ver>` extension; host driver updates break apps until it is installed ([KDE bug](https://bugs.kde.org/show_bug.cgi?id=427616)). We control both sides: the matching extension goes into the runtime cache before the new OS deployment boots, or ships inside the OS image as a read-only extra installation (`installations.d`) updated atomically with the driver. Which one, and whether we build the extension ourselves as an element, is open (**unverified** that freedesktop-sdk's elements cover it). |
+| **Theming** | The Settings portal gives color scheme, accent, contrast and reduced motion to GTK4/libadwaita and Qt apps. GTK3 themes must be Flatpak extensions, installed automatically if the name matches; ours lives in the runtime cache. Qt styles come from `org.kde.KStyle.*` extensions ([desktop integration](https://docs.flatpak.org/en/latest/desktop-integration.html)). 856 Flathub apps read `kdeglobals` (measured), so writing one from our theme colors reaches all KDE apps. See Q19. |
+| **Fonts** | Host fonts are bind-mounted at `/run/host/fonts`, user fonts (`~/config/fonts/`) at `/run/host/user-fonts`; host fontconfig rules are not shared, so substitution differs slightly. |
+| **Input methods** | GTK4 and Qt6 use Wayland `text-input-v3`, which our compositor implements. GTK3 and Qt5 use IBus through its portal or Fcitx5 modules shipped in runtimes (**unverified** per runtime). |
+| **X11 apps** | 42% request the X11 socket. Depends on Q11; Flatpak Next's isolated XWayland per app would help later. |
+| **Per-app network policy (Q17)** | Only on or off today. Each app runs in a systemd scope that nftables can match with `socket cgroupv2` (**unverified** in this exact combination). Flatpak plans `pasta`-based network sandboxing. |
+| **Backup and migration** | Back up `~/apps/<id>/data` and `app.toml`, not the OSTree repo; re-download code on restore. The repo is full of hard links, so naive copies inflate. |
+| **Updates** | Built in, with OSTree static deltas; the store schedules and shows them. Runtime end-of-life is flagged by Flathub. |
+| **Distribution through OCI (Q15)** | Flatpak consumes `oci+https` remotes natively; RHEL 10 pre-installs Flatpaks from OCI ([Wick](https://blog.sebastianwick.net/posts/flatpak-happenings/)). We could mirror a curated subset of Flathub into our registry beside the OS image. Costs: OCI support has been a recent source of Flatpak security fixes (1.18.1 to 1.18.4), OCI-remote update bugs have been reported ([Fedora discussion](https://discussion.fedoraproject.org/t/discover-fails-to-fetch-updates-due-to-fedora-oci-flatpak-remotes-system-oci/199734)), and mirroring makes us a redistributor with Flathub's licensing obligations ([LWN](https://lwn.net/SubscriberLink/1045247/b10b84a92c27c08a/)). Installing from Flathub on the user's machine avoids redistribution. |
+| **Agents** | Section 8. |
 
-## 8. Proposed `~/apps/` layout (Flatpak)
+## 8. Agents and Flatpak apps (Q29, proposal for the owner)
 
-```
-~/apps/
-├── org.gnome.TextEditor/            ← one folder per app; deleting it removes the app
-│   ├── app.toml                     ← our manifest: app id, remote, branch, installed commit,
-│   │                                  user-granted permissions, install date (source of truth for GC and backup)
-│   ├── flatpak/                     ← this app's own Flatpak user installation (FLATPAK_USER_DIR)
-│   │   ├── repo/                    ← OSTree objects for this app only (code)
-│   │   ├── app/org.gnome.TextEditor/x86_64/stable/<commit>/files/   ← deployed code, mounted at /app
-│   │   ├── exports/share/applications/, icons/   ← launcher entry and icons our desktop reads
-│   │   └── overrides/org.gnome.TextEditor        ← permission overrides set by the store or user
-│   └── data/                        ← mounted as the app's private home dir (today ~/.var/app/<id>)
-│       ├── config/                  ← XDG_CONFIG_HOME inside the sandbox
-│       ├── data/                    ← XDG_DATA_HOME inside the sandbox (includes per-app keyring if Secret portal is used)
-│       ├── cache/                   ← XDG_CACHE_HOME; safe to clear, excluded from backup
-│       └── .local/state/            ← XDG_STATE_HOME
-├── org.kde.kate/
-│   └── ...
-└── .shared/                         ← hidden, managed only by the store
-    └── flatpak/                     ← one Flatpak installation for shared dependencies (exposed as FLATPAK_SYSTEM_DIR)
-        ├── repo/
-        └── runtime/
-            ├── org.gnome.Platform/<arch>/51/
-            ├── org.kde.Platform/<arch>/6.11/
-            ├── org.freedesktop.Platform.GL.default/…           ← Mesa
-            ├── org.freedesktop.Platform.GL.nvidia-<ver>/…      ← only on Nvidia machines
-            └── org.gtk.Gtk3theme.<OurTheme>/…                  ← our GTK3 theme
-```
+Earlier drafts conflicted. This spec had apps run on the host, launched by the agent manager with `WAYLAND_DISPLAY` pointed at the agent's desktop. [05](05-agent-runtime.md) puts the agent's compositor inside its container and keeps the agent's apps away from the host. Under D23 and D24 the host-run version does not hold: an app run on the host for an agent uses the user's app data in `~/apps/<id>/data` (signed-in sessions, browser profiles, mail), which D23 keeps from agents without a specific permission. It also uses the host's network namespace, outside the agent's network policy ([05](05-agent-runtime.md) section 3), so an agent could reach the network through it. And a Flatpak sandbox escape would land on the host as the user, not inside the agent's container.
 
-What deleting `~/apps/org.gnome.TextEditor/` does:
+**Proposed, the same text in both specs:**
 
-- Removes the app's code, its OSTree objects, its launcher entry and icons, its permission overrides, and all its config, data, cache and state, at once.
-- The desktop notices the folder is gone (file watch) and drops the launcher entry.
-- The store's collector removes the GNOME 51 runtime from `.shared/` if no remaining `app.toml` references it, and deletes portal permission-store and document-portal entries for `org.gnome.TextEditor`.
-- Nothing else in the home folder or the system refers to the app.
+1. **An agent uses its own instance of an app, inside its own environment.** envd starts the app inside the agent's container: on the agent's compositor and session bus, inside its network policy and cgroup. The app's code is mounted read-only from the user's installation (`~/apps/<id>/flatpak/`, deployed code and exports only, never `data/`), and runtimes read-only from the runtime cache.
+2. **What that instance reaches:** `~/user` read-write, which both the agent (D23) and the app (D26) may reach, and a fresh data folder for that app in that environment, under the environment's own home in `~/apps/<agent-manager>/envs/<env>/`. Nothing else.
+3. **The user's own app data only by specific permission (D23).** A grant "this agent may use Firefox with my profile" makes envd mount `~/apps/<id>/data` into that environment. Many apps refuse to run twice on one profile, so the user's instance and the agent's cannot run at the same time; the manager says so.
+4. **The user's own windows are a separate grant.** Letting an agent see or drive a window on the user's desktop is a desktop permission ([02](02-desktop-environment.md) section 4, item 9), not an app-model one.
+5. **Which apps.** Proposed: the apps the user has installed, plus whatever the agent image ships. An agent asking for another app goes through the manager, and the user installs it. Whether an agent may install apps into its own environment by itself is a new question for the owner.
 
-Not in `~/apps/`: the user's documents (in `~/`), and the portal permission database (location set by Q6; pruned by the collector).
+**Mechanism, to prove.** Flatpak inside a rootless container needs nested user namespaces, which the environment already allows for nested Podman ([05](05-agent-runtime.md) section 2), and a `/proc` that bubblewrap can mount. Unprivileged containers often prevent the latter: Claude Code's docs say bubblewrap "cannot mount a fresh /proc" there ([sandboxing docs](https://code.claude.com/docs/en/sandboxing)). Podman options that unmask `/proc` may fix it (**unverified**). If it cannot be made to work, the fallback is for envd to run `flatpak run` on the host side but inside the agent's network namespace and cgroup, pointed at the agent's compositor socket, bus and per-environment data folder (**unverified** that Flatpak runs cleanly in a foreign network namespace). The fallback keeps the same reach but is weaker against sandbox escapes.
 
-Deleting all of `~/apps/` returns apps to a clean, as-new state, which pillar 5 requires.
+**The owner's choice:** confirm that agents use their own instance of the user's apps, with the user's app data only by specific permission. The alternative, agents driving the user's own apps with the user's data by default, contradicts D23 as written.
 
-## 9. Risks and mitigations
+## 9. Removal and cleanup
+
+**Removing one app** (`org.example.App`, user signed in), as in [04](04-state-model.md) section 10:
+
+1. `flatpak kill org.example.App`.
+2. Delete `~/apps/org.example.App/`: code, private repository, overrides, exports, data, cache, state. The desktop sees the folder go (file watch) and drops the launcher entry.
+3. `flatpak permission-reset org.example.App` against the user's permission store: portal grants and document-portal entries.
+4. Delete the desktop's files keyed by the app ID: the Background portal's autostart entry, DynamicLauncher entries, notification and default-app entries in `~/config/`.
+5. The runtime cache collector removes runtimes no longer needed (below).
+6. Files the app wrote into `~/user` stay; they belong to the user.
+
+So "delete the folder and the app is gone" holds for everything of the app's own. Its portal and desktop entries go in steps 3 and 4, which the collector also runs at each sign-in for app IDs that no longer have a folder (for example after a user deletes an app folder from a file manager, if `~/apps` is shown there: Q31).
+
+**The runtime cache while users are signed out.** A signed-out user's apps are inside their encrypted folder, so the machine cannot see which runtimes they need, and recording that at machine level would reveal their apps. Rule from [04](04-state-model.md) section 4.1: remove a runtime only when no signed-in user's apps reference it and it has been unused for N days. Each signed-in user's session reports its apps' runtimes to the collector. If a runtime a user needs was removed while they were away, the store re-downloads it at sign-in before launching the app.
+
+## 10. Risks and mitigations
 
 | Risk | Likelihood | Mitigation |
 | --- | --- | --- |
-| Flatpak maintenance relapses (small maintainer team; it already stalled once) | Medium | Track releases. Contribute upstream (the data-dir option, portal work). Keep the store's Flatpak calls behind one Rust interface so a future switch (Flatpak Next, or OCI) is contained |
-| Flatpak Next changes formats or CLI and forces a migration | Medium, 2027+ | Upstream says it installs in parallel with current Flatpak. Our `app.toml` records intent, not Flatpak internals, so reinstalling under a new backend is scriptable |
-| Future Flatpak depends on systemd-appd | High | Choose a systemd-based base (all current candidates are) |
-| Sandbox escapes (one critical in 2026) | Medium | Ship Flatpak updates in OS images quickly; keep unsandboxed host apps reachable via OpenURI to a minimum; consider SELinux or Landlock confinement around Flatpak |
-| Apps requesting home or host access break the per-app model | High | Store overrides deny by default, with an explicit grant UI and a warning; curate the default catalog |
-| The data-dir patch is not accepted upstream | Medium | Carry it (about 3 call sites); fall back to symlinks if they prove safe |
-| The shared runtime pool as a `FLATPAK_SYSTEM_DIR` misbehaves (helper, permissions) | Low–medium | Tested in the proof; fallback is a patch to add an extra *user* installation search path |
-| Runtime disk usage (4–6 GB typical) | High | GC aggressively; prefer apps on current runtimes; show runtime cost in the store |
-| aarch64 gaps in popular proprietary apps | Certain | Tell users; nothing in the OCI option fixes this |
-| Flathub licensing and redistribution if we pre-install or mirror | Low–medium | Install from Flathub on the user's machine rather than redistribute; or mirror only verified FOSS apps after review |
-| X11 apps (42% request the X11 socket) | High | Depends on Q11. If XWayland is allowed, Flatpak's per-app isolated XWayland work helps later |
-| Our portal backends are immature and apps misbehave | Medium | Fall back to `xdg-desktop-portal-gtk` for missing interfaces; test against the top 100 apps |
+| Flatpak maintenance relapses (small team; it stalled once) | Medium | Track releases; contribute upstream (data-dir option, portal work); keep the store's Flatpak calls behind one Rust interface |
+| Flatpak Next forces a migration | Medium, 2027+ | Upstream says it installs in parallel. `app.toml` records intent, not Flatpak internals, so reinstalling under a new backend is scriptable |
+| Sandbox escapes (one critical in 2026) | Medium | Ship Flatpak updates in OS images quickly; keep unsandboxed host apps reachable through OpenURI to a minimum; consider Landlock around Flatpak (no SELinux by default, D18) |
+| An app damages or leaks `~/user` (D26) | Medium | Section 5: snapshots, write journal, mass-change freeze, curation, per-app tightening |
+| Apps break when `home` and `host` are cancelled | High | Measure against the top 100 apps in the proof; curate the default catalog; per-app exceptions only if Q15 allows them |
+| The data-dir patch is not accepted upstream | Medium | Carry it (about three call sites). The symlink fallback is ruled out by D25 (section 4.3) |
+| Runtime cache rules misbehave: helper prompts, runtimes landing in per-app installations, the collector removing a signed-out user's runtime | Low to medium | Polkit rule; explicit install order (section 4.2); idle period and re-download at sign-in; all tested in the proof |
+| Runtime disk use (4 to 6 GB across generations) | High | Collect aggressively; prefer apps on current runtimes; show runtime cost in the store. Shared by all users (D31) |
+| aarch64 gaps in popular proprietary apps | Certain | Tell users; no app model fixes this |
+| Flathub licensing if we pre-install or mirror | Low to medium | Install from Flathub on the user's machine; or mirror only reviewed FOSS apps (Q15) |
+| Our portal backends are immature | Medium | Test against the top 100 apps; `xdg-desktop-portal-gtk` only in a development image (section 1) |
 
-## 10. Proposed proof experiment
+## 11. Proof experiment
 
-Goal: prove that the `~/apps/<id>/` layout works with unmodified Flatpak on both architectures, and measure what a minimal OCI app launch lacks. One to two days.
+Goal: show the layout works with Flatpak on both architectures, with only the data-dir patch. One to two days. It complements step 7 of [04](04-state-model.md) section 14, which runs on our image with per-user encrypted folders; this one can run earlier in any Linux VM with Flatpak 1.18.6 or newer and a nested Wayland compositor (OrbStack is fine; no boot needed), then again on our image.
 
-Setup: one aarch64 Linux VM (OrbStack on the owner's Mac) and one x86_64 VM. Any distro with Flatpak 1.18.6 or newer and a nested Wayland compositor (for example `cage`, or a Smithay example compositor). Flathub remote only.
+1. Create a read-only home root containing only `apps/`, `config/` and `user/`, and set the session XDG variables of section 4.4.
+2. Install `org.gnome.Platform//51` and `org.kde.Platform//6.11` into the system installation through the system helper, with our polkit rule. Then install five apps (Text Editor, Calculator, Kate, LibreOffice, Firefox), each into `~/apps/<id>/flatpak` as a user installation. Check that no runtime lands in a per-app installation and none is downloaded twice, and that an app install into the system installation is refused.
+3. Build Flatpak with the three-call-site patch that reads the per-app data root from an environment variable. Run each app under the compositor. Check that it starts, renders with the GPU, opens a file through the FileChooser portal, and writes nothing outside `~/apps/<id>/` and `~/user`.
+4. Apply the global override. Check that an app requesting `home` sees only `~/user` and its own folder, and that `xdg-documents` resolves to `~/user/documents`.
+5. Install a test app whose manifest requests `~/config/secrets` and `~/apps`. Record what it sees with the global override alone, then with the store's per-app negations (section 5).
+6. Remove Text Editor by the steps in section 9; then search the folder for its ID.
+7. Remove all apps, run the collector with no other user signed in, and check which runtimes it removes after the idle period, and that the next launch re-downloads what is missing.
+8. Agents (Q29): inside a rootless Podman container with nested user namespaces, run one app from the user's installation read-only, on a headless compositor, with a per-environment data folder. Record which Podman options bubblewrap needs.
 
-Steps:
+Measure disk use per app and in total, and cold-start time against a default Flatpak install.
 
-1. Create `~/apps/.shared/flatpak` as a user installation (`FLATPAK_USER_DIR=...`) and install `org.gnome.Platform//51` and `org.kde.Platform//6.11` into it.
-2. For five apps (Text Editor, Calculator, Kate, LibreOffice, Firefox), install each into `~/apps/<id>/flatpak` with `FLATPAK_USER_DIR=~/apps/<id>/flatpak FLATPAK_SYSTEM_DIR=~/apps/.shared/flatpak flatpak --user install`. Check that no runtime is downloaded twice.
-3. Run each app under the compositor with the same variables. Check that it starts, renders with GPU, and opens a file through the FileChooser portal.
-4. Data dir: (a) test `~/.var/app/<id>` as a symlink to `~/apps/<id>/data`; (b) build Flatpak with a three-call-site patch that reads the per-app root from an environment variable. Record which works and whether Flatpak's symlink checks object.
-5. Snapshot the list of files in the home folder; use each app; diff. Any file outside `~/apps/<id>/` and the documents it saved is a leak to explain.
-6. Delete `~/apps/org.gnome.TextEditor/`; run a 50-line GC script (drop unreferenced runtimes, prune the permission store); confirm the home folder diff is empty.
-7. Contrast spike: run `gnome-text-editor` from a Fedora container with Podman, the Wayland and PipeWire sockets, and `/dev/dri`; try Open and Save. Record what breaks (expected: the file chooser returns host paths the container cannot see).
+## 12. Open questions
 
-Success: steps 2–6 pass on both architectures with no patch, or with only the data-dir patch. Measure and report disk use per app and in total, and cold-start time compared with a default Flatpak install.
-
-## 11. Questions only the owner can answer
-
-1. **Is a shared, hidden runtime pool acceptable?** It is the iOS model (shared system frameworks) and saves 0.7–1.1 GB per app. The alternative, every byte inside each app folder, makes deletion literal but costs that space unless the filesystem supports reflinks.
-2. **What does "100% OCI" mean to you?** Is it OCI as the *distribution format* (registry, GHCR), which Flatpak already supports, or OCI as the *runtime* (apps run as Podman containers)? If it is the former, Flatpak from an OCI registry may satisfy both.
-3. **Is Flathub the default app source?** Or a curated subset of it (for example, verified apps only, or apps without home or host access), or our own mirror? This decides catalog size, legal exposure, and review work.
-4. **Do we allow apps that need broad access** (home, host, `flatpak-spawn --host`, `--device=all`)? If not, which popular apps are we prepared to lose or patch by override?
-5. **Are proprietary apps in scope on day one** (browsers like Chrome and Edge, Spotify, Discord, Zoom, Steam)? Several have no aarch64 build in any format.
-6. **Are we willing to carry a small Flatpak patch** and work upstream on it, or must Flatpak be used unmodified?
-7. **Is per-app network policy a product requirement for v1?** If yes, that weighs toward OCI or toward building nftables-by-cgroup rules ourselves.
-8. **Will there ever be paid apps or a store business?** Flathub still has no payments ([heise](https://www.heise.de/en/background/Linux-App-Summit-2026-Meeting-of-the-Linux-Desktop-Avant-garde-11316647.html)), and our own catalog would change the calculation.
-
-Related open questions this depends on: Q2 (multi-user changes whether runtimes can be shared across users), Q3 (base must use systemd, for systemd-appd), Q6 (where the portal permission database and session XDG dirs live), Q7 (how portals answer on behalf of agents), Q11 (X11 apps).
+- **Q15:** all of Flathub, a curated subset (for example verified apps without home or host access), or our own mirror (section 7)? Are apps needing broad access allowed at all, given the global override? Are proprietary apps in scope on day one?
+- **Q16:** carry the per-app data-dir patch and push it upstream? With the symlink fallback ruled out by D25, the alternative is the unverified mount-namespace route (section 4.3).
+- **Q17:** is per-app network policy a v1 requirement?
+- **Q18:** paid apps or a store business? Flathub has no payments.
+- **Q11:** X11 apps through XWayland, or none?
+- **Q29:** how agents use apps (section 8). Proposal above; the same text is in [05](05-agent-runtime.md).
+- **Q31:** whether `~/apps` and `~/config` show in the file manager, and the snapshot disk budget.
+- **Q50:** whether the runtime cache may update before anyone signs in.
+- **New:** where the Nvidia GL extension comes from: the runtime cache, or a read-only installation inside the OS image (section 7).
+- **New:** may an agent install apps into its own environment without the user (section 8)?
