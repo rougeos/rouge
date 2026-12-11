@@ -29,7 +29,6 @@ config:
        --seed "%{sysroot-seed}" \
        --noroot --noboot >/dev/null
   - systemd-sysusers --root /layer
-  - ldconfig -r /layer
   # Identity. A placeholder until the product name is final.
   - |
     rm -f /layer/etc/os-release /layer/usr/lib/os-release
