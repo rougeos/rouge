@@ -123,7 +123,7 @@ jobs:
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
         if [ "${KERNEL}" = rouge ]; then
-          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst -- --option kernel rouge | tail -3
+          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt

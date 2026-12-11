@@ -95,6 +95,15 @@ jobs:
         sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test.log
         echo "seal_seconds=$(( $(date +%s) - t0 ))" | tee out/timing.txt
         sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-product.log
+        # The same image sealed again with the same keys must give the same
+        # digest and the same signed files (spec 21 section 6.4).
+        sudo SEAL_OUT=out/seal-test-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-again "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test-again.log
+        sudo podman rmi localhost/rouge-test:sealed-again >/dev/null
+        if diff out/seal-test/seal-summary.txt out/seal-test-again/seal-summary.txt; then
+          echo "sealing is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
+        else
+          echo "sealing twice with the same keys gave DIFFERENT results" | tee out/seal-determinism.txt
+        fi
         sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
         sudo chown -R "$(id -u)" out
         sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
@@ -119,7 +128,7 @@ jobs:
           --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel "$KERNEL" \
           --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log
         echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
-        cat out/results/results.md >> "$GITHUB_STEP_SUMMARY"
+        cat out/seal-determinism.txt out/results/results.md >> "$GITHUB_STEP_SUMMARY"
     - name: Delete the keys
       if: always()
       run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"

@@ -1,6 +1,8 @@
 #!/bin/bash
-# Generate THROWAWAY TEST Secure Boot keys: a platform key (PK), a key
-# exchange key (KEK) and a signing key (db), each a self-signed certificate.
+# Generate THROWAWAY TEST keys: for Secure Boot a platform key (PK), a key
+# exchange key (KEK) and a signing key (db), each a self-signed certificate;
+# and a module-signing key, whose certificate the signing step writes into
+# the kernel (spec 21 section 6.1: each key does one job).
 #
 #   os/tools/test-keys DIR
 #
@@ -17,9 +19,14 @@ for k in PK KEK db; do
     -subj "/CN=Rouge THROWAWAY TEST ${k} - DO NOT TRUST/" \
     -keyout "${dir}/${k}.key" -out "${dir}/${k}.crt" 2>/dev/null
 done
+openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch \
+  -subj "/CN=Rouge THROWAWAY TEST module signing - DO NOT TRUST/" \
+  -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+  -keyout "${dir}/module.key" -out "${dir}/module.crt" 2>/dev/null
+openssl x509 -in "${dir}/module.crt" -outform DER -out "${dir}/module.der"
 # A random owner GUID for the firmware's key lists.
 cat /proc/sys/kernel/random/uuid > "${dir}/guid"
-chmod 644 "${dir}"/*.crt "${dir}/guid"
-for k in PK KEK db; do
+chmod 644 "${dir}"/*.crt "${dir}/module.der" "${dir}/guid"
+for k in PK KEK db module; do
   echo "${k}: $(openssl x509 -in "${dir}/${k}.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
 done

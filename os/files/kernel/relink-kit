@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Record, and check, the last steps of a kernel build: from vmlinux to the
+boot image (bzImage on x86_64, the EFI zboot image on aarch64).
+
+The kernel is built once, unsigned and without any certificate, with an
+empty slot reserved for one (CONFIG_SYSTEM_EXTRA_CERTIFICATE). The signing
+step later writes the module-signing certificate into vmlinux with the
+kernel's own insert-sys-cert, and must then rebuild the compressed boot
+image from it. This script makes that possible without the kernel's build
+tree: it records the exact commands kbuild ran after vmlinux (from the
+.cmd files kbuild writes next to every target), and copies every file
+those commands read into a small kit.
+
+    relink-kit record IMAGE KITDIR   run in the kernel build tree after `make`
+    relink-kit check  IMAGE KITDIR   rebuild IMAGE from the kit in a scratch
+                                     copy; fail unless it is bit-for-bit the
+                                     same as the one the build made
+
+KITDIR/relink.sh, run from anywhere, rebuilds KITDIR/tree/$(cat KITDIR/image)
+from KITDIR/tree/vmlinux. It needs the same toolchain as the build (gcc,
+binutils and the compressor, from the same freedesktop-sdk elements), so
+that the result depends only on vmlinux.
+"""
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HELPER = """pound := \\#
+include $(CMDFILE)
+.DEFAULT_GOAL := _rouge_print
+_rouge_print: ; @:
+$(info $($(VAR)))
+"""
+
+
+def makevar(helper, cmdfile, var):
+    r = subprocess.run(["make", "-s", "--no-print-directory", "-f", helper, f"CMDFILE={cmdfile}", f"VAR={var}"],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"make could not read {var} from {cmdfile}: {r.stderr}")
+    return r.stdout.rstrip("\n")
+
+
+def norm(p):
+    p = os.path.normpath(p)
+    return p[2:] if p.startswith("./") else p
+
+
+def chain(image):
+    """Targets under the image's directory built after vmlinux, in build
+    order (completion time: a target always completes after its inputs)."""
+    top = image.split("/boot/")[0] + "/boot"
+    ref = os.stat("vmlinux").st_mtime_ns
+    found = []
+    for root, dirs, files in os.walk(top):
+        dirs[:] = [d for d in dirs if d != "dts"]  # device trees: not part of the image
+        for f in files:
+            if f.startswith(".") and f.endswith(".cmd"):
+                t = norm(os.path.join(root, f[1:-4]))
+                if os.path.isfile(t) and os.stat(t).st_mtime_ns > ref:
+                    found.append((os.stat(t).st_mtime_ns, t, os.path.join(root, f)))
+    found.sort()
+    return [(t, c) for _, t, c in found]
+
+
+def record(image, kit):
+    image = norm(image)
+    helper = tempfile.NamedTemporaryFile("w", suffix=".mk", delete=False)
+    helper.write(HELPER)
+    helper.close()
+    steps, inputs, outputs = [], set(), set()
+    for target, cmdfile in chain(image):
+        cmd = makevar(helper.name, cmdfile, f"savedcmd_{target}")
+        if not cmd:
+            continue
+        # x86 relocations are computed from vmlinux.unstripped, which a
+        # certificate in the reserved slot does not change: keep the result.
+        if "vmlinux.unstripped" in cmd:
+            inputs.add(target)
+            continue
+        steps.append((target, cmd))
+        outputs.add(target)
+        try:
+            toks = shlex.split(cmd)
+        except ValueError:
+            toks = cmd.split()
+        cands = set()
+        for t in toks:
+            for part in [t] + re.split(r"[,=]", t):
+                part = part.lstrip("@")
+                for p in (part, part[2:] if part[:2] in ("-T", "-I", "-L") else None):
+                    if p and not p.startswith("/") and not p.startswith("-"):
+                        cands.add(p)
+        for var in (f"deps_{target}", f"source_{target}"):
+            cands.update(makevar(helper.name, cmdfile, var).split())
+        for p in cands:
+            if os.path.isfile(p) and not os.path.isabs(p):
+                inputs.add(norm(p))
+    os.unlink(helper.name)
+    if image not in outputs:
+        raise SystemExit(f"{image} was not rebuilt after vmlinux; recorded: {[t for t, _ in steps]}")
+    inputs -= outputs
+    inputs |= {"vmlinux", "System.map", "scripts/insert-sys-cert"}
+    tree = os.path.join(kit, "tree")
+    for p in sorted(inputs):
+        dst = os.path.join(tree, p)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(p, dst)
+    dirs = sorted({os.path.dirname(t) for t, _ in steps} | {os.path.dirname(os.path.join(".", t)) for t, _ in steps})
+    with open(os.path.join(kit, "relink.sh"), "w") as f:
+        f.write("#!/bin/sh\n# Rebuild the boot image from vmlinux: the commands kbuild ran, recorded\n"
+                "# by os/files/kernel/relink-kit.\nset -eu\ncd \"$(dirname \"$0\")/tree\"\nexport LC_ALL=C\n")
+        f.write("mkdir -p " + " ".join(shlex.quote(d) for d in dirs if d and d != ".") + "\n")
+        for target, cmd in steps:
+            f.write(f"# {target}\n{cmd}\n")
+    os.chmod(os.path.join(kit, "relink.sh"), 0o755)
+    with open(os.path.join(kit, "image"), "w") as f:
+        f.write(image + "\n")
+    print(f"relink-kit: {len(steps)} steps, {len(inputs)} input files, image {image}")
+    for t, _ in steps:
+        print(f"  step: {t}")
+
+
+def check(image, kit):
+    image = norm(image)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = os.path.join(tmp, "kit")
+        shutil.copytree(kit, copy, symlinks=True)
+        subprocess.run([os.path.join(copy, "relink.sh")], check=True)
+        a = open(image, "rb").read()
+        b = open(os.path.join(copy, "tree", image), "rb").read()
+        if a != b:
+            raise SystemExit(f"relink-kit: the rebuilt {image} differs from the build's ({len(a)} and {len(b)} bytes)")
+    print(f"relink-kit: {image} rebuilt from the kit is bit-for-bit identical ({len(a)} bytes)")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4 or sys.argv[1] not in ("record", "check"):
+        raise SystemExit(__doc__)
+    {"record": record, "check": check}[sys.argv[1]](sys.argv[2], sys.argv[3])

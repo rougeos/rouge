@@ -8,11 +8,19 @@
 #   os/tools/seal-image TOOLS_DIR SOURCE_REF TARGET_REF KEY_DIR [STAMP]
 #
 # TOOLS_DIR  rouge/seal-tools.bst checked out (bootc, ukify, systemd-sbsign).
-# KEY_DIR    db.key and db.crt: the Secure Boot signing key (os/tools/test-keys).
+# KEY_DIR    db.key and db.crt: the Secure Boot signing key; with our kernel
+#            also module.key, module.crt and module.der, the module-signing
+#            key (os/tools/test-keys).
 # STAMP      optional text written to /usr/lib/rouge/stamp before sealing, to
 #            make a second, different image from the same build (update test).
 #
-# This is the signing step of spec 21 section 6.4, run with a TEST key. It
+# This is the signing step of spec 21 section 6.4, run with TEST keys. With
+# our kernel (built unsigned, with an empty certificate slot), it also
+# writes the module certificate into the kernel, rebuilds the kernel's boot
+# image with the commands recorded at build time, signs every module, and
+# makes the initramfs again from the signed modules. Every step is
+# deterministic: sealing the same image twice with the same keys gives the
+# same digest and the same UKI. It
 # runs outside BuildStream because the digest must be computed over the root
 # exactly as bootc will import it (ownership and file capabilities), which
 # needs real root. Needs root and podman on Linux.
@@ -58,6 +66,7 @@ tool /usr/lib/systemd/systemd-sbsign sign \
   --private-key /keys/db.key --certificate /keys/db.crt \
   --output "/target/${bootdir}/systemd-boot${efi}.efi.signed" "/target/${bootdir}/systemd-boot${efi}.efi"
 touch -r "${root}/${bootdir}/systemd-boot${efi}.efi" "${root}/${bootdir}/systemd-boot${efi}.efi.signed"
+cp "${root}/${bootdir}/systemd-boot${efi}.efi.signed" "${work}/systemd-boot.signed"
 keep_mtime "${root}/${bootdir}"
 
 # 3. Move the kernel and initramfs out: they go into the UKI.
@@ -67,6 +76,54 @@ touch -r "${root}/usr/lib/modules/${kver}" "${work}/mtime-ref"
 mkdir -p "${work}/kernel/${kver}"
 mv "${root}/usr/lib/modules/${kver}/vmlinuz" "${root}/usr/lib/modules/${kver}/initramfs.img" "${work}/kernel/${kver}/"
 keep_mtime "${root}/usr/lib/modules/${kver}"
+
+# 3b. Our kernel: the module certificate, the signed modules and the
+#     initramfs made from them (spec 21 section 6.4, steps 2 and 3).
+kit="${tools}/usr/src/rouge-kernel-relink/${kver}"
+if [ -d "${kit}" ]; then
+  for f in module.key module.crt module.der; do [ -f "${keys}/${f}" ] || { echo "seal-image: ${f} missing" >&2; exit 1; }; done
+  t0=$(date +%s)
+  # The certificate into the slot reserved in vmlinux, then the boot image
+  # rebuilt from it with the commands kbuild ran (os/files/kernel/relink-kit).
+  cp -a "${kit}" "${work}/relink"
+  tool sh -c 'cd /work/relink/tree && ./scripts/insert-sys-cert -s System.map -b vmlinux -c /keys/module.der'
+  tool /work/relink/relink.sh >/dev/null
+  cp "${work}/relink/tree/$(cat "${work}/relink/image")" "${work}/kernel/${kver}/vmlinuz"
+  rm -rf "${work}/relink"
+  echo "kernel with the module certificate: $(sha256sum < "${work}/kernel/${kver}/vmlinuz" | cut -c1-64)"
+  # Every module signed in place: same file, same owner, mode and time, so
+  # that only the signatures differ from the unsigned image.
+  cat > "${work}/sign-modules" <<'SIGN'
+#!/bin/bash
+set -euo pipefail
+for m in "$@"; do
+  t=$(mktemp -d /var/tmp/sign.XXXXXX)
+  touch -r "$m" "$t/ref"
+  zstd -q -dc "$m" > "$t/m.ko"
+  sign-file sha512 /keys/module.key /keys/module.crt "$t/m.ko"
+  zstd -q -19 -c "$t/m.ko" > "$t/m.ko.zst"
+  cat "$t/m.ko.zst" > "$m"
+  touch -r "$t/ref" "$m"
+  rm -rf "$t"
+done
+SIGN
+  chmod +x "${work}/sign-modules"
+  n=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko.zst' | wc -l)
+  tool sh -c "find /target/usr/lib/modules/${kver} -name '*.ko.zst' -print0 | sort -z | xargs -0 -r -n 32 -P \$(nproc) /work/sign-modules"
+  others=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko' -o -name '*.ko.xz' -o -name '*.ko.gz' | wc -l)
+  [ "${others}" = 0 ] || { echo "seal-image: ${others} modules not compressed with zstd" >&2; exit 1; }
+  echo "signed ${n} modules"
+  # The initramfs again, from the signed modules, as rouge/initramfs.bst
+  # makes it, in the image itself.
+  sde=$(stat -c %Y "${root}/usr/lib/os-release")
+  podman commit -q "${ctr}" "${dst}-initramfs" >/dev/null
+  podman run --rm --network none -v "${work}:/work" -e SOURCE_DATE_EPOCH="${sde}" "${dst}-initramfs" \
+    dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "${kver}" \
+    "/work/kernel/${kver}/initramfs.img"
+  podman rmi -f "${dst}-initramfs" >/dev/null
+  echo "initramfs from the signed modules: $(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
+  echo "kernel steps: $(( $(date +%s) - t0 )) s"
+fi
 
 # 4. The UKI: bootc computes the composefs digest of the root and reads
 #    /usr/lib/bootc/kargs.d; ukify builds and signs.
@@ -118,5 +175,13 @@ if [ -n "${out}" ]; then
   cp "${work}/out/${kver}.efi" "${work}/out/uki-inspect.txt" "${out}/"
   zstd -q -f -10 "${work}/out/rootfs.dump" -o "${out}/rootfs.dump.zst"
   echo "${cmdline}" > "${out}/uki-cmdline.txt"
+  # For comparing two sealings: the digest, and every signed or sealed part.
+  {
+    echo "composefs_digest=${signed}"
+    echo "uki_sha256=$(sha256sum < "${work}/out/${kver}.efi" | cut -c1-64)"
+    echo "kernel_sha256=$(sha256sum < "${work}/kernel/${kver}/vmlinuz" | cut -c1-64)"
+    echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
+    echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
+  } > "${out}/seal-summary.txt"
 fi
 echo "sealed ${src} -> ${dst} (kernel ${kver})"

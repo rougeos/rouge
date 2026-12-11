@@ -1,8 +1,9 @@
-# Our own kernel (os/elements/kernel/linux.bst: freedesktop-sdk's kernel
-# with our throwaway module-signing certificate, every module signed,
-# signatures enforced), on GitHub's hosted runners, with wall time and peak
-# disk recorded. The built kernel is kept in GitHub's cache (it holds no
-# private key) and shared with base.yml runs that use kernel=rouge.
+# Our own kernel (os/elements/kernel/linux.bst: freedesktop-sdk's kernel,
+# built unsigned with an empty certificate slot and signatures enforced; the
+# signing step adds certificate and signatures later), on GitHub's hosted
+# runners, with wall time and peak disk recorded. The built kernel is kept in
+# GitHub's cache (it holds no key at all) and shared with base.yml runs that
+# use kernel=rouge.
 name: kernel
 
 on:
@@ -81,19 +82,20 @@ jobs:
         t0=$(date +%s)
         sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build kernel/linux.bst
         echo "KERNEL_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
-    - name: Check the configuration, the certificate and the signatures
+    - name: Check the configuration, that nothing is signed, and the relink kit
       run: |
         sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact checkout --deps none --directory /src/.checkout-kernel kernel/linux.bst
         cfg=$(ls os/.checkout-kernel/usr/lib/modules/*/config)
-        grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS|SECURITY_LOCKDOWN|MODULE_COMPRESS)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
-        openssl x509 -in os/.checkout-kernel/usr/share/rouge/linux-module-cert.crt -noout -subject -dates -fingerprint -sha256 | tee -a out/kernel-config-${{ matrix.arch }}.txt
+        grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERT|SECURITY_LOCKDOWN|MODULE_COMPRESS|KERNEL_|EFI_ZBOOT)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
         total=$(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | wc -l)
         signed=0
         for m in $(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | head -200); do
           case "$m" in *.zst) c="zstd -dc";; *.xz) c="xz -dc";; *) c=cat;; esac
           sudo $c "$m" | tail -c 28 | grep -q 'Module signature appended' && signed=$((signed+1))
         done
-        echo "modules=$total signed_in_first_200=$signed" | tee -a out/kernel-config-${{ matrix.arch }}.txt
+        echo "modules=$total signed_in_first_200=$signed (must be 0: signing is a separate step)" | tee -a out/kernel-config-${{ matrix.arch }}.txt
+        [ "$signed" = 0 ]
+        { echo "relink kit:"; sudo du -sh os/.checkout-kernel/usr/src/rouge-kernel-relink/*; cat os/.checkout-kernel/usr/src/rouge-kernel-relink/*/image; grep -c '^# ' os/.checkout-kernel/usr/src/rouge-kernel-relink/*/relink.sh; } | tee -a out/kernel-config-${{ matrix.arch }}.txt
         sudo rm -rf os/.checkout-kernel
     - name: Save our kernel to GitHub's cache
       if: env.OWN_CACHE == 'true'
