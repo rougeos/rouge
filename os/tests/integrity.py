@@ -541,9 +541,9 @@ def t8():
     open(os.path.join(payload, "unsigned.ko"), "wb").write(unsigned)
     key, crt = attacker_key()
     shutil.copyfile(os.path.join(payload, "unsigned.ko"), os.path.join(payload, "othersig.ko"))
-    sh("podman", "run", "--rm", "--network", "none", "--rootfs", f"{os.path.abspath(A.tools)}:O",
+    sh("podman", "run", "--rm", "--network", "none",
        "-v", f"{os.path.dirname(key)}:/k:ro", "-v", f"{payload}:/p",
-       "sign-file", "sha512", "/k/a.key", "/k/a.crt", "/p/othersig.ko")
+       "--rootfs", f"{os.path.abspath(A.tools)}:O", "sign-file", "sha512", "/k/a.key", "/k/a.crt", "/p/othersig.ko")
     pimg = os.path.join(A.work, "payload.img")
     if os.path.exists(pimg):
         os.unlink(pimg)
@@ -651,9 +651,27 @@ def t_update():
     with os_root(d) as (top, osroot, esp):
         after = sh("sh", "-c", f"ls {top}; sha256sum {top}/@home/marker; btrfs subvolume list {top}; ls {esp}/EFI/Linux -R | head -20")
     ev.append(f"after:\n{after}")
-    marker_ok = before.split("\n")[1] in after if len(before.split("\n")) > 1 else False
+    marker_line = [l for l in before.splitlines() if "marker" in l]
+    marker_ok = bool(marker_line) and marker_line[0] in after
+    ev.append(f"marker unchanged: {marker_ok}")
     ok &= marker_ok
     record("U1", "Update A to B, boot B, fall back to A; sibling subvolume untouched", crit, ok, "\n".join(ev))
+
+    # Factory reset on the D101 layout (spec 04): delete and recreate the
+    # sibling subvolume, leave the OS subvolume alone, and boot again.
+    with os_root(d) as (top, osroot, esp):
+        sh("btrfs", "-q", "subvolume", "delete", f"{top}/@home")
+        sh("btrfs", "-q", "subvolume", "create", f"{top}/@home")
+        reset = sh("sh", "-c", f"ls {top}; ls -la {top}/@home; btrfs subvolume list {top}")
+    with vm(d, "U2") as v:
+        p, _ = v.wait([LOGIN], 300)
+        st = ""
+        if p:
+            v.login(30)
+            _, st = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -12; systemctl is-system-running")
+            v.poweroff()
+    record("U2", "Factory reset: sibling subvolume deleted and recreated offline, OS subvolume untouched",
+           "The OS still boots to a login", p is not None, f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
 
 
 TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,

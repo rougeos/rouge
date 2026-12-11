@@ -20,7 +20,7 @@
 # key afterwards: a module built later (Nvidia's) cannot be signed for this
 # kernel. Real module signing is a separate step with a key held elsewhere
 # (spec 21 section 6).
-kind: make
+kind: manual
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -41,6 +41,7 @@ build-depends:
 - freedesktop-sdk.bst:components/openssl.bst
 - freedesktop-sdk.bst:components/sign-file.bst
 - freedesktop-sdk.bst:components/findutils.bst
+- kernel/cert-link.bst
 
 sources:
 - kind: git_repo
@@ -74,29 +75,34 @@ variables:
       kernel_arch: arm64
 
 config:
-  configure-commands:
-  # The throwaway key and certificate. fdsdk-config.sh turns module signing
-  # on when /keys/linux-module-cert.crt exists.
+  # One command from key to signed modules: the key lives in /tmp, which is
+  # not kept between commands, and never in the build directory.
+  install-commands:
   - |
-    mkdir -p %{keydir} /keys
+    set -e
+    trap 'rm -rf %{keydir}' EXIT
+
+    # The throwaway key and certificate. fdsdk-config.sh turns module
+    # signing on when /keys/linux-module-cert.crt exists: a link to the
+    # certificate made here (kernel/cert-link.bst).
+    mkdir -p %{keydir}
     chmod 700 %{keydir}
     openssl req -new -nodes -utf8 -sha512 -days 3650 -batch -x509 \
       -newkey rsa:4096 -subj "/CN=Rouge throwaway module signing TEST key/" \
       -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
-      -keyout %{keydir}/key.pem -out /keys/linux-module-cert.crt 2>/dev/null
+      -keyout %{keydir}/key.pem -out %{keydir}/cert.pem 2>/dev/null
     openssl x509 -in /keys/linux-module-cert.crt -outform DER -out %{keydir}/cert.der
     openssl x509 -in /keys/linux-module-cert.crt -noout -subject -dates -fingerprint -sha256
-  - make defconfig
-  - |
+
+    # Configure: freedesktop-sdk's scripts, then ours.
+    make defconfig
     . .fdsdk/files/linux/config-utils.sh
     rm -f expected-configs
     . .fdsdk/files/linux/fdsdk-config.sh "%{arch}"
-    # Ours: refuse any module without a valid signature, whatever the
-    # command line says (spec 21 section 2.4).
+    # Refuse any module without a valid signature, whatever the command
+    # line says (spec 21 section 2.4).
     enable MODULE_SIG_FORCE
-  - make -j1 olddefconfig
-  - |
-    . .fdsdk/files/linux/config-utils.sh
+    make -j1 olddefconfig
     missing_configs=0
     for config in $(cat expected-configs); do
       if ! has "${config}"; then
@@ -107,16 +113,18 @@ config:
     [ "${missing_configs}" = 0 ]
     grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|MODULE_COMPRESS_[A-Z]+)=' .config
 
-  install-commands:
-  - |
+    # Build and install.
+    make -j"${MAXJOBS}"
     release=$(make -s kernelrelease)
     install -Dm644 "%{image-name}" "%{install-root}%{indep-libdir}/modules/${release}/vmlinuz"
     install -Dm644 .config "%{install-root}%{indep-libdir}/modules/${release}/config"
     ZSTD_CLEVEL=19 make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
     rm -f "%{install-root}%{indep-libdir}/modules/${release}/build"
+    if [ "%{arch}" = aarch64 ]; then
+      make -j1 INSTALL_DTBS_PATH="%{install-root}%{indep-libdir}/modules/${release}/dtbs" dtbs_install
+    fi
 
-  # Sign every module with the throwaway key.
-  - |
+    # Sign every module with the throwaway key.
     count=0
     while IFS= read -r -d '' mod; do
       case "${mod}" in
@@ -134,16 +142,7 @@ config:
     echo "signed ${count} modules"
     [ "${count}" -gt 0 ]
 
-  # Destroy the key; keep only the public certificate.
-  - |
+    # Keep the public certificate; destroy the key.
+    install -Dm644 %{keydir}/cert.pem "%{install-root}%{datadir}/rouge/linux-module-cert.crt"
     rm -rf %{keydir}
     test ! -e %{keydir}
-    install -Dm644 /keys/linux-module-cert.crt "%{install-root}%{datadir}/rouge/linux-module-cert.crt"
-
-  (?):
-  - arch == "aarch64":
-      install-commands:
-        (>):
-        - |
-          release=$(make -s kernelrelease)
-          make -j1 INSTALL_DTBS_PATH="%{install-root}%{indep-libdir}/modules/${release}/dtbs" dtbs_install

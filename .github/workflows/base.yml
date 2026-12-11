@@ -10,7 +10,9 @@ name: base
 on:
   push:
     branches: [base/week2]
-    paths: [os/**, .github/workflows/base.yml]
+    # Changes to the tests, sealing and comparison tools do not rebuild.
+    paths: [os/elements/**, os/files/**, os/include/**, os/project.conf, os/tools/bst, os/tools/buildstream.conf,
+            os/tools/own-cache*, os/tools/export-image, os/tools/coverage, os/tools/ci-prepare, .github/workflows/base.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -115,7 +117,7 @@ jobs:
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst -- --option kernel rouge | tail -3
         fi
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
-        du -sh own-cache own-cache-kernel 2>/dev/null | tee -a out/cache-${{ matrix.arch }}.txt
+        { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: env.OWN_CACHE == 'true' && steps.own-cache.outputs.cache-hit != 'true'
       with:
