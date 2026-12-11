@@ -86,7 +86,7 @@ Per Smithay's [`src/wayland`](https://github.com/Smithay/smithay/tree/master/src
 
 **Gaps across the whole Smithay family:** HDR/color management, tearing control, session management and a production Vulkan renderer. wlroots 0.20 has color management and a Vulkan renderer ([0.20.0 notes](https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.0)). That is the main thing Rust gives up today. I judge it acceptable for a first version: HDR matters for video and games, not for the agent-first desktop described in the vision.
 
-**XWayland:** whether X11 apps are supported at all is owner question Q11. If they are, the cheapest path is to run xwayland-satellite as a separate process, as niri does. That keeps X11 code out of the compositor and lets it be removed later.
+**XWayland (decided, D118):** X11 apps are allowed through an optional XWayland that runs as a separate process. The cheapest path is xwayland-satellite, as niri uses. That keeps X11 code out of the compositor and lets it be removed later. xwayland-satellite is MPL-2.0; it runs as its own program, so that licence does not reach our code.
 
 ### 2.3 Reliability
 
@@ -458,7 +458,7 @@ What a theme can achieve in December 2026:
 
 1. **Stability or ownership.** Do you accept building on an alpha toolkit (Masonry) and owning the gaps, for a better long-term fit? Or do you prefer a mature toolkit with a stable API and a second language (Slint)?
 2. **License (Q12).** Is the desktop GPL-3.0 or permissive? GPL would let us copy code from niri and cosmic-comp. Permissive keeps the door open to Olo's code and to a wider set of contributors and users.
-3. **X11 apps (Q11).** Must X11 apps run at all? If yes, is an out-of-process XWayland (xwayland-satellite) acceptable?
+3. **X11 apps (Q11).** Decided 2026-12-11 (D118): allowed, through an optional XWayland in a separate process.
 4. **Look versus "fits in."** How far from Adwaita's geometry should the design go? The closer it stays, the better GNOME apps will blend in. Olo's square, bevelled BeOS shapes are at the far end.
 5. **Agent desktop boundary (Q7).** Do agent desktops run as the user, as a separate user, or in containers? Should apps and windows move between the user's desktop and an agent's, as in Olo?
 6. **Software rendering as an absolute.** Do agents ever need GPU-backed apps (WebGL-heavy sites, video), or is "software rendered" absolute for agent desktops?
@@ -715,6 +715,15 @@ What it does not show:
 - A like-for-like task list: the four are different apps. The minimal apps are closer, and show the same ordering.
 - Animation: each proof animates a different scene.
 
+### 10.8 First hardware (D117) and what it means for the desktop
+
+The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a Framework 13 and probably an Alienware desktop on x86_64.
+
+- A high-density laptop panel is an early target, so fractional scaling must be right from the start. The compositor proof handles 1.5×; Blitz drops border edges at that scale (10.6).
+- Nvidia on a desktop is an early target. The compositor's GPU path has only run on a virtual GPU so far.
+- The two x86_64 machines have native GPU drivers on Linux, so they are where the frameworks' GPU rendering can first be measured (Q66).
+- Touchpad quality is a planned workstream (Q111) that belongs with the compositor's input handling. It has not started.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
@@ -771,6 +780,14 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
 - Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session.
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
+
+**Added by D106 and D111 to D114 (2026-12-11)**
+
+- Before sign-in, the sign-in screen may read each user's account card: name, picture, language, keyboard layout and accessibility needs (D111). It can therefore show each user in their own language and switch on their accessibility settings before they type a password.
+- Before anyone signs in, only time sync and OS updates run (D113). Nothing of a user's runs, agents included, so the sign-in screen cannot depend on any user service.
+- The sign-in screen has no reset action. Each user can wipe their own account from inside it; only an administrator can factory-reset the machine (D112).
+- Accounts build on systemd-homed behind our own front end, if it passes a stress test (D114). The sign-in screen talks to that front end, not to systemd-homed directly.
+- Secure Boot is encouraged but not required (D106). Setup and Settings must say clearly when it is off.
 
 **Folder layout (D25)**
 
