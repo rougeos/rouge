@@ -1,0 +1,50 @@
+#!/bin/bash
+# A cache of OUR elements' artifacts, for GitHub's cache action.
+#
+# BuildStream keeps every artifact in its local cache: a ref file per cache
+# key under artifacts/refs/, pointing at content-addressed objects under
+# cas/objects/. freedesktop-sdk's artifacts are served by its public cache,
+# so only ours are worth keeping between runs. `export` copies the refs and
+# objects of the given elements, at their current cache keys, into a small
+# directory; `import` copies such a directory back into a cache. BuildStream's
+# cache keys make a stale entry harmless: an element whose key changed
+# simply misses and is rebuilt.
+#
+#   os/tools/own-cache export OUTDIR ARCH ELEMENT... [-- extra bst options]
+#   os/tools/own-cache import INDIR
+#
+# Environment: BST_CACHE as for os/tools/bst. Needs podman (root in CI).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(dirname "$(dirname "${here}")")"
+BST_CACHE="${BST_CACHE:-${repo}/build/bst-cache}"
+cmd="$1"; dir="$2"; shift 2
+
+case "${cmd}" in
+import)
+  [ -d "${dir}/buildstream" ] || { echo "own-cache: nothing to import in ${dir}"; exit 0; }
+  mkdir -p "${BST_CACHE}/buildstream"
+  # -n: never overwrite what is already there.
+  cp -an "${dir}/buildstream/." "${BST_CACHE}/buildstream/"
+  echo "own-cache: imported $(find "${dir}/buildstream/artifacts/refs" -type f | wc -l) refs, $(du -sh "${dir}" | cut -f1)"
+  ;;
+export)
+  arch="$1"; shift
+  elements=(); extra=()
+  while [ $# -gt 0 ]; do
+    if [ "$1" = -- ]; then shift; extra=("$@"); break; fi
+    elements+=("$1"); shift
+  done
+  # The strong keys of the elements as they are now.
+  "${here}/bst" --option arch "${arch}" "${extra[@]}" show --deps none \
+    --format '%{state} %{full-key} %{name}' "${elements[@]}" \
+    | awk '$1 == "cached" { print $2 }' > "${BST_CACHE}/own-cache-keys"
+  echo "own-cache: $(wc -l < "${BST_CACHE}/own-cache-keys") of ${#elements[@]} elements cached locally"
+  rm -rf "${dir}"; mkdir -p "${dir}"
+  image="$(grep -o 'registry[^}"]*@sha256:[0-9a-f]*' "${here}/bst" | head -1)"
+  podman run --rm -v "${BST_CACHE}:/cache" -v "$(realpath "${dir}"):/out" \
+    -v "${here}/own-cache.py:/own-cache.py:ro" "${image}" \
+    python3 /own-cache.py /cache/buildstream /out/buildstream /cache/own-cache-keys
+  ;;
+*) echo "usage: own-cache export|import ..." >&2; exit 2 ;;
+esac

@@ -31,7 +31,6 @@ depends:
 - freedesktop-sdk.bst:components/iptables.bst
 - freedesktop-sdk.bst:components/linux-firmware.bst
 - freedesktop-sdk.bst:components/linux-pam.bst
-- freedesktop-sdk.bst:components/linux.bst
 - freedesktop-sdk.bst:components/open-iscsi.bst
 - freedesktop-sdk.bst:components/openssh-systemd.bst
 - freedesktop-sdk.bst:components/os-release.bst
@@ -70,3 +69,15 @@ depends:
 - freedesktop-sdk.bst:vm/mesa-default.bst
 - rouge/bootc.bst
 - rouge/bootc-config.bst
+
+# The kernel: freedesktop-sdk's own (from its public cache), or ours with
+# signed modules (kernel/linux.bst).
+(?):
+- kernel == "fdsdk":
+    depends:
+      (>):
+      - freedesktop-sdk.bst:components/linux.bst
+- kernel == "rouge":
+    depends:
+      (>):
+      - kernel/linux.bst

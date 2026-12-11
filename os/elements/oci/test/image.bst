@@ -1,0 +1,24 @@
+# The TEST image: the product image plus a root shell on the serial
+# console, so that CI can run checks inside the booted system. It must
+# never be published or installed on a real machine.
+kind: script
+
+(@):
+- include/oci-image.yml
+
+build-depends:
+- freedesktop-sdk.bst:components/fakecap.bst
+- freedesktop-sdk.bst:components/oci-builder.bst
+- freedesktop-sdk.bst:vm/prepare-image.bst
+- rouge/oci-tools.bst
+- oci/test/init-scripts.bst
+- filename: oci/test/filesystem.bst
+  config:
+    location: /layer
+
+variables:
+  variant-id: test
+  variant-name: TEST, autologin on the serial console
+  # Serial last: systemd's status output and emergency messages go there,
+  # where the test harness reads them.
+  console-kargs: '"console=tty0", "console=%{serial-console},115200n8"'

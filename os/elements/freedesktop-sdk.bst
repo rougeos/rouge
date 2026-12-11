@@ -17,8 +17,3 @@ config:
         bootstrap_build_arch: 'x86_64'
     - arch == 'aarch64':
         bootstrap_build_arch: 'aarch64'
-
-  overrides:
-    (?):
-    - kernel == 'rouge':
-        components/linux-module-cert.bst: kernel/module-cert.bst

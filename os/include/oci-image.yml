@@ -1,0 +1,68 @@
+# The body of an OCI image element (oci/image.bst, oci/test/image.bst):
+# prepares the root composed at /layer, writes os-release and the console
+# kernel arguments, and builds a one-layer OCI layout with build-oci.
+# Adapted from gnome-build-meta oci/gnomeos/image.bst (MIT License).
+#
+# The including element sets build-depends (its filesystem at /layer and
+# its init scripts) and the variables variant-id, variant-name and
+# console-kargs.
+
+environment:
+  LD_PRELOAD: /usr/libexec/fakecap/fakecap.so
+  FAKECAP_DB: /fakecap
+
+variables:
+  sysroot-seed: 8a0d1f5e-2c4b-4e7a-9d36-5b1c7e9f0a42
+  image-version: '0.1'
+
+config:
+  commands:
+  - mkdir /fakecap
+  - |
+    prepare-image.sh \
+       --sysroot /layer \
+       --initscripts /initial_scripts \
+       --seed "%{sysroot-seed}" \
+       --noroot --noboot >/dev/null
+  - systemd-sysusers --root /layer
+  # Identity. A placeholder until the product name is final.
+  - |
+    rm -f /layer/etc/os-release /layer/usr/lib/os-release
+    cat > /layer/usr/lib/os-release <<OSRELEASE
+    NAME="Rouge"
+    ID=rouge
+    PRETTY_NAME="Rouge %{image-version} (%{variant-name})"
+    VERSION_ID=%{image-version}
+    VARIANT="%{variant-name}"
+    VARIANT_ID=%{variant-id}
+    DEFAULT_HOSTNAME=rouge
+    OSRELEASE
+    ln -s ../usr/lib/os-release /layer/etc/os-release
+  # The console is on the kernel command line, which a sealed image signs
+  # into its kernel image, so it is part of the image. The last console
+  # listed gets systemd's status output.
+  - |
+    install -d /layer%{indep-libdir}/bootc/kargs.d
+    printf 'kargs = [%s]\n' '%{console-kargs}' > /layer%{indep-libdir}/bootc/kargs.d/10-rouge-console.toml
+  # bootc images must ship /etc only, never /usr/etc.
+  - test ! -e /layer/usr/etc
+  - |
+    cd "%{install-root}"
+    build-oci <<OCI
+    mode: oci
+    gzip: disabled
+    images:
+    - os: linux
+      architecture: "%{go-arch}"
+      layer: /layer
+      comment: "Rouge %{variant-name}"
+      config:
+        Labels:
+          'containers.bootc': '1'
+          'org.opencontainers.image.title': 'Rouge'
+          'org.opencontainers.image.version': '%{image-version}'
+          'org.opencontainers.image.variant': '%{variant-id}'
+    OCI
+  # build-oci leaves out the tar end-of-archive marker, which bootc's
+  # composefs import rejects; rewrite the layer (see the script).
+  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}"
