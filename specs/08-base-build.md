@@ -1,6 +1,6 @@
 # 08 — The base build
 
-**Status: Implemented in part, 2026-12-11 (weeks one and two).** The image builds from source on both architectures, in a product variant without any login and a test variant with automatic login on the serial console. On x86_64, in CI, it is sealed after the build: one unified kernel image (UKI) holding the kernel, the initramfs and the kernel options with the composefs digest, signed with a throwaway test key. It is installed into the two-partition layout of D101 and booted under Secure Boot by firmware enrolled with that key. Tamper tests then check spec 21's guarantee from inside and outside the booted system; their results are in section 9. Our own kernel, with every module signed and lockdown on, builds on both architectures. Two cold builds of our elements on separate runners produce bit-for-bit identical images. aarch64 is built but not boot-tested this week (decision D104: x86_64 first; aarch64 boots by hand on the owner's Mac). This is the plan in [07-from-source-base.md](07-from-source-base.md) section 8 (decisions D18, D19, D20), written by a delegated agent on the `base/week1` and `base/week2` branches. Nothing here changes a decision; choices made on the owner's behalf are in section 14, and questions for the owner in section 16.
+**Status: Implemented in part, 2026-12-11 (weeks one and two).** The image builds from source on both architectures, in a product variant without any login and a test variant with automatic login on the serial console. On x86_64, in CI, with our own kernel (every module signed, lockdown on), it is sealed after the build: one unified kernel image (UKI) holding the kernel, the initramfs and the kernel options with the composefs digest, signed with a throwaway test key. It is installed into the two-partition layout of D101 and booted under Secure Boot by firmware enrolled with that key. Tamper tests check spec 21's guarantee from outside and inside the booted system, and all pass (section 9). Two cold builds of our elements on separate runners produce bit-for-bit identical images. aarch64 is built but not boot-tested this week (decision D104: x86_64 first; aarch64 boots by hand on the owner's Mac). This is the plan in [07-from-source-base.md](07-from-source-base.md) section 8 (decisions D18, D19, D20), written by a delegated agent on the `base/week1` and `base/week2` branches. Nothing here changes a decision; choices made on the owner's behalf are in section 14, and questions for the owner in section 16.
 
 ## 1. Terms
 
@@ -173,13 +173,15 @@ Spec 21 names `composefs=<digest>`; the form bootc writes and reads first is `co
 - **`/etc`.** `setup-root-conf.toml` sets `[etc] mount = "transient"`. bootc's root setup mounts an overlay in memory over the image's own `/etc`, which is part of the verified root. Changes vanish at reboot.
 - **`/var`.** The kernel argument `systemd.volatile=state` makes `/var` a fresh tmpfs at every boot. bootc's root setup sees the argument and does not bind-mount `/var` from disk. The image's `tmpfiles.d` entries recreate its directories at boot.
 
-Test E1 writes into both, reboots, and checks that the writes are gone (section 9).
+Test E1 writes as root into `/etc`, `/etc/systemd/system`, `/var`, `/var/lib`, `/var/log`, `/var/roothome` and `/var/home`, and into every other writable mount that is not a tmpfs. It checks that `/usr` cannot be written, reboots, and checks that every write is gone. It passes (section 9). The only writable disk mount left in the running system is the EFI system partition at `/boot`. Writes there survive by design: nothing on it runs unless the firmware or the stub verifies its signature.
 
-What breaks, or must be seeded from the image:
+What breaks, or must be seeded from the image (seen in E1 and B0):
 
-- **`/etc/machine-id`** is empty in the image and regenerated at every boot, so the machine has a new identity each boot. The journal, DHCP client identifiers and anything keyed on it change every boot.
-- **Persistent logs.** `/var/log/journal` is lost at reboot; the journal is effectively volatile.
-- **bootc's own state.** `bootc switch`, `upgrade` and `rollback` keep their state under the root partition (`state/`, `composefs/`), not under `/var`, and the update test (section 10) shows they work.
+- **`/etc/machine-id`** is regenerated at every boot: the machine ID differed between the two boots of E1. The journal, DHCP client identifiers and anything keyed on it change every boot.
+- **`seatd.service` fails** at every boot. It was not investigated; the desktop will need it.
+- **`systemd-tmpfiles` warns** that `/home`, `/srv` and `/root` "already exist and are not directories" (they are links into `/var` in the image), and that it cannot `fchmod` the read-only `/`. Harmless, but noisy.
+- **Persistent logs.** `/var/log` is lost at reboot; the journal is volatile.
+- **bootc's own state.** `bootc switch` and `rollback` keep their state on the root partition (`state/`, `composefs/`), not under `/var`, and the update test (section 10) shows they work.
 - **Container storage.** podman's images under `/var/lib/containers` vanish at reboot. Apps and dev environments (specs 03 and 05) need their own place on disk, outside the guarantee by design.
 - **`/home`** maps to `/var/home` in the image, so it is in memory too. D101's `@home` subvolume must be mounted at `/var/home`, or `/home` must stop being a link; neither is done yet.
 - **Users and passwords.** `/etc/passwd`, `shadow` and `group` come from the image. A user created at runtime is gone at reboot. Spec 04's user model (systemd-homed or `/etc` in the shared config) must provide them.
@@ -229,11 +231,74 @@ fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freed
 
 ## 9. Tamper tests
 
-RESULTS
+`os/tests/integrity.py` runs spec 21 section 9's tests on x86_64 in `integrity.yml`. The setup: the sealed test image with our kernel, installed in the D101 layout, booted by OVMF with Secure Boot on and only our throwaway keys enrolled, with a software TPM. Each test starts from a fresh copy-on-write overlay of the installed disk, changes it offline through `qemu-nbd`, boots it under KVM, and judges from the serial console and, where the system boots, from commands run as root inside it. To flip "one byte of an OS file", the harness finds the file's object in bootc's store through the dumpfile written at sealing.
+
+A refusal proves nothing if the untouched disk does not boot either. The harness therefore marks every tamper pass "inconclusive" unless B0 passed in the same run.
+
+**Results**: all pass in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) (images from base run [48764550824](https://github.com/rougeos/rouge/actions/runs/48764550824), our kernel). The tests ran for 36 minutes.
+
+| Test | Change | Pass criterion | Result | What happened |
+| --- | --- | --- | --- | --- |
+| B0 | None | Logs in; Secure Boot on; `/proc/cmdline` is exactly the signed command line; root is composefs with `verity=require`; every object of the store reads back | **pass** | Login after 31 s. `bootctl`: Secure Boot enabled (user), measured UKI. Lockdown `[integrity]`, taint 0. Our module certificate and our db certificate in the kernel keyrings. 46,138 objects read back. |
+| P0 | Product image, untouched | A login prompt, no automatic login | **pass** | Prompt `localhost login:`; nothing logs in. |
+| E1 | Writes as root everywhere writable | Nothing written survives a reboot; `/usr` cannot be written | **pass** | Section 7.2. |
+| T1a | One byte of `/usr/lib/systemd/systemd` (PID 1); fs-verity enabled again on the new content | No login; a verity error | **pass** | `overlayfs: … has the wrong fs-verity digest`, then `Failed to execute /sbin/init: Input/output error`. |
+| T1b | Same byte; fs-verity removed from the object | No login; a verity error | **pass** | `… has no fs-verity digest`, same refusal. |
+| T2a | One byte of `/usr/bin/dmidecode`, not read at boot; fs-verity enabled again | Boot completes; reading the file fails with EIO | **pass** | `cat: /usr/bin/dmidecode: Input/output error`, kernel: wrong fs-verity digest. |
+| T2b | Same; fs-verity removed | Same | **pass** | Same, kernel: no fs-verity digest. |
+| T3 | One byte of the composefs EROFS image (the OS's metadata) | Root not mounted; no login | **pass** | bootc's root setup fails at "Mounting composefs image"; emergency mode, which is locked. |
+| T4a | One byte in the UKI's `.linux` section | Firmware refuses; no kernel | **pass** | systemd-boot: `Error loading EFI binary …: Access denied`. |
+| T4b | One byte in `.cmdline` | Same | **pass** | Same. |
+| T4c | One byte in `.initrd` | Same | **pass** | Same. |
+| T5 | One byte in systemd-boot's `.text`, both copies on the ESP | Same | **pass** | Firmware: `failed to load Boot0001 … Access Denied`. |
+| T6 | UKI re-signed with a key the firmware does not trust | Same | **pass** | `Access denied`. |
+| T7a | A new default boot entry pointing at the genuine UKI with `init=/bin/sh systemd.debug_shell=1 rd.break` | Boots with exactly the signed command line; no debug shell | **pass** | `/proc/cmdline` is the signed one; `debug-shell.service` inactive. systemd's stub ignores the loader's options under Secure Boot. |
+| T7b | Kernel and initramfs taken out of the UKI and booted as a separate entry with verity optional and `init=/bin/sh` | Firmware refuses the unsigned kernel | **pass** | `Error loading EFI binary \evil\vmlinuz: Access denied`. |
+| T8 | A module (`dummy.ko`) with its signature stripped, and the same module signed with another key, loaded with `insmod` | Both refused; the genuine module loads; lockdown `[integrity]` | **pass** | `Key was rejected by service` for both; the genuine module loads; writing `/dev/mem` is refused by lockdown. |
+| T10 | Secure Boot off (stock OVMF variables, no keys) | Recorded, not judged | **recorded** | The disk boots and runs normally. PCR 7 differs from the Secure Boot boot (`03F359…` against `B92309…`); PCR 11 (the UKI) is the same. With Secure Boot off, nothing stops a modified UKI or boot loader. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet. |
+| U1, U2 | Update and factory reset | Section 10 | **pass** | Section 10. |
+
+**History, for the record.** The suite took six runs to give this result. The failures were in the harness or in the image's boot path, not in the protections:
+
+1. swtpm was blocked by Ubuntu's AppArmor profile.
+2. fdsdk's kernel cannot boot under Secure Boot (section 8.3).
+3. The sealed command line could not find the root (section 6.3).
+4. dracut's iSCSI module stopped the boot.
+5. The harness misread console output: multibyte characters, systemd's OSC 3008 terminal sequences, the prompt, kernel messages interleaved with command output.
+6. The marker was compared by path instead of hash.
+
+Every refusal shown above was already observed in the earlier runs, but those runs counted only once B0 passed.
+
+### 9.1 Finding: transient fs-verity mismatches on correct data
+
+The untouched disk reads back clean on the host after install: 46,138 objects, with warm caches and again after a cold remount. Inside the booted system every object also reads back, before and after dropping the page cache. Yet the guest kernel logs `fs-verity … FILE CORRUPTED!` for some blocks: 45 such messages in B0, a lower bound because the kernel rate-limits them. Most of the rejected blocks read as all zeros.
+
+So some reads, apparently readahead, return wrong data. fs-verity rejects them, and the read that follows returns the right data. No wrong byte reaches a program, which is the guarantee working, but something below fs-verity is misbehaving. It happens with QEMU bypassing the host page cache too (V1, `cache=none`: 18 messages), so it is not a host caching artifact. It also happened with fdsdk's kernel; both are 7.3.7. The cause is not known. Candidates: btrfs's read path with fs-verity in this kernel, or virtio-blk. Next checks: the same image on ext4, a different kernel version, real hardware. Until it is understood, a real failure would look the same in the logs, and the noise could hide one.
+
+### 9.2 What the tests do not cover
+
+- aarch64 (decision D104).
+- A TPM-held secret, so T10's real criterion (spec 21) cannot be tested.
+- Rollback to an older, validly signed image (section 7.4).
+- Physical attacks and DMA.
+- Tampering while the system runs (the disk changed under a mounted root).
+- The product image is checked only to boot to a prompt; the tamper tests run on the test image, which differs by one drop-in file.
 
 ## 10. Update and factory reset
 
-UPDATE
+Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
+
+**U1, update and fall back** (passed in [run 48780275298](https://github.com/rougeos/rouge/actions/runs/48780275298) and again in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784)):
+
+1. Boot A. `bootc status` shows A's digest; no stamp.
+2. `bootc switch --transport oci /run/imgb/layout` imports B in 7 to 10 s and stages it. B's own signed UKI is written next to A's on the EFI system partition.
+3. Reboot: the system runs B (the stamp reads "image B"; `/proc/cmdline` carries B's digest).
+4. `bootc rollback`, reboot: the system runs A again.
+5. Offline, the `@home` subvolume and its marker file are unchanged (same SHA-256). The btrfs top level still holds exactly `@home` and `@os`.
+
+**U2, factory reset** (passed, same run): offline, delete `@home` and create it again empty, leaving `@os` untouched. The OS boots to a login and `systemctl is-system-running` reports `running`. On the D101 layout, a factory reset that recreates the data subvolumes does not touch the OS.
+
+Not tested: `bootc upgrade` from a registry (no registry was used), and an update that changes the kernel. B carries the same kernel as A, but the UKI is per image anyway.
 
 ## 11. Bit for bit
 
@@ -256,7 +321,7 @@ The cache keys of all 771 elements matched. Both images, product and test, are b
 **What is not reproducible, by design:**
 
 - **Our kernel**, because its module key is generated in the build (section 8.1). Its unsigned parts could be compared by stripping signatures, which was not done.
-- **Sealed images.** The UKI's signature changes with each job's key. Its unsigned content (kernel, initramfs, command line with the digest) depends only on the unsigned image, and the digest is a function of the image's files. Two sealings of identical images give the same command line and digest. This was seen in the integrity runs; the UKI bytes were not compared bit for bit.
+- **Sealed images.** Each CI job seals with its own key, and the signed systemd-boot binary sits inside `/usr` (`systemd-boot<arch>.efi.signed`, where `bootctl` looks for it). So the composefs digest of the sealed root, and with it the UKI's command line, changes with every sealing. Four sealings of the same unsigned image in four jobs gave four digests. Its time is fixed, so with one held key two sealings should give the same digest, but that was not tested. Spec 21's separate comparison of signatures needs either the signed boot loader outside the digest (on the ESP only) or one held key.
 
 ## 12. CI runs and runner disk
 
@@ -269,7 +334,7 @@ The cache keys of all 771 elements matched. Both images, product and test, are b
 
 **Runner disk.** Both runner types have one 145 GB root filesystem. `os/tools/ci-prepare` removes preinstalled toolchains and fails at the start if less than the job's minimum is free. An image job now peaks at 53 to 63 GB beyond its start (two variants and the seal tools), and the integrity job needs about 50 GB. Universal Blue's cleanup list inspired `ci-prepare`; no code was copied.
 
-**Integrity job** (run [48737256430](https://github.com/rougeos/rouge/actions/runs/48737256430)): sealing 63 s per image, install 56 s.
+**Integrity job** ([run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784)): sealing 67 s for the first image, install 204 s for two disks (including the read-back of every object), tests 36 min, whole job 53 min.
 
 ## 13. Remaining week-one items
 
@@ -292,7 +357,17 @@ The cache keys of all 771 elements matched. Both images, product and test, are b
 
 ## 15. What comes next
 
-AFTER
+In priority order:
+
+1. **The transient fs-verity mismatches** (section 9.1): reproduce on ext4 and on another kernel version, then report or fix. The guarantee holds, but the noise could hide a real failure.
+2. **`@home` and machine identity** (section 7.2, questions 1 and 2): mount `@home`, decide on `machine-id`, then run E1 again with a real user.
+3. **aarch64**: seal and boot by hand on the owner's Mac with Secure Boot keys enrolled in edk2's variables. Nothing aarch64-specific was attempted this week (D104).
+4. **Initramfs size.** The UKI is 253 MB; a host-only list of modules would cut it to around 100 MB and leave room on the ESP. Not done.
+5. **Size** (section 5): locales first.
+6. **Rollback protection** (section 7.4) and a TPM-held secret, which would give T10 a real criterion.
+7. **The kernel's reproducibility**, once signing moves out of the build (spec 21 section 6).
+8. **Small fixes**: the "Freedesktop Platform 26.08" banner in `/etc/issue`, `regulatory.db`, `seatd`.
+9. **A kernel version bump, timed**: not done this week.
 
 ## 16. Open questions for the owner
 
@@ -305,4 +380,29 @@ AFTER
 
 ## 17. Verified, inferred, not done
 
-VERIFIED
+**Verified by running it (x86_64, in CI):**
+
+- Both image variants build and pass `bootc container lint` on both architectures. The product image shows a login prompt and logs nobody in; the test image logs root in on the serial console.
+- Sealing: the UKI with the composefs digest in its signed command line, systemd-boot signed, and the digest bootc computes on import equal to the signed one.
+- Install into the D101 layout with no BIOS-boot partition; the root found by partition type.
+- Boot under Secure Boot with only our test keys enrolled, our kernel, lockdown `[integrity]`, module signatures enforced.
+- `/etc` and `/var` in memory: nothing written survives a reboot.
+- Every tamper test of section 9, with the results shown.
+- Update, fall back and factory reset on the D101 layout, with the sibling subvolume untouched.
+- Our kernel built on both architectures with every module signed by a key that existed for one build step.
+- Our cache in GitHub's cache, and the time it saves.
+- Two cold builds on separate runners give bit-for-bit identical images.
+
+**Built but not booted:** aarch64 images, product and test, with our kernel and with fdsdk's.
+
+**Inferred, not run:**
+
+- That the product image passes the tamper tests as the test image does: it differs by one drop-in file and its console order.
+- That two sealings of the same image with the same key give the same digest.
+
+**Not done:**
+
+- aarch64 boot tests; sealing on aarch64.
+- Size reduction, initramfs reduction, rechunking.
+- A timed kernel version bump.
+- Rollback protection, TPM-bound secrets.
