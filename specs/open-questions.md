@@ -40,6 +40,7 @@ Status values: **owner** (waiting on the owner), **research** (analysis in progr
 | Q41 | Installer: we now write our own. Scope and timing. | later | Shipping to users | Consequence of D18. Dakota wrote a live-ISO installer of about 3,300 lines. |
 | Q42 | Kernel ownership: update cadence, who boot-tests on real hardware, and how kernel security fixes are tracked. | later | Build pipeline | Consequence of D18. Roughly weekly upstream point releases, on two architectures. |
 | Q43 | Nvidia on aarch64: needed? | later | Nvidia variant (D13) | On the from-source route, existing work covers x86_64 only. |
+| Q46 | When do we move image publishing from GHCR to our own OCI registry, and what does it run on? | later | Publishing, update URLs baked into installed systems | The owner plans this "down the road". Installed systems record where they update from, so the move is cheapest before there are users, or needs a redirect plan after. |
 
 ## Decided
 
@@ -79,4 +80,4 @@ Status values: **owner** (waiting on the owner), **research** (analysis in progr
 | D24 | Apps can access their own folder and the user's files, but not other apps or settings. See Q45. | 2026-12-10 | Owner |
 | D25 | Each user's folder contains exactly `apps`, `config` and `user`. `user` holds everything the person thinks of as theirs, such as documents and downloads. Nothing can write directly to the user's folder itself. Closes Q44. | 2026-12-10 | Owner |
 | D26 | Apps get read-write access to everything in the user's `user` folder by default, not per-file grants. Confirms D24 and closes Q45. | 2026-12-10 | Owner |
-| D27 | The OS image is published as `ghcr.io/rougeos/rouge`. Checked on 2026-12-10: no container package of that name exists in the org, so there is nothing to rename or take over. The org's existing packages (`akmods`, `akmods-nvidia-open`, `akmods-zfs`, `config`) belong to the legacy repos and are left alone. Closes Q9. | 2026-12-10 | Owner |
+| D27 | The OS image is published to GitHub's registry as `ghcr.io/rougeos/rouge` for now. Checked on 2026-12-10: no container package of that name exists in the org, because the legacy OS was served from the owner's own OCI registry. The org's existing packages (`akmods`, `akmods-nvidia-open`, `akmods-zfs`, `config`) belong to the legacy repos and are left alone. The owner intends to move to our own registry later (Q46). Closes Q9. | 2026-12-10 | Owner |
