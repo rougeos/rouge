@@ -546,3 +546,12 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 - Do not rely on Fedora-specific paths or packages, or on SELinux.
 - Do not patch SDK components; a patched library becomes one of our own elements.
 
+**Checked against freedesktop-sdk 26.08.6 (2026-12-10).** The base-system owner checked this list by element name; versions and build options were not checked. The full table is section 11 of [07-from-source-base.md](07-from-source-base.md). Almost everything is present, including libseat, libinput, Podman and the Noto fonts. Missing, so each becomes one of our own elements if needed:
+
+- An input-method framework: only client libraries are present, not fcitx5 or the IBus daemon.
+- A JavaScript runtime: neither Node.js nor Bun.
+- Orca and any speech synthesizer.
+- GTK 4, libadwaita and Qt on the host, and a fallback portal backend. Third-party apps bring their own toolkits in their Flatpak runtimes.
+
+One gap in what is present: the SDK's aarch64 Mesa has no virtio (Venus) Vulkan driver, so Rouge in an aarch64 VM would fall back to software Vulkan unless the base adds it.
+
