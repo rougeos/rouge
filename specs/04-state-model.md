@@ -582,11 +582,65 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 
 **Steps added by the first run.** New work is proven on x86_64 first (D104).
 
-10. The account service's wrapper around homed on our image (the stress test that D114 is conditional on; not run, and its pass threshold is not written down): sign-in, password change, record update and sign-out with the read-only mount, repeated, with no homed crash and no lingering home.
+10. The account service's wrapper around homed on our image: the stress test that D114 is conditional on. Defined in section 14.1; not run.
 11. The session variables of section 9.3 on our image, and a CI drift run that catches silent failed writes to the root.
 12. The hostname: set at boot from the area before hostnamed and NetworkManager (or in the initrd), changed through Settings, kept across a reboot (section 3.3).
 13. The machine area at 128 MiB with btrfs.
 14. The sign-in path opening the area with a user's slot, with `--disable-external-tokens --key-slot N`, against a planted token.
+
+### 14.1 The homed stress test (Q118; proposed by the orchestrator, not run)
+
+D114 keeps systemd-homed only if it passes a stress test on our own image. This section says what the test runs and what counts as passing. It is written around the failures the proof actually produced (section 8.1): a user locked out for good after a record write failed, a folder left open after sign-out, and one homed crash.
+
+**The one outcome we are testing for.** A user must never end up unable to open their own folder. Everything else in the test is secondary to that.
+
+**Before it can run.** None of this exists yet.
+
+- homed in our image. freedesktop-sdk 26.08 ships systemd 261.5 (the proof used 262). Its build does not switch homed on or off by name, so homed is built only if systemd's build detects what it needs. **Unverified:** whether the image contains homed. If it does not, we would need our own systemd element, which costs the public build cache for everything that depends on systemd (see [07](07-from-source-base.md)); that would reopen D114 before any test runs.
+- A first version of the account service's front end: the part that lifts the read-only mount, makes the homed call, and puts the mount back. A script is enough for the test.
+- The users' subvolume mounted at `/home` and the machine area holding homed's records, since `/var` is in memory on our image. Until the derived homed key exists (step 2), a key kept in the machine area stands in for it, and the report says so.
+
+**Where it runs.** QEMU with swtpm, x86_64 first (D104), then aarch64. Three users. Every operation goes through the front end, never to homed directly.
+
+**Part A: ordinary use, repeated.** 1,000 rounds in total, two users at a time. One round is: sign in, write and sync a file, change the record (for example the display name), sign out. Every fifth round also changes the password. During the whole part, a program running as each signed-in user keeps trying to create a file in the root of their folder.
+
+**Part B: interruptions.** 300 interruptions, each at a random moment during a sign-in, a password change, a record change or a sign-out; at least 100 of them during a password change. Three kinds, 100 each:
+
+- the power is cut (the VM is killed) and the machine boots again;
+- homed is killed and restarted;
+- the front end is killed and restarted.
+
+After each one, every user signs in again.
+
+**Part C: a full disk.** The user's folder is filled completely, and separately the partition that holds it, and then the password and the record are changed. This is the same kind of failure that locked users out in the proof: homed unable to write one copy of its record.
+
+**Part D: requests that collide.** Two requests for the same user at once, 200 pairs: a password change during a sign-out, a record change during a sign-in, two record changes together. The crash in the proof came from a collision like these.
+
+**Part E: sign-out while the folder is busy.** 100 sign-outs with files held open, a Flatpak app running, and a container running from the folder.
+
+**Part F: starting up.** 50 restarts with homed's machine-side records present, and 50 with them emptied, so that every user is taken back in from their folder alone. Ten of the restarts follow a power cut.
+
+**Passing.** One occurrence of any of these fails the test:
+
+1. A user who cannot sign in with their password. After an interrupted password change, either the old or the new password must work, and the user must not need the recovery key or any repair.
+2. A file that was written and synced before an interruption, and is missing or damaged afterwards.
+3. A folder still unlocked after its sign-out has finished or reported success.
+4. A homed crash or assertion caused by a request that went through the front end. (homed being killed by Part B does not count.)
+5. A user's program managing to write in the root of the folder while the front end has not opened it for a change.
+
+And these limits:
+
+6. Parts A, E and F: every operation succeeds. No retries.
+7. Parts B, C and D: an operation may be refused or fail, if the state afterwards is consistent and the same request then succeeds. A full disk is a valid reason to refuse.
+8. Sign-out finishes within 15 seconds in Part E, after the front end has ended the user's programs.
+
+**Recorded, not pass or fail:** how long each sign-in and sign-out takes; how long the root stays writable during a change, and whether the user's probe program got a file in during that time (the exception D114 accepted); whether the recovery key opens the folder in every Part B and C case.
+
+**What passing shows.** No lockout in 300 interruptions means the chance of a lockout per interruption is probably under 1 in 100 (95% confidence). It does not show the chance is zero. That is why the recovery key (D120) stays the last resort, and why a shorter version of the test (50 rounds, 20 interruptions) then runs on every build, so that a systemd update that breaks this is caught.
+
+**If it fails.** Look first at whether the failure is in our front end or in homed. A front-end bug is fixed and the test repeated. A lockout or lost file that comes from homed itself means the D114 condition is not met: the choice is then a small carried homed patch, if one fixes it, or our own account service. That choice goes back to the owner.
+
+**Not covered here.** Sleep and wake with a user signed in ([22](22-sleep-and-power.md)); binding the folder to the TPM (D120; [21](21-boot-integrity.md) section 6.6); taking in a folder made on another machine.
 
 ## 15. Questions only the owner can answer
 

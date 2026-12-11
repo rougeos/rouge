@@ -50,7 +50,7 @@ The orchestrator's reasons, from the spec: homed already does the hard parts (en
 
 ## The condition
 
-The stress test runs on our own image: sign-in, password change, record update and sign-out with the read-only mount in place, repeated, with no homed crash and no folder left mounted ([04-state-model.md](../specs/04-state-model.md) section 14, step 10). It has not been run. Its pass threshold is not written down.
+The stress test runs on our own image: sign-in, password change, record update and sign-out with the read-only mount in place, repeated, with no homed crash and no folder left mounted ([04-state-model.md](../specs/04-state-model.md) section 14, step 10). It has not been run. When this decision was made its pass threshold was not written down; the orchestrator wrote it the same day, as a proposal, in section 14.1 of that spec.
 
 ## Costs and accepted consequences
 
