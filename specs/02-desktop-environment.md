@@ -465,3 +465,48 @@ What a theme can achieve in December 2026:
 7. **Screen readers.** Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
 8. **Olo.** Do you want to contact Olo's author about collaboration or shared components, given how much the two projects overlap?
 9. **HDR and VRR.** Does the first version need HDR? It would push the compositor toward wlroots or toward funding HDR work in Smithay.
+
+## 10. Proof results
+
+Results of the experiments from section 8, added as each one is reviewed. Each spike lives on its own branch and is not product code.
+
+### 10.1 Compositor (branch `spike/compositor`, `desktop/compositor-spike/`)
+
+Reviewed 2026-12-10. The write-up, numbers and evidence are in the spike's README.
+
+**Shown to work**
+
+- One compositor process per agent desktop on upstream Smithay, pinned by git revision. About 2,900 lines of our own Rust; Smithay supplied every protocol needed.
+- Isolation: three desktops, each with its own Wayland socket, control socket and D-Bus session bus. A separate session bus per desktop is required: on a shared bus, an app launched in one desktop opened its window in the other.
+- An agent control channel: launch apps, list windows, inject keyboard and pointer input, take screenshots, stream frames, and a lock that refuses agent input while a person has taken over.
+- Idle cost: zero frames and zero wake-ups, with or without an app open. Repaints are limited to the damaged area.
+- The modern look on OpenGL ES: anti-aliased rounded corners, soft shadows, open and close animations.
+- Two software rendering paths that produce the same pixels with effects off: OpenGL ES on llvmpipe, and pixman.
+- The cloud shape: the same binary in a rootless container with no devices, network or capabilities, driven from outside through its control socket.
+
+**Measured, per desktop at 1920×1080, with no GPU** (taken on a heavily loaded machine, so speed figures are upper bounds)
+
+| | OpenGL ES on llvmpipe | pixman |
+| --- | --- | --- |
+| Compositor memory | 115–177 MB | 15–17 MB |
+| Threads | 20 | 1 |
+| Start to first frame, median | 356 ms | 52 ms |
+| Scrolling a 1600×900 terminal | 55–150% of a core, 5–18 fps | 5% of a core, 38 fps |
+| Rounded corners and shadows | Yes | No; animations only |
+
+The app dominates a desktop's memory: GNOME Calculator alone is 200–280 MB.
+
+**Not shown**
+
+- The real-GPU path is written but untested; the test machine has no GPU. To be run in the GPU-accelerated VM.
+- Single-app mode does not yet size the app to the output; the first fix did not work.
+- Shadows are misplaced at fractional scale 1.5; window sizing at that scale is correct.
+- Layer-shell clients, popup grabs, clipboard and dmabuf import were not exercised.
+- Pixman cannot draw rounded corners or shadows without a small change to Smithay's pixman renderer.
+
+**Consequences for the design**
+
+- Section 5's design (one headless compositor process per agent, each with its own session bus) is confirmed as workable.
+- Each agent desktop needs a unique socket name and its own runtime directory.
+- Which software renderer agent desktops use without a GPU, and whether they need the modern look, are open (Q61, Q62).
+
