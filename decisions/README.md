@@ -1,0 +1,124 @@
+# Decision records
+
+This folder holds one record per core decision about Rouge: what was decided, why, what else was considered, and what it costs. Each record is written for a reader who was not part of the discussion. Decisions that were later changed keep their record, marked superseded or refined, so the history of the thinking can be followed: for example from a Fedora base ([D9](D009-fedora-bootc-base.md)) to a from-source base ([D18](D018-from-source-base.md)), or from no machine-wide settings ([D22](D022-multi-user.md)) to a small shared config ([D30](D030-shared-config.md)), to a shared runtime cache ([D31](D031-runtime-cache.md)), to no shared cache ([D34](D034-no-shared-cache.md)).
+
+## How decisions are made
+
+Rouge is run by its owner, who makes the product decisions, working with AI agents. An orchestrator agent plans the work, writes the specs and proposes options; other agents research and implement. A record says who decided:
+
+- **owner:** the owner decided, often after an analysis in the specs;
+- **owner on the orchestrator's proposal:** the owner accepted a specific proposal;
+- **orchestrator:** a working rule or plan set by the orchestrator within what the owner had approved.
+
+The analysis behind most decisions lives in the specs, in [../specs/](../specs/README.md). The records point to them rather than repeat them. The one-line list of every decision and every open question is [../specs/open-questions.md](../specs/open-questions.md); the IDs here are the IDs there. Open questions are referred to by their ID (Q4, Q12 and so on) and are listed in that file.
+
+Records D1 to D39, D100 and D101 were written after the fact, on 2026-12-10, from the specs and from the owner's words as recorded when each decision was made. Where no reason was recorded, the record says so rather than supplying one.
+
+## Format
+
+File name: the ID padded to three digits, then a short slug, for example `D018-from-source-base.md`.
+
+Each file starts with a YAML front matter block:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The decision's ID, as in `open-questions.md` |
+| `title` | A one-line statement of the decision |
+| `status` | `decided` (in force), `refined` (in force, but narrowed or made precise by a later decision) or `superseded` (replaced by a later decision) |
+| `date` | When it was decided |
+| `decided_by` | `owner`, `orchestrator`, or `owner on the orchestrator's proposal` |
+| `supersedes` | IDs this decision replaces |
+| `superseded_by` | IDs that replace it |
+| `refined_by` | IDs that narrow or complete it |
+| `specs` | The spec files that hold the detail, from the repository root |
+
+The body follows the same order in every record:
+
+1. The decision, in one or two sentences, then its status, date and who decided.
+2. **Context:** the problem and what was known.
+3. **Options considered.**
+4. **Why:** the reasons actually given. A preference, a constraint or a bet is called what it is.
+5. **Costs and accepted consequences.**
+6. **Supersedes and superseded by.**
+7. **Where the detail lives:** links to the specs.
+
+Operational decisions (how work is delegated, who commits, which machine runs builds) have short records.
+
+## Index
+
+### Project and process
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D2](D002-product-for-others.md) | A product for others to install, probably open source | decided | 2026-12-10 |
+| [D3](D003-desktop-style.md) | The desktop draws on Olo, with a modern style, and not on COSMIC | decided | 2026-12-10 |
+| [D7](D007-github-builds-orbstack.md) | Builds run on GitHub; OrbStack for local Linux machines | decided | 2026-12-10 |
+| [D8](D008-agent-delegation.md) | Delegated work goes to Claude 5.5 agents; Codex is the escape hatch | decided | 2026-12-10 |
+| [D12](D012-repository-name.md) | The repository is rougeos/rouge | refined | 2026-12-10 |
+| [D14](D014-qemu-boot-tests.md) | Boot tests on the Mac use QEMU with swtpm | decided | 2026-12-10 |
+| [D15](D015-public-repository.md) | The repository is public | decided | 2026-12-10 |
+| [D16](D016-who-commits.md) | The orchestrator commits; delegated agents do not | refined | 2026-12-10 |
+| [D17](D017-local-build-machine.md) | Local builds and boot tests run on the development Mac for now | decided | 2026-12-10 |
+| [D29](D029-work-branches.md) | Delegated agents may push to a named work branch | decided | 2026-12-10 |
+
+### Base and build
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D1](D001-both-architectures.md) | Target both x86_64 and aarch64 | decided | 2026-12-10 |
+| [D9](D009-fedora-bootc-base.md) | The base is Fedora image mode (bootc) | superseded | 2026-12-10 |
+| [D10](D010-reproducibility-definition.md) | "Reproducible" means pinned inputs now, bit-for-bit as a measured goal | decided | 2026-12-10 |
+| [D11](D011-built-upon-fedora.md) | Being "built upon Fedora" is accepted | superseded | 2026-12-10 |
+| [D13](D013-nvidia-day-one.md) | Nvidia is supported on day one | decided | 2026-12-10 |
+| [D18](D018-from-source-base.md) | The base is built from source with BuildStream on freedesktop-sdk | decided | 2026-12-10 |
+| [D19](D019-from-source-checkpoint.md) | The from-source switch is tested against a two-week plan and exit criteria | decided | 2026-12-10 |
+| [D20](D020-public-build-caches.md) | Builds start on public caches only; our own cache is deferred | decided | 2026-12-10 |
+| [D27](D027-image-on-ghcr.md) | The OS image is published to GHCR for now | decided | 2026-12-10 |
+| [D101](D101-disk-layout.md) | Disk layout: an EFI partition plus one btrfs partition | decided | 2026-12-10 |
+| [D102](D102-os-integrity-guarantee.md) | A hard guarantee that the OS is exactly what was shipped | decided | 2026-12-10 |
+| [D103](D103-integrity-guarantee-scope.md) | What the integrity guarantee covers, and what it cannot | decided | 2026-12-10 |
+
+### Users, files and state
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D22](D022-multi-user.md) | Multi-user, with no machine-wide shared settings | refined | 2026-12-10 |
+| [D25](D025-three-folders.md) | Each user's folder holds exactly apps, config and user | decided | 2026-12-10 |
+| [D28](D028-verified-os-encrypted-users.md) | A verified, unencrypted OS; each user's folder encrypted and unlocked at sign-in | decided | 2026-12-10 |
+| [D30](D030-shared-config.md) | A small shared config store for the machine | refined | 2026-12-10 |
+| [D31](D031-runtime-cache.md) | Beyond the OS, the machine holds shared values and a runtime cache | superseded | 2026-12-10 |
+| [D33](D033-hostname-in-shared-config.md) | The hostname is stored in shared config | decided | 2026-12-10 |
+| [D35](D035-share-wifi-bluetooth.md) | Shared config holds all Wi-Fi networks and all Bluetooth devices | decided | 2026-12-10 |
+| [D36](D036-btrfs.md) | The filesystem is btrfs | decided | 2026-12-10 |
+
+### Apps
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D21](D021-flatpak.md) | The app model is Flatpak | decided | 2026-12-10 |
+| [D24](D024-app-access.md) | Apps reach their own folder and the user's files, not other apps or settings | decided | 2026-12-10 |
+| [D26](D026-apps-read-write-user-files.md) | Apps get read-write access to all of the user's files | decided | 2026-12-10 |
+| [D32](D032-app-folders-hold-data.md) | An app's folder holds its data, not necessarily its code | refined | 2026-12-10 |
+| [D34](D034-no-shared-cache.md) | No shared cache for now; each user's apps and runtimes are their own | decided | 2026-12-10 |
+
+### Agents and safety
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D4](D004-agent-first-desktop.md) | The desktop is agent-first | decided | 2026-12-10 |
+| [D5](D005-invisible-agent-desktops.md) | Virtual, invisible desktops for agents | decided | 2026-12-10 |
+| [D6](D006-agent-harnesses.md) | The agent manager hosts Claude Code, Codex and Antigravity | decided | 2026-12-10 |
+| [D23](D023-agent-access.md) | Agents reach the user's files, not their settings or apps | decided | 2026-12-10 |
+| [D37](D037-safe-agent-work.md) | The OS makes agent work safe; continuous snapshots are one means | decided | 2026-12-10 |
+| [D38](D038-live-files-with-undo.md) | Agents work on live files, with continuous snapshots and undo | decided | 2026-12-10 |
+| [D39](D039-history-covers-everything.md) | History covers the whole user folder | decided | 2026-12-10 |
+
+### Backup
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D100](D100-off-machine-backup.md) | Off-machine backup is a launch feature | decided | 2026-12-10 |
+
+### Desktop
+
+Decisions D40 to D99 cover the desktop and its UI framework. Their records are written with the desktop work and listed here once they are added.
