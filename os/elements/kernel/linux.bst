@@ -124,14 +124,17 @@ config:
     image="%{image-name}"
     install -Dm644 "${image}" "%{install-root}%{indep-libdir}/modules/${release}/vmlinuz"
     install -Dm644 .config "%{install-root}%{indep-libdir}/modules/${release}/config"
-    ZSTD_CLEVEL=19 make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
+    make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
     rm -f "%{install-root}%{indep-libdir}/modules/${release}/build"
     if [ "%{arch}" = aarch64 ]; then
       make -j1 INSTALL_DTBS_PATH="%{install-root}%{indep-libdir}/modules/${release}/dtbs" dtbs_install
     fi
-    # No module carries a signature: signing is the separate step.
-    if ! find "%{install-root}%{indep-libdir}/modules" -name '*.ko.zst' -print0 | head -z -n 50 | \
-        xargs -0 -n1 sh -c '! zstd -q -dc "$1" | tail -c 28 | grep -q "Module signature appended"' _ ; then
+    # No module carries a signature: signing is the separate step. fdsdk's
+    # configuration leaves modules uncompressed (.ko).
+    n=$(find "%{install-root}%{indep-libdir}/modules" -name '*.ko' | wc -l)
+    [ "${n}" -gt 1000 ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
+    if ! find "%{install-root}%{indep-libdir}/modules" -name '*.ko' -print0 | head -z -n 200 | \
+        xargs -0 -n1 sh -c '! tail -c 28 "$1" | grep -q "Module signature appended"' _ ; then
       echo "a module is signed" >&2; exit 1
     fi
 

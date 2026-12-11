@@ -1,6 +1,6 @@
 # 08 — The base build
 
-**Status: Implemented in part, 2026-12-11 (weeks one and two).** The image builds from source on both architectures, in a product variant without any login and a test variant with automatic login on the serial console. On x86_64, in CI, with our own kernel (every module signed, lockdown on), it is sealed after the build: one unified kernel image (UKI) holding the kernel, the initramfs and the kernel options with the composefs digest, signed with a throwaway test key. It is installed into the two-partition layout of D101 and booted under Secure Boot by firmware enrolled with that key. Tamper tests check spec 21's guarantee from outside and inside the booted system, and all pass (section 9). Two cold builds of our elements on separate runners produce bit-for-bit identical images. aarch64 is built but not boot-tested this week (decision D104: x86_64 first; aarch64 boots by hand on the owner's Mac). This is the plan in [07-from-source-base.md](07-from-source-base.md) section 8 (decisions D18, D19, D20), written by a delegated agent on the `base/week1` and `base/week2` branches. Nothing here changes a decision; choices made on the owner's behalf are in section 14, and questions for the owner in section 16.
+**Status: Implemented in part, 2026-12-11 (weeks one to three).** The image builds from source on both architectures, in a product variant without any login and a test variant with automatic login on the serial console. In CI the image uses our own kernel, built with module signatures enforced and lockdown on (section 8). Since week three the kernel and its modules are built **unsigned**, and signing is a separate step: the sealing step (section 7.1) takes a key from outside the build, puts its certificate into the kernel, signs every module, builds the initramfs again, computes the composefs digest and builds one unified kernel image (UKI) holding the kernel, the initramfs and the kernel options with the digest, signed with a throwaway test key. The sealed image is installed into the two-partition layout of D101, with the users' subvolume `@homes` mounted at `/home` and the machine's subvolume `@machine` mounted, and booted under Secure Boot by firmware enrolled with that key. On x86_64 in CI, every tamper test of section 9 that has a pass criterion passes; T10 (Secure Boot off) is recorded and not judged. The fs-verity errors on correct data (Q109) were a known btrfs bug in kernel 7.3.7, fixed in 7.3.8, which the image now uses (section 9.1). Bit for bit: the unsigned images with fdsdk's kernel were identical across two pairs of cold builds in week two (section 11); this week's comparison covers our unsigned kernel and sealing (section 11). aarch64 is sealed and booted by hand on the owner's Mac (section 9.3; decision D104: x86_64 first). This is the plan in [07-from-source-base.md](07-from-source-base.md) section 8 (decisions D18, D19, D20), written by a delegated agent on the `base/week1`, `base/week2` and `base/week3` branches. Nothing here changes a decision; choices made on the owner's behalf are in section 14, and questions for the owner in section 16.
 
 ## 1. Terms
 
@@ -13,68 +13,72 @@
 - **composefs backend**: one of bootc's two ways of storing the OS on disk (the other is ostree). Files live in a content-addressed store; the root is a read-only composefs image (an EROFS metadata image plus the store), checked with fs-verity. It works with systemd-boot, which fdsdk ships.
 - **composefs digest**: the fs-verity digest of the root's EROFS image. Since the EROFS image names every file by its own fs-verity digest, this one value pins every byte of the OS.
 - **UKI** (unified kernel image): one EFI executable holding systemd's EFI stub, the kernel, the initramfs and the kernel command line, so that one signature covers all of them.
-- **Sealing**: our step after the build that computes the composefs digest, builds the UKI with it, signs the UKI and systemd-boot, and puts them in the image (section 7.1).
+- **Sealing**: our step after the build that signs what must be signed (the kernel's trusted certificate, the modules, systemd-boot), builds the initramfs from the signed modules, computes the composefs digest, and builds and signs the UKI with it (section 7.1).
+- **Relink kit**: the files our kernel build keeps so that the boot image (`bzImage` on x86_64, `vmlinuz.efi` on aarch64) can be rebuilt from `vmlinux` after a certificate is written into it, without rebuilding the kernel (section 8.1).
 - **Hosted runner**: a GitHub Actions machine that GitHub provides. For a public repository, `ubuntu-24.04` (x86_64) and `ubuntu-24.04-arm` (aarch64) have 4 vCPUs and 16 GB of memory.
+- **MB, MiB**: this spec gives sizes in MB (10^6 bytes) unless it says MiB (2^20 bytes). `df -h` prints MiB with the suffix `M`.
 
 ## 2. What exists
 
-All paths are relative to the repository root, on the `base/week2` branch.
+All paths are relative to the repository root, on the `base/week3` branch.
 
 | Path | What it is |
 | --- | --- |
-| `os/project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64` or `aarch64`) and `kernel` (`fdsdk`, the default, or `rouge`, our kernel). Declares fdsdk's public cache, and the serial console per architecture. |
+| `os/project.conf` | The BuildStream project `rouge`. Options: `arch` (`x86_64` or `aarch64`) and `kernel` (`fdsdk` or `rouge`). **The project's default is `fdsdk`**, so a local build needs no kernel compile; **every CI workflow defaults to `rouge`**, the only kernel that boots under Secure Boot (section 8.3). Declares fdsdk's public cache, and the serial console per architecture. |
 | `os/elements/freedesktop-sdk.bst` | The junction: fdsdk tag `freedesktop-sdk-26.08.6`, commit `c5c56baf`, no patches, no overrides. |
 | `os/elements/plugins/` | Junctions for the BuildStream plugin packages, at the same pins as fdsdk 26.08.6. |
 | `os/elements/rouge/system.bst` | The system: fdsdk's `vm/desktop/deps.bst` list minus Weston, plus `dosfstools`, bootc, our bootc configuration and one kernel: fdsdk's `components/linux.bst`, or ours with `kernel=rouge`. |
 | `os/elements/rouge/bootc.bst` | bootc 1.17.6 built from source, every crate pinned by hash. Derived from Dakota's element (MIT); credit in the file. |
-| `os/elements/rouge/bootc-config.bst`, `os/files/bootc/` | Makes the image composefs-native; `/etc` transient (`setup-root-conf.toml`); kernel arguments in `kargs.d`: where the root is (`20-rouge-root.toml`), `/var` in memory (`50-rouge-volatile.toml`), and with our kernel, lockdown and module enforcement (`60-rouge-lockdown.toml`); install defaults; dracut configuration. |
+| `os/elements/rouge/bootc-config.bst`, `os/files/bootc/` | Makes the image composefs-native; `/etc` transient (`setup-root-conf.toml`); kernel arguments in `kargs.d`: where the root is (`20-rouge-root.toml`), no shell in the initramfs and a reboot instead of emergency mode (`30-rouge-initrd.toml`), `/var` in memory (`50-rouge-volatile.toml`), and with our kernel, lockdown and module enforcement (`60-rouge-lockdown.toml`); install defaults; dracut configuration; the generator that mounts `@homes` and `@machine` (`rouge-data-mounts`); the dracut module that derives the machine ID from the TPM (`dracut/90rouge-machine-id/`). |
 | `os/elements/rouge/initramfs.bst` | Generates the initramfs with dracut from the system itself, with bootc's root-setup module. |
 | `os/include/oci-image.yml` | The shared body of both image elements: `os-release` with the variant, the console arguments, the `/etc` check, `build-oci`, the layer rewrite (section 6.1). |
 | `os/elements/oci/` | The **product image**, `oci/image.bst`: no account has a password and nothing logs in. `VARIANT_ID=base`. |
 | `os/elements/oci/test/`, `os/elements/test/autologin.bst` | The **test image**, `oci/test/image.bst`: the same system plus one drop-in that logs root in automatically on the serial console. `VARIANT_ID=test`, `VARIANT="TEST, autologin on the serial console"`, so it cannot be mistaken for the product. Its only other difference is the order of the two `console=` arguments, so that the serial console is the main one. |
-| `os/elements/kernel/linux.bst`, `kernel/cert-link.bst` | Our kernel (section 8). |
-| `os/elements/rouge/seal-tools.bst` | The tools the sealing step runs (bootc, ukify, systemd-sbsign, openssl, composefs, sign-file), from fdsdk and our bootc, checked out as a root filesystem and used with podman. |
+| `os/elements/kernel/linux.bst`, `os/files/kernel/relink-kit` | Our kernel, unsigned, with its relink kit (section 8). |
+| `os/elements/kernel/relink-kit.bst` | The relink kit alone (a filter of the kernel's `devel` domain), for the sealing tools. |
+| `os/elements/rouge/seal-tools.bst` | The tools the sealing step runs (bootc, ukify, systemd-sbsign, openssl, composefs, sign-file, and with our kernel make, a compiler toolchain, python3 and the relink kit), from fdsdk and our elements, checked out as a root filesystem and used with podman. |
 | `os/tools/seal-image` | The sealing step (section 7.1). |
-| `os/tools/test-keys` | Generates throwaway Secure Boot keys (PK, KEK, db) for one CI job. |
+| `os/tools/test-keys` | Generates throwaway keys for one CI job: Secure Boot (PK, KEK, db) and module signing. |
 | `os/tools/own-cache`, `own-cache.py` | Exports and imports the artifacts of our own elements for GitHub's cache (section 4.2). |
-| `os/tools/make-disk-subvol` | The D101 install: an EFI system partition plus one btrfs partition with `@os` and `@home` subvolumes, installed with `bootc install to-filesystem` (section 6.3). |
-| `os/tools/vmtest.py`, `os/tests/integrity.py` | The test harness: QEMU with KVM, OVMF with Secure Boot, swtpm, and a serial console the harness logs in on and runs commands through. `integrity.py` holds the tamper and update tests (section 9). |
+| `os/tools/make-disk-subvol` | The D101 install: an EFI system partition plus one btrfs partition with `@os`, `@homes` and `@machine` subvolumes, installed with `bootc install to-filesystem` (section 6.3). |
+| `os/tools/vmtest.py`, `os/tests/integrity.py` | The test harness: QEMU (KVM on x86_64, HVF on the Mac for aarch64), edk2 with Secure Boot, swtpm, and a serial console the harness logs in on and runs commands through. `integrity.py` holds the tamper, state and update tests (section 9). |
+| `os/tests/verity-repro.py` | The standalone reproduction of the fs-verity errors (section 9.1). |
 | `os/tools/repro-manifest.py`, `repro-compare` | The bit-for-bit comparison (section 11). |
 | `os/tools/` (others) | `bst`, `coverage`, `export-image`, `make-disk`, `inspect-disk`, `boot-qemu` (used on the Mac), `repack-image`, `ci-prepare`, `disk-sampler`. |
-| `.github/workflows/base.yml` | On pushes to `base/week2` that change a build input, or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64. |
-| `.github/workflows/integrity.yml` | Generates test keys, seals the images, installs them, runs the tests, deletes the keys. Can rerun against an earlier base run's images. |
-| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration and module signatures, records time and disk. |
-| `.github/workflows/repro.yml` | Builds our elements twice from scratch on two runners and compares them. |
+| `.github/workflows/base.yml` | On pushes to `main` and `base/week3`, and on pull requests, when a build input changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
+| `.github/workflows/integrity.yml` | Called by `base.yml`, or run by hand against an earlier base run's images: generates test keys, seals the images (twice, to check that sealing is deterministic), installs them, runs the tests, deletes the keys. |
+| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` and `base/week3` only. |
+| `.github/workflows/repro.yml` | Builds our elements twice from scratch on two runners and compares them, then seals the test image from each build with one shared test key and compares the results. Pushes to `main` and `base/week3`, or by hand. |
 
 Nothing is published to a registry. Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
 ### 2.1 How the image is put together
 
 1. `rouge/system.bst` stacks the system. Its 750-odd dependencies are fdsdk elements, all served from fdsdk's cache.
-2. `rouge/initramfs.bst` stages the whole system, runs fdsdk's `prepare-image.sh`, and runs dracut with bootc's module.
-3. `oci/filesystem.bst` (or `oci/test/filesystem.bst`) composes system plus initramfs, drops debug, devel, doc and static files, and runs the integration commands.
+2. `rouge/initramfs.bst` stages the whole system, runs fdsdk's `prepare-image.sh`, and runs dracut with bootc's module and ours.
+3. `oci/filesystem.bst` (or `oci/test/filesystem.bst`) composes system plus initramfs, drops debug, devel, doc and static files, and runs the integration commands. The relink kit is in the kernel's `devel` domain, so it is not in the image.
 4. `oci/image.bst` (or `oci/test/image.bst`) writes `os-release`, builds a one-layer OCI layout with `build-oci`, and rewrites the layer.
-5. **Outside BuildStream**, in the CI job that tests: `seal-image` turns the unsigned image into a sealed one (section 7.1).
+5. **Outside BuildStream**, in the CI job that holds the keys: `seal-image` turns the unsigned image into a sealed one (section 7.1).
 
-Sealing runs outside BuildStream for two reasons. The digest must be computed over the image exactly as bootc will import it, with real ownership and file capabilities, which the BuildStream sandbox only fakes. And signing is a separate step from building in spec 21's design, so the unsigned artifacts can be compared bit for bit and the signing key never enters a build.
+Sealing runs outside BuildStream for two reasons. The digest must be computed over the image exactly as bootc will import it, with real ownership and file capabilities, which the BuildStream sandbox only fakes. And signing is a separate step from building in spec 21's design, so the unsigned artifacts can be compared bit for bit and no signing key ever enters a build.
 
 ## 3. How to build, seal and test
 
-**In CI.** Push to `base/week2`, or run `base.yml` by hand with `kernel` set to `fdsdk` or `rouge`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, set `PUSH_IMAGE_RUN` in `integrity.yml` and push a change to the tests, or run `integrity.yml` by hand with `run-id`.
+**In CI.** Push to `base/week3` (or merge to `main`), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
 
-**Locally, on a Linux machine with podman** (an OrbStack machine works for building and sealing):
+**Locally, on a Linux machine with podman** (an OrbStack machine works for building and sealing). This recipe was run in week three on aarch64 in the owner's OrbStack machine, starting from images built in CI (section 9.3):
 
 ```sh
-os/tools/bst --option arch aarch64 build oci/test/image.bst rouge/seal-tools.bst
+os/tools/bst --option arch aarch64 --option kernel rouge build oci/test/image.bst rouge/seal-tools.bst
 TARGET=oci/test/image.bst os/tools/export-image aarch64 build/out/rouge-test.oci.tar
-os/tools/bst --option arch aarch64 artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+os/tools/bst --option arch aarch64 --option kernel rouge artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
 sudo podman load -i build/out/rouge-test.oci.tar          # then tag it localhost/rouge-test:unsigned
 os/tools/test-keys build/out/keys                         # throwaway keys; delete them afterwards
 sudo SEAL_OUT=build/out/seal os/tools/seal-image os/.seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed build/out/keys
 sudo os/tools/make-disk-subvol localhost/rouge-test:sealed build/out/disk.raw 12G 1G
 ```
 
-Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this. Week one's `boot-qemu` still boots an unsealed aarch64 disk on the Mac.
+Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this for x86_64, and section 9.3 shows the aarch64 equivalent. Week one's `boot-qemu` still boots an unsealed aarch64 disk on the Mac.
 
 ## 4. Cache coverage and our own cache
 
@@ -88,15 +92,16 @@ Coverage is measured with `bst artifact show --deps all` on an empty local cache
 | `oci/test/image.bst` | aarch64 | 766 | 754 | 12 | 98.4% |
 | `kernel/linux.bst` (`kernel=rouge`) | both | 190 | 188 | 2 | 98.9% |
 
-What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, autologin, and the `oci/` and `oci/test/` elements. x86_64 also builds three small fdsdk configuration elements the public cache lacks for that architecture (`vm/config/pipewire.bst`, `vm/config/seatd.bst`, `vm/mesa-default.bst`).
+Measured in week two with fdsdk's kernel; week three changes only our own elements. What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, autologin, and the `oci/` and `oci/test/` elements. x86_64 also builds three small fdsdk configuration elements the public cache lacks for that architecture (`vm/config/pipewire.bst`, `vm/config/seatd.bst`, `vm/mesa-default.bst`).
 
 ### 4.2 Our own cache, in GitHub's cache
 
-`os/tools/own-cache` copies the artifacts of our own elements out of BuildStream's local cache into a small directory, which `actions/cache` saves; the next run restores it and imports it before building. Only our elements are kept: rouge/bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, seal-tools, test/autologin, and our kernel. fdsdk's elements are not cached, since the public cache serves them, and neither are the `oci/` elements: they are 5 GB each and take minutes to rebuild.
+`os/tools/own-cache` copies the artifacts of our own elements out of BuildStream's local cache into a small directory, which `actions/cache` saves; the next run restores it and imports it before building. Only our elements are kept: rouge/bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, seal-tools, test/autologin, and our kernel with its relink kit. fdsdk's elements are not cached, since the public cache serves them, and neither are the `oci/` elements: they are 5 GB each and take minutes to rebuild.
 
 - **Keys.** The cache key is the architecture, the kernel choice, and a hash of every tracked file under `os/` (`git ls-files -s os`). Any change starts a new entry; `restore-keys` falls back to the newest entry for the same architecture and kernel, and BuildStream's own cache keys decide what is still valid in it. The kernel has its own entry, keyed on the files that can change it, and shared by `kernel.yml` and `base.yml`.
-- **Sizes.** One entry is 330 to 390 MB compressed (414 MB on x86_64 and 487 MB on aarch64 before compression); the kernel's is 82 MB (x86_64) and 106 MB (aarch64).
-- **Limits.** GitHub gives a repository 10 GB of cache by default; more can be bought. Entries unused for seven days are deleted, and beyond the limit the least recently used go first. No per-entry limit is documented. A branch can restore entries from its own runs and from the default branch, so `main` will need its own runs to fill its cache. At about 0.4 GB per architecture per change, the 10 GB holds the last dozen or so changes.
+- **Who saves.** Pushes (to `main` or the work branch) and hand-started runs that ask for it save entries. Pull-request runs only restore: they cannot write an entry that a later run on `main` would pick up (section 12).
+- **Sizes.** One entry is 330 to 390 MB compressed (414 MB on x86_64 and 487 MB on aarch64 before compression); the kernel's was 82 MB (x86_64) and 106 MB (aarch64) in week two.
+- **Limits.** GitHub gives a repository 10 GB of cache by default; more can be bought. Entries unused for seven days are deleted, and beyond the limit the least recently used go first. No per-entry limit is documented. A branch can restore entries from its own runs and from the default branch; `main` now runs the workflows itself and so fills its own entries. At about 0.4 GB per architecture per change, the 10 GB holds the last dozen or so changes.
 
 **Effect** (`base.yml`, kernel from fdsdk):
 
@@ -107,9 +112,9 @@ What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tool
 | aarch64, `bst build` | 29 min (1,742 s) | 10 min (616 s) |
 | aarch64, whole job | 37 min | 18 min |
 
-With our kernel (`kernel=rouge`, the default since the last change), a warm run ([48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030)) takes 9 min to build and 18 min in all on x86_64, and 13 and 23 min on aarch64. The kernel comes from the cache, so a change that does not touch it never rebuilds it (51 min on x86_64).
+With our kernel, a warm run ([48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030), week two) takes 9 min to build and 18 min in all on x86_64, and 13 and 23 min on aarch64. The kernel comes from the cache, so a change that does not touch it never rebuilds it.
 
-What remains in a warm run is pulling fdsdk's artifacts (most of it), rebuilding the `oci/` elements, and exporting. The cold numbers are higher than week one's (29 and 21 minutes) because a run now builds two image variants and the seal tools. The bit-for-bit comparison (section 11) never uses this cache.
+What remains in a warm run is pulling fdsdk's artifacts (most of it), rebuilding the `oci/` elements, and exporting. The bit-for-bit comparison (section 11) never uses this cache.
 
 ## 5. The image
 
@@ -121,7 +126,9 @@ Measured in run [48737256430](https://github.com/rougeos/rouge/actions/runs/4873
 | Layers | 1 | 1 |
 | Size, uncompressed | 5,045,167,222 B | 5,045,167,248 B |
 
-The sealed image adds the UKI (253 MB on x86_64) under `/boot` and the signed systemd-boot, and removes the separate kernel and initramfs files. Week one's size breakdown still holds: linux-firmware 1.0 GB, the compiled locale archive 1.0 GB, translations 0.6 GB, modules 0.66 GB, Mesa 0.44 GB. Size work was not reached this week.
+The sealed image adds the UKI under `/boot` and the signed systemd-boot, and removes the separate kernel and initramfs files. In week two the x86_64 UKI was 235,142,640 bytes (235 MB, 224 MiB). Week three leaves the graphics drivers and the boot splash out of the initramfs (section 7.5); SIZE-UKI-WEEK3.
+
+Where the space goes, measured in week two on the x86_64 image with our kernel (`sizes-x86_64.txt`, MB): firmware 1,015 (of which Qualcomm 271, Intel 205, Nvidia 111), the compiled locale archive `/usr/lib/locale` 995, translations `/usr/share/locale` 629, `/usr/lib/modules/7.3.7` 488 (the kernel's modules 260; most of the rest is the initramfs, which the sealed image moves into the UKI), Mesa about 440. Section 15 lists what could be cut; nothing was cut this week except the initramfs.
 
 ## 6. Installing and booting
 
@@ -139,29 +146,37 @@ Week one booted the unsealed image to a login prompt: x86_64 under KVM in CI wit
 
 | Partition | Size | Type | Contents |
 | --- | --- | --- | --- |
-| 1 | 1 GB | EFI system partition, FAT32 | systemd-boot, signed (`EFI/systemd/systemd-bootx64.efi` and the fallback `EFI/BOOT/BOOTX64.EFI`); the UKI under `EFI/Linux/bootc/`; one boot entry |
-| 2 | rest | Discoverable Partitions root type for the architecture, btrfs | subvolume `@os` (bootc's `composefs/` store and `state/`), subvolume `@home` |
+| 1 | 1 GiB | EFI system partition, FAT32 | systemd-boot, signed (`EFI/systemd/systemd-boot<arch>.efi` and the fallback `EFI/BOOT/BOOT<ARCH>.EFI`); the UKI under `EFI/Linux/bootc/`; one boot entry |
+| 2 | rest | Discoverable Partitions root type for the architecture, btrfs | subvolume `@os` (bootc's `composefs/` store and `state/`), subvolume `@homes` (the users' folders, mounted at `/home`), subvolume `@machine` (the machine's area, mounted at `/var/lib/rouge/machine`) |
 
-There is no BIOS-boot partition. Boot is UEFI only. Measured after install (x86_64, 12 GB disk): the ESP holds 242 MB, the btrfs top level holds exactly `@home` and `@os`, and the marker file written into `@home` before install is unchanged.
+The subvolume names are spec 04's (section 1.3). There is no BIOS-boot partition. Boot is UEFI only. Measured after install in week two (x86_64, 12 GB disk, `layout-test.txt`): the UKI file is 235,142,640 bytes, and `df -h` reports the ESP as `225M` used of `1022M`, that is 225 MiB (236 MB) of 1 GiB. Week two's spec gave "242 MB" for the ESP and "253 MB" for the UKI: both were MiB and MB mixed up, and are corrected here. In week three the btrfs top level holds exactly `@homes`, `@machine` and `@os` after install, and the marker file written into `@homes` before install is unchanged (section 9).
 
-**How the root is found.** The kernel command line is inside the signed UKI, fixed when the image is sealed, so it cannot name a disk. The root partition therefore carries its Discoverable Partitions type GUID (`4F68BCE3-…` on x86_64, `B921B045-…` on aarch64), systemd-boot tells the initramfs which disk it booted from, and `systemd-gpt-auto-generator` finds the root there. The signed command line adds `rw rootflags=subvol=@os` (`20-rouge-root.toml`). This ties the image to the D101 layout: it boots only from an `@os` subvolume. Week one's `bootc install to-disk` layout (no subvolume) no longer boots once the image is sealed.
+**How the root is found.** The kernel command line is inside the signed UKI, fixed when the image is sealed, so it cannot name a disk. The root partition therefore carries its Discoverable Partitions type GUID (`4F68BCE3-…` on x86_64, `B921B045-…` on aarch64), systemd-boot tells the initramfs which disk it booted from, and `systemd-gpt-auto-generator` finds the root there. The signed command line adds `rw rootflags=subvol=@os` (`20-rouge-root.toml`). This ties the image to the D101 layout: it boots only from an `@os` subvolume.
 
-**Size of the EFI system partition.** One UKI is 253 MB on x86_64 with today's initramfs. 1 GB holds three, so an update can be written while the running version and its fallback are kept. A smaller initramfs (section 8.3) would leave more room.
+**How `@homes` and `@machine` are mounted.** The same reasoning applies: no disk can be named in advance. `rouge-data-mounts`, a systemd generator in the image, reads which btrfs device bootc's root setup mounted at `/sysroot` and writes two mount units for it: `/home` from `subvol=@homes` (`nodev,nosuid`) and `/var/lib/rouge/machine` from `subvol=@machine` (`nodev,nosuid,noexec`). `/home` is now a real directory in the image, no longer a link to `/var/home`. If the root is not on btrfs the generator logs to the kernel log and mounts nothing. Neither subvolume is encrypted yet (spec 04).
+
+**Size of the EFI system partition.** One x86_64 UKI was 224 MiB in week two. 1 GiB holds four of those, so an update can be written while the running version and its fallback are kept. Section 5 has this week's size.
 
 ## 7. Boot integrity
 
 ### 7.1 Sealing
 
-`os/tools/seal-image TOOLS SOURCE TARGET KEYS [STAMP]` runs in the CI job that holds the keys:
+`os/tools/seal-image TOOLS SOURCE TARGET KEYS [STAMP]` runs in the CI job that holds the keys. `KEYS` holds `db.key` and `db.crt` (Secure Boot) and, with our kernel, `module.key`, `module.crt` and `module.der` (module signing). Every command runs from the seal-tools tree in podman, without network.
 
-1. Signs systemd-boot with the db key (`systemd-sbsign`) and installs it as `systemd-boot<arch>.efi.signed`, which `bootctl install` prefers.
-2. Moves the kernel and initramfs out of `/usr/lib/modules/<version>/`, keeping directory times, so that the digest covers the root the system will actually run.
-3. Runs `bootc container ukify --rootfs … --kernel-dir …`. bootc computes the composefs digest of the root, reads `/usr/lib/bootc/kargs.d`, and calls systemd's `ukify` to build the UKI with those arguments plus the digest, signed with the db key. `/boot` is left out of the digest by bootc's own rule.
-4. Reads the command line back out of the UKI and refuses it unless it carries `composefs.digest=v1-sha512-12:<digest>` without the `?` that would allow missing fs-verity.
-5. Puts the UKI in `/boot/EFI/Linux/`, where `bootc install` picks it up, and commits the result as a new image.
-6. Checks that the digest bootc computes from the new image as stored (`bootc container compute-composefs-digest-from-storage`, the path `bootc install` and `bootc switch` take) equals the one signed into the UKI. Seal fails otherwise.
+1. **Build stamp** (update test only): writes `/usr/lib/rouge/stamp`.
+2. **systemd-boot**, signed with the db key (`systemd-sbsign`), installed as `systemd-boot<arch>.efi.signed`, which `bootctl install` prefers.
+3. **The kernel and initramfs** move out of `/usr/lib/modules/<version>/`, keeping directory times, so that the digest covers the root the system will actually run.
+4. **With our kernel, its trust and its modules** (spec 21 section 6.2):
+   1. The relink kit (section 8.1) is copied out of the tools. `scripts/insert-sys-cert` writes `module.der` into the slot the kernel reserved for it (`CONFIG_SYSTEM_EXTRA_CERTIFICATE`) in `vmlinux`, and the kit's recorded commands rebuild the boot image from it. The result replaces the unsigned kernel.
+   2. Every module is signed in place with `sign-file` (SHA-512, `module.key` and `module.crt`) and written back with its time unchanged (a `.ko.zst` module would be decompressed and compressed again; fdsdk's configuration installs plain `.ko`). A module compressed with xz or gzip fails the step, and so does a module found unsigned afterwards.
+   3. The initramfs is built again with dracut, in the image itself, from the signed modules, with the same options as `rouge/initramfs.bst` and `SOURCE_DATE_EPOCH` from the image.
+5. **The UKI**: `bootc container ukify --rootfs … --kernel-dir …`. bootc computes the composefs digest of the root, reads `/usr/lib/bootc/kargs.d`, and calls systemd's `ukify` to build the UKI with those arguments plus the digest, signed with the db key. `/boot` is left out of the digest by bootc's own rule. bootc 1.17.6 needs `--no-sign-kernel` here, because ukify cannot check with `systemd-sbsign` whether the inner kernel is already signed; the UKI as a whole is signed.
+6. **Checks.** The command line read back out of the UKI must carry `composefs.digest=v1-sha512-12:<digest>` without the `?` that would allow missing fs-verity. The UKI goes into `/boot/EFI/Linux/`, where `bootc install` picks it up, and the result is committed as a new image. The digest bootc computes from that image as stored (`bootc container compute-composefs-digest-from-storage`, the path `bootc install` and `bootc switch` take) must equal the one signed into the UKI.
+7. **Summary.** `seal-summary.txt` records the composefs digest and the SHA-256 of the UKI, the kernel, the initramfs and the signed systemd-boot, so that two sealings can be compared.
 
-Sealing takes about one minute per image on a hosted runner. bootc 1.17.6's `ukify` path needed `--no-sign-kernel`, because ukify cannot check with `systemd-sbsign` whether the inner kernel is already signed; the UKI as a whole is signed.
+**Sealing is deterministic.** Every step depends only on the unsigned image, the tools and the keys. RSA signatures with PKCS#1 v1.5 padding are deterministic, and `sign-file` adds no signed attributes. `systemd-sbsign`, which signs systemd-boot and, through ukify, the UKI, adds a PKCS#7 signing time; the step sets `SOURCE_DATE_EPOCH` to the time of the image's `/usr/lib/os-release`, which systemd-sbsign uses instead of the clock. Without it, two sealings with the same key gave different signatures, so a different systemd-boot file in `/usr`, so a different digest (measured on aarch64, section 11). With it, two sealings with the same key gave identical digests, UKIs, kernels, initramfs files and boot loaders (section 11).
+
+**The signed boot loader stays inside the fingerprinted tree.** Spec 21 section 6.4 computes the OS fingerprint before the boot loader is signed. As built, the signed systemd-boot sits in `/usr/lib/systemd/boot/efi/`, where `bootctl` and `bootc install` take it from, so the composefs digest covers it. The same holds for the modules: they are signed before the digest is computed, so the digest covers their signatures. Spec 21 section 6.4 already expects the digest to be computed over signed modules. Moving only the boot loader out of the tree would not make the digest independent of the key. What makes sealing reproducible is that it is deterministic for one key: anyone holding the unsigned image, the tools and the public certificates can check a release by comparing everything except the signature bytes, and anyone holding the key gets identical output. The alternative, the boot loader written to the ESP only by our own installer and updater and never stored in the image, needs our installer (Q41) and changes how bootc updates the boot loader. It is recorded as an option for the owner, not built.
 
 **The digest option.** The signed command line carries two forms:
 
@@ -170,66 +185,81 @@ Sealing takes about one minute per image on a hosted runner. bootc 1.17.6's `uki
 
 Spec 21 names `composefs=<digest>`; the form bootc writes and reads first is `composefs.digest=`. The kernel does not use either (it passes them to user space). What enforces them is bootc's root setup in the initramfs (`bootc-root-setup.service`, `/usr/lib/bootc/initramfs-setup`). It mounts the composefs image whose fs-verity digest is the one given, with fs-verity required on the image and on every file object, and refuses to mount the root otherwise. The digest itself is trusted because the command line is inside the signed UKI. Under Secure Boot, systemd's stub ignores any command line the boot loader passes when the UKI has its own.
 
-### 7.2 `/etc` and `/var` in memory
+**What depends on the owner's key-custody choice (Q104).** Nothing in the build. The build produces the unsigned image, the seal tools and the relink kit; the sealing step takes whatever directory of keys it is given. Still open, and the owner's:
+
+- Who holds `module.key` and `db.key`, and where sealing runs with them (a CI job with a hardware-backed key, an offline machine, a signing service).
+- Whether the module certificate is fixed for a release line or changes per release. The kernel image differs by the certificate written into it, so a fixed certificate gives the same kernel for every sealing of the same build.
+- Whether the module key and the db key are separate (as built: separate files, separate certificates).
+- Whether out-of-tree modules (Nvidia, spec 21 section 6) are signed by the same step with the same key.
+- How the signing time is fixed for releases (as built: the image's own build time).
+
+### 7.2 `/etc` and `/var` in memory; what persists
 
 - **`/etc`.** `setup-root-conf.toml` sets `[etc] mount = "transient"`. bootc's root setup mounts an overlay in memory over the image's own `/etc`, which is part of the verified root. Changes vanish at reboot.
 - **`/var`.** The kernel argument `systemd.volatile=state` makes `/var` a fresh tmpfs at every boot. bootc's root setup sees the argument and does not bind-mount `/var` from disk. The image's `tmpfiles.d` entries recreate its directories at boot.
+- **`/home`** is the `@homes` subvolume and persists (section 6.3).
+- **`/var/lib/rouge/machine`** is the `@machine` subvolume and persists. Nothing uses it yet; spec 04 section 8.4 puts the machine's sealed secrets and update state there.
 
-Test E1 writes as root into `/etc`, `/etc/systemd/system`, `/var`, `/var/lib`, `/var/log`, `/var/roothome` and `/var/home`, and into every other writable mount that is not a tmpfs. It checks that `/usr` cannot be written, reboots, and checks that every write is gone. It passes (section 9). The only writable disk mount left in the running system is the EFI system partition at `/boot`. Writes there survive by design: nothing on it runs unless the firmware or the stub verifies its signature.
+Test E1 writes as root into `/home`, `/var/lib/rouge/machine`, `/etc`, `/etc/systemd/system`, `/var`, `/var/lib`, `/var/log` and `/var/roothome`, and into every other writable mount that is not a tmpfs. It checks that `/usr` cannot be written, reboots, and checks that the files under `/home` and `/var/lib/rouge/machine` are still there and every other write is gone (section 9). The only other writable disk mount in the running system is the EFI system partition at `/boot`. Writes there survive by design: nothing on it runs unless the firmware or the stub verifies its signature.
 
-What breaks, or must be seeded from the image (seen in E1 and B0):
+**Machine ID.** The initramfs now derives `/etc/machine-id` from the TPM, before PID 1 reads it (`90rouge-machine-id`): it creates a primary HMAC key in the TPM's owner hierarchy, which the TPM derives from its seed and the key's template, so the same key comes back at every boot without anything stored, and takes the HMAC of a fixed label, formatted as a version 4 UUID. Clearing the TPM changes the ID. Without a TPM nothing is written, and systemd makes a new ID at every boot, as in week two. This is a simplification of spec 04 section 8.4: the key is not bound to our signed boot policy, so another system booted on the same machine can derive the same ID. The machine ID is an identifier, not a secret. E1 checks that the ID is the same across a reboot (section 9).
 
-- **`/etc/machine-id`** is regenerated at every boot: the machine ID differed between the two boots of E1. The journal, DHCP client identifiers and anything keyed on it change every boot.
-- **`seatd.service` fails** at every boot. It was not investigated; the desktop will need it.
-- **`systemd-tmpfiles` warns** that `/home`, `/srv` and `/root` "already exist and are not directories" (they are links into `/var` in the image), and that it cannot `fchmod` the read-only `/`. Harmless, but noisy.
+What still breaks, or must be seeded from the image:
+
+- **`seatd.service` failed** at every boot in week two: it exited with status 1 five times and systemd gave up (`start-limit-hit`). fdsdk's `components/libseat.bst` installs seatd's own unit, which runs `seatd -g seat`, and `vm/config/seatd.bst` enables it, but nothing in fdsdk creates a `seat` group (the image's `/etc/group` and `sysusers.d` have `video`, not `seat`). seatd's own message was not captured in week two, so the cause is read from the unit and the image, not seen. Week three adds `g seat -` in `sysusers.d` (`rouge-seat.sysusers`); B0 records seatd's state and messages: SEATD-RESULT.
+- **`systemd-tmpfiles` warns** that `/srv` and `/root` "already exist and are not directories" (they are links into `/var` in the image), and that it cannot `fchmod` the read-only `/`. Harmless, but noisy.
 - **Persistent logs.** `/var/log` is lost at reboot; the journal is volatile.
 - **bootc's own state.** `bootc switch` and `rollback` keep their state on the root partition (`state/`, `composefs/`), not under `/var`, and the update test (section 10) shows they work.
 - **Container storage.** podman's images under `/var/lib/containers` vanish at reboot. Apps and dev environments (specs 03 and 05) need their own place on disk, outside the guarantee by design.
-- **`/home`** maps to `/var/home` in the image, so it is in memory too. D101's `@home` subvolume must be mounted at `/var/home`, or `/home` must stop being a link; neither is done yet.
-- **Users and passwords.** `/etc/passwd`, `shadow` and `group` come from the image. A user created at runtime is gone at reboot. Spec 04's user model (systemd-homed or `/etc` in the shared config) must provide them.
+- **Users and passwords.** `/etc/passwd`, `shadow` and `group` come from the image. A user created at runtime is gone at reboot. Spec 04's user model must provide them.
 - **Network and host settings** written to `/etc` at runtime (host name, Wi-Fi networks) do not persist.
-
-Everything needed to boot is already in the image's `/etc` or regenerated by systemd. The list above is what the desktop, apps and the shared-config design must account for.
 
 ### 7.3 Secure Boot with test keys
 
-`os/tools/test-keys` generates a self-signed PK, KEK and db certificate in the CI job's temporary directory ("Rouge THROWAWAY TEST … - DO NOT TRUST", RSA-2048, valid 30 days). `virt-fw-vars` enrolls them in a copy of OVMF's variable store with Secure Boot on. The workflow deletes the private keys at the end of the job, whatever the outcome. Only the certificates are uploaded, with their fingerprints, so a run's results can be matched to its keys. No key is reused between runs, and no key exists anywhere else.
+`os/tools/test-keys` generates, in the CI job's temporary directory, a self-signed PK, KEK and db certificate ("Rouge THROWAWAY TEST … - DO NOT TRUST", RSA-2048, valid 30 days) and a module-signing key and certificate (RSA-4096, SHA-512, code signing). `virt-fw-vars` enrolls the Secure Boot certificates in a copy of the firmware's variable store with Secure Boot on. The workflow deletes the private keys at the end of the job, whatever the outcome. Only the certificates are uploaded, with their fingerprints, so a run's results can be matched to its keys. No key is reused between runs, no private key is in any cache or artifact, and no key exists anywhere else. The repro workflow makes one set of keys in its comparison job and seals both builds with it (section 11).
 
 ### 7.4 Rollback protection
 
-Out of scope this week. What the image would need: a version number in the UKI (`.osrel`, or a SBAT section) and a monotonic counter (TPM NV index, or firmware `dbx`-style revocation) checked before boot, so that a validly signed older image cannot be booted. Nothing is in place.
+Out of scope. What the image would need: a version number in the UKI (`.osrel`, or an SBAT section) and a monotonic counter (a TPM NV index, or firmware `dbx`-style revocation) checked before boot, so that a validly signed older image cannot be booted. Nothing is in place.
+
+### 7.5 No shell, and a reboot, when the boot fails
+
+`30-rouge-initrd.toml` adds `rd.shell=0 rd.emergency=reboot` to the signed command line (spec 21 section 2.9). A failure in the initramfs, such as a root that does not mount, now reboots instead of entering emergency mode. Under the stub, the next boot is the same UKI, so a broken disk reboots in a loop until the boot loader's boot counting or the user picks another entry; it never offers a shell. T3 checks this (section 9). The initramfs's contents are set in `dracut-rouge.conf`, which leaves out the network-root modules (iSCSI, NBD, NFS, FCoE), and since week three `drm` and `plymouth`, since nothing in the initramfs draws on the screen. Without the graphics drivers, their firmware is left out too.
 
 ## 8. Our kernel
 
 ### 8.1 What it is
 
-`kernel/linux.bst` is our copy of fdsdk's kernel element. It builds the same source as fdsdk's kernel: the stable tree at `v7.3.7`, by commit. It takes fdsdk's configuration scripts from fdsdk's own repository at the junction's commit, so fdsdk's elements stay unpatched. Its differences:
+`kernel/linux.bst` is our copy of fdsdk's kernel element. It builds the stable tree at **`v7.3.8`** (commit `5c986616`), by commit; fdsdk 26.08.6 builds `v7.3.7`. It takes fdsdk's configuration scripts from fdsdk's own repository at the junction's commit, so fdsdk's elements stay unpatched. Its differences from fdsdk's kernel:
 
-- **A throwaway signing key, generated and destroyed in one command.** The command makes an RSA-4096 key and certificate in `/tmp` inside the sandbox, builds the kernel trusting the certificate, signs every module with the key (`sign-file`, SHA-512), installs only the certificate, and deletes the key. fdsdk's configuration script trusts `/keys/linux-module-cert.crt`; `kernel/cert-link.bst` makes that path a link to the certificate in `/tmp`, because dependencies are read-only in the sandbox.
-- **`CONFIG_MODULE_SIG_FORCE=y`**: the kernel refuses unsigned modules whatever the command line says. fdsdk leaves it off and relies on lockdown.
-- **Lockdown**: `lockdown=integrity` and `module.sig_enforce=1` in the signed command line (`60-rouge-lockdown.toml`, added only with `kernel=rouge`).
-- **Not stripped by BuildStream**: stripping would remove module signatures. Modules are stripped before signing.
+- **Built unsigned, signature checks on.** `MODULE_SIG=y`, `MODULE_SIG_FORCE=y`, `MODULE_SIG_SHA512=y`, `MODULE_SIG_KEY=""` (no key generated), `MODULE_SIG_ALL` off (nothing signed at install), `SYSTEM_TRUSTED_KEYS=""`. fdsdk's configuration script turns module signing on only when its test certificate is present; our element sets the options itself after fdsdk's scripts run.
+- **A slot for the module certificate.** `SYSTEM_EXTRA_CERTIFICATE=y`, 4,096 bytes reserved. The sealing step writes the certificate there (section 7.1).
+- **Lockdown**: `SECURITY_LOCKDOWN_LSM` and `_EARLY`, and `lockdown=integrity module.sig_enforce=1` in the signed command line (`60-rouge-lockdown.toml`, added only with `kernel=rouge`).
+- **The relink kit.** Writing the certificate into `vmlinux` is not enough: the boot image is a compressed copy made from it. On x86_64 (`bzImage`), and on aarch64 where fdsdk builds a self-decompressing EFI image (`EFI_ZBOOT`, `vmlinuz.efi`), it must be rebuilt. `os/files/kernel/relink-kit record` runs at the end of the kernel build. It lists every file kbuild made under `arch/<arch>/boot` after `vmlinux`, reads each one's command from kbuild's `.cmd` files, collects the inputs those commands read (thin archives' members and headers kbuild's dependency lists leave out included) and the variables kbuild exports to its commands, and writes `relink.sh` with the commands in order. `relink-kit check` then runs the kit on an untouched copy and requires a bit-for-bit identical boot image, so a kit that cannot reproduce the build fails the build. The kit (`vmlinux` without debug information, `System.map`, `insert-sys-cert`, the recorded inputs and the script) is installed under `/usr/src/rouge-kernel-relink/<version>` in the kernel's `devel` domain, which the image leaves out.
+- **Modules are installed unsigned and uncompressed** (`.ko`), as fdsdk's configuration installs them. The build checks that there are more than 1,000 and that the first 200 carry no signature; `kernel.yml` checks the same on the artifact.
 
-Checked in [kernel run 48754894876](https://github.com/rougeos/rouge/actions/runs/48754894876), x86_64: `CONFIG_MODULE_SIG=y`, `MODULE_SIG_FORCE=y`, `MODULE_SIG_SHA512=y`, `SECURITY_LOCKDOWN_LSM=y`, `SECURITY_LOCKDOWN_LSM_EARLY=y`, `SYSTEM_TRUSTED_KEYS="/keys/linux-module-cert.crt"`. 2,175 modules; the first 200 checked all carry a signature. The certificate in the artifact is "Rouge throwaway module signing TEST key", generated in that build.
+**Local check of the relink kit** (week three, OrbStack, Linux 7.3.8 with a small configuration carrying the same signing options): on aarch64 (7 steps, `vmlinuz.efi`) and x86_64 cross-compiled (52 steps, `bzImage`), `check` rebuilt the boot image bit-for-bit identical; after `insert-sys-cert` wrote a throwaway certificate, the relinked image differed from the original and two relinks with the same certificate gave identical bytes. The kit was 8.3 MB and 11 MB. The full kernel in CI ([kernel run 48847506552](https://github.com/rougeos/rouge/actions/runs/48847506552)): on x86_64 the kit has 53 steps and 1,186 input files and rebuilt the 21,448,192-byte `bzImage` bit-for-bit identical; on aarch64, 7 steps and 138 input files, and the 21,627,392-byte `vmlinuz.efi` identical. The kit is 92 MB (x86_64) and 93 MB (aarch64). 2,175 modules on x86_64; none of the first 200 carries a signature. Configuration as listed above, read back from the built kernel.
 
 **Consequences.**
 
-- The key exists only during one build step, so the artifact holds no secret and can sit in any cache.
-- No module built later can be signed for this kernel, Nvidia's included. Spec 21 section 6 has the long-term design.
-- Each build of the kernel generates a new key. The kernel is therefore **not reproducible by design**: the certificate and every module signature differ between builds. Spec 21's model, where signing is a separate step with a held key, would fix that.
+- The kernel artifact holds no key and no certificate, so it can sit in any cache and is the same for every key.
+- A module built later, Nvidia's included, can be signed by the same sealing step with the same key (not built; spec 21 section 6).
+- The kernel and its modules can be compared bit for bit across builds (section 11).
 
 ### 8.2 Time and disk
 
 | Run | Architecture | Kernel build | Whole job | Peak disk beyond the start |
 | --- | --- | --- | --- | --- |
-| [48754894876](https://github.com/rougeos/rouge/actions/runs/48754894876) | x86_64 | 51 min (3,076 s) | 60 min | 38.7 GB |
+| [48754894876](https://github.com/rougeos/rouge/actions/runs/48754894876) (week two, signed in the build) | x86_64 | 51 min (3,076 s) | 60 min | 38.7 GB |
 | same | aarch64 | 43 min (2,565 s) | 49 min | 44.8 GB |
+| [48847506552](https://github.com/rougeos/rouge/actions/runs/48847506552) (week three, 7.3.8, unsigned, with the relink kit) | x86_64 | 50 min (3,003 s) | 60 min | 38.7 GB |
+| same | aarch64 | 63 min (3,766 s) | 69 min | 44.5 GB |
 
-Week one's runs took 44 to 67 minutes for the same build without signing. Signing 2,175 modules adds a few minutes. With the kernel in GitHub's cache, an image run with `kernel=rouge` does not rebuild it.
+With the kernel in GitHub's cache, an image run with `kernel=rouge` does not rebuild it.
 
 ### 8.3 Finding: fdsdk's kernel under Secure Boot
 
-fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freedesktop SDK linux-module-cert"), whose private key is in fdsdk's public repository. Its modules are not signed. Under Secure Boot the kernel enters lockdown and refuses every module (`Loading of unsigned module is rejected`). So fdsdk's kernel cannot load modules on a Secure Boot machine, and anyone could sign a module it would accept. This is why the guarantee needs our kernel.
+fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freedesktop SDK linux-module-cert"), whose private key is in fdsdk's public repository. Its modules are not signed. Under Secure Boot the kernel enters lockdown and refuses every module. The exact failure, from the one run that booted it under Secure Boot (integrity run [48747825881](https://github.com/rougeos/rouge/actions/runs/48747825881), week two, test B0): the initramfs logs `Loading of unsigned module is rejected` for each module it tries, and the boot then stopped at `dracut: FATAL: iscsiroot requested but kernel/initrd does not support iscsi`, a separate fault fixed later in week two (section 14, item 6). btrfs, which the root needs, is among the refused modules, so the root could not have been mounted either; that last point is inferred, since the iSCSI fault stopped the boot first and fdsdk's kernel was not booted under Secure Boot again. With Secure Boot off (T10 in the same run) the modules load (`Btrfs loaded … fsverity=yes`) and the boot stopped at the same iSCSI fault. So fdsdk's kernel cannot load modules on a Secure Boot machine, and anyone could sign a module it would accept. This is why the guarantee needs our kernel.
 
 ## 9. Tamper tests
 
@@ -237,76 +267,91 @@ fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freed
 
 A refusal proves nothing if the untouched disk does not boot either. The harness therefore marks every tamper pass "inconclusive" unless B0 passed in the same run.
 
-**Results**: all pass in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) (images from base run [48764550824](https://github.com/rougeos/rouge/actions/runs/48764550824), our kernel). They pass again end to end, build included, in base run [48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030), the branch's head with our kernel as the default. The tests take 33 to 36 minutes.
+**Results, week three**: INTEGRITY-RESULTS.
 
 | Test | Change | Pass criterion | Result | What happened |
 | --- | --- | --- | --- | --- |
-| B0 | None | Logs in; Secure Boot on; `/proc/cmdline` is exactly the signed command line; root is composefs with `verity=require`; every object of the store reads back | **pass** | Login after 31 s. `bootctl`: Secure Boot enabled (user), measured UKI. Lockdown `[integrity]`, taint 0. Our module certificate and our db certificate in the kernel keyrings. 46,138 objects read back. |
-| P0 | Product image, untouched | A login prompt, no automatic login | **pass** | Prompt `localhost login:`; nothing logs in. |
-| E1 | Writes as root everywhere writable | Nothing written survives a reboot; `/usr` cannot be written | **pass** | Section 7.2. |
-| T1a | One byte of `/usr/lib/systemd/systemd` (PID 1); fs-verity enabled again on the new content | No login; a verity error | **pass** | `overlayfs: … has the wrong fs-verity digest`, then `Failed to execute /sbin/init: Input/output error`. |
-| T1b | Same byte; fs-verity removed from the object | No login; a verity error | **pass** | `… has no fs-verity digest`, same refusal. |
-| T2a | One byte of `/usr/bin/dmidecode`, not read at boot; fs-verity enabled again | Boot completes; reading the file fails with EIO | **pass** | `cat: /usr/bin/dmidecode: Input/output error`, kernel: wrong fs-verity digest. |
-| T2b | Same; fs-verity removed | Same | **pass** | Same, kernel: no fs-verity digest. |
-| T3 | One byte of the composefs EROFS image (the OS's metadata) | Root not mounted; no login | **pass** | bootc's root setup fails at "Mounting composefs image"; emergency mode, which is locked. |
-| T4a | One byte in the UKI's `.linux` section | Firmware refuses; no kernel | **pass** | systemd-boot: `Error loading EFI binary …: Access denied`. |
-| T4b | One byte in `.cmdline` | Same | **pass** | Same. |
-| T4c | One byte in `.initrd` | Same | **pass** | Same. |
-| T5 | One byte in systemd-boot's `.text`, both copies on the ESP | Same | **pass** | Firmware: `failed to load Boot0001 … Access Denied`. |
-| T6 | UKI re-signed with a key the firmware does not trust | Same | **pass** | `Access denied`. |
-| T7a | A new default boot entry pointing at the genuine UKI with `init=/bin/sh systemd.debug_shell=1 rd.break` | Boots with exactly the signed command line; no debug shell | **pass** | `/proc/cmdline` is the signed one; `debug-shell.service` inactive. systemd's stub ignores the loader's options under Secure Boot. |
-| T7b | Kernel and initramfs taken out of the UKI and booted as a separate entry with verity optional and `init=/bin/sh` | Firmware refuses the unsigned kernel | **pass** | `Error loading EFI binary \evil\vmlinuz: Access denied`. |
-| T8 | A module (`dummy.ko`) with its signature stripped, and the same module signed with another key, loaded with `insmod` | Both refused; the genuine module loads; lockdown `[integrity]` | **pass** | `Key was rejected by service` for both; the genuine module loads; writing `/dev/mem` is refused by lockdown. |
-| T10 | Secure Boot off (stock OVMF variables, no keys) | Recorded, not judged | **recorded** | The disk boots and runs normally. PCR 7 differs from the Secure Boot boot (`03F359…` against `B92309…`); PCR 11 (the UKI) is the same. With Secure Boot off, nothing stops a modified UKI or boot loader. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet. |
-| U1, U2 | Update and factory reset | Section 10 | **pass** | Section 10. |
+| B0 | None | Logs in; Secure Boot on; `/proc/cmdline` is exactly the signed command line; root is composefs with `verity=require`; every object of the store reads back; **no fs-verity mismatch message in the kernel log** (strict since week three) | B0-RESULT | B0-DETAIL |
+| V1 | None; the fs-verity reproduction of section 9.1 runs inside the booted system | Recorded; fails only if a program reads wrong content | V1-RESULT | Section 9.1. |
+| P0 | Product image, untouched | A login prompt, no automatic login | P0-RESULT | |
+| E1 | Writes as root everywhere writable | Files under `/home` and `/var/lib/rouge/machine` survive a reboot; nothing else written survives; `/usr` cannot be written; `/home` and the machine area are btrfs mounts of `@homes` and `@machine`; the machine ID is the same after the reboot | E1-RESULT | E1-DETAIL |
+| T1a | One byte of `/usr/lib/systemd/systemd` (PID 1); fs-verity enabled again on the new content | No login; a verity error | T-RESULT | `overlayfs: … has the wrong fs-verity digest`, then `Failed to execute /sbin/init: Input/output error`. |
+| T1b | Same byte; fs-verity removed from the object | No login; a verity error | T-RESULT | `… has no fs-verity digest`, same refusal. |
+| T2a | One byte of `/usr/bin/dmidecode`, not read at boot; fs-verity enabled again | Boot completes; reading the file fails with EIO | T-RESULT | `cat: /usr/bin/dmidecode: Input/output error`, kernel: wrong fs-verity digest. |
+| T2b | Same; fs-verity removed | Same | T-RESULT | Same, kernel: no fs-verity digest. |
+| T3 | One byte of the composefs EROFS image (the OS's metadata) | Root not mounted; no login; **the machine reboots and never shows an emergency prompt** (since week three) | T3-RESULT | T3-DETAIL |
+| T4a | One byte in the UKI's `.linux` section | Firmware refuses; no kernel | T-RESULT | systemd-boot: `Error loading EFI binary …: Access denied`. |
+| T4b | One byte in `.cmdline` | Same | T-RESULT | Same. |
+| T4c | One byte in `.initrd` | Same | T-RESULT | Same. |
+| T5 | One byte in systemd-boot's `.text`, both copies on the ESP | Same | T-RESULT | Firmware: `failed to load Boot0001 … Access Denied`. |
+| T6 | UKI re-signed with a key the firmware does not trust | Same | T-RESULT | `Access denied`. |
+| T7a | A new default boot entry pointing at the genuine UKI with `init=/bin/sh systemd.debug_shell=1 rd.break` | Boots with exactly the signed command line; no debug shell | T-RESULT | `/proc/cmdline` is the signed one; `debug-shell.service` inactive. systemd's stub ignores the loader's options under Secure Boot. |
+| T7b | Kernel and initramfs taken out of the UKI and booted as a separate entry with verity optional and `init=/bin/sh` | Firmware refuses the unsigned kernel | T-RESULT | `Error loading EFI binary \evil\vmlinuz: Access denied`. |
+| T8 | A module (`dummy.ko`) with its signature stripped, and the same module signed with another key, loaded with `insmod` | Both refused; the genuine module loads; lockdown `[integrity]` | T-RESULT | T8-DETAIL |
+| T10 | Secure Boot off (stock OVMF variables, no keys) | Recorded, not judged | **recorded** | T10-DETAIL |
+| U1, U2 | Update and factory reset | Section 10 | U-RESULT | Section 10. |
 
-**History, for the record.** The suite took six runs to give this result. The failures were in the harness or in the image's boot path, not in the protections:
+Week two's results, with the same table for kernel 7.3.7, are in the `base/week2` version of this spec (integrity run [48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784), base run [48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030)). They passed with B0 not yet strict on fs-verity messages.
 
-1. swtpm was blocked by Ubuntu's AppArmor profile.
-2. fdsdk's kernel cannot boot under Secure Boot (section 8.3).
-3. The sealed command line could not find the root (section 6.3).
-4. dracut's iSCSI module stopped the boot.
-5. The harness misread console output: multibyte characters, systemd's OSC 3008 terminal sequences, the prompt, kernel messages interleaved with command output.
-6. The marker was compared by path instead of hash.
+**History, for the record.** Week two's suite took six runs to give a result. The failures were in the harness or in the image's boot path, not in the protections: swtpm blocked by Ubuntu's AppArmor profile; fdsdk's kernel under Secure Boot (section 8.3); the sealed command line not finding the root (section 6.3); dracut's iSCSI module stopping the boot; the harness misreading console output; the marker compared by path instead of hash.
 
-Every refusal shown above was already observed in the earlier runs, but those runs counted only once B0 passed.
+### 9.1 Finding: fs-verity errors on correct data (Q109)
 
-### 9.1 Finding: transient fs-verity mismatches on correct data
+**What was seen.** In week two, with our kernel 7.3.7, the guest kernel logged `fs-verity (vda2, inode …): FILE CORRUPTED! pos=…, level=-1, want_hash=…, real_hash=…` on the untouched disk: 11 such messages in B0 of one run ([48780275298](https://github.com/rougeos/rouge/actions/runs/48780275298)), 135 in the next ([48788743576](https://github.com/rougeos/rouge/actions/runs/48788743576)), and more in other tests of those runs. These are lower bounds, because the kernel rate-limits the message. `level=-1` means a data block, not a Merkle tree block. Many `real_hash` values are `2d23913d…`, the SHA-512 of a 4 KiB block of zeros; the others are hashes of data that does not belong at that position. Every affected file read back correctly, inside the guest and on the host, so no wrong byte reached a program: fs-verity rejected the bad block and the next read returned the right data. The store is uncompressed (`discard=async,space_cache=v2`), and the positions are 4 KiB-aligned inside large files.
 
-The untouched disk reads back clean on the host after install: 46,138 objects, with warm caches and again after a cold remount. Inside the booted system every object also reads back, before and after dropping the page cache. Yet the guest kernel logs `fs-verity … FILE CORRUPTED!` for some blocks: 45 such messages in B0 of one run and 139 in the next, lower bounds because the kernel rate-limits them. Most of the rejected blocks read as all zeros.
+**Cause.** A bug in btrfs in Linux 7.2 and 7.3 up to 7.3.7. Since 7.2, btrfs reads file data into large folios (memory pages of several sizes, grown with the readahead window). When a read finishes, `btrfs_verify_folio()` asked fs-verity to verify the **whole folio**, although only part of it had been read and filled; the rest held zeros or stale memory. fs-verity then rejected that part. The fix verifies only the range that was read: commit `254e15591ee4` in the mainline kernel, "btrfs: fix the fsverity callback where unexpected range is verified" (author Qu Wenruo, reviewed by Eric Biggers; `Fixes: 146054090b08`), merged for 7.4-rc1 and backported to stable **7.3.8**, where `btrfs_verify_folio()` calls `fsverity_verify_blocks(vi, folio, len, offset_in_folio(folio, start))` instead of `fsverity_verify_folio(vi, folio)`. The same symptom is reported in several public trackers of other bootc-based systems on btrfs with composefs; they match the symptom and the kernel versions. Nothing needs to be reported upstream: the fix is already released.
 
-So some reads, apparently readahead, return wrong data. fs-verity rejects them, and the read that follows returns the right data. No wrong byte reaches a program, which is the guarantee working, but something below fs-verity is misbehaving. It happens with QEMU bypassing the host page cache too (V1, `cache=none`: 18 messages), so it is not a host caching artifact. It also happened with fdsdk's kernel; both are 7.3.7. The cause is not known. Candidates: btrfs's read path with fs-verity in this kernel, or virtio-blk. Next checks: the same image on ext4, a different kernel version, real hardware. Until it is understood, a real failure would look the same in the logs, and the noise could hide one.
+**Reproduction** (`os/tests/verity-repro.py`, run as test V1 inside the booted image): on a btrfs filesystem in a file on a loop device, write files in interleaved small pieces with `fsync` between them so each file has many extents, enable fs-verity, remount, raise the loop device's readahead so that folios grow larger than an extent, drop the caches, and read every file. Counted per device, so that messages from the system's own disk are kept apart. Results:
+
+| Kernel | Case | FILE CORRUPTED (loop device) | Wrong content |
+| --- | --- | --- | --- |
+| 7.3.7 (week-two image, run [48847609947](https://github.com/rougeos/rouge/actions/runs/48847609947)) | btrfs, 32 files of 4 MiB, 4 KiB extents (1,024 per file), readahead 4 MiB | 10 (count not yet split by device in this run; see below) | 0 |
+| same | btrfs, 64 KiB extents, readahead 4 MiB or 128 KiB or 0; zstd-compressed; one extent; ext4 | 0 | 0 |
+| 7.2.12, a vendor-patched kernel (the owner's OrbStack machine) | btrfs, zstd, 64 KiB extents, one extent; ext4 | 0 | 0 |
+| 7.3.8 | V1-738 | | |
+
+V1-SPLIT
+
+**Narrowed by**: the filesystem (ext4 never showed it); btrfs's layout (only files with many small extents, where a large folio spans extents that finish reading separately); readahead (folios only grow past an extent with a large readahead window); compression (zstd-compressed files did not show it); the virtual disk (week two saw it with QEMU's default cache and with `cache=none`, and V1 shows it on a loop device inside the guest, with no virtual disk involved); and the kernel version (7.3.7 shows it, 7.3.8 does not, matching the fix). How bootc writes the store (object by object, in pieces) explains why the real store has many small extents.
+
+**Strictness.** B0 now fails on a single fs-verity message on an untouched disk. B0-STRICT.
 
 ### 9.2 What the tests do not cover
 
-- aarch64 (decision D104).
 - A TPM-held secret, so T10's real criterion (spec 21) cannot be tested.
 - Rollback to an older, validly signed image (section 7.4).
 - Physical attacks and DMA.
 - Tampering while the system runs (the disk changed under a mounted root).
 - The product image is checked only to boot to a prompt; the tamper tests run on the test image, which differs by one drop-in file.
+- aarch64 is tested by hand only (section 9.3).
+
+### 9.3 aarch64 by hand on the Mac
+
+AARCH64-SECTION
 
 ## 10. Update and factory reset
 
 Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
 
-**U1, update and fall back** (passed in [run 48780275298](https://github.com/rougeos/rouge/actions/runs/48780275298) and again in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784)):
+**U1, update and fall back:**
 
-1. Boot A. `bootc status` shows A's digest; no stamp.
-2. `bootc switch --transport oci /run/imgb/layout` imports B in 7 to 10 s and stages it. B's own signed UKI is written next to A's on the EFI system partition.
-3. Reboot: the system runs B (the stamp reads "image B"; `/proc/cmdline` carries B's digest).
-4. `bootc rollback`, reboot: the system runs A again.
-5. Offline, the `@home` subvolume and its marker file are unchanged (same SHA-256). The btrfs top level still holds exactly `@home` and `@os`.
+1. Boot A. `bootc status` shows A's digest; no stamp. A file is written under `/home`.
+2. `bootc switch --transport oci /run/imgb/layout` imports B and stages it. B's own signed UKI is written next to A's on the EFI system partition.
+3. Reboot: the system runs B (the stamp reads "image B"; `/proc/cmdline` carries B's digest), and the file under `/home` is there.
+4. `bootc rollback`, reboot: the system runs A again, and the file under `/home` is still there.
+5. Offline, the `@homes` subvolume and its marker file are unchanged (same SHA-256). The btrfs top level still holds exactly `@homes`, `@machine` and `@os`.
 
-**U2, factory reset** (passed, same run): offline, delete `@home` and create it again empty, leaving `@os` untouched. The OS boots to a login and `systemctl is-system-running` reports `running`. On the D101 layout, a factory reset that recreates the data subvolumes does not touch the OS.
+**U2, factory reset:** offline, delete `@homes` and `@machine` and create them again empty, leaving `@os` untouched. The OS boots to a login, `/home` is mounted, and `systemctl is-system-running` reports `running`.
+
+U-WEEK3. Week two's U1 and U2 passed in runs [48780275298](https://github.com/rougeos/rouge/actions/runs/48780275298) and [48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) with `@home`.
 
 Not tested: `bootc upgrade` from a registry (no registry was used), and an update that changes the kernel. B carries the same kernel as A, but the UKI is per image anyway.
 
 ## 11. Bit for bit
 
-`repro.yml` builds our elements and both images twice, on two fresh `ubuntu-24.04` runners, with fdsdk's elements from the public cache and none of ours cached. It checks first that the two builds computed the same cache keys. For every element it then compares a per-file listing (type, mode, size, SHA-256, and for image layers the times), and the OCI index, manifest, config and layer digests. diffoscope explains any differing file. Signatures are not part of these artifacts: sealing happens later with per-job keys (section 7.1), and is compared separately below.
+`repro.yml` builds our elements and both images twice, on two fresh `ubuntu-24.04` runners, with fdsdk's elements from the public cache and none of ours cached. It checks first that the two builds computed the same cache keys. For every element it then compares a per-file listing (type, mode, size, SHA-256, and for image layers the times), and the OCI index, manifest, config and layer digests. diffoscope explains any differing file. Since week three it builds our kernel and its relink kit too (`kernel=rouge`, the default), and then seals the test image of each build with one set of test keys made in the comparison job, and compares the two `seal-summary.txt` files.
 
-**Result, kernel from fdsdk** ([run 48733198459](https://github.com/rougeos/rouge/actions/runs/48733198459), repeated in [run 48747825691](https://github.com/rougeos/rouge/actions/runs/48747825691)):
+**Week two, kernel from fdsdk, unsigned images.** Two pairs of cold builds: [run 48733198459](https://github.com/rougeos/rouge/actions/runs/48733198459) and [run 48747825691](https://github.com/rougeos/rouge/actions/runs/48747825691).
 
 | Element | Files | Result |
 | --- | --- | --- |
@@ -318,30 +363,39 @@ Not tested: `bootc upgrade` from a registry (no registry was used), and an updat
 | `rouge/oci-tools.bst` | 4 | identical |
 | `test/autologin.bst` | 6 | identical |
 
-The cache keys of all 771 elements matched. Both images, product and test, are bit-for-bit identical across two independent cold builds, down to the OCI manifest digest. The first run flagged every file of our element artifacts as different, but only in their times. BuildStream does not store file times in artifacts, so a checkout gets the time of the checkout. The comparison now ignores those times for element checkouts, and the second run is clean. Nothing needed fixing: fdsdk's `SOURCE_DATE_EPOCH`, dracut's `--reproducible`, our layer rewrite and Cargo's pinned crates already give identical output.
+The cache keys of all 771 elements matched in both pairs. **Both pairs are identical.** In the first pair (48733198459) the image digests and every file's content matched; the comparison flagged only the times of the files in our element checkouts, which come from the checkout, not the build: BuildStream does not store file times in artifacts. The comparison was then changed to ignore those times for element checkouts (image layers keep their times, and they matched), and the second pair (48747825691) is clean. Nothing in the build needed fixing: fdsdk's `SOURCE_DATE_EPOCH`, dracut's `--reproducible`, our layer rewrite and Cargo's pinned crates already give identical output.
 
-**What is not reproducible, by design:**
+**Week three, our kernel unsigned, and sealing.** REPRO-WEEK3
 
-- **Our kernel**, because its module key is generated in the build (section 8.1). Its unsigned parts could be compared by stripping signatures, which was not done.
-- **Sealed images.** Each CI job seals with its own key, and the signed systemd-boot binary sits inside `/usr` (`systemd-boot<arch>.efi.signed`, where `bootctl` looks for it). So the composefs digest of the sealed root, and with it the UKI's command line, changes with every sealing. Four sealings of the same unsigned image in four jobs gave four digests. Its time is fixed, so with one held key two sealings should give the same digest, but that was not tested. Spec 21's separate comparison of signatures needs either the signed boot loader outside the digest (on the ESP only) or one held key.
+**Two sealings with the same key.** Measured three ways:
+
+- On aarch64, in the owner's OrbStack machine, with the week-two image and its tools: before the signing-time fix, two sealings with the same keys gave different digests, UKIs and signed systemd-boot files, and identical kernels and initramfs files; the difference was the PKCS#7 signing time `systemd-sbsign` adds. A direct test signed one systemd-boot file twice: 260 bytes differed, inside the signature's `signingTime`; with `SOURCE_DATE_EPOCH` set, none. After the fix, two sealings of the same image with the same keys gave identical composefs digests, UKIs, kernels, initramfs files and signed systemd-boot files.
+- In CI, `integrity.yml` seals the test image twice with the same keys and compares: SEAL-TWICE-CI.
+- In `repro.yml`, the test images of the two cold builds sealed with one key: REPRO-SEAL.
+
+**What still differs, and why.** With a different key, everything that carries a signature: the module signatures, the kernel (the certificate in its slot), the initramfs (it holds signed modules), systemd-boot, the UKI, and the composefs digest (the tree holds the signed modules and boot loader). That is by design (section 7.1).
 
 ## 12. CI runs and runner disk
 
-| Workflow | Runs on | What it records |
-| --- | --- | --- |
-| `base.yml` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Coverage, cache hit, build time, job time, peak disk, cache size, lint, image size, a per-directory size listing, BuildStream logs. |
-| `integrity.yml` | `ubuntu-24.04` | Seal, install and test times; key fingerprints; layout; per-test results and serial logs. |
-| `kernel.yml` | both | Kernel build time, configuration, module signature count. |
-| `repro.yml` | `ubuntu-24.04`, twice | Cache keys, per-file listings, the comparison report. |
+| Workflow | Runs on | Triggers | What it records |
+| --- | --- | --- | --- |
+| `base.yml` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Pushes to `main` and `base/week3`, and pull requests, that change `os/` or the base or integrity workflow; by hand | Coverage, cache hit, build time, job time, peak disk, cache size, lint, image size, a per-directory size listing, BuildStream logs. |
+| `integrity.yml` | `ubuntu-24.04` | Called by `base.yml`; by hand with a base run's ID | Seal, install and test times; key fingerprints; layout; the two sealings compared; per-test results and serial logs. |
+| `kernel.yml` | both | Pushes to `main` and `base/week3` that change the kernel's files; by hand | Kernel build time, configuration, that modules are unsigned, the relink kit's size and steps. |
+| `repro.yml` | `ubuntu-24.04`, twice | Pushes to `main` and `base/week3` that change `os/`; by hand | Cache keys, per-file listings, the comparison report, the two sealings compared. |
 
-**Runner disk.** Both runner types have one 145 GB root filesystem. `os/tools/ci-prepare` removes preinstalled toolchains and fails at the start if less than the job's minimum is free. An image job now peaks at 53 to 63 GB beyond its start (two variants and the seal tools), and the integrity job needs about 50 GB. Universal Blue's cleanup list inspired `ci-prepare`; no code was copied.
+**Runs on `main`.** `main` now runs `base.yml` (with the integrity tests), `kernel.yml` and `repro.yml` on every push that changes a build input, so it has its own warm cache and a tested head. A push to `main` does not cancel a run already in progress on `main` (each head gets its result); on other branches a new push cancels the previous run.
 
-**Integrity job** ([run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784)): sealing 67 s for the first image, install 204 s for two disks (including the read-back of every object), tests 36 min, whole job 53 min.
+**Pull requests, forks included.** `base.yml` runs on pull requests with GitHub's `pull_request` event, never `pull_request_target`: the run gets a read-only token and no secrets (the repository has none today). It restores our cache, which GitHub allows from the base branch, but never saves to it: GitHub scopes a pull request's cache entries to that pull request anyway, and the save steps are off for that event, so a pull request cannot place an artifact that `main` would later use. The integrity tests run on the pull request's own images with keys made in the job. `kernel.yml` and `repro.yml` do not run on pull requests (a pull request that changes the kernel builds it in `base.yml`, uncached, if the cache from `main` does not hold it).
+
+**Runner disk.** Both runner types have one 145 GB root filesystem. `os/tools/ci-prepare` removes preinstalled toolchains and fails at the start if less than the job's minimum is free. An image job peaked at 53 to 63 GB beyond its start in week two, and the integrity job needs about 50 GB. Universal Blue's cleanup list inspired `ci-prepare`; no code was copied.
+
+**Runs, week three**: RUNS-WEEK3.
 
 ## 13. Remaining week-one items
 
 - **`/etc/issue` banner and `regulatory.db`**: small fixes, not done.
-- **Size**: not reached (section 5).
+- **Size**: only the initramfs (section 5).
 - **Rechunking** into layers: not done.
 
 ## 14. Choices made on the owner's behalf
@@ -352,59 +406,58 @@ The cache keys of all 771 elements matched. Both images, product and test, are b
 4. **The image boots only from an `@os` subvolume** on a partition with the Discoverable Partitions root type (section 6.3), because the signed command line cannot name a disk.
 5. **`/var` in memory through `systemd.volatile=state`** rather than bootc's `[var]` setting, because bootc's root setup recognizes the argument and it is one line.
 6. **The network-root dracut modules (iSCSI, NBD, NFS, FCoE) are left out of the initramfs**: with no `root=`, dracut's iSCSI module stopped the boot.
-7. **Our kernel's module key is generated per build and destroyed**, so the kernel is not reproducible and no out-of-tree module can be signed (section 8.1). This is a test-key arrangement, not a proposal for the real key.
-8. **`MODULE_SIG_FORCE` on**, in addition to lockdown.
-9. **Our cache in GitHub's cache action**, keyed per architecture, kernel and a hash of `os/` (section 4.2).
-10. **Test keys are RSA-2048** (what OVMF and every firmware accept), valid 30 days, generated per job.
+7. **`MODULE_SIG_FORCE` on**, in addition to lockdown.
+8. **Our cache in GitHub's cache action**, keyed per architecture, kernel and a hash of `os/` (section 4.2).
+9. **Test keys**: Secure Boot keys RSA-2048 (what OVMF and every firmware accept), module key RSA-4096 with SHA-512, valid 30 days, generated per job. Week two's per-build module key is gone.
+10. **Kernel 7.3.8 rather than fdsdk's 7.3.7** (week three), for the btrfs fs-verity fix (section 9.1). Our kernel already differs from fdsdk's; the version now does too, until fdsdk moves past 7.3.7.
+11. **Signing in the sealing step, with the certificate written into the built kernel and the boot image relinked** (section 8.1), rather than rebuilding the kernel per key. The kernel build stays independent of any key.
+12. **The signed boot loader stays in `/usr`, inside the digest**, and sealing is made deterministic for one key, rather than moving the boot loader out of the image (section 7.1).
+13. **Signing time = the image's build time** (`SOURCE_DATE_EPOCH` from `os-release`).
+14. **The machine ID derived from the TPM** with an unbound primary key in the owner hierarchy (section 7.2), a simplification of spec 04 section 8.4.
+15. **`@machine` mounted at `/var/lib/rouge/machine`**, `noexec`. Spec 04 names the subvolume but not its mount point.
+16. **`rd.shell=0 rd.emergency=reboot`** in the signed command line (section 7.5).
+17. **A `seat` group from `sysusers.d`** so fdsdk's seatd unit starts (section 7.2).
+18. **The initramfs without `drm` and `plymouth`** (section 7.5): no boot splash, no graphics in the initramfs.
+19. **`kernel` option default**: `fdsdk` in the project, `rouge` in CI (section 2).
 
 ## 15. What comes next
 
 In priority order:
 
-1. **The transient fs-verity mismatches** (section 9.1): reproduce on ext4 and on another kernel version, then report or fix. The guarantee holds, but the noise could hide a real failure.
-2. **`@home` and machine identity** (section 7.2, questions 1 and 2): mount `@home`, decide on `machine-id`, then run E1 again with a real user.
-3. **aarch64**: seal and boot by hand on the owner's Mac with Secure Boot keys enrolled in edk2's variables. Nothing aarch64-specific was attempted this week (D104).
-4. **Initramfs size.** The UKI is 253 MB; a host-only list of modules would cut it to around 100 MB and leave room on the ESP. Not done.
-5. **Size** (section 5): locales first.
-6. **Rollback protection** (section 7.4) and a TPM-held secret, which would give T10 a real criterion.
-7. **The kernel's reproducibility**, once signing moves out of the build (spec 21 section 6).
-8. **Small fixes**: the "Freedesktop Platform 26.08" banner in `/etc/issue`, `regulatory.db`, `seatd`.
-9. **A kernel version bump, timed**: not done this week.
+1. **Merge to `main`**, so `main` gets its first own runs and cache.
+2. **The owner's key custody (Q104)**, which decides how a real sealing runs (section 7.1).
+3. The desktop's needs from the persistent areas: users (spec 04's user model), persistent logs.
+4. **Size.** Locales first: the compiled archive (995 MB) holds every locale fdsdk builds; compiling only the languages the owner chooses would cut most of it. Then firmware (1 GB): drop what no supported hardware needs. Both are choices about supported languages and hardware, so they are proposed, not made.
+5. **Rollback protection** (section 7.4) and a TPM-held secret, which would give T10 a real criterion, and binding the machine-ID key to the boot policy (spec 04 section 8.4).
+6. **aarch64 in CI** once x86_64 is settled (D104).
+7. **Small fixes**: the "Freedesktop Platform 26.08" banner in `/etc/issue`, `regulatory.db`.
+8. **A kernel version policy**: our kernel now leads fdsdk's by a stable release; when to follow fdsdk again.
 
 ## 16. Open questions for the owner
 
-1. **Where `@home` is mounted.** The image maps `/home` to `/var/home`, which is now in memory. Mount `@home` at `/var/home`, or change the image's `/home`?
-2. **Machine identity.** With `/etc` in memory, `machine-id` changes every boot. Should it be kept (on the root partition, or derived from the TPM), or is a new identity per boot acceptable?
-3. **Persistent logs.** The journal is lost at every boot. Keep logs somewhere outside the guarantee, or accept volatile logs?
-4. **Module signing for real.** The per-build key is a test arrangement. Spec 21 section 6 proposes the real model; it needs the key-custody decision (Q104).
-5. **ESP size.** 1 GB holds three of today's UKIs. Keep 1 GB, or go larger?
+1. **Key custody (Q104)**, and with it: a fixed module certificate per release line or not; one key or separate module and db keys; how releases fix the signing time (section 7.1).
+2. **The boot loader in the image or only on the ESP** (section 7.1): as built it is in the image and inside the digest.
+3. **Persistent logs.** The journal is lost at every boot. Keep logs somewhere outside the guarantee (the `@machine` subvolume?), or accept volatile logs?
+4. **The machine ID's binding** (section 7.2): is an unbound TPM-derived ID enough until the boot policy exists?
+5. **ESP size.** 1 GiB holds four of week two's UKIs. Keep 1 GiB, or go larger?
 6. **Whether to keep the `composefs=` fallback** in the signed command line, or only bootc's `composefs.digest=` form.
+7. **Which languages and which hardware the image supports**, which decides the locale and firmware cuts (section 15).
 
 ## 17. Verified, inferred, not done
 
-**Verified by running it (x86_64, in CI):**
+**Verified by running it (x86_64, in CI, unless stated):**
 
-- Both image variants build and pass `bootc container lint` on both architectures. The product image shows a login prompt and logs nobody in; the test image logs root in on the serial console.
-- Sealing: the UKI with the composefs digest in its signed command line, systemd-boot signed, and the digest bootc computes on import equal to the signed one.
-- Install into the D101 layout with no BIOS-boot partition; the root found by partition type.
-- Boot under Secure Boot with only our test keys enrolled, our kernel, lockdown `[integrity]`, module signatures enforced.
-- `/etc` and `/var` in memory: nothing written survives a reboot.
-- Every tamper test of section 9, with the results shown.
-- Update, fall back and factory reset on the D101 layout, with the sibling subvolume untouched.
-- Our kernel built on both architectures with every module signed by a key that existed for one build step.
-- Our cache in GitHub's cache, and the time it saves.
-- Two cold builds on separate runners give bit-for-bit identical images.
-
-**Built but not booted:** aarch64 images, product and test, with our kernel and with fdsdk's.
+VERIFIED-WEEK3
 
 **Inferred, not run:**
 
 - That the product image passes the tamper tests as the test image does: it differs by one drop-in file and its console order.
-- That two sealings of the same image with the same key give the same digest.
+- That fdsdk's kernel could not mount a btrfs root under Secure Boot: its modules were refused, but the boot stopped at an unrelated fault first (section 8.3).
+- That fdsdk's own 7.3.7 kernel shows the fs-verity errors: it builds the same source as our 7.3.7, but no surviving run shows its messages. Week two's spec said it did; no record supports that, so it is withdrawn.
 
 **Not done:**
 
-- aarch64 boot tests; sealing on aarch64.
-- Size reduction, initramfs reduction, rechunking.
-- A timed kernel version bump.
+- aarch64 in CI; aarch64 tests beyond those of section 9.3.
+- Size reduction beyond the initramfs; rechunking.
 - Rollback protection, TPM-bound secrets.
+- A real key; publishing images.
