@@ -534,6 +534,29 @@ Reviewed 2026-12-10. An aarch64 Fedora guest in UTM on the owner's Apple Silicon
 - The GPU paths of the UI framework candidates cannot: all of them draw through wgpu or Vello on the GPU. Measuring those needs a Linux machine with a native GPU driver (Q66).
 - This VM is still the way to see and use the desktop on screen during development.
 
+### 10.3 UI framework: GPUI (branch `spike/kit-gpui`, `desktop/kit-spike-gpui/`)
+
+Reviewed 2026-12-10. GPUI 0.3.0, the first release from its own repository. Full write-up in the spike's README. Numbers were taken on software rendering on a heavily loaded machine, so they are upper bounds; real-GPU performance was not measured.
+
+| Requirement | Result |
+| --- | --- |
+| React-like, UI in code (D41) | Meets. Render functions, entities as state, hook-like keyed state. |
+| SQLite drives the UI (D41, spec 10) | Meets. About 500 lines of our own data layer; a one-row change at 10,000 rows propagates in 11 ms; writes from another process show up. |
+| Text and internationalisation (D42) | Partly. Shaping, fallback, CJK, Indic scripts and input methods work. Caret and selection are wrong in right-to-left text, there is no Thai word breaking, and the common colour-emoji font format renders blank. |
+| Accessibility (D42) | Partly. Roles, names, states and stable ids work over AT-SPI. Screen readers cannot read text-field contents or static text on Linux. |
+| GPU-first with a software fallback (D40) | Meets functionally, including in a rootless container. Idle costs nothing. |
+| Modern look | Partly. Rounded corners, soft shadows and gradients work; no backdrop blur and no way to add one. |
+| Layer-shell panel | Works. |
+| Hot reload (D45) | Not close to React. Render and handler edits in the binary crate patch in 7 to 20 s and keep state; edits in library crates do not take effect; a change to a component's fields crashes the app. |
+
+**Other findings**
+
+- GPUI has no widgets. The main community component library is built on an incompatible fork.
+- Every drawn frame repaints the whole window: 20 to 25 fps for an animation at 1080p in software. This is the cost Olo measured before it dropped GPUI on 2026-11-10 and kept only its lower half.
+- Most fixes belong upstream, where a contributor agreement is required and contributions from autonomous agents are refused. In practice we would maintain a fork.
+- As a host for React in a Node process: possible, but GPUI has no retained tree to mutate, so we would build one beside it.
+- Memory 300 to 390 MB per app; the demo binary is 28 MB stripped; a clean release build took 57 minutes on the loaded machine.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
