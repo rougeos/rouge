@@ -26,6 +26,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
 - **Safe agent work.** The OS makes it safe for agents to do work. Continuous snapshotting of the user's files, on btrfs, is one of the means: what an agent changes can be seen and undone.
 - **Backup.** Off-machine backup is a launch feature: as simple as Time Machine, built on filesystem snapshots.
+- **Integrity.** Everything the machine runs from its disk, outside the users' folders and the shared config, is verified to be exactly what was shipped. This is a hard guarantee, not a best effort.
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
