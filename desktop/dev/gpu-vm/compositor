@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Start or stop a stand-in Wayland compositor on the guest's display.
+#   compositor start [sway|weston|labwc] [gles2|vulkan|pixman]
+#   compositor stop
+#   compositor status
+# Clients started afterwards with ./run or ./ssh find it automatically
+# (WAYLAND_DISPLAY is set by /etc/profile.d/gpu-vm.sh in the guest).
+source "$(dirname "$0")/lib.sh"
+guest_ssh "bash -s -- $(printf '%q ' "$@")" < "$GPU_VM_SCRIPTS/guest-compositor.sh"

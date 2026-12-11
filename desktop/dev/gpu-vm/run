@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Run a command in the GPU VM, from the shared repository (/rouge), in a bash
+# login shell (so a running compositor's WAYLAND_DISPLAY is set).
+#   run program arg...              run a program with these arguments
+#   run 'shell code'                a single argument is run as shell code
+#   run -C <repo-relative-dir> ...  start in that directory instead
+#   run -C ~/work/x ...             or in an absolute or ~ path in the guest
+# Returns the command's exit status.
+source "$(dirname "$0")/lib.sh"
+
+dir=$GUEST_REPO
+if [[ ${1:-} == -C ]]; then
+  case $2 in /*|'~'*) dir=$2 ;; *) dir=$GUEST_REPO/$2 ;; esac
+  shift 2
+fi
+(( $# )) || die "usage: run [-C dir] command..."
+if (( $# == 1 )); then cmd=$1; else cmd=$(printf '%q ' "$@"); fi
+guest_ssh "bash -lc $(printf '%q' "cd $dir && $cmd")"

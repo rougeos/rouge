@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Create the GPU VM from nothing: download Fedora Cloud, build a UTM bundle
+# under build/vm/, register it with UTM in place, boot it, and provision it.
+# Safe to re-run: finished steps are skipped. Pass --force to rebuild the VM
+# (the downloaded image and the SSH key are kept).
+source "$(dirname "$0")/lib.sh"
+
+force=0
+[[ ${1:-} == --force ]] && force=1
+
+[[ -x $UTMCTL ]] || die "UTM is not installed at $UTM_APP"
+
+mkdir -p "$VM_DIR/downloads" "$SSH_DIR" "$VM_DIR/seed" "$VM_DIR/screenshots" "$VM_DIR/logs"
+
+# 1. Fedora Cloud image, verified against Fedora's signed checksum file.
+#    (The checksum file's own GPG signature is not checked: gpg is not on the host.)
+dl=$VM_DIR/downloads
+if [[ ! -f $dl/$FEDORA_IMAGE.verified ]]; then
+  log "downloading $FEDORA_IMAGE"
+  curl -fL --retry 3 -o "$dl/$FEDORA_CHECKSUM" "$FEDORA_URL/$FEDORA_CHECKSUM"
+  curl -fL --retry 3 -C - -o "$dl/$FEDORA_IMAGE" "$FEDORA_URL/$FEDORA_IMAGE"
+  (cd "$dl" && grep "($FEDORA_IMAGE)" "$FEDORA_CHECKSUM" | shasum -a 256 -c -) || die "checksum mismatch"
+  touch "$dl/$FEDORA_IMAGE.verified"
+fi
+
+# 2. SSH key, kept under build/vm/ssh, never in ~/.ssh.
+if [[ ! -f $SSH_KEY ]]; then
+  ssh-keygen -q -t ed25519 -N '' -C "gpu-vm" -f "$SSH_KEY"
+fi
+
+# 3. Remove an existing VM when asked.
+if [[ $(vm_status) != missing ]]; then
+  if (( force )); then
+    log "removing the existing VM"
+    "$UTMCTL" stop "$VM_NAME" --kill >/dev/null 2>&1 || true
+    for _ in $(seq 30); do [[ $(vm_status) == stopped ]] && break; sleep 1; done
+    # UTM's delete unregisters the VM and deletes the bundle for good (a
+    # FileManager removeItem, not the Trash). It fails if the bundle is
+    # already gone, so make sure a directory is there for it to delete.
+    mkdir -p "$VM_BUNDLE"
+    osascript -e "tell application \"UTM\" to delete (virtual machine named \"$VM_NAME\")" >/dev/null 2>&1 || true
+    for _ in $(seq 15); do [[ $(vm_status) == missing ]] && break; sleep 1; done
+    [[ $(vm_status) == missing ]] || die "could not unregister the old VM from UTM; remove it in UTM and re-run"
+  else
+    log "VM '$VM_NAME' already exists; use --force to rebuild it"
+    exit 0
+  fi
+fi
+rm -rf "$VM_BUNDLE"
+rm -f "$SSH_DIR/known_hosts"
+
+# 4. cloud-init seed (NoCloud). The guest user gets the host user's uid so the
+#    VirtFS share (mapped-xattr) shows the host's files as owned by it.
+seed=$VM_DIR/seed
+pub=$(cat "$SSH_KEY.pub")
+cat > "$seed/meta-data" <<EOF
+instance-id: $VM_NAME-$(date +%s)
+local-hostname: $VM_NAME
+EOF
+cat > "$seed/user-data" <<EOF
+#cloud-config
+users:
+  - name: $GUEST_USER
+    uid: "$(id -u)"
+    groups: [wheel, video, render, input]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - $pub
+ssh_pwauth: false
+disable_root: true
+packages:
+  - qemu-guest-agent
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent]
+EOF
+rm -f "$VM_DIR/seed.iso"
+hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o "$VM_DIR/seed.iso" "$seed"
+
+# 5. The UTM bundle: config.plist plus Data/ with the disk, written directly so
+#    the VM lives under build/vm and UTM never copies it into its container.
+data=$VM_BUNDLE/Data
+mkdir -p "$data"
+log "copying and growing the disk to ${VM_DISK_GIB} GiB"
+cp "$dl/$FEDORA_IMAGE" "$data/disk.qcow2"
+qemu-img resize -q "$data/disk.qcow2" "${VM_DISK_GIB}G"
+mv "$VM_DIR/seed.iso" "$data/seed.iso"
+
+VM_UUID=$(uuidgen) DISK_UUID=$(uuidgen) SEED_UUID=$(uuidgen) MAC=$(printf '52:54:00:%02x:%02x:%02x' $((RANDOM%256)) $((RANDOM%256)) $((RANDOM%256))) \
+VM_NAME=$VM_NAME VM_CPUS=$VM_CPUS VM_MEMORY_MIB=$VM_MEMORY_MIB SSH_PORT=$SSH_PORT \
+/usr/bin/python3 -I - "$VM_BUNDLE/config.plist" <<'PY'
+import os, plistlib, sys
+e = os.environ
+config = {
+    "Backend": "QEMU",
+    "ConfigurationVersion": 4,
+    "Information": {"Name": e["VM_NAME"], "Icon": "fedora", "IconCustom": False,
+                    "UUID": e["VM_UUID"], "Notes": "GPU development VM. Managed by desktop/dev/gpu-vm."},
+    "System": {"Architecture": "aarch64", "Target": "virt", "CPU": "default",
+               "CPUFlagsAdd": [], "CPUFlagsRemove": [], "CPUCount": int(e["VM_CPUS"]),
+               "ForceMulticore": False, "MemorySize": int(e["VM_MEMORY_MIB"]), "JITCacheSize": 0},
+    "QEMU": {"DebugLog": True, "UEFIBoot": True, "RNGDevice": True, "BalloonDevice": False,
+             "TPMDevice": False, "Hypervisor": True, "TSO": False, "RTCLocalTime": False,
+             "PS2Controller": False, "AdditionalArguments": []},
+    "Input": {"UsbBusSupport": "3.0", "UsbSharing": False, "MaximumUsbShare": 3},
+    "Sharing": {"DirectoryShareMode": "VirtFS", "DirectoryShareReadOnly": False, "ClipboardSharing": False},
+    # virtio-gpu-gl-pci is the accelerated device. With UTM's default renderer
+    # (ANGLE on Metal) and Vulkan driver, UTM adds venus=true,blob=true,hostmem=8G.
+    "Display": [{"Hardware": "virtio-gpu-gl-pci", "DynamicResolution": True,
+                 "NativeResolution": False, "UpscalingFilter": "Linear", "DownscalingFilter": "Linear"}],
+    "Drive": [
+        {"ImageName": "disk.qcow2", "ImageType": "Disk", "Interface": "VirtIO",
+         "InterfaceVersion": 0, "Identifier": e["DISK_UUID"], "ReadOnly": False},
+        {"ImageName": "seed.iso", "ImageType": "CD", "Interface": "USB",
+         "InterfaceVersion": 0, "Identifier": e["SEED_UUID"], "ReadOnly": True},
+    ],
+    "Network": [{"Mode": "Emulated", "Hardware": "virtio-net-pci", "MacAddress": e["MAC"],
+                 "IsolateFromHost": False,
+                 "PortForward": [{"Protocol": "TCP", "HostAddress": "127.0.0.1",
+                                  "HostPort": int(e["SSH_PORT"]), "GuestPort": 22}]}],
+    "Serial": [],
+    "Sound": [],
+}
+with open(sys.argv[1], "wb") as f:
+    plistlib.dump(config, f)
+PY
+
+# 6. Register the bundle in place. Opening a .utm that lives outside UTM's own
+#    Documents folder makes UTM keep a bookmark to it instead of copying it.
+log "registering $VM_BUNDLE with UTM"
+open -g -a "$UTM_APP" "$VM_BUNDLE"
+for _ in $(seq 30); do [[ $(vm_status) != missing ]] && break; sleep 1; done
+[[ $(vm_status) != missing ]] || die "UTM did not register the VM"
+
+# 7. Share the main checkout with the guest (VirtFS tag "share").
+osascript -e "tell application \"UTM\" to update registry (virtual machine named \"$VM_NAME\") with {POSIX file \"$REPO_ROOT\"}" >/dev/null
+
+# 8. First boot, then provision over SSH.
+"$GPU_VM_SCRIPTS/start"
+log "provisioning the guest"
+"$GPU_VM_SCRIPTS/provision"
+log "done: $VM_BUNDLE"

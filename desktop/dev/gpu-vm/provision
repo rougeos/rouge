@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Install the guest's packages and configuration (guest-setup.sh, as root).
+# Run by ./create; safe to re-run after editing guest-setup.sh.
+source "$(dirname "$0")/lib.sh"
+
+guest_ssh "sudo GUEST_USER=$GUEST_USER GUEST_REPO=$GUEST_REPO bash -s" < "$GPU_VM_SCRIPTS/guest-setup.sh"
+if guest_ssh test -f /run/gpu-vm-reboot-needed; then
+  log "rebooting to apply kernel or boot changes"
+  guest_ssh sudo systemctl reboot >/dev/null 2>&1 || true
+  sleep 10
+  wait_for_ssh 300
+fi

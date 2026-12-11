@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Copy a source tree onto the guest's own disk, for fast builds there.
+# The VirtFS share at /rouge is too slow for builds (see README), so build
+# from a copy: ./sync, then ./ssh 'cd ~/work/<name> && cargo build'.
+#   sync [dir]   dir defaults to the current checkout or worktree root;
+#                it lands in ~/work/<basename of dir> in the guest.
+# Excludes build outputs (build/, target/). Re-running sends only changes.
+source "$(dirname "$0")/lib.sh"
+
+src=${1:-$(git rev-parse --show-toplevel)}
+src=$(cd "$src" && pwd)
+name=$(basename "$src")
+ssh_cmd="ssh $(ssh_opts | tr '\n' ' ')"
+guest_ssh "mkdir -p ~/work/$name"
+rsync -a --delete --exclude /build/ --exclude target/ --exclude /.claude/ \
+  -e "$ssh_cmd" "$src/" "$GUEST_USER@127.0.0.1:work/$name/"
+echo "~/work/$name"

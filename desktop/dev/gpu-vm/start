@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Start the GPU VM and wait until SSH answers. UTM opens the VM's display
+# window. (utmctl's --hide flag is not used: on this setup it fails with
+# OSStatus -10004 and leaves UTM's main window open anyway.)
+#   start [--env NAME=VALUE ...]   extra environment for QEMU and its helpers,
+#                                  for this start only (for example MoltenVK
+#                                  or virglrenderer debug variables)
+source "$(dirname "$0")/lib.sh"
+
+status=$(vm_status)
+[[ $status == missing ]] && die "VM '$VM_NAME' is not registered; run ./create"
+if [[ $status != started ]]; then
+  # One QEMU/UTM debug log per session (it grows by tens of MB per hour).
+  qlog=$VM_BUNDLE/Data/debug.log
+  if [[ $status == stopped && -s $qlog ]]; then
+    mkdir -p "$VM_DIR/logs"
+    mv "$qlog" "$VM_DIR/logs/qemu-$(date -r "$qlog" +%Y%m%d-%H%M%S).log"
+  fi
+  log "starting $VM_NAME"
+  wake_display
+  "$UTMCTL" start "$VM_NAME" "$@"
+fi
+wake_display
+wait_for_ssh "${ROUGE_VM_BOOT_TIMEOUT:-600}"
+log "up: ./ssh to log in"

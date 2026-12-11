@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Stop the GPU VM: a clean guest shutdown, then a forced stop if it hangs.
+#   stop          shut down cleanly (up to 60 s), then force
+#   stop --force  force it off now
+source "$(dirname "$0")/lib.sh"
+
+[[ $(vm_status) == stopped ]] && exit 0
+if [[ ${1:-} != --force ]]; then
+  guest_ssh sudo systemctl poweroff >/dev/null 2>&1 || "$UTMCTL" stop "$VM_NAME" --request || true
+  for _ in $(seq 60); do [[ $(vm_status) == stopped ]] && exit 0; sleep 1; done
+  log "clean shutdown timed out; forcing"
+fi
+"$UTMCTL" stop "$VM_NAME" --force

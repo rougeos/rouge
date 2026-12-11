@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Open a shell in the GPU VM, or run a command: ./ssh uname -a
+source "$(dirname "$0")/lib.sh"
+guest_ssh "$@"
