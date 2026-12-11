@@ -1,0 +1,81 @@
+# Our own kernel: freedesktop-sdk's kernel element built with our own
+# module-signing certificate (project option kernel=rouge), on GitHub's
+# hosted runners, with wall time and peak disk recorded.
+name: kernel
+
+on:
+  push:
+    branches: [base/week1]
+    paths: [os/elements/kernel/**, os/elements/freedesktop-sdk.bst, .github/workflows/kernel.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    name: kernel (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
+    - name: Cache coverage (kernel=rouge)
+      run: |
+        mkdir -p out
+        sudo -E os/tools/coverage ${{ matrix.arch }} freedesktop-sdk.bst:components/linux.bst out --option kernel rouge | tee out/kernel-coverage-${{ matrix.arch }}.txt
+    - name: Pull dependencies
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build --deps build freedesktop-sdk.bst:components/linux.bst || true
+        echo "PULL_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    - name: Build the kernel with our certificate
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build freedesktop-sdk.bst:components/linux.bst
+        echo "KERNEL_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    - name: Check the certificate is ours
+      run: |
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact checkout --deps none --directory /src/.checkout-kernel freedesktop-sdk.bst:components/linux.bst
+        cfg=$(ls os/.checkout-kernel/usr/lib/modules/*/config)
+        grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact log kernel/module-cert.bst | grep -E 'subject=|notBefore|notAfter' | tee -a out/kernel-config-${{ matrix.arch }}.txt || true
+        sudo rm -rf os/.checkout-kernel
+    - name: Record time and disk
+      if: always()
+      run: |
+        mkdir -p out
+        {
+          echo "job=kernel arch=${{ matrix.arch }} runner=${{ matrix.runner }} nproc=$(nproc)"
+          echo "pull_seconds=${PULL_SECONDS:-unknown}"
+          echo "kernel_build_seconds=${KERNEL_SECONDS:-unknown}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+        } | tee out/metrics-kernel-${{ matrix.arch }}.txt
+        cat out/metrics-kernel-${{ matrix.arch }}.txt >> "$GITHUB_STEP_SUMMARY"
+        sudo tar -C "$BST_CACHE" -czf out/bst-logs-kernel-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-kernel-${{ matrix.arch }}
+        path: |
+          out/*.txt
+          out/*.tar.gz
+        retention-days: 14

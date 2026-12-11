@@ -1,0 +1,20 @@
+#!/bin/bash
+# GitHub-hosted runner preparation: free disk, choose where the
+# BuildStream cache lives, and print the starting point for measurements.
+# Writes BST_CACHE to $GITHUB_ENV.
+set -euo pipefail
+echo "::group::Disk before cleanup"; df -h; echo "::endgroup::"
+sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+  /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift /usr/local/julia* \
+  /opt/microsoft /opt/google /usr/lib/jvm 2>/dev/null || true
+sudo docker system prune -af >/dev/null 2>&1 || true
+echo "::group::Disk after cleanup"; df -h; echo "::endgroup::"
+# Put the cache on whichever local filesystem has the most free space.
+best=$(df -B1 --local --output=avail,target -x tmpfs -x devtmpfs | tail -n +2 | sort -n | tail -1 | awk '{print $2}')
+dir="${best%/}/bst-cache"
+sudo mkdir -p "${dir}"
+echo "BST_CACHE=${dir}" >> "${GITHUB_ENV}"
+echo "BuildStream cache: ${dir}"
+command -v podman >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q podman; }
+sudo podman --version
+nproc; free -g

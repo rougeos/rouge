@@ -1,0 +1,8 @@
+# Defaults for `bootc install`. See bootc-install-config(5).
+[install]
+bootloader = "systemd"
+
+[install.filesystem.root]
+# ext4 is created with fs-verity by `bootc install to-disk`, so composefs
+# can enforce it.
+type = "ext4"

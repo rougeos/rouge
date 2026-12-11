@@ -1,0 +1,23 @@
+#!/bin/bash
+# Cache coverage: how much of a target's dependency graph is available
+# without building. Runs `bst artifact show --deps all` against the
+# configured remote caches and counts the result.
+#
+#   os/tools/coverage ARCH TARGET [OUTDIR] [extra bst options...]
+#
+# Writes OUTDIR/coverage-ARCH.txt (raw listing) and prints a summary line.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+arch="$1"; target="$2"; out="${3:-.}"; shift 3 || shift $#
+mkdir -p "${out}"
+raw="${out}/coverage-${arch}.txt"
+"${here}/bst" --option arch "${arch}" "$@" artifact show --deps all "${target}" \
+  | grep -E '^\s*(cached|available|not cached|failed)\s' > "${raw}"
+total=$(wc -l < "${raw}")
+cached=$(grep -cE '^\s*cached\s' "${raw}" || true)
+available=$(grep -cE '^\s*available\s' "${raw}" || true)
+missing=$(grep -cE '^\s*not cached\s' "${raw}" || true)
+pct=$(awk -v a="$((cached + available))" -v t="${total}" 'BEGIN { printf "%.1f", (t ? 100*a/t : 0) }')
+echo "arch=${arch} target=${target} elements=${total} local=${cached} remote=${available} must_build=${missing} covered=${pct}%"
+echo "Must build:"
+grep -E '^\s*not cached\s' "${raw}" | awk '{print "  " $NF}'

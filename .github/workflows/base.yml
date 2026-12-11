@@ -1,0 +1,135 @@
+# The from-source base: cache coverage, image build and lint, and an
+# x86_64 boot test. The kernel is built by kernel.yml. Images pass between
+# jobs as workflow artifacts; nothing is published to a registry.
+name: base
+
+on:
+  push:
+    branches: [base/week1]
+    paths: [os/**, .github/workflows/base.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
+    - name: Cache coverage
+      run: |
+        mkdir -p out
+        sudo -E os/tools/coverage ${{ matrix.arch }} oci/image.bst out | tee out/coverage-summary-${{ matrix.arch }}.txt
+    - name: Build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} build oci/image.bst
+        echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    - name: Export OCI archive
+      run: sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar
+    - name: Lint and measure
+      run: |
+        sudo podman load -i out/rouge-${{ matrix.arch }}.oci.tar | tee out/load.txt
+        id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
+        sudo podman tag "$id" localhost/rouge:${{ matrix.arch }}
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-${{ matrix.arch }}.txt
+        {
+          echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Size}}')"
+          echo "layers=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
+          echo "oci_archive_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar)"
+          echo "image_id=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Id}}')"
+        } | tee out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; uname -a; ls /usr/lib/modules' | tee -a out/image-${{ matrix.arch }}.txt
+        zstd -T0 -10 --rm out/rouge-${{ matrix.arch }}.oci.tar
+        echo "oci_archive_zst_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+    - name: Record time and disk
+      if: always()
+      run: |
+        mkdir -p out
+        {
+          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }}"
+          echo "build_seconds=${BUILD_SECONDS:-unknown}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+        } | tee out/metrics-image-${{ matrix.arch }}.txt
+        cat out/metrics-image-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+    - name: Collect logs
+      if: always()
+      run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ matrix.arch }}
+        path: out/rouge-${{ matrix.arch }}.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-image-${{ matrix.arch }}
+        path: |
+          out/*.txt
+          out/bst-logs-*.tar.gz
+        retention-days: 14
+
+  boot-x86_64:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-x86_64
+        path: out
+    - name: Install QEMU, OVMF and swtpm
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q qemu-system-x86 ovmf swtpm
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        ls -l /dev/kvm
+    - name: Install to disk with bootc
+      run: |
+        zstd -d --rm out/rouge-x86_64.oci.tar.zst
+        t0=$(date +%s)
+        sudo os/tools/make-disk out/rouge-x86_64.oci.tar out/disk.raw 12G --karg console=ttyS0,115200n8 2>&1 | tee out/install-x86_64.log
+        echo "install_seconds=$(( $(date +%s) - t0 ))" | tee out/boot-x86_64.txt
+        sudo chown "$(id -u)" out/disk.raw
+    - name: Boot to a login prompt
+      run: |
+        os/tools/boot-qemu x86_64 out/disk.raw "$PWD/out/serial-x86_64.log" 600 | tee -a out/boot-x86_64.txt
+    - name: Report
+      if: always()
+      run: |
+        tail -n 60 out/serial-x86_64.log || true
+        cat out/boot-x86_64.txt >> "$GITHUB_STEP_SUMMARY" || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-boot-x86_64
+        path: |
+          out/*.txt
+          out/*.log
+        retention-days: 14

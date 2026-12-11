@@ -1,0 +1,72 @@
+# Everything in the OS image except the initramfs.
+#
+# Starts from freedesktop-sdk 26.08.6's example desktop (vm/desktop/deps.bst)
+# minus Weston and its config, plus bootc. Every element listed here is
+# freedesktop-sdk's own and unmodified, so it comes from its public cache.
+kind: stack
+
+depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:components/apparmor-profiles.bst
+- freedesktop-sdk.bst:components/apparmor.bst
+- freedesktop-sdk.bst:components/bash-completion.bst
+- freedesktop-sdk.bst:components/bash-config.bst
+- freedesktop-sdk.bst:components/btrfs-progs.bst
+- freedesktop-sdk.bst:components/ccid.bst
+- freedesktop-sdk.bst:components/cups-daemon.bst
+- freedesktop-sdk.bst:components/dbus.bst
+- freedesktop-sdk.bst:components/dmidecode.bst
+- freedesktop-sdk.bst:components/dosfstools.bst
+- freedesktop-sdk.bst:components/dracut.bst
+- freedesktop-sdk.bst:components/exfat-progs.bst
+- freedesktop-sdk.bst:components/f2fs-tools.bst
+- freedesktop-sdk.bst:components/flatpak.bst
+- freedesktop-sdk.bst:components/fscrypt.bst
+- freedesktop-sdk.bst:components/fwupd.bst
+- freedesktop-sdk.bst:components/gamemode-daemon.bst
+- freedesktop-sdk.bst:components/gnupg.bst
+- freedesktop-sdk.bst:components/hosts.bst
+- freedesktop-sdk.bst:components/iio-sensor-proxy.bst
+- freedesktop-sdk.bst:components/iproute2.bst
+- freedesktop-sdk.bst:components/iptables.bst
+- freedesktop-sdk.bst:components/linux-firmware.bst
+- freedesktop-sdk.bst:components/linux-pam.bst
+- freedesktop-sdk.bst:components/linux.bst
+- freedesktop-sdk.bst:components/open-iscsi.bst
+- freedesktop-sdk.bst:components/openssh-systemd.bst
+- freedesktop-sdk.bst:components/os-release.bst
+- freedesktop-sdk.bst:components/pcsc-lite.bst
+- freedesktop-sdk.bst:components/pinentry-ncurses.bst
+- freedesktop-sdk.bst:components/plymouth.bst
+- freedesktop-sdk.bst:components/podman.bst
+- freedesktop-sdk.bst:components/polkit.bst
+- freedesktop-sdk.bst:components/shadow.bst
+- freedesktop-sdk.bst:components/sof-firmware.bst
+- freedesktop-sdk.bst:components/steam-devices.bst
+- freedesktop-sdk.bst:components/sudo.bst
+- freedesktop-sdk.bst:components/systemd.bst
+- freedesktop-sdk.bst:components/tpm2-pkcs11.bst
+- freedesktop-sdk.bst:components/tpm2-tools.bst
+- freedesktop-sdk.bst:components/tzdata.bst
+- freedesktop-sdk.bst:components/udisks.bst
+- freedesktop-sdk.bst:components/upower.bst
+- freedesktop-sdk.bst:components/usbutils.bst
+- freedesktop-sdk.bst:components/util-linux-full.bst
+- freedesktop-sdk.bst:components/wireless-regdb-bin.bst
+- freedesktop-sdk.bst:components/wpa-supplicant.bst
+- freedesktop-sdk.bst:components/xdg-desktop-portal.bst
+- freedesktop-sdk.bst:components/xwayland.bst
+- freedesktop-sdk.bst:platform.bst
+- freedesktop-sdk.bst:vm/base-filesystem.bst
+- freedesktop-sdk.bst:vm/config/flathub.bst
+- freedesktop-sdk.bst:vm/config/journald.bst
+- freedesktop-sdk.bst:vm/config/networkd.bst
+- freedesktop-sdk.bst:vm/config/pipewire.bst
+- freedesktop-sdk.bst:vm/config/resolved.bst
+- freedesktop-sdk.bst:vm/config/seatd.bst
+- freedesktop-sdk.bst:vm/config/sudo.bst
+- freedesktop-sdk.bst:vm/config/systemd-homed-firstboot.bst
+- freedesktop-sdk.bst:vm/config/useradd-default.bst
+- freedesktop-sdk.bst:vm/mesa-default.bst
+- rouge/bootc.bst
+- rouge/bootc-config.bst

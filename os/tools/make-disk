@@ -1,0 +1,15 @@
+#!/bin/bash
+# Install a bootc OCI archive to a raw disk image with `bootc install
+# to-disk`, run from the image itself. Needs root and podman on Linux.
+#   os/tools/make-disk OCI_ARCHIVE.tar DISK.raw [SIZE] [extra bootc install args...]
+set -euo pipefail
+archive="$(realpath "$1")"; disk="$2"; size="${3:-12G}"; shift 3 || shift $#
+outdir="$(realpath "$(dirname "${disk}")")"; name="$(basename "${disk}")"
+ref=localhost/rouge-test:latest
+podman load -q -i "${archive}" | tee /dev/stderr | awk '/Loaded image/ {print $NF}' > "${outdir}/.loaded"
+podman tag "$(cat "${outdir}/.loaded")" "${ref}"
+rm -f "${disk}"; truncate -s "${size}" "${disk}"
+podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
+  -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "${outdir}:/output" \
+  "${ref}" bootc install to-disk --via-loopback --generic-image --wipe \
+  --source-imgref "containers-storage:${ref}" "$@" "/output/${name}"

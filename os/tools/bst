@@ -1,0 +1,34 @@
+#!/bin/bash
+# Run BuildStream inside freedesktop-sdk's pinned bst2 container.
+#
+#   os/tools/bst [bst arguments...]
+#
+# Environment:
+#   BST_CACHE     host directory for BuildStream's cache (default: build/bst-cache
+#                 under the repository root). Use a local disk, not a network share.
+#   BST_RUNTIME   podman or docker (default: podman).
+#   BST_IMAGE     override the builder image.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+project="$(dirname "${here}")"
+repo="$(dirname "${project}")"
+
+# freedesktop-sdk 26.08.6 CI's builder image (DOCKER_IMAGE_ID in its
+# .gitlab-ci.yml), pinned by the digest of its multi-arch index.
+BST_IMAGE="${BST_IMAGE:-registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:0f04cd897c5fa299aba78b9f20f814fdb310def9@sha256:6bb5c04cbc9dbc7052ba2bbbc5628b803fbcd43b36f4774f57c18dfd0ad6090e}"
+BST_RUNTIME="${BST_RUNTIME:-podman}"
+BST_CACHE="${BST_CACHE:-${repo}/build/bst-cache}"
+mkdir -p "${BST_CACHE}"
+
+tty=()
+[ -t 0 ] && tty=(-it)
+
+exec "${BST_RUNTIME}" run --rm "${tty[@]}" \
+  --privileged --device /dev/fuse \
+  -v "${project}:/src:rw" \
+  -v "${BST_CACHE}:/root/.cache:rw" \
+  -v "${here}/buildstream.conf:/root/.config/buildstream.conf:ro" \
+  -w /src \
+  "${BST_IMAGE}" \
+  bst "$@"

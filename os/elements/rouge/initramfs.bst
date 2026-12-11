@@ -1,0 +1,32 @@
+# The initramfs, generated with dracut from the system itself, including
+# bootc's 51bootc module so the composefs root can be mounted.
+# Output: /usr/lib/modules/<version>/initramfs.img, where bootc expects it.
+kind: script
+
+build-depends:
+- freedesktop-sdk.bst:components/fakecap.bst
+- freedesktop-sdk.bst:vm/prepare-image.bst
+- rouge/system.bst
+- rouge/initial-scripts.bst
+
+environment:
+  LD_PRELOAD: /usr/libexec/fakecap/fakecap.so
+  FAKECAP_DB: /fakecap
+
+variables:
+  uuidnamespace: 3c6b3b4e-6f0a-4b47-9a55-0b8f3f1f6d21
+
+config:
+  commands:
+  - mkdir -p /fakecap /tmp /var/tmp
+  - prepare-image.sh --sysroot / --seed "%{uuidnamespace}" --noroot --noboot >/dev/null
+  - echo '%{libdir}' >/etc/ld.so.conf
+  - |
+    version="$(ls -1 /usr/lib/modules)"
+    [ "$(echo "${version}" | wc -l)" = 1 ]
+    mkdir -p "%{install-root}/usr/lib/modules/${version}"
+    dracut --verbose --force --reproducible --no-hostonly --no-machineid \
+           --zstd \
+           --kver "${version}" \
+           "%{install-root}/usr/lib/modules/${version}/initramfs.img"
+    lsinitrd "%{install-root}/usr/lib/modules/${version}/initramfs.img" | grep -E 'bootc|initramfs-setup' 
