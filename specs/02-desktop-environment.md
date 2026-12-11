@@ -631,6 +631,57 @@ Reviewed 2026-12-10. Real React, written in TypeScript, drives a native window w
 
 **The spike's recommendation,** for the owner to weigh: keep the shell and always-running apps in Rust, and offer TypeScript in two tiers, an embedded engine for light apps and Node where an app needs npm and accepts the cost.
 
+### 10.6 UI framework: Dioxus Native (branch `spike/kit-dioxus`, `desktop/kit-spike-dioxus/`)
+
+Reviewed 2026-12-10. Dioxus is a React-like Rust framework: components, hooks, keyed lists and signals, with the UI written in a Rust macro. Its native renderer, Blitz, is an HTML-style element tree styled with real CSS, using Firefox's CSS engine (Stylo), Taffy for layout, Parley for text and Vello for drawing. Pinned to Dioxus 0.8 alpha and Blitz 0.3 beta.
+
+**Is it a web renderer?** No JavaScript engine, no webview and no network stack are in the built app. The web-derived parts are Stylo and an HTML parser.
+
+**Shown working**
+
+- All ten proof steps, including the SQLite-driven task list with row-level re-rendering, a 10,000-row list, a layer-shell panel, an agent socket, and the CPU renderer in a container with no devices.
+- Rounded corners, soft shadows and 60 fps animation. Blur behind a panel (`backdrop-filter`) does not render at all.
+- Eight problems in Blitz had to be fixed or worked around, in about 600 lines of vendored changes: a crash when a screen reader reads text, input-method positioning, missing accessibility actions, no frame pacing on the CPU path, and others.
+
+**Hot reload** (the best of the three Rust candidates)
+
+| Edit | Save to screen | Component state |
+| --- | --- | --- |
+| Markup or inline style | 0.05 to 0.11 s | Kept for the edited component; child components reset |
+| Logic in an event handler | 1.5 to 3.1 s | Reset |
+| New state in a component | 2.0 to 4.8 s, no crash | Reset |
+| Edit in a library crate | 0.9 to 2.0 s | Reset |
+| Rule in the stylesheet file | Never appeared | – |
+
+- 35 hot-patches and 29 template reloads in one session, with no crash or restart. A broken edit showed the compiler error and kept the app running.
+- State held in SQLite survived every reload, so with the pattern of [10-reactive-data.md](10-reactive-data.md) a reload loses only text being typed.
+- The tool's first build took about 50 minutes, once per checkout.
+
+**Cost** (CPU renderer, 1920×1080 window; timings taken under heavy load are indicative only)
+
+| | Dioxus Native | Xilem on Masonry (10.4) |
+| --- | --- | --- |
+| Memory, minimal app | 83 to 86 MB; 53 to 56 MB with malloc arenas capped | 43 MB peak for its demo |
+| Memory, demo app | 96 to 98 MB; 64 to 67 MB with arenas capped | 43 MB |
+| Each further app | 41 to 53 MB | not measured |
+| Binary, stripped | 32 to 35 MB | 20 MB |
+| Style and layout per animated frame | 1.0 ms | – |
+| Start to first frame, warm | 136 to 253 ms under load | not measured |
+| Idle CPU | 0 | 0 |
+
+- About 30 MB of the default memory is allocator overhead from the renderer's 17 threads, removable by configuration. The Xilem figure used a single-threaded renderer, so the two are not yet like for like (Q67).
+- The spike estimates the HTML and CSS model itself at 10 to 15 MB of memory per process and 4 to 6 MB of binary.
+- Every frame repaints the whole window; there is no damage tracking. A one-row change in the long list took 14 ms, of which 13 ms was painting.
+
+**Gaps and risks**
+
+- Text: Korean renders as separate letters (the same bug as in 10.4, probably in Parley), right-to-left input fields align left, the input-method candidate window is misplaced, and screen readers cannot read text-field contents.
+- At 1.5× scale, right and bottom border edges are dropped.
+- No layer-shell support in the windowing library; the spike's panel uses its own host without keyboard, input methods or accessibility.
+- Blitz is developed almost entirely by one person, its APIs are not stable, and we would carry patches until they are accepted upstream.
+- Stylo is licensed MPL-2.0, which is file-level copyleft (Q71).
+- Not verified: real-GPU performance, a screen reader speaking, IBus.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
