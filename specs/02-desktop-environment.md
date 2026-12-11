@@ -510,3 +510,39 @@ The app dominates a desktop's memory: GNOME Calculator alone is 200–280 MB.
 - Each agent desktop needs a unique socket name and its own runtime directory.
 - Which software renderer agent desktops use without a GPU, and whether they need the modern look, are open (Q61, Q62).
 
+## 11. Native dependencies
+
+The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
+
+**Needed by the compositor (confirmed by the spike)**
+
+- Wayland (libwayland, wayland-protocols) and libxkbcommon with xkeyboard-config
+- Mesa: EGL, OpenGL ES, GBM, and libdrm; llvmpipe for the software OpenGL path
+- pixman
+- libseat (seatd or logind), libinput and libudev, for the real-hardware backend that is not yet written
+- D-Bus (dbus-daemon or dbus-broker): one session bus per agent desktop
+- Podman, for agent desktops in rootless containers
+
+**Needed by every UI framework candidate**
+
+- fontconfig and FreeType
+- Vulkan loader and Mesa Vulkan drivers, with lavapipe as the software fallback
+- Fonts covering Latin, Arabic, Hebrew, CJK, Devanagari, Thai and colour emoji (Noto was used)
+- AT-SPI (at-spi2-core) for screen readers and for bridging third-party apps
+- An input-method framework; the proofs used fcitx5 with its Chinese add-ons
+- SQLite, unless the framework bundles its own
+
+**Depends on choices not yet made**
+
+- A JavaScript runtime (Node.js, Bun or a lighter one) if TypeScript apps are supported (D43 to D47)
+- OpenSSL, ALSA, libxcb and libX11 development files: needed to build GPUI only
+- GTK 4 and a screen reader (Orca) for third-party app integration and accessibility testing
+- PipeWire and xdg-desktop-portal: expected for screen capture and portals, not yet used by any proof
+
+**Build rules that follow from D18**
+
+- Keep `Cargo.lock` committed; release builds run offline with every crate pinned by hash.
+- No build script may download anything. Git dependencies are allowed only when pinned to a commit.
+- Do not rely on Fedora-specific paths or packages, or on SELinux.
+- Do not patch SDK components; a patched library becomes one of our own elements.
+
