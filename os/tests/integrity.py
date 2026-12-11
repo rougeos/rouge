@@ -656,8 +656,10 @@ def t_update():
     with os_root(d) as (top, osroot, esp):
         after = sh("sh", "-c", f"ls {top}; sha256sum {top}/@home/marker; btrfs subvolume list {top}; ls {esp}/EFI/Linux -R | head -20")
     ev.append(f"after:\n{after}")
-    marker_line = [l for l in before.splitlines() if "marker" in l]
-    marker_ok = bool(marker_line) and marker_line[0] in after
+    # Compare the marker's hash only: the mount point differs between runs.
+    marker_hash = [l.split()[0] for l in before.splitlines() if l.endswith("/@home/marker")]
+    marker_ok = bool(marker_hash) and any(l.split()[0] == marker_hash[0] and l.endswith("/@home/marker")
+                                          for l in after.splitlines() if l.strip())
     ev.append(f"marker unchanged: {marker_ok}")
     ok &= marker_ok
     record("U1", "Update A to B, boot B, fall back to A; sibling subvolume untouched", crit, ok, "\n".join(ev))
