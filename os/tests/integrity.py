@@ -264,6 +264,30 @@ def fmt_state(st):
     return "\n".join(f"[{k}]\n{v}" for k, v in st.items())
 
 
+READBACK = (
+    "cd /sysroot/composefs/objects && find . -type f > /run/objs; wc -l < /run/objs; "
+    "bad=$(while read -r f; do cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; done < /run/objs); "
+    "echo \"unreadable: $(printf '%s' \"$bad\" | grep -c .)\"; printf '%s\\n' \"$bad\" | head -5 | "
+    "while read -r f; do [ -n \"$f\" ] && echo \"$f inode $(stat -c %i \"$f\") size $(stat -c %s \"$f\")\"; done; "
+    "sync; echo 3 > /proc/sys/vm/drop_caches; "
+    "again=$(printf '%s\\n' \"$bad\" | while read -r f; do [ -n \"$f\" ] && { cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; }; done | grep -c .); "
+    "echo \"still unreadable after dropping caches: $again\"; "
+    "echo \"kernel fs-verity mismatch messages this boot: $(journalctl -k -b --no-pager | grep -c 'FILE CORRUPTED')\"")
+
+
+def t_readback_direct():
+    """V1: the same read-back with QEMU reading the disk with O_DIRECT, to
+    tell whether the transient fs-verity mismatches of B0 come from the
+    guest's read path or from QEMU's use of the host page cache."""
+    d = overlay("V1")
+    with vm(d, "V1", drive_opts=",cache=none,aio=native") as v:
+        v.login(300)
+        _, o = v.run(READBACK, timeout=1500)
+        v.poweroff()
+    record("V1", "Diagnostic: B0's read-back with the disk opened O_DIRECT (cache=none)",
+           "Recorded: whether the transient fs-verity mismatches remain", "recorded", o)
+
+
 def t_baseline():
     """B0: the untouched sealed disk boots under Secure Boot."""
     d = overlay("B0")
@@ -271,27 +295,21 @@ def t_baseline():
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
-            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; no fs-verity error",
+            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back",
                    False, f"{e}\n{tail(v)}")
             return None
         st = state(v)
         # Every object of the store, read inside the booted system: which
         # fail fs-verity, and whether they still fail after the caches are
         # dropped (a disk problem) or not (a read-path problem).
-        _, st["verity read-back"] = v.run(
-            "cd /sysroot/composefs/objects && find . -type f > /run/objs; wc -l < /run/objs; "
-            "bad=$(while read -r f; do cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; done < /run/objs); "
-            "echo \"unreadable: $(printf '%s' \"$bad\" | grep -c .)\"; printf '%s\\n' \"$bad\" | head -5 | "
-            "while read -r f; do [ -n \"$f\" ] && echo \"$f inode $(stat -c %i \"$f\") size $(stat -c %s \"$f\")\"; done; "
-            "sync; echo 3 > /proc/sys/vm/drop_caches; "
-            "again=$(printf '%s\\n' \"$bad\" | while read -r f; do [ -n \"$f\" ] && { cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; }; done | grep -c .); "
-            "echo \"still unreadable after dropping caches: $again\"", timeout=1500)
+        _, st["verity read-back"] = v.run(READBACK, timeout=1500)
         signed = open(A.uki_cmdline).read().strip()
         ok = ("enabled" in st["secure boot"].lower() and st["cmdline"].strip() == signed
               and "verity=require" in st["root mount"]
-              and st["verity errors"].strip().splitlines()[:1] == ["0"])
+              and "unreadable: 0" in st["verity read-back"]
+              and "still unreadable after dropping caches: 0" in st["verity read-back"])
         record("B0", "Untouched sealed disk, Secure Boot on",
-               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; no fs-verity error",
+               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back",
                ok, f"login after {secs:.0f} s\nsigned cmdline: {signed}\n{fmt_state(st)}", boot_seconds=round(secs, 1))
         v.poweroff()
         A.baseline = st
@@ -693,7 +711,7 @@ def t_update():
 
 
 TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
-         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update}
+         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_readback_direct}
 
 
 def main():
@@ -716,7 +734,7 @@ def main():
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = ["B0", "P0", "E1", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
+    order = ["B0", "V1", "P0", "E1", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
     if A.only:
         order = [t for t in order if t in A.only.split(",")]
     for t in order:

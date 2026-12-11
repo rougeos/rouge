@@ -31,11 +31,12 @@ class Timeout(Exception):
 
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
-                 tpm_dir=None, memory=4096, extra_drives=(), accel="kvm"):
+                 tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts=""):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
         self.memory, self.extra_drives, self.accel = memory, list(extra_drives), accel
+        self.drive_opts = drive_opts
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -60,7 +61,7 @@ class VM:
         args += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={self.code}",
                  "-drive", f"if=pflash,format=raw,unit=1,file={self.vars_file}"]
         fmt = "qcow2" if self.disk.endswith(".qcow2") else "raw"
-        args += ["-drive", f"file={self.disk},format={fmt},if=virtio"]
+        args += ["-drive", f"file={self.disk},format={fmt},if=virtio{self.drive_opts}"]
         for d in self.extra_drives:
             dfmt = "qcow2" if d.endswith(".qcow2") else "raw"
             args += ["-drive", f"file={d},format={dfmt},if=virtio,readonly=on"]
@@ -165,7 +166,9 @@ class VM:
         self.sock.sendall(s.encode())
 
     def login(self, timeout=300):
-        """Wait for the automatic root login, then make the shell quiet."""
+        """Wait for the automatic root login, then make the shell quiet. Kernel
+        messages stop going to the console, so they cannot split a command's
+        output; read them with dmesg or journalctl."""
         p, _ = self.wait([r"\(automatic login\)", r"login: root"], timeout)
         if p is None:
             raise Timeout("no automatic login on the serial console")
@@ -173,7 +176,7 @@ class VM:
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            self.send("\nstty -echo; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            self.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
