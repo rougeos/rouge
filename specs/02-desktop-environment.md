@@ -180,8 +180,8 @@ It may be worth the owner contacting Olo's author. The overlap is large, and an 
 
 Build our own compositor on upstream Smithay at a pinned git revision.
 
-- **Why not a fork:** niri and cosmic-comp are GPL-3.0, and their code can only be copied if our desktop is GPL-3.0 too. That depends on the license decision (Q12). Olo's app_server is MIT but sits on a diverged Smithay.
-- **What to read:** niri's architecture (render-element pipeline, animation system, headless backend) as reference, without copying code unless we choose the GPL.
+- **Why not a fork:** niri and cosmic-comp are GPL-3.0, and the project is MIT (D122), so their code cannot be copied. Olo's app_server is MIT but sits on a diverged private fork of Smithay.
+- **What to read:** niri's architecture (render-element pipeline, animation system, headless backend) as reference only. Read it; do not copy it (D122).
 - **What to write ourselves:**
   - the per-agent headless mode (section 5);
   - a portal backend with Settings, ScreenCast, RemoteDesktop via EIS, and Screenshot (reuse xdg-desktop-portal-gtk for the file chooser at first);
@@ -418,7 +418,7 @@ What a theme can achieve in December 2026:
 | vello_cpu performance at agent-desktop scale on aarch64 is unmeasured by us. | Section 8 measures frame time and CPU at 1080p on both architectures. |
 | A self-built compositor takes a year of hardware fixes to become reliable, as cosmic-comp's 2026 history shows. | VM-first (working assumption under Q8). Smithay's DRM code is shared with niri and cosmic-comp, so their fixes flow to us. Narrow the hardware support list early. |
 | Smithay lacks HDR, tearing control, session management and Vulkan. | Accept for v1. Track upstream; contribute if needed. |
-| GPL code from niri or cosmic-comp is tempting to copy. | Decide the license (Q12) first. Until then, reference only. |
+| GPL code from niri or cosmic-comp is tempting to copy. | The project is MIT (D122): GPL projects are reference only. |
 | Agent tree protocol is our own; third-party toolkits will never speak it. | AT-SPI bridge in the compositor; screenshots as fallback. Offer the protocol upstream (the Newton idea) once it works. |
 | AT-SPI is slow and fragile. | Cache in the compositor, timeouts per query (Olo's 1.5 s), walk only visible windows. |
 | Per-agent compositor memory with llvmpipe. | Measure; switch agent desktops to pixman if needed. |
@@ -457,7 +457,7 @@ What a theme can achieve in December 2026:
 ## 9. Questions only the owner can answer
 
 1. **Stability or ownership.** Do you accept building on an alpha toolkit (Masonry) and owning the gaps, for a better long-term fit? Or do you prefer a mature toolkit with a stable API and a second language (Slint)?
-2. **License (Q12).** Is the desktop GPL-3.0 or permissive? GPL would let us copy code from niri and cosmic-comp. Permissive keeps the door open to Olo's code and to a wider set of contributors and users.
+2. **License (Q12).** Decided 2026-12-11 (D122): MIT for now. Code from GPL projects is reference only; Olo's MIT code stays usable.
 3. **X11 apps (Q11).** Decided 2026-12-11 (D118): allowed, through an optional XWayland in a separate process.
 4. **Look versus "fits in."** How far from Adwaita's geometry should the design go? The closer it stays, the better GNOME apps will blend in. Olo's square, bevelled BeOS shapes are at the far end.
 5. **Agent desktop boundary (Q7).** Do agent desktops run as the user, as a separate user, or in containers? Should apps and windows move between the user's desktop and an agent's, as in Olo?
@@ -723,6 +723,21 @@ The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a
 - Nvidia on a desktop is an early target. The compositor's GPU path has only run on a virtual GPU so far.
 - The two x86_64 machines have native GPU drivers on Linux, so they are where the frameworks' GPU rendering can first be measured (Q66).
 - Touchpad quality is a planned workstream (Q111) that belongs with the compositor's input handling. It has not started.
+
+### 10.9 Power (D119), systemd (D123) and Flathub (D124)
+
+**Power.** Sleep and power management on laptops is the one thing the owner will not compromise on (D119). For the compositor and shell, these are hard requirements: no work when nothing changes, correct idle and lid handling, and reliable wake. A choice that costs battery must be flagged. The workstream is Q115 and has not started. What the proofs already show:
+
+- Good: the compositor and every framework candidate use no CPU when idle. The compositor makes no wake-ups at all when idle; the Rust apps make about two a second.
+- To flag: Blitz repaints the whole window for any change (10.6), so a blinking caret or a clock tick redraws everything. Partial repaint is needed before it ships on a laptop.
+- To flag: GPUI also redraws the whole window (10.3).
+- To flag: Bun wakes 100 to 150 times a second when idle (10.7). Node and the embedded engine do not.
+- Not yet measured: power on real hardware, GPU power states, frame pacing on a real display, and the two idle wake-ups a second in the Rust apps.
+- A rule for our own code: draw only on damage, drive animation from the display's frame callbacks, and stop all timers when a window is hidden or the screen is off.
+
+**systemd.** systemd stays as init and service manager behind our own interfaces (D123). Seat and session handling through logind, which the compositor proof already uses by way of libseat, is a safe assumption.
+
+**Flathub.** The catalog includes all of Flathub (D124). Most of those apps are GTK or Qt, so a matching theme for them, client-side decoration handling and the portals they expect are requirements, not extras.
 
 ## 11. Native dependencies
 
