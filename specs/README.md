@@ -13,7 +13,7 @@ One file per area. Each spec separates decisions from open questions.
 | [05-agent-runtime.md](05-agent-runtime.md) | Agent environments, isolation, safeguards | Partly decided (D23, D28, D36), revised for D18 to D36. Open: Q20 to Q22, Q29, Q49, Q56 |
 | [06-build-pipeline.md](06-build-pipeline.md) | Fedora bootc image slice, kept in `reference/fedora-bootc/` as the comparison baseline | Implemented in part: aarch64 builds; not bit-for-bit (one metadata string differs) |
 | [07-from-source-base.md](07-from-source-base.md) | The from-source base: freedesktop-sdk, BuildStream, bootc delivery | Decided (D18); first two weeks planned in section 8 |
-| 08-base-build.md | The from-source image as built: how to build and boot it, measurements | Being written on the `base/week1` branch |
+| [08-base-build.md](08-base-build.md) | The from-source image as built: how to build and boot it, measurements | Week one done: builds and boots on both architectures; unsigned, stock kernel, no login yet |
 | [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) | Making agent work safe: continuous snapshots, seeing and undoing changes | Partly decided (D38, D39, D100); remaining defaults in Q100; numbers not yet measured |
 | [20-backup.md](20-backup.md) | Off-machine backup built on snapshots | Proposed, awaiting owner decision (Q102); launch feature (D100) |
 | [21-boot-integrity.md](21-boot-integrity.md) | The chain of trust: what guarantees the OS is exactly what was shipped | Guarantee and scope decided (D102, D103); design proposed, four choices in Q104; nothing built or tested yet |
