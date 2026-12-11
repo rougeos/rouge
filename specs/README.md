@@ -7,7 +7,7 @@ One file per area. Each spec separates decisions from open questions.
 | [00-vision.md](00-vision.md) | Product vision, the seven pillars, the owner's refinements | Draft |
 | [open-questions.md](open-questions.md) | Every open question and every decision | Maintained by the orchestrator |
 | [01-base-system.md](01-base-system.md) | Comparative analysis of bases | Superseded by D18; kept as the record of alternatives |
-| [02-desktop-environment.md](02-desktop-environment.md) | Compositor, UI toolkit, agent interface, agent desktops, GTK theme | Proposed, awaiting owner decision. Compositor proof done (section 10); UI framework proofs in progress on `spike/*` branches |
+| [02-desktop-environment.md](02-desktop-environment.md) | Compositor, UI toolkit, agent interface, agent desktops, GTK theme | Proposed, awaiting owner decision. Compositor proof done (section 10); UI framework proofs on `spike/*` branches: GPUI, Xilem and React done; Dioxus Native in progress |
 | [03-app-model.md](03-app-model.md) | Apps as Flatpaks: `~/apps/` layout, runtime cache, access rules | Decided: Flatpak (D21), per user, app data in `apps/` (D32, D34). Open: Q15 to Q18, Q29 |
 | [04-state-model.md](04-state-model.md) | Users, the three folders, per-user encryption, and what the machine may hold | Revised for D22 to D36; its open points are Q48 to Q50, Q52, Q54, Q55 |
 | [05-agent-runtime.md](05-agent-runtime.md) | Agent environments, isolation, safeguards | Partly decided (D23, D28, D36), revised for D18 to D36. Open: Q20 to Q22, Q29, Q49, Q56 |

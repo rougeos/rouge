@@ -597,6 +597,40 @@ Reviewed 2026-12-10. Xilem and Masonry 0.5 on our own Wayland client code (smith
 - As a host for React in a Node process: a good fit. Masonry is a retained widget tree with create, update, insert, remove and swap operations; it runs on its own thread, and scrolling, text editing and animation stay on the Rust side. It lacks a CSS-style flexbox layout, which Taffy could supply.
 - Idle costs no CPU. The demo binary is 20 MB stripped.
 
+### 10.5 React in TypeScript on a native UI (branch `spike/react`, `desktop/react-spike/`)
+
+Reviewed 2026-12-10. Real React, written in TypeScript, drives a native window with no webview and no browser engine. The renderer is about 425 lines of TypeScript and 600 lines of Rust on top of Blitz, the element tree that Dioxus Native also uses (CSS through Stylo, layout through Taffy, text through Parley, drawing through Vello). It loads into Node, Bun and Deno as one native module, and a second host embeds the QuickJS-ng engine directly.
+
+**Shown working**
+
+- A counter, a text field with a filtered scrolling list, and a task list driven by SQLite on the pattern of [10-reactive-data.md](10-reactive-data.md), where only the changed row re-renders.
+- Hot reload on Node: a median of 153 ms from saving a file to the change on screen, over nine edits (84 to 831 ms). Component state survived a style edit and a handler edit. Adding a hook reset that one component, which is React's own rule; state held in SQLite survived everything.
+- The accessibility tree as JSON with stable ids, and agent actions by id in 21 to 64 ms.
+
+**Measured** (CPU rendering, a 460×620 window, a shared machine; memory is stable to about 1 MB, start-up times are indicative only)
+
+| Runtime | Demo app memory | Each further app | First frame | Runtime on disk |
+| --- | --- | --- | --- | --- |
+| Node | 105 MB | about 45 MB | 85 ms | 146 MiB |
+| Bun | 80 MB | 18 to 32 MB | 114 ms | 102 MiB |
+| Deno | 101 MB | 52 MB | 190 to 370 ms | 84 MiB |
+| QuickJS-ng, embedded | 46 MB | 22 to 24 MB | 43 ms | 24.5 MiB in all |
+
+- The JavaScript runtime is the main cost: 55 to 59 MB for Node and Deno, 27 MB for Bun, 6 to 8 MB for QuickJS. React adds 3 to 7 MB. An empty Blitz window adds 31 to 42 MB.
+- A 1,000-row list took 462 ms to appear on Node and 993 ms on QuickJS, and a one-row change took 89 ms and 184 ms. The spike has no list virtualisation and repaints the whole window.
+- Hot reload, the debugger and the agent socket exist only on Node. The QuickJS host has no Node API and cannot load npm packages with native code; every system API would be ours to write.
+
+**Caveats**
+
+- The spike compares its 46 MB to the 43 MB of the Xilem proof, but that figure was for a 1920×1080 window and this one is for 460×620. The gap to a Rust app is probably wider. Q67 measures both at the same size.
+- Blitz is a beta. Found in this spike: clicks reach list rows scrolled out of view, scrolling back up barely moves, placeholder text is not drawn, and its accessibility tree has no bounds, ids or actions (the spike adds them).
+- Not verified: the GPU path, input methods, and screen-reader access.
+- Estimated, not measured: hosting React on Masonry instead of Blitz would save little memory (0 to 10 MB), take 3 to 6 weeks, and give React Native-style components with no CSS.
+
+**Building the runtime from source (D18).** QuickJS-ng is an ordinary offline Rust build. Node is routine but heavy. Deno needs a Chromium-style V8 build. Bun is the hardest: its own WebKit fork with pinned Zig and LLVM.
+
+**The spike's recommendation,** for the owner to weigh: keep the shell and always-running apps in Rust, and offer TypeScript in two tiers, an embedded engine for light apps and Node where an app needs npm and accepts the cost.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
