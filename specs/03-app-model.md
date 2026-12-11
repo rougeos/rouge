@@ -114,7 +114,7 @@ Two facts from the source make the layout possible without a fork:
 
 ### 4.1 The runtime cache (decided, D31)
 
-- Flatpak's own system installation at `/var/lib/flatpak`, on the `@runtimes` subvolume of the machine's data partition, used for runtimes only: platforms, GL drivers, our GTK theme, locale extensions ([04](04-state-model.md) sections 1.3 and 4.1). Apps are never installed there.
+- Flatpak's own system installation at `/var/lib/flatpak`, inside the machine's own encrypted area (proposed, Q55), used for runtimes only: platforms, GL drivers, our GTK theme, locale extensions ([04](04-state-model.md) sections 1.3 and 4.1). Apps are never installed there.
 - It is written only by Flatpak's privileged system helper, and objects are checked against the remote's signatures. Flatpak's polkit policy makes `runtime-install` `auth_admin_keep` for active users ([policy](https://github.com/flatpak/flatpak/blob/main/system-helper/org.freedesktop.Flatpak.policy.in)); we ship a rule that allows runtime installs and updates for any active local user without a prompt and denies app installs into this installation.
 - Remotes and the global override come from the OS image (`/etc/flatpak/remotes.d`, regenerated each boot), so the cache holds no settings. Deleting it loses only download time.
 - It may be updated before anyone signs in, when a shared or wired network is up ([04](04-state-model.md) section 7, H7). That is a proposal under Q50.

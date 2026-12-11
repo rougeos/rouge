@@ -1,6 +1,6 @@
 # 04. State model: users, folders, and a machine that holds almost nothing
 
-Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store, private by default), D31 (beyond the OS, the machine holds only the shared values and a Flatpak runtime cache), D26 (apps get read-write access to `~/user`). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q6, Q25, Q31, Q44, Q48, Q50 and Q53. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
+Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store, private by default), D31 (beyond the OS, the machine holds only the shared values and a Flatpak runtime cache), D26 (apps get read-write access to `~/user`). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q6, Q25, Q31, Q44, Q48, Q50, Q53 and Q55. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
 ## Summary
 
@@ -14,6 +14,12 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
   1. A cache of public container base images (Q53).
   2. A cache of each user's public "account card" (name, picture, language, layout, accessibility needs) so the sign-in screen can show it.
 - Everything else is either derived at boot, kept in memory only, or lives inside some user's folder.
+
+**How the machine's part is protected (Q55, proposal, section 3.6).** In plain words:
+- The machine gets one encrypted area of its own, built like a user's folder and sitting beside the users' folders, so nothing is encrypted twice.
+- It holds the shared Wi-Fi networks and Bluetooth devices and the Flatpak runtime cache.
+- It opens automatically at boot, with a key that only this machine's security chip can produce when our own signed system starts. If the chip ever refuses, any user signing in opens it instead.
+- Someone who takes the disk can neither read it nor plant anything in it. They can only break it, or put back an old copy they took earlier.
 
 **What the shared store holds, under the owner's strict test** ("only if something breaks without it and no default, derived value or per-user copy can replace it"):
 
@@ -39,7 +45,8 @@ That is the whole list. The hostname, machine ID, sign-in screen language and la
 - Our own sign-in screen and compositor.
 - NetworkManager with wpa_supplicant: shared networks as persistent profiles in the store, private networks as per-user in-memory profiles.
 - BlueZ with its state directory in memory, filled from the store at boot and from each user's folder at sign-in.
-- A TPM-resident key from which the machine ID, hostname, NetworkManager's address key and homed's signing key are derived. So no identity value is stored on disk.
+- A TPM-resident key from which the machine ID, hostname, NetworkManager's address key, homed's signing key and the machine area's unlock key are derived. So no identity value or machine key is stored on disk.
+- The machine area: a LUKS2 image file with btrfs inside, stored like a homed user image, with one TPM-derived keyslot and one keyslot per user (section 3.6).
 
 ## Terms used
 
@@ -52,6 +59,9 @@ That is the whole list. The hostname, machine ID, sign-in screen language and la
 - **Shared store:** the machine-level store of shared values (D30), section 3.
 - **Account card:** the public part of a user's record that the sign-in screen needs: username, real name, picture, language, keyboard layout, accessibility needs.
 - **Signed in / locked / signed out / suspended:** defined in section 1.4.
+- **Machine area:** the machine's own encrypted image, holding the shared store and the caches (section 3.6).
+- **Keyslot:** one of up to 32 independent ways to open a LUKS2 volume. Each slot wraps the same volume key with a different secret.
+- **Offline attacker:** someone who reads or changes the disk while our OS is not running, by removing it or by booting another OS on the same machine.
 
 ## 1. The model on one page
 
@@ -73,13 +83,15 @@ That is the whole list. The hostname, machine ID, sign-in screen language and la
 
 The owner asked for one short list. This is it.
 
-| # | What | Status | Settings or secrets? | Deletable without loss? |
-| --- | --- | --- | --- | --- |
-| 1 | **The OS:** the ESP (bootloader, signed kernels, boot counters, systemd-boot's random seed, firmware update capsules in transit) and the bootc image store with its deployment records, which include the update channel | Part of the OS | No user settings | No (it is the OS) |
-| 2 | **Shared store** (section 3) | Decided (D30, D31); contents Q6 | Yes: shared Wi-Fi passwords and Bluetooth keys, deliberately shared | No: deleting it forgets shared networks and devices. Wiped by factory reset. |
-| 3 | **Flatpak runtime cache** (section 4.1) | Decided (D31) | No | Yes: runtimes are re-downloaded when needed |
-| 4 | Container base-image cache (section 4.2) | **Proposal, Q53** | No | Yes |
-| 5 | Account cards cache: homed's host-side record copies and blob directories (section 4.3) | **Proposal, new owner question** | Per-user public data: name, picture, language, layout, accessibility needs. Possibly password hashes **(unverified)**. | Mostly: the sign-in screen degrades until each user signs in again |
+| # | What | Status | Settings or secrets? | Deletable without loss? | Protected offline by (proposal, section 3.6) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **The OS:** the ESP (bootloader, signed kernels, boot counters, systemd-boot's random seed, firmware update capsules in transit) and the bootc image store with its deployment records, which include the update channel | Part of the OS | No user settings | No (it is the OS) | Secure Boot and composefs (verified, not encrypted, D28) |
+| 2 | **Shared store** (section 3) | Decided (D30, D31); contents Q6 | Yes: shared Wi-Fi passwords and Bluetooth keys, deliberately shared | No: deleting it forgets shared networks and devices. Wiped by factory reset. | The machine area |
+| 3 | **Flatpak runtime cache** (section 4.1) | Decided (D31) | No | Yes: runtimes are re-downloaded when needed | The machine area |
+| 4 | Container base-image cache (section 4.2) | **Proposal, Q53** | No | Yes | The machine area |
+| 5 | Account cards cache: homed's host-side record copies and blob directories (section 4.3) | **Proposal, Q54** | Per-user public data: name, picture, language, layout, accessibility needs. Possibly password hashes **(unverified)**. | Mostly: the sign-in screen degrades until each user signs in again | The machine area; homed's record signatures as well |
+
+Items 2 to 5 all live in one place, the **machine area** (section 3.6): one encrypted image, opened at boot by the TPM or, as a fallback, by any user signing in.
 
 Not on writable storage at all: Secure Boot keys and boot entries (firmware NVRAM), and the TPM's own keys (TPM non-volatile memory). Kept in memory only, gone at reboot: system logs, crash backtraces, NetworkManager, BlueZ and CUPS runtime state, time-sync and timer stamps, fwupd metadata, everything under `/etc` and `/var` not listed above (section 4.4).
 
@@ -89,15 +101,19 @@ Not on writable storage at all: Secure Boot keys and boot entries (firmware NVRA
 GPT disk
 ├── ESP                         systemd-boot, signed UKIs                                 item 1
 ├── system (btrfs)              bootc image store (composefs, verified); /etc, /var in RAM item 1
-└── data (LUKS2, TPM-only unlock under our signed boot policy; btrfs)
+└── data (btrfs, not encrypted itself)
     ├── @homes   → /home        alice.home, bob.home: one LUKS2 image per user, btrfs inside
-    ├── @shared  → /var/lib/rouge/shared                                                   item 2
-    ├── @runtimes → /var/lib/flatpak                                                       item 3
-    ├── @images  → /var/lib/containers/shared   (if Q53 is accepted)                       item 4
-    └── @cards   → /var/lib/systemd/home and /var/cache/systemd/home (if accepted)         item 5
+    └── @machine                machine.area: one LUKS2 image for the machine, btrfs inside
+                                 ├── shared/      → /var/lib/rouge/shared                   item 2
+                                 ├── flatpak/     → /var/lib/flatpak                        item 3
+                                 ├── containers/  → /var/lib/containers/shared (if Q53)     item 4
+                                 └── cards/       → /var/lib/systemd/home and
+                                                    /var/cache/systemd/home (if Q54)        item 5
 ```
 
-- **The outer TPM-only layer** on the data partition protects items 2 to 5 at rest. The shared store holds passwords and link keys. The caches hold code that every user's apps run, so offline tampering with them would be dangerous. The layer is unlocked by the TPM, never by a prompt, and only under our signed boot policy. Cost: user images are encrypted twice. This is cheap with AES instructions (**unverified** figure, measured in the proof). D28 makes the OS unencrypted. This layer is not the OS. It is a recommendation, owner question 6. If it is dropped, the shared store gets its own small TPM-bound LUKS2 volume instead, because it must be encrypted either way. The caches would then need integrity checking.
+- **The machine area** is built like a user's folder. It is a LUKS2 image file with btrfs inside, stored the way homed stores user images, so the users and the machine draw on the same free space. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details are in section 3.6.
+- **Nothing is encrypted twice.** The previous revision put a TPM-only LUKS2 layer under the whole data partition. It is dropped (section 3.6).
+- **What an offline reader of the partition can see:** file names and sizes. That means the usernames (also in each image's partition label) and the size of the machine area, nothing inside it.
 - **Per-user encryption.** Each folder is a homed LUKS2 image. Its key is wrapped by the user's password, and optionally a FIDO2 key and a recovery key. homed has no TPM unlock option ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)); this bears on Q25.
 
 ### 1.4 What each state means for one user
@@ -115,10 +131,10 @@ GPT disk
 
 ### 1.5 Boot to desktop
 
-1. Firmware, Secure Boot, signed kernel. The TPM unlocks the data partition with no prompt. The TPM-resident key derives the machine ID, hostname, NetworkManager's address key and homed's signing key into memory (section 8.4).
+1. Firmware, Secure Boot, signed kernel. The data partition is mounted; it is not encrypted itself. The TPM-resident key derives into memory the machine ID, hostname, NetworkManager's address key, homed's signing key and the machine area's unlock key (section 8.4). The machine area opens with that key, with no prompt.
 2. Shared Bluetooth devices are loaded and shared Wi-Fi networks become available. If a shared network or a cable is present, the machine goes online for OS updates, time sync and runtime-cache updates only (H7).
 3. Our sign-in screen appears. Its language, layout and accessibility come from the image default and the account cards (H2, H6).
-4. The user types their password. homed unlocks their folder. The session service adds their private networks and Bluetooth devices, unlocks their keyring and starts their agents.
+4. The user types their password. homed unlocks their folder. The session service checks that the user's own keyslot secret opens the machine area that is in use, and opens the area with it if the TPM did not (section 3.6). It then adds their private networks and Bluetooth devices, unlocks their keyring and starts their agents.
 
 ## 2. Decided: per-user encryption, not one volume unlocked at boot (D28)
 
@@ -167,10 +183,11 @@ The claim holds. A pairing creates a link key held by both ends. The device keep
 
 ### 3.4 Design
 
-**Where it lives and how it is protected.**
-- The `@shared` subvolume on the TPM-unlocked data partition, mounted at `/var/lib/rouge/shared`, owned by root, mode 0700. If the outer layer is dropped, it becomes a small LUKS2 volume of its own, bound to the TPM under the same signed boot policy.
-- It is readable before anyone signs in. Booting another OS, or our OS with Secure Boot off, cannot unlock it.
-- **If the TPM refuses** (for example after a firmware change the policy did not anticipate), shared networks and devices are missing until an administrator signs in. The settings service keeps an escrow copy of the store's key in each administrator's own encrypted folder (`~/config/machine/`). It re-enrolls the TPM from that copy after the administrator signs in. No recovery key needs to be printed.
+**Where it lives and how it is protected (proposal, section 3.6).**
+- The `shared/` directory of the machine area, mounted at `/var/lib/rouge/shared`, owned by root, mode 0700.
+- It is readable before anyone signs in, because the area opens at boot through the TPM. Booting another OS, or our OS with Secure Boot off, cannot open it.
+- **If the TPM refuses** (for example after a change the policy did not anticipate), shared networks and devices are missing until the first user signs in. That user's keyslot opens the area, and the system then re-enrolls the TPM keyslot. No recovery key needs to be printed.
+- **Without a usable TPM**, see section 3.6.3.
 
 **Format.** Each daemon's own file format, plus a manifest:
 
@@ -213,7 +230,7 @@ CI checks that nothing else ever appears in the store and that every file has a 
 
 **Effect of removing a user.**
 - Shared items stay. Sharing was a deliberate act, so the item now belongs to the machine. The manifest's "shared by" becomes "a former user".
-- An administrator's escrow copy of the store key goes with their folder. Others keep theirs.
+- Their keyslot on the machine area is wiped (section 3.6.3). Every other user's keyslot, and the TPM's, still opens it.
 - Nothing is owned by only one user, so nothing in the store is removed. Resetting a user changes nothing in the store.
 - **Factory reset** erases the whole data partition and clears the TPM, so the store is gone (section 10).
 
@@ -226,30 +243,153 @@ CI checks that nothing else ever appears in the store and that every file has a 
 
 Nothing else.
 
+### 3.6 Offline protection of the store and the caches: the machine area (Q55)
+
+The owner asked whether the shared store and the runtime cache should be protected against someone who reads or changes the disk offline, and how. Simplicity is the first criterion: the owner will not adopt a design they cannot follow. The previous revision proposed one TPM-unlocked layer under the whole data partition. This section replaces it with the owner's own idea, in its simplest form. Nothing here changes D28, D30 or D31.
+
+#### 3.6.1 The design in plain words
+
+- The machine gets one encrypted area of its own, built like a user's folder and sitting beside the users' folders, so nothing is encrypted twice.
+- It holds the shared Wi-Fi networks and Bluetooth devices and the Flatpak runtime cache, plus the container image and account-card caches if those are accepted.
+- It opens automatically at boot, with a key that only this machine's security chip can produce when our own signed system starts. If the chip ever refuses, any user signing in opens it instead.
+- Someone who takes the disk can neither read it nor plant anything in it. They can only break it, or put back an old copy they took earlier.
+
+#### 3.6.2 How it works
+
+**Storage: an image file, like a user's folder.**
+- `machine.area` on the `@machine` subvolume of the data partition is a LUKS2 image with btrfs inside. It is stored the way homed stores `alice.home`: a sparse file marked NOCOW.
+- systemd-cryptsetup opens it from `/etc/crypttab`, which accepts a file as well as a device ([crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html)). Options: `discard`, so space freed inside is handed back to the data partition, and `headless=yes`, so it never prompts.
+- **Free space is shared.** The image's nominal size is the size of the data partition, and it only takes the space its contents use. This is the over-commit homed warns about for user images: if the data partition fills up, writes into the area fail ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), `--luks-discard`). The machine area's writers are few and known: the runtime installer and the settings service. So the installer checks free space before writing, and the same disk-full warning that covers users' folders covers it. What btrfs inside does when the host runs out mid-write is **(unverified)**; it is a proof step.
+- **Why not a partition:** a partition has a fixed size and does not share free space with the users. Growing LUKS and btrfs in place later means moving the partitions around it.
+- **Size:** the store is a few KB. The runtime cache is about 2 to 10 GB, the image cache several GB if Q53 is accepted, and the cards a few MB.
+
+**Keyslots: one for the TPM, one per user.**
+- **The TPM slot.** Its secret is not a blob sealed by the TPM. It is computed inside the TPM, as an HMAC of a fixed label with the TPM-resident key (section 8.4), which the TPM uses only under our signed boot policy.
+  - The reason: sealing needs only public information (the TPM's storage key and the policy). systemd-cryptenroll even enrolls a TPM that is not present (`--tpm2-device-key`, v255; [systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)). So with the usual sealed slot, anyone could build an area that our boot would open, holding a planted keyboard or runtime.
+  - The published attacks on TPM-unlocked Linux disks exploit this kind of gap ([oddlama, January 2025](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/); [Fedora ticket](https://forge.fedoraproject.org/security/tickets/issues/7)).
+  - A computed secret cannot be produced outside our boot, so no one can build an area that opens with it.
+  - A small unit computes the secret into memory before cryptsetup runs, over an encrypted TPM session so it cannot be read off the bus, and erases it afterwards (`keyfile-erase`).
+  - The area must open **only** with that computed secret at boot: no LUKS2 token is tried and no prompt is shown. Otherwise a token planted in a substituted header would still be used. Whether systemd-cryptsetup tries enrolled tokens on its own when a key file is given is **(unverified)**; the proof checks it, and our unit can call cryptsetup directly if needed.
+- **One slot per user.**
+  - The secret is 32 random bytes in `~/config/machine/area.key`, root-only, inside the user's own encrypted folder. It is not the password, so changing a password changes nothing here.
+  - Because the secret is random, the slot uses a fast key derivation: milliseconds, not the seconds that password slots spend.
+  - A LUKS2 token on each slot records the username.
+- **Limit:** LUKS2 has 32 keyslots (`LUKS2_KEYSLOTS_MAX` is 32 in cryptsetup's source), so one TPM slot and up to 31 users.
+- **Adding a user:** when the account is created, or at the user's first sign-in, the account service writes the secret and adds the slot. The area is open at that point, through the TPM or another user.
+- **Resetting a user:** a new secret goes into the recreated `config`, and the old slot is replaced.
+- **Removing a user:** their slot is wiped, and their folder with the secret is erased. The area's own volume key does not change. A former user who deliberately extracted it while they could still open the area could read the area later, if they get at the disk. What they would see is the shared Wi-Fi passwords and Bluetooth keys. An administrator who cares can choose "Renew the machine area's key" (cryptsetup's online re-encryption, **cost not measured**). It is not automatic.
+
+**At boot and at sign-in.**
+- **At boot,** the TPM slot opens the area before NetworkManager, bluetoothd and homed start.
+- **At each sign-in,** the session service tries the user's secret on the area.
+  - **The area is open and the secret opens it too:** nothing to do.
+  - **The area is not open** (the TPM refused or was cleared): the secret opens it, and the system re-enrolls the TPM slot from the current TPM key. Shared networks and devices appear from then on.
+  - **The area is open but the secret does not open it:** the area in use is not this machine's own. Settings shows a warning, and the area is closed and set aside until an administrator decides. This is the one check that catches the case below where someone replaced the TPM key.
+
+#### 3.6.3 What someone with the disk can and cannot do
+
+| Attempt | Result | What it means for Wi-Fi, Bluetooth and runtimes |
+| --- | --- | --- |
+| **Read the area** | Cannot: it is encrypted, and only our boot or a user's secret opens it | Passwords, link keys and caches stay private |
+| **Change its contents to something chosen** | Cannot. Changing encrypted bytes turns them into random data on decryption, and the attacker cannot predict what they become. btrfs's checksums inside then report an error. | Nothing can be planted: no fake keyboard, no fake network, no modified runtime |
+| **Replace the area with one they built** | Cannot: they cannot produce the TPM slot's secret (above) | Same |
+| **Corrupt it** | Can, as with any disk they hold | A runtime fails to start and is downloaded again; a shared item is lost and must be shared again. Nothing runs. |
+| **Put back an older copy they took earlier** | Can. They need the disk twice: once to copy it, once to put the copy back. | **Wi-Fi:** a network unshared since then comes back; an old password simply fails. **Bluetooth:** a device unshared or removed since comes back. The case that matters is a shared keyboard that was lost or stolen and removed, which becomes trusted again until someone removes it again. **Runtimes:** older, validly signed runtimes come back until the next update, which runs before sign-in when the machine is online (Q50). In that window apps run with the holes fixed since. **Keyslots:** a removed user's slot comes back with the old header. |
+| **A user of this machine reads it offline**, with their own password and the secret in their folder | Can | They can read shared Wi-Fi passwords and Bluetooth keys. Settings hides these from users, but that is a convenience, not a cryptographic barrier. Password-keyed slots would be the same. |
+| **Boot another OS on the same machine** | Same as above: that OS cannot meet our boot policy, so the TPM will not compute the secret | — |
+| **Take over the TPM and replace its key** (on PCs the TPM's owner password is usually empty, **from memory, unverified**) | The TPM slot stops opening the real area, as if the TPM had refused. They could then build an area that opens with their new key. | That area is in use at the sign-in screen until the first user signs in. That user's secret does not open it, so it is caught and closed (3.6.2). Before that, a planted shared keyboard could type at the sign-in screen, which cannot sign in without a password. |
+
+**The remaining gap is rollback, and what closing it costs.**
+- The simple design does not notice an old copy. Closing that takes a generation number inside the area and a copy of it in each user's folder, compared at sign-in; an older area is refused and the runtimes are refreshed. That is a few dozen lines, but it is one more thing to explain, and it catches a rollback only at the first sign-in, not before.
+- Closing the gap before sign-in too would need a TPM counter, or kernel-verified runtimes (3.6.5). That is clearly more complex.
+- In practice, the gap needs two visits to the disk, and the worst outcome is a removed keyboard trusted again or an older runtime until the next update.
+- **Recommendation:** accept the gap in v1. Owner question 6.
+
+**No TPM.** The area cannot open by itself at boot. Two choices:
+1. **The area opens at the first sign-in.** It stays protected offline. But before anyone signs in, there are no shared networks or devices: no Bluetooth keyboard at the sign-in screen, no updates before sign-in. Without the cards, the sign-in screen is bare.
+2. **The area's key is kept in a plain file on the data partition.** Everything works as with a TPM, but nothing is protected offline. Setup says so. This matches the previous revision, where the store was unencrypted without a TPM.
+
+Proposed: 2, so that the machine behaves the same everywhere, and a machine that later gains a TPM can switch to it. Owner question 6.
+
+**Cost.**
+- Disk speed: one encryption pass on reads from the cache, mainly at app start. With AES instructions this should be small, and nothing is encrypted twice **(not measured; proof step 8)**.
+- Our code: one unit that computes the TPM secret; keyslot handling in the account service (add, wipe, re-enroll); the sign-in check. Everything else is systemd-cryptsetup, cryptsetup and btrfs as they are.
+
+#### 3.6.4 Answers to the owner's three questions
+
+1. **Could the shared area be unlocked by the TPM OR any user's password?** Yes, and it is the recommendation, with one refinement: each user's slot uses a random secret kept in their folder, not the password itself.
+   - Password slots would need a hook on every password change and every recovery-key reset. Missing one leaves an old password that still opens the area.
+   - **The OR buys** recovery without any printed key when the TPM refuses: the first user who signs in opens it.
+   - **It does not make the TPM path stronger.** The TPM path is what opens the area at every boot, so the area is as strong as our boot policy and the TPM. That is why its secret is computed in the TPM rather than sealed (3.6.2).
+2. **Could config and cache both live in it?** Yes; recommended for simplicity.
+   - The cost is that public runtimes are encrypted for nothing: a small amount of CPU.
+   - The cache is then protected against planting, not against rollback.
+3. **Could the cache's integrity be anchored per user, by an index in each folder?** It is not needed against planting, because the encryption already stops that once the TPM slot cannot be forged.
+   - A per-user index would add rollback protection only. It is dropped for simplicity.
+   - The cheaper form of that protection is the generation number in 3.6.3, offered as an option.
+
+#### 3.6.5 Alternatives considered
+
+| Alternative | Why it lost |
+| --- | --- |
+| Usual TPM keyslot (`systemd-cryptenroll --tpm2-device=auto`), sealed instead of computed | Simplest of all, but anyone can build an area that opens with it, so a keyboard or a runtime could be planted (3.6.2) |
+| User slots keyed by the password | Needs a hook on every password change and reset; an old password that is missed keeps working |
+| A partition for the machine instead of an image file | Fixed size, no free space shared with the users |
+| Outer TPM layer under the whole data partition (previous revision) | User data encrypted twice (no published measurement of nested dm-crypt found; single-layer cost varies widely: [Cloudflare](https://blog.cloudflare.com/speeding-up-linux-disk-encryption/), [SCS](https://scs.community/2023/02/24/impact-of-disk-encryption)). A TPM refusal would lock out every user, because the layer had no password slot. |
+| Each shared item sealed separately, with its source copy in the sharer's folder | Protects better against rollback, but has more moving parts; judged too complex |
+| Runtime cache unencrypted, verified on every read by composefs and fs-verity, digests indexed per user | The strongest protection for runtimes, rollback included. But we would build it ourselves: Flatpak has no composefs or fs-verity code (main branch, 2026-12-03) and ignores ostree's `fsverity` setting ([flatpak#6370](https://github.com/flatpak/flatpak/issues/6370)). Judged too complex for v1; the route if rollback ever matters. |
+| Runtimes as signed dm-verity images | We would re-sign and republish every runtime, losing ostree's updates by difference |
+| Authenticated LUKS2 (dm-integrity) | Marked experimental in cryptsetup, no discards ([cryptsetup](https://gitlab.com/cryptsetup/cryptsetup/-/blob/main/man/common_options.adoc)), and still blind to rollback |
+| EFI variables | Readable by any OS booted on the machine, and tiny (Windows requires only 128 KB in total; [EBBR discussion](https://www.github.com/ARM-software/ebbr/issues/77)) |
+| Nothing protected | Wi-Fi passwords readable from the disk; a runtime could be changed to run code in every user's apps |
+
+**What replaces each job of the dropped outer layer.**
+
+| The outer layer did | Now |
+| --- | --- |
+| Kept shared passwords and link keys unreadable offline | The machine area |
+| Stopped planted changes to the store and caches (only partly: a whole substituted volume would have opened) | The machine area, with its TPM secret computed rather than sealed |
+| Kept account cards, and any password hashes in them, unreadable | The machine area (`cards/`) |
+| Protected the no-TPM fallback | Nothing: there was no layer without a TPM either. Unchanged. |
+| Made leftover blocks unreadable after a factory reset | The TPM clear destroys the TPM key. The repartition erases the data partition. User images are erased by header. |
+| Hid the file names on the data partition | Not replaced: usernames and the size of the area are visible offline |
+
 ## 4. Caches and in-memory state
 
 ### 4.1 Flatpak runtime cache (decided, D31)
 
-- Flatpak's own system installation, used for runtimes only (platforms, GL drivers, theme and locale extensions), on `@runtimes` mounted at `/var/lib/flatpak`. Apps are never installed there.
+- Flatpak's own system installation, used for runtimes only (platforms, GL drivers, theme and locale extensions), in the machine area's `flatpak/` directory, mounted at `/var/lib/flatpak` (section 1.3). Apps are never installed there.
 - Each user's apps live in per-app user installations in `~/apps/<id>/`. Flatpak falls through to system installations when looking up runtimes ([03](03-app-model.md) section 4).
 - Written only by Flatpak's privileged system helper and checked against the remote's signatures. Flatpak's polkit policy makes `runtime-install` `auth_admin_keep` for active users ([policy](https://github.com/flatpak/flatpak/blob/main/system-helper/org.freedesktop.Flatpak.policy.in)). We ship a rule that allows runtime installs and updates for any active local user and denies app installs into the system installation.
 - Remotes come from the image (`/etc/flatpak/remotes.d`, rebuilt each boot). Its overrides (the global `~/user` policy, section 9) come from the image too. So the cache contains no settings.
 - **Garbage collection.** A signed-out user's needs are invisible, because their folder is encrypted. Recording them at machine level would reveal their apps. Rule: remove a runtime only when no signed-in user references it and it has been unused for N days. If a needed runtime was removed, the user's store re-downloads it at sign-in before launching the app. Deleting the whole cache loses nothing but download time.
 - Sizes avoided: 0.67 to 1.12 GB per runtime (Freedesktop 25.08 about 671 MB, GNOME 51 about 1,119 MB, KDE 6.11 about 1,093 MB; [03](03-app-model.md)), roughly 2 to 4.5 GB per user.
 
+**Protection (proposal, Q55; section 3.6).**
+- The cache lives in the machine area's `flatpak/` directory, bind-mounted at `/var/lib/flatpak`.
+- At download, Flatpak checks the commit's signature against the remote's key (which comes from the verified OS image), checks every object's checksum, and refuses an older commit on update ([Larsson in flatpak#4031](https://github.com/flatpak/flatpak/issues/4031)).
+- Offline, the area's encryption stops anyone from planting a modified runtime. It does not stop someone putting back an older copy of the whole area; the effect and the optional check are in section 3.6.3.
+- Flatpak does not re-check deployed files at launch, and it has no composefs or fs-verity support (main branch, 2026-12-03). Kernel-verified runtimes are the alternative kept on record in section 3.6.5.
+
 ### 4.2 Container base images (proposal, Q53)
 
-- **Proposal.** A root-written, read-only image store on `@images`. Each user's rootless Podman reads it through `additionalimagestores` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)). Images there appear read-only to users, and users' own pulls go to their own storage ([Red Hat](https://www.redhat.com/en/blog/image-stores-podman)). envd fills it with the public agent and dev base images we publish, and nothing else.
+- **Proposal.** A root-written, read-only image store in the machine area's `containers/` directory. Each user's rootless Podman reads it through `additionalimagestores` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)). Images there appear read-only to users, and users' own pulls go to their own storage ([Red Hat](https://www.redhat.com/en/blog/image-stores-podman)). envd fills it with the public agent and dev base images we publish, and nothing else.
 - **Without it.** Each user's Podman pulls every base image into their own folder (`~/apps/<agent-manager>/containers/`). Nothing breaks. Each user pays the full size: our agent base image is several GB (**estimate**: compositor, browser, toolchains, three harnesses), plus each dev image they use. Two users who both run agents store it twice.
 - A rootless store that is not owned by the user can fail to start containers if permissions are wrong ([Red Hat KB](https://access.redhat.com/node/7016212)). This is to be checked in the proof.
+- **Protection:** like the runtime cache, in the machine area (`containers/`, section 3.6).
 
-### 4.3 Account cards (proposal, new owner question)
+### 4.3 Account cards (proposal, Q54)
 
 - **What it is.** homed keeps a host-side copy of each user record, and checks that it matches the in-home copy and is signed by a trusted key ([homed](https://systemd.io/HOME_DIRECTORY/)). It also keeps a host copy of each user's blob directory (avatar, sign-in background) in `/var/cache/systemd/home`, "so that the blob data is available while the home directory is encrypted" ([blob dirs](https://systemd.io/USER_RECORD_BLOB_DIRS/)). For LUKS homes, the copy inside the image's header is encrypted ([homed](https://systemd.io/HOME_DIRECTORY/)), so the host copy is the only readable source before sign-in.
 - **Is it strictly required?** Not for signing in. homed discovers `/home/*.home` images and rescans on demand (v258). The username is in the image's partition label. `homectl adopt` (v258) re-registers an existing home ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). Whether a LUKS home can be signed into from the image alone, with no host copy, is **(unverified)**; it is proof step 3.
 - **Could it be kept in memory only?** Yes, if the proof passes. After every reboot the sign-in screen would then show bare usernames: no real names, no pictures, no per-user language or layout, no "someone here uses the screen reader" (H2, H6), until each user signs in once.
 - **Does it count against "exactly two things"?** Yes, if kept: it is a third item. It is a cache of per-user public data, rebuilt at each sign-in and deleted with the user. Whether it holds password hashes (homed's privileged section) is **(unverified)**; if it does, those should be stripped from the host copy.
 - **Recommendation:** keep it. It is small, holds no settings beyond each user's own public card, and without it the sign-in screen is worse for everyone and much worse for blind users.
+- **Protection (Q55).**
+  - The cards live in the machine area's `cards/` directory, bind-mounted at `/var/lib/systemd/home` and `/var/cache/systemd/home` before homed starts.
+  - So they are unreadable offline, including any password hashes the host copy may hold. That a copy outside the area would expose such hashes, possibly behind a weaker hash than the folder's own LUKS2, is a reason to keep them inside it.
+  - Integrity also rests on homed itself: it refuses a record not signed by its key ([homed](https://systemd.io/HOME_DIRECTORY/)), and the signed `blobManifest` covers the blob files when enforced ([blob dirs](https://systemd.io/USER_RECORD_BLOB_DIRS/)).
+  - **If the TPM refuses:** bare usernames until the first user signs in and opens the area.
 
 ### 4.4 Other machine state the first pass listed
 
@@ -373,7 +513,7 @@ Legend: **U** = in a user's folder; **S** = shared store, only if a user shares 
 | | Signed records with a TPM-held key (**recommended**) | Administrator list in the store |
 | --- | --- | --- |
 | What marks an admin | `memberOf: wheel` in the user's record, signed with homed's key | A username in `admins.json` in the store; polkit rules generated from it at boot |
-| Trust anchor | homed's signing key, derived each boot from a TPM-resident key usable only under our signed boot policy. A forged record on the disk fails the signature check. | The store's encryption, which is also TPM-bound. A forged list cannot be written offline. |
+| Trust anchor | homed's signing key, derived each boot from a TPM-resident key usable only under our signed boot policy. A forged record on the disk fails the signature check. | The machine area, whose TPM secret is derived from the same TPM-resident key. A forged list cannot be written offline. |
 | Strength | Same anchor: our signed boot plus the TPM | Same |
 | Store entries | None with a TPM | One file |
 | Demoting a signed-out admin | homed updates the host copy, which wins at next activation. **Needs the account cards cache.** | Immediate |
@@ -409,7 +549,7 @@ Nothing belonging to a user runs: no agents, no sync, no user VPN, no app. Firmw
   - Signing keys live in `/var/lib/systemd/home/` ([systemd-homed](https://www.freedesktop.org/software/systemd/man/latest/systemd-homed.service.html)). We provide them in memory, derived (section 8.4).
   - GNOME OS still waits on homed integration ([Vovk, February 2026](https://blogs.gnome.org/adrianvovk/2026/02/18/gnome-os-hackfest-fosdem-2026/); nothing newer found, **unverified after July 2026**).
 - **Backend.**
-  - `luks` with btrfs inside: per-user crypto and quotas. Costs a loop file on btrfs (mark it NOCOW) and double encryption under the outer layer.
+  - `luks` with btrfs inside: per-user crypto and quotas. Costs a loop file on btrfs (mark it NOCOW). With the outer layer dropped (section 3.6), user data is encrypted once.
   - `fscrypt` would be ideal, but btrfs fscrypt is not in mainline. The v7 series was posted in May 2026 and was still under review in June ([v7](https://lkml.iu.edu/hypermail/linux/kernel/2605.1/09925.html), [June review](https://lkml.iu.edu/2606.0/01796.html)); btrfs-progs support reached v3 in July ([progs v3](https://lkml.iu.edu/2607.0/13896.html)). No merge found **(unverified after July)**.
 - **Our own service** would replace homed's LUKS lifecycle, signing and resize. Reasons: a literal three-entry root, restart-and-resume, TPM opt-in unlock. Several engineer-months **(estimate)**.
 - **Recommendation:** homed `luks` for v1; fscrypt when btrfs gains it; our own service if the proof shows homed cannot be bent to the model.
@@ -438,12 +578,15 @@ iwd keeps its own per-network files and has no notion of users. It adds nothing 
   - the machine ID;
   - the hostname suffix;
   - NetworkManager's `secret_key`;
-  - the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory.
+  - the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory;
+  - the machine area's TPM keyslot secret (section 3.6.2). It is computed inside the TPM, not unsealed. A sealed secret could be made by anyone who knows the TPM's public key and our policy; a computed one cannot.
 - A factory reset clears the TPM, so every derived value changes and old account records stop being trusted.
+- Every TPM call here uses an encrypted session, so the results cannot be read off the bus of a discrete TPM.
+- Someone who takes over the TPM can replace this key (3.6.3). Every derived value then changes, and the machine area's sign-in check catches it.
 - **Unverified:**
   - whether homed accepts a key pair we provide this way (its key type and format);
   - whether the machine ID can be derived early enough, given that PID 1 needs it at start (the initrd has TPM access, so it is plausible).
-- Without a TPM: machine ID from the firmware UUID, hostname from the same, NetworkManager's key random per boot (addresses change at every boot), homed's key in the store.
+- Without a TPM: machine ID from the firmware UUID, hostname from the same, NetworkManager's key random per boot (addresses change at every boot), homed's key in the store, and the machine area's key in a plain file (section 3.6.3).
 
 ### 8.5 BlueZ
 
@@ -459,7 +602,7 @@ iwd keeps its own per-network files and has no notion of users. It adds nothing 
 
 | Need | Mapping |
 | --- | --- |
-| App reaches its own folder | Each app is its own Flatpak user installation at `~/apps/<id>/flatpak/`. Its private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/` by the small patch or the symlink fallback in [03](03-app-model.md) section 4 (Q16). Flatpak 1.20 has not shipped and has no such option **(as far as I could find)**. |
+| App reaches its own folder | Each app is its own Flatpak user installation at `~/apps/<id>/flatpak/`. Its private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/`. That needs the small Flatpak patch (Q16; [03](03-app-model.md) section 4.3) unless another route is found. The symlink fallback is ruled out: under D25 the folder root is read-only and holds exactly three entries, so `~/.var` cannot exist. The only no-patch route left is 03's unverified private mount namespace. Flatpak has no such option: `.var/app` is still hard-coded on the main branch (2026-12-03), and the current releases are 1.18.6 stable and 1.19.4 development ([releases](https://github.com/flatpak/flatpak/releases)). |
 | App reaches `~/user` read-write | A system-wide override, generated from the image into the runtime cache installation's `overrides/global` (section 4.1): `filesystems=~/user;!home;!host;!host-etc;!host-os`. Flatpak merges system-global, system-per-app, user-global and user-per-app overrides in that order (`flatpak-dir.c`, read 2026-12-10), so an app's own `--filesystem=home` request is cancelled by the global `!home`, and `~/user` is granted to all. |
 | App does not reach other apps or `~/config` | Nothing but `~/user` and its own data directory is mounted into its sandbox. `home` and `host` are denied as above. Apps asking for `org.freedesktop.Flatpak` (host command escape) are refused by store policy (Q15). |
 | XDG user directories | `~/config/xdg/config/user-dirs.dirs` sets `XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on. Flatpak resolves `xdg-documents`-style permissions through these, so apps that ask for "Documents" get `~/user/documents`. |
@@ -515,20 +658,20 @@ What none of these stop: an app with network access reading documents and sendin
 2. With the folder activated, delete the `apps` and `config` subvolumes and recreate them empty.
 3. The shared store is untouched. The user's private networks and Bluetooth pairings are gone with `config`. Networks and devices they shared stay shared.
 4. Keep `~/user` and its snapshots, the account record, password and picture.
-5. At the next sign-in a fresh keyring is created (saved passwords are gone; warn) and the desktop starts with defaults. If the user was an administrator, their escrow copy of the shared store key is recreated at that sign-in.
+5. At the next sign-in a fresh keyring is created (saved passwords are gone; warn) and the desktop starts with defaults. A new machine-area secret is written into the new `config`, and their old keyslot is replaced (section 3.6.2).
 
 **Remove a user** (administrator; the user is signed out first if needed):
 
 1. Stop anything of theirs still running.
 2. Erase the keyslots of `/home/<user>.home` (`cryptsetup luksErase`), then `homectl remove <user>`. That deletes the image, the host record copy and the blob directory (the account card). Whether `homectl remove` already erases the header is **(unverified)**; the explicit erase makes it moot.
-3. Shared store: no entries are removed (none belongs to one user). "Shared by" entries naming them become "a former user". The last administrator cannot be removed.
+3. Machine area: their keyslot is wiped. Shared store: no entries are removed (none belongs to one user). "Shared by" entries naming them become "a former user". The last administrator cannot be removed.
 4. Nothing else refers to them: subordinate ID ranges are derived, and runtimes are collected by the usual rule.
 
 **Factory reset the machine:**
 
 1. Requested from the sign-in screen (physical presence) or by an administrator; confirmed again after the reboot.
 2. `systemd-factory-reset request` sets the request EFI variable. On the next boot, `factory-reset-now.target` runs in the initrd: `systemd-repart` erases and re-creates the data partition (`FactoryReset=yes`), and `systemd-tpm2-clear` asks the firmware to clear the TPM ([FACTORY_RESET](https://systemd.io/FACTORY_RESET), [systemd-factory-reset(8)](https://man7.org/linux/man-pages/man8/systemd-factory-reset.8.html)).
-3. This removes the shared store, the runtime cache, any other cache and every user image. The TPM clear destroys the outer volume key and the TPM-resident key, so the machine ID, hostname and account-signing key all change, and surviving blocks are unreadable. The OS image, Secure Boot keys and our enrolled signing key stay.
+3. This removes the shared store, the runtime cache, any other cache and every user image. The TPM clear destroys the TPM-resident key, so the machine ID, hostname and account-signing key all change, and nothing on the old machine area can be opened through the TPM again. The OS image, Secure Boot keys and our enrolled signing key stay.
 4. First-boot setup creates the first (administrator) account.
 
 ## 11. The flat variant versus the `user/` level (Q44)
@@ -549,7 +692,7 @@ The extra level turns every rule in this document into "exactly this one folder"
 
 | System | What it does | Learn | Avoid |
 | --- | --- | --- | --- |
-| **Android** | "Device encrypted" storage available at boot and "credential encrypted" storage after the user's first unlock ([Direct Boot](https://developer.android.com/privacy-and-security/direct-boot)); [Resume on Reboot](https://source.android.com/docs/core/ota/resume-on-reboot) for updates. | The closest match: our TPM-unlocked data partition (shared store, caches) is "device encrypted"; each user folder is "credential encrypted". | Per-file encryption complexity; no btrfs fscrypt yet. |
+| **Android** | "Device encrypted" storage available at boot and "credential encrypted" storage after the user's first unlock ([Direct Boot](https://developer.android.com/privacy-and-security/direct-boot)); [Resume on Reboot](https://source.android.com/docs/core/ota/resume-on-reboot) for updates. | The closest match: our TPM-unlocked machine area (shared store, caches) is "device encrypted"; each user folder is "credential encrypted". | Per-file encryption complexity; no btrfs fscrypt yet. |
 | **macOS FileVault** | One volume key unwrapped at boot by any enabled user's password ([Apple](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web)); Bluetooth at the prompt unreliable. | The one-prompt experience, which D28 also gives. | One key for all users (rejected, D28). |
 | **Windows and macOS sign-in accessibility** | Both have a machine-wide "use at sign-in" accessibility setting and a screen-reader shortcut at the sign-in screen **(from memory)**. | The shortcut. | The machine-wide setting, unless H6 options 1 and 2 prove insufficient. |
 | **Dual-boot Bluetooth tools** | Copy one OS's link key into the other so both can use a device ([bt-dualboot](https://github.com/x2es/bt-dualboot)). | Confirms one key per host adapter, and that sharing the key is the only way two "hosts" on one adapter can both use a device. | — |
@@ -564,32 +707,42 @@ The extra level turns every rule in this document into "exactly this one folder"
 | Risk | Mitigation |
 | --- | --- |
 | homed conflicts with the read-only root, derived keys or suspend behavior | Proof first; our own account service as fallback (section 8.1) |
-| Loop-file LUKS on btrfs is slow (double copy-on-write, double encryption) | NOCOW image; measure; fscrypt when btrfs has it; drop the outer layer if the cost is high (owner question 6) |
+| Loop-file LUKS on btrfs is slow (double copy-on-write) | NOCOW images for users and the machine area; measure; fscrypt when btrfs has it. Nothing is encrypted twice. |
 | Forgotten password loses a user's data | Recovery key at account creation; optional FIDO2 key; said plainly at setup |
-| The TPM refuses after a firmware change: shared store and derived values unavailable | Administrator escrow re-enrolls the store (section 3.4). Derived values change, which re-signs records and renames the machine. Disclosed as a rare event; tested with swtpm. |
+| The TPM refuses after a firmware change: machine area and derived values unavailable | The first user to sign in opens the area with their keyslot and re-enrolls the TPM slot (section 3.6.2). Until then: no shared networks or devices and bare usernames. Derived values change, which re-signs records and renames the machine. Disclosed as a rare event; tested with swtpm. |
 | A user shares a network or device another user considers theirs | Sharing is visible to all with who and when; the sharer or an administrator can stop it |
 | Private Bluetooth pairings by two users fight over one device | Clear error text; sharing suggested (section 3.3) |
 | Bluetooth restarts at sign-in disturb the other user | Rare; upstream BlueZ per-device load |
 | An app damages `~/user` (D26) | Snapshots, per-app write journal, mass-change freeze, curation (section 9.1) |
 | A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
-| Offline tampering with the runtime cache | Outer TPM-bound layer; signature checks on install; fs-verity on cache objects later |
+| Offline tampering with the runtime cache or the store | The machine area: nothing can be planted. An area built by someone else does not open, because the TPM secret is computed, not sealed. |
+| Someone puts back an older copy of the machine area | Accepted in v1. Worst cases: a removed shared keyboard trusted again; older runtimes until the next update. Optional generation-number check at sign-in (section 3.6.3, owner question 6). |
+| Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |
+| More than 31 users | LUKS2 has 32 keyslots. Out of scope for a personal machine; documented. |
+| The data partition fills up while the machine area is writing | Free-space check before runtime installs; the same disk-full warning as for users' folders; behavior to test (proof) |
 | The runtime collector removes a signed-out user's runtime | Idle period; re-download at sign-in before launch |
 | A service writes undeclared state | CI drift report on the in-memory `/etc` and `/var`, and a check that the store holds only manifest-listed items |
-| No TPM present | Firmware UUID for identity values, random NetworkManager key per boot, homed key and store unencrypted or under the outer layer's fallback; disclosed at setup |
+| No TPM present | Firmware UUID for identity values, random NetworkManager key per boot; the machine area's key in a plain file, so the store and caches are not protected offline (section 3.6.3); disclosed at setup |
 
 ## 14. Proof experiment
 
 Goal: show that per-user homed LUKS folders, the shared store, in-memory private network and Bluetooth state, derived identity values and the runtime cache work on our image, and measure the costs. QEMU with swtpm (D14), aarch64 first.
 
-1. Image: freedesktop-sdk plus homed, NetworkManager with wpa_supplicant, BlueZ, Flatpak; `/etc` and `/var` in memory; data partition with TPM-only LUKS2 and the `@shared`, `@runtimes`, `@cards` subvolumes.
-2. TPM-resident key: derive the machine ID, hostname, NetworkManager key and homed key pair at boot. Check that homed accepts the provided key and that the machine ID is ready before PID 1 needs it.
-3. Two users with `homectl create --storage=luks --fs-type=btrfs`, root-owned read-only root, three subvolumes. Record what homed writes and where. Then empty `@cards`, reboot, and check whether both users can still sign in and what `homectl adopt` needs.
+1. Image: freedesktop-sdk plus homed, NetworkManager with wpa_supplicant, BlueZ, Flatpak; `/etc` and `/var` in memory; data partition plain btrfs with `@homes` and `@machine`; the machine area as a LUKS2 image, opened from crypttab with the TPM-computed secret, holding `shared/`, `flatpak/` and `cards/`.
+2. TPM-resident key: derive the machine ID, hostname, NetworkManager key, homed key pair and the machine area's secret at boot, over an encrypted TPM session. Check that homed accepts the provided key and that the machine ID is ready before PID 1 needs it.
+3. Two users with `homectl create --storage=luks --fs-type=btrfs`, root-owned read-only root, three subvolumes. Record what homed writes and where. Then empty the machine area's `cards/`, reboot, and check whether both users can still sign in and what `homectl adopt` needs.
 4. Wi-Fi (mac80211_hwsim): Alice joins privately, then shares; reboot with nobody signed in. Check that the machine is online before sign-in and that only time sync, update and runtime-cache units ran. Bob signs in, Alice signs out; check private and shared behavior.
 5. Bluetooth (a virtual controller, if feasible): pair a keyboard as shared and a headset as private. Reboot; the keyboard works at the sign-in screen. Pair the same device privately as two users and confirm the first pairing breaks.
 6. Accessibility: screen-reader shortcut on the sign-in screen; auto-start when one account has it on.
 7. Flatpak: runtimes in the system installation only; per-app user installations; global `~/user;!home;!host` override; no runtime downloaded twice.
-8. Measure: sign-in time, I/O inside the user image versus the outer volume, memory for two sessions, disk per user.
-9. Run every operation in section 10; afterwards search the data partition for the removed user's name and app IDs, and check the store against its manifest.
+8. Measure: sign-in time; app start time with runtimes inside the machine area against a plain directory; memory for two sessions; disk per user; space handed back to the data partition after runtimes are removed (discard through the loop file).
+9. Machine area keyslots and attacks (swtpm):
+   - Add two users and check each slot opens the area. Remove one and check their slot is gone.
+   - Make the TPM refuse (clear swtpm): no shared items at the sign-in screen; the first sign-in opens the area and re-enrolls the TPM slot.
+   - Build an area with a usual sealed TPM slot (`systemd-cryptenroll --tpm2-device-key`) for our policy, from outside, and confirm our boot does not open it (no token tried, no prompt), while a sealed-slot setup would have.
+   - Put back an older copy and record what changes.
+   - Fill the data partition while a runtime installs, and record what btrfs inside the area does.
+10. Run every operation in section 10; afterwards search the data partition for the removed user's name and app IDs, and check the store against its manifest.
 
 Success: steps 2 to 7 work without patching homed or NetworkManager (or with small carried patches); nothing persistent outside the five listed items; I/O cost within 20% (proposed threshold).
 
@@ -600,7 +753,10 @@ Success: steps 2 to 7 work without patching homed or NetworkManager (or with sma
 3. **Account cards cache** (section 4.3): keep homed's host-side record copies and pictures as a third machine item, so the sign-in screen shows names, pictures, each user's language and the screen reader? Or keep "exactly two" and accept bare usernames after each reboot, at the cost of blind users pressing a shortcut every time, and of moving the administrator list into the store?
 4. **Q53, container base images:** a machine-level read-only cache, or each user stores their own copy (several GB per user who runs agents)?
 5. **Q50, before sign-in:** time sync, OS updates and runtime-cache updates only, nothing of any user's. Agreed, including the runtime-cache addition?
-6. **Outer TPM-only layer** on the data partition: keep it (protects the store and caches against offline reading and tampering; costs double encryption of user data), or drop it and give the store its own small encrypted volume?
+6. **Q55, the machine area** (section 3.6): one encrypted area for the machine, beside the users' folders, holding the shared store and the caches. It opens at boot through the TPM, and through any user's sign-in as a fallback. Agreed? And three choices within it:
+   - **Rollback:** someone with the disk twice can put back an older copy, bringing back a removed shared device or older runtimes until the next update. Accept this in v1 (proposed), or add the generation-number check at sign-in?
+   - **No TPM:** keep the area's key in a plain file, so the machine behaves the same but is unprotected offline (proposed)? Or open the area only at the first sign-in, so nothing shared works before it?
+   - **Removing a user:** wipe their keyslot only (proposed)? Or also renew the area's key, so a former user who extracted it cannot read the area later?
 7. **Agents after reboot:** is a one-time "restart and resume" for OS updates wanted?
 8. **Hibernation:** dropped in v1?
 9. **Logs:** volatile by default, persistent only in the debug image?
