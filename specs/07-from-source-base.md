@@ -1,6 +1,6 @@
 # 07 — A from-source base (BuildStream on freedesktop-sdk) versus Fedora bootc
 
-**Status: Decided on 2026-12-10, differently from this document's recommendation.** The owner chose to switch to a from-source base now, built entirely with BuildStream on freedesktop-sdk alone, with the desktop as a BuildStream element and no Containerfile (decision D18 in [open-questions.md](open-questions.md)). The document recommended staying on Fedora and described a hybrid with a Containerfile product layer; read its hybrid sections with that layer replaced by BuildStream elements. The plan and exit criteria in section 8 are adopted (D19). Research and spike date: 2026-12-10. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
+**Status: Decided on 2026-12-10, differently from this document's recommendation.** The owner chose to switch to a from-source base now, built entirely with BuildStream on freedesktop-sdk alone, with the desktop as a BuildStream element and no Containerfile (decision D18 in [open-questions.md](open-questions.md)). The document recommended staying on Fedora and described a hybrid with a Containerfile product layer; read its hybrid sections with that layer replaced by BuildStream elements. The plan and exit criteria in section 8 are adopted (D19), and week one has been done ([08-base-build.md](08-base-build.md)). Build caching was decided later: public freedesktop-sdk caches, plus GitHub's built-in cache for our own elements; a cache server of our own is deferred (D20, D105, Q40). Where this document calls for our own cache server, read that. Research and spike date: 2026-12-10. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
 
 ## 1. Summary
 
@@ -382,20 +382,22 @@ These are my estimates, in agent and owner time, for the hybrid in section 4.5. 
 
 ## 8. The first two weeks of a switch (to the hybrid)
 
-**Week 1: a booting base on both architectures.**
+Adopted as the plan by D19, with the product layer as BuildStream elements instead of a Containerfile (D18) and caching as in D20 and D105.
+
+**Week 1: a booting base on both architectures.** **Done in part; results in [08](08-base-build.md).** Items 1 and 2 met their exit criteria. Item 3: the image is built and linted, but moves between jobs as a workflow artifact, not through GHCR. Item 4: both architectures reach a login prompt, x86_64 under KVM in CI and aarch64 under HVF on the owner's Mac; the aarch64 boot under TCG in CI did not finish, and aarch64 is boot-tested on the Mac for now (D104).
 1. Create a BuildStream project that junctions fdsdk `26.08.6`, unpatched. Start from `vm/desktop`'s dependency list minus Weston. Add bootc (copy GBM's element) and fdsdk's `build-oci` composition. Exit: `bst artifact show` reports more than 95% cached on both architectures.
 2. Override the kernel element with our certificate and config delta, and build it natively on GitHub's `ubuntu-24.04-arm` and `ubuntu-24.04` runners. Measure time and disk. Exit: both finish within the job limit without a self-hosted runner.
 3. Export to an OCI image, run `bootc container lint`, and push to GHCR as a multi-arch manifest.
 4. Boot both architectures under QEMU: x86_64 with KVM in CI; aarch64 under TCG in CI and with HVF on the owner's Mac (Q30). Exit: reaches `multi-user.target`.
 
 **Week 2: the product layer, signing and the comparison.**
-1. Add a Containerfile stage that builds a stand-in Wayland session against `freedesktopsdk/sdk:26.08` and copies it into the base. Build twice and diff.
+1. Add a BuildStream element that builds a stand-in Wayland session against freedesktop-sdk and puts it into the image (no Containerfile, D18). Build twice and diff.
 2. Sign the kernel, modules and systemd-boot with a test key. Chain from Fedora's pinned `shim-x64` and `shim-aa64`. Test MOK enrollment under OVMF and AAVMF with Secure Boot on.
-3. Set up an artifact cache (self-hosted or rented) and measure a warm rebuild after a kernel bump.
+3. Keep our own elements' build results between runs with GitHub's built-in cache (D105) and measure a warm rebuild after a kernel bump.
 4. Run fdsdk's `buildstream-reprotest` on our graph for one architecture.
 5. Write the comparison against the Fedora slice: build time, image size, bit-for-bit status, Secure Boot UX, and the open-ended work in section 4.6.
 
-**Exit criteria for adopting the switch:** both architectures boot from GHCR images built entirely in GitHub Actions (plus the cache server); the Secure Boot chain works with one enrollment step; our layer rebuilds bit-for-bit; a kernel bump goes from tag to signed image in under a day.
+**Exit criteria for adopting the switch:** both architectures boot from GHCR images built entirely in GitHub Actions (with the public caches and GitHub's built-in cache, D20, D105); the Secure Boot chain works with one enrollment step; our layer rebuilds bit-for-bit; a kernel bump goes from tag to signed image in under a day.
 
 ## 9. What this work left outside the project folder
 

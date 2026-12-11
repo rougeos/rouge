@@ -1,6 +1,6 @@
 # 03: App model: Flatpak
 
-Status: **The app model is decided: Flatpak (D21).** The layout and access rules below follow D18, D22 to D26, D28, D32, D34 and D36 (btrfs, on which `~/user` snapshots rest) in [open-questions.md](open-questions.md), and [04-state-model.md](04-state-model.md), which is the reference for the user's folder, encryption and access rules. Where app code and runtimes live (one Flatpak user installation per user, section 4.1) is the orchestrator's placement under D32 and D34. What is still open is marked with its question ID: app source and policy (Q15), the Flatpak data-directory patch (Q16), per-app network policy (Q17), paid apps (Q18), X11 apps (Q11), how agents use apps (Q29, a proposal in section 8), where Nvidia's libraries come from (Q57), and, later, sharing app code and runtimes between users (Q58).
+Status: **The app model is decided: Flatpak (D21).** The layout and access rules below follow D18, D22 to D26, D28, D32, D34, D36 (btrfs, on which snapshots rest), D39 (history covers everything in the user's folder) and D100 (off-machine backup at launch) in [open-questions.md](open-questions.md), and [04-state-model.md](04-state-model.md), which is the reference for the user's folder, encryption and access rules. Where app code and runtimes live (one Flatpak user installation per user, section 4.1) is the orchestrator's placement under D32 and D34. What is still open is marked with its question ID: app source and policy (Q15), the Flatpak data-directory patch (Q16), per-app network policy (Q17), paid apps (Q18), X11 apps (Q11), how agents use apps (Q29, a proposal in section 8), where Nvidia's libraries come from (Q57), and, later, sharing app code and runtimes between users (Q58).
 
 Research date: 2026-12-10. Facts were checked on the web on that date and are cited inline. Anything not confirmed is marked **unverified**. Numbers labelled "measured" come from Flathub's public API (`https://flathub.org/api/v2/...`), queried on 2026-12-10.
 
@@ -157,12 +157,12 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 Any installed app can read, change, encrypt or delete every document: ransomware-style damage, exfiltration (61% of Flathub apps have network access, section 3) and silent corruption. Mitigations, in order of value, as proposed in [04](04-state-model.md) section 9.1:
 
-1. **Snapshots of `~/user`** inside the user's own filesystem: periodic (proposed hourly, plus at every app install and update), read-only, within a disk budget (Q31). The same mechanism serves agent undo ([05](05-agent-runtime.md)). Restoring one file or the whole folder is a Settings action.
-2. **A per-app write journal.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the desktop can record "files changed by app X" and offer "undo everything this app changed since …" (design idea; cost to measure).
-3. **Mass-change detection.** If one app rewrites or deletes many files quickly, freeze its cgroup and ask the user.
+1. **Continuous snapshots** inside the user's own filesystem, covering `user`, `apps` and `config` (D39), read-only, including one before every app install and update. The same mechanism serves agent undo (D38). Schedule, retention and disk budget are proposed in [09](09-agent-safety-snapshots.md) sections 1.4 and 5 (Q100). Restoring one file or the whole folder is a Settings action.
+2. **A record of who changed which file.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the change record kept beside the snapshots says "files changed by app X" and allows "undo everything this app changed since …" ([09](09-agent-safety-snapshots.md) section 3; cost to measure).
+3. **Mass-change detection.** If one app rewrites or deletes many files quickly, a snapshot is taken at once, the app's cgroup is frozen and the user asked (proposed thresholds in [09](09-agent-safety-snapshots.md) section 5.3, Q100).
 4. **Store policy and curation:** verified apps first, network access shown at install, no host escapes (Q15).
 5. **Per-app tightening**, above.
-6. **Backup** of `~/user` off the machine, later.
+6. **Off-machine backup**, a launch feature (D100); the design is proposed in [20](20-backup.md) (Q102).
 
 None of these stops an app with network access from reading documents and sending them out. Only per-app tightening or per-app network policy (Q17) reduces that.
 
@@ -218,7 +218,7 @@ Earlier drafts conflicted. This spec had apps run on the host, launched by the a
 2. **What that instance reaches:** `~/user` read-write, which both the agent (D23) and the app (D26) may reach, and a fresh data folder for that app in that environment, under the environment's own home in `~/apps/<agent-manager>/envs/<env>/`. Nothing else.
 3. **The user's own app data only by specific permission (D23).** A grant "this agent may use Firefox with my profile" makes envd mount `~/apps/<id>/data` into that environment. Many apps refuse to run twice on one profile, so the user's instance and the agent's cannot run at the same time; the manager says so.
 4. **The user's own windows are a separate grant.** Letting an agent see or drive a window on the user's desktop is a desktop permission ([02](02-desktop-environment.md) section 4, item 9), not an app-model one.
-5. **Which apps.** Proposed: the apps the user has installed, plus whatever the agent image ships. An agent asking for another app goes through the manager, and the user installs it. Whether an agent may install apps into its own environment by itself is a new question for the owner.
+5. **Which apps.** Proposed: the apps the user has installed, plus whatever the agent image ships. An agent asking for another app goes through the manager, and the user installs it. Whether an agent may install apps into its own environment by itself is part of Q29.
 
 **Mechanism, to prove.** Flatpak inside a rootless container needs nested user namespaces, which the environment already allows for nested Podman ([05](05-agent-runtime.md) section 2), and a `/proc` that bubblewrap can mount. Unprivileged containers often prevent the latter: Claude Code's docs say bubblewrap "cannot mount a fresh /proc" there ([sandboxing docs](https://code.claude.com/docs/en/sandboxing)). Podman options that unmask `/proc` may fix it (**unverified**). If it cannot be made to work, the fallback is for envd to run `flatpak run` on the host side but inside the agent's network namespace and cgroup, pointed at the agent's compositor socket, bus and per-environment data folder (**unverified** that Flatpak runs cleanly in a foreign network namespace). The fallback keeps the same reach but is weaker against sandbox escapes.
 
@@ -246,7 +246,7 @@ So "delete the folder and the app is gone" holds: if only step 2 happens (for ex
 | Flatpak maintenance relapses (small team; it stalled once) | Medium | Track releases; contribute upstream (data-dir option, portal work); keep the store's Flatpak calls behind one Rust interface |
 | Flatpak Next forces a migration | Medium, 2027+ | Upstream says it installs in parallel. `app.toml` records intent, not Flatpak internals, so reinstalling under a new backend is scriptable |
 | Sandbox escapes (one critical in 2026) | Medium | Ship Flatpak updates in OS images quickly; keep unsandboxed host apps reachable through OpenURI to a minimum; consider Landlock around Flatpak (no SELinux by default, D18) |
-| An app damages or leaks `~/user` (D26) | Medium | Section 5: snapshots, write journal, mass-change freeze, curation, per-app tightening |
+| An app damages or leaks `~/user` (D26) | Medium | Section 5: snapshots, change record, mass-change freeze, curation, per-app tightening |
 | Apps break when `home` and `host` are cancelled | High | Measure against the top 100 apps in the proof; curate the default catalog; per-app exceptions only if Q15 allows them |
 | The data-dir patch is not accepted upstream | Medium | Carry it (about three call sites). The symlink fallback is ruled out by D25 (section 4.4) |
 | Runtime disk use (4 to 6 GB across generations), per user (D34) | High | `flatpak uninstall --unused` after every removal and update; prefer apps on current runtimes; show runtime cost in the store. Sharing between users is Q58 |
@@ -278,7 +278,8 @@ Measure disk use per app and in total, and cold-start time against a default Fla
 - **Q18:** paid apps or a store business? Flathub has no payments.
 - **Q11:** X11 apps through XWayland, or none?
 - **Q29:** how agents use apps (section 8). Proposal above; the same text is in [05](05-agent-runtime.md).
-- **Q31:** whether `~/apps` and `~/config` show in the file manager, and the snapshot disk budget.
+- **Q31:** whether `~/apps` and `~/config` show in the file manager.
+- **Q100:** the snapshot schedule, retention and disk budget ([09](09-agent-safety-snapshots.md)).
 - **Q57:** where the Nvidia GL extension (and possibly our GTK3 theme) comes from: each user's installation, or a read-only installation inside the OS image (section 7).
 - **Q58 (later):** sharing app code and runtimes between users (section 4.3).
-- **New:** may an agent install apps into its own environment without the user (section 8)?
+- **Q29, related:** may an agent install apps into its own environment without the user (section 8)?

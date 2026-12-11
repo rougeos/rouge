@@ -1,6 +1,6 @@
 # 04. State model: users, folders, and a machine that holds almost nothing
 
-Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device) and D36 (btrfs, for the installed system's disk and inside each user's encrypted folder). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q25, Q31, Q48, Q49, Q50, Q52, Q54 and Q55; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
+Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device), D36 (btrfs, for the installed system's disk and inside each user's encrypted folder), D39 (history covers everything in the user's folder), D100 (off-machine backup at launch) and D101 (an EFI system partition plus one btrfs partition with subvolumes). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q25, Q31, Q48, Q49, Q50, Q52, Q54 and Q55; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
 ## Summary
 
@@ -68,12 +68,13 @@ GPT disk
                                                     /var/cache/systemd/home (if Q54)         item 3
 ```
 
-- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Whether bootc installs and updates with this layout is being confirmed by a build test. Where later sections still say "the data partition", read "the users' and machine's subvolumes". In particular, factory reset (section 10) becomes deleting those subvolumes, not erasing a partition; that section is to be rewritten once the build test has confirmed the layout.
+- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Confirmed on x86_64 ([08](08-base-build.md) section 6.3): bootc 1.17.6 installs the OS into its own subvolume, the system boots, and a sibling subvolume is left untouched by the install. **Not yet tested:** that an OS update also leaves sibling subvolumes alone (it needs a login in the booted system, which the test image does not allow yet), mounting the users' subvolume at `/home`, and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
+- **Today's build** ([08](08-base-build.md) section 6.4) still differs from the diagram: kernel and initramfs are separate, unsigned files rather than signed UKIs, nothing is signed yet, and `/etc` and `/var` persist on disk. Making them in-memory is part of [21](21-boot-integrity.md) section 2.6.
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
-- **Nothing is encrypted twice.** An earlier revision put a TPM-only LUKS2 layer under the whole data partition. It is dropped: it encrypted user data twice, and a TPM refusal locked out every user.
-- **What an offline reader of the partition can see:** file names and sizes: the usernames (also in each image's partition label), the users' folder sizes, nothing inside any image.
+- **Nothing is encrypted twice.** An earlier revision put a TPM-only LUKS2 layer under the whole data partition of an older layout. It is dropped: it encrypted user data twice, and a TPM refusal locked out every user.
+- **What an offline reader of the btrfs partition can see:** file names and sizes: the usernames (also in each image's partition label), the users' folder sizes, nothing inside any image.
 - **Per-user encryption.** Each folder is a homed LUKS2 image. Its key is wrapped by the user's password, and optionally a FIDO2 key and a recovery key. homed has no TPM unlock option ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)); this bears on Q25.
 
 ### 1.4 What each state means for one user
@@ -91,7 +92,7 @@ GPT disk
 
 ### 1.5 Boot to desktop
 
-1. Firmware, Secure Boot, signed kernel. The data partition is mounted; it is not encrypted itself. The TPM-resident key derives into memory the machine ID, NetworkManager's address key, homed's signing key and the machine area's unlock key (section 8.4). The machine area opens with that key, with no prompt.
+1. Firmware, Secure Boot, signed kernel. The `@homes` and `@machine` subvolumes are mounted; the btrfs partition is not encrypted itself. The TPM-resident key derives into memory the machine ID, NetworkManager's address key, homed's signing key and the machine area's unlock key (section 8.4). The machine area opens with that key, with no prompt.
 2. The hostname is set from shared config. Paired Bluetooth devices and saved Wi-Fi networks are available. If a network or a cable is present, the machine goes online for time sync and OS updates only (H7, Q50).
 3. Our sign-in screen appears. Its language, layout and accessibility come from the image default and the account cards (H2, H6).
 4. The user types their password. homed unlocks their folder. The session service checks that the user's own keyslot secret opens the machine area that is in use, and opens the area with it if the TPM did not (section 3.6). It then adds their VPN profiles, unlocks their keyring, updates their apps and starts their agents.
@@ -141,7 +142,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 - Only NetworkManager, bluetoothd and systemd-hostnamed write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
 - **Removing a user:** the networks and devices they added stay; they belong to the machine. Their keyslot on the machine area is wiped (section 3.6.2).
 - **Resetting a user** changes nothing here.
-- **Factory reset** erases the whole data partition and clears the TPM, so shared config is gone (section 10).
+- **Factory reset** deletes the users' and machine's subvolumes and clears the TPM, so shared config is gone (section 10).
 
 ### 3.5 The complete list
 
@@ -194,7 +195,7 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 **No TPM.** Two choices:
 1. The area opens at the first sign-in. It stays protected offline, but before anyone signs in there are no networks or devices, and the sign-in screen is bare.
-2. The area's key is kept in a plain file on the data partition. Everything works as with a TPM, but nothing is protected offline. Setup says so.
+2. The area's key is kept in a plain file on the btrfs partition, outside the area. Everything works as with a TPM, but nothing is protected offline. Setup says so.
 
 Proposed: 2, so the machine behaves the same everywhere. Owner question 4.
 
@@ -207,7 +208,7 @@ Proposed: 2, so the machine behaves the same everywhere. Owner question 4.
 | Usual TPM keyslot (`systemd-cryptenroll --tpm2-device=auto`), sealed instead of computed | Simplest, but anyone can build an area that opens with it (3.6.2) |
 | User slots keyed by the password | Needs a hook on every password change and reset; an old password that is missed keeps working |
 | A partition for the machine | One more partition to lay out; an image file is how users' folders are stored already |
-| TPM layer under the whole data partition (earlier revision) | User data encrypted twice; a TPM refusal locked out every user |
+| TPM layer under the whole data partition (earlier revision, older layout) | User data encrypted twice; a TPM refusal locked out every user |
 | Each shared item sealed separately | Better against rollback, more moving parts; judged too complex |
 | Authenticated LUKS2 (dm-integrity) | Marked experimental in cryptsetup ([cryptsetup](https://gitlab.com/cryptsetup/cryptsetup/-/blob/main/man/common_options.adoc)), and still blind to rollback |
 | EFI variables | Readable by any OS booted on the machine, and tiny (Windows requires only 128 KB in total; [EBBR discussion](https://www.github.com/ARM-software/ebbr/issues/77)) |
@@ -399,12 +400,12 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 **What D26 costs, and what limits the damage.** Any installed app can read, change, encrypt or delete every document: ransomware-style damage, exfiltration (61% of Flathub apps have network access, [03](03-app-model.md)) and silent corruption. Mitigations, in order of value:
 
-1. **Snapshots of `~/user`** inside the user's own filesystem: periodic (proposed hourly, plus at app install and update), read-only, kept within a disk budget. This is the same mechanism as agent undo (05). Restoring one file or the whole folder is a Settings action.
-2. **A per-app write journal.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the desktop can record "files changed by app X" and offer "undo everything this app changed since …" **(design idea; cost to measure)**.
-3. **Mass-change detection.** If one app rewrites or deletes many files quickly, freeze its cgroup and ask the user.
+1. **Continuous snapshots** inside the user's own filesystem, covering `user`, `apps` and `config` (D39), read-only. This is the same mechanism as agent undo (D38). Schedule, retention and disk budget are proposed in [09](09-agent-safety-snapshots.md) sections 1.4 and 5 (Q100). Restoring one file or the whole folder is a Settings action.
+2. **A record of who changed which file.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the change record kept beside the snapshots says "files changed by app X" and allows "undo everything this app changed since …" ([09](09-agent-safety-snapshots.md) section 3; cost to measure).
+3. **Mass-change detection.** If one app rewrites or deletes many files quickly, a snapshot is taken at once, the app's cgroup is frozen and the user asked (proposed thresholds in [09](09-agent-safety-snapshots.md) section 5.3, Q100).
 4. **Store policy and curation:** verified apps first, network access shown on install, no host escapes (Q15).
 5. **Per-app tightening** for apps the user distrusts: a "files only through the picker" switch that sets `!~/user` for that app.
-6. **Backup** of `~/user` off the machine, later.
+6. **Off-machine backup**, a launch feature (D100); the design is proposed in [20](20-backup.md) (Q102).
 
 What none of these stop: an app with network access reading documents and sending them out. Only per-app tightening, or per-app network policy (Q17), reduces that.
 
@@ -462,9 +463,12 @@ If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-ap
 **Factory reset the machine:**
 
 1. Requested from the sign-in screen (physical presence) or by an administrator; confirmed again after the reboot.
-2. `systemd-factory-reset request` sets the request EFI variable. On the next boot, `factory-reset-now.target` runs in the initrd: `systemd-repart` erases and re-creates the data partition (`FactoryReset=yes`), and `systemd-tpm2-clear` asks the firmware to clear the TPM ([FACTORY_RESET](https://systemd.io/FACTORY_RESET), [systemd-factory-reset(8)](https://man7.org/linux/man-pages/man8/systemd-factory-reset.8.html)).
-3. This removes shared config (hostname, networks, devices), the account cards and every user image. The TPM clear destroys the TPM-resident key, so the machine ID and account-signing key change, and the old machine area can no longer be opened through the TPM. The OS image, Secure Boot keys and our enrolled signing key stay.
+2. `systemd-factory-reset request` sets the request EFI variable. On the next boot, `factory-reset-now.target` runs in the initrd, before anything else is mounted ([FACTORY_RESET](https://systemd.io/FACTORY_RESET), [systemd-factory-reset(8)](https://man7.org/linux/man-pages/man8/systemd-factory-reset.8.html)):
+   - a unit of ours deletes the `@homes` and `@machine` subvolumes and creates them again, empty. systemd-repart's `FactoryReset=yes` erases whole partitions, so it does not fit the one-partition layout (D101); the OS subvolume and the EFI system partition are not touched;
+   - `systemd-tpm2-clear` asks the firmware to clear the TPM.
+3. This removes shared config (hostname, networks, devices), the account cards and every user image, with each user's history inside it. The TPM clear destroys the TPM-resident key, so the machine ID and account-signing key change, and the old machine area can no longer be opened through the TPM. The OS, Secure Boot keys and our enrolled signing key stay. Off-machine backups (D100) are not on this disk and are not touched.
 4. First-boot setup sets the hostname and creates the first (administrator) account.
+5. **Not yet tested:** that deleting and recreating sibling subvolumes leaves the OS subvolume booting, which is the same open check as for updates (section 1.3).
 
 ## 11. The flat variant versus the `user/` level (record; decided by D25)
 
@@ -501,7 +505,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | The TPM refuses after a firmware change | The first user to sign in opens the machine area with their keyslot and re-enrolls the TPM slot (section 3.6.2). Until then: no networks or devices and bare usernames. Derived values change, which re-signs records. Tested with swtpm. |
 | One user's saved network or paired device is used by another (D35) | Accepted for now; restrictions are Q6 |
 | Each user's apps, runtimes and images fill their folder (D34) | Shown in the storage panel; `flatpak uninstall --unused`; sharing is Q58 |
-| An app damages `~/user` (D26) | Snapshots, per-app write journal, mass-change freeze, curation (section 9.1) |
+| An app damages `~/user` (D26) | Snapshots, change record, mass-change freeze, curation (section 9.1) |
 | A VPN carries the other user's traffic | Disclosure in v1; per-user routing later |
 | Offline tampering with shared config | The machine area: nothing can be planted, and an area built by someone else does not open |
 | Someone puts back an older copy of the machine area | Accepted in v1; worst case a removed device or network trusted again. Optional generation-number check (owner question 4). |
@@ -512,9 +516,9 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 
 ## 14. Proof experiment
 
-Goal: show that per-user homed LUKS folders, shared config in the machine area, derived identity values and per-user Flatpak installations work on our image, and measure the costs. QEMU with swtpm (D14), aarch64 first.
+Goal: show that per-user homed LUKS folders, shared config in the machine area, derived identity values and per-user Flatpak installations work on our image, and measure the costs. QEMU with swtpm (D14), x86_64 first (D104).
 
-1. Image: freedesktop-sdk plus homed, NetworkManager with wpa_supplicant, BlueZ, Flatpak; `/etc` and `/var` in memory; data partition plain btrfs with `@homes` and `@machine`; the machine area as a small LUKS2 image, opened from crypttab with the TPM-computed secret, holding `shared/` and `cards/`.
+1. Image: freedesktop-sdk plus homed, NetworkManager with wpa_supplicant, BlueZ, Flatpak; `/etc` and `/var` in memory; the D101 layout, with the OS subvolume beside plain `@homes` and `@machine` subvolumes; the machine area as a small LUKS2 image, opened from crypttab with the TPM-computed secret, holding `shared/` and `cards/`.
 2. TPM-resident key: derive the machine ID, NetworkManager key, homed key pair and the machine area's secret at boot, over an encrypted TPM session. Check that homed accepts the provided key and that the machine ID is ready before PID 1 needs it.
 3. Two users with `homectl create --storage=luks --fs-type=btrfs`, root-owned read-only root, three subvolumes. Record what homed writes and where. Then empty the machine area's `cards/`, reboot, and check whether both users can still sign in and what `homectl adopt` needs.
 4. Wi-Fi (mac80211_hwsim) and Bluetooth (a virtual controller, if feasible): Alice saves a network and pairs a keyboard; reboot with nobody signed in. Check that the machine is online and the keyboard works at the sign-in screen, and that only time sync and OS update units ran. Add a VPN for Alice and check Bob never sees it and it drops when she signs out.
@@ -526,7 +530,7 @@ Goal: show that per-user homed LUKS folders, shared config in the machine area, 
    - Make the TPM refuse (clear swtpm): no networks or devices at the sign-in screen; the first sign-in opens the area and re-enrolls the TPM slot.
    - Build an area with a usual sealed TPM slot (`systemd-cryptenroll --tpm2-device-key`) for our policy, from outside, and confirm our boot does not open it (no token tried, no prompt).
    - Put back an older copy and record what changes.
-9. Run every operation in section 10; afterwards search the data partition for the removed user's name and app IDs, and check `shared/` holds only the three listed items.
+9. Run every operation in section 10; afterwards search the btrfs partition for the removed user's name and app IDs, and check `shared/` holds only the three listed items.
 
 Success: steps 2 to 6 work without patching homed or NetworkManager (or with small carried patches); nothing persistent outside the three listed items.
 

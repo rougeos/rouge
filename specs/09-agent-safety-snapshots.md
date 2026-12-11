@@ -12,8 +12,8 @@ Status: **Partly decided.** Since this was written the owner decided: agents wor
 2. **The system takes snapshots of your files** (a snapshot is a frozen, read-only copy of a folder that costs almost nothing to make, because it shares all its data with the live folder until something changes). It takes one when an agent task starts and ends, every minute while an agent is writing, and every 15 minutes while anything else is writing. Nothing is taken while nothing changes.
 3. **The system writes down who changed which file**: which agent task, which app, or you. It learns this from the kernel, which reports every file change together with the process that made it, and every agent and app runs in its own process group.
 4. **"Undo this task"** puts back only the files that task changed, from the snapshot taken when it started. If you changed one of those files after the agent did, your version is kept and the agent's "before" version is offered beside it. Nothing else in your folder moves.
-5. **Old snapshots are thinned** (all from the last hour, one per hour for a day, one per day for two weeks) and history gives way to your files when space runs low: it never stops you from saving.
-6. **For work you want to approve first**, an agent task can instead run on its own private copy of your folder (a writable snapshot), and you accept its changes, whole or file by file. This is an option per project, not the default.
+5. **Old snapshots are thinned** (all from the last hour, one per hour for a day, one per day for two weeks) and history gives way to your files when space runs low: it never stops you from saving. The figures in items 2 and 5 are proposals (Q100).
+6. **For work you want to approve first**, an agent task can instead run on its own private copy of your folder (a writable snapshot), and you accept its changes, whole or file by file. This is a proposed option per project, not the default; live files are the default (D38), and the related overlay idea is deferred (Q103).
 
 **Why this and not more.** One mechanism, snapshots plus a record of who wrote what, covers agents and apps alike (D26), costs nothing visible while you work, and does not change how agents or apps behave. Section 3 shows what breaks without each of the pieces kept here, and section 2 why the private copy is an option rather than the default.
 
@@ -80,7 +80,7 @@ There is no documented limit: "There are no restrictions for subvolume creation"
 - Every **1 minute** while an agent task is running and `user/` has changed, every **15 minutes** while only apps or the user are writing. Nothing while nothing changes.
 - At once when a burst is detected (section 5.3), before app installs and updates ([03](03-app-model.md) section 5), and before any restore (so every undo can itself be undone).
 
-The 1-minute figure bounds the window in which something created and destroyed is lost. It is a proposal to confirm with the measurements in section 11.
+The 1-minute figure bounds the window in which something created and destroyed is lost. The whole schedule is a proposal (Q100), to confirm with the measurements in section 11.
 
 ## 2. Two models, and the pick
 
@@ -127,6 +127,8 @@ The 1-minute figure bounds the window in which something created and destroyed i
 | How agents work today | Same as on any machine | Like a cloud agent opening a pull request |
 
 **Pick: A by default, B as a per-project "review first" option.** The deciding argument is D26: apps write to `user/` live, so model A's machinery is needed whatever agents do. Building B as the default would add a second mechanism, and a review step after every task, while A must exist anyway. B's strengths (no interference, approval before the fact) matter for some projects, so it stays available per project or per task, built on the same snapshots.
+
+**Decided since (D38):** agents work on the user's live files with continuous snapshots and undo, which is model A. Model B as a per-project option remains a proposal; the overlay variant of it is deferred until agent work starts (Q103).
 
 ### 2.4 Other models considered
 
@@ -212,7 +214,7 @@ Kept, per subvolume:
 - one per day for the last 14 days;
 - each task's start and end snapshots for 48 hours, so recent tasks undo exactly. After that, undo of an older task uses the nearest older snapshot, and edits made between that snapshot and the task, which the change record knows about, are shown as conflicts instead of being lost.
 
-Snapshots are only taken when something changed, so a quiet day costs one or two. A heavy agent day stays under about 200 (60 + 23 + 13 + task boundaries, many of which coincide with minute snapshots). Retention is a proposal for the owner (Q31).
+Snapshots are only taken when something changed, so a quiet day costs one or two. A heavy agent day stays under about 200 (60 + 23 + 13 + task boundaries, many of which coincide with minute snapshots). Retention is a proposal for the owner (Q100).
 
 ### 5.2 A disk budget defined by free space
 
@@ -226,7 +228,7 @@ How the user's folder grows inside its encrypted image (homed resizes images) be
 
 ### 5.3 When space runs out, or a writer goes wild
 
-- **Bursts.** If one writer deletes or rewrites many files in `user/` in a short time (proposed: 200 files or 2 GB within 60 seconds), envd takes a snapshot at once and tells the user which writer and how much. For an app, it also freezes the app's cgroup and asks "continue or stop". For an agent, the task is already undoable, so it notifies without freezing (an owner question).
+- **Bursts.** If one writer deletes or rewrites many files in `user/` in a short time (proposed: 200 files or 2 GB within 60 seconds), envd takes a snapshot at once and tells the user which writer and how much. For an app, it also freezes the app's cgroup and asks "continue or stop". For an agent, the task is already undoable, so it notifies without freezing (an owner question, Q100).
 - **Filling the disk to erase history.** A misbehaving or malicious writer could write junk until history is deleted, then destroy files with no way back. The floor policy therefore first looks at who is consuming space: if one writer accounts for most of the growth since the last snapshot, envd freezes it and asks before deleting history older than the burst. Windows shows the failure mode this avoids: shadow copies "deleted because shadow copy storage could not grow in time" ([Microsoft Q&A archive](https://learn.microsoft.com/en-us/archive/msdn-technet-forums/1886c270-fc4c-41b5-b25f-3a8d52a4a8a7)).
 - **Truly out of space** (only the protected snapshots left): agents are paused, the user is told, and the storage panel opens.
 
@@ -248,8 +250,8 @@ The storage panel shows: space used by files, by apps, by history, and "held onl
 | Area | Covered? | Schedule | Undo granularity |
 | --- | --- | --- | --- |
 | `user/` | **Yes** | Section 1.4 | Per task, per file, per folder |
-| `apps/<app>/` | **Yes, recommended** | Hourly when changed; before every install and update of that app; at the start of any agent task granted access to that app's folder (D23) | Whole app folder ("restore this app's data to yesterday"); its files are the app's internals, so per-file restore is not offered by default |
-| `config/` (except `config/cache/`) | **Yes, recommended** | Hourly when changed; before OS updates; at the start of any agent task granted access to an area of it | Per area (`network`, `display`, `secrets`, …; [04](04-state-model.md) section 9.3) |
+| `apps/<app>/` | **Yes (D39)** | Proposed: hourly when changed; before every install and update of that app; at the start of any agent task granted access to that app's folder (D23) | Whole app folder ("restore this app's data to yesterday"); its files are the app's internals, so per-file restore is not offered by default |
+| `config/` (except `config/cache/`) | **Yes (D39)** | Proposed: hourly when changed; before OS updates; at the start of any agent task granted access to an area of it | Per area (`network`, `display`, `secrets`, …; [04](04-state-model.md) section 9.3) |
 | `config/cache/`, container storage | No | Excluded (section 5.4) | Re-download |
 | Agent environment homes (`apps/<agent-manager>/envs/<env>/home`) | Covered by the `apps/` schedule | | Per environment ("reset environment" already exists in [05](05-agent-runtime.md)) |
 
@@ -260,7 +262,7 @@ The storage panel shows: space used by files, by apps, by history, and "held onl
 ## 7. Who can do what to history
 
 - Only envd, running as root, creates, deletes and reads snapshots. The agent manager, the file manager and Settings ask envd; each request is authorized for the signed-in user through polkit ([05](05-agent-runtime.md) section 5).
-- Agents cannot list, read, or delete history, and cannot ask for a restore. Whether an agent may read old versions to repair its own mistakes is an owner question: it would also let an agent read files the user deleted.
+- Agents cannot list, read, or delete history, and cannot ask for a restore. Whether an agent may read old versions to repair its own mistakes is an owner question (Q100): it would also let an agent read files the user deleted.
 - A rootless container cannot delete subvolumes it cannot reach, and the history area is not mounted anywhere an agent or app runs. The `user_subvol_rm_allowed` mount option stays off ([btrfs mailing list](https://lore.kernel.org/linux-btrfs/CAJCQCtQZBdXcLdgF9yShz=7iT9E2krC=U8MrcPYkW7g=CeB2Hg@mail.gmail.com/T/)).
 
 ## 8. What snapshots cannot make safe
@@ -274,7 +276,7 @@ Stated plainly. Snapshots cover the files in the user's own folder, on this mach
 | **Credentials** | An agent uses or copies a token it was granted; a stolen token keeps working elsewhere | Credentials held by the manager, per-environment copies, proxy injection; `config/` and `apps/` not mounted (D23) ([05](05-agent-runtime.md) section 3, secret isolation) |
 | **Spending** | Tokens, cloud bills | Budgets and quotas ([05](05-agent-runtime.md) section 2, resource limits) |
 | **Damage nobody notices in time** | A subtle backdoor added to code, a wrong number in a spreadsheet, noticed after history expired | "Show what changed" after every task (section 9); review mode for sensitive projects; git |
-| **The disk itself** | Disk failure, theft, loss | Snapshots are not a backup. Off-machine backup is a later item ([03](03-app-model.md) section 5) |
+| **The disk itself** | Disk failure, theft, loss | Snapshots are not a backup. Off-machine backup is a launch feature (D100); its design is proposed in [20](20-backup.md) (Q102) |
 | **Changes in excluded folders** | A VM image, a folder the user turned history off for | The user's choice, shown in the folder's properties |
 | **Writes inside one interval** | A file created and deleted within the same minute | The cadence bounds it (section 1.4) |
 | **A kernel exploit** | Root on the host can delete history | Container hardening; Q20 |
@@ -339,7 +341,7 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 | A writer fills the disk to erase history | Freeze the dominant writer before deleting older history (section 5.3) |
 | Large churned build outputs and downloads | Exclusions, `CACHEDIR.TAG` proposal, "free this space now" |
 | VM images and databases fragment | Folders without history, suggested automatically |
-| Users trust undo as a backup | Say plainly in Settings that history is on the same disk; off-machine backup later |
+| Users trust undo as a backup | Say plainly in Settings that history is on the same disk; off-machine backup at launch (D100, [20](20-backup.md)) |
 | Users never look at what changed | Task summaries in the timeline; reminders before history expires; review mode for sensitive projects |
 | Undo of an app's changes also reverts the user's typing in that app | Stated in the undo screen; per-file choice |
 | Model B's git handling is real work | Model B is an option, not the default; ship it after model A |
@@ -357,7 +359,7 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 - Section 5, "Snapshots and undo": add `UndoTask(task)` returning restored files and conflicts, `Versions(path)`, `RestoreAsCopy`, `SetHistory(path, on/off)`, `HistoryUsage()`, and `Accept(task, paths)` for review mode; task start and end must reach envd from the manager (it already drives the harness, so no harness hooks are required).
 - Section 3 "What the default does not stop": point to section 8 here.
 - Proof experiment step 6: move to this spec's section 11.
-- Open questions: Q31's snapshot budget is now specified here as a floor and a ceiling to confirm.
+- Open questions: Q31's snapshot budget is now specified here as a floor and a ceiling to confirm (Q100).
 
 **[03-app-model.md](03-app-model.md):**
 
@@ -383,11 +385,13 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 
 ## 15. Questions only the owner can answer
 
-1. **Default model:** live with undo (recommended), or review-first for every agent task? Review-first is safer before the fact and costs a review after every task.
-2. **Retention and budget (Q31):** 14 days of daily history, task undo exact for 48 hours, a floor of 15% free and a ceiling of 30% for history: acceptable, or different numbers?
-3. **Scope:** cover `apps/` and `config/` as proposed, or `user/` only?
+Questions 1, 3 and 8 are answered (D38, D39, D100) and kept for the record. The rest are Q100.
+
+1. **Default model:** live with undo (recommended), or review-first for every agent task? Review-first is safer before the fact and costs a review after every task. **Decided: live with undo (D38).**
+2. **Retention and budget (Q100):** 14 days of daily history, task undo exact for 48 hours, a floor of 15% free and a ceiling of 30% for history: acceptable, or different numbers?
+3. **Scope:** cover `apps/` and `config/` as proposed, or `user/` only? **Decided: all three folders (D39).**
 4. **Bursts:** freeze an app that deletes or rewrites many files and ask (recommended), and only notify for agents? Or freeze agents too?
 5. **Exclusions:** should the OS automatically exclude build-output folders (`CACHEDIR.TAG`) and suggest excluding VM images, or leave every exclusion to the user?
 6. **Agents and history:** may an agent read old versions of files (to repair its own mistakes)? It would also let it read files the user deleted.
 7. **Removal:** when the user deletes a file or removes an app, should they be able to purge it from history at once ("delete for good"), for privacy?
-8. **Backup:** is off-machine backup of `user/` in scope for v1, given that history is on the same disk?
+8. **Backup:** is off-machine backup of `user/` in scope for v1, given that history is on the same disk? **Decided: yes, a launch feature (D100); design in [20](20-backup.md), Q102.**

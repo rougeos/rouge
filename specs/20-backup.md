@@ -127,7 +127,7 @@ The [04](04-state-model.md) "machine area" itself is never copied.
 
 ### 2.3 Option C: back up the encrypted home image itself
 
-Each user's folder is one LUKS2 image file on the machine's data partition ([04](04-state-model.md) section 1.3). The host could snapshot the `@homes` subvolume and send changed blocks of the image files.
+Each user's folder is one LUKS2 image file in the `@homes` subvolume of the machine's btrfs partition ([04](04-state-model.md) section 1.3). The host could snapshot the `@homes` subvolume and send changed blocks of the image files.
 
 - **For it:** works while the user is signed out, since nothing needs to be decrypted; encryption is literally the user's own LUKS, so it cannot be weaker; one mechanism covers every user without their keys.
 - **Against it:**

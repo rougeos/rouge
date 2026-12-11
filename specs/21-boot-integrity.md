@@ -23,7 +23,7 @@ This document is the design behind those decisions. Still open under Q104, for t
 
 Smaller open choices are also listed in section 12. Related: Q33 (enrollment).
 
-Research date: 2026-12-10. Desk research only: nothing here has been built or tested on our image yet. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
+Research date: 2026-12-10. Desk research only: none of the design here has been built or tested on our image yet. What today's build already does is measured in [08](08-base-build.md) and summarised at the start of section 2. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
 
 ---
 
@@ -89,7 +89,7 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 4. Transient `/etc` and `/var`, with the inventory test that nothing else persists.
 5. The separate signing job, with keys in a cloud HSM reached through GitHub's OIDC; module signing, Nvidia included.
 6. The TPM: a signed PCR policy, the machine area of [04](04-state-model.md) section 3.6, then the security version counter.
-7. aarch64: the same suite, once a TPM works there (QEMU under HVF currently aborts with a TPM device; [08](08-base-build.md) section 6.2 on the `base/week1` branch).
+7. aarch64: the same suite, on the owner's Mac (D104). QEMU under HVF now boots our image with a software TPM when the TPM's physical-presence interface is off ([08](08-base-build.md) section 6.2).
 8. Installer enrollment on real hardware, then user folders bound to the TPM.
 9. Attestation: published expected measurements per release.
 
@@ -209,18 +209,20 @@ This is the precise meaning of "hard guarantee" here. **Content** is guaranteed.
 
 ## 2. The chain, link by link
 
-The current state of our build is read from the `base/week1` branch ([08](08-base-build.md), commit `ccfe149`):
+The current state of our build, as measured in [08](08-base-build.md) sections 6 and 7:
 
 - bootc 1.17.6 with its composefs backend;
 - systemd-boot;
-- a btrfs root;
-- a generic dracut initramfs;
+- a btrfs root; on x86_64 the image also installs and boots in the D101 layout (an EFI system partition plus one btrfs partition, the OS in its own subvolume);
+- a generic dracut initramfs (`hostonly=no`, 231.6 MB on x86_64), so one boot entry is 253 MB;
 - **separate kernel and initramfs files on the ESP as a "type #1" boot entry, not a UKI**;
-- **no Secure Boot signing**;
-- a throwaway module-signing certificate whose private key is deleted;
+- **fs-verity enforced**: the command line carries `composefs.digest=` without the `?` that would make verity optional, and boots pass under that policy on btrfs and on ext4. Nothing anchors the digest yet, because it sits in an unsigned command line;
+- **`/etc` and `/var` persist on disk** (bootc's defaults; `setup-root-conf.toml` sets nothing);
+- **nothing signed and Secure Boot off**;
+- a throwaway module-signing certificate whose private key is deleted; that kernel builds but is not yet in the image, which still uses freedesktop-sdk's kernel;
 - OVMF without Secure Boot keys in the boot test.
 
-So none of the chain below is active yet. That is expected at this stage. Nothing in it is blocked upstream.
+So of the chain below, only per-file verification is active, against a digest nothing protects. That is expected at this stage. Nothing in it is blocked upstream.
 
 ### 2.1 Firmware Secure Boot and whose keys are trusted
 
@@ -277,7 +279,7 @@ So none of the chain below is active yet. That is expected at this stage. Nothin
 - **Why sign modules at all, when the module tree is already verified?** Because root at run time could otherwise load a module from memory or from a writable directory. That would not be a verified file. Signatures close that path independently of the filesystem.
 - **Nvidia.** The open kernel modules are built from Nvidia's release against our kernel in CI, as Dakota does ([07](07-from-source-base.md) section 4.1), and signed with our module key **in the signing step**. They then sit in the verified tree like every other module. The GSP firmware they load comes from `/usr/lib/firmware`, which is verified too.
 - **Consequence for D13.** Nvidia users need no enrollment beyond the one every user makes for our Secure Boot key. The module key is compiled into our kernel, so no MOK is needed for modules.
-- **Today.** Our kernel is built with `CONFIG_MODULE_SIG=y` and a throwaway certificate ([08](08-base-build.md) section 7). Modules are unsigned, and enforcement is not on.
+- **Today.** Our kernel is built with `CONFIG_MODULE_SIG=y` and a throwaway certificate ([08](08-base-build.md) section 7). Modules are unsigned, and enforcement is not on. That kernel is not yet in the image, which still boots freedesktop-sdk's kernel.
 
 ### 2.5 The OS tree, verified on every read
 
@@ -291,7 +293,7 @@ So none of the chain below is active yet. That is expected at this stage. Nothin
 - **On btrfs.**
   - btrfs has supported fs-verity since kernel 5.15.
   - bootc added btrfs to its CI in 1.17.5 ([releases](https://github.com/bootc-dev/bootc/releases)).
-  - Our own install already works on btrfs with the composefs backend ([08](08-base-build.md) section 6.2), but the image is not sealed, so enforcement has not been tested on btrfs.
+  - Our own install already works on btrfs with the composefs backend, and fs-verity is enforced: the boots pass with a strict digest on btrfs and on ext4 ([08](08-base-build.md) section 6.4). The image is not sealed, so the digest itself is not protected, and no tamper test has been run yet.
   - One forum report shows spurious fs-verity errors on btrfs with an ostree system ([Fedora discussion](https://discussion.fedoraproject.org/t/fs-verity-file-corrupted-errors-on-ostree-file-despite-btrfs-scrub-showing-no-errors/165159)). **Unverified** whether it applies to us; the tamper suite and long-running boot tests would show it.
 - **Required version.** bootc 1.17.5 fixed a bypass of verity enforcement through an on-disk file, and hardened the emergency-shell fallback. Our pinned 1.17.6 includes the fix. The CVE number is from a third-party listing only ([stack.watch](https://stack.watch/vuln/CVE-2026-137035/), **unverified**). Rule: never pin a bootc older than 1.17.5.
 
@@ -308,7 +310,7 @@ So none of the chain below is active yet. That is expected at this stage. Nothin
   - Users' encrypted folders.
 
   A CI test boots the image, writes as root everywhere it can, reboots, and checks that nothing else survived. That test is the "explicit, enumerated list" (D30), made enforceable.
-- **Today.** No `[etc]` setting is made ([08](08-base-build.md), `setup-root-conf.toml` is empty), so `/etc` is persistent. This must change before the guarantee can hold.
+- **Today.** No `[etc]` or `[var]` setting is made ([08](08-base-build.md) section 6.4, `setup-root-conf.toml` sets nothing), so `/etc` and `/var` are bind-mounted from the deployment's directory on disk and persist. This must change before the guarantee can hold.
 
 ### 2.7 System extensions, credentials and add-ons that could inject content
 
@@ -338,7 +340,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
-- **Today.** bootc also creates a BIOS-boot partition ([08](08-base-build.md) section 6.2). D101 has two partitions; it should be dropped for UEFI-only installs.
+- **Today.** `bootc install to-disk` also creates a 1 MB BIOS-boot partition on x86_64 ([08](08-base-build.md) section 6.3). D101 has two partitions. The D101 test disk, built with `bootc install to-filesystem`, has none and boots, since boot is UEFI only ([08](08-base-build.md) section 6.4). The installer should produce that layout. One of today's boot entries is 253 MB, so a 1 GB ESP holds two with room to spare.
 
 ### 2.9 Kernel command-line editing
 
@@ -697,7 +699,7 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 - **Arm servers and VMs** have UEFI and Secure Boot.
 - **Snapdragon X laptops** boot Linux as a developer preview (Qualcomm's X2 preview, September 2026: [Qualcomm](https://www.qualcomm.com/developer/blog/2026/09/announcing-linux-on-snapdragon-x2-series-early-developer-preview)). Some models cannot switch Secure Boot off and lack Microsoft's third-party CA, so Linux loaders do not boot ([heise](https://heise.de/-9781461)). Whether users can enroll their own keys is **unverified**: treat these laptops as unsupported for the guarantee until shown otherwise (Q8).
 - **Apple Silicon** has no UEFI and no TPM, so it is not a target for this design.
-- **TPM on the owner's Mac.** QEMU aborts under HVF with a TPM device ([08](08-base-build.md) section 6.2), so aarch64 TPM tests need another route: TCG emulation on a hosted runner, or a newer QEMU.
+- **TPM on the owner's Mac.** QEMU 11.1.4 aborts under HVF when the TPM device's physical-presence interface is on. With it off (`ppi=off`), our image boots with a software TPM 2.0 that the kernel detects ([08](08-base-build.md) section 6.2). aarch64 TPM tests can run there.
 
 ---
 
@@ -735,7 +737,7 @@ Each test runs in QEMU with:
 - **our production certificates enrolled** (public halves only, so the tests check the real artifact);
 - swtpm.
 
-On x86_64 the tests use KVM. On aarch64 they use TCG on a hosted arm runner, until KVM or HVF with a TPM works. Each test starts from a freshly installed disk image.
+On x86_64 the tests use KVM. On aarch64 they run under HVF with a software TPM on the owner's Mac (D104), since an aarch64 boot under TCG on a hosted arm runner did not finish in 35 minutes ([08](08-base-build.md) section 6.2). Each test starts from a freshly installed disk image.
 
 | # | Tamper | Pass criterion |
 | --- | --- | --- |
@@ -867,7 +869,7 @@ The four main open questions are 1, 2, 6 and 10. The others are smaller choices,
 
 ## 13. Not verified
 
-- Whether bootc 1.17.6 sealed UKIs, transient `/etc` and `verity=require` work together on btrfs on both architectures. Nothing here has been run.
+- Whether bootc 1.17.6 sealed UKIs, transient `/etc` and `verity=require` work together on btrfs on both architectures. Only enforced fs-verity with an unsigned digest has been run ([08](08-base-build.md) section 6.4).
 - The systemd version in freedesktop-sdk 26.08.6, and so which of the v258–v263 features above are available without an element of our own.
 - Whether `systemd.import_credentials=no` blocks every credential source on our version.
 - Whether `bootc upgrade` enforces `containers-policy.json` without `--enforce-container-sigpolicy`, and bootc's default policy.
