@@ -1,12 +1,12 @@
 ---
 id: D100
 title: Off-machine backup is a launch feature
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D116]
 specs:
   - specs/20-backup.md
   - specs/09-agent-safety-snapshots.md
@@ -16,7 +16,7 @@ specs:
 
 Off-machine backup ships with the first release. It is as simple as Time Machine and built on filesystem snapshots.
 
-**Status:** decided on 2026-12-10 by the owner. Only the requirement is decided. The design in [20-backup.md](../specs/20-backup.md) is a proposal awaiting the owner (Q102); nothing in it is decided or tested.
+**Status:** decided on 2026-12-10 by the owner. Only the requirement is decided. The design in [20-backup.md](../specs/20-backup.md) was a proposal awaiting the owner (Q102). On 2026-12-11 its core was decided in [D116](D116-backup-design.md): one encrypted, deduplicating format (restic's) for every destination, read from local snapshots, with an external drive and S3-compatible storage at launch. The smaller questions stay open, and nothing in the design is tested.
 
 ## Context
 
@@ -44,7 +44,7 @@ The proposed design, not decided, shows the scale of the work: a backup service,
 
 ## Supersedes and superseded by
 
-Nothing. It closed open question Q101. Earlier specs that call off-machine backup "a later item" predate it.
+Nothing. It closed open question Q101. Earlier specs that call off-machine backup "a later item" predate it. Refined by [D116](D116-backup-design.md), which chose the mechanism and the launch destinations.
 
 ## Where the detail lives
 

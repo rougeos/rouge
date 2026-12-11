@@ -1,6 +1,6 @@
 # 21. Boot integrity: what guarantees the OS is exactly what was shipped
 
-**Status: Proposed, awaiting owner decision.** Decided so far, in [open-questions.md](open-questions.md):
+**Status: Partly decided; the rest proposed, awaiting owner decision.** Decided so far, in [open-questions.md](open-questions.md):
 
 - **D102, the requirement.** Everything the machine runs from its disk, outside the users' folders and the shared config, must be exactly what was shipped, verified cryptographically at boot and when read, and a system that fails verification must not run.
 - **D103, the scope of the guarantee.** Guaranteed, as long as our signing key stays secret:
@@ -14,14 +14,15 @@
 
   Booting an older, validly signed but vulnerable system **must** be closed by rollback protection.
 
-This document is the design behind those decisions. Still open under Q104, for the owner, each with a recommendation in section 12:
+- **D106, Secure Boot (2026-12-11).** Secure Boot is strongly encouraged but not mandatory, against this document's recommendation. The OS installs and runs with it off, and says clearly when it is off. On such a machine the guarantee of D102 does not hold (section 7.2).
+- **D107, debug builds (2026-12-11).** Debug builds are signed with a separate key that product machines never trust (section 2.11).
 
-- binding each user's folder key to the TPM as well as the password (also Q25);
-- whether Secure Boot is mandatory;
-- where the signing keys are held;
-- what a debug build may be (also Q10).
+- **D120, TPM binding (2026-12-11).** Each user's folder key is bound to the TPM as well as the password, with a recovery key; recovery keys are to be held through cloud services the project will introduce (section 3.4).
+- **D121, signing keys (2026-12-11).** The first signing key is a private key held as a GitHub secret; machines trust two keys so that keys can be rotated; signing moves to a cloud-held key over time (section 12, question 6). **D125:** the second key's private half is generated and kept offline by the owner, never placed in GitHub.
 
-Smaller open choices are also listed in section 12. Related: Q33 (enrollment).
+This document is the design behind those decisions. Still to design under Q104: how the keys are created and stored, the protected signing job, rotation on installed machines, what the TPM binding is tied to when Secure Boot is off, how recovery keys are kept until a cloud service exists, and rollback protection.
+
+Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
 
 Research date: 2026-12-10. The design was written as desk research. Since then, part of the chain has been built and tested on x86_64, in GitHub Actions, with throwaway test keys only ([08](08-base-build.md), week two). The start of section 2 lists what is built and tested; the rest of this document is still the proposal. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
 
@@ -38,6 +39,8 @@ The guarantee rests on three things, and on nothing else:
 1. **The machine's firmware is honest and Secure Boot is on**, trusting our key.
 2. **Our signing keys stay secret.**
 3. **Cryptography holds**: SHA-256/SHA-512 hashing, and RSA or ECDSA signatures.
+
+Secure Boot is not mandatory (D106): a user may run with it off, and on that machine condition 1 fails and the guarantee does not hold. The OS says so clearly.
 
 Within those three conditions, the guarantee is **proven by cryptography**: changing one byte of the boot path or of any OS file, without our key, is detected every time. Outside them, nothing in software can promise it (section 4).
 
@@ -97,10 +100,10 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 
 ### Questions only the owner can answer (detail in section 12)
 
-1. Bind each user's folder to the TPM as well as the password? **Recommended: yes**, with a recovery key per user. Cost: moving a disk to another machine, or a TPM failure, needs the recovery key.
-2. Is Secure Boot mandatory? **Recommended: yes** for the product, with an explicitly unverified developer mode that shows a permanent warning and never opens TPM-bound data.
-3. Where the signing keys live. **Recommended: a cloud HSM**, reached from a separate signing job that needs the owner's approval for each release.
-4. What a debug build may be. **Recommended:** signed with a separate debug key that product machines never trust.
+1. Bind each user's folder to the TPM as well as the password? **Decided (D120): yes**, with a recovery key per user. Cost: moving a disk to another machine, or a TPM failure, needs the recovery key.
+2. Is Secure Boot mandatory? **Decided (D106): no, but strongly encouraged.** The recommendation had been yes, with a labelled developer mode.
+3. Where the signing keys live. **Decided (D121):** start with a private key held as a GitHub secret, with two keys trusted so keys can be rotated, and move to a cloud-held key over time. The recommendation had been a cloud HSM from the start.
+4. What a debug build may be. **Decided (D107):** signed with a separate debug key that product machines never trust.
 
 Smaller choices, also in section 12:
 
@@ -374,7 +377,7 @@ Every path that gives a shell or runs other code must either be impossible in th
 - **Going back to the previous version.** The boot menu offers both installed versions. Both are signed, and both must meet the security version (section 5).
 - **Factory reset.** systemd has `systemd-factory-reset` and `systemd-tpm2-clear` (v258), with the firmware asking to confirm a TPM clear ([FACTORY_RESET](https://systemd.io/FACTORY_RESET)). bootc's own reset is not implemented ([bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html)). Ours: delete the users' and machine subvolumes, request a TPM clear, reboot ([04](04-state-model.md) section 10).
 - **Reinstalling.** Our installer on USB is a signed UKI like any other.
-- **Debugging during development (Q10).** A debug image is signed with a **separate debug key** that is never enrolled on product machines. A developer who wants it on real hardware enrolls the debug key. Their db then differs, PCR 7 changes, and TPM-bound data stops opening. This is the same bargain as ChromeOS developer mode, which wipes user data ([ChromeOS](https://www.chromium.org/chromium-os/chromiumos-design-docs/verified-boot)). The debug image may have a shell, persistent logs and `confidentiality` off. A product machine never boots it.
+- **Debugging during development (Q10; key decided by D107).** A debug image is signed with a **separate debug key** that is never enrolled on product machines. A developer who wants it on real hardware enrolls the debug key. Their db then differs, PCR 7 changes, and TPM-bound data stops opening. This is the same bargain as ChromeOS developer mode, which wipes user data ([ChromeOS](https://www.chromium.org/chromium-os/chromiumos-design-docs/verified-boot)). The debug image may have a shell, persistent logs and `confidentiality` off. A product machine never boots it.
 
 ---
 
@@ -446,7 +449,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | homed has no TPM support | Cannot be done with homed as it is: homed supports password, PKCS#11, FIDO2 and a recovery key; the feature request is open since 2023 ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html), [systemd#30339](https://github.com/systemd/systemd/issues/30339)) | See below |
 | Backups | Unaffected: [20](20-backup.md) keys backups by password and recovery key, not by the TPM | — |
 
-**How to build it without forking homed** (to prove, Q52):
+**How to build it without forking homed** (to prove, on top of the account service of D114):
 
 - Our sign-in screen does not pass the typed password to homed directly. It passes `K = HMAC(TPM-resident key, password)`. That is the same TPM-resident key, usable only under our signed policy, that already derives the machine area's key ([04](04-state-model.md) section 8.4).
 - homed stores K's keyslot as if K were the password. A recovery-key keyslot stays beside it.
@@ -456,7 +459,9 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
   - TPM+PIN objects, whose wrong guesses count toward the TPM's own lockout ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html), `--tpm2-with-pin`), inside our own account service;
   - adding TPM support to homed upstream.
 
-**Recommendation: bind**, with a recovery key per user that setup insists on saving. It is the only design in which a modified system cannot open a user's folder even with the right password, which is the data-side reading of D102. It also turns a weak password into one that cannot be attacked offline. It also makes "restart and resume" (Q49) natural: that is the same TPM under the same policy.
+**Decided (D120, 2026-12-11): bind**, with a recovery key per user. The orchestrator first recommended binding; the owner asked what Apple does and leaned to an option for enterprise customers; the orchestrator, given that macOS, Windows and ChromeOS keep recovery keys through an online account and this project has none, agreed to an option off by default; the owner then chose binding: "Ok, in that case I would do it. We will introduce cloud services anyway." Asked to confirm the reading "bind by default, as Apple does, with recovery keys held by our future cloud services", the owner answered: "Yes. Correct read." Open: no cloud service exists yet, so until then the user keeps the recovery key; homed cannot do the binding today (above); what it is tied to when Secure Boot is off (D106) is not designed; Macs have no TPM (Q114). The original recommendation follows.
+
+**Recommendation (as written before D120): bind**, with a recovery key per user that setup insists on saving. It is the only design in which a modified system cannot open a user's folder even with the right password, which is the data-side reading of D102. It also turns a weak password into one that cannot be attacked offline. It also makes "restart and resume" (Q49) natural: that is the same TPM under the same policy.
 
 ### 3.5 What the user sees when the chain is broken
 
@@ -467,7 +472,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | One OS file altered after boot (EIO) | The kernel | The program reading it fails. A small monitor that watches the kernel log for verity errors raises a notification: "A system file failed its security check. Restart to repair; if it repeats, reinstall." The kernel messages seen in the tamper tests are `overlayfs: … has the wrong fs-verity digest` and `… has no fs-verity digest` ([08](08-base-build.md) section 9). The kernel also logs `fs-verity … FILE CORRUPTED!` on correct data today (Q109), so a monitor matching that message would raise false alarms until Q109 is resolved |
 | Older security version | Our initrd | "This system version is older than one this device has already run, and has known security problems. Starting the newest version." |
 | TPM refuses (Secure Boot off, keys changed, other loader, TPM cleared) | Our sign-in screen | The sign-in picture is missing (4.5). A banner: "This device's security check failed. Your folder can be opened only with your recovery key. If you did not change firmware settings, someone may have tampered with this device." Networks and Bluetooth devices are missing until the machine area opens through a user ([04](04-state-model.md) section 3.6) |
-| Secure Boot off | Our system, and the TPM | A permanent banner: "Secure Boot is off. This device's system is not verified." The banner alone is not proof, because a modified system can omit it. The TPM's refusal is the proof |
+| Secure Boot off (allowed, D106) | Our system, and the TPM | A permanent banner: "Secure Boot is off. This device's system is not verified." The banner alone is not proof, because a modified system can omit it. The TPM's refusal is the proof |
 
 ---
 
@@ -604,8 +609,8 @@ Week two's kernel uses exactly such a key, as a test arrangement only, and shows
 
 | Option | How | Risk |
 | --- | --- | --- |
-| A secret in CI (Universal Blue's way: a `ksign` environment only `main` can use, [akmods](https://github.com/ublue-os/akmods)) | The private key is a file on the runner during signing | Anyone who changes the workflow, a dependency or a cached artifact on that path can copy the key, and a copied key is forever |
-| **A cloud HSM reached through GitHub's OIDC** (**recommended**) | The key never leaves the HSM. A signing job, in a protected GitHub environment that needs the owner's approval for releases, exchanges a short-lived OIDC token for permission to sign ([GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)). Tools that sign through PKCS#11 or OpenSSL providers: `systemd-sbsign` (v257+) for EFI files ([man page](https://man7.org/linux/man-pages/man1/systemd-sbsign.1.html)), the kernel's `sign-file` for modules ([module signing](https://docs.kernel.org/admin-guide/module-signing.html)). Google Cloud KMS has an official PKCS#11 library ([Google](https://docs.cloud.google.com/kms/docs/reference/pkcs11-library)); AWS KMS has a community one ([aws-kms-pkcs11](https://github.com/JackOfMostTrades/aws-kms-pkcs11)) | A compromised, approved signing job can sign one bad thing, but cannot take the key. Every use is logged by the cloud provider. Costs a few dollars a month (**estimate**) |
+| A secret in CI (the start, D121; Universal Blue's way: a `ksign` environment only `main` can use, [akmods](https://github.com/ublue-os/akmods)) | The private key is a file on the runner during signing | Anyone who changes the workflow, a dependency or a cached artifact on that path can copy the key, and a copied key is forever |
+| **A cloud HSM reached through GitHub's OIDC** (recommended; the later step under D121) | The key never leaves the HSM. A signing job, in a protected GitHub environment that needs the owner's approval for releases, exchanges a short-lived OIDC token for permission to sign ([GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)). Tools that sign through PKCS#11 or OpenSSL providers: `systemd-sbsign` (v257+) for EFI files ([man page](https://man7.org/linux/man-pages/man1/systemd-sbsign.1.html)), the kernel's `sign-file` for modules ([module signing](https://docs.kernel.org/admin-guide/module-signing.html)). Google Cloud KMS has an official PKCS#11 library ([Google](https://docs.cloud.google.com/kms/docs/reference/pkcs11-library)); AWS KMS has a community one ([aws-kms-pkcs11](https://github.com/JackOfMostTrades/aws-kms-pkcs11)) | A compromised, approved signing job can sign one bad thing, but cannot take the key. Every use is logged by the cloud provider. Costs a few dollars a month (**estimate**) |
 | A hardware token held by the owner | The owner signs each release on their own machine | Strongest custody; makes the owner a step in every kernel bump, which happens roughly weekly ([07](07-from-source-base.md) section 6) |
 | Our own shim, reviewed (Q33) | Needs a verifiable legal entity, RSA-4096, SBAT, lockdown, and typically 2–3 months of review ([shim-review](https://github.com/rhboot/shim-review)) | Not a key-custody option as such; listed because it would change which keys users trust. Later, if at all |
 
@@ -676,13 +681,15 @@ So the guarantee holds with Microsoft's keys present **only if** user folders ar
 - **Without Secure Boot, there is no guarantee.** Nothing the OS shows can be trusted, because a modified OS can show anything. What still holds:
   - OS files are still checked on read against the digest in whatever UKI booted, but nothing proves that UKI is ours;
   - TPM-bound secrets refuse, because PCR 7 differs.
-- **Recommended:**
+- **Decided (D106, 2026-12-11): Secure Boot is strongly encouraged, not mandatory.** The owner: "No, but strongly encouraged." The OS installs and runs with Secure Boot off, and says clearly when it is off, at setup and in Settings. The wording and the places it appears are not designed. With Secure Boot off, the guarantee of D102 does not hold on that machine.
+- **What was recommended, and not adopted:**
   - The installer requires Secure Boot with our key, and verifies it by reading PCR 7's log.
   - A separate, explicit **developer mode** installs without it. It is labelled everywhere as "not verified", never binds user folders to the TPM, and never shows the sign-in picture.
   - If a product install later finds Secure Boot off, the TPM refusal and the banner in 3.5 apply.
-- **Not recommended:** a product install that runs without Secure Boot behind a warning. It would let the guarantee lapse silently on machines whose firmware loses its settings.
+- **The risk the recommendation named now comes with the decision:** on a machine whose firmware loses its settings, Secure Boot can go off without the user acting, and the guarantee lapses. The notice is the only mitigation decided. It is not proof, since a modified system can omit it (3.5); only a TPM secret sealed to PCR 7 refusing to open is.
+- **Still open:** whether a separate developer mode survives at all, now that installing without Secure Boot needs none; debug images are covered by D107 (2.11).
 - **Measured with Secure Boot off** (tamper test T10, x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9). The same installed disk, booted with stock firmware variables and no keys, boots and runs normally. Nothing stops a modified UKI or boot loader. PCR 7 differs from the Secure Boot boot; PCR 11 is the same. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet.
-- **What this means for Q104, without deciding it.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Choices 1 and 2 of section 12 bear directly on this: with TPM-bound user folders, a system booted with Secure Boot off cannot open them (3.4); with Secure Boot mandatory, the installer checks it is on (above). Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
+- **What this means for Q104.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Secure Boot is not mandatory (D106). User folders are bound to the TPM (D120), so a system booted with Secure Boot off cannot open them if the binding includes the Secure Boot state (3.4). What the binding is tied to on a machine that runs with Secure Boot off all the time is not designed. Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
 
 ### 7.3 Machines without a TPM
 
@@ -712,8 +719,8 @@ TPM 2.0 has been required by Windows 11, so most PCs sold in recent years have o
 ### 7.5 aarch64 hardware
 
 - **Arm servers and VMs** have UEFI and Secure Boot.
-- **Snapdragon X laptops** boot Linux as a developer preview (Qualcomm's X2 preview, September 2026: [Qualcomm](https://www.qualcomm.com/developer/blog/2026/09/announcing-linux-on-snapdragon-x2-series-early-developer-preview)). Some models cannot switch Secure Boot off and lack Microsoft's third-party CA, so Linux loaders do not boot ([heise](https://heise.de/-9781461)). Whether users can enroll their own keys is **unverified**: treat these laptops as unsupported for the guarantee until shown otherwise (Q8).
-- **Apple Silicon** has no UEFI and no TPM, so it is not a target for this design.
+- **Snapdragon X laptops** boot Linux as a developer preview (Qualcomm's X2 preview, September 2026: [Qualcomm](https://www.qualcomm.com/developer/blog/2026/09/announcing-linux-on-snapdragon-x2-series-early-developer-preview)). Some models cannot switch Secure Boot off and lack Microsoft's third-party CA, so Linux loaders do not boot ([heise](https://heise.de/-9781461)). Whether users can enroll their own keys is **unverified**: treat these laptops as unsupported for the guarantee until shown otherwise.
+- **Apple Silicon** has no UEFI Secure Boot and no TPM as PCs do, so this design does not apply to it as written. Since D117 (2026-12-11), two Apple Silicon Macs are among the first hardware targets. How the guarantee, and the TPM binding of D120, apply to them is Q114, where a first reading of Asahi Linux's documentation is recorded; nothing is designed.
 - **TPM on the owner's Mac.** QEMU 11.1.4 aborts under HVF when the TPM device's physical-presence interface is on. With it off (`ppi=off`), our image boots with a software TPM 2.0 that the kernel detects ([08](08-base-build.md) section 6.2). aarch64 TPM tests can run there.
 
 ---
@@ -835,7 +842,7 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
 5. systemd-boot updates on the ESP, and boot counting for the composefs backend.
 6. Failure screens in the initrd, and the verity-error monitor.
 7. The TPM layer: signed PCR 11 plus PCR 7 policy; the machine area ([04](04-state-model.md) 3.6); the SVN counter; the sign-in picture.
-8. User folders bound to the TPM (3.4), within the homed proof (Q52).
+8. User folders bound to the TPM (3.4, D120), on top of the account service of D114.
 9. Installer enrollment: setup-mode guidance, PK generation, the minimal Microsoft certificates, PCR 7 checks, and the per-user recovery keys.
 10. The compositor-only secure key chord ([02](02-desktop-environment.md)).
 11. Attestation: published measurements, then a verifier.
@@ -851,7 +858,7 @@ Already decided, and not asked again here:
 - the scope of the guarantee and its accepted limits (D103);
 - rollback protection is required (D103). The security version in section 5 is the proposed mechanism, and it must ship in the first signed release, because releases already signed cannot gain it.
 
-The four main open questions are 1, 2, 6 and 10. The others are smaller choices, each with a recommendation the orchestrator could adopt.
+The four main questions were 1, 2, 6 and 10. All four were decided on 2026-12-11 (D120, D106, D121, D107); their design work is Q104. The others are smaller choices, each with a recommendation the orchestrator could adopt.
 
 1. **Bind each user's folder to the TPM as well as the password?** (Q25)
    - (a) Password only, as today.
@@ -859,12 +866,16 @@ The four main open questions are 1, 2, 6 and 10. The others are smaller choices,
    - (c) TPM and a short PIN instead of a password.
 
    (b) is the only option where a modified or patched system cannot open a folder even with the right password, and where a weak password cannot be guessed offline. Cost: moving the disk, a TPM failure or turning Secure Boot off needs the recovery key.
+
+   **Decided (D120): (b).** Recovery keys are to be held through cloud services the project will introduce; until one exists, the user keeps theirs (3.4).
 2. **Is Secure Boot mandatory?**
    - (a) **Required for the product, plus an explicit, labelled developer mode without it** (recommended).
    - (b) Required always.
    - (c) Optional with a warning.
 
    (c) lets the guarantee lapse without anyone noticing.
+
+   **Decided (D106): no, but strongly encouraged**, a form of (c) with a clear notice when Secure Boot is off (7.2).
 3. **Machines without TPM 2.0?**
    - (a) Refuse to install.
    - (b) **Allow, labelled "reduced protection", listing what is lost** (recommended).
@@ -882,10 +893,12 @@ The four main open questions are 1, 2, 6 and 10. The others are smaller choices,
    - (c) A hardware token you hold, signing each release yourself.
 
    Also: which cloud provider, and whether you accept being the approval step for weekly kernel releases. A second approver could be added later.
+
+   **Decided (D121): (a) to start**, a private key held as a GitHub secret, with machines trusting two keys so keys can be rotated, moving to a cloud-held key over time. Cost: a key held as a repository secret can be exposed by a compromise of the hosting account, of a workflow, or of an action the workflow uses, and with it an attacker could sign an OS our machines accept; the second trusted key is what makes recovery possible. **Decided (D125):** the second key's private half is generated and kept offline by the owner, never placed in GitHub. **Not designed:** how keys are created, the protected signing job, rotation on installed machines. No key exists yet; everything built so far uses throwaway test keys.
 7. **(Decided by D103: rollback protection is required; see section 5.)**
 8. **A sign-in picture sealed to the TPM, and a reserved key chord for the real sign-in screen?** **Recommended: both.**
 9. **Lockdown mode:** `integrity` (recommended) or `confidentiality`.
-10. **What may a debug build be?** (Q10) **Recommended:** signed with a separate debug key that product machines never trust; installing it on real hardware means enrolling that key, which cuts off TPM-bound data, as ChromeOS developer mode does.
+10. **What may a debug build be?** (Q10) **Decided (D107), as recommended:** signed with a separate debug key that product machines never trust; installing it on real hardware means enrolling that key, which cuts off TPM-bound data, as ChromeOS developer mode does. With Secure Boot off (D106), nothing stops a debug build from starting.
 11. **Public transparency log for every signature we make?** **Recommended: yes**, so that a stolen key's signatures stand out.
 
 ---

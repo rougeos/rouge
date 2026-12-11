@@ -1,12 +1,12 @@
 ---
 id: D102
 title: A hard guarantee that the OS is exactly what was shipped
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D103]
+refined_by: [D103, D106, D107, D120, D121]
 specs:
   - specs/21-boot-integrity.md
   - specs/04-state-model.md
@@ -17,7 +17,7 @@ specs:
 
 Everything the machine runs from its disk, outside the users' folders and the shared config, must be exactly what was shipped. The boot chain, the kernel and every file of the OS are verified cryptographically, at boot and when read, and a system that fails verification does not run.
 
-**Status:** decided on 2026-12-10 by the owner. The scope of the guarantee was accepted in [D103](D103-integrity-guarantee-scope.md). The design that delivers it is being specified in [21-boot-integrity.md](../specs/21-boot-integrity.md) and none of it is built yet.
+**Status:** decided on 2026-12-10 by the owner. The scope of the guarantee was accepted in [D103](D103-integrity-guarantee-scope.md). The design that delivers it is being specified in [21-boot-integrity.md](../specs/21-boot-integrity.md) and none of it is built yet. On 2026-12-11 the owner decided that Secure Boot is strongly encouraged but not mandatory ([D106](D106-secure-boot-encouraged.md)), so on a machine with Secure Boot off this guarantee does not hold; that debug builds use a separate key ([D107](D107-separate-debug-key.md)); that user folders are bound to the TPM as well as the password ([D120](D120-tpm-bound-user-folders.md)); and that signing starts with a key held as a GitHub secret, with two keys trusted for rotation ([D121](D121-signing-keys.md)).
 
 ## Context
 
@@ -52,7 +52,7 @@ The owner's words: "I want hard guarantees on that." The project already promise
 
 ## Supersedes and superseded by
 
-Supersedes nothing. Its scope is fixed by [D103](D103-integrity-guarantee-scope.md).
+Supersedes nothing. Its scope is fixed by [D103](D103-integrity-guarantee-scope.md). Refined by [D106](D106-secure-boot-encouraged.md) (Secure Boot not mandatory; the guarantee holds only where it is on), [D107](D107-separate-debug-key.md) (debug builds signed with a key product machines never trust), [D120](D120-tpm-bound-user-folders.md) (user folders bound to the TPM) and [D121](D121-signing-keys.md) (how signing keys start).
 
 ## Where the detail lives
 

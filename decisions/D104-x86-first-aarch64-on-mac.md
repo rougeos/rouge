@@ -39,7 +39,7 @@ The owner: "Keep the mac for now. Make x86 build the priority for now." No furth
 
 ## Supersedes and superseded by
 
-Supersedes nothing. It closed open question Q106.
+Supersedes nothing. It closed open question Q106. [D117](D117-first-hardware.md) later named the first real hardware for both architectures; it leaves this order of work unchanged.
 
 ## Where the detail lives
 

@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: [D34]
-refined_by: []
+refined_by: [D110, D111]
 specs:
   - specs/04-state-model.md
   - specs/03-app-model.md
@@ -41,6 +41,8 @@ As understood at the time: deciding when a runtime is unused is hard when signed
 ## Supersedes and superseded by
 
 Superseded by [D34](D034-no-shared-cache.md). In between, [D32](D032-app-folders-hold-data.md)'s first placement extended the cache from runtimes to app code. Protecting a shared cache then turned out to need either an encrypted area for the machine, which does not stop an old copy being put back, or kernel verification of every file read, which Flatpak does not support. The owner chose to drop the shared cache for now rather than take on either. Sharing between users is a later question (Q58), and the earlier design is kept on record in [04-state-model.md](../specs/04-state-model.md) section 4.1.
+
+The shared values part, which stands, was refined on 2026-12-11 by [D110](D110-machine-area.md) (how they are protected) and [D111](D111-account-cards.md) (account cards kept beside them).
 
 ## Where the detail lives
 

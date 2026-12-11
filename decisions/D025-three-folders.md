@@ -1,12 +1,12 @@
 ---
 id: D25
 title: Each user's folder holds exactly apps, config and user
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D114]
 specs:
   - specs/04-state-model.md
   - specs/03-app-model.md
@@ -17,7 +17,7 @@ specs:
 
 Each user's home folder contains exactly three folders: `apps`, `config` and `user`. `user` holds everything the person thinks of as theirs, such as documents and downloads. Nothing can write directly into the home folder itself.
 
-**Status:** decided on 2026-12-10 by the owner. The first version of this decision, the same day, placed the user's files directly beside `apps` and `config` and left the choice of level open (Q44); this version settled it.
+**Status:** decided on 2026-12-10 by the owner. The first version of this decision, the same day, placed the user's files directly beside `apps` and `config` and left the choice of level open (Q44); this version settled it. On 2026-12-11 [D114](D114-homed-behind-our-front-end.md) added two stated exceptions, which come with using systemd-homed: the root is briefly writable while an account change or sign-out is in progress, and it holds homed's two small files beside the three folders.
 
 ## Context
 
@@ -49,7 +49,7 @@ The owner proposed the extra level as the simpler design, and added that nothing
 
 ## Supersedes and superseded by
 
-Nothing. It closed open question Q44. The meaning of `apps/<app>` was made precise by [D32](D032-app-folders-hold-data.md).
+Nothing. It closed open question Q44. The meaning of `apps/<app>` was made precise by [D32](D032-app-folders-hold-data.md). Refined by [D114](D114-homed-behind-our-front-end.md), which closed Q52 with the two exceptions above. The Flatpak patch that lets apps run under this rule was decided in [D108](D108-flatpak-app-data-patch.md), which closed Q16.
 
 ## Where the detail lives
 

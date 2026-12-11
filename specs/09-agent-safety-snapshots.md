@@ -1,6 +1,6 @@
 # 09. Agent safety: continuous snapshots, seeing and undoing changes
 
-Status: **Partly decided.** Since this was written the owner decided: agents work on live files with snapshots and undo (D38); history covers `user`, `apps` and `config`, with folders an agent cannot reach snapshotted less often (D39); off-machine backup built on snapshots is a launch feature (D100). Where the text below still presents these as questions, the decisions win. The remaining defaults are Q100. Decided: btrfs inside each user's encrypted folder, for copy-on-write and snapshots (D36); the OS must make agent work safe, with continuous snapshotting of the user's files as one means (D37). This spec also relies on D23 (agents reach `user/` read-write by default), D25 (each user's folder holds exactly `apps/`, `config/` and `user/`), D26 (apps reach `user/` read-write), D28 (per-user encryption, unlocked at sign-in) and D34 (each user's apps and images live in their own folder). See [open-questions.md](open-questions.md). [05-agent-runtime.md](05-agent-runtime.md) describes the agent containers and the other safeguards; [04-state-model.md](04-state-model.md) describes the folder layout. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
+Status: **Partly decided.** Since this was written the owner decided: agents work on live files with snapshots and undo (D38); history covers `user`, `apps` and `config`, with folders an agent cannot reach snapshotted less often (D39); off-machine backup built on snapshots is a launch feature (D100). On 2026-12-11: one snapshot every 15 minutes, with 14 days of local history, and snapshots tied to agent activity deferred until agents exist (D115); retention tiered by age, locally and on backups (D126). Where the text below still presents these as questions, the decisions win. The remaining defaults are Q100. Decided: btrfs inside each user's encrypted folder, for copy-on-write and snapshots (D36); the OS must make agent work safe, with continuous snapshotting of the user's files as one means (D37). This spec also relies on D23 (agents reach `user/` read-write by default), D25 (each user's folder holds exactly `apps/`, `config/` and `user/`), D26 (apps reach `user/` read-write), D28 (per-user encryption, unlocked at sign-in) and D34 (each user's apps and images live in their own folder). See [open-questions.md](open-questions.md). [05-agent-runtime.md](05-agent-runtime.md) describes the agent containers and the other safeguards; [04-state-model.md](04-state-model.md) describes the folder layout. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
 **Proof results.** Steps 1 to 6 of section 11 ran in December 2026, scaled down ([proofs/file-plan.md](proofs/file-plan.md), step 7). The test bed was stock Fedora 45, kernel 7.3.8, aarch64, in QEMU on a host under heavy load (load average over 100): every time is noisy, the stall figures are unreliable in both directions, and nothing ran on our own image. Results are marked **(proof, 7.N)** and summarized in section 11.
 
@@ -11,10 +11,10 @@ Status: **Partly decided.** Since this was written the owner decided: agents wor
 **The recommended design, in plain words.**
 
 1. **Agents work on your real files**, as they do today. Nothing changes for the agent or for the apps you use alongside it.
-2. **The system takes snapshots of your files** (a snapshot is a frozen, read-only copy of a folder that costs almost nothing to make, because it shares all its data with the live folder until something changes). It takes one when an agent task starts and ends, every minute while an agent is writing, and every 15 minutes while anything else is writing. Nothing is taken while nothing changes.
+2. **The system takes snapshots of your files** (a snapshot is a frozen, read-only copy of a folder that costs almost nothing to make, because it shares all its data with the live folder until something changes). **Decided for now (D115): one every 15 minutes.** Proposed and deferred until agents exist: one when an agent task starts and ends, and every minute while an agent is writing. Proposed, not decided: nothing is taken while nothing changes.
 3. **The system writes down who changed which file**: which agent task, which app, or you. It learns this from the kernel, which reports every file change together with the process that made it, and every agent and app runs in its own process group.
 4. **"Undo this task"** puts back only the files that task changed, from the snapshot taken when it started. If you changed one of those files after the agent did, your version is kept and the agent's "before" version is offered beside it. Nothing else in your folder moves.
-5. **Old snapshots are thinned** (all from the last hour, one per hour for a day, one per day for two weeks), a few at a time while you are not writing, because deleting snapshots is what slows the disk; history gives way to your files when space runs low: it never stops you from saving. The figures in items 2 and 5 are proposals (Q100).
+5. **Old snapshots are thinned** (decided, D126: every 15 minutes for the last 24 hours, hourly up to 3 days, daily up to 14 days, then deleted), a few at a time while you are not writing, because deleting snapshots is what slows the disk; history gives way to your files when space runs low: it never stops you from saving. The space rules are proposals (Q100).
 6. **For work you want to approve first**, an agent task can instead run on its own private copy of your folder (a writable snapshot), and you accept its changes, whole or file by file. This is a proposed option per project, not the default; live files are the default (D38), and the related overlay idea is deferred (Q103).
 
 **Why this and not more.** One mechanism, snapshots plus a record of who wrote what, covers agents and apps alike (D26), costs nothing visible while you work, and does not change how agents or apps behave. Section 3 shows what breaks without each of the pieces kept here, and section 2 why the private copy is an option rather than the default.
@@ -83,7 +83,7 @@ There is no documented limit: "There are no restrictions for subvolume creation"
 - Every **1 minute** while an agent task is running and `user/` has changed, every **15 minutes** while only apps or the user are writing. Nothing while nothing changes.
 - At once when a burst is detected (section 5.3), before app installs and updates ([03](03-app-model.md) section 5), and before any restore (so every undo can itself be undone).
 
-The 1-minute figure bounds the window in which something created and destroyed is lost. The whole schedule is a proposal (Q100), to confirm with the measurements in section 11. The proof adds one constraint: every snapshot taken must later be deleted, and deletion is what stalls writes (section 1.3), so the cadence also sets how much deletion work thinning must fit into idle moments.
+The 1-minute figure bounds the window in which something created and destroyed is lost. **Decided for now (D115):** one snapshot every 15 minutes, kept 14 days; the agent-related items above wait until agents exist, so for now something created and destroyed within 15 minutes may be in no snapshot. The rest of this schedule is a proposal (Q100), to confirm with the measurements in section 11. The proof adds one constraint: every snapshot taken must later be deleted, and deletion is what stalls writes (section 1.3), so the cadence also sets how much deletion work thinning must fit into idle moments.
 
 ## 2. Two models, and the pick
 
@@ -212,14 +212,22 @@ Restore is a reflink, so a large file restores in an instant: 6–8 ms for 3 GiB
 
 ### 5.1 Thinning
 
-Kept, per subvolume:
+**Decided (D126, 2026-12-11), as a starting point the owner expects to adjust.** The owner's direction: tiers by age, fewer kept locally so history does not take much space, ending at 14 days, and more on the backup disk. The numbers are the orchestrator's, accepted by the owner ("Yes. We'll tweak later."). Kept locally, per subvolume:
+
+- every snapshot (one per 15 minutes, D115) from the last 24 hours;
+- one per hour up to 3 days;
+- one per day up to 14 days, then deleted.
+
+That is about 155 snapshots at most, inside the 200 the proof ran with under write load. Retention on a backup destination is in [20](20-backup.md) section 6.2.
+
+The tiers first proposed here, replaced by the above:
 
 - every snapshot from the last hour;
 - one per hour for the last 24 hours;
 - one per day for the last 14 days;
-- each task's start and end snapshots for 48 hours, so recent tasks undo exactly. After that, undo of an older task uses the nearest older snapshot, and edits made between that snapshot and the task, which the change record knows about, are shown as conflicts instead of being lost.
+- each task's start and end snapshots for 48 hours (deferred with agent snapshots, D115), so recent tasks undo exactly. After that, undo of an older task uses the nearest older snapshot, and edits made between that snapshot and the task, which the change record knows about, are shown as conflicts instead of being lost.
 
-Snapshots are only taken when something changed, so a quiet day costs one or two. A heavy agent day stays under about 200 (60 + 23 + 13 + task boundaries, many of which coincide with minute snapshots). Retention is a proposal for the owner (Q100).
+Under the first proposal, snapshots are only taken when something changed, so a quiet day costs one or two, and a heavy agent day stays under about 200 (60 + 23 + 13 + task boundaries, many of which coincide with minute snapshots).
 
 **How thinning runs.** Deleting snapshots stalled writes for seconds in the proof, paced or not (section 1.3). So envd deletes expired snapshots in small batches, only when the user's filesystem has seen no foreground writes for a while, and waits for the cleaner to finish one batch before the next. Expired snapshots may therefore linger past their time; that costs space, never the user's work. Batch size and idle threshold are to measure (section 11, step 3).
 
@@ -414,10 +422,10 @@ Another agent runs these. Environment: a Linux VM, x86_64 first for new work (D1
 
 ## 15. Questions only the owner can answer
 
-Questions 1, 3 and 8 are answered (D38, D39, D100) and kept for the record. The rest are Q100.
+Questions 1, 3 and 8 are answered (D38, D39, D100), and the retention part of question 2 (D115, D126); they are kept for the record. The rest are Q100.
 
 1. **Default model:** live with undo (recommended), or review-first for every agent task? Review-first is safer before the fact and costs a review after every task. **Decided: live with undo (D38).**
-2. **Retention and budget (Q100):** 14 days of daily history, task undo exact for 48 hours, a floor of 15% free and a ceiling of 30% for history: acceptable, or different numbers?
+2. **Retention and budget (Q100):** 14 days of daily history, task undo exact for 48 hours, a floor of 15% free and a ceiling of 30% for history: acceptable, or different numbers? **Retention decided (D115, D126):** 14 days locally, in tiers. Task undo waits with agent snapshots. The floor and ceiling are still open.
 3. **Scope:** cover `apps/` and `config/` as proposed, or `user/` only? **Decided: all three folders (D39).**
 4. **Bursts:** freeze an app that deletes or rewrites many files and ask (recommended), and only notify for agents? Or freeze agents too?
 5. **Exclusions:** should the OS automatically exclude build-output folders (`CACHEDIR.TAG`) and suggest excluding VM images, or leave every exclusion to the user?

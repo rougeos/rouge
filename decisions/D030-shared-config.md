@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D33, D35]
+refined_by: [D33, D35, D110, D111]
 specs:
   - specs/04-state-model.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 The machine has a shared config store for the things that cannot sensibly belong to one user, such as Bluetooth pairings and Wi-Fi, and it holds as little as possible. It is an explicit, listed set of items, shown in settings as belonging to the machine, readable before anyone signs in, and wiped by a factory reset. Everything not on the list stays in a user's folder.
 
-**Status:** decided on 2026-12-10 by the owner. It refines [D22](D022-multi-user.md). Its contents were then set by [D33](D033-hostname-in-shared-config.md) and [D35](D035-share-wifi-bluetooth.md). As first written it said that private was the default and sharing a deliberate act; D35 replaced that with automatic sharing.
+**Status:** decided on 2026-12-10 by the owner. It refines [D22](D022-multi-user.md). Its contents were then set by [D33](D033-hostname-in-shared-config.md) and [D35](D035-share-wifi-bluetooth.md). As first written it said that private was the default and sharing a deliberate act; D35 replaced that with automatic sharing. On 2026-12-11 [D110](D110-machine-area.md) set how it is protected, and [D111](D111-account-cards.md) added the account cards beside it.
 
 ## Context
 
@@ -45,7 +45,7 @@ The cases above cannot work with strictly per-user state, and the platform the o
 
 ## Supersedes and superseded by
 
-Refines [D22](D022-multi-user.md). Refined by [D33](D033-hostname-in-shared-config.md) (the hostname is stored here) and [D35](D035-share-wifi-bluetooth.md) (all Wi-Fi networks and all Bluetooth devices, shared automatically). A cache shared between users was added beside it by [D31](D031-runtime-cache.md) and removed again by [D34](D034-no-shared-cache.md). It closed open question Q47.
+Refines [D22](D022-multi-user.md). Refined by [D33](D033-hostname-in-shared-config.md) (the hostname is stored here) and [D35](D035-share-wifi-bluetooth.md) (all Wi-Fi networks and all Bluetooth devices, shared automatically). A cache shared between users was added beside it by [D31](D031-runtime-cache.md) and removed again by [D34](D034-no-shared-cache.md). It closed open question Q47. Refined by [D110](D110-machine-area.md) (shared config sits in one small encrypted area, opened by the TPM or by any user signing in; closed Q55) and [D111](D111-account-cards.md) (each user's account card is kept at machine level, in the same area; closed Q54).
 
 ## Where the detail lives
 

@@ -1,12 +1,12 @@
 ---
 id: D21
 title: The app model is Flatpak
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D108, D124]
 specs:
   - specs/03-app-model.md
   - specs/05-agent-runtime.md
@@ -62,7 +62,7 @@ OCI stays in two roles: as a possible way to distribute Flatpaks (Q15), and as t
 
 ## Supersedes and superseded by
 
-Nothing. It closed open questions Q5 and Q13. How apps are stored per user was set later by [D32](D032-app-folders-hold-data.md) and [D34](D034-no-shared-cache.md).
+Nothing. It closed open questions Q5 and Q13. How apps are stored per user was set later by [D32](D032-app-folders-hold-data.md) and [D34](D034-no-shared-cache.md). Refined by [D108](D108-flatpak-app-data-patch.md) (2026-12-11), which settles Q16: we carry a Flatpak patch for the app data location and offer it upstream. Q11, on X11 apps, was settled by [D118](D118-x11-through-xwayland.md). Refined by [D124](D124-all-of-flathub.md): the catalog includes all of Flathub.
 
 ## Where the detail lives
 

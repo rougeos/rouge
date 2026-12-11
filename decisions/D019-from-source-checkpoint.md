@@ -6,7 +6,7 @@ date: 2026-12-10
 decided_by: orchestrator
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D109]
 specs:
   - specs/07-from-source-base.md
   - specs/06-build-pipeline.md
@@ -17,7 +17,7 @@ specs:
 
 The first two weeks of from-source work follow the plan and exit criteria in [07-from-source-base.md](../specs/07-from-source-base.md) section 8. Until those criteria are met, the Fedora image slice is kept as the comparison baseline and the fallback.
 
-**Status:** decided on 2026-12-10 by the orchestrator, following [D18](D018-from-source-base.md).
+**Status:** decided on 2026-12-10 by the orchestrator, following [D18](D018-from-source-base.md). At the checkpoint, on 2026-12-11, the owner chose to stay on the from-source base with several exit criteria not yet met ([D109](D109-stay-on-from-source-base.md)).
 
 ## Context
 
@@ -47,7 +47,7 @@ The plan was written before D18 removed the Containerfile. Its week-2 step that 
 
 ## Supersedes and superseded by
 
-Nothing.
+Nothing. Its checkpoint was closed by [D109](D109-stay-on-from-source-base.md), which records the results against each exit criterion.
 
 ## Where the detail lives
 

@@ -1,12 +1,12 @@
 ---
 id: D2
 title: A product for others to install, probably open source
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D122]
 specs:
   - specs/00-vision.md
   - specs/01-base-system.md
@@ -16,7 +16,7 @@ specs:
 
 Rouge is an operating system for other people to install on their own machines, not a personal setup. It will probably be released as open source.
 
-**Status:** decided on 2026-12-10 by the owner. The license itself is still open (Q12).
+**Status:** decided on 2026-12-10 by the owner. The license was open (Q12) until 2026-12-11, when the owner chose MIT, for now ([D122](D122-mit-license.md)).
 
 ## Context
 
@@ -44,7 +44,7 @@ A system that strangers install must work on hardware we have never seen. That t
 
 ## Supersedes and superseded by
 
-Nothing.
+Nothing. Refined by [D122](D122-mit-license.md): the license is MIT, for now.
 
 ## Where the detail lives
 

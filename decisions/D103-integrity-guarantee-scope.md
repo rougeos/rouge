@@ -1,12 +1,12 @@
 ---
 id: D103
 title: What the integrity guarantee covers, and what it cannot
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D106, D120]
 specs:
   - specs/21-boot-integrity.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 The guarantee of [D102](D102-os-integrity-guarantee.md) is a cryptographic one with stated limits, and those limits are accepted.
 
-**Status:** decided on 2026-12-10 by the owner.
+**Status:** decided on 2026-12-10 by the owner. On 2026-12-11 Secure Boot was made optional rather than mandatory ([D106](D106-secure-boot-encouraged.md)), so the scope below applies to machines with Secure Boot on.
 
 ## Context
 
@@ -50,11 +50,11 @@ The owner, shown this scope: "I'm fine with these guarantees." A guarantee that 
 ## Costs and accepted consequences
 
 - The public description of the product must state these limits wherever it states the guarantee.
-- One way to narrow the first limit was proposed and is still open: binding each user's folder key to the TPM as well as to the password, so that a modified system cannot open the folder even with the right password. It makes moving a disk to another machine, and recovering from a failed TPM, harder. The owner has not decided this (Q104).
+- One way to narrow the first limit was proposed and was open when this was decided: binding each user's folder key to the TPM as well as to the password, so that a modified system cannot open the folder even with the right password. It makes moving a disk to another machine, and recovering from a failed TPM, harder. It was decided on 2026-12-11 in [D120](D120-tpm-bound-user-folders.md): folders are bound.
 
 ## Supersedes and superseded by
 
-Refines [D102](D102-os-integrity-guarantee.md).
+Refines [D102](D102-os-integrity-guarantee.md). Refined by [D106](D106-secure-boot-encouraged.md): a user may run with Secure Boot off, which takes the machine outside this scope, and the OS must say so. Also refined by [D120](D120-tpm-bound-user-folders.md), which binds user folders to the TPM.
 
 ## Where the detail lives
 

@@ -1,12 +1,12 @@
 ---
 id: D28
 title: A verified, unencrypted OS; each user's folder encrypted and unlocked at sign-in
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D114, D120]
 specs:
   - specs/04-state-model.md
   - specs/05-agent-runtime.md
@@ -17,7 +17,7 @@ specs:
 
 The OS is verified but not encrypted. Each user's folder is encrypted separately and unlocked by that user's password at the sign-in screen, which is the only prompt after power-on. This was chosen over one shared encrypted volume unlocked in early boot.
 
-**Status:** decided on 2026-12-10 by the owner. How exactly a folder unlocks (password only, or also a security key or the TPM) is open (Q25), as is which account service implements it (Q52).
+**Status:** decided on 2026-12-10 by the owner. How exactly a folder unlocks was open (Q25); on 2026-12-11 [D120](D120-tpm-bound-user-folders.md) bound each folder key to the TPM as well as the password, with a recovery key. Which account service implements it was set on 2026-12-11 by [D114](D114-homed-behind-our-front-end.md): systemd-homed behind our own front end, if it passes a stress test.
 
 ## Context
 
@@ -53,7 +53,7 @@ The state model adds what this gives compared with the FileVault shape: both giv
 
 ## Supersedes and superseded by
 
-Nothing. It changed open question Q25: there is no longer a single data volume unlocked at boot.
+Nothing. It changed open question Q25: there is no longer a single data volume unlocked at boot. Refined by [D114](D114-homed-behind-our-front-end.md), which chose the account service and closed Q52, and by [D120](D120-tpm-bound-user-folders.md), which binds each folder to the TPM as well as the password.
 
 ## Where the detail lives
 

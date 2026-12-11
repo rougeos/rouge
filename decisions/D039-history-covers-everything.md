@@ -1,12 +1,12 @@
 ---
 id: D39
 title: History covers the whole user folder
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D115]
 specs:
   - specs/09-agent-safety-snapshots.md
   - specs/20-backup.md
@@ -16,7 +16,7 @@ specs:
 
 Snapshot history applies to everything in the user's folder: `user`, `apps` and `config`. Folders an agent cannot reach may be snapshotted less often; an agent with access to `user` only does not trigger snapshots of `apps`.
 
-**Status:** decided on 2026-12-10 by the owner. The remaining snapshot defaults (schedule, retention, space budget) are open (Q100).
+**Status:** decided on 2026-12-10 by the owner. The remaining snapshot defaults (schedule, retention, space budget) were open (Q100). On 2026-12-11 [D115](D115-snapshot-schedule.md) set a first schedule and retention: every 15 minutes, kept for 14 days. Thinning and the space budget are still open (Q100).
 
 ## Context
 
@@ -41,7 +41,7 @@ The owner: "We can have history apply to everything, but maybe we'll snapshot th
 
 ## Supersedes and superseded by
 
-Nothing.
+Nothing. Refined by [D115](D115-snapshot-schedule.md).
 
 ## Where the detail lives
 

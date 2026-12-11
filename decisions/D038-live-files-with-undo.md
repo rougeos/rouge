@@ -1,12 +1,12 @@
 ---
 id: D38
 title: Agents work on live files, with continuous snapshots and undo
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D115]
 specs:
   - specs/09-agent-safety-snapshots.md
   - specs/05-agent-runtime.md
@@ -16,7 +16,7 @@ specs:
 
 Agents work directly on the user's real files, with continuous snapshots and undo. A smarter variant, in which an agent's changes pass through an overlay and reach the real files only after a snapshot, is left for when agent work starts.
 
-**Status:** decided on 2026-12-10 by the owner. The overlay variant is a later question (Q103).
+**Status:** decided on 2026-12-10 by the owner. The overlay variant is a later question (Q103). A first snapshot schedule was set on 2026-12-11 ([D115](D115-snapshot-schedule.md)): every 15 minutes, kept for 14 days, with the faster cadence during agent work deferred.
 
 ## Context
 
@@ -47,7 +47,7 @@ The spec's case for model A as the default: apps already write to the user's fil
 
 ## Supersedes and superseded by
 
-Nothing. It closed open question Q59. The overlay idea is Q103.
+Nothing. It closed open question Q59. The overlay idea is Q103. Refined by [D115](D115-snapshot-schedule.md). Under it, the one-minute cadence mentioned above is deferred, so for now a file created and deleted within 15 minutes may be in no snapshot.
 
 ## Where the detail lives
 

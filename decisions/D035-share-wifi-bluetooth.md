@@ -1,12 +1,12 @@
 ---
 id: D35
 title: Shared config holds all Wi-Fi networks and all Bluetooth devices
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D110]
 specs:
   - specs/04-state-model.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 Every Wi-Fi network any user saves and every Bluetooth device any user pairs goes into the machine's shared config, automatically. There is no share switch and, for now, no exception. With the hostname ([D33](D033-hostname-in-shared-config.md)), that is the whole of shared config. VPNs and everything else stay with the user.
 
-**Status:** decided on 2026-12-10 by the owner. Restrictions may be added later (Q6).
+**Status:** decided on 2026-12-10 by the owner. Restrictions may be added later (Q6). How these items are protected on disk was decided on 2026-12-11 ([D110](D110-machine-area.md)).
 
 ## Context
 
@@ -43,7 +43,7 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen, a networ
 
 ## Supersedes and superseded by
 
-Refines [D30](D030-shared-config.md) and replaces its "private unless a user shares it" reading. It closed open question Q51. Candidate restrictions are listed in Q6.
+Refines [D30](D030-shared-config.md) and replaces its "private unless a user shares it" reading. It closed open question Q51. Candidate restrictions are listed in Q6. Refined by [D110](D110-machine-area.md): these items sit in one small encrypted area of the machine's own.
 
 ## Where the detail lives
 

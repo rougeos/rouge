@@ -1,12 +1,12 @@
 ---
 id: D1
 title: Target both x86_64 and aarch64
-status: decided
+status: refined
 date: 2026-12-10
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D117]
 specs:
   - specs/01-base-system.md
   - specs/07-from-source-base.md
@@ -17,7 +17,7 @@ specs:
 
 Rouge is built for both 64-bit PC processors (x86_64) and 64-bit ARM processors (aarch64), as equals. Neither is a secondary port.
 
-**Status:** decided on 2026-12-10 by the owner.
+**Status:** decided on 2026-12-10 by the owner. The first real machines for each architecture were named on 2026-12-11 ([D117](D117-first-hardware.md)).
 
 ## Context
 
@@ -43,7 +43,7 @@ No reason was recorded.
 
 ## Supersedes and superseded by
 
-Nothing.
+Nothing. Refined by [D117](D117-first-hardware.md), which names the first real hardware: two Apple Silicon Macs on aarch64, a Framework 13 and probably an Alienware desktop on x86_64.
 
 ## Where the detail lives
 

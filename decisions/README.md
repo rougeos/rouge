@@ -50,7 +50,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
-| [D2](D002-product-for-others.md) | A product for others to install, probably open source | decided | 2026-12-10 |
+| [D2](D002-product-for-others.md) | A product for others to install, probably open source | refined | 2026-12-10 |
 | [D3](D003-desktop-style.md) | The desktop draws on Olo, with a modern style, and not on COSMIC | decided | 2026-12-10 |
 | [D7](D007-github-builds-orbstack.md) | Builds run on GitHub; OrbStack for local Linux machines | decided | 2026-12-10 |
 | [D8](D008-agent-delegation.md) | Delegated work goes to Claude 5.5 agents; Codex is the escape hatch | decided | 2026-12-10 |
@@ -60,12 +60,13 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D16](D016-who-commits.md) | The orchestrator commits; delegated agents do not | refined | 2026-12-10 |
 | [D17](D017-local-build-machine.md) | Local builds and boot tests run on the development Mac for now | decided | 2026-12-10 |
 | [D29](D029-work-branches.md) | Delegated agents may push to a named work branch | decided | 2026-12-10 |
+| [D122](D122-mit-license.md) | The license is MIT, for now | decided | 2026-12-11 |
 
 ### Base and build
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
-| [D1](D001-both-architectures.md) | Target both x86_64 and aarch64 | decided | 2026-12-10 |
+| [D1](D001-both-architectures.md) | Target both x86_64 and aarch64 | refined | 2026-12-10 |
 | [D9](D009-fedora-bootc-base.md) | The base is Fedora image mode (bootc) | superseded | 2026-12-10 |
 | [D10](D010-reproducibility-definition.md) | "Reproducible" means pinned inputs now, bit-for-bit as a measured goal | decided | 2026-12-10 |
 | [D11](D011-built-upon-fedora.md) | Being "built upon Fedora" is accepted | superseded | 2026-12-10 |
@@ -75,33 +76,51 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D20](D020-public-build-caches.md) | Builds start on public caches only; our own cache is deferred | decided | 2026-12-10 |
 | [D27](D027-image-on-ghcr.md) | The OS image is published to GHCR for now | decided | 2026-12-10 |
 | [D101](D101-disk-layout.md) | Disk layout: an EFI partition plus one btrfs partition | decided | 2026-12-10 |
-| [D102](D102-os-integrity-guarantee.md) | A hard guarantee that the OS is exactly what was shipped | decided | 2026-12-10 |
-| [D103](D103-integrity-guarantee-scope.md) | What the integrity guarantee covers, and what it cannot | decided | 2026-12-10 |
+| [D102](D102-os-integrity-guarantee.md) | A hard guarantee that the OS is exactly what was shipped | refined | 2026-12-10 |
+| [D103](D103-integrity-guarantee-scope.md) | What the integrity guarantee covers, and what it cannot | refined | 2026-12-10 |
 | [D104](D104-x86-first-aarch64-on-mac.md) | x86_64 first for now; aarch64 boot-tested on the owner's Mac | decided | 2026-12-10 |
 | [D105](D105-github-cache-for-our-elements.md) | Our own build results are cached with GitHub's built-in cache | decided | 2026-12-10 |
+| [D106](D106-secure-boot-encouraged.md) | Secure Boot is strongly encouraged, not mandatory | decided | 2026-12-11 |
+| [D107](D107-separate-debug-key.md) | Debug builds are signed with a separate key that product machines never trust | decided | 2026-12-11 |
+| [D109](D109-stay-on-from-source-base.md) | The from-source base stays, with some exit criteria not yet met | decided | 2026-12-11 |
+| [D117](D117-first-hardware.md) | First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop | decided | 2026-12-11 |
+| [D119](D119-sleep-and-power.md) | Sleep and power management on laptops are paramount | decided | 2026-12-11 |
+| [D121](D121-signing-keys.md) | Signing starts with a key held as a GitHub secret; machines trust two keys so keys can be rotated | refined | 2026-12-11 |
+| [D123](D123-keep-systemd.md) | systemd stays as the init and service manager, behind our own interfaces | decided | 2026-12-11 |
+| [D125](D125-second-key-offline.md) | The second trusted signing key is generated and kept offline by the owner | decided | 2026-12-11 |
 
 ### Users, files and state
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
 | [D22](D022-multi-user.md) | Multi-user, with no machine-wide shared settings | refined | 2026-12-10 |
-| [D25](D025-three-folders.md) | Each user's folder holds exactly apps, config and user | decided | 2026-12-10 |
-| [D28](D028-verified-os-encrypted-users.md) | A verified, unencrypted OS; each user's folder encrypted and unlocked at sign-in | decided | 2026-12-10 |
+| [D25](D025-three-folders.md) | Each user's folder holds exactly apps, config and user | refined | 2026-12-10 |
+| [D28](D028-verified-os-encrypted-users.md) | A verified, unencrypted OS; each user's folder encrypted and unlocked at sign-in | refined | 2026-12-10 |
 | [D30](D030-shared-config.md) | A small shared config store for the machine | refined | 2026-12-10 |
 | [D31](D031-runtime-cache.md) | Beyond the OS, the machine holds shared values and a runtime cache | superseded | 2026-12-10 |
 | [D33](D033-hostname-in-shared-config.md) | The hostname is stored in shared config | decided | 2026-12-10 |
-| [D35](D035-share-wifi-bluetooth.md) | Shared config holds all Wi-Fi networks and all Bluetooth devices | decided | 2026-12-10 |
+| [D35](D035-share-wifi-bluetooth.md) | Shared config holds all Wi-Fi networks and all Bluetooth devices | refined | 2026-12-10 |
 | [D36](D036-btrfs.md) | The filesystem is btrfs | decided | 2026-12-10 |
+| [D110](D110-machine-area.md) | Shared config sits in one small encrypted area, opened by the TPM or by any user signing in | decided | 2026-12-11 |
+| [D111](D111-account-cards.md) | Account cards are kept at machine level, readable before sign-in | decided | 2026-12-11 |
+| [D112](D112-administration.md) | Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset | decided | 2026-12-11 |
+| [D113](D113-before-sign-in.md) | Before anyone signs in, only time sync and OS updates run | decided | 2026-12-11 |
+| [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | decided | 2026-12-11 |
+| [D120](D120-tpm-bound-user-folders.md) | Each user's folder key is bound to the TPM as well as the password, with a recovery key | decided | 2026-12-11 |
 
 ### Apps
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
-| [D21](D021-flatpak.md) | The app model is Flatpak | decided | 2026-12-10 |
+| [D21](D021-flatpak.md) | The app model is Flatpak | refined | 2026-12-10 |
 | [D24](D024-app-access.md) | Apps reach their own folder and the user's files, not other apps or settings | decided | 2026-12-10 |
 | [D26](D026-apps-read-write-user-files.md) | Apps get read-write access to all of the user's files | decided | 2026-12-10 |
 | [D32](D032-app-folders-hold-data.md) | An app's folder holds its data, not necessarily its code | refined | 2026-12-10 |
 | [D34](D034-no-shared-cache.md) | No shared cache for now; each user's apps and runtimes are their own | decided | 2026-12-10 |
+| [D108](D108-flatpak-app-data-patch.md) | We carry a small Flatpak patch so app data lives in apps/<app>/, and offer it upstream | decided | 2026-12-11 |
+| [D118](D118-x11-through-xwayland.md) | X11 apps are allowed through an optional XWayland in a separate process | decided | 2026-12-11 |
+| [D124](D124-all-of-flathub.md) | The app catalog includes all of Flathub | refined | 2026-12-11 |
+| [D127](D127-flathub-direct-first.md) | Flathub is added through its own servers at first, beside our own registry | decided | 2026-12-11 |
 
 ### Agents and safety
 
@@ -112,14 +131,17 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D6](D006-agent-harnesses.md) | The agent manager hosts Claude Code, Codex and Antigravity | decided | 2026-12-10 |
 | [D23](D023-agent-access.md) | Agents reach the user's files, not their settings or apps | decided | 2026-12-10 |
 | [D37](D037-safe-agent-work.md) | The OS makes agent work safe; continuous snapshots are one means | decided | 2026-12-10 |
-| [D38](D038-live-files-with-undo.md) | Agents work on live files, with continuous snapshots and undo | decided | 2026-12-10 |
-| [D39](D039-history-covers-everything.md) | History covers the whole user folder | decided | 2026-12-10 |
+| [D38](D038-live-files-with-undo.md) | Agents work on live files, with continuous snapshots and undo | refined | 2026-12-10 |
+| [D39](D039-history-covers-everything.md) | History covers the whole user folder | refined | 2026-12-10 |
+| [D115](D115-snapshot-schedule.md) | For now, a snapshot every 15 minutes, kept for 14 days | refined | 2026-12-11 |
+| [D126](D126-snapshot-retention-tiers.md) | Snapshot retention is tiered by age, shorter locally and longer on a backup destination | decided | 2026-12-11 |
 
 ### Backup
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
-| [D100](D100-off-machine-backup.md) | Off-machine backup is a launch feature | decided | 2026-12-10 |
+| [D100](D100-off-machine-backup.md) | Off-machine backup is a launch feature | refined | 2026-12-10 |
+| [D116](D116-backup-design.md) | One encrypted backup format, read from snapshots; external drive and S3-compatible storage at launch | refined | 2026-12-11 |
 
 ### Desktop
 

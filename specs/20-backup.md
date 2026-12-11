@@ -1,6 +1,6 @@
 # 20. Backup: everything that is yours, off the machine, automatically
 
-Status: **Proposed, awaiting owner decision.** Decided: off-machine backup is a launch feature, as simple as Time Machine, built on filesystem snapshots (D100). This spec answers Q102. It relies on D22 and D28 (several users, each user's folder encrypted and unlocked by their password at sign-in), D25 (each folder holds exactly `apps/`, `config/` and `user/`), D34 (each user's app code and runtimes are a deletable cache inside their own folder), D35 (shared config is the hostname, Wi-Fi networks and Bluetooth devices), D36 (btrfs inside each user's folder) and D38 and D39 (continuous local history of all three folders). Local history is [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md); the folder layout, shared config and resets are [04-state-model.md](04-state-model.md). See [open-questions.md](open-questions.md). Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
+Status: **Partly decided.** Decided: off-machine backup is a launch feature, as simple as Time Machine, built on filesystem snapshots (D100); one encrypted, deduplicating backup format (restic's) for every destination, read from the local snapshots, with an external drive and S3-compatible storage at launch (D116, 2026-12-11); retention on a backup destination tiered by age (D126, 2026-12-11). The rest is proposed; the questions left are in section 13 (Q102). Nothing is tested. This spec answers Q102. It relies on D22 and D28 (several users, each user's folder encrypted and unlocked by their password at sign-in), D25 (each folder holds exactly `apps/`, `config/` and `user/`), D34 (each user's app code and runtimes are a deletable cache inside their own folder), D35 (shared config is the hostname, Wi-Fi networks and Bluetooth devices), D36 (btrfs inside each user's folder) and D38 and D39 (continuous local history of all three folders). Local history is [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md); the folder layout, shared config and resets are [04-state-model.md](04-state-model.md). See [open-questions.md](open-questions.md). Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
 ## Summary: the recommended design on one page
 
@@ -13,7 +13,7 @@ Status: **Proposed, awaiting owner decision.** Decided: off-machine backup is a 
 3. **The copy is made by one standard backup format, the same for every destination**: the repository format of restic, a mature open-source backup tool. It splits files into pieces, stores each piece once (deduplication: unchanged data is never sent twice), and encrypts everything before it leaves the machine. It works on a USB drive and on cloud storage alike, needs nothing special at the far end, and an interrupted backup picks up where it stopped.
 4. **Every user has their own backup, encrypted with their own keys.** Several users can share one drive; none can read another's backup, and neither can the machine's administrator. Backups run for each user while that user is signed in (their folder is locked otherwise), and once more as they sign out.
 5. **Three keys open your backup:** your password, a recovery key you keep on paper (the same one that opens your folder), and a hidden key on this computer so that backups run without asking. Changing your password updates the backup at the next run.
-6. **Old backups are thinned like Time Machine's:** every hour for a day, every day for a month, every week after that, and the oldest weeks are deleted when the destination is full. Settings shows "Last backed up: 10 minutes ago" and warns you if it has been too long. There is nothing else to set.
+6. **Old backups are thinned** (decided, D126): every hour for 2 days, every day for 30 days, every week for a year, every month after that, and the oldest are deleted when the destination is full. Settings shows "Last backed up: 10 minutes ago" and warns you if it has been too long. There is nothing else to set.
 7. **Restoring:** the file manager's "Versions" view shows one timeline that runs from local history back through the backup. "Restore this app's data to Tuesday" is one action. On a new or reset machine, first-time setup offers "Restore from a backup": connect the drive or sign in to the cloud destination, type your password, and your account comes back, after which your apps download again.
 8. **Backups are checked**: a quick check after every run, a rotating full read of the stored data, and an alarm if the destination ever looks older than what this computer last wrote.
 
@@ -279,7 +279,14 @@ Time Machine keeps hourly backups for the past 24 hours, daily backups for the p
 - one per day for the last 30 days;
 - one per week before that, **until the destination is full**, then the oldest weeks are deleted.
 
-On a drive, "full" means free space below a margin (proposed: 10% of the drive or 20 GB, whichever is smaller). In the cloud there is no "full"; proposed default: keep weekly backups for one year, with an optional size limit (owner question 5).
+**Decided (D126, 2026-12-11), in place of the above, as a starting point the owner expects to adjust.** The owner's direction: tiers by age, with more kept on the backup disk than locally ([09](09-agent-safety-snapshots.md) section 5.1). The numbers are the orchestrator's, accepted by the owner ("Yes. We'll tweak later."):
+
+- one per hour for the last 2 days;
+- one per day for the last 30 days;
+- one per week for the last year;
+- one per month after that, **until the destination is full**, then the oldest are dropped first.
+
+On a drive, "full" means free space below a margin (proposed: 10% of the drive or 20 GB, whichever is smaller). In the cloud there is no "full"; whether a size limit applies there is open (owner question 5).
 
 **Unlike Time Machine, tell the user before the oldest backups go.** Time Machine deletes old backups without warning, and users report months disappearing unnoticed ([Apple Community](https://discussions.apple.com/thread/254427898)). Proposed: the first time thinning-because-full deletes anything, a notification says "Your backup drive is full. Backups older than March 2026 are being removed to make room." Afterwards, Settings shows "Oldest backup: …".
 
@@ -405,11 +412,13 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine) wi
 
 ## 13. Questions only the owner can answer
 
-1. **Mechanism:** one standard encrypted backup format (restic's) for every destination, read from local snapshots (recommended), or btrfs snapshot transfer to drives with a second mechanism for the cloud?
+Questions 1 and 3 were decided on 2026-12-11 (D116), and part of question 5 (D126); they are kept for the record. The rest are Q102.
+
+1. **Mechanism:** one standard encrypted backup format (restic's) for every destination, read from local snapshots (recommended), or btrfs snapshot transfer to drives with a second mechanism for the cloud? **Decided (D116): one format, restic's, read from local snapshots.**
 2. **Password on cloud backups:** may a backup in the cloud be opened with the user's password (recommended: yes, with a strong KDF, so restoring needs only what the user remembers), or only with the recovery key, which is safer against someone guessing passwords at the provider but is lost more often?
-3. **Launch destinations:** external drive and S3-compatible storage (recommended), with network shares next? Or network shares at launch as well, accepting more support burden?
+3. **Launch destinations:** external drive and S3-compatible storage (recommended), with network shares next? Or network shares at launch as well, accepting more support burden? **Decided (D116): external drive and S3-compatible storage at launch.** When network shares come is open.
 4. **Backups only while signed in,** plus a final backup at sign-out (recommended): acceptable?
-5. **Cloud retention and cost:** keep weekly backups for one year in the cloud by default, with an optional size limit? How much of the stored data may the weekly check download?
+5. **Cloud retention and cost:** keep weekly backups for one year in the cloud by default, with an optional size limit? How much of the stored data may the weekly check download? **Retention tiers decided (D126)**; a size limit in the cloud and the check's download budget are open.
 6. **Wi-Fi in backups:** leave shared config out of backups entirely (recommended), or save the Wi-Fi networks a user added into their backup?
 7. **Labels on the destination:** show each backup's username, machine name and last backup time in clear, so setup can list them (recommended, as Time Machine shows machine names), or keep everything opaque and find a user's backup by trying their password?
 8. **Shared drive space:** each user thins only their own backups when the drive is full (recommended), or a fixed share of the drive per user?

@@ -1,6 +1,6 @@
 # 07 — A from-source base (BuildStream on freedesktop-sdk) versus Fedora bootc
 
-**Status: Decided on 2026-12-10, differently from this document's recommendation.** The owner chose to switch to a from-source base now, built entirely with BuildStream on freedesktop-sdk alone, with the desktop as a BuildStream element and no Containerfile (decision D18 in [open-questions.md](open-questions.md)). The document recommended staying on Fedora and described a hybrid with a Containerfile product layer; read its hybrid sections with that layer replaced by BuildStream elements. The plan and exit criteria in section 8 are adopted (D19), and week one has been done ([08-base-build.md](08-base-build.md)). Build caching was decided later: public freedesktop-sdk caches, plus GitHub's built-in cache for our own elements; a cache server of our own is deferred (D20, D105, Q40). Where this document calls for our own cache server, read that. Research and spike date: 2026-12-10. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
+**Status: Decided on 2026-12-10, differently from this document's recommendation.** The owner chose to switch to a from-source base now, built entirely with BuildStream on freedesktop-sdk alone, with the desktop as a BuildStream element and no Containerfile (decision D18 in [open-questions.md](open-questions.md)). The document recommended staying on Fedora and described a hybrid with a Containerfile product layer; read its hybrid sections with that layer replaced by BuildStream elements. The plan and exit criteria in section 8 are adopted (D19), and week one and part of week two have been done ([08-base-build.md](08-base-build.md)). At the checkpoint, on 2026-12-11, the owner confirmed the from-source base with several exit criteria not met (D109, section 8). Build caching was decided later: public freedesktop-sdk caches, plus GitHub's built-in cache for our own elements; a cache server of our own is deferred (D20, D105, Q40). Where this document calls for our own cache server, read that. Research and spike date: 2026-12-10. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
 
 ## 1. Summary
 
@@ -412,6 +412,8 @@ Adopted as the plan by D19, with the product layer as BuildStream elements inste
 - **A kernel bump from tag to signed image in under a day: not measured.** A timed kernel bump is not done. Our kernel alone builds in 51 minutes on x86_64 and 43 on aarch64 ([08](08-base-build.md) section 8.2).
 - **Also open:** the kernel logs fs-verity errors on correct data, with the cause unknown ([08](08-base-build.md) section 9.1, Q109).
 
+**Decided at the checkpoint (D109, 2026-12-11):** the project stays on the from-source base and does not fall back to the Fedora image, with the criteria above that are not met left as work to do. The owner accepted the orchestrator's recommendation; the orchestrator's view was that none of the unmet criteria points to a dead end. Week two's written comparison against the Fedora slice (item 5) was not done. The Fedora image stays under `reference/` as a comparison baseline.
+
 ## 9. What this work left outside the project folder
 
 Inventory as of 2026-12-11 01:30 UTC:
@@ -434,7 +436,7 @@ Nothing was installed on the Mac itself.
 4. **Is a Containerfile that only layers our product on a BuildStream-built base "Dockerfile-type config"?** This is Q34. The OS itself would be BuildStream YAML.
 5. **Is depending on Fedora's shim acceptable** after leaving Fedora, or should we plan for setup-mode enrollment or our own shim review?
 6. **Timeline tolerance.** Dakota's experience suggests the base work alone can take months. Is it acceptable for the desktop work to wait on it, or must base work run behind the desktop?
-7. **Hardware scope for v1** (Q8). The from-source route makes us responsible for kernel and firmware behaviour on every machine we claim to support, especially aarch64 laptops.
+7. **Hardware scope for v1** (Q8). The from-source route makes us responsible for kernel and firmware behaviour on every machine we claim to support, especially aarch64 laptops. **Answered in part by D117 (2026-12-11):** the first real hardware is a MacBook Air M5 and a Mac mini M6 on aarch64, a Framework 13 and probably an Alienware desktop on x86_64. The full v1 hardware scope is not set.
 
 ## 11. Desktop dependencies checked against freedesktop-sdk 26.08.6
 
