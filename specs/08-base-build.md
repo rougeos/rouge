@@ -128,6 +128,7 @@ Our fix is `os/files/oci/normalize-layers.py`, run at the end of `oci/image.bst`
 | aarch64 | Owner's Mac, QEMU 11.1.4 with HVF, edk2, **no TPM** | ext4 | podman-repacked, disk installed on the arm runner | 60 s | Login prompt after 153 s; the kernel had been up for 20 s, the rest was firmware |
 | aarch64 | Hosted arm runner, QEMU without acceleration (TCG) | ext4 | podman-repacked | | Reached the switch to the real root, then services timed out; no login prompt within 35 minutes. Expected: no KVM on those runners |
 | aarch64 | Owner's Mac, QEMU 11.1.4 with HVF, edk2, no TPM | **btrfs** | rewritten layer, disk installed on the arm runner ([run](https://github.com/rougeos/rouge/actions/runs/48718794139)) | | Login prompt after 22 s |
+| aarch64 | Same, **with swtpm** (`ppi=off`) | btrfs | same disk | | Login prompt after 87 s; TPM 2.0 detected |
 | x86_64 | Hosted runner, KVM | **btrfs, installed by default** (the image's install configuration) | built in the same run, end to end | 60 s | Login prompt after 18 s ([run 48722826456](https://github.com/rougeos/rouge/actions/runs/48722826456)) |
 | x86_64 | Hosted runner, KVM | **ESP plus one btrfs partition, OS in subvolume `@os`** (section 6.3) | rewritten layer | 44 s | Login prompt after 24 s ([run 48728705494](https://github.com/rougeos/rouge/actions/runs/48728705494)) |
 
@@ -135,7 +136,7 @@ The x86_64 boot is clean apart from one kernel message: `regulatory.db` (the Wi-
 
 **Filesystems.** btrfs (owner decision D36) is the default since the commit "Install with a btrfs root by default (D36)". bootc's composefs backend works on it without extra options: btrfs supports fs-verity natively, and the kernel and initramfs carry btrfs. ext4 still works with `--filesystem ext4`; bootc then creates it with the `verity` feature.
 
-**TPM on the Mac.** QEMU 11.1.4 aborts under HVF as soon as an aarch64 TPM device is added (`tpm-tis-device`: `HV_BAD_ARGUMENT`). `boot-qemu` therefore leaves the TPM out for aarch64 under HVF. The boot itself does not need a TPM yet. A TPM matters once disk encryption or measured boot is added; testing it on aarch64 will need another device model, a newer QEMU, or a hosted runner with KVM.
+**TPM on the Mac.** QEMU 11.1.4 aborts under HVF when the aarch64 TPM device has its physical-presence interface on (`tpm-tis-device`: `HV_BAD_ARGUMENT`). With `ppi=off`, which `boot-qemu` now sets, the btrfs disk boots with an swtpm TPM 2.0 that the kernel detects (`tpm_tis MSFT0101:00: 2.0 TPM`). It reaches a login prompt in 87 s, most of it in firmware, which measures into the TPM. The two earlier Mac boots ran without a TPM.
 
 ### 6.3 Disk layout
 
@@ -268,7 +269,7 @@ The simplest option that gives enough space is to delete the big preinstalled di
 - x86_64 boots to a login prompt under KVM with ext4 and btrfs roots, and in the D101 layout (ESP plus one btrfs partition, OS in `@os`, a sibling `@home` untouched by install).
 - The whole pipeline in one CI run: build, layer rewrite, lint, install with the default btrfs root, boot.
 - The disk layout, partition sizes and ESP contents (section 6.3); the boot policy on fs-verity, from the install log and the kernel command line (section 6.4).
-- aarch64 boots to a login prompt under HVF on the Mac, with ext4 and btrfs roots, without a TPM.
+- aarch64 boots to a login prompt under HVF on the Mac, with ext4 and btrfs roots, and with a software TPM.
 - Our kernel builds with our certificate on both hosted runners, and its configuration trusts that certificate.
 - The root cause of the install failure, read in the layer bytes and in fdsdk's code; and that the rewrite fixes it.
 - Free disk on both runner types, before and after cleanup.
@@ -283,5 +284,4 @@ The simplest option that gives enough space is to delete the big preinstalled di
 
 - Logging in to the booted system.
 - Signed modules and Secure Boot.
-- A TPM on aarch64.
 - A reproducibility comparison.
