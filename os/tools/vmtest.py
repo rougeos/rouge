@@ -70,6 +70,8 @@ class VM:
                 if os.path.exists(tsock):
                     break
                 time.sleep(0.1)
+            else:
+                raise RuntimeError(f"swtpm did not create {tsock}")
             args += ["-chardev", f"socket,id=chrtpm,path={tsock}",
                      "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
                      "-device", "tpm-tis,tpmdev=tpm0"]
