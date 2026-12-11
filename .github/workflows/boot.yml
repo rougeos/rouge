@@ -9,7 +9,7 @@ on:
   # base run (PUSH_IMAGE_RUN below), once per diagnostic fix listed in the matrix.
   push:
     branches: [base/week1]
-    paths: [.github/workflows/boot.yml]
+    paths: [.github/workflows/boot.yml, os/files/oci/normalize-layers.py, os/tools/repack-image]
   workflow_call:
     inputs:
       run-id: {type: string, required: false, default: ''}
