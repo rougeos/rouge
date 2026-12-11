@@ -698,12 +698,27 @@ def t_product():
     if not A.product_disk:
         return
     d = overlay("P0", base=A.product_disk)
-    with vm(d, "P0") as v:
+    # The product image is sealed with its own keys (D107); the firmware
+    # trusts those, not the test image's.
+    pvars = None
+    if A.product_keys:
+        pvars = os.path.join(A.work, "vars-P0.fd")
+        vmtest.enrolled_vars(A.product_keys, pvars)
+    with vm(d, "P0", vars_file=pvars) as v:
         p, _ = v.wait([r"login:"], 300)
         auto = bool(re.search(r"automatic login", v.text()))
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
                "A login prompt appears; no automatic login", p is not None and not auto,
                f"login prompt: {p is not None}; automatic login: {auto}\n{tail(v, 12)}")
+    if A.product_keys:
+        # D107 the other way round: firmware that trusts only the test
+        # image's keys must refuse the product image's boot loader.
+        d = overlay("P1", base=A.product_disk)
+        with vm(d, "P1") as v:
+            p, _ = v.wait([r"login:", KERNEL_UP], 120)
+            record("P1", "Product image under firmware that trusts only the test image's keys",
+                   "The firmware refuses it; no kernel starts", p is None,
+                   f"kernel or login seen: {p}\n{grep(v, r'(?i)Access Denied|Security Violation|failed to load', 4)}\n{tail(v, 8)}")
 
 
 def t_update():
@@ -803,6 +818,7 @@ def main():
     ap.add_argument("--disk", required=True)
     ap.add_argument("--product-disk")
     ap.add_argument("--keys", required=True)
+    ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
     ap.add_argument("--dump", required=True)
     ap.add_argument("--uki-cmdline", required=True)
     ap.add_argument("--tools", required=True)

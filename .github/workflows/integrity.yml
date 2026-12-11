@@ -78,6 +78,10 @@ jobs:
     - name: Throwaway test keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        # The product image gets its own keys (decision D107: a debug or test
+        # build's key is never trusted by product machines), throwaway too.
+        { echo "product image:"; os/tools/test-keys "$RUNNER_TEMP/keys-product"; } | tee -a out/test-key-fingerprints.txt
+        mkdir -p out/product-certs && cp "$RUNNER_TEMP"/keys-product/*.crt out/product-certs/
         cp "$RUNNER_TEMP"/keys/*.crt out/
     - name: Load images and tools
       run: |
@@ -94,7 +98,7 @@ jobs:
         t0=$(date +%s)
         sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test.log
         echo "seal_seconds=$(( $(date +%s) - t0 ))" | tee out/timing.txt
-        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-product.log
+        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys-product" 2>&1 | tee out/seal-product.log
         # The same image sealed again with the same keys must give the same
         # digest and the same signed files (spec 21 section 6.4).
         sudo SEAL_OUT=out/seal-test-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-again "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test-again.log
@@ -124,14 +128,14 @@ jobs:
       run: |
         t0=$(date +%s)
         sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --product-disk out/product.raw \
-          --keys "$RUNNER_TEMP/keys" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
+          --keys "$RUNNER_TEMP/keys" --product-keys "$RUNNER_TEMP/keys-product" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
           --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel "$KERNEL" \
           --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log
         echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         cat out/seal-determinism.txt out/results/results.md >> "$GITHUB_STEP_SUMMARY"
     - name: Delete the keys
       if: always()
-      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
+      run: sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-product" && echo "keys deleted"
     - name: Report
       if: always()
       run: |

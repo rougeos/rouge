@@ -50,7 +50,7 @@ class VM:
         sockpath = os.path.join(work, f".serial-{os.getpid()}-{id(self)}.sock")
         if os.path.exists(sockpath):
             os.unlink(sockpath)
-        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", "host",
+        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", "max" if self.accel == "tcg" else "host",
                 "-smp", "4", "-m", str(self.memory), "-display", "none", "-monitor", "none"]
         if self.arch == "aarch64":
             # Secure Boot on aarch64 needs no SMM: the variable store is

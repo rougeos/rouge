@@ -92,7 +92,9 @@ Coverage is measured with `bst artifact show --deps all` on an empty local cache
 | `oci/test/image.bst` | aarch64 | 766 | 754 | 12 | 98.4% |
 | `kernel/linux.bst` (`kernel=rouge`) | both | 190 | 188 | 2 | 98.9% |
 
-Measured in week two with fdsdk's kernel; week three changes only our own elements. What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, autologin, and the `oci/` and `oci/test/` elements. x86_64 also builds three small fdsdk configuration elements the public cache lacks for that architecture (`vm/config/pipewire.bst`, `vm/config/seatd.bst`, `vm/mesa-default.bst`).
+Measured in week two with fdsdk's kernel; week three changes only our own elements.
+
+**Finding, week three: the public cache lost data it still lists.** In base run [48847506577](https://github.com/rougeos/rouge/actions/runs/48847506577) (x86_64), `bst artifact show` reported 752 of 768 elements available remotely (97.9%), yet when pulling, the server answered `does not have artifact … cached` for `components/_private/systemd-base.bst` and others, and BuildStream built **71 fdsdk elements from source** (systemd, dracut, btrfs-progs, linux-firmware, the GStreamer plugins and everything above them). The image job then ran for more than two and a half hours before it was cancelled by a newer push. The repro run of the first week-three commit took about three and a half hours for the same reason. Nothing of ours changes fdsdk's cache keys (the junction is unchanged, and the keys matched across builds); the server appears to keep artifact records whose data it has evicted. The coverage measurement therefore overstates what a build can pull; a pull-based check is needed. Our own cache holds only our elements, so it does not help here. What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tools, autologin, and the `oci/` and `oci/test/` elements. x86_64 also builds three small fdsdk configuration elements the public cache lacks for that architecture (`vm/config/pipewire.bst`, `vm/config/seatd.bst`, `vm/mesa-default.bst`).
 
 ### 4.2 Our own cache, in GitHub's cache
 
@@ -134,7 +136,7 @@ Where the space goes, measured in week two on the x86_64 image with our kernel (
 
 ### 6.1 The `build-oci` end-of-archive bug and its workaround
 
-`bootc install` first failed with `Unexpected EOF in splitstream`. fdsdk's `build-oci` (`files/oci/oci_builder/image_builder.py`, `build_layer`, at 26.08.6) hashes and copies the layer's tar file before the Python `tarfile` object is closed, so the layer lacks tar's end-of-archive marker. podman accepts that; composefs-rs, which bootc uses, does not. `os/files/oci/normalize-layers.py`, run at the end of each image element, rewrites the layer with the archive properly closed and updates the manifest, config and index. Per decision D105 this stays a workaround; no upstream report is filed.
+`bootc install` first failed with `Unexpected EOF in splitstream`. fdsdk's `build-oci` (`files/oci/oci_builder/image_builder.py`, `build_layer`, at 26.08.6) hashes and copies the layer's tar file before the Python `tarfile` object is closed, so the layer lacks tar's end-of-archive marker. podman accepts that; composefs-rs, which bootc uses, does not. `os/files/oci/normalize-layers.py`, run at the end of each image element, rewrites the layer with the archive properly closed and updates the manifest, config and index. It stays a workaround (D105). The upstream bug is now filed as [freedesktop-sdk#2141](https://gitlab.com/freedesktop-sdk/freedesktop-sdk/-/issues/2141) ("build-oci writes layer tars without the end-of-archive marker"); the workaround goes when a freedesktop-sdk release we pin contains the fix, as the script's header says.
 
 ### 6.2 Week one boot results
 
@@ -217,6 +219,10 @@ What still breaks, or must be seeded from the image:
 ### 7.3 Secure Boot with test keys
 
 `os/tools/test-keys` generates, in the CI job's temporary directory, a self-signed PK, KEK and db certificate ("Rouge THROWAWAY TEST … - DO NOT TRUST", RSA-2048, valid 30 days) and a module-signing key and certificate (RSA-4096, SHA-512, code signing). `virt-fw-vars` enrolls the Secure Boot certificates in a copy of the firmware's variable store with Secure Boot on. The workflow deletes the private keys at the end of the job, whatever the outcome. Only the certificates are uploaded, with their fingerprints, so a run's results can be matched to its keys. No key is reused between runs, no private key is in any cache or artifact, and no key exists anywhere else. The repro workflow makes one set of keys in its comparison job and seals both builds with it (section 11).
+
+**Test and product images have separate keys (D107).** Since week three, `integrity.yml` makes two sets of throwaway keys in the job: one seals the test image (and image B of the update test), the other seals the product image. P0 boots the product image under firmware enrolled with the product keys; P1 boots it under firmware that trusts only the test keys and requires a refusal. Week two sealed both images with one set. Both sets are throwaway; the real keys are Q104's. The aarch64 run on the Mac (section 9.3) sealed only the test image.
+
+**Secure Boot is not mandatory (D106).** Nothing in the image refuses to boot with Secure Boot off: T10 boots the same disk with Secure Boot off and records what happens, and the TPM-derived machine ID does not depend on Secure Boot. Lockdown and module signature enforcement stay on either way, since the kernel's own options set them.
 
 ### 7.4 Rollback protection
 
@@ -305,12 +311,12 @@ Week two's results, with the same table for kernel 7.3.7, are in the `base/week2
 
 | Kernel | Case | FILE CORRUPTED (loop device) | Wrong content |
 | --- | --- | --- | --- |
-| 7.3.7 (week-two image, run [48847609947](https://github.com/rougeos/rouge/actions/runs/48847609947)) | btrfs, 32 files of 4 MiB, 4 KiB extents (1,024 per file), readahead 4 MiB | 10 (count not yet split by device in this run; see below) | 0 |
+| 7.3.7 (week-two image, x86_64; runs [48847609947](https://github.com/rougeos/rouge/actions/runs/48847609947) and [48876359907](https://github.com/rougeos/rouge/actions/runs/48876359907)) | btrfs, 32 files of 4 MiB, 4 KiB extents (1,024 per file), readahead 4 MiB | 10 in each run (the kernel's rate limit allows 10 in a burst); 0 on the system's own disk during the case | 0 |
 | same | btrfs, 64 KiB extents, readahead 4 MiB or 128 KiB or 0; zstd-compressed; one extent; ext4 | 0 | 0 |
 | 7.2.12, a vendor-patched kernel (the owner's OrbStack machine) | btrfs, zstd, 64 KiB extents, one extent; ext4 | 0 | 0 |
 | 7.3.8 | V1-738 | | |
 
-V1-SPLIT
+In the same 7.3.7 run, B0 (now strict) counted 210 messages on the system's own disk and failed, as it should; every object read back correctly. On aarch64 the week-two image (7.3.7) logged 58 messages on its own disk in B0 on the Mac (section 9.3), so the bug is not specific to x86_64 or KVM.
 
 **Narrowed by**: the filesystem (ext4 never showed it); btrfs's layout (only files with many small extents, where a large folio spans extents that finish reading separately); readahead (folios only grow past an extent with a large readahead window); compression (zstd-compressed files did not show it); the virtual disk (week two saw it with QEMU's default cache and with `cache=none`, and V1 shows it on a loop device inside the guest, with no virtual disk involved); and the kernel version (7.3.7 shows it, 7.3.8 does not, matching the fix). How bootc writes the store (object by object, in pieces) explains why the real store has many small extents.
 
@@ -364,6 +370,8 @@ Not tested: `bootc upgrade` from a registry (no registry was used), and an updat
 | `test/autologin.bst` | 6 | identical |
 
 The cache keys of all 771 elements matched in both pairs. **Both pairs are identical.** In the first pair (48733198459) the image digests and every file's content matched; the comparison flagged only the times of the files in our element checkouts, which come from the checkout, not the build: BuildStream does not store file times in artifacts. The comparison was then changed to ignore those times for element checkouts (image layers keep their times, and they matched), and the second pair (48747825691) is clean. Nothing in the build needed fixing: fdsdk's `SOURCE_DATE_EPOCH`, dracut's `--reproducible`, our layer rewrite and Cargo's pinned crates already give identical output.
+
+**Week three, kernel from fdsdk, unsigned images, a third pair** ([run 48840778231](https://github.com/rougeos/rouge/actions/runs/48840778231), at the first week-three commit, with the data-subvolume and initramfs changes): cache keys of 771 elements identical; product image (67,472 files), test image (67,474), bootc, bootc-config, initramfs, oci-tools and autologin all identical.
 
 **Week three, our kernel unsigned, and sealing.** REPRO-WEEK3
 

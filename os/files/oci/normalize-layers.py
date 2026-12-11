@@ -2,6 +2,12 @@
 """Rewrite the layers of an OCI image layout so that bootc's composefs
 backend can import them.
 
+A workaround for an upstream bug, reported as
+https://gitlab.com/freedesktop-sdk/freedesktop-sdk/-/issues/2141 ("build-oci
+writes layer tars without the end-of-archive marker"). Remove this file, and
+its call in os/include/oci-image.yml, once a freedesktop-sdk release we pin
+contains the fix.
+
 freedesktop-sdk's build-oci (26.08.6, oci_builder/image_builder.py,
 build_layer) hashes and copies the layer tar before the tarfile object is
 closed, so the blob lacks tar's end-of-archive marker (two zero blocks).
