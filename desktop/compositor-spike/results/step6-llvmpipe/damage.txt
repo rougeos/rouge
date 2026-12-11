@@ -1,0 +1,8 @@
+== idle: 5 s with a terminal open ==
+repaints: 0  frames drawn: 0
+frame events on the stream during idle: 0
+== one character typed into the terminal ==
+frames drawn: 1  damaged pixels (all frames): 156  = 0.008% of a 1920x1080 frame per frame
+last damage rects [x,y,w,h]: [[444, 108, 12, 13]]
+frame stream events while typing:
+{"damage":[[444,108,12,13]],"event":"frame","seq":5}

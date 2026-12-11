@@ -1,0 +1,13 @@
+STEP 1/5: FROM registry.fedoraproject.org/fedora:44
+STEP 2/5: RUN dnf install -y --setopt=install_weak_deps=False       mesa-dri-drivers mesa-libEGL mesa-libGLES libglvnd-egl pixman libxkbcommon xkeyboard-config       foot gnome-calculator dbus-daemon dejavu-sans-fonts dejavu-sans-mono-fonts adwaita-icon-theme     && dnf clean all
+--> Using cache d5b940aa496e0e2ffca8132ff94bc8e6814f35a0540efbe672c07ab6665af150
+--> d5b940aa496e
+STEP 3/5: COPY target/release/compositor-spike target/release/spikectl /usr/local/bin/
+--> 827712267290
+STEP 4/5: ENV XDG_RUNTIME_DIR=/run/agent
+--> 9716bd8d9352
+STEP 5/5: ENTRYPOINT ["dbus-run-session", "--", "compositor-spike", "--socket", "agent", "--control", "/run/agent/agent.ctl"]
+COMMIT localhost/compositor-spike-cloud:dev
+--> 0f969809835c
+Successfully tagged localhost/compositor-spike-cloud:dev
+0f969809835c6d720aef63599510c324c2640aa609f369ebbca8d51720461b6b

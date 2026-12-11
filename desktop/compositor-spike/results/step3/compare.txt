@@ -1,0 +1,1 @@
+pixels: 2073600  differing: 1671562 (80.6116%)  differing by >2/255: 0  max channel delta: 1

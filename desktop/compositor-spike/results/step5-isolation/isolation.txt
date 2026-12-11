@@ -1,0 +1,17 @@
+== separate buses: agent-a, agent-b, agent-c (renderer llvmpipe) ==
+after starting a calculator in each, and a text editor in agent-a:
+  agent-a: [('org.gnome.Calculator', 7327), ('org.gnome.TextEditor', 7498)]
+  agent-b: [('org.gnome.Calculator', 7381)]
+  agent-c: [('org.gnome.Calculator', 7437)]
+launching gnome-text-editor in agent-b (its own bus):
+  agent-a: [('org.gnome.Calculator', 7327), ('org.gnome.TextEditor', 7498)]
+  agent-b: [('org.gnome.Calculator', 7381), ('org.gnome.TextEditor', 7577)]
+  agent-c: [('org.gnome.Calculator', 7437)]
+  agent-a bus: unix:path=/tmp/dbus-bYXe16fsm8,guid=0255cd9955dd7c915e5af9006b1b4136
+  agent-b bus: unix:path=/tmp/dbus-PprbZU8oS1,guid=9b55cb17fa66da68af39a2026b1b4136
+  agent-c bus: unix:path=/tmp/dbus-s282ur7xnK,guid=5fb480be700b95f17bc807796b1b4137
+
+== counter-experiment: shared-x and shared-y on ONE session bus ==
+launching gnome-text-editor in shared-y (same bus as shared-x):
+  shared-x: [('org.gnome.TextEditor', 7735)]
+  shared-y: []

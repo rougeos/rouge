@@ -1,0 +1,1 @@
+focused after clicking the terminal: ['foot']

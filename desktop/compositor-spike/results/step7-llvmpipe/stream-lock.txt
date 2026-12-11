@@ -1,0 +1,28 @@
+== frame stream: a subscriber receives one event per drawn frame, with damage and a PNG ==
+events received: 2
+{"ok":true,"subscribed":true}
+{"damage":[[192,121,6,13],[444,108,84,13]],"event":"frame","png_base64":"<71888 base64 chars>","seq":5}
+{"damage":[[192,121,54,13],[192,134,258,13]],"event":"frame","png_base64":"<79244 base64 chars>","seq":6}
+== take-over lock ==
+{
+  "human_lock": true,
+  "ok": true
+}
+agent input while locked (expect refusal):
+{
+  "error": "input refused: a human has taken over this desktop",
+  "ok": false
+}
+human input while locked (expect ok):
+{
+  "ok": true
+}
+{
+  "human_lock": false,
+  "ok": true
+}
+agent input after unlock (expect ok):
+{
+  "ok": true
+}
+input events accepted: 4  refused: 1

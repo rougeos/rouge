@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "windows": [
+    {
+      "app_id": "foot",
+      "focused": true,
+      "height": 494,
+      "id": 1,
+      "pid": 5183,
+      "title": "foot",
+      "width": 696,
+      "x": 192,
+      "y": 108
+    }
+  ]
+}

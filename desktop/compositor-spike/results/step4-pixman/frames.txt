@@ -1,0 +1,2 @@
+open frames: 40
+close frames: 27

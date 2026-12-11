@@ -1,0 +1,54 @@
+{
+  "input_events": 0,
+  "ok": true,
+  "refused_input": 0,
+  "stats": {
+    "commits": 42,
+    "damaged_pixels_total": 11025648,
+    "first_client_frame_ms": 425.201379,
+    "first_frame_ms": 20.620076,
+    "frames_drawn": 68,
+    "last_damage": [
+      [
+        192,
+        108,
+        174,
+        539
+      ],
+      [
+        262,
+        647,
+        104,
+        80
+      ],
+      [
+        366,
+        108,
+        174,
+        619
+      ],
+      [
+        540,
+        108,
+        174,
+        539
+      ],
+      [
+        540,
+        647,
+        39,
+        80
+      ],
+      [
+        714,
+        108,
+        174,
+        494
+      ]
+    ],
+    "last_render_us": 781,
+    "repaints": 70,
+    "total_render_us": 343952
+  },
+  "uptime_s": 10.786722831
+}

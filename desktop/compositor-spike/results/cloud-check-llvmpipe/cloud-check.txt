@@ -1,0 +1,64 @@
+== host: aarch64, podman 5.8.9, running as uid 501 (rootless) ==
+== devices visible inside the container ==
+core
+fd
+full
+mqueue
+null
+ptmx
+pts
+random
+shm
+stderr
+stdin
+stdout
+tty
+urandom
+zero
+ls: cannot access '/dev/dri': No such file or directory
+== container user and capabilities ==
+uid=501(<user>) gid=501(<user>) groups=501(<user>)
+CapEff:	0000000000000000
+host view of the container's processes (rootless: host uid 501):
+<user>    28746 /run/podman-init -- dbus-run-session -- compositor-spike --socket agent --control /run/agent/agent.ctl --renderer llvmpipe --app gnome-calculator
+== control channel from outside the container ==
+{
+  "dmabuf": true,
+  "human_lock": false,
+  "ok": true,
+  "pid": 4,
+  "renderer": "OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)",
+  "renderer_kind": "llvmpipe",
+  "scale": 1.0,
+  "single_app": true,
+  "size": [
+    1920,
+    1080
+  ],
+  "wayland_display": "agent"
+}
+calculator showed content 2.8 s after the control socket came up (load average 35.08)
+{
+  "ok": true,
+  "windows": [
+    {
+      "app_id": "org.gnome.Calculator",
+      "focused": true,
+      "height": 616,
+      "id": 1,
+      "pid": 25,
+      "title": "Calculator",
+      "width": 360,
+      "x": 0,
+      "y": 0
+    }
+  ]
+}
+{
+  "height": 1080,
+  "ok": true,
+  "path": "<repo>/desktop/compositor-spike/results/cloud-check-llvmpipe/single-app-in-container.png",
+  "width": 1920
+}
+== closing the only app: the compositor (and so the container) exits ==
+container gone after ~600 ms

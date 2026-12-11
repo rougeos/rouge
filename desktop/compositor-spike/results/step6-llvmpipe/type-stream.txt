@@ -1,0 +1,2 @@
+{"ok":true,"subscribed":true}
+{"damage":[[444,108,12,13]],"event":"frame","seq":5}

@@ -1,0 +1,15 @@
+{
+  "dmabuf": true,
+  "human_lock": false,
+  "ok": true,
+  "pid": 4985,
+  "renderer": "OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)",
+  "renderer_kind": "llvmpipe",
+  "scale": 1.0,
+  "single_app": false,
+  "size": [
+    1920,
+    1080
+  ],
+  "wayland_display": "spike-s2-llvmpipe"
+}

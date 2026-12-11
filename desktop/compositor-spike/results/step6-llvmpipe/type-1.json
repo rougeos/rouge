@@ -1,0 +1,26 @@
+{
+  "input_events": 1,
+  "ok": true,
+  "refused_input": 0,
+  "stats": {
+    "commits": 7,
+    "damaged_pixels_total": 3039277,
+    "first_client_frame_ms": 3996.011477,
+    "first_frame_ms": 3146.00468,
+    "first_window_frame_ms": 4298.290395999999,
+    "frames_drawn": 5,
+    "last_damage": [
+      [
+        444,
+        108,
+        12,
+        13
+      ]
+    ],
+    "last_render_us": 447843,
+    "repaints": 6,
+    "total_build_us": 5209,
+    "total_render_us": 1606696
+  },
+  "uptime_s": 22.684635483
+}

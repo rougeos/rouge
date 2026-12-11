@@ -1,0 +1,37 @@
+# renderer: llvmpipe, sample window 10s, 9 CPUs, aarch64, LP_NUM_THREADS=2, extra args: none
+load average: 45.02 37.17 23.44
+## startup: time from process start to first frame (5 runs each)
+{"run": 1, "first_frame_ms": 589.9, "first_window_frame_ms (foot spawned at start)": 787.2}
+{"run": 2, "first_frame_ms": 124.7, "first_window_frame_ms (foot spawned at start)": 223.0}
+{"run": 3, "first_frame_ms": 127.5, "first_window_frame_ms (foot spawned at start)": 233.7}
+{"run": 4, "first_frame_ms": 171.7, "first_window_frame_ms (foot spawned at start)": 292.8}
+{"run": 5, "first_frame_ms": 337.3, "first_window_frame_ms (foot spawned at start)": 563.3}
+## three empty desktops, idle
+{"label": "compositor-1", "pid": 12489, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 143364, "pss_kb": 99946}
+{"label": "compositor-2", "pid": 12507, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 135976, "pss_kb": 92558}
+{"label": "compositor-3", "pid": 12552, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 114344, "pss_kb": 70945}
+{"desktop": 1, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+{"desktop": 2, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+{"desktop": 3, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+## the same three desktops, each running GNOME Calculator, idle (measured after GTK's 10 s caret-blink timeout)
+{"label": "compositor-1", "pid": 12489, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 145808, "pss_kb": 92700}
+{"label": "compositor-2", "pid": 12507, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 138712, "pss_kb": 85172}
+{"label": "compositor-3", "pid": 12552, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 111940, "pss_kb": 58386}
+{"label": "calculator-1", "pid": 12590, "cpu_pct": 0.0, "wakeups_per_s": 0.2, "threads": 11, "rss_kb": 203408, "pss_kb": 126714}
+{"desktop": 1, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+{"desktop": 2, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+{"desktop": 3, "frames_drawn": 0, "repaints": 0, "client_commits": 0}
+load average: 42.66 37.78 24.50
+## desktop 1 while weston-simple-shm animates (60 fps, 250x250 shm client)
+{"label": "compositor-1", "pid": 12489, "cpu_pct": 27.58, "wakeups_per_s": 595.1, "threads": 6, "rss_kb": 146004, "pss_kb": 93667}
+{"label": "weston-simple-shm", "pid": 12832, "cpu_pct": 0.6, "wakeups_per_s": 79.1, "threads": 1, "rss_kb": 1828, "pss_kb": 493}
+{"frames_per_s": 41.5, "avg_render_ms": 3.27}
+load average: 43.72 38.17 24.77
+## desktop 2 while a 1600x900 terminal scrolls continuously (yes | foot)
+{"label": "compositor-2", "pid": 12507, "cpu_pct": 59.49, "wakeups_per_s": 514.2, "threads": 6, "rss_kb": 138868, "pss_kb": 80769}
+{"label": "foot-scrolling", "pid": 12848, "cpu_pct": 15.7, "wakeups_per_s": 1597.4, "threads": 11, "rss_kb": 28472, "pss_kb": 17030}
+{"frames_per_s": 6.8, "avg_render_ms": 113.48}
+## memory of everything in one desktop (desktop 3): compositor, calculator, dbus-daemon
+{"label": "compositor-3", "pid": 12552, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 6, "rss_kb": 79336, "pss_kb": 27313}
+{"label": "calculator-3", "pid": 12731, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 11, "rss_kb": 182064, "pss_kb": 116941}
+{"label": "dbus-daemon-3", "pid": 12550, "cpu_pct": 0.0, "wakeups_per_s": 0.0, "threads": 1, "rss_kb": 5900, "pss_kb": 2724}

@@ -1,0 +1,2 @@
+[2m2026-12-11T00:18:09.698981Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
+READY wayland=shared-y control=/run/user/501/shared-y.ctl renderer="OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)" size=1920x1080 scale=1

@@ -1,0 +1,15 @@
+{
+  "dmabuf": true,
+  "human_lock": false,
+  "ok": true,
+  "pid": 5179,
+  "renderer": "pixman (CPU)",
+  "renderer_kind": "pixman",
+  "scale": 1.0,
+  "single_app": false,
+  "size": [
+    1920,
+    1080
+  ],
+  "wayland_display": "spike-s2-pixman"
+}

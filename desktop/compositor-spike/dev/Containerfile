@@ -1,0 +1,12 @@
+# Cloud check: the headless compositor and a test app in an unprivileged,
+# rootless container with no devices, as on a plain cloud server.
+# The release binaries are copied in from the build tree (built on the same
+# Fedora release). Build context: desktop/compositor-spike.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf install -y --setopt=install_weak_deps=False \
+      mesa-dri-drivers mesa-libEGL mesa-libGLES libglvnd-egl pixman libxkbcommon xkeyboard-config \
+      foot gnome-calculator dbus-daemon dejavu-sans-fonts dejavu-sans-mono-fonts adwaita-icon-theme \
+    && dnf clean all
+COPY target/release/compositor-spike target/release/spikectl /usr/local/bin/
+ENV XDG_RUNTIME_DIR=/run/agent
+ENTRYPOINT ["dbus-run-session", "--", "compositor-spike", "--socket", "agent", "--control", "/run/agent/agent.ctl"]

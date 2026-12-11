@@ -1,0 +1,12 @@
+[2m2026-12-11T00:24:43.987069Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
+READY wayland=ttff-1 control=/run/user/501/ttff-1.ctl renderer="OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)" size=1920x1080 scale=1
+warn: wayland.c:1840: compositor does not implement XDG activation, bell.urgent will fall back to coloring the window margins red
+warn: wayland.c:1849: compositor does not implement server-side cursors, falling back to client-side cursors
+warn: wayland.c:1854: compositor does not implement the xdg-toplevel-icon protocol
+warn: wayland.c:1859: text input interface not implemented by compositor; IME will be disabled
+ err: wayland.c:1735: failed to read events from the Wayland socket: Broken pipe
+ err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
+ err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
+ err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
+warn: terminal.c:2034: slave exited with signal 1 (Hangup)
+ err: wayland.c:2382: failed to flush wayland socket: Broken pipe

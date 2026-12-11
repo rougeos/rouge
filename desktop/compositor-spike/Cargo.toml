@@ -1,0 +1,33 @@
+[package]
+name = "compositor-spike"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Proof-of-concept headless Wayland compositor on Smithay (spike, not production code)"
+
+[[bin]]
+name = "compositor-spike"
+path = "src/main.rs"
+
+[[bin]]
+name = "spikectl"
+path = "src/bin/spikectl.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.18"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+libc = "0.2"
+base64 = "0.22"
+
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay.git"
+rev = "18f064c34da9d5d4aa32f0ba44408e5934f2475c"
+default-features = false
+features = ["wayland_frontend", "desktop", "renderer_gl", "renderer_pixman", "backend_egl", "backend_drm"]
+
+[profile.release]
+debug = "line-tables-only"
