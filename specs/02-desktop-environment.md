@@ -4,6 +4,8 @@ Status: **Proposed, awaiting owner decision.** Nothing in this document is decid
 
 Sources are linked inline. "Unverified" means I could not confirm a claim from a primary source. Version numbers and dates come from crates.io, GitHub or GitLab release pages, checked on 2026-12-10.
 
+> **Orchestrator note, 2026-12-10: a premise of this analysis has changed.** After it was written, the owner decided that rendering is GPU-first and that CPU rendering is only a required fallback, so the same experience can run for agents on cloud servers with no GPU (D40 in [open-questions.md](open-questions.md)). Section 3 ranks toolkits on the opposite assumption, that software rendering dominates. In particular GPUI was excluded only for lacking a CPU renderer. The toolkit recommendation is therefore suspended until three spikes that build the same demo report: `desktop/kit-spike/` (Masonry stack), `desktop/kit-spike-slint/` and `desktop/kit-spike-gpui/`. The compositor, agent-interface and agent-desktop sections are unaffected, except that agent desktops prefer a real GPU when one exists.
+
 ## Terms used
 
 - **Compositor**: on Wayland, the compositor is the display server. It owns the screen, draws every window, routes input and implements the Wayland protocols that apps speak.
