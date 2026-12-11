@@ -1,0 +1,4 @@
+protocol use by GTK4 (from WAYLAND_DEBUG):
+wp_fractional_scale_v1#24.preferred_scale(180)
+wp_fractional_scale_v1#26.preferred_scale(180)
+wp_viewport#27.set_destination(410, 666)

@@ -1,0 +1,9 @@
+# renderer: OpenGL ES on virgl
+# counters are deltas while each client ran
+weston-simple-egl (app_id org.freedesktop.weston.simple-egl): {"commits": 112, "commits_dmabuf": 111, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 4, "dmabuf_imports_failed": 0, "frames_drawn": 111}
+weston-simple-dmabuf-egl (app_id org.freedesktop.weston.simple-dmabuf-egl): {"commits": 111, "commits_dmabuf": 110, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 4, "dmabuf_imports_failed": 0, "frames_drawn": 109}
+gtk4-calculator-default (app_id org.gnome.Calculator): {"commits": 64, "commits_dmabuf": 63, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 3, "dmabuf_imports_failed": 0, "frames_drawn": 68}
+gtk4-calculator-ngl (app_id org.gnome.Calculator): {"commits": 59, "commits_dmabuf": 58, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 3, "dmabuf_imports_failed": 0, "frames_drawn": 70}
+gtk4-calculator-vulkan (app_id org.gnome.Calculator): {"commits": 70, "commits_dmabuf": 69, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 8, "dmabuf_imports_failed": 0, "frames_drawn": 73}
+gtk4-calculator-cairo (app_id org.gnome.Calculator): {"commits": 57, "commits_dmabuf": 0, "commits_shm": 56, "commits_single_pixel": 0, "dmabuf_imports_ok": 0, "dmabuf_imports_failed": 0, "frames_drawn": 69}
+vkcube (app_id ): {"commits": 108, "commits_dmabuf": 107, "commits_shm": 0, "commits_single_pixel": 0, "dmabuf_imports_ok": 8, "dmabuf_imports_failed": 0, "frames_drawn": 106}

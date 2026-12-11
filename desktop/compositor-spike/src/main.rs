@@ -220,7 +220,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let kms = k.start(&state.output, &mut g.renderer, &event_loop.handle())?;
         state.kms = Some(kms);
         let c = state.output_logical_rect().size;
-        state.cursor_pos = (c.w as f64 / 2.0, c.h as f64 / 2.0).into();
+        control::pointer_move(&mut state, c.w as f64 / 2.0, c.h as f64 / 2.0);
     }
 
     // Reap ordinary children automatically.

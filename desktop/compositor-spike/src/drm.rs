@@ -347,7 +347,6 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
         pointer.frame(self);
-        self.cursor_pos = pos;
         self.schedule_redraw();
     }
 }

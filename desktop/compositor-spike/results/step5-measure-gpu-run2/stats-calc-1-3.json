@@ -1,0 +1,31 @@
+{
+  "input_events": 0,
+  "ok": true,
+  "refused_input": 0,
+  "stats": {
+    "commits": 3,
+    "commits_dmabuf": 2,
+    "commits_shm": 0,
+    "commits_single_pixel": 0,
+    "damaged_pixels_total": 6988973,
+    "dmabuf_imports_failed": 0,
+    "dmabuf_imports_ok": 2,
+    "first_client_frame_ms": 81020.411576,
+    "first_frame_ms": 283.663402,
+    "first_window_frame_ms": 81029.490017,
+    "frames_drawn": 15,
+    "last_damage": [
+      [
+        167,
+        83,
+        410,
+        666
+      ]
+    ],
+    "last_render_us": 999,
+    "repaints": 16,
+    "total_build_us": 1907,
+    "total_render_us": 61572
+  },
+  "uptime_s": 106.72804663
+}

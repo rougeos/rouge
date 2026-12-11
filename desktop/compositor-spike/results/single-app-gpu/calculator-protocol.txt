@@ -1,0 +1,5 @@
+xdg_toplevel#32.configure_bounds(0, 0)
+xdg_toplevel#32.configure(1920, 1080, array[24])
+-> xdg_toplevel#32.set_min_size(360, 616)
+-> xdg_toplevel#32.set_max_size(0, 0)
+-> xdg_surface#31.set_window_geometry(0, 0, 1920, 1080)

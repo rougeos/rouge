@@ -1,0 +1,27 @@
+READY wayland=gsk control=/run/user/<uid>/gsk.ctl renderer="OpenGL ES on virgl" size=1920x1080 scale=1
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=<uid> pid=4467 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=<uid> pid=4476 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=<uid> pid=4476 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+
+(/usr/libexec/xdg-desktop-portal:4476): xdg-desktop-portal-WARNING **: 04:50:09.891: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:4476): xdg-desktop-portal-WARNING **: 04:50:09.891: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:4476): xdg-desktop-portal-WARNING **: 04:50:09.891: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:4476): xdg-desktop-portal-WARNING **: 04:50:09.891: The location portal requires an access impl
+
+(/usr/libexec/xdg-desktop-portal:4476): xdg-desktop-portal-WARNING **: 04:50:09.891: The camera portal requires an access impl
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=<uid> pid=4467 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.4' (uid=<uid> pid=4551 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.5' (uid=<uid> pid=4625 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.6' (uid=<uid> pid=4680 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=<uid> pid=4717 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[4457]: [session uid=<uid> pid=4457 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied

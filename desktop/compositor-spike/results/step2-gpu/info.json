@@ -1,0 +1,16 @@
+{
+  "dmabuf": true,
+  "dmabuf_feedback_render_node": "226:128",
+  "human_lock": false,
+  "ok": true,
+  "pid": 11559,
+  "renderer": "OpenGL ES on virgl",
+  "renderer_kind": "gles",
+  "scale": 1.0,
+  "single_app": false,
+  "size": [
+    1920,
+    1080
+  ],
+  "wayland_display": "spike-s2-gpu"
+}

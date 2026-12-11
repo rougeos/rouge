@@ -1,12 +1,30 @@
-[2m2026-12-11T01:28:37.762290Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
-READY wayland=spike-scale-llvmpipe control=/run/user/501/spike-scale-llvmpipe.ctl renderer="OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)" size=1920x1080 scale=1.5
-warn: wayland.c:1840: compositor does not implement XDG activation, bell.urgent will fall back to coloring the window margins red
-warn: wayland.c:1849: compositor does not implement server-side cursors, falling back to client-side cursors
-warn: wayland.c:1854: compositor does not implement the xdg-toplevel-icon protocol
-warn: wayland.c:1859: text input interface not implemented by compositor; IME will be disabled
- err: wayland.c:1735: failed to read events from the Wayland socket: Broken pipe
- err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
- err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
- err: wayland.c:2417: failed to roundtrip Wayland display: Broken pipe
+[2m2026-12-11T05:20:53.257259Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
+READY wayland=spike-scale-llvmpipe control=/run/user/<uid>/spike-scale-llvmpipe.ctl renderer="OpenGL ES on llvmpipe (LLVM 23.1.5, 128 bits)" size=1920x1080 scale=1.5
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=<uid> pid=23834 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=<uid> pid=23844 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=<uid> pid=23844 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+
+(/usr/libexec/xdg-desktop-portal:23844): xdg-desktop-portal-WARNING **: 05:20:53.613: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:23844): xdg-desktop-portal-WARNING **: 05:20:53.614: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:23844): xdg-desktop-portal-WARNING **: 05:20:53.614: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:23844): xdg-desktop-portal-WARNING **: 05:20:53.614: The location portal requires an access impl
+
+(/usr/libexec/xdg-desktop-portal:23844): xdg-desktop-portal-WARNING **: 05:20:53.614: The camera portal requires an access impl
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=<uid> pid=23834 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[23813]: [session uid=<uid> pid=23813 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+warn: wayland.c:1874: compositor does not implement XDG activation, bell.urgent will fall back to coloring the window margins red
+warn: wayland.c:1883: compositor does not implement server-side cursors, falling back to client-side cursors
+warn: wayland.c:1888: compositor does not implement the xdg-toplevel-icon protocol
+warn: wayland.c:1893: text input interface not implemented by compositor; IME will be disabled
+ err: wayland.c:1769: failed to read events from the Wayland socket: Broken pipe
+ err: wayland.c:2477: failed to roundtrip Wayland display: Broken pipe
+ err: wayland.c:2477: failed to roundtrip Wayland display: Broken pipe
+ err: wayland.c:2477: failed to roundtrip Wayland display: Broken pipe
 warn: terminal.c:2034: slave exited with signal 1 (Hangup)
- err: wayland.c:2382: failed to flush wayland socket: Broken pipe
+ err: wayland.c:2442: failed to flush wayland socket: Broken pipe

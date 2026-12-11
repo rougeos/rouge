@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "windows": [
+    {
+      "app_id": "org.gnome.TextEditor",
+      "focused": true,
+      "height": 1080,
+      "id": 1,
+      "pid": 20547,
+      "title": "New Document (Draft) - Text Editor",
+      "width": 1920,
+      "x": 0,
+      "y": 0
+    }
+  ]
+}

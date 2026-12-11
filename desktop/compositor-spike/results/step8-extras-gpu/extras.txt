@@ -1,0 +1,6 @@
+layer shell: waybar running: yes; foot placed at 160,90 (output 1600x900, bar 32 px)
+popup: clicked the calculator's menu button at 431,153; see popup.png
+popup: clicked outside at 1500,800; see popup-dismissed.png
+clipboard a) wl-copy -> wl-paste: 'copied by wl-copy'
+clipboard b) GTK calculator ctrl+c -> wl-paste: '42'
+clipboard c) wl-copy -> foot ctrl+shift+v: see paste-into-foot.png (expects 'pasted-into-foot-42')

@@ -1,0 +1,4 @@
+READY wayland=spike-dmabuf-gpu control=/run/user/<uid>/spike-dmabuf-gpu.ctl renderer="OpenGL ES on virgl" size=1920x1080 scale=1
+(/usr/libexec/xdg-desktop-portal:11060): xdg-desktop-portal-WARNING **: 04:57:19.189: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+(/usr/libexec/xdg-desktop-portal:11060): xdg-desktop-portal-WARNING **: 04:57:19.189: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+(/usr/libexec/xdg-desktop-portal:11060): xdg-desktop-portal-WARNING **: 04:57:19.189: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable

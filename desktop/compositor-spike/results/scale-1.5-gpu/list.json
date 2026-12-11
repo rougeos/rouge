@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "windows": [
+    {
+      "app_id": "org.gnome.Calculator",
+      "focused": false,
+      "height": 616,
+      "id": 1,
+      "pid": 17891,
+      "title": "Calculator",
+      "width": 360,
+      "x": 128,
+      "y": 72
+    },
+    {
+      "app_id": "foot",
+      "focused": true,
+      "height": 494,
+      "id": 2,
+      "pid": 18364,
+      "title": "foot",
+      "width": 700,
+      "x": 176,
+      "y": 112
+    }
+  ]
+}

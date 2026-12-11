@@ -3,12 +3,17 @@
   "ok": true,
   "refused_input": 0,
   "stats": {
-    "commits": 274,
-    "damaged_pixels_total": 5962571,
-    "first_client_frame_ms": 19920.807416,
-    "first_frame_ms": 164.447155,
-    "first_window_frame_ms": 19927.061637000003,
-    "frames_drawn": 277,
+    "commits": 249,
+    "commits_dmabuf": 0,
+    "commits_shm": 248,
+    "commits_single_pixel": 0,
+    "damaged_pixels_total": 4712353,
+    "dmabuf_imports_failed": 0,
+    "dmabuf_imports_ok": 0,
+    "first_client_frame_ms": 30761.372738,
+    "first_frame_ms": 8.008619999999999,
+    "first_window_frame_ms": 30796.234895,
+    "frames_drawn": 249,
     "last_damage": [
       [
         205,
@@ -17,9 +22,10 @@
         26
       ]
     ],
-    "last_render_us": 78,
-    "repaints": 278,
-    "total_render_us": 254826
+    "last_render_us": 76,
+    "repaints": 250,
+    "total_build_us": 21998,
+    "total_render_us": 134330
   },
-  "uptime_s": 35.177029626
+  "uptime_s": 45.943327441
 }

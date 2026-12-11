@@ -1,0 +1,4 @@
+simple-egl exiting
+Using config: r8g8b8a8
+has EGL_EXT_buffer_age and EGL_EXT_swap_buffers_with_damage
+has EGL_EXT_surface_compression

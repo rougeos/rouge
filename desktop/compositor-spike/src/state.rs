@@ -130,9 +130,7 @@ pub struct Comp {
     pub stats: Stats,
     /// The DRM/KMS backend, when started with --kms.
     pub kms: Option<crate::drm::Kms>,
-    /// Pointer position for the on-screen cursor (KMS only) and the ids of
-    /// its two elements.
-    pub cursor_pos: Point<f64, Logical>,
+    /// Ids of the two elements of the on-screen cursor (KMS only).
     pub cursor_ids: (smithay::backend::renderer::element::Id, smithay::backend::renderer::element::Id),
 }
 
@@ -257,7 +255,6 @@ impl Comp {
             last_frame: None,
             stats: Stats::default(),
             kms: None,
-            cursor_pos: (0.0, 0.0).into(),
             cursor_ids: (smithay::backend::renderer::element::Id::new(), smithay::backend::renderer::element::Id::new()),
         }
     }
@@ -584,9 +581,38 @@ impl XdgShellHandler for Comp {
         surface.send_repositioned(token);
     }
 
-    fn grab(&mut self, _surface: PopupSurface, _seat: WlSeat, _serial: Serial) {
-        // Popup grabs are not implemented in the spike: popups stay open until
-        // the client dismisses them.
+    fn grab(&mut self, surface: PopupSurface, seat: WlSeat, serial: Serial) {
+        // Popup grab, as in anvil: keyboard and pointer go to the popup; a
+        // click outside dismisses it (popup_done).
+        use smithay::desktop::{PopupKeyboardGrab, PopupPointerGrab, PopupUngrabStrategy};
+        let Some(seat) = Seat::<Self>::from_resource(&seat) else { return };
+        let kind = PopupKind::Xdg(surface);
+        let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let root_is_known = self.window_for_surface(&root).is_some()
+            || layer_map_for_output(&self.output).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some();
+        if !root_is_known {
+            return;
+        }
+        let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
+        if let Some(keyboard) = seat.get_keyboard() {
+            if keyboard.is_grabbed()
+                && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial)))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        }
+        if let Some(pointer) = seat.get_pointer() {
+            if pointer.is_grabbed()
+                && !(pointer.has_grab(serial) || pointer.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial())))
+            {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
     }
 
     fn move_request(&mut self, _surface: ToplevelSurface, _seat: WlSeat, _serial: Serial) {}

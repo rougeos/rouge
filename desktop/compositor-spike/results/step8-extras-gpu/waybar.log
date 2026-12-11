@@ -1,0 +1,7 @@
+[2026-12-11 05:40:51.530] [info] no JOURNAL_STREAM, logging to console
+
+(waybar:36031): atspi-WARNING **: 05:40:51.840: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.Spawn.ExecFailed: Failed to execute program org.a11y.Bus: Permission denied
+[2026-12-11 05:40:51.873] [info] Using configuration file <checkout>/desktop/compositor-spike/results/step8-extras-gpu/waybar-config.json
+[2026-12-11 05:40:51.878] [info] Using CSS file /etc/xdg/waybar/style.css
+[2026-12-11 05:40:52.036] [info] Bar configured (width: 1600, height: 32) for output: HEADLESS-1
+[2026-12-11 05:40:52.046] [info] Unable to receive desktop appearance: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such interface “org.freedesktop.portal.Settings” on object at path /org/freedesktop/portal/desktop

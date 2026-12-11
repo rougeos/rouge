@@ -1,0 +1,2 @@
+calculator: window at 0,0 size 1920x1080 (output 1920x1080)
+text-editor: window at 0,0 size 1920x1080 (output 1920x1080)

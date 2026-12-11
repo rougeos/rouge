@@ -164,6 +164,7 @@ fn handle_request(state: &mut Comp, req: Request) -> Value {
             "single_app": state.cfg.single_app,
             "human_lock": state.control.human_lock,
             "dmabuf": state.dmabuf_global.is_some(),
+            "kms": state.kms.as_ref().map(|k| json!({"connector": k.connector_name, "frames_flipped": k.frames_flipped, "active": k.active})),
             "dmabuf_feedback_render_node": state.gfx.render_node().map(|d| format!("{}:{}", libc::major(d), libc::minor(d))),
         }),
         Request::List => json!({"ok": true, "windows": list_windows(state)}),
@@ -396,6 +397,10 @@ pub fn pointer_move(state: &mut Comp, x: f64, y: f64) {
     let pointer = state.seat.get_pointer().unwrap();
     pointer.motion(state, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time: now() });
     pointer.frame(state);
+    if state.kms.is_some() {
+        // The on-screen cursor moved.
+        state.schedule_redraw();
+    }
 }
 
 fn button_code(name: Option<&str>) -> u32 {

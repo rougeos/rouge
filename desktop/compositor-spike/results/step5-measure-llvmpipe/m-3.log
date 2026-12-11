@@ -1,14 +1,35 @@
-[2m2026-12-11T00:23:22.366313Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
-READY wayland=m-3 control=/run/user/501/m-3.ctl renderer="OpenGL ES on llvmpipe (LLVM 22.1.8, 128 bits)" size=1920x1080 scale=1
+[2m2026-12-11T05:26:52.582070Z[0m [33m WARN[0m [2msmithay::backend::egl::error[0m[2m:[0m Erroneous EGL call didn't set EGLError
+READY wayland=m-3 control=/run/user/<uid>/m-3.ctl renderer="OpenGL ES on llvmpipe (LLVM 23.1.5, 128 bits)" size=1920x1080 scale=1
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=<uid> pid=29013 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=<uid> pid=29023 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=<uid> pid=29023 comm="/usr/libexec/xdg-desktop-portal" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
 
-(gnome-calculator:11001): Adwaita-WARNING **: 16:23:41.278: The resource style-dark.css is deprecated and shouldn't be used anymore. Use style.css with media queries instead.
+(/usr/libexec/xdg-desktop-portal:29023): xdg-desktop-portal-WARNING **: 05:27:16.243: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
 
-(gnome-calculator:11001): Adwaita-WARNING **: 16:23:41.278: The resource style-hc.css is deprecated and shouldn't be used anymore. Use style.css with media queries instead.
+(/usr/libexec/xdg-desktop-portal:29023): xdg-desktop-portal-WARNING **: 05:27:16.243: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
 
-(gnome-calculator:11001): Gtk-WARNING **: 16:23:41.311: Unable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.
+(/usr/libexec/xdg-desktop-portal:29023): xdg-desktop-portal-WARNING **: 05:27:16.244: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name is not activatable
+
+(/usr/libexec/xdg-desktop-portal:29023): xdg-desktop-portal-WARNING **: 05:27:16.244: The location portal requires an access impl
+
+(/usr/libexec/xdg-desktop-portal:29023): xdg-desktop-portal-WARNING **: 05:27:16.244: The camera portal requires an access impl
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+
+(gnome-calculator:29013): Gdk-WARNING **: 05:27:16.294: Cannot get portal org.freedesktop.portal.Settings version: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Settings”
+
+(gnome-calculator:29013): Gdk-WARNING **: 05:27:16.314: Cannot get portal org.freedesktop.portal.Inhibit version: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Inhibit”
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=<uid> pid=29013 comm="gnome-calculator" label="unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023")
+dbus-daemon[28601]: [session uid=<uid> pid=28601 pidfd=5] Activated service 'org.a11y.Bus' failed: Failed to execute program org.a11y.Bus: Permission denied
+
+(gnome-calculator:29013): Gtk-WARNING **: 05:27:16.679: Unable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.Spawn.ExecFailed: Failed to execute program org.a11y.Bus: Permission denied. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.
 MESA-EGL: warning: failed to get driver name for fd -1
 MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
 MESA-EGL: warning: failed to get driver name for fd -1
-MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
-MESA-EGL: warning: egl: failed to create dri2 screen
-Gdk-Message: 16:24:42.581: Lost connection to Wayland compositor.
+WARNING: Some incorrect rendering might occur because the selected Vulkan device (Virtio-GPU Venus (Apple M5)) doesn't support base Zink requirements: feats.features.logicOp have_EXT_custom_border_color 
+
+(gnome-calculator:29013): Gdk-WARNING **: 05:27:20.296: vkGetPhysicalDeviceSurfaceFormatsKHR(): A surface is no longer available. (VK_ERROR_SURFACE_LOST_KHR) (-1000000000)
+
+(gnome-calculator:29013): Gdk-WARNING **: 05:27:20.296: vkGetPhysicalDeviceSurfaceFormatsKHR(): A surface is no longer available. (VK_ERROR_SURFACE_LOST_KHR) (-1000000000)
+Gdk-Message: 05:28:14.787: Lost connection to Wayland compositor.

@@ -1,0 +1,3 @@
+{ "layer": "top", "position": "top", "height": 32,
+  "modules-left": ["custom/label"], "modules-right": ["clock"],
+  "custom/label": { "format": "layer-shell bar (waybar)" }, "clock": { "format": "{:%H:%M}" } }

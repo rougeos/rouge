@@ -921,7 +921,7 @@ impl Comp {
                 let (mut elems, animating) = build_scene(&mut g.renderer, &mut g.fx, &scene);
                 let build_us = t.elapsed().as_micros() as u64;
                 // The pointer, on top.
-                let p = self.cursor_pos.to_physical(scale).to_i32_round::<i32>();
+                let p = self.seat.get_pointer().unwrap().current_location().to_physical(scale).to_i32_round::<i32>();
                 let sz = (12.0 * scale).round() as i32;
                 let b = (2.0 * scale).round().max(1.0) as i32;
                 elems.insert(0, OutElem::Solid(SolidColorRenderElement::new(
