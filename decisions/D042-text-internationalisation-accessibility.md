@@ -1,11 +1,23 @@
+---
+id: D42
+title: Full text, internationalisation and accessibility support is required
+status: decided
+date: 2026-12-10
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+specs:
+  - specs/02-desktop-environment.md
+---
+
 # D42: Full text, internationalisation and accessibility support is required
 
 The UI framework must properly support all text and internationalisation, and accessibility. A framework that cannot is not chosen, whatever else it offers.
 
-- **Status:** decided, 2026-12-10
-- **Decided by:** the project owner
+**Status:** decided on 2026-12-10 by the owner.
 
-## Problem and context
+## Context
 
 Candidate frameworks differ widely here. Some cannot shape complex scripts, some have no accessibility tree, and some expose a tree that screen readers cannot fully read. The project is also agent-first: agents read and drive the UI through the same accessibility tree that screen readers use, so a weak tree hurts both people and agents.
 
@@ -14,7 +26,7 @@ Candidate frameworks differ widely here. Some cannot shape complex scripts, some
 - **Treat text and accessibility as things to improve later.** Choose on programming model and performance first.
 - **Make them selection requirements (chosen).** Every candidate is tested on right-to-left and mixed-direction text, complex scripts, emoji, input methods, and what a screen reader can read and do.
 
-## Why this option
+## Why
 
 The owner stated this as a requirement when setting the criteria for the framework, without giving a further reason. Two supporting facts are on record elsewhere: the OS is a product for others to install (D2), and the agent interface is built on the accessibility tree (D4).
 

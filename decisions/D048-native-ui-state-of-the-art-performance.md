@@ -1,11 +1,23 @@
+---
+id: D48
+title: The UI system is native, with state-of-the-art performance
+status: decided
+date: 2026-12-10
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+specs:
+  - specs/02-desktop-environment.md
+---
+
 # D48: The UI system is native, with state-of-the-art performance
 
 The UI system must be native, with state-of-the-art performance in app start time, memory use and runtime speed. A web renderer is not wanted.
 
-- **Status:** decided, 2026-12-10
-- **Decided by:** the project owner
+**Status:** decided on 2026-12-10 by the owner.
 
-## Problem and context
+## Context
 
 Several candidates under evaluation bring web technology with them to different degrees. Dioxus Native draws through an engine built on the web's model: an HTML-style element tree styled with CSS, using the CSS engine from Firefox, though with no JavaScript engine and no webview. Running TypeScript apps (D43, D44) adds a JavaScript runtime to each app. The owner asked whether one of the candidates used a web renderer, and then stated this requirement.
 
@@ -14,7 +26,7 @@ Several candidates under evaluation bring web technology with them to different 
 - **Accept a web-model engine** for its familiar styling and good hot reload.
 - **Native widgets with measured performance as a selection criterion (chosen).**
 
-## Why this option
+## Why
 
 The owner stated this as a requirement: a native UI system, state of the art in start time, memory use and runtime performance. No further reason was given.
 

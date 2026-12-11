@@ -1,11 +1,24 @@
-# D40: Rendering is GPU-first, with CPU rendering as a required fallback
+---
+id: D40
+title: GPU-first rendering, with CPU rendering as a required fallback
+status: decided
+date: 2026-12-10
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+specs:
+  - specs/02-desktop-environment.md
+  - specs/05-agent-runtime.md
+---
+
+# D40: GPU-first rendering, with CPU rendering as a required fallback
 
 The user's desktop and agent desktops are as GPU-accelerated as possible. Rendering on the CPU alone must still work, so the same desktop, or a single app, can run for agents in the cloud where there is no GPU.
 
-- **Status:** decided, 2026-12-10
-- **Decided by:** the project owner
+**Status:** decided on 2026-12-10 by the owner.
 
-## Problem and context
+## Context
 
 The original brief described agent desktops as software rendered. The first desktop analysis took that literally and treated CPU rendering as the constraint that dominates the choice of UI framework: every first-party app would run many times over inside agent desktops with no GPU, so a framework whose only path was the GPU was excluded. That removed GPUI from the shortlist and shaped the recommendation.
 
@@ -17,7 +30,7 @@ The owner then clarified what the requirement was for.
 - **GPU-first with a CPU fallback (chosen).** Use the GPU wherever one exists, for the user and for agents, and keep a working CPU path.
 - **GPU only.** Not considered acceptable, because agents must be able to run on cloud machines without a GPU.
 
-## Why this option
+## Why
 
 The owner's stated reason: the CPU requirement exists only so that the same desktop experience, or a limited single-app experience, can run for agents in the cloud. It was never meant to keep agents off the GPU on a machine that has one. Ideally everything is as GPU-accelerated as possible.
 

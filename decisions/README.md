@@ -123,4 +123,15 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ### Desktop
 
-Decisions D40 to D99 cover the desktop and its UI framework. Their records are written with the desktop work and listed here once they are added.
+Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D40](D040-gpu-first-rendering.md) | GPU-first rendering, with CPU rendering as a required fallback | decided | 2026-12-10 |
+| [D41](D041-react-like-ui-framework.md) | The UI framework is React-like, with UI in code and data driving the UI | refined | 2026-12-10 |
+| [D42](D042-text-internationalisation-accessibility.md) | Full text, internationalisation and accessibility support is required | decided | 2026-12-10 |
+| [D43](D043-typescript-app-code.md) | App code can be written in TypeScript, in the style of React Native | refined | 2026-12-10 |
+| [D44](D044-node-or-bun-process.md) | A TypeScript app is an ordinary Node.js or Bun process | refined | 2026-12-10 |
+| [D45](D045-typescript-and-rust.md) | Support both TypeScript and Rust for app code, unless Rust alone can match hot reload | decided | 2026-12-10 |
+| [D47](D047-lighter-javascript-runtime.md) | A lighter JavaScript runtime is acceptable if Node.js is too heavy | decided | 2026-12-10 |
+| [D48](D048-native-ui-state-of-the-art-performance.md) | The UI system is native, with state-of-the-art performance | decided | 2026-12-10 |

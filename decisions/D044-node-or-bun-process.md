@@ -1,11 +1,23 @@
+---
+id: D44
+title: A TypeScript app is an ordinary Node.js or Bun process
+status: refined
+date: 2026-12-10
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: [D47]
+specs:
+  - specs/02-desktop-environment.md
+---
+
 # D44: A TypeScript app is an ordinary Node.js or Bun process
 
 A TypeScript app runs as an ordinary Node.js (or Bun) process, with full system APIs and interoperability, and renders its UI through our Rust framework.
 
-- **Status:** decided, 2026-12-10
-- **Decided by:** the project owner
+**Status:** refined on 2026-12-10 by the owner. Refined by D47.
 
-## Problem and context
+## Context
 
 D43 pointed at React Native as the model. React Native runs app code in its own restricted JavaScript environment, which is not Node.js.
 
@@ -15,7 +27,7 @@ D43 pointed at React Native as the model. React Native runs app code in its own 
 - **An ordinary Node.js or Bun process (chosen),** with the Rust UI framework loaded into it as a native module, or reached as a separate renderer process.
 - **A lightweight embedded engine.** Smaller and faster to start, with fewer system APIs. Left open by D47.
 
-## Why this option
+## Why
 
 The owner's stated reason: what they dislike about React Native is that it is not Node.js, so its system APIs and interoperability are poor. An app should have the full platform available: files, network, child processes, and the package ecosystem.
 
