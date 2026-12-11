@@ -1,0 +1,38 @@
+$ dxa tree   (excerpt)
+Window focused
+  Window
+    Main #main
+      Navigation "Sections"
+        GenericContainer "Dioxus Native"
+        Button #tab-basics "Basics" [click,focus]
+        Button #tab-tasks "Tasks (SQLite)" [click,focus]
+        Button #tab-big "10,000 rows" [click,focus]
+        Button #tab-text "Text & i18n" [click,focus]
+        Button #tab-visual "Visual" [click,focus]
+        GenericContainer "Renderer: Cpu"
+      Main
+        Heading "Basics"
+        Section
+          Paragraph #greeting "Hello, stranger"
+          Button #counter-button "Clicked 0 times" [click,focus]
+          Button #reset-button "Reset" disabled [click]
+        Section
+          Label "Your name"
+          TextInput #name-input "Your name" value="" [focus,set_value]
+          Label "Notes (2 lines)"
+          MultilineTextInput #notes-input "Notes (2 lines)" value="First line\nSecond line" [focus,set_value]
+        Section
+          Button #load-button "Load (async)" [click,focus]
+
+$ dxa click counter-button  (x3)
+$ dxa set name-input "Agent Smith"
+$ dxa set notes-input "Line one\nLine two\nLine three"
+$ dxa focus notes-input
+$ dxa get counter-button
+{"actions": ["click", "focus"], "bounds": [447.0, 92.0, 136.0, 36.0], "id": "counter-button", "name": "Clicked 3 times", "role": "Button"}
+$ dxa get greeting
+{"bounds": [268.0, 98.0, 157.0, 24.0], "id": "greeting", "name": "Hello, Agent Smith", "role": "Paragraph"}
+$ dxa get notes-input
+{"actions": ["focus", "set_value"], "bounds": [268.0, 274.0, 1604.0, 90.0], "focused": true, "id": "notes-input", "name": "Notes (3 lines)", "role": "MultilineTextInput", "value": "Line one\nLine two\nLine three"}
+$ dxa click tab-tasks; dxa click task-4-done
+{"actions": ["click", "focus"], "bounds": [278.0, 345.0, 14.0, 14.0], "checked": true, "focused": true, "id": "task-4-done", "name": "Done", "role": "CheckBox"}

@@ -1,0 +1,144 @@
+# dx 0.8.0-alpha.4 serve (hot-patching on, its default), demo on the CPU renderer, Tasks screen.
+# Taken 2026-12-10 between 21:55 and 22:15 local, load average 0.5 to 4 (quiet machine).
+# draft kept: the NewTask draft (component-local) still present 1 s after the change appeared.
+# Round 1 checked it too early; rounds 2 to 4 are the valid check. See the README for the manual checks.
+
+## Round 1 (all cases, timeout 240 s)
+round 1
+- 1 style/layout: literal text in rsx!
+  rsx-text     edit     0.11 s  draft kept: False
+  rsx-text     revert   0.05 s  draft kept: False
+- 1 style/layout: inline style attribute in rsx!
+  rsx-style    edit     0.06 s  draft kept: False
+  rsx-style    revert   0.06 s  draft kept: False
+- 1 style/layout: style.css (include_str!)
+  css-file     edit   TIMEOUT  draft kept: False
+  css-file     reverted after timeout
+- 2 logic in an event handler
+  handler      edit     1.54 s  draft kept: False
+  handler      revert (not timed)  draft kept: False
+- 3 new state in a component
+  state-shape  edit     2.54 s  draft kept: False
+  state-shape  revert   1.35 s  draft kept: False
+- cross-crate: livedb::use_count
+  cross-crate  edit     1.08 s  draft kept: False
+  cross-crate  revert   1.07 s  draft kept: False
+
+## Rounds 2 to 4 (without the CSS-file case)
+round 1
+- 1 style/layout: literal text in rsx!
+  rsx-text     edit     0.06 s  draft kept: False
+  rsx-text     revert   0.07 s  draft kept: False
+- 1 style/layout: inline style attribute in rsx!
+  rsx-style    edit     0.06 s  draft kept: False
+  rsx-style    revert   0.06 s  draft kept: False
+- 2 logic in an event handler
+  handler      edit     3.05 s  draft kept: False
+  handler      revert (not timed)  draft kept: False
+- 3 new state in a component
+  state-shape  edit     4.82 s  draft kept: False
+  state-shape  revert   3.55 s  draft kept: False
+- cross-crate: livedb::use_count
+  cross-crate  edit     2.03 s  draft kept: False
+  cross-crate  revert   2.51 s  draft kept: False
+round 2
+- 1 style/layout: literal text in rsx!
+  rsx-text     edit     0.06 s  draft kept: False
+  rsx-text     revert   0.06 s  draft kept: False
+- 1 style/layout: inline style attribute in rsx!
+  rsx-style    edit     0.06 s  draft kept: False
+  rsx-style    revert   0.06 s  draft kept: False
+- 2 logic in an event handler
+  handler      edit     2.33 s  draft kept: False
+  handler      revert (not timed)  draft kept: False
+- 3 new state in a component
+  state-shape  edit     1.96 s  draft kept: False
+  state-shape  revert   1.65 s  draft kept: False
+- cross-crate: livedb::use_count
+  cross-crate  edit     0.87 s  draft kept: False
+  cross-crate  revert   1.71 s  draft kept: False
+round 3
+- 1 style/layout: literal text in rsx!
+  rsx-text     edit     0.06 s  draft kept: False
+  rsx-text     revert   0.06 s  draft kept: False
+- 1 style/layout: inline style attribute in rsx!
+  rsx-style    edit     0.06 s  draft kept: False
+  rsx-style    revert   0.06 s  draft kept: False
+- 2 logic in an event handler
+  handler      edit     1.61 s  draft kept: False
+  handler      revert (not timed)  draft kept: False
+- 3 new state in a component
+  state-shape  edit     4.18 s  draft kept: False
+  state-shape  revert   3.45 s  draft kept: False
+- cross-crate: livedb::use_count
+  cross-crate  edit     1.44 s  draft kept: False
+  cross-crate  revert   1.37 s  draft kept: False
+
+## dx log: what it did for each edit
+2991.12s  INFO Build completed successfully in 2981.12s, launching app! 💫
+3000.28s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3001.63s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3003.00s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3004.36s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3016.74s  INFO Hot-patching: crates/demo/src/style.css took 10998ms
+3252.04s  INFO Hot-patching: crates/demo/src/style.css took 6243ms
+3253.25s  INFO Hot-patching: crates/demo/src/tasks.rs took 676ms
+3256.30s  INFO Hot-patching: crates/demo/src/tasks.rs took 886ms
+3273.20s  INFO Hot-patching: crates/demo/src/tasks.rs took 2485ms
+3274.01s  INFO Hot-patching: crates/demo/src/tasks.rs took 798ms
+3275.86s  INFO Hot-patching: crates/demo/src/tasks.rs took 1287ms
+3275.87s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3278.27s  INFO Hot-patching: crates/livedb/src/lib.rs took 593ms
+3280.64s  INFO Hot-patching: crates/livedb/src/lib.rs took 876ms
+3313.42s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3315.78s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3318.15s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3320.52s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3325.59s  INFO Hot-patching: crates/demo/src/tasks.rs took 1817ms
+3329.96s  INFO Hot-patching: crates/demo/src/tasks.rs took 1438ms
+3348.35s  INFO Hot-patching: crates/demo/src/tasks.rs took 4474ms
+3350.32s  INFO Hot-patching: crates/demo/src/tasks.rs took 1438ms
+3354.21s  INFO Hot-patching: crates/demo/src/tasks.rs took 3206ms
+3355.92s  INFO Hot-patching: crates/demo/src/tasks.rs took 1415ms
+3358.60s  INFO Hot-patching: crates/livedb/src/lib.rs took 1709ms
+3363.36s  INFO Hot-patching: crates/livedb/src/lib.rs took 1870ms
+3365.78s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3368.16s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3370.52s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3372.90s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3377.08s  INFO Hot-patching: crates/demo/src/tasks.rs took 1553ms
+3381.66s  INFO Hot-patching: crates/demo/src/tasks.rs took 1511ms
+3397.13s  INFO Hot-patching: crates/demo/src/tasks.rs took 1719ms
+3397.95s  INFO Hot-patching: crates/demo/src/tasks.rs took 675ms
+3401.07s  INFO Hot-patching: crates/demo/src/tasks.rs took 1483ms
+3401.08s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3404.28s  INFO Hot-patching: crates/livedb/src/lib.rs took 680ms
+3408.27s  INFO Hot-patching: crates/livedb/src/lib.rs took 1359ms
+3410.66s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3413.03s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3415.40s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3417.76s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3421.45s  INFO Hot-patching: crates/demo/src/tasks.rs took 1186ms
+3426.10s  INFO Hot-patching: crates/demo/src/tasks.rs took 1643ms
+3443.47s  INFO Hot-patching: crates/demo/src/tasks.rs took 3582ms
+3443.49s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3449.23s  INFO Hot-patching: crates/demo/src/tasks.rs took 3075ms
+3449.24s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3453.00s  INFO Hot-patching: crates/livedb/src/lib.rs took 1100ms
+3456.68s  INFO Hot-patching: crates/livedb/src/lib.rs took 1106ms
+3466.20s  INFO Hotreloading: crates/demo/src/sedAasBe4 
+3468.36s  INFO Hotreloading: crates/demo/src/sedbBxSkn 
+3481.02s  INFO Hotreloading: crates/demo/src/sedCOu7vr 
+3483.60s  INFO Hotreloading: crates/demo/src/sedfkNWbD 
+3487.34s ERROR Build failed: Cargo build failed - no output location. Toggle tracing mode (press `t`) for more
+3487.37s ERROR Build failed: Cargo build failed - no output location. Toggle tracing mode (press `t`) for more
+3494.86s  INFO Hot-patching: crates/demo/src/sedifQgkM took 1658ms
+3519.02s  INFO Hot-patching: crates/demo/src/tasks.rs took 3776ms
+3519.04s  INFO Hotreloading: crates/demo/src/tasks.rs 
+3530.13s  INFO Hot-patching: crates/demo/src/tasks.rs took 6229ms
+3530.20s  INFO Hotreloading: crates/demo/src/sedVMR1b3 
+3532.20s  INFO Hotreloading: crates/demo/src/sed6hrOce 
+3544.26s  INFO Hotreloading: crates/demo/src/sedi9Necp 
+3546.37s  INFO Hotreloading: crates/demo/src/sedYwOHL2 
+3569.16s  INFO Hot-patching: crates/demo/src/seddxNNlK took 1802ms
+3580.58s  INFO Hot-patching: crates/demo/src/sediuUSzN took 2531ms

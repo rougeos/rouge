@@ -1,0 +1,44 @@
+# Vendored copy of `packages/blitz-shell` from the Blitz repository at rev
+# 0b16c296e1e64173009381396f24223344f62d95 (MIT OR Apache-2.0, see LICENSE-*).
+# Patched in via `[patch]` in the workspace manifest.
+#
+# Local changes (marked `SPIKE:` in the source):
+# - accessibility.rs: the AccessKit tree pushed to AT-SPI is enriched with author
+#   ids (the element's `id` attribute), bounds, text field values, checked and
+#   focusable state, and the actions each node supports.
+# - application.rs: AccessKit action requests (click, focus, set value), a
+#   `// TODO` upstream, are performed on the target node directly.
+[package]
+name = "blitz-shell"
+description = "Blitz application shell (vendored, patched)"
+version = "0.3.0-beta.7"
+license = "MIT OR Apache-2.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["winit", "accessibility"]
+winit = ["dep:winit"]
+accessibility = ["dep:accesskit", "dep:accesskit_xplat", "dep:raw-window-handle", "blitz-dom/accessibility"]
+tracing = []
+file-dialog = []
+devtools = []
+embedded-devtools-frontend = []
+custom-widget = ["blitz-dom/custom-widget"]
+
+[dependencies]
+blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false }
+blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false }
+blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false }
+accesskit_xplat = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", optional = true }
+anyrender = "=0.16.0"
+winit = { version = "=0.31.0-beta.5", optional = true }
+winit-core = "=0.31.0-beta.5"
+dpi = "0.1.2"
+raw-window-handle = { version = "0.6.2", features = ["std"], optional = true }
+keyboard-types = "0.8"
+accesskit = { version = "0.25", optional = true }
+atomic_refcell = "0.1.13"
+futures-util = "0.3.30"
+url = "2.5.0"
+web-time = "1"

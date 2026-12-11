@@ -1,0 +1,5 @@
+start:                          abc אבג def   (caret at end)
+End, 5x Left, type 1:           abc א1בג def
+Home, 6x Right, type 2:         abc א12בג def
+End, 6x shift+Left, type 3:     abc א13
+ctrl+a, BackSpace:              ''

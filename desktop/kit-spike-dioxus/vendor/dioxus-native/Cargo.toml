@@ -1,0 +1,74 @@
+# Vendored copy of `packages/dioxus-native` from the Blitz repository at rev
+# 0b16c296e1e64173009381396f24223344f62d95 (MIT OR Apache-2.0, see LICENSE-*).
+#
+# Local changes (all marked `SPIKE:` in the source):
+# - `dioxus_renderer.rs`: the window renderer is chosen at run time (vello on
+#   wgpu, or vello_cpu presented through softbuffer/wl_shm) instead of by cargo
+#   feature, so one binary can run on a GPU or on a machine with none.
+# - `dioxus_application.rs`: hook point for the agent tree server (see
+#   `crates/agent-tree`), which reads the DOM and acts on nodes directly.
+# The workspace-inherited fields of the original manifest are spelled out.
+[package]
+name = "dioxus-native"
+version = "0.7.0"
+authors = ["Jonathan Kelley", "Nico Burns"]
+edition = "2024"
+description = "Native renderer for Dioxus based on blitz (vendored, patched)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+default = ["accessibility", "html", "svg", "system-fonts", "woff", "text-transform-icu", "prelude"]
+prelude = ["dep:dioxus-vdom-macro", "dep:dioxus-hooks", "dep:dioxus-stores", "dep:manganis", "dioxus-vdom/manganis_08"]
+svg = ["blitz-dom/svg", "blitz-paint/svg"]
+system-fonts = ["blitz-dom/system-fonts"]
+complex-scripts = ["blitz-dom/complex-scripts"]
+woff = ["blitz-dom/woff"]
+text-transform-icu = ["blitz-dom/text-transform-icu"]
+accessibility = ["blitz-shell/accessibility", "blitz-dom/accessibility"]
+html = ["dep:blitz-html"]
+hot-reload = ["dep:dioxus-devtools"]
+log-frame-times = ["anyrender_vello_cpu/log_frame_times", "anyrender_vello_gpu/log_frame_times"]
+log-phase-times = ["blitz-dom/log-phase-times"]
+scrollbars = ["blitz-paint/scrollbars"]
+
+[dependencies]
+blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false, features = ["custom-widget"] }
+blitz-html = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false, optional = true }
+blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false, features = ["custom-widget"] }
+blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false }
+blitz-shell = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95", default-features = false, features = ["winit"] }
+
+anyrender = "=0.16.0"
+peniko = "0.6.0"
+anyrender_vello_gpu = "=0.13.0"
+anyrender_vello_cpu = { version = "=0.20.0", features = ["softbuffer_window_renderer", "multithreading"] }
+wgpu_context = "=0.11.0"
+
+dioxus-vdom = "=0.8.0-alpha.4"
+dioxus-html = "=0.8.0-alpha.4"
+dioxus-native-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95" }
+dioxus-asset-resolver = { version = "=0.8.0-alpha.4", features = ["native"] }
+dioxus-history = "=0.8.0-alpha.4"
+dioxus-document = "=0.8.0-alpha.4"
+dioxus-cli-config = "=0.8.0-alpha.4"
+dioxus-signals = "=0.8.0-alpha.4"
+dioxus-devtools = { version = "=0.8.0-alpha.4", optional = true }
+dioxus-hooks = { version = "=0.8.0-alpha.4", optional = true }
+dioxus-stores = { version = "=0.8.0-alpha.4", optional = true }
+dioxus-vdom-macro = { version = "=0.8.0-alpha.4", optional = true }
+manganis = { version = "=0.8.0-alpha.4", optional = true }
+
+winit = "=0.31.0-beta.5"
+keyboard-types = "0.8"
+webbrowser = "1.0"
+futures-util = "0.3.30"
+cfg-if = "1.0.4"
+slotmap = "1.0.7"
+kurbo = "0.13.1"
+accesskit = "0.25"
+serde_json = "1"
+
+[lints.rust]
+# Upstream cfgs for features this vendored copy drops (net, devtools, tracing).
+unexpected_cfgs = "allow"

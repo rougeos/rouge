@@ -1,0 +1,9 @@
+# Runtime image for step 9: the demo on the CPU renderer in an unprivileged
+# container with no devices. Only the shared libraries the binary links and
+# some fonts (winit dlopens libwayland-client and libxkbcommon); no Mesa, no GPU userspace at all.
+FROM registry.fedoraproject.org/fedora-minimal:44
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+      fontconfig freetype harfbuzz libpng glib2 libwayland-client libxkbcommon \
+      google-noto-sans-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts \
+      google-noto-sans-cjk-fonts google-noto-color-emoji-fonts \
+    && microdnf clean all

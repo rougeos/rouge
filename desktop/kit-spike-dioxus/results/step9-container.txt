@@ -1,0 +1,15 @@
+# podman run (rootless, --network none, --cgroups=disabled, no --device, no GPU libraries in image)
+user ns: private  privileged: false  devices: []  cap_add: []
+image packages with GPU userspace: none
+/dev in container: core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero 
+
+# app log
+renderer: Cpu, db: /tmp/demo.sqlite
+xkbcommon: ERROR: [XKB-679] No Compose file for locale "en_US.UTF-8": locale is either invalid or not installed
+xkbcommon: ERROR: [XKB-679] couldn't find a Compose file for locale "C" (mapped to "C")
+
+Fontconfig error: No writable cache directories
+	/usr/lib/fontconfig/cache
+	/.cache/fontconfig
+	/.fontconfig
+agent socket /run/user/wl/agent.sock: Permission denied (os error 13)

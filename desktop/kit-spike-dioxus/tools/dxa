@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""dxa: read the semantic tree of a running demo window and act on nodes by id.
+
+The app must run with ROUGE_AGENT_SOCKET set (default path below).
+
+  dxa tree              print the tree, one node per line
+  dxa json              print the tree as JSON
+  dxa click ID          click the control with author id ID
+  dxa set ID VALUE      set a text field's value
+  dxa focus ID          move focus to ID
+  dxa get ID            print one node as JSON
+"""
+import json
+import os
+import socket
+import sys
+
+SOCK = os.environ.get("ROUGE_AGENT_SOCKET", "/tmp/dx-session/agent.sock")
+
+
+def request(obj):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(SOCK)
+    s.sendall((json.dumps(obj) + "\n").encode())
+    buf = b""
+    while not buf.endswith(b"\n"):
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        buf += chunk
+    s.close()
+    reply = json.loads(buf)
+    if "error" in reply:
+        sys.exit(f"error: {reply['error']}")
+    return reply
+
+
+def walk(nodes, depth=0):
+    for n in nodes:
+        yield depth, n
+        yield from walk(n.get("children", []), depth + 1)
+
+
+def show(nodes):
+    for depth, n in walk(nodes):
+        parts = [n["role"]]
+        if "id" in n:
+            parts.append(f"#{n['id']}")
+        if "name" in n:
+            parts.append(json.dumps(n["name"], ensure_ascii=False))
+        if "value" in n:
+            parts.append("value=" + json.dumps(n["value"], ensure_ascii=False))
+        if "checked" in n:
+            parts.append(f"checked={str(n['checked']).lower()}")
+        for flag in ("focused", "disabled"):
+            if n.get(flag):
+                parts.append(flag)
+        if "actions" in n:
+            parts.append("[" + ",".join(n["actions"]) + "]")
+        print("  " * depth + " ".join(parts))
+
+
+def main(argv):
+    if not argv:
+        sys.exit(__doc__)
+    cmd, args = argv[0], argv[1:]
+    if cmd == "tree":
+        show(request({"cmd": "tree"})["tree"])
+    elif cmd == "json":
+        print(json.dumps(request({"cmd": "tree"})["tree"], ensure_ascii=False, indent=1))
+    elif cmd == "get":
+        for _, n in walk(request({"cmd": "tree"})["tree"]):
+            if n.get("id") == args[0]:
+                n = dict(n)
+                n.pop("children", None)
+                print(json.dumps(n, ensure_ascii=False))
+                return
+        sys.exit(f"no node {args[0]}")
+    elif cmd == "click":
+        request({"cmd": "click", "id": args[0]})
+    elif cmd == "focus":
+        request({"cmd": "focus", "id": args[0]})
+    elif cmd == "set":
+        request({"cmd": "set_value", "id": args[0], "value": args[1]})
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

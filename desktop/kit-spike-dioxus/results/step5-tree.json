@@ -1,0 +1,807 @@
+[
+ {
+  "children": [
+   {
+    "children": [
+     {
+      "bounds": [
+       0.0,
+       0.0,
+       1920.0,
+       1080.0
+      ],
+      "children": [
+       {
+        "bounds": [
+         0.0,
+         0.0,
+         220.0,
+         1080.0
+        ],
+        "children": [
+         {
+          "bounds": [
+           12.0,
+           16.0,
+           195.0,
+           47.0
+          ],
+          "name": "Dioxus Native",
+          "role": "GenericContainer"
+         },
+         {
+          "actions": [
+           "click",
+           "focus"
+          ],
+          "bounds": [
+           12.0,
+           67.0,
+           195.0,
+           34.0
+          ],
+          "id": "tab-basics",
+          "name": "Basics",
+          "role": "Button"
+         },
+         {
+          "actions": [
+           "click",
+           "focus"
+          ],
+          "bounds": [
+           12.0,
+           105.0,
+           195.0,
+           34.0
+          ],
+          "id": "tab-tasks",
+          "name": "Tasks (SQLite)",
+          "role": "Button"
+         },
+         {
+          "actions": [
+           "click",
+           "focus"
+          ],
+          "bounds": [
+           12.0,
+           143.0,
+           195.0,
+           34.0
+          ],
+          "id": "tab-big",
+          "name": "10,000 rows",
+          "role": "Button"
+         },
+         {
+          "actions": [
+           "click",
+           "focus"
+          ],
+          "bounds": [
+           12.0,
+           181.0,
+           195.0,
+           34.0
+          ],
+          "id": "tab-text",
+          "name": "Text & i18n",
+          "role": "Button"
+         },
+         {
+          "actions": [
+           "click",
+           "focus"
+          ],
+          "bounds": [
+           12.0,
+           219.0,
+           195.0,
+           34.0
+          ],
+          "id": "tab-visual",
+          "name": "Visual",
+          "role": "Button"
+         },
+         {
+          "bounds": [
+           12.0,
+           1030.0,
+           195.0,
+           34.0
+          ],
+          "name": "Renderer: Cpu",
+          "role": "GenericContainer"
+         }
+        ],
+        "name": "Sections",
+        "role": "Navigation"
+       },
+       {
+        "bounds": [
+         220.0,
+         0.0,
+         1700.0,
+         1080.0
+        ],
+        "children": [
+         {
+          "bounds": [
+           252.0,
+           24.0,
+           1636.0,
+           36.0
+          ],
+          "name": "Tasks",
+          "role": "Heading"
+         },
+         {
+          "bounds": [
+           252.0,
+           76.0,
+           1636.0,
+           20.0
+          ],
+          "id": "task-summary",
+          "name": "7 open of 8 · stored in /tmp/rouge-dx-demo.sqlite",
+          "role": "Paragraph"
+         },
+         {
+          "bounds": [
+           252.0,
+           111.0,
+           966.0,
+           458.0
+          ],
+          "children": [
+           {
+            "actions": [
+             "focus",
+             "set_value"
+            ],
+            "bounds": [
+             268.0,
+             127.0,
+             322.0,
+             36.0
+            ],
+            "id": "new-task-input",
+            "name": "New task title",
+            "role": "TextInput",
+            "value": ""
+           },
+           {
+            "actions": [
+             "click",
+             "focus"
+            ],
+            "bounds": [
+             600.0,
+             127.0,
+             58.0,
+             36.0
+            ],
+            "id": "add-task-button",
+            "name": "Add",
+            "role": "Button"
+           },
+           {
+            "bounds": [
+             268.0,
+             171.0,
+             934.0,
+             26.0
+            ],
+            "children": [
+             {
+              "actions": [
+               "click",
+               "focus"
+              ],
+              "bounds": [
+               268.0,
+               171.0,
+               40.0,
+               26.0
+              ],
+              "checked": true,
+              "id": "filter-all",
+              "name": "all",
+              "role": "RadioButton"
+             },
+             {
+              "actions": [
+               "click",
+               "focus"
+              ],
+              "bounds": [
+               314.0,
+               171.0,
+               57.0,
+               26.0
+              ],
+              "checked": false,
+              "id": "filter-open",
+              "name": "open",
+              "role": "RadioButton"
+             },
+             {
+              "actions": [
+               "click",
+               "focus"
+              ],
+              "bounds": [
+               377.0,
+               171.0,
+               57.0,
+               26.0
+              ],
+              "checked": false,
+              "id": "filter-done",
+              "name": "done",
+              "role": "RadioButton"
+             }
+            ],
+            "name": "Filter",
+            "role": "RadioGroup"
+           },
+           {
+            "bounds": [
+             268.0,
+             205.0,
+             934.0,
+             348.0
+            ],
+            "children": [
+             {
+              "bounds": [
+               268.0,
+               205.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 219.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-1-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 209.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-1-select",
+                "name": "Write the Dioxus spike report!",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 212.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-1-delete",
+                "name": "Delete Write the Dioxus spike report!",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               247.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 261.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-2-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 251.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-2-select",
+                "name": "Measure frame times on vello_cpu",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 254.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-2-delete",
+                "name": "Delete Measure frame times on vello_cpu",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               289.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 303.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-3-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 293.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-3-select",
+                "name": "Check AT-SPI with accerciser (edited externally)",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 296.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-3-delete",
+                "name": "Delete Check AT-SPI with accerciser (edited externally)",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               331.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 345.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": true,
+                "focused": true,
+                "id": "task-4-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 335.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-4-select",
+                "name": "Try fcitx5 pinyin input",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 338.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-4-delete",
+                "name": "Delete Try fcitx5 pinyin input",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               373.0,
+               934.0,
+               54.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 393.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-5-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 377.0,
+                 860.0,
+                 46.0
+                ],
+                "id": "task-5-select",
+                "name": "مراجعة النص العربي",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 386.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-5-delete",
+                "name": "Delete مراجعة النص العربي",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               427.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 441.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-6-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 431.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-6-select",
+                "name": "日本語のテキストを確認する",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 434.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-6-delete",
+                "name": "Delete 日本語のテキストを確認する",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               469.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 483.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-8-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 473.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-8-select",
+                "name": "Added by the sqlite3 CLI",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 476.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-8-delete",
+                "name": "Delete Added by the sqlite3 CLI",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             },
+             {
+              "bounds": [
+               268.0,
+               511.0,
+               934.0,
+               42.0
+              ],
+              "children": [
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 278.0,
+                 525.0,
+                 14.0,
+                 14.0
+                ],
+                "checked": false,
+                "id": "task-9-done",
+                "name": "Done",
+                "role": "CheckBox"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 303.0,
+                 515.0,
+                 860.0,
+                 34.0
+                ],
+                "id": "task-9-select",
+                "name": "Repro row x",
+                "role": "Button"
+               },
+               {
+                "actions": [
+                 "click",
+                 "focus"
+                ],
+                "bounds": [
+                 1171.0,
+                 518.0,
+                 25.0,
+                 28.0
+                ],
+                "id": "task-9-delete",
+                "name": "Delete Repro row x",
+                "role": "Button"
+               }
+              ],
+              "role": "ListItem"
+             }
+            ],
+            "id": "task-list",
+            "role": "List"
+           }
+          ],
+          "role": "Section"
+         },
+         {
+          "bounds": [
+           1234.0,
+           111.0,
+           654.0,
+           316.0
+          ],
+          "children": [
+           {
+            "bounds": [
+             1250.0,
+             127.0,
+             622.0,
+             20.0
+            ],
+            "name": "Title",
+            "role": "Label"
+           },
+           {
+            "actions": [
+             "focus",
+             "set_value"
+            ],
+            "bounds": [
+             1250.0,
+             155.0,
+             622.0,
+             36.0
+            ],
+            "id": "detail-title",
+            "name": "Title",
+            "role": "TextInput",
+            "value": "Repro row x"
+           },
+           {
+            "bounds": [
+             1250.0,
+             199.0,
+             622.0,
+             20.0
+            ],
+            "name": "Notes",
+            "role": "Label"
+           },
+           {
+            "actions": [
+             "focus",
+             "set_value"
+            ],
+            "bounds": [
+             1250.0,
+             227.0,
+             622.0,
+             126.0
+            ],
+            "id": "detail-notes",
+            "name": "Notes",
+            "role": "MultilineTextInput",
+            "value": ""
+           },
+           {
+            "bounds": [
+             1250.0,
+             376.0,
+             622.0,
+             20.0
+            ],
+            "name": "Open · saved title: Repro row x",
+            "role": "Paragraph"
+           }
+          ],
+          "role": "Section"
+         }
+        ],
+        "role": "Main"
+       }
+      ],
+      "id": "main",
+      "role": "Main"
+     }
+    ],
+    "role": "Window"
+   }
+  ],
+  "role": "Window"
+ }
+]

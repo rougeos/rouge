@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["vendor/dioxus-native", "vendor/blitz-shell", "crates/demo", "crates/livedb", "crates/panel", "crates/vinput", "crates/minimal"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+dioxus-native = { path = "vendor/dioxus-native" }
+livedb = { path = "crates/livedb" }
+
+[patch."https://github.com/DioxusLabs/blitz"]
+blitz-shell = { path = "vendor/blitz-shell" }
+
+[profile.dev.package."*"]
+# Dependencies optimised so the debug app is usable (Stylo and Vello are slow unoptimised).
+opt-level = 2
+
+[profile.release]
+strip = true
+lto = "thin"
