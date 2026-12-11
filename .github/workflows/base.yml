@@ -16,10 +16,10 @@ on:
   workflow_dispatch:
     inputs:
       kernel:
-        description: 'Kernel: fdsdk (freedesktop-sdk, cached) or rouge (ours, signed modules, lockdown)'
+        description: 'Kernel: rouge (ours, signed modules, lockdown; the default, needed under Secure Boot) or fdsdk (freedesktop-sdk)'
         type: choice
         options: [fdsdk, rouge]
-        default: fdsdk
+        default: rouge
       own-cache:
         description: Restore and save the cache of our own elements
         type: boolean
@@ -38,16 +38,16 @@ defaults:
     shell: bash
 
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'fdsdk' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}
   cancel-in-progress: true
 
 env:
-  KERNEL: ${{ inputs.kernel || 'fdsdk' }}
+  KERNEL: ${{ inputs.kernel || 'rouge' }}
   OWN_CACHE: ${{ github.event_name == 'push' || inputs.own-cache }}
 
 jobs:
   image:
-    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'fdsdk' }})
+    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
     strategy:
       fail-fast: false
       matrix:
@@ -200,4 +200,4 @@ jobs:
     uses: ./.github/workflows/integrity.yml
     with:
       run-id: ${{ github.run_id }}
-      kernel: ${{ inputs.kernel || 'fdsdk' }}
+      kernel: ${{ inputs.kernel || 'rouge' }}
