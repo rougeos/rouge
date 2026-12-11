@@ -1,0 +1,446 @@
+# 22. Sleep and power: a laptop that sleeps like a Mac
+
+Status: **Proposed, awaiting owner decision.** Decided: sleep and power management on laptops are paramount and not traded away for anything else (D119, 2026-12-11). Everything else here is a proposal: the promises and their numbers, the policies, the measurement plan and the recommendations. Nothing is built, and nothing here has been measured by us on any machine. This spec answers Q115. It relies on D13 (Nvidia on day one), D18 (built from source, our own kernel), D102 (the integrity guarantee), D106 (Secure Boot optional), D114 (systemd-homed behind our front end), D115 and D126 (snapshots), D116 (backups), D117 (first hardware), D120 (folders bound to the TPM) and D123 (systemd stays); see [open-questions.md](open-questions.md). Research date: 2026-12-11. Claims about outside projects carry links. Sources were read on that date unless marked **(recalled, unverified)**. Many hardware reports come from user forums; they are dated and labelled as such.
+
+## Summary (one page)
+
+**What "proper sleep" means.** Ten promises, each written as a test (section 1). The core ones: closing the lid puts the machine to sleep within 5 seconds, every time; it stays asleep in a bag; it loses at most 2.5% of its battery in 8 hours asleep; opening the lid shows the lock screen within 1 second, with Wi-Fi, Bluetooth, audio, displays and the fingerprint reader back within a few seconds; a battery that runs flat while asleep never loses saved work; and awake, idle battery life is within 10% of the best operating system on the same machine. The numbers are proposals, anchored on Microsoft's own certification target (5% over 16 hours) and on ChromeOS's design targets.
+
+**Why Linux and Windows laptops fail at it.** Laptops no longer have a firmware-managed sleep state (S3). They now use "suspend-to-idle" (s2idle): the operating system puts every device and the processor into their lowest states itself, and the chip reaches its deepest state only if *every* device cooperates. One device driver, one firmware setting or one stray wake-up keeps the whole machine at several watts. Windows adds its own problem: Modern Standby lets software run while asleep, so machines wake and heat up in bags. Apple and ChromeOS succeed because they control or qualify the hardware and firmware, and treat each machine's sleep as something tested on every release (section 2).
+
+**What we control.** The kernel and its configuration, the drivers and firmware files we ship, systemd's sleep policy, the compositor and shell, every background job of ours, what apps and agents may do, and which machines we call supported. We do not control the firmware, the embedded controller (the small chip that handles the lid, keyboard, fans and battery), or Nvidia's driver (section 3).
+
+**What we know about the first machines (none of it measured by us).** Framework 13: every board generation is s2idle-only in practice; users report 0.5% to 5% an hour asleep depending on board, firmware, SSD, Wi-Fi card and expansion cards, which is 2 to 15 times our target. Alienware desktops: few reports, some bad (the machine powers off instead of resuming). Nvidia: workable since the 615 driver branch, with a known conflict with systemd. **Apple Silicon: sleep does not work under Linux on M3, and M4 and M5 are not supported by Asahi Linux at all.** The MacBook Air M5 cannot meet D119 today, and we cannot fix that ourselves (section 4).
+
+**Conflicts with decisions already made** (section 5), with recommendations:
+
+1. **Hibernation** stays off in v1. Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
+2. **The folder key stays in memory during ordinary sleep,** as macOS, Windows and ChromeOS all do. Locking the folder at sleep would rule out instant wake and fingerprint unlock under D120.
+3. **Lid closed means asleep,** also while agents run, unless the machine is on mains power and the user has explicitly asked to keep agents running. Unplugging then sleeps it within 5 seconds.
+4. **Snapshots and backups never wake a sleeping machine,** do nothing when nothing changed, and keep their expensive parts (thinning, cloud uploads on low battery) for mains power or a busy, awake machine.
+5. **The compositor** must draw only on change, show the lock screen *before* sleep, power the display off, never defeat panel self-refresh, and never keep a discrete GPU awake.
+
+**How we measure.** A small rig per machine: a controller that drives sleep cycles over the network, a smart plug for mains power, a USB-C power meter, and optionally a lid actuator. The kernel itself reports whether the chip reached its deepest state on every cycle and what woke it. A per-release gate runs 200 cycles and an 8-hour drain test on every qualified machine. A virtual machine can test the software path and nothing about power (section 6).
+
+**Qualification.** Recommended: publish a short list of machines on which sleep is certified, as ChromeOS and Apple effectively do, and say plainly on any other machine that sleep is not guaranteed (section 7).
+
+**First steps** (section 8): what can start now without hardware (kernel configuration audit, the sleep-policy service, the software-path tests in a VM, the rig design), then a Framework 13 baseline under Windows and under a stock Linux distribution before our own image, then our image, then Nvidia on the desktop.
+
+## Terms used
+
+- **Sleep, suspend:** the machine stops running but keeps memory powered, so it resumes where it was. Used interchangeably here.
+- **S3 ("deep", suspend-to-RAM):** the older sleep state. The firmware powers almost everything off and brings the machine back. Few recent laptops offer it.
+- **s2idle (suspend-to-idle, "S0ix", "Modern Standby" on Windows):** the operating system freezes software, puts each device in its lowest power state and idles the processor. The chip then drops into its deepest idle state on its own, if nothing prevents it. The machine never formally leaves the "on" state (S0).
+- **Deepest idle state, hardware sleep:** the chip state in which almost everything is off. Intel calls it S0ix (SLP_S0); AMD calls it S0i3; Windows calls it DRIPS. **Residency:** the share of time spent in it.
+- **Hibernation (S4):** memory is written to disk and the machine powers off; it resumes from the disk image. Costs nothing while off, but takes seconds and needs disk space.
+- **Suspend-then-hibernate:** sleep first; hibernate after some hours or when the battery runs low.
+- **Dark resume, dark wake:** the machine wakes briefly with the screen off to do a small job (check the battery, process an alarm) and sleeps again.
+- **Wake source:** anything allowed to wake the machine: the lid, a key, a USB device, the network card, a timer.
+- **Embedded controller (EC):** a small microcontroller on the mainboard, running vendor firmware, that handles the lid switch, keyboard, fans, charging and battery.
+- **Drain:** battery lost while asleep, in percent of capacity per hour (%/h) or per 8 hours.
+- **Inhibitor:** a request to systemd's login manager (logind) to delay or block sleep, idle or the lid action.
+- **Lockdown:** the kernel mode, on in our signed image ([08](08-base-build.md)), that stops even root from changing the running kernel ([21](21-boot-integrity.md) section 2.4).
+
+## 1. The promises, as tests
+
+Every promise is a test that a script can pass or fail on real hardware. All numbers are **proposals**, to be confirmed or adjusted by the owner after the first measurements. "Qualified machine" means a machine on the list in section 7.
+
+| # | Promise | Test and pass mark | Where the number comes from |
+| --- | --- | --- | --- |
+| P1 | **Lid closed means asleep.** | From lid close to the kernel entering sleep: ≤ 5 s. Deepest idle state reached ≤ 15 s after lid close. 0 failures in 200 cycles per release; 0 in 2,000 in a monthly soak. | logind's default cap on how long anything may delay sleep is 5 s ([logind.conf](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html), `InhibitDelayMaxSec=5`). ChromeOS's stress tool defaults to 10,000 cycles; Ubuntu certification asks for 30 ([suspend_stress_test](https://chromium.googlesource.com/chromiumos/platform2/+/master/power_manager/tools/suspend_stress_test), [Ubuntu 26.04 coverage](https://certification.canonical.com/docs/programmes/desktop/Desktop_Coverage_Guide_26.04/)). |
+| P2 | **Asleep means deeply asleep.** | Hardware sleep residency ≥ 95% of the time asleep, on every cycle (`last_hw_sleep` against the sleep duration, section 6.2). | Windows' SleepStudy marks a sleep session green at ≥ 95% residency and red below 80% ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-sleepstudy)). |
+| P3 | **Little drain.** | ≤ 2.5% of battery capacity in 8 h asleep (about 0.31%/h), lid closed, Wi-Fi known but asleep, no peripherals. Stretch goal: 1.5%. | Microsoft's certification test: ≤ 5% of design capacity over 16 h ([HLK test](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/36463e42-7d6e-408e-933f-dbf56ea41e65)). ChromeOS's design example implies under about 0.27 W ([ChromeOS battery overview](https://www.chromium.org/chromium-os/chromiumos-design-docs/chrome-os-battery-life-overview/)). Forum reports put healthy MacBook Airs at about 2% a night (user reports, [Apple Community](https://discussions.apple.com/thread/256210086)). Linux on a Framework 13 today: 4% to 40% a night (section 4.1). |
+| P4 | **It does not wake in a bag.** | With the lid closed and no external display, the machine is never fully awake for more than 10 s at a time unless on mains with "keep running" on (section 5.3). Any wake that is not the user's (timer, power change) is a dark wake: screen off, back asleep within 10 s. Over an 8-hour test, total awake time ≤ 1 minute. A temperature guard powers off a closed machine that is warm and not on mains. | Windows' failure mode (section 2.6). ChromeOS's dark resume ([powerd](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/dark_resume.md)). The limits are ours. |
+| P5 | **It wakes at once, with everything back.** | Lid open to the lock screen lit: ≤ 1 s. Known Wi-Fi network connected: ≤ 3 s. Paired Bluetooth devices reconnected: ≤ 5 s. Audio output working, external displays showing, and the fingerprint reader ready at the lock screen: ≤ 3 s. Measured every cycle in the gate. | No rigorous public measurement was found for any OS. macOS wake is widely described as instant **(recalled, unverified)**. Microsoft says Modern Standby resumes at least twice as fast as S3 ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-vs-s3)). These are our targets. |
+| P6 | **A flat battery never loses saved work.** | Asleep with the battery near empty: the machine wakes in the dark before the battery is critical, takes a snapshot, and powers off cleanly (or hibernates, if that is ever enabled, section 5.1). Pulled to 0% in a test: on the next boot every file saved before sleep is intact and no filesystem needs repair. | ChromeOS powers off from sleep after a set time off mains ([shutdown from suspend](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/shutdown_from_suspend.md)); systemd's suspend-then-hibernate hibernates at 5% ([systemd-sleep.conf](https://www.freedesktop.org/software/systemd/man/latest/systemd-sleep.conf.html)). |
+| P7 | **It lasts.** | A full battery stays asleep ≥ 10 days before the safe power-off of P6. | Follows from P3. ChromeOS: devices "usually support at least 14 days of standby" ([powerd](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/shutdown_from_suspend.md)). |
+| P8 | **Awake, it is frugal.** | Battery life with the screen on at a fixed brightness and the desktop idle: within 10% of the best OS on the same machine (Windows on the Framework; macOS on a Mac). A light-use loop (web pages, a video, typing): within 15%. | Our target. The only same-machine Linux-against-Windows comparison found is informal ([Geeky Gadgets](https://www.geeky-gadgets.com/linux-vs-windows-11-battery-test/)). |
+| P9 | **An idle desktop does nothing.** | Screen on, nothing changing: our compositor and shell make 0 wake-ups; the whole system's processor reaches its deepest package idle state ≥ 80% of the time. | The compositor proof already makes no wake-ups when idle ([02](02-desktop-environment.md) section 10.9). The 80% is a guess to be replaced by the Windows baseline. |
+| P10 | **No sleep failure needs a hard reset.** | Across the gate's cycles: 0 hangs, 0 resets, 0 kernel warnings that are new since the last release. | Our bar. ChromeOS's stress tool fails a cycle on new firmware or kernel errors ([suspend_stress_test](https://chromium.googlesource.com/chromiumos/platform2/+/master/power_manager/tools/suspend_stress_test)). |
+
+**Desktops** (the Alienware and the Mac mini) have no lid and no battery. For them, P1 becomes "sleeps after the idle delay, every time", P3 and P7 do not apply, and P5 and P10 apply unchanged.
+
+**What the promises leave out on purpose.** Connected standby (receiving messages while asleep, as Windows and phones do) is not promised. It is the main source of Windows' trouble (section 2.6) and costs the drain budget.
+
+## 2. Why sleep goes wrong today
+
+### 2.1 S3 has gone; s2idle needs every part to cooperate
+
+Until about 2019, laptop sleep was S3: the firmware powered the machine down and back up, and the operating system mostly stepped aside. Intel and AMD laptops now ship with s2idle only, built for Windows' Modern Standby. The Framework 13 is an example: every current board shows only `[s2idle]`, and the newest firmware advertises "S0 S4 S5 only" (forum reports, section 4.1). On AMD, a system supports one or the other, never both ([kernel AMD debugging guide](https://kernel.org/doc/html/latest/arch/x86/amd-debugging.html)).
+
+Under s2idle, the operating system does the work the firmware used to do. It freezes programs, asks every driver to put its device into its lowest state, and idles the processor. The chip enters its deepest state only when every block on it, and every device on the buses, signals that it can. One device left in a higher state keeps the whole package awake. The machine looks asleep (screen off, fans off) while drawing several watts. This is the single most common cause of bad drain on Linux laptops.
+
+### 2.2 Firmware and the embedded controller
+
+The firmware's ACPI tables tell the kernel how to power each device down. Bugs there are common and the operating system cannot fix them, only work around them:
+
+- A Framework 12 (13th-generation Intel) never reaches S0ix because its firmware keeps the SSD's port powered; drain is about 3% to 5% an hour, about 1% with a user's workaround, across three firmware versions with no fix (forum, [October 2026](https://community.frame.work/t/high-power-drain-when-suspended-due-to-acpi-table-with-workaround/85433)).
+- A Framework 13 11th-generation board stopped reaching its deepest state after a firmware update (forum, [September 2026](https://community.frame.work/t/framework-13-11th-gen-intel-sleep-issues-on-firmware-3-25/84804)).
+- The embedded controller decides what the lid does, what a key press does while asleep, and how the battery is reported. Its firmware is the vendor's and closed.
+
+### 2.3 Drivers and devices that block the deepest state
+
+Typical culprits in current reports, all on Framework machines:
+
+- **SSDs:** one Core Ultra board drew 5 to 6 W asleep with one SSD model and under 1 W with another (forum, [2024](https://community.frame.work/t/fw13-ultra-s2idle-huge-power-draw/60714)).
+- **Wi-Fi cards:** the MediaTek card in AMD Framework 13s has stopped suspend from completing, and has frozen machines on resume, on kernels from 6.12 to 7.0; the workaround is to unload its driver before sleep (forum, [2025](https://community.frame.work/t/framework-13-ryzen-ai-350-wont-suspend-in-linux-due-to-mt7925e/70830), [2026](https://community.frame.work/t/framework-13-amd-ryzen-5-7640u-s2idle-freeze-on-fedora-44-requires-cold-restart/82904)).
+- **USB devices and expansion cards:** drain rises with USB-A and USB-C cards fitted, up to several percent an hour (forum, [2022](https://community.frame.work/t/tracking-high-battery-drain-during-suspend/3736), [2025](https://community.frame.work/t/what-sleep-modes-are-supported-by-framework-13-with-ryzen-300-series-cpu/73314)).
+- **The display:** on AMD's Strix chips the panel itself can block hardware sleep ([kernel AMD debugging guide](https://kernel.org/doc/html/latest/arch/x86/amd-debugging.html)).
+
+The kernel can tell which block was busy (section 6.2), so these are findable. They are not findable without the hardware in hand.
+
+### 2.4 Wake sources
+
+A machine that keeps waking up never stays deeply asleep. Known classes: spurious keyboard-controller interrupts, timer conflicts between two hardware clocks, GPIO pins left armed by firmware ([kernel AMD debugging guide](https://kernel.org/doc/html/latest/arch/x86/amd-debugging.html)); USB devices allowed to wake; Wake-on-LAN and Wake-on-WLAN; and the lid switch itself bouncing in a bag. Every wake source should be off unless we chose it.
+
+### 2.5 GPU drivers, Nvidia in particular
+
+- **Nvidia's driver** keeps video memory across sleep by copying it to a file, and historically relied on systemd services (`nvidia-suspend`, `nvidia-resume`, `nvidia-hibernate`) that write to the driver before and after sleep ([Nvidia README, 595.84](https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/powermanagement.html)). The open kernel modules can instead hook the kernel's own suspend notifications (`NVreg_UseKernelSuspendNotifiers=1`); reports say this became the default in the 615 branch (September and October 2026), though Nvidia's own README did not yet say so ([Nvidia forum](https://forums.developer.nvidia.com/t/ubuntu-24-fails-to-resume-after-hibernation-due-to-nvidia-issue/370371), [Linuxiac](https://linuxiac.com/nvidia-615-78-08-linux-driver-brings-vulkan-latency-wayland-fixes/)).
+- **The conflict with systemd:** since version 256, systemd freezes every user session before sleep. That breaks Nvidia's sleep path, and the workaround, still needed with the 615 branch, is to turn the freeze off (`SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false`) ([systemd NEWS](https://raw.githubusercontent.com/systemd/systemd/main/NEWS), Nvidia forum above).
+- **s2idle on Nvidia** needs a module option, support in the GPU and the platform, and has a documented failure-to-resume issue whose workaround is S3 ([Nvidia README](https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/powermanagement.html)).
+- **Open reports:** a hard freeze when a laptop suspends 15 to 30 seconds after resuming, across driver branches 580 to 610 and kernels 6.17 to 7.0 (Alienware m18 R2, [Nvidia forum, August 2026](https://forums.developer.nvidia.com/t/hard-system-freeze-when-suspend-starts-15-30-s-after-s2idle-resume-rtx-4090-laptop-alienware-m18-r2-reproduced-on-580-173-02-610-43-02/381672)), and a 615 driver that stops suspend completing ([Nvidia forum](https://forums.developer.nvidia.com/t/nvidia-driver-615-78-08-preventing-system-from-reaching-suspend-state/387270)).
+- **Integrated GPUs** have their own power features (panel self-refresh, section 5.5), with flicker bugs that lead distributions to turn them off.
+
+### 2.6 What Windows Modern Standby does wrong
+
+Modern Standby is s2idle plus a policy that lets software run while asleep: in "connected standby" the network stays up, store apps' background tasks run, and maintenance, updates included, may run on mains ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-vs-s3)). The result is machines that wake in bags and heat up; Dell's own FAQ tells users never to put a sleeping laptop in a bag ([Dell community FAQ](https://www.dell.com/community/XPS/FAQ-Modern-Standby/td-p/8362221), date not checked). Microsoft's answer has been to hibernate: in November 2026 it described an adaptive policy that hibernates sooner on low charge, after finding that 45% of sleeps starting above 90% charge still ended in hibernation ([Windows blog](https://techcommunity.microsoft.com/blog/windowsosplatform/a-dynamic-approach-to-sleep/4572688)). Microsoft's tooling is good: `powercfg /sleepstudy` names the top offenders of every sleep session ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-sleepstudy)). **The lesson for us: let nothing run while asleep, and build the equivalent of SleepStudy into the OS.**
+
+### 2.7 What Apple and ChromeOS do differently
+
+- **Apple** designs the chip, the firmware, the power controller and the OS together, so there is no third-party firmware between the OS and the hardware. Background work is scheduled by the system, not by apps: apps declare work as deferrable and the system runs it when power, heat and load allow ([Apple, background activity](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/SchedulingBackgroundActivity.html)); timers are batched so many apps share one wake-up ([Apple, timer coalescing](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/Timers.html)); hidden apps are throttled ([App Nap](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/AppNap.html)). Apple's maintenance wakes on Apple Silicon are not documented in sources we could read **(recalled, unverified)**.
+- **ChromeOS** runs on many vendors' hardware, but every model goes through Google's qualification, runs firmware Google builds from open source (coreboot), and has an embedded controller whose firmware Google maintains **(recalled, unverified as a current requirement; the qualification documents are not public)**. Its power daemon owns all policy; non-user wakes are dark resumes that never light the screen ([dark resume](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/dark_resume.md)); after a set time off mains it powers the machine off from sleep ([shutdown from suspend](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/shutdown_from_suspend.md)); and it stress-tests suspend in thousands of cycles in its labs, with hardware that can operate the lid ([servo](https://chromium.googlesource.com/chromiumos/third_party/hdctools/+/main/docs/servo.md)).
+
+**What both have that a Linux distribution lacks:** a short list of machines, firmware that is known, and a sleep test that blocks a release. Section 7 proposes the same.
+
+### 2.8 Hibernation as the safety net, and why we lack it
+
+Windows and systemd both use hibernation to cap drain: sleep first, then write memory to disk and power off. Mainline Linux refuses to hibernate when lockdown is on, and there is no setting that changes that; details in section 5.1.
+
+## 3. What we control, and what we do not
+
+| Lever | Ours? | What we do with it |
+| --- | --- | --- |
+| **Kernel version** | Yes (D18) | We track freedesktop-sdk's stable series (7.3.x today, [08](08-base-build.md) section 8). New kernels carry most laptop fixes; staying current is itself a power policy. |
+| **Kernel configuration** | Yes | Audit for laptops (section 8, step 1): AMD and Intel power-management controller drivers (`amd_pmc`, `intel_pmc_core`), the lid and button drivers, USB-C and Thunderbolt power management, NVMe power states, PCIe link power policy, the sleep debugging options. freedesktop-sdk's configuration targets virtual machines and the Flatpak runtime, not laptops ([07](07-from-source-base.md) section 4.6). Not checked yet. |
+| **Kernel command line** | Yes, but one for all machines | It is signed into the UKI and cannot be changed at boot under Secure Boot ([21](21-boot-integrity.md) section 2.9). So per-machine quirks must come through other routes: kernel built-in quirk tables, driver options matched to the machine (modprobe and udev rules in the image), settings applied at run time by our power service, or signed command-line add-ons, which systemd's boot stub supports **(not tested in our setup)**. |
+| **Kernel patches** | Possible | Our kernel element is our own copy ([08](08-base-build.md) section 8), so carrying a patch there does not touch freedesktop-sdk's elements. It does mean maintaining it across weekly kernel bumps, and a patch in the trust chain needs review. Owner question 7. |
+| **Firmware files and drivers shipped** | Yes | `linux-firmware` from freedesktop-sdk, unpatched; Nvidia's open modules built and signed by us (D13). |
+| **Firmware updates delivered** | Partly | fwupd and the vendor firmware service (LVFS) can install vendor firmware; the firmware itself is the vendor's. Whether Framework publishes every board's firmware there is **unverified**. |
+| **systemd sleep policy** | Yes (D123) | logind's lid, button and idle actions; `sleep.conf` (sleep mode, whether hibernation is allowed); the user-session freeze; inhibitor policy. Behind our own power service (below). |
+| **Compositor and shell** | Yes | Section 5.5: draw on change only, lock before sleep, display power, GPU power. |
+| **Background work** | Yes, all of ours | Snapshots, backups, thinning, updates, indexing: one scheduler with power rules (section 5.4). |
+| **What apps may do** | Yes | Flatpak apps reach logind only through the desktop portal's `Inhibit` call **(the portal's exact flags recalled, unverified)**. Policy: an app may prevent *idle* sleep (a video playing, a presentation), never *lid* sleep on battery. logind already ignores ordinary inhibitors for the lid by default (`LidSwitchIgnoreInhibited=yes`, [logind.conf](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html)). |
+| **What agents may do** | Yes | Agents never talk to logind. They ask the agent manager, which asks our power service (section 5.3). |
+| **Wake sources** | Mostly | We choose which devices may wake the machine: lid, power button, built-in keyboard and touchpad while the lid is open, our own timer for battery checks, mains plugged or unplugged (dark wake). Off by default: USB devices on laptops, the network card. Firmware can still wake the machine in ways the OS cannot turn off. |
+| **Hardware list** | Yes | Section 7. |
+| **Firmware (BIOS/UEFI), ACPI tables** | No | Report to vendors; work around in the kernel; refuse to certify. |
+| **Embedded controller** | No | Same. Framework's EC firmware is open source **(recalled, unverified)**, which would help diagnose but not ship fixes. |
+| **Nvidia's driver** | No | We build and sign their open modules; we choose the branch; we cannot fix it. |
+| **Apple's firmware and Asahi's drivers** | No | We follow Asahi's kernel; we cannot make sleep work where it does not (section 4.3). |
+
+**One owner for sleep policy.** Today these levers belong to several programs: logind, systemd-sleep, the compositor, Nvidia's services, power-profile daemons. We propose a single **power service** of ours (the name is a placeholder; it may be part of an existing service), running as a system service behind our own interface, as D123 requires for systemd. It decides when the machine sleeps, holds the only lid inhibitor, configures wake sources at each sleep, runs the low-battery dark wake (P6), applies per-machine quirks, records every sleep's report (section 6.2), and exposes one simple state to the shell ("will sleep when the lid closes", "staying awake for 2 agents, on mains"). It is the analogue of ChromeOS's powerd.
+
+## 4. The first machines
+
+**Nothing in this section is measured by us.** It is what others report, with dates. The point is to know where the risk is before the hardware arrives.
+
+### 4.1 Framework 13 (x86_64)
+
+- **All generations:** s2idle is the supported sleep; hibernation is "as is" ([Framework knowledge base, 2024](https://knowledgebase.frame.work/en_us/hibernation-on-linux-BkL1N5ffJg.md)). No official drain figures or per-board sleep table were found.
+- **Reported drain under Linux** (user reports; Appendix A has the detail): from about 0.5%/h at best to 5%/h, with outliers far higher. Even the best reports are about 1.5 to 4 times our P3 target of 0.31%/h. The spread depends on board, firmware version, SSD, Wi-Fi card and expansion cards.
+- **By board** (forum reports):
+  - Intel 11th and 12th generation: S3 was offered on early firmware and later removed; one report of S3 making a 12th-generation machine unusable until the mainboard was reset. A recent 11th-generation firmware broke the deepest state.
+  - Intel Core Ultra Series 1: drain dominated by the SSD model.
+  - AMD Ryzen 7040 and Ryzen AI 300: s2idle only, by design; reports from 0.5%/h to 4%/h and worse; Wi-Fi card problems on resume.
+  - Intel Core Ultra Series 3 ("Framework Laptop 13 Pro"): new; certified by Ubuntu ([Ubuntu certified](https://ubuntu.com/certified/platforms/15849)), well reviewed under Linux ([Phoronix](https://www.phoronix.com/review/framework-laptop-13-pro)); one report of resets on resume from s2idle on early firmware; display flicker with the default panel power features ([forum](https://community.frame.work/t/workaround-framework-13-pro-intel-core-ultra-series-3-screen-tearing-flicker-on-arch/83703)).
+- **Not known:** which board the owner has or will buy (owner question 6); drain under Windows on the same board, which is our P8 baseline; fingerprint reader and lid behaviour per board (not verified today).
+
+### 4.2 Alienware desktop with Nvidia (x86_64)
+
+- No model is named yet (D117). Reports for recent Aurora models are few and not encouraging: an Aurora R16 that powers off instead of resuming, with either sleep state ([Fedora discussion, 2024](https://discussion.fedoraproject.org/t/silverblue-40-powers-off-when-trying-to-suspend/126877)); fans or liquid cooling that keep running in sleep or fail to restart after it (search summaries only, not opened).
+- Desktops more often still offer S3, which sidesteps most s2idle problems **(recalled, unverified for Aurora)**.
+- Nvidia's sleep path (section 2.5) is the main risk; the user-session freeze conflict applies.
+- D119 is about laptops; on the desktop the bar is "sleeps when idle and wakes every time" (P1, P5, P10).
+
+### 4.3 Apple Silicon (aarch64)
+
+This is the largest finding of this research.
+
+- **M3:** Asahi Linux supports M3 MacBooks since September 2026, but "sleep currently does not work due to limitations with the firmware-provided framebuffer", until full display-controller support lands ([Asahi, 2026-09-06](https://asahilinux.org/2026/09/m2-episode-1/)). Asahi's M3 feature table says otherwise; it is undated and contradicts the post.
+- **M4 and M5:** not in Asahi's installer. On M4 the processor's idle instruction loses core state, an early blocker for any idle at all ([Asahi progress report, 2026-08-26](https://asahilinux.org/2026/08/progress-report-7-2/)). The M4 feature page lists suspend as "TBA" (search summary).
+- **Upstream:** progress has slowed; the deep-idle driver cannot go into mainline in its current form because Apple's chips lack the firmware interface arm64 Linux expects (same report).
+- **M1 and M2,** where sleep works: s2idle only, about 2%/h on an M2 against about 0% under macOS ([Asahi issue, 2024](https://github.com/AsahiLinux/m1n1/issues/382)); recent kernels cut idle power further (search summaries).
+
+**Consequence.** The MacBook Air M5 cannot meet D119 under Linux today, and nothing we control would change that soon. The Mac mini M6 has no battery, so only P1, P5 and P10 apply, and those still depend on display-controller support that does not exist for M3 and later. This conflicts with D117 as a laptop target for sleep: owner question 5. Other agents are working on Mac compatibility; this finding should reach them.
+
+## 5. Conflicts with existing decisions
+
+### 5.1 Hibernation is dropped in v1
+
+**What is written.** [04](04-state-model.md) drops hibernation in v1: the image would hold every signed-in user's decrypted memory, and lockdown may forbid it.
+
+**What is true today** (read in the kernel source, mainline 7.4-rc6):
+
+- Lockdown blocks hibernation unconditionally. `hibernation_available()` returns false when `LOCKDOWN_HIBERNATION` applies, and `integrity` mode, our mode, includes it. Hibernating, resuming, `/sys/power/disk` and the user-space path through `/dev/snapshot` are all refused ([hibernate.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/power/hibernate.c), [security.h](https://raw.githubusercontent.com/torvalds/linux/master/include/linux/security.h), [user.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/power/user.c)).
+- Swap inside an encrypted volume does not help; the check never looks at the swap device. openSUSE users hit exactly this ([openSUSE bug 1228224](https://lists.opensuse.org/archives/list/bugs@lists.opensuse.org/thread/SYEFIR37O7MZKLZJ2ASQZLBAUBZUTJ3P)).
+- **Work in progress upstream, none merged:**
+  - "Encrypted snapshots under lockdown" (v3 resent September 2026): the kernel generates the image key and wraps it with a seed from trusted early user space; TPM policy stays outside the kernel ([LWN](https://lwn.net/Articles/1095021/)). Waiting for review.
+  - A series that signs the image with a key only the kernel can reach, bound to a TPM register, with a TPM-signed record against downgrades (November 2026); reviewers asked for a second version and found a laptop whose firmware breaks the assumption ([LWN](https://lwn.net/Articles/1103190/)).
+  - Earlier attempts (2015 onward at SUSE, 2021, and a 2022 ChromeOS series using TPM-sealed keys) all stalled ([LWN 893963](https://lwn.net/Articles/893963/)). ChromeOS's own hibernation component, which encrypted the image with a key derived from the user's login, is no longer in its source tree ([hiberman, R113](https://cos.googlesource.com/third_party/platform2/+/refs/heads/release-R113/hiberman)); whether it ever shipped widely is **unverified**.
+- **Our disk layout** (D101: one btrfs partition) allows a swap file for hibernation since kernel 5.0, with conditions: no copy-on-write, no checksums, no compression, a single device, and no snapshots of the subvolume holding it ([btrfs docs](https://btrfs.readthedocs.io/en/latest/Swapfile.html)). It would need its own subvolume and space equal to memory in use.
+- **On Apple Silicon** hibernation is not an option today **(recalled, unverified)**.
+
+**What a safe hibernation would need for us.** The image holds decrypted memory of every signed-in user. It must be encrypted and authenticated, with a key that only our genuine, signed system can unseal from the TPM (the same policy as the machine area, [04](04-state-model.md) section 3.6), so that resuming on a modified system, or reading the disk elsewhere, yields nothing. The resumed machine comes back to the lock screen. With that, a stolen hibernated laptop is no weaker than a stolen sleeping one with the key in memory (5.2). With Secure Boot off (D106) the TPM policy differs, and whether hibernation should be offered at all then is a question for later.
+
+**Options:**
+
+| Option | What it gives | What it costs |
+| --- | --- | --- |
+| **A. No hibernation in v1; safe power-off from sleep** | P6 met by waking before the battery is critical, taking a snapshot, and powering off cleanly. Files saved are safe; open windows are not. Matches ChromeOS. | Open apps are closed when the battery runs out asleep. Drain must meet P3 on its own merits. |
+| B. Carry an unmerged series in our kernel | Suspend-then-hibernate, as Windows and systemd do it | Unreviewed cryptographic code in the trust chain of D102; rebasing on every kernel bump; key handling with the TPM is ours to design |
+| C. Turn lockdown down to allow hibernation | Hibernation now | Breaks D102. Not proposed. |
+| D. Wait for upstream, prepare now | Option A now; hibernation when an upstream series merges | Nothing beyond A, plus small design work: reserve the swap subvolume in the layout, design the TPM policy |
+
+**Recommendation: A, with D.** Keep hibernation off in v1, meet P6 with the safe power-off, and reserve the layout and design for hibernation so that it can arrive when an upstream series merges. The state model's reasoning stands; its "(unverified)" on lockdown can be replaced by the code reference above. A side effect worth stating: because nothing can fall back to hibernation, the drain target (P3) is the real protection, and it must be met by s2idle alone.
+
+### 5.2 Does a user's key stay in memory during sleep? (D120)
+
+**Mechanics.** systemd-homed can lock a user's folder when the machine sleeps: it suspends the encrypted volume, wipes its key from memory and freezes the user's programs; anything touching the folder stalls until the user authenticates again ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). It is off by default and chosen per session, through the `suspend=` option of homed's PAM module ([pam_systemd_home](https://www.freedesktop.org/software/systemd/man/latest/pam_systemd_home.html)); the desktop must then show a lock screen that re-authenticates through homed. Proposed integration work in systemd and GNOME for this was closed without merging in April 2026 (systemd PR #31796, per its API record; GNOME's state not confirmed).
+
+**What locking at sleep would cost us under D120.** Unlocking a folder needs the password passed through the TPM ([21](21-boot-integrity.md) section 3.4) and then the deliberately slow key derivation that protects LUKS keyslots, which takes on the order of a second or two by design **(cryptsetup's default, recalled, unverified for homed)**. So on every wake:
+
+- the user must type the password; a fingerprint cannot unlock, because it yields no secret;
+- the desktop is unusable for that derivation time after typing it;
+- every other signed-in user is locked too, and must re-authenticate when switched to;
+- agents and backups of locked users cannot run until then.
+
+That contradicts P5 (instant wake, fingerprint ready).
+
+**What the others do:**
+
+- **macOS:** the FileVault key is held in the Secure Enclave and not exposed to the processor; files of ordinary protection stay available while the volume is mounted, and the strictest class is dropped only when the user logs out ([Apple, Data Protection classes](https://support.apple.com/guide/security/data-protection-classes-secb010e978a/web)). The option to destroy the key on standby is reported as not really supported on Apple Silicon (developer forum, search summary only).
+- **Windows:** BitLocker does not ask for re-authentication on resume from sleep; Microsoft suggests hibernation instead of sleep where stronger protection is wanted ([Microsoft, BitLocker countermeasures](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/countermeasures)).
+- **ChromeOS:** keeps keys in memory during suspend **(recalled, unverified)**.
+
+**What keeping the key risks.** A thief with a sleeping laptop faces the lock screen, with the key in memory. Attacks then go through memory: cold-boot (chilling and reading RAM) and direct memory access through Thunderbolt or PCIe. Mitigations exist in hardware and the kernel: the IOMMU, Thunderbolt device authorisation, and memory encryption on some processors **(recalled, unverified per machine)**. This is the same exposure every mainstream laptop OS accepts.
+
+**Options:** keep the key (A); lock at every sleep (B); keep for a few hours, then wake in the dark, lock, and sleep again (C); keep by default, with a per-user "lock my folder when the computer sleeps" setting (D).
+
+**Recommendation: A now, D later.** Keep the key during ordinary sleep, as macOS, Windows and ChromeOS do; the key is gone anyway once P6's safe power-off happens. Offer per-user secure sleep later, once homed's lock path is proved with our sign-in screen. Option C is attractive (the risk is a laptop stolen while asleep for a long time) but adds a dark wake and the lock-screen work of B; consider it after v1. The state model's recommendation ("keep the key in memory, with secure suspend as an option") already says this; D119 confirms it.
+
+### 5.3 Agents, sleep and a closed lid on mains
+
+**What is written.** Agents run while their user is signed in or locked; sleep freezes them and harnesses resume afterwards ([05](05-agent-runtime.md) section 2). Network streams to model providers time out while frozen.
+
+**The tension.** An owner who starts a long agent task and closes the lid expects it to keep going, at least when plugged in. P1 says a closed lid means asleep. The danger case is the one Windows gets wrong: unplugged and put in a bag while still running.
+
+**Options:**
+
+| Option | Lid closed, on battery | Lid closed, on mains | Cost |
+| --- | --- | --- | --- |
+| A. Always sleep | Sleeps | Sleeps | Agent work stops whenever the lid closes |
+| **B. Explicit keep-awake on mains** | Sleeps | Stays awake with the display off *only* if the user turned on "keep running while plugged in" (in the agent manager or the shell), and agents are running | Needs a visible state in the shell and a guard on unplug |
+| C. Automatic: stay awake while any agent runs on mains | Sleeps | Stays awake whenever agents run | Surprising; easy to bag a warm, running machine after unplugging |
+| D. Dark wakes for agents | Wakes periodically to let agents progress | Same | The Windows mistake. Not proposed. |
+
+**Recommendation: B.** Rules:
+
+- Only our power service holds the lid inhibitor; agents and the agent manager ask it.
+- Keep-awake ends, and the machine sleeps within 5 seconds, when mains power is removed, the battery is below 20%, or the machine is hot with the lid closed. It also ends when the last agent finishes, after which the machine sleeps.
+- Before sleeping, harnesses get a short delay (within logind's 5 s) to reach a resumable point; then their environments are frozen.
+- On desktops (no battery), running agents keep the machine from idle sleep by default; that does not touch D119.
+
+The promise P1 then reads: "lid closed means asleep, unless on mains power and the user has asked agents to keep running". P4's bag test is unaffected because unplugging always ends keep-awake.
+
+### 5.4 Snapshots and backups while idle, asleep or on battery
+
+**What is written.** Snapshots every 15 minutes, kept in tiers (D115, D126); thinning deletes snapshots in small batches while the user is idle, because deletions stall writes for seconds ([09](09-agent-safety-snapshots.md) section 5.1). Backups hourly while signed in; on battery unless below 20% ([20](20-backup.md) section 6.1).
+
+**Rules proposed:**
+
+1. **Never wake a sleeping machine** for snapshots, thinning or backups. systemd timers do not wake the machine unless asked to (`WakeSystem=` is off by default) **(recalled, unverified)**; ours never ask.
+2. **Do nothing when nothing changed.** A snapshot timer that finds the subvolume's generation number unchanged returns at once ([09](09-agent-safety-snapshots.md) section 1.4 proposes this). An idle machine then makes no disk writes for history.
+3. **Coalesce timers.** Every background job of ours runs on one scheduler with slack in its timing, so jobs share wake-ups, as Apple asks of apps.
+4. **On resume, catch up once,** not once per missed interval, and not in the first seconds after wake, so that P5 is not slowed.
+5. **At sleep entry,** take one snapshot if anything changed since the last, within the sleep delay. It gives P6 a consistent point. If it cannot finish within about 2 seconds it is skipped; sleep is never delayed past logind's limit. The proof measured snapshot creation at up to 1.3 s under heavy write load ([09](09-agent-safety-snapshots.md) section 1.3), so this needs measuring on real hardware.
+6. **Thinning only on mains, or awake and idle with battery above 50%;** never right before sleep.
+7. **Backups:** as [20](20-backup.md), plus: none during dark wakes; none in the first minute after resume; on battery below 30%, local drives only.
+
+None of these change a decision; they refine how D115, D116 and D126 run. The numbers are proposals.
+
+### 5.5 The compositor and shell
+
+[02](02-desktop-environment.md) section 10.9 already lists the rules: no work when nothing changes, draw only on damage, animation from the display's frame callbacks, timers stopped when the screen is off. Added here, from the sleep side:
+
+- **Lock before sleep.** On logind's "preparing for sleep" signal, draw the lock screen and present it *before* the machine sleeps, so the first frame after wake is already the lock screen. This is how P5's 1 second is reachable.
+- **Display power.** Dim, then turn the display off after the idle delay; the display off means the compositor schedules no frames at all.
+- **Panel self-refresh** lets the panel keep showing the last frame while the GPU and display link sleep. On Linux it exists for Intel (PSR, Panel Replay) and AMD (Panel Replay), but flicker bugs lead the kernel and users to turn it off on some panels: AMD turned Panel Replay off by default on several display versions in 2024 ([kernel commit](https://github.molgen.mpg.de/mariux64/linux/commit/d17846a096b3127e6b3d4164874385cbc39367c4.patch)), and the Framework 13 Pro flickers with it on ([forum](https://community.frame.work/t/workaround-framework-13-pro-intel-core-ultra-series-3-screen-tearing-flicker-on-arch/83703)). The compositor's part is not to defeat it: no needless frames, a hardware cursor plane. Enabling it per machine is a quirk decided by measurement.
+- **AMD backlight power saving** (ABM): a kernel setting since 6.9 that trades colour accuracy for power, set by power-profile daemons on battery ([kernel list](https://lkml.iu.edu/hypermail/linux/kernel/2402.2/00887.html)); it shows odd colours on OLED panels ([AMD issue](https://gitlab.freedesktop.org/drm/amd/-/issues/3359)). Our power service sets it per machine.
+- **Variable refresh:** lowering the refresh rate when nothing moves may save power on panels that support it. Not researched; to measure.
+- **GPU power:** the compositor must not keep a discrete GPU awake. On laptops with Nvidia, Nvidia's runtime power-off ([RTD3](https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/dynamicpowermanagement.html)) works only if nothing holds the GPU open; the compositor renders on the integrated GPU and opens the discrete one only for an output wired to it or an app that asks.
+- **Agent desktops** ([02](02-desktop-environment.md) section 5) render only while someone watches or an agent acts; they are frozen with their agents at sleep.
+- **Power profiles.** Distributions use power-profiles-daemon or tuned with a compatible interface ([Fedora change](https://fedoraproject.org/wiki/Changes/TunedAsTheDefaultPowerProfileManagementDaemon)); AMD's processor driver switches its energy preference on battery ([amd-pstate](https://docs.kernel.org/admin-guide/pm/amd-pstate.html)). Whether either daemon is in freedesktop-sdk is **unverified**. Our power service could own profiles itself.
+
+## 6. How we measure
+
+### 6.1 The rig
+
+One per qualified machine. Practical for a small team; nothing in it needs a lab.
+
+- **A controller:** any small always-on Linux machine on the same network, which drives tests over SSH and keeps results. It does not depend on the machine under test surviving.
+- **Mains control:** a network-controlled smart plug on the charger, to test on battery, on mains, and the transitions.
+- **Power measurement:** a logging USB-C power meter between charger and laptop for awake and charging measurements; for sleep drain, the battery's own counters over long runs (below). A bench supply in place of the battery would be more exact but means opening the machine; not proposed at first.
+- **Lid:** most cycles use a timer to wake and our power service's sleep call, which runs the same path as the lid. A subset must use the real lid, because the lid path goes through the embedded controller. A small servo or an electromagnet near the lid's magnet sensor can do that; to be tried. Whether the lid state can be simulated in software is unverified and probably not.
+- **Logs off the machine:** the kernel log sent over the network as it is written (netconsole) and the kernel's crash store (pstore), so a hang leaves evidence.
+- **Hard reset:** a watchdog, or the smart plug plus a power-button actuator, for hangs.
+
+### 6.2 What the kernel tells us on every sleep
+
+All read on 2026-12-11 in kernel sources or documentation:
+
+- `/sys/power/suspend_stats/`: success and failure counts, the last failing device and step, and **`last_hw_sleep`**, the time the hardware actually spent in its deepest state in the last sleep. If it is far below the time asleep, something blocked it; zero means the deepest state was never reached. This is P2's measure ([sysfs-power](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-power)).
+- `/sys/power/pm_wakeup_irq`: what woke the machine.
+- `pm_debug_messages` and `pm_print_times`: per-device timings in the log, for wake latency.
+- **Intel:** `/sys/kernel/debug/pmc_core/` names which on-chip blocks and which device latency requests prevented S0ix ([pmc core.c](https://raw.githubusercontent.com/torvalds/linux/master/drivers/platform/x86/intel/pmc/core.c)).
+- **AMD:** `/sys/kernel/debug/amd_pmc/` gives time to enter, time in, and time to leave the deepest state, and which blocks were active ([amd pmc.c](https://raw.githubusercontent.com/torvalds/linux/master/drivers/platform/x86/amd/pmc/pmc.c)).
+- **Battery:** `/sys/class/power_supply/BAT*/energy_now` before and after a long sleep gives drain ([sysfs-class-power](https://www.kernel.org/doc/Documentation/ABI/testing/sysfs-class-power)). Battery gauges are coarse and some report stale values, so drain is measured over 8 hours, not minutes, and repeated.
+
+**Under lockdown,** debugfs (where the Intel and AMD files live) is restricted **(the exact rule recalled: read-only files allowed; unverified for these files)**. The sysfs files above are unaffected. If debugfs is unreadable, triage runs on the debug image (D107) and the product image reports only the sysfs figures.
+
+**Tools to reuse:** Intel's `sleepgraph` (in the kernel tree, `tools/power/pm-graph`) draws a timeline of every device's suspend and resume and runs multi-cycle stress tests ([pm-graph](https://github.com/intel/pm-graph)); AMD's `amd-s2idle` runs cycles and writes a report naming the cause of a failure ([amd-debug-tools](https://github.com/superm1/amd-debug-tools)); Intel's `S0ixSelftestTool` checks the S0ix path ([Intel](https://github.com/intel/S0ixSelftestTool)); ChromeOS's `suspend_stress_test` defines failure the way we want: a cycle fails if the success count did not rise, the deepest-state counter did not rise, or new errors appeared ([source](https://chromium.googlesource.com/chromiumos/platform2/+/master/power_manager/tools/suspend_stress_test)).
+
+**Built into the OS, not only the rig.** Our power service records, for every sleep, its length, hardware-sleep residency, wake reason and battery used, and keeps the last few weeks locally. The shell can then say "Last night your computer used 9% while asleep; the network card kept it awake", which is SleepStudy done well. This also gives us field data from every machine, with the user's consent (how it is sent is a later question).
+
+### 6.3 Wake latency
+
+- Lid open to the lock screen lit: the compositor logs the presentation time of its first frame after resume; the kernel logs the resume start. P5's figure is the difference.
+- Wi-Fi, Bluetooth, audio, displays, fingerprint: each subsystem's "ready" event logged by our power service with timestamps, collected per cycle.
+
+### 6.4 The per-release gate
+
+For every qualified machine, before a release ships:
+
+1. 200 sleep cycles, mixed lengths (10 s to 10 min), on battery and on mains, 20 of them with the real lid: P1, P2, P10 must pass on every cycle.
+2. One 8-hour sleep on battery from about 80%: P3.
+3. Wake latency over the 200 cycles: P5, at the 95th percentile.
+4. One battery-to-empty run while asleep, monthly rather than per release: P6, P7.
+5. Awake idle and light-use battery runs, per major release: P8, P9.
+6. A 2,000-cycle soak monthly.
+
+A failure blocks the release for that machine. Results are published with the release.
+
+### 6.5 What a virtual machine can test
+
+Almost nothing about power. QEMU can suspend a guest and wake it ([QMP reference](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html), `system_wakeup`), so a VM can test **the software path**: programs frozen and thawed, logind and our power service, inhibitors and the agent keep-awake rules, the lock-before-sleep frame, harness resume after sleep, snapshot at sleep entry, and the boot after a simulated flat battery. It cannot test drain, deepest-state residency, firmware, the embedded controller, the lid, real drivers or wake latency. s2idle in guests has had wake problems historically ([Red Hat bug, 2015](https://bugzilla.redhat.com/show_bug.cgi?id=1223541)); current behaviour unverified.
+
+## 7. A hardware qualification policy
+
+**Recommendation: yes, publish which machines sleep is certified on.** Under D119 the alternative, "sleep works on many machines", is the Linux status quo the owner is reacting against. Apple controls its hardware; ChromeOS qualifies every model; Ubuntu certifies machines with a 30-cycle sleep test ([Ubuntu](https://certification.canonical.com/docs/programmes/desktop/Desktop_Coverage_Guide_26.04/)). Our bar is higher than Ubuntu's because the promises include drain and latency.
+
+**Three tiers:**
+
+| Tier | Meaning | What the OS does |
+| --- | --- | --- |
+| **Certified** | Passes the gate (section 6.4) on every release; in our rig, or a trusted tester's identical rig | Full promises. Known quirks applied automatically. |
+| **Works, not certified** | Community reports good; no rig | Sleeps; Settings says sleep is not certified on this model and shows the sleep reports of section 6.2 |
+| **Sleep unreliable** | Known not to meet the promises (today: Apple M3 and later) | Says so at install and in Settings. Lid close turns the display off and locks; whether it also sleeps, powers off or hibernates is decided per model. |
+
+**What certifying a machine requires:**
+
+- the machine (a specific model and board, with the SSD and Wi-Fi card it ships with) in a rig;
+- a known-good firmware version, and a warning in Settings if the machine runs an older one;
+- its quirks recorded as data in the image, matched by the machine's identity;
+- someone who owns it: triages failures, reports firmware bugs to the vendor, and keeps the rig running;
+- a re-test whenever the kernel, firmware, Nvidia driver or power service changes, which in practice means every release.
+
+**Cost.** Each certified machine is a rig and a share of someone's time, indefinitely. Two or three laptops at first is realistic.
+
+## 8. First steps
+
+In order. Items 1 to 4 need no hardware.
+
+1. **Audit the kernel configuration for laptops** (kernel work, no hardware). Check the options listed in section 3 in our kernel element, and that the sleep debugging interfaces are built in and readable under lockdown. Output: a list of changes to our kernel configuration.
+2. **Write the power service's design** (spec work). Its interface to the shell and the agent manager, its ownership of the lid inhibitor, the low-battery dark wake (P6), wake-source configuration, the per-sleep record, quirk data. Decide whether to keep systemd's user-session freeze (it conflicts with Nvidia, section 2.5) or freeze only our own slices.
+3. **Software-path tests in a VM** (build work, runs in CI). Sleep and wake cycles in QEMU checking the items of section 6.5. These become part of the image tests in [08](08-base-build.md).
+4. **Design and order the rig** (owner's approval for purchases). Controller, smart plugs, a USB-C power meter, a lid actuator to try.
+5. **Framework 13 baseline, before our image** (hardware in hand; owner's time to install Windows once). Measure P1 to P9 under Windows, then under a current stock Linux distribution, on the same board and firmware. Windows gives P8's reference and tells us what the hardware can do; the Linux distribution tells us where Linux stands before we change anything. About a week of rig time.
+6. **Our image on the Framework 13** (hardware, our kernel booting on it, which depends on Secure Boot enrollment on real firmware, untested, [08](08-base-build.md)). Run the gate; find every blocker with the tools of section 6.2; fix what is ours, record quirks, report the rest upstream.
+7. **The Alienware desktop with Nvidia** (hardware; D13's Nvidia modules built and signed). The desktop promises; the Nvidia sleep path with our freeze policy.
+8. **Macs:** follow Asahi's progress; test the Mac mini when display-controller support for its chip exists. Pass this spec's section 4.3 to the agents working on Mac compatibility.
+9. **Write the per-release gate into the release process** once item 6 passes once.
+
+## 9. Questions for the owner
+
+1. **The promises and their numbers (section 1).** Accept P1 to P10 as targets, to be revised after the first measurements? *Recommendation: yes. They are anchored on Microsoft's and ChromeOS's own targets; the Framework 13 under Linux today misses P3 by 2 to 15 times, so P3 is the hard one.*
+2. **Hibernation (section 5.1).** Keep it off in v1, protect against a flat battery with a safe power-off from sleep, and adopt hibernation when an upstream encrypted-hibernation series merges? *Recommendation: yes. Carrying an unmerged series would put unreviewed cryptographic code in the chain that D102 relies on.*
+3. **Key in memory during sleep (section 5.2).** Keep each user's folder key in memory during ordinary sleep, as macOS, Windows and ChromeOS do, with a per-user "secure sleep" option later? *Recommendation: yes. Locking at sleep makes instant wake and fingerprint unlock impossible under D120.*
+4. **Agents and a closed lid (section 5.3).** Lid closed always sleeps, except on mains when the user has explicitly asked agents to keep running; unplugging ends it within 5 seconds? *Recommendation: yes (option B).*
+5. **The Macs (section 4.3).** Under Linux today, sleep does not work on M3 and M4/M5 are not supported at all. Should the MacBook Air M5 stay a first machine for laptop sleep, or should the Framework 13 be the sleep reference, with Macs marked "sleep unreliable" until upstream changes? *Recommendation: Framework 13 is the reference; Macs stay first hardware for everything else, honestly marked for sleep. This is a conflict between D117 and D119 that only the owner can settle.*
+6. **Which Framework 13 board.** If not yet bought: *recommendation, leaning AMD Ryzen AI 300,* because AMD's kernel engineers maintain the s2idle debugging guide and tools we would use; with the caveat that its stock MediaTek Wi-Fi card has resume problems in recent reports, so budget for swapping the card. The Intel Core Ultra Series 3 board is the newer alternative with Ubuntu certification, but has fewer months of reports. If a board is already owned, start with it.
+7. **Kernel patches for power.** May we carry patches in our own kernel element (quirks, fixes not yet merged), given the maintenance cost on every kernel bump? *Recommendation: yes for small hardware fixes that are on their way upstream, each with an upstream link and an end date; no for anything in the security chain (such as hibernation) until upstream accepts it.*
+8. **Qualification (section 7).** Publish a certified list in three tiers, and buy the rigs for it? *Recommendation: yes; start with the Framework 13 and the Alienware desktop.*
+9. **Rig purchases and the owner's time.** Approve buying a rig (a few hundred dollars per machine, **estimate**) and one Windows installation on the Framework for the baseline? *Recommendation: yes; without a Windows baseline, P8 has no reference.*
+
+## 10. Not verified
+
+- Anything measured on our image: nothing is.
+- Every drain figure for Framework machines comes from user forums; none from Framework itself.
+- Whether Nvidia's 615 branch makes kernel suspend notifiers the default (reported, not in Nvidia's README).
+- The current state of panel self-refresh defaults in 2026 kernels, Intel and AMD.
+- macOS sleep internals on Apple Silicon, and any Apple drain figure.
+- ChromeOS hardware qualification requirements for standby (not public) and whether its hibernation ever shipped widely.
+- systemd timers' `WakeSystem=` default; the desktop portal's inhibit flags; whether debugfs power files are readable under our lockdown; cryptsetup's key-derivation time for homed's keyslots.
+- Whether freedesktop-sdk ships power-profiles-daemon, tuned, fprintd or the sleep tools named here.
+- Whether Framework publishes all firmware through LVFS; whether its EC firmware is open.
+- Whether the lid state can be simulated in software; how vendor labs automate the lid.
+- Alienware Aurora sleep states and behaviour beyond three user reports.
+- Memory encryption and DMA protection on each first machine.
+
+## Appendix A. Evidence
+
+### A.1 Reported sleep drain
+
+All user reports unless stated; none measured by us.
+
+| Machine | Conditions | Drain | Source |
+| --- | --- | --- | --- |
+| Framework 13, AMD (several boards) | Linux, s2idle | about 0.5–1.2%/h | [forum](https://community.frame.work/t/is-framework-13-amd-s2idle-modern-standby-efficient-enough/46431) |
+| Framework 13, Ryzen 7040 | Linux, overnight | 2% to 40% per 8 h | [forum](https://community.frame.work/t/tracking-linux-battery-life-tuning/6665) |
+| Framework 13, Ryzen AI 300 | Four USB-C cards, Aug 2025 | about 4%/h | [forum](https://community.frame.work/t/what-sleep-modes-are-supported-by-framework-13-with-ryzen-300-series-cpu/73314) |
+| Framework 13, Ryzen AI 300 | Overnight | 30–40% per 8 h | [forum](https://community.frame.work/t/amd-framework-13-unreasonable-battery-loss-when-suspended/77826) |
+| Framework 13, Intel 11th gen | USB-A cards fitted | about 1.8%/h (about 1 W) | [forum](https://community.frame.work/t/tracking-high-battery-drain-during-suspend/3736) |
+| Framework 13, Core Ultra Series 1 | Innogrit SSD / Solidigm SSD, 2024 | 5–6 W / under 1 W | [forum](https://community.frame.work/t/fw13-ultra-s2idle-huge-power-draw/60714) |
+| Framework 12, Intel 13th gen | Firmware 03.07 / 03.08 / with ACPI workaround, Oct 2026 | about 5%/h / 3%/h / 0.9–1.2%/h | [forum](https://community.frame.work/t/high-power-drain-when-suspended-due-to-acpi-table-with-workaround/85433) |
+| MacBook Air M2 | Asahi Linux, Jan 2024 | about 2%/h (macOS: about 0) | [Asahi issue](https://github.com/AsahiLinux/m1n1/issues/382) |
+| MacBook Air M-series | macOS, overnight | about 2% normal; 10% often reported | [Apple Community](https://discussions.apple.com/thread/256210086), [MacRumors](https://forums.macrumors.com/threads/macbook-air-m3-battery-during-sleep.2447938) |
+
+### A.2 Published targets
+
+| Source | Target | Per hour |
+| --- | --- | --- |
+| Microsoft certification (HLK) | ≤ 5% of design capacity in 16 h | 0.31% |
+| Microsoft SleepStudy | green below 0.33%/h; red at 1%/h or more, or residency below 80% | — |
+| ChromeOS design example | 20% left after 8 h of use should give about 30 h of standby | about 0.27 W on a 40 Wh battery (our arithmetic) |
+| ChromeOS powerd | "usually at least 14 days of standby" | about 0.3% |
+| Windows, Nov 2026 adaptive hibernate | drain "6% or less 70% of the time" (per sleep, Microsoft's testing) | — |
+
+Sources: [HLK](https://learn.microsoft.com/en-us/windows-hardware/test/hlk/testref/36463e42-7d6e-408e-933f-dbf56ea41e65), [SleepStudy](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby-sleepstudy), [ChromeOS overview](https://www.chromium.org/chromium-os/chromiumos-design-docs/chrome-os-battery-life-overview/), [powerd](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/power_manager/docs/shutdown_from_suspend.md), [Windows blog](https://techcommunity.microsoft.com/blog/windowsosplatform/a-dynamic-approach-to-sleep/4572688).
+
+### A.3 systemd settings this spec relies on
+
+From the systemd 262 manuals ([logind.conf](https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html), [systemd-sleep.conf](https://www.freedesktop.org/software/systemd/man/latest/systemd-sleep.conf.html), [inhibitor locks](https://systemd.io/INHIBITOR_LOCKS/)):
+
+- `HandleLidSwitch=suspend` (default), `HandleLidSwitchExternalPower=`, `HandleLidSwitchDocked=ignore` (default; docked or more than one display), `LidSwitchIgnoreInhibited=yes` (default: only low-level `handle-lid-switch` locks stop the lid action), `InhibitDelayMaxSec=5`.
+- Inhibitor kinds: `sleep`, `shutdown`, `idle`, `handle-power-key`, `handle-suspend-key`, `handle-hibernate-key`, `handle-lid-switch`; modes `block`, `delay`, `block-weak` (v257).
+- `MemorySleepMode=` (v256), `AllowHibernation=`, `AllowSuspendThenHibernate=`, `HibernateDelaySec=`, `HibernateOnACPower=` (v257); suspend-then-hibernate hibernates below 5% or after the delay.
+- User sessions frozen at sleep since v256; opt-outs `SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false` and, for homed's lock, `SYSTEMD_HOME_LOCK_FREEZE_SESSION=false` ([systemd NEWS](https://raw.githubusercontent.com/systemd/systemd/main/NEWS)).
+- homed's lock at suspend: `pam_systemd_home` option `suspend=`, off by default ([pam_systemd_home](https://www.freedesktop.org/software/systemd/man/latest/pam_systemd_home.html)).
+
+## Appendix B. Edits other specs would need (for the orchestrator)
+
+- [04-state-model.md](04-state-model.md) section 1.4 and the "Swap, hibernation" row: replace "(from memory, unverified for our config)" with the code reference in section 5.1; point to this spec for the decision on hibernation and on the key during sleep.
+- [05-agent-runtime.md](05-agent-runtime.md) section 2, lifecycle: add the keep-awake-on-mains rule of section 5.3, if the owner agrees.
+- [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) and [20-backup.md](20-backup.md): add the power rules of section 5.4.
+- [02-desktop-environment.md](02-desktop-environment.md) section 10.9: the compositor items of section 5.5 (lock before sleep, GPU and panel power).
+- [08-base-build.md](08-base-build.md): the software-path sleep tests of section 6.5 as image tests.
+- [open-questions.md](open-questions.md): Q115's row, and new questions from section 9, among them the D117 and D119 conflict on the Macs.
