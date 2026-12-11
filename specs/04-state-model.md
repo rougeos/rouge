@@ -2,7 +2,7 @@
 
 Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device), D36 (btrfs, for the installed system's disk and inside each user's encrypted folder), D39 (history covers everything in the user's folder), D100 (off-machine backup at launch) and D101 (an EFI system partition plus one btrfs partition with subvolumes). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q25, Q31, Q48, Q49, Q50, Q52, Q54 and Q55; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
-**Proof results.** A first proof experiment ran in December 2026; its write-up is [proofs/file-plan.md](proofs/file-plan.md). It ran on stock Fedora 45 (systemd 262, Flatpak 1.18.6), aarch64, in QEMU on a heavily loaded host. Timings are therefore noisy, and nothing ran on our own image. Results from it are marked **(proof, step N)** and summarized in section 14.
+**Proof results.** A first proof experiment ran in December 2026; its write-up is [proofs/file-plan.md](proofs/file-plan.md). It ran on stock Fedora 45 (systemd 262, Flatpak 1.18.6), aarch64, in QEMU on a heavily loaded host. Timings are therefore noisy, and nothing ran on our own image. Results from it are marked **(proof, step N)** and summarized in section 14. Separately, the image build's week two tested the disk layout and in-memory `/etc` and `/var` on our own image, on x86_64 ([08](08-base-build.md)); those results are in sections 1.3, 10 and 14.
 
 ## Summary
 
@@ -75,8 +75,12 @@ GPT disk
                                                     /var/cache/systemd/home (if Q54)         item 3
 ```
 
-- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Confirmed on x86_64 ([08](08-base-build.md) section 6.3): bootc 1.17.6 installs the OS into its own subvolume, the system boots, and a sibling subvolume is left untouched by the install. **Not yet tested:** that an OS update also leaves sibling subvolumes alone (it needs a login in the booted system, which the test image does not allow yet), mounting the users' subvolume at `/home`, and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
-- **Today's build** ([08](08-base-build.md) section 6.4) still differs from the diagram: kernel and initramfs are separate, unsigned files rather than signed UKIs, nothing is signed yet, and `/etc` and `/var` persist on disk. Making them in-memory is part of [21](21-boot-integrity.md) section 2.6.
+- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. **Tested on x86_64**, in GitHub Actions, with the sealed image booted under Secure Boot with throwaway test keys ([08](08-base-build.md) sections 6.3 and 10): bootc 1.17.6 installs the OS into its own subvolume and the system boots; an update, and a fall-back to the previous version, leave a sibling subvolume and the file in it unchanged; and a factory reset done by deleting that sibling subvolume and creating it again empty leaves the OS booting. The signed kernel command line cannot name a disk, so the root is found by its partition type, and the image boots only from an OS subvolume named `@os`. **Not yet tested:** mounting the users' subvolume (below), and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
+- **Today's build** ([08](08-base-build.md) section 7, x86_64, test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory. It differs elsewhere (Q110):
+  - **The users' subvolume is not mounted.** The image makes `/home` a link to `/var/home`, so with `/var` in memory, `/home` is in memory too. Either the subvolume is mounted at `/var/home`, or the image's `/home` stops being a link.
+  - **The machine ID changes at every boot**, because `/etc` is rebuilt in memory and the derivation proposed in section 8.4 is not built yet.
+  - **Logs are lost at reboot**: the journal is volatile. This matches the proposal in section 4.3.
+  - There is no `@machine` subvolume or machine area yet: the install creates only `@os` and `@home`. Users come from the image's `/etc`, so a user created at run time is gone at reboot.
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
@@ -494,7 +498,7 @@ If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-ap
    - `systemd-tpm2-clear` asks the firmware to clear the TPM.
 3. This removes shared config (hostname, networks, devices), the account cards and every user image, with each user's history inside it. The TPM clear destroys the TPM-resident key, so the machine ID and account-signing key change, and the old machine area can no longer be opened through the TPM. The OS, Secure Boot keys and our enrolled signing key stay. Off-machine backups (D100) are not on this disk and are not touched.
 4. First-boot setup sets the hostname and creates the first (administrator) account.
-5. **Not yet tested:** that deleting and recreating sibling subvolumes leaves the OS subvolume booting, which is the same open check as for updates (section 1.3).
+5. **Tested in part** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 10): with the disk offline, deleting the users' subvolume and creating it again empty leaves the OS subvolume booting to a running system. Not yet tested: the `@machine` subvolume, the request through `systemd-factory-reset`, our initrd unit, and the TPM clear.
 
 ## 11. The flat variant versus the `user/` level (record; decided by D25)
 
@@ -566,15 +570,15 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 
 | Step | Verdict | What remains |
 | --- | --- | --- |
-| 1. Our image | Not run: the test bed was Fedora | All of it |
-| 2. Derived values | Only the machine area's secret was derived (pass) | Machine ID, NetworkManager key and homed key pair; homed accepting the key; the machine ID ready before PID 1 needs it |
+| 1. Our image | Not run in the proof: the test bed was Fedora. **Since then, in part on our image** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) sections 6.3, 7.2 and 10): `/etc` and `/var` in memory, with a test that nothing written survives a reboot; the D101 layout, with the OS subvolume beside one users' subvolume | homed, NetworkManager, BlueZ and Flatpak in the image; the users' subvolume mounted (Q110); the `@machine` subvolume; the machine area |
+| 2. Derived values | Only the machine area's secret was derived (pass). On our image the machine ID changes at every boot, as expected until the derivation is built ([08](08-base-build.md) section 7.2) | Machine ID, NetworkManager key and homed key pair; homed accepting the key; the machine ID ready before PID 1 needs it |
 | 3. homed, read-only root, `cards/` emptied | **Partly.** Folders, locking and subvolumes work. A root-owned root and an immutable root fail; a read-only mount works, wrapped around every homed call (section 1.1). Sign-in after `homectl adopt` with the host copies gone: pass, on the same machine | Adopting with a different machine key |
 | 4. Wi-Fi, Bluetooth, before sign-in, VPN | Wi-Fi: pass. Bluetooth: not testable (no virtual controller) | Bluetooth; the check that only time sync and update units ran; the VPN check |
 | 5. Accessibility | Not run (no compositor) | All of it |
 | 6. Flatpak | **Partly** (see [03](03-app-model.md) section 11): installation works; with a read-only root no app starts; the system-wide override is ignored | The rest of 03 section 11 |
 | 7. Measures | Sign-in time measured (section 8.1); two GNOME apps used 2.5 GB | Memory for two sessions; disk per user with a typical set of apps |
 | 8. Machine area | User slots, slot removal and TPM refusal: pass. Token question answered (section 3.6.2) | An area built from outside with a sealed slot; putting back an older copy |
-| 9. Section 10 operations | Not run | All of it |
+| 9. Section 10 operations | Not run in the proof. On our image, factory reset in part: deleting and recreating the users' subvolume leaves the OS booting (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 10) | The rest of factory reset (section 10, item 5); the other operations; the search for leftovers |
 
 **Steps added by the first run.** New work is proven on x86_64 first (D104).
 

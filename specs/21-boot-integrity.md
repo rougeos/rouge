@@ -23,7 +23,7 @@ This document is the design behind those decisions. Still open under Q104, for t
 
 Smaller open choices are also listed in section 12. Related: Q33 (enrollment).
 
-Research date: 2026-12-10. Desk research only: none of the design here has been built or tested on our image yet. What today's build already does is measured in [08](08-base-build.md) and summarised at the start of section 2. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
+Research date: 2026-12-10. The design was written as desk research. Since then, part of the chain has been built and tested on x86_64, in GitHub Actions, with throwaway test keys only ([08](08-base-build.md), week two). The start of section 2 lists what is built and tested; the rest of this document is still the proposal. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
 
 ---
 
@@ -92,6 +92,8 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 7. aarch64: the same suite, on the owner's Mac (D104). QEMU under HVF now boots our image with a software TPM when the TPM's physical-presence interface is off ([08](08-base-build.md) section 6.2).
 8. Installer enrollment on real hardware, then user folders bound to the TPM.
 9. Attestation: published expected measurements per release.
+
+**Where this stands** ([08](08-base-build.md), week two): steps 1, 3 and 4 are built and tested on x86_64 in GitHub Actions, with throwaway test keys. Of step 2, lockdown and module signature enforcement are built. Of section 2.9's other options, spec 08 lists only `systemd.volatile=state` on the signed command line; `rd.shell=0`, `rd.emergency=reboot`, `systemd.import_credentials=no` and `systemd.image_policy=` are not among the options it lists. Steps 5 to 9 are not started.
 
 ### Questions only the owner can answer (detail in section 12)
 
@@ -209,20 +211,19 @@ This is the precise meaning of "hard guarantee" here. **Content** is guaranteed.
 
 ## 2. The chain, link by link
 
-The current state of our build, as measured in [08](08-base-build.md) sections 6 and 7:
+The current state of our build, as measured in week two ([08](08-base-build.md) sections 6 to 10). **Every result here is from x86_64, in GitHub Actions, under QEMU with KVM, OVMF with Secure Boot on, and a software TPM. The only keys enrolled are throwaway test keys, made in each CI job and deleted at its end** ([08](08-base-build.md) section 7.3). No real key exists yet.
 
-- bootc 1.17.6 with its composefs backend;
-- systemd-boot;
-- a btrfs root; on x86_64 the image also installs and boots in the D101 layout (an EFI system partition plus one btrfs partition, the OS in its own subvolume);
-- a generic dracut initramfs (`hostonly=no`, 231.6 MB on x86_64), so one boot entry is 253 MB;
-- **separate kernel and initramfs files on the ESP as a "type #1" boot entry, not a UKI**;
-- **fs-verity enforced**: the command line carries `composefs.digest=` without the `?` that would make verity optional, and boots pass under that policy on btrfs and on ext4. Nothing anchors the digest yet, because it sits in an unsigned command line;
-- **`/etc` and `/var` persist on disk** (bootc's defaults; `setup-root-conf.toml` sets nothing);
-- **nothing signed and Secure Boot off**;
-- a throwaway module-signing certificate whose private key is deleted; that kernel builds but is not yet in the image, which still uses freedesktop-sdk's kernel;
-- OVMF without Secure Boot keys in the boot test.
+- bootc 1.17.6 with its composefs backend, and systemd-boot.
+- **The D101 layout**: an EFI system partition plus one btrfs partition, the OS in its own subvolume (`@os`), no BIOS-boot partition. The signed command line cannot name a disk, so the root is found by its partition type and the command line adds `rootflags=subvol=@os`. The sealed image therefore boots only from that layout ([08](08-base-build.md) section 6.3).
+- **A sealed UKI**: kernel, initramfs and command line in one file, signed with the test db key. systemd-boot is signed with the same key. Sealing runs in CI after the build, outside BuildStream ([08](08-base-build.md) section 7.1). The initramfs is still generic, so one UKI is 253 MB.
+- **The OS fingerprint on the signed command line** (2.5): `composefs.digest=v1-sha512-12:<hex>`, with the older `composefs=<hex>` as a fallback. The sealing step refuses a command line whose digest carries the `?` that would make fs-verity optional.
+- **Our own kernel**: every module signed, unsigned modules refused (`MODULE_SIG_FORCE`), and `lockdown=integrity` and `module.sig_enforce=1` on the signed command line (2.4).
+- **`/etc` and `/var` in memory** (2.6).
+- **Section 9's tamper tests, automated** and passing (9.1).
 
-So of the chain below, only per-file verification is active, against a digest nothing protects. That is expected at this stage. Nothing in it is blocked upstream.
+Not built yet: the TPM layer (section 3), rollback protection (section 5), the signing job and real keys (section 6), enrollment on real machines (section 7), the failure screens (3.5), and all of this on aarch64. aarch64 images are built but not booted in sealed form (D104).
+
+So on x86_64, with test keys, the chain from the firmware to every OS file read is active: the signed boot loader, the signed UKI, the fingerprint on its command line, per-file verification, lockdown and signed modules. What is missing is everything that depends on the TPM or on held keys. One problem is open: the kernel logs fs-verity errors on correct data (2.5, Q109).
 
 ### 2.1 Firmware Secure Boot and whose keys are trusted
 
@@ -240,19 +241,20 @@ So of the chain below, only per-file verification is active, against a digest no
 
 - **systemd-boot**, signed with our db key. It verifies UKIs through the firmware's own image loading.
 - **Settings.** It reads `loader.conf` and EFI variables. These are unsigned, and choose only the default entry, the timeout and similar. The menu editor defaults to **on** ([loader.conf](https://www.freedesktop.org/software/systemd/man/latest/loader.conf.html)). We set `editor no` anyway, even though a UKI ignores edited options (2.9).
-- **Type #1 entries**, which are separate kernel and initrd files, as today, must not exist in the product. Their initrd and command line are not covered by the signature.
+- **Type #1 entries**, which are separate kernel and initrd files, as in week one's build, must not exist in the product. Their initrd and command line are not covered by the signature.
 - **Gap: nothing updates systemd-boot on the ESP.** bootc runs its bootloader updater only at install, and sealed images exclude it ([bootc-bootloaders](https://www.mankier.com/7/bootc-bootloaders)). We need a small, signed update step for systemd-boot: `bootctl update` with our signed binary, run by our update service. Ours to build.
 
 ### 2.3 Unified kernel images
 
 - **Mechanism.** One EFI file holds the kernel, initrd, microcode and command line, plus `.pcrsig` and `.pcrpkey` sections for the TPM policy (3.2) and an `.sbat` section. It is signed as one unit, so none of its parts can be swapped.
-- **bootc support.** bootc builds sealed UKIs in three stages: lint, split the kernel from the root filesystem, then `bootc container ukify`. That last stage computes the composefs digest and bakes `composefs=<digest>` and `/usr/lib/bootc/kargs.d` into the signed command line. Prerequisites:
+- **bootc support.** bootc builds sealed UKIs in three stages: lint, split the kernel from the root filesystem, then `bootc container ukify`. That last stage computes the composefs digest and bakes it and `/usr/lib/bootc/kargs.d` into the signed command line. bootc 1.17.6 writes the digest in two forms: `composefs.digest=v1-sha512-12:<hex>`, the form it reads first, and the older `composefs=<hex>` as a fallback ([08](08-base-build.md) section 7.1). Prerequisites:
   - systemd-boot;
   - no bootupd;
   - fs-verity on the root filesystem.
 
   ([bootc-sealed-images](https://www.mankier.com/7/bootc-sealed-images), [bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html).)
 - **Signing in a separate step** works: build the UKI unsigned, sign it elsewhere, inject it. Streamlining this is tracked upstream as #1498 (seen in a search summary only).
+- **Built and tested** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 7.1). Our sealing step signs systemd-boot, builds the UKI with `bootc container ukify`, and checks that the digest bootc computes when it imports the sealed image equals the one in the UKI. bootc 1.17.6's path needed `--no-sign-kernel`: the UKI as a whole is signed, not the kernel inside it. Tamper tests T4 to T7 pass (9.1).
 - **Status.**
   - bootc declared the composefs backend stable in 1.17.0, on 2026-10-06 ([releases](https://github.com/bootc-dev/bootc/releases)).
   - Red Hat calls sealing a Technology Preview in RHEL 10 ([Red Hat docs](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/using_image_mode_for_rhel_to_build_deploy_and_manage_operating_systems/cryptographic-sealing-of-bootc-images-technology-preview), search summary only).
@@ -279,22 +281,24 @@ So of the chain below, only per-file verification is active, against a digest no
 - **Why sign modules at all, when the module tree is already verified?** Because root at run time could otherwise load a module from memory or from a writable directory. That would not be a verified file. Signatures close that path independently of the filesystem.
 - **Nvidia.** The open kernel modules are built from Nvidia's release against our kernel in CI, as Dakota does ([07](07-from-source-base.md) section 4.1), and signed with our module key **in the signing step**. They then sit in the verified tree like every other module. The GSP firmware they load comes from `/usr/lib/firmware`, which is verified too.
 - **Consequence for D13.** Nvidia users need no enrollment beyond the one every user makes for our Secure Boot key. The module key is compiled into our kernel, so no MOK is needed for modules.
-- **Today.** Our kernel is built with `CONFIG_MODULE_SIG=y` and a throwaway certificate ([08](08-base-build.md) section 7). Modules are unsigned, and enforcement is not on. That kernel is not yet in the image, which still boots freedesktop-sdk's kernel.
+- **Today** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) sections 8 and 9). Our kernel is in the image: freedesktop-sdk's kernel source and configuration, plus `MODULE_SIG_FORCE`, with every module (2,175) signed, and lockdown in `integrity` mode. Tamper test T8 passes: a module with its signature stripped and one signed with another key are both refused, and lockdown refuses writes to `/dev/mem`. The module key is a test arrangement: it is generated inside one build step and destroyed, so the kernel cannot be reproduced bit for bit, and no module built later, Nvidia's included, can be signed for it. Section 6.1 explains why that does not fit the product.
+- **freedesktop-sdk's kernel cannot be used under Secure Boot** ([08](08-base-build.md) section 8.3). Its modules are unsigned, so under Secure Boot the kernel enters lockdown and refuses every module, and the system does not boot. It also trusts freedesktop-sdk's public test certificate, whose private key is published, so anyone could sign a module it accepts. The guarantee needs our own kernel.
 
 ### 2.5 The OS tree, verified on every read
 
 - **Mechanism, as built by bootc.**
   - The root is an overlay of the EROFS metadata image on the content store, mounted with `verity=require`.
   - Each file's expected fs-verity digest is in the EROFS image, and the EROFS image's own digest is on the signed command line.
-  - A strict `composefs=<digest>` argument requires fs-verity on every object. `composefs=?<digest>` or `--allow-missing-verity` would make it optional and **must never be used**.
+  - A strict digest argument requires fs-verity on every object. A `?` before the digest, or `--allow-missing-verity`, would make it optional and **must never be used**.
   - A running machine can be checked: `findmnt -t overlay /` shows `verity=require`.
+- **The kernel option that carries the fingerprint** ([08](08-base-build.md) section 7.1). The signed command line carries `composefs.digest=v1-sha512-12:<hex>`, the digest of the EROFS image in format version 1, which bootc 1.17 writes and reads first. It also carries `composefs=<hex>`, the older form (format version 2 of the same tree), kept by bootc as a fallback. Whether to keep the fallback is an open question in [08](08-base-build.md) section 16. The kernel itself does not use either option. **What enforces it is bootc's root setup in the initramfs** (`bootc-root-setup.service`): it mounts only the composefs image whose fs-verity digest is the one given, requires fs-verity on that image and on every file object, and refuses to mount the root otherwise. The digest is trusted because the command line is inside the signed UKI, and under Secure Boot systemd's stub ignores any command line the boot loader passes.
 
   ([bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html), [deploying sealed images](https://bootc.dev/blog/2026-may-07-sealed-images-deploying/).)
 - **On btrfs.**
   - btrfs has supported fs-verity since kernel 5.15.
   - bootc added btrfs to its CI in 1.17.5 ([releases](https://github.com/bootc-dev/bootc/releases)).
-  - Our own install already works on btrfs with the composefs backend, and fs-verity is enforced: the boots pass with a strict digest on btrfs and on ext4 ([08](08-base-build.md) section 6.4). The image is not sealed, so the digest itself is not protected, and no tamper test has been run yet.
-  - One forum report shows spurious fs-verity errors on btrfs with an ostree system ([Fedora discussion](https://discussion.fedoraproject.org/t/fs-verity-file-corrupted-errors-on-ostree-file-despite-btrfs-scrub-showing-no-errors/165159)). **Unverified** whether it applies to us; the tamper suite and long-running boot tests would show it.
+  - Our sealed image runs on btrfs with the composefs backend and `verity=require` (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9). Tamper tests T1 to T3 pass: a changed byte in an OS file read at boot stops the boot, a changed byte in another file gives an I/O error when read, and a changed byte in the EROFS image stops the root from mounting.
+  - **Open problem: fs-verity errors on correct data (Q109)** ([08](08-base-build.md) section 9.1). On the untouched disk, every object reads back correctly, on the host and in the booted system. Yet the kernel logs `fs-verity … FILE CORRUPTED!` for some blocks: 45 such messages in one boot and 139 in another, lower bounds because the kernel rate-limits them. Most rejected blocks read as all zeros, and the next read returns the right data. No wrong byte reaches a program, so the guarantee holds, but something below fs-verity misbehaves. Host caching is ruled out, and it happens with both our kernel and freedesktop-sdk's (both 7.3.7). The cause is not known. Until it is, a real failure would look the same in the logs. A forum report shows similar errors on btrfs with an ostree system ([Fedora discussion](https://discussion.fedoraproject.org/t/fs-verity-file-corrupted-errors-on-ostree-file-despite-btrfs-scrub-showing-no-errors/165159)); whether it has the same cause is **unverified**.
 - **Required version.** bootc 1.17.5 fixed a bypass of verity enforcement through an on-disk file, and hardened the emergency-shell fallback. Our pinned 1.17.6 includes the fix. The CVE number is from a third-party listing only ([stack.watch](https://stack.watch/vuln/CVE-2026-137035/), **unverified**). Rule: never pin a bootc older than 1.17.5.
 
 ### 2.6 `/etc`, `/var`, and anything else writable outside users' folders
@@ -302,7 +306,7 @@ So of the chain below, only per-file verification is active, against a digest no
 - **bootc's defaults.** `/etc` and `/var` are mutable and persistent, and **outside the seal** ([bootc security chain](https://bootc.dev/blog/2026-may-04-sealed-images-security-chain/)). A persistent `/etc` would break the guarantee: a changed unit file or `ld.so.preload` there runs at every boot.
 - **Ours.** Set in `/usr/lib/composefs/setup-root-conf.toml` ([bootc-setup-root-conf](https://www.mankier.com/5/bootc-setup-root-conf)):
   - **`/etc`:** `[etc] mount = "transient"`, an in-memory copy of the image's verified `/etc`, discarded at shutdown. `none`, a read-only `/etc` served straight from the image, would be stricter, but leaves nowhere for the few files systemd writes at run time. Proposed: `transient`, with the build test listing every file written there.
-  - **`/var`:** in memory as well (`systemd.volatile=state` or `[root] transient`, to be proved), with the machine area's directories bind-mounted into it ([04](04-state-model.md) section 3.4).
+  - **`/var`:** in memory as well, with the machine area's directories bind-mounted into it ([04](04-state-model.md) section 3.4). Built with `systemd.volatile=state` on the signed command line, which bootc's root setup recognizes ([08](08-base-build.md) section 7.2).
 - **What then persists on disk outside users' folders.**
   - The ESP (2.8).
   - bootc's content store and deployment records. The store is verified; the records are covered by section 1.4's rule.
@@ -310,7 +314,7 @@ So of the chain below, only per-file verification is active, against a digest no
   - Users' encrypted folders.
 
   A CI test boots the image, writes as root everywhere it can, reboots, and checks that nothing else survived. That test is the "explicit, enumerated list" (D30), made enforceable.
-- **Today.** No `[etc]` or `[var]` setting is made ([08](08-base-build.md) section 6.4, `setup-root-conf.toml` sets nothing), so `/etc` and `/var` are bind-mounted from the deployment's directory on disk and persist. This must change before the guarantee can hold.
+- **Today** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 7.2). `/etc` is transient and `/var` is a fresh tmpfs at every boot. The test above exists as E1: it writes as root into `/etc`, `/var` and every other writable mount that is not a tmpfs, checks that `/usr` cannot be written, reboots, and finds every write gone. It passes. The only writable disk mount left in the running system is the ESP at `/boot`. bootc's own update state is on the root partition, not under `/var`, and updates and fall-back work. What this breaks or leaves to build, such as the machine ID changing at every boot, logs lost at reboot and `/home` pointing into memory, is in [04](04-state-model.md) and Q110.
 
 ### 2.7 System extensions, credentials and add-ons that could inject content
 
@@ -340,13 +344,13 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
   - change the timeout;
   - corrupt the random seed. systemd-boot mixes the seed with other entropy rather than trusting it alone (**from memory, unverified**).
 - **What an attacker cannot do:** produce a bootable program.
-- **Today.** `bootc install to-disk` also creates a 1 MB BIOS-boot partition on x86_64 ([08](08-base-build.md) section 6.3). D101 has two partitions. The D101 test disk, built with `bootc install to-filesystem`, has none and boots, since boot is UEFI only ([08](08-base-build.md) section 6.4). The installer should produce that layout. One of today's boot entries is 253 MB, so a 1 GB ESP holds two with room to spare.
+- **Today** ([08](08-base-build.md) section 6.3). The install path builds the D101 layout with `bootc install to-filesystem`: no BIOS-boot partition, UEFI boot only. The 1 GB ESP holds systemd-boot, signed, and the UKI. One UKI is 253 MB on x86_64, so the ESP holds three: the running version, its fallback and an update being written. Week one's `bootc install to-disk` layout no longer boots once the image is sealed. The installer should produce the D101 layout.
 
 ### 2.9 Kernel command-line editing
 
 - **Under Secure Boot.** A UKI's command line is fixed by its signature, and anything passed from the menu is ignored (2.7).
 - **Without Secure Boot.** Anything goes, the command line passed in is measured into PCR 12, and the TPM refuses.
-- **Proposed sealed command line, beyond bootc's `composefs=`:**
+- **Proposed sealed command line, beyond bootc's digest option (2.5).** Built so far, on x86_64 with test keys: `lockdown=integrity`, `module.sig_enforce=1` and `systemd.volatile=state` ([08](08-base-build.md) section 2). Tamper test T7a confirms that options given by the boot loader are ignored under Secure Boot.
   - `lockdown=integrity`;
   - `module.sig_enforce=1`, redundant with the build option;
   - `rd.shell=0 rd.emergency=reboot`;
@@ -366,7 +370,7 @@ systemd has several ways to add content at boot. Each is a hole unless switched 
 
 Every path that gives a shell or runs other code must either be impossible in the product or change what the TPM measures.
 
-- **Emergency and rescue modes.** They use `sulogin`, which refuses with a locked root account, unless `SYSTEMD_SULOGIN_FORCE` is set ([ENVIRONMENT.md](https://github.com/systemd/systemd/blob/main/docs/ENVIRONMENT.md)). The product locks root and never sets that variable. `systemd.debug_shell` would start an unauthenticated root shell ([debug generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html)); the sealed command line makes it unreachable. Tested.
+- **Emergency and rescue modes.** They use `sulogin`, which refuses with a locked root account, unless `SYSTEMD_SULOGIN_FORCE` is set ([ENVIRONMENT.md](https://github.com/systemd/systemd/blob/main/docs/ENVIRONMENT.md)). The product locks root and never sets that variable. `systemd.debug_shell` would start an unauthenticated root shell ([debug generator](https://www.freedesktop.org/software/systemd/man/latest/systemd-debug-generator.html)); the sealed command line makes it unreachable. Tested on x86_64 with test keys ([08](08-base-build.md) section 9): in T7a a boot entry asking for `systemd.debug_shell=1` gets no debug shell, and in T3 the failed root mount ends in emergency mode, which is locked.
 - **Going back to the previous version.** The boot menu offers both installed versions. Both are signed, and both must meet the security version (section 5).
 - **Factory reset.** systemd has `systemd-factory-reset` and `systemd-tpm2-clear` (v258), with the firmware asking to confirm a TPM clear ([FACTORY_RESET](https://systemd.io/FACTORY_RESET)). bootc's own reset is not implemented ([bootc-composefs](https://bootc.dev/bootc/bootc-composefs.7.html)). Ours: delete the users' and machine subvolumes, request a TPM clear, reboot ([04](04-state-model.md) section 10).
 - **Reinstalling.** Our installer on USB is a signed UKI like any other.
@@ -401,6 +405,7 @@ Sources: [TPM2 PCR measurements](https://systemd.io/TPM2_PCR_MEASUREMENTS/) and 
 - **PCR 11 alone is not enough.** With Secure Boot off, or with a vulnerable but Microsoft-signed loader first in the chain, an attacker can load our genuine UKI and patch it in memory. PCR 11 still matches, because it measures what the stub saw. **PCR 7 must also be bound**, to "Secure Boot on, with these keys, and our key approved the boot program". systemd v258 dropped PCR 7 from the default and recommends `systemd-pcrlock` for it, an updatable policy kept in a TPM NV index ([NEWS](https://github.com/systemd/systemd/blob/main/NEWS)). pcrlock is still marked **experimental** ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)).
   - Proposed: signed PCR 11 plus PCR 7 through pcrlock's updatable NV policy. Before we apply a dbx or db change ourselves, the running system updates that policy.
   - An unexpected PCR 7 change (keys reset in firmware setup, Secure Boot off) makes the TPM refuse. That is the point.
+  - Measured (tamper test T10, x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9): the same disk booted with Secure Boot off gave a different PCR 7 and the same PCR 11 as the boot with Secure Boot on. This is what the reasoning above predicts.
 - **Phase binding.**
   - Secrets needed only in early boot are bound to the `enter-initrd` phase, so they cannot be obtained once the system is up.
   - Secrets needed at sign-in are bound to a later phase.
@@ -459,7 +464,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
 | --- | --- | --- |
 | Boot loader or UKI altered or unsigned | Firmware | The firmware's own message (wording varies by vendor; we cannot control it), then the next boot entry. If the previous version boots, our system shows: "The newest system version on this disk failed its security check and was not started." |
 | OS image structure altered (digest mismatch at mount) | Our initrd | A full-screen message from the initrd: "This device's system files do not match what was shipped. It will not start." Options: start the previous version, or restart into the installer. No shell. After repeated failures, boot counting starts the previous version automatically. bootc's composefs backend has no boot counting today ([bootc-boot-failure-detection](https://www.mankier.com/7/bootc-boot-failure-detection)); ours to wire from systemd's [boot assessment](https://systemd.io/AUTOMATIC_BOOT_ASSESSMENT) |
-| One OS file altered after boot (EIO) | The kernel | The program reading it fails. A small monitor that watches the kernel log for verity errors raises a notification: "A system file failed its security check. Restart to repair; if it repeats, reinstall." (**unverified**: the exact kernel messages to match) |
+| One OS file altered after boot (EIO) | The kernel | The program reading it fails. A small monitor that watches the kernel log for verity errors raises a notification: "A system file failed its security check. Restart to repair; if it repeats, reinstall." The kernel messages seen in the tamper tests are `overlayfs: … has the wrong fs-verity digest` and `… has no fs-verity digest` ([08](08-base-build.md) section 9). The kernel also logs `fs-verity … FILE CORRUPTED!` on correct data today (Q109), so a monitor matching that message would raise false alarms until Q109 is resolved |
 | Older security version | Our initrd | "This system version is older than one this device has already run, and has known security problems. Starting the newest version." |
 | TPM refuses (Secure Boot off, keys changed, other loader, TPM cleared) | Our sign-in screen | The sign-in picture is missing (4.5). A banner: "This device's security check failed. Your folder can be opened only with your recovery key. If you did not change firmware settings, someone may have tampered with this device." Networks and Bluetooth devices are missing until the machine area opens through a user ([04](04-state-model.md) section 3.6) |
 | Secure Boot off | Our system, and the TPM | A permanent banner: "Secure Boot is off. This device's system is not verified." The banner alone is not proof, because a modified system can omit it. The TPM's refusal is the proof |
@@ -593,6 +598,8 @@ This is not an open question. The owner accepted these limits in D103: physical 
 - the Nvidia modules are built in a separate element after the kernel;
 - a new key each build puts a different certificate in the kernel every time, which defeats bit-for-bit kernels (D10).
 
+Week two's kernel uses exactly such a key, as a test arrangement only, and shows both costs ([08](08-base-build.md) section 8.1): the certificate and every module signature differ between builds, and no module built later can be signed for that kernel.
+
 ### 6.2 Where the keys live, given GitHub Actions
 
 | Option | How | Risk |
@@ -628,6 +635,12 @@ Signatures are outside the reproducible payload by definition ([01](01-base-syst
 A third party then rebuilds, strips our signatures from our image, compares bit for bit, and checks each signature with our public certificates.
 
 The signing job is deliberately small: it receives artifacts and digests, not build tooling.
+
+**Measured in week two** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 11):
+
+- **Unsigned images are bit-for-bit identical.** Two pairs of independent cold builds, with freedesktop-sdk's kernel, gave identical product and test images, down to the OCI manifest digest.
+- **Our kernel is not**, because its module key is generated in each build. Comparing it with its signatures stripped was not done.
+- **Sealed images are not**, and step 3's order does not hold as built. The signed systemd-boot sits inside `/usr` (`systemd-boot<arch>.efi.signed`, where `bootctl` looks for it), so it is part of the tree the composefs digest covers. Signing systemd-boot therefore changes the digest, and with it the UKI's command line. With a new test key in each CI job, four sealings of the same unsigned image gave four different digests. Stripping our signatures and comparing the rest, as described above, then needs one of two changes: the signed boot loader kept outside the digest (on the ESP only), or one held key, so that every sealing signs the same bytes. With one key two sealings should give the same digest; this is inferred, not tested.
 
 ---
 
@@ -668,6 +681,8 @@ So the guarantee holds with Microsoft's keys present **only if** user folders ar
   - A separate, explicit **developer mode** installs without it. It is labelled everywhere as "not verified", never binds user folders to the TPM, and never shows the sign-in picture.
   - If a product install later finds Secure Boot off, the TPM refusal and the banner in 3.5 apply.
 - **Not recommended:** a product install that runs without Secure Boot behind a warning. It would let the guarantee lapse silently on machines whose firmware loses its settings.
+- **Measured with Secure Boot off** (tamper test T10, x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9). The same installed disk, booted with stock firmware variables and no keys, boots and runs normally. Nothing stops a modified UKI or boot loader. PCR 7 differs from the Secure Boot boot; PCR 11 is the same. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet.
+- **What this means for Q104, without deciding it.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Choices 1 and 2 of section 12 bear directly on this: with TPM-bound user folders, a system booted with Secure Boot off cannot open them (3.4); with Secure Boot mandatory, the installer checks it is on (above). Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
 
 ### 7.3 Machines without a TPM
 
@@ -760,6 +775,14 @@ On x86_64 the tests use KVM. On aarch64 they run under HVF with a software TPM o
 | T17 | Substitute the machine area with one built for the same TPM policy | It does not open ([04](04-state-model.md) section 3.6.3) |
 
 T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TPM steps. The suite is a release gate: an image that fails any test is not signed for release.
+
+**Status: automated on x86_64** ([08](08-base-build.md) section 9, run by `integrity.yml` in GitHub Actions). The tests use throwaway test keys, not production certificates, since none exist yet. They run on the sealed test image with our kernel, in the D101 layout, under KVM, with Secure Boot on and a software TPM. Each test starts from a fresh copy of the installed disk. A refusal counts only if the untouched disk (B0) boots in the same run. Spec 08 holds the exact changes, its pass criteria (narrower than the ones above where the failure screens, boot counting or the TPM are not built) and the run links.
+
+- **Pass:** T1 to T6; T7 for options given by the boot loader and for a separate unsigned kernel entry; T8 for a stripped module, a module signed with another key, and writes to `/dev/mem`; T9 (spec 08's E1).
+- **Recorded, not judged:** T10, because no TPM-held secret exists (7.2).
+- **Not built:** the add-on, credential and SMBIOS parts of T7; the `/tmp` module and kexec parts of T8; T11 to T17.
+- **Also run:** an update and a fall-back to the previous version, and a factory reset that recreates the users' subvolume; both pass ([08](08-base-build.md) section 10).
+- **Not covered:** aarch64 (D104), physical attacks, and changes to the disk while the system runs.
 
 ### 9.2 How a user or a third party can check a running machine
 
@@ -869,7 +892,8 @@ The four main open questions are 1, 2, 6 and 10. The others are smaller choices,
 
 ## 13. Not verified
 
-- Whether bootc 1.17.6 sealed UKIs, transient `/etc` and `verity=require` work together on btrfs on both architectures. Only enforced fs-verity with an unsigned digest has been run ([08](08-base-build.md) section 6.4).
+- Whether bootc 1.17.6 sealed UKIs, transient `/etc` and `verity=require` work together on btrfs on aarch64. On x86_64 they do, with test keys ([08](08-base-build.md) sections 7 and 9).
+- Why the kernel logs fs-verity errors on correct data (Q109, 2.5).
 - The systemd version in freedesktop-sdk 26.08.6, and so which of the v258–v263 features above are available without an element of our own.
 - Whether `systemd.import_credentials=no` blocks every credential source on our version.
 - Whether `bootc upgrade` enforces `containers-policy.json` without `--enforce-container-sigpolicy`, and bootc's default policy.
@@ -877,7 +901,7 @@ The four main open questions are 1, 2, 6 and 10. The others are smaller choices,
 - The BSI TPM attacks: abstract and press coverage only. Their exact preconditions, and whether a password mixed into the key (3.4) defeats them, are unknown.
 - Whether users can enroll their own keys on Snapdragon X laptops.
 - Whether Fedora or Microsoft accept a non-Fedora OS chaining through Fedora's shim via MOK.
-- The exact kernel log messages on verity failures, for the monitor.
+- The full set of kernel log messages on verity failures, for the monitor. Those seen in the tamper tests are in 3.5.
 - systemd-boot's handling of the random seed.
 - Whether Flatpak verifies apps on launch or only on install.
 - The `tpm2-totp` project's current state.

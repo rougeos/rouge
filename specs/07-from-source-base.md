@@ -390,7 +390,13 @@ Adopted as the plan by D19, with the product layer as BuildStream elements inste
 3. Export to an OCI image, run `bootc container lint`, and push to GHCR as a multi-arch manifest.
 4. Boot both architectures under QEMU: x86_64 with KVM in CI; aarch64 under TCG in CI and with HVF on the owner's Mac (Q30). Exit: reaches `multi-user.target`.
 
-**Week 2: the product layer, signing and the comparison.**
+**Week 2: the product layer, signing and the comparison.** **Done in part, on x86_64 only; results in [08](08-base-build.md).** Item by item:
+- Item 1, the stand-in Wayland session: not done; spec 08 does not report it.
+- Item 2, signing: done differently. On x86_64, in GitHub Actions, our own kernel with every module signed and lockdown on, one signed UKI and a signed systemd-boot boot under Secure Boot with throwaway test keys enrolled directly in the firmware's db; every judged tamper test passes ([08](08-base-build.md) sections 7 to 9). No shim and no MOK were used. aarch64 images are built but not sealed or booted this week (D104).
+- Item 3, our cache: done (D105, [08](08-base-build.md) section 4.2). A warm rebuild after a kernel bump was not measured: a timed kernel bump is not done.
+- Item 4: spec 08 does not report fdsdk's `buildstream-reprotest`. Our own comparison ran on x86_64: two cold builds on separate runners (`repro.yml`, [08](08-base-build.md) section 11).
+- Item 5, the comparison with the Fedora slice: not done; spec 08 does not report it.
+
 1. Add a BuildStream element that builds a stand-in Wayland session against freedesktop-sdk and puts it into the image (no Containerfile, D18). Build twice and diff.
 2. Sign the kernel, modules and systemd-boot with a test key. Chain from Fedora's pinned `shim-x64` and `shim-aa64`. Test MOK enrollment under OVMF and AAVMF with Secure Boot on.
 3. Keep our own elements' build results between runs with GitHub's built-in cache (D105) and measure a warm rebuild after a kernel bump.
@@ -398,6 +404,13 @@ Adopted as the plan by D19, with the product layer as BuildStream elements inste
 5. Write the comparison against the Fedora slice: build time, image size, bit-for-bit status, Secure Boot UX, and the open-ended work in section 4.6.
 
 **Exit criteria for adopting the switch:** both architectures boot from GHCR images built entirely in GitHub Actions (with the public caches and GitHub's built-in cache, D20, D105); the Secure Boot chain works with one enrollment step; our layer rebuilds bit-for-bit; a kernel bump goes from tag to signed image in under a day.
+
+**Exit criteria after week two** ([08](08-base-build.md); every result from GitHub Actions, with throwaway test keys):
+- **Both architectures boot from GHCR images built entirely in GitHub Actions: not met.** The images are built entirely in GitHub Actions with the public cache and GitHub's cache, but nothing is published to a registry; images move between jobs as workflow artifacts ([08](08-base-build.md) section 2). The sealed image boots on x86_64. aarch64 is built but not booted in sealed form (D104, [08](08-base-build.md) section 17).
+- **The Secure Boot chain works with one enrollment step: met on x86_64 with test keys, in a VM.** The firmware's variables are prepared with the test keys enrolled, and the signed chain boots ([08](08-base-build.md) sections 7.3 and 9). Enrollment on a real machine is not tested; neither is aarch64.
+- **Our layer rebuilds bit-for-bit: met for the unsigned image with freedesktop-sdk's kernel; not met with our kernel or for the sealed image.** Two pairs of cold builds on separate runners gave identical images down to the OCI manifest digest. Our kernel and the sealed image are not reproducible, because a key is generated in each build or sealing job ([08](08-base-build.md) sections 8.1 and 11). This needs the key-custody choice (Q104).
+- **A kernel bump from tag to signed image in under a day: not measured.** A timed kernel bump is not done. Our kernel alone builds in 51 minutes on x86_64 and 43 on aarch64 ([08](08-base-build.md) section 8.2).
+- **Also open:** the kernel logs fs-verity errors on correct data, with the cause unknown ([08](08-base-build.md) section 9.1, Q109).
 
 ## 9. What this work left outside the project folder
 
