@@ -557,6 +557,28 @@ Reviewed 2026-12-10. GPUI 0.3.0, the first release from its own repository. Full
 - As a host for React in a Node process: possible, but GPUI has no retained tree to mutate, so we would build one beside it.
 - Memory 300 to 390 MB per app; the demo binary is 28 MB stripped; a clean release build took 57 minutes on the loaded machine.
 
+### 10.4 UI framework: Xilem on Masonry (branch `spike/kit-xilem`, `desktop/kit-spike/`)
+
+Reviewed 2026-12-10. Xilem and Masonry 0.5 on our own Wayland client code (smithay-client-toolkit, no winit), with Vello on the GPU and vello_cpu as the fallback. Full write-up in the spike's README. Speed numbers were taken on a heavily loaded machine; real-GPU performance was not measured.
+
+| Requirement | Result |
+| --- | --- |
+| React-like, UI in code (D41) | Partly. Views are functions of state and the framework diffs them, but this is the Elm architecture: no component-local state, no keyed lists, heavy type annotations and long compiler errors. |
+| SQLite drives the UI (D41, spec 10) | Meets, except keyed lists. About 450 lines of our own data layer; each write rebuilds only the affected row; writes from another process show up. Deleting a row rebuilds the rows after it. |
+| Text and internationalisation (D42) | Mostly. Latin, Arabic, CJK, Devanagari, Thai and colour emoji are correct, the caret moves correctly through mixed-direction text, and input methods work. Korean syllables without a final consonant render as separate letters, a bug probably in Parley. |
+| Accessibility (D42) | Mostly. Over AT-SPI: roles, names, text contents, focus, stable ids and actions. Setting a text field's value over AT-SPI is ignored. Speech was not tested. |
+| GPU-first with a software fallback (D40) | Meets. The same code renders on either path with matching output. The CPU path is fast: 55 fps at 1080p on one core, 43 MB. Software Vulkan is far slower, so a machine with no GPU should use the CPU path. |
+| Modern look | Meets with a caveat. Rounded corners, soft shadows, blur and a spring animation work on both paths. Backdrop blur works only when a widget knows what is behind it. |
+| Layer-shell panel | Works. |
+| Hot reload (D45) | Does not work. Patches build and report as applied but never change the running app, and a change to the state struct crashes it. Rebuild and restart took 26.5 s on the loaded machine; state kept in SQLite survives. |
+
+**Other findings**
+
+- Our own host code is about 1,850 lines. It still owes clipboard, cursor shapes, popups, drag and drop, window decorations and partial damage.
+- About a dozen gaps in Masonry, Xilem, vello_cpu and Parley, some needing upstream changes: vello_cpu's multi-threaded mode panics on blur, there is no animation framework, and virtual lists rebuild every visible row on each scroll step.
+- As a host for React in a Node process: a good fit. Masonry is a retained widget tree with create, update, insert, remove and swap operations; it runs on its own thread, and scrolling, text editing and animation stay on the Rust side. It lacks a CSS-style flexbox layout, which Taffy could supply.
+- Idle costs no CPU. The demo binary is 20 MB stripped.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
