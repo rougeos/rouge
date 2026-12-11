@@ -1,0 +1,6 @@
+#!/bin/sh
+echo XDG_CONFIG_HOME=$HOME/config/xdg/config
+echo XDG_DATA_HOME=$HOME/config/xdg/data
+echo XDG_STATE_HOME=$HOME/config/xdg/state
+echo XDG_CACHE_HOME=$HOME/config/cache
+echo FLATPAK_USER_DIR=$HOME/config/cache/flatpak

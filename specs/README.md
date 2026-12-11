@@ -17,6 +17,7 @@ One file per area. Each spec separates decisions from open questions.
 | [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) | Making agent work safe: continuous snapshots, seeing and undoing changes | Partly decided (D38, D39, D100); remaining defaults in Q100; numbers not yet measured |
 | [20-backup.md](20-backup.md) | Off-machine backup built on snapshots | Proposed, awaiting owner decision (Q102); launch feature (D100) |
 | [21-boot-integrity.md](21-boot-integrity.md) | The chain of trust: what guarantees the OS is exactly what was shipped | Guarantee and scope decided (D102, D103); design proposed, four choices in Q104; nothing built or tested yet |
+| [proofs/file-plan.md](proofs/file-plan.md) | Proof experiment for the file plan (04) and snapshots (09), run in a VM; scripts in `tools/proof/file-plan/` | Run on a stock Fedora test bed, on a heavily loaded machine: most steps pass or pass in part; two fail without a patch or a helper (a read-only root of the user folder, Flatpak under it); several steps not yet run |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 
 Planned, not yet written:
