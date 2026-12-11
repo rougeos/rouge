@@ -19,7 +19,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 ## Refinements from the owner
 
 - **Audience and targets.** A product for others to install, probably open source. Both x86_64 and aarch64.
-- **Users.** Multi-user, with no machine-wide shared settings: Wi-Fi and similar state belong to a user and wait until that user signs in.
+- **Users.** Multi-user. Settings belong to a user, except for a small, explicit shared config store for what cannot sensibly belong to one user, such as Bluetooth pairings and Wi-Fi. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by their password at sign-in.
 - **Layout.** Each user's folder holds exactly `apps`, `config` and `user`; nothing writes to the folder itself.
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.
 - **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
