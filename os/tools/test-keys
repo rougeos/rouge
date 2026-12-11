@@ -24,9 +24,21 @@ openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch \
   -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
   -keyout "${dir}/module.key" -out "${dir}/module.crt" 2>/dev/null
 openssl x509 -in "${dir}/module.crt" -outform DER -out "${dir}/module.der"
+# A second, "next" certificate for module signing and for Secure Boot db,
+# trusted alongside the first and never used to sign: the trust lists hold
+# two keys so that a key can be rotated (D121). Its private key is deleted
+# at once.
+openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days 30 -batch \
+  -subj "/CN=Rouge THROWAWAY TEST module signing NEXT - DO NOT TRUST/" \
+  -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+  -keyout "${dir}/next.key" -outform DER -out "${dir}/module-trust-next.der" 2>/dev/null
+openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -batch \
+  -subj "/CN=Rouge THROWAWAY TEST db NEXT - DO NOT TRUST/" \
+  -keyout "${dir}/next.key" -out "${dir}/db-trust-next.crt" 2>/dev/null
+rm -f "${dir}/next.key"
 # A random owner GUID for the firmware's key lists.
 cat /proc/sys/kernel/random/uuid > "${dir}/guid"
-chmod 644 "${dir}"/*.crt "${dir}/module.der" "${dir}/guid"
+chmod 644 "${dir}"/*.crt "${dir}"/*.der "${dir}/guid"
 for k in PK KEK db module; do
   echo "${k}: $(openssl x509 -in "${dir}/${k}.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
 done

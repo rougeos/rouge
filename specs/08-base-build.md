@@ -187,6 +187,14 @@ The subvolume names are spec 04's (section 1.3). There is no BIOS-boot partition
 
 Spec 21 names `composefs=<digest>`; the form bootc writes and reads first is `composefs.digest=`. The kernel does not use either (it passes them to user space). What enforces them is bootc's root setup in the initramfs (`bootc-root-setup.service`, `/usr/lib/bootc/initramfs-setup`). It mounts the composefs image whose fs-verity digest is the one given, with fs-verity required on the image and on every file object, and refuses to mount the root otherwise. The digest itself is trusted because the command line is inside the signed UKI. Under Secure Boot, systemd's stub ignores any command line the boot loader passes when the UKI has its own.
 
+**Keys from outside, trust as lists (D121).** The sealing step takes its keys from a directory the job provides, so the same step works with a throwaway key today and a key held as a GitHub secret later; nothing in the build or the step creates a key. What the image and the enrollment material trust is a list wherever the format allows it:
+
+- **The kernel's module trust**: the slot reserved by `SYSTEM_EXTRA_CERTIFICATE` (4,096 bytes) receives `module.der` followed by every `module-trust-*.der` in the key directory; the kernel loads DER certificates placed back to back. Two RSA-4096 certificates take 2,828 bytes, so the slot holds two, not three. A larger slot is one configuration value.
+- **Secure Boot db**: enrollment adds `db.crt` and every `db-trust-*.crt` (`vmtest.py`; firmware db is a list by design).
+- **The measurement policy key** (spec 21): not built yet, so nothing carries it.
+
+`test-keys` now makes a second "next" module certificate and db certificate whose private keys are deleted at once, so every CI run seals with two trusted certificates in each list and one used to sign.
+
 **What depends on the owner's key-custody choice (Q104).** Nothing in the build. The build produces the unsigned image, the seal tools and the relink kit; the sealing step takes whatever directory of keys it is given. Still open, and the owner's:
 
 - Who holds `module.key` and `db.key`, and where sealing runs with them (a CI job with a hardware-backed key, an offline machine, a signing service).

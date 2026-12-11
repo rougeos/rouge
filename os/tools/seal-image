@@ -10,7 +10,10 @@
 # TOOLS_DIR  rouge/seal-tools.bst checked out (bootc, ukify, systemd-sbsign).
 # KEY_DIR    db.key and db.crt: the Secure Boot signing key; with our kernel
 #            also module.key, module.crt and module.der, the module-signing
-#            key (os/tools/test-keys).
+#            key; any module-trust-*.der is trusted by the kernel as well.
+#            The directory can come from anywhere the job provides (a
+#            throwaway key today, a secret later: D121). Test keys:
+#            os/tools/test-keys.
 # STAMP      optional text written to /usr/lib/rouge/stamp before sealing, to
 #            make a second, different image from the same build (update test).
 #
@@ -92,7 +95,13 @@ if [ -d "${kit}" ]; then
   # The certificate into the slot reserved in vmlinux, then the boot image
   # rebuilt from it with the commands kbuild ran (os/files/kernel/relink-kit).
   cp -a "${kit}" "${work}/relink"
-  tool sh -c 'cd /work/relink/tree && ./scripts/insert-sys-cert -s System.map -b vmlinux -c /keys/module.der'
+  # The kernel trusts a list: module.der (the signing certificate) and any
+  # module-trust-*.der beside it (for example the next key, so a key can be
+  # rotated, D121). The slot holds DER certificates back to back, which the
+  # kernel loads one by one; 4,096 bytes fit two RSA-4096 certificates.
+  cat "${keys}/module.der" $(ls "${keys}"/module-trust-*.der 2>/dev/null | sort) > "${work}/module-trust.der"
+  echo "module certificates trusted by the kernel: $(( $(ls "${keys}"/module-trust-*.der 2>/dev/null | wc -l) + 1 )), $(stat -c %s "${work}/module-trust.der") bytes"
+  tool sh -c 'cd /work/relink/tree && ./scripts/insert-sys-cert -s System.map -b vmlinux -c /work/module-trust.der'
   tool /work/relink/relink.sh >/dev/null
   cp "${work}/relink/tree/$(cat "${work}/relink/image")" "${work}/kernel/${kver}/vmlinuz"
   rm -rf "${work}/relink"
