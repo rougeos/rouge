@@ -15,6 +15,7 @@ One file per area. Each spec separates decisions from open questions.
 | [07-from-source-base.md](07-from-source-base.md) | The from-source base: freedesktop-sdk, BuildStream, bootc delivery | Decided (D18); first two weeks planned in section 8 |
 | 08-base-build.md | The from-source image as built: how to build and boot it, measurements | Being written on the `base/week1` branch |
 | [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) | Making agent work safe: continuous snapshots, seeing and undoing changes | Partly decided (D38, D39, D100); remaining defaults in Q100; numbers not yet measured |
+| [20-backup.md](20-backup.md) | Off-machine backup built on snapshots | Proposed, awaiting owner decision (Q102); launch feature (D100) |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 
 Planned, not yet written:
