@@ -1,0 +1,8 @@
+node_modules/
+dist/
+native/react_blitz.node
+*.db
+*.db-wal
+*.db-shm
+results/tmp/
+dist-qjs/

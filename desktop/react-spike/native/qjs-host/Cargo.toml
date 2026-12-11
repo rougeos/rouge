@@ -1,0 +1,14 @@
+[package]
+name = "qjs-host"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# A tiny "instant-start" runtime: QuickJS-ng embedded in Rust, linked with the same UI core
+# the Node addon uses. No Node API, no npm native addons; just what the React bundle needs.
+[dependencies]
+react_blitz = { path = "..", default-features = false }
+rquickjs = { version = "=0.15.0", features = ["loader"] }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+serde_json = "1"

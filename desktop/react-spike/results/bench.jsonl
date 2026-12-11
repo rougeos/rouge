@@ -1,0 +1,16 @@
+18.98 12.98 11.18 18/542 75887
+{"runtime":"node","event":"bench","render1000RowsToFrameMs":943,"updateOneRowToFrameMs":125,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":73.8}
+{"runtime":"node","event":"bench","render1000RowsToFrameMs":253,"updateOneRowToFrameMs":49,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":31.4}
+{"runtime":"node","event":"bench","render1000RowsToFrameMs":462,"updateOneRowToFrameMs":113,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":59.5}
+{"runtime":"node","event":"bench","render1000RowsToFrameMs":371,"updateOneRowToFrameMs":69,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":44.4}
+{"runtime":"node","event":"bench","render1000RowsToFrameMs":566,"updateOneRowToFrameMs":89,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":60}
+{"runtime":"bun","event":"bench","render1000RowsToFrameMs":283,"updateOneRowToFrameMs":63,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":18.6}
+{"runtime":"bun","event":"bench","render1000RowsToFrameMs":750,"updateOneRowToFrameMs":79,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":24.5}
+{"runtime":"bun","event":"bench","render1000RowsToFrameMs":230,"updateOneRowToFrameMs":43,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":22.5}
+{"runtime":"bun","event":"bench","render1000RowsToFrameMs":741,"updateOneRowToFrameMs":47,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":16.9}
+{"runtime":"bun","event":"bench","render1000RowsToFrameMs":593,"updateOneRowToFrameMs":275,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":194.4}
+{"runtime":"qjs","event":"bench","render1000RowsToFrameMs":838,"updateOneRowToFrameMs":63,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":15.7}
+{"runtime":"qjs","event":"bench","render1000RowsToFrameMs":858,"updateOneRowToFrameMs":184,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":121.8}
+{"runtime":"qjs","event":"bench","render1000RowsToFrameMs":993,"updateOneRowToFrameMs":240,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":176.9}
+{"runtime":"qjs","event":"bench","render1000RowsToFrameMs":1465,"updateOneRowToFrameMs":228,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":87.9}
+{"runtime":"qjs","event":"bench","render1000RowsToFrameMs":1533,"updateOneRowToFrameMs":147,"itemComponentsRerenderedOnUpdate":1,"lastPaintMs":42.5}

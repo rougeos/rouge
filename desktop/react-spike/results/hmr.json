@@ -1,0 +1,22 @@
+{
+  "what": "tools/hmr-measure.mjs, three runs; dev mode (Vite 8.4.2 module runner in Node 26.15.0, release addon); saveToFrameMs = file mtime to the first painted frame containing the update; state = text typed into the task-new field (useState in Tasks)",
+  "machine": "OrbStack arm64 VM, shared with other agents' builds; CPU rendering (vello_cpu)",
+  "runs": [
+    [
+      {"edit": "style/layout", "saveToFrameMs": 84, "statePreserved": true},
+      {"edit": "event-handler logic", "saveToFrameMs": 165, "statePreserved": true},
+      {"edit": "state shape (new hook)", "saveToFrameMs": 98, "statePreserved": false}
+    ],
+    [
+      {"edit": "style/layout", "saveToFrameMs": 151, "statePreserved": true},
+      {"edit": "event-handler logic", "saveToFrameMs": 146, "statePreserved": true},
+      {"edit": "state shape (new hook)", "saveToFrameMs": 183, "statePreserved": false}
+    ],
+    [
+      {"edit": "style/layout", "saveToFrameMs": 153, "statePreserved": true},
+      {"edit": "event-handler logic", "saveToFrameMs": 831, "statePreserved": true},
+      {"edit": "state shape (new hook)", "saveToFrameMs": 278, "statePreserved": false}
+    ]
+  ],
+  "notes": "State-shape edits remount the edited component (React Fast Refresh resets state when a component's hook signature changes). State held in SQLite (tasks, filter, selected tab) survives all edits. The handler edit (title.toUpperCase()) took effect: see step4-hmr-handler-effect.png."
+}

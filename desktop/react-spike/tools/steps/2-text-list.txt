@@ -1,0 +1,18 @@
+# Step 2: text field and scrolling list; typing flows native -> React -> native
+click tab-list
+shot step2-list-initial
+click fruit-filter
+type an
+shot step2-list-filtered-an
+click fruit-18
+shot step2-list-picked
+click fruit-filter
+key BackSpace
+key BackSpace
+# Wheel-scroll to the bottom: Arabic, Hebrew (right-to-left) and CJK rows.
+# (Done last: after scrolling, Blitz's hit testing does not clip rows scrolled out of the
+# list, so a click on the field above the list lands on a hidden row. See README.)
+scroll fruit-list 1200
+shot step2-list-scrolled
+click fruit-34
+shot step2-list-picked-cjk

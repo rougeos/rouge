@@ -1,0 +1,19 @@
+# Step 3: database-driven task list (add, toggle, filter, rename, delete)
+click tab-tasks
+shot step3-tasks-initial
+click task-new
+type Buy oat milk
+key Return
+shot step3-tasks-added
+click task-1-toggle
+shot step3-tasks-toggled
+click task-filter-open
+shot step3-tasks-filter-open
+click task-filter-all
+click task-3-edit
+key End
+type  (edited)
+key Return
+shot step3-tasks-renamed
+click task-2-delete
+shot step3-tasks-deleted

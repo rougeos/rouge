@@ -1,0 +1,6 @@
+# Step 1: a button with a useState counter, clicked with the real pointer
+shot step1-counter-initial
+click counter-inc
+click counter-inc
+click counter-inc
+shot step1-counter-after-3-clicks

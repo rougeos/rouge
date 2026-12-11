@@ -1,0 +1,487 @@
+{
+ "children": [
+  {
+   "bounds": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "children": [
+    {
+     "bounds": [
+      0,
+      0,
+      460,
+      620
+     ],
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "actions": [
+            "click",
+            "focus"
+           ],
+           "bounds": [
+            18,
+            18,
+            108,
+            32
+           ],
+           "id": "tab-counter",
+           "name": "Counter",
+           "role": "Tab"
+          },
+          {
+           "actions": [
+            "click",
+            "focus"
+           ],
+           "bounds": [
+            130,
+            18,
+            117,
+            32
+           ],
+           "id": "tab-list",
+           "name": "Text & list",
+           "role": "Tab"
+          },
+          {
+           "actions": [
+            "click",
+            "focus"
+           ],
+           "bounds": [
+            251,
+            18,
+            91,
+            32
+           ],
+           "focused": true,
+           "id": "tab-tasks",
+           "name": "Tasks",
+           "role": "Tab"
+          },
+          {
+           "actions": [
+            "click",
+            "focus"
+           ],
+           "bounds": [
+            346,
+            18,
+            96,
+            32
+           ],
+           "id": "tab-bench",
+           "name": "Bench",
+           "role": "Tab"
+          }
+         ],
+         "role": "Group"
+        },
+        {
+         "children": [
+          {
+           "bounds": [
+            30,
+            82,
+            400,
+            23
+           ],
+           "name": "Tasks",
+           "role": "Heading"
+          },
+          {
+           "children": [
+            {
+             "actions": [
+              "click",
+              "focus",
+              "setValue"
+             ],
+             "bounds": [
+              30,
+              115,
+              336,
+              35
+             ],
+             "id": "task-new",
+             "role": "TextInput",
+             "value": ""
+            },
+            {
+             "actions": [
+              "click",
+              "focus"
+             ],
+             "bounds": [
+              374,
+              115,
+              56,
+              35
+             ],
+             "id": "task-add",
+             "name": "Add",
+             "role": "Button"
+            }
+           ],
+           "role": "Group"
+          },
+          {
+           "children": [
+            {
+             "actions": [
+              "click",
+              "focus"
+             ],
+             "bounds": [
+              30,
+              160,
+              35,
+              25
+             ],
+             "id": "task-filter-all",
+             "name": "all",
+             "role": "Button"
+            },
+            {
+             "actions": [
+              "click",
+              "focus"
+             ],
+             "bounds": [
+              73,
+              160,
+              51,
+              25
+             ],
+             "id": "task-filter-open",
+             "name": "open",
+             "role": "Button"
+            },
+            {
+             "actions": [
+              "click",
+              "focus"
+             ],
+             "bounds": [
+              132,
+              160,
+              51,
+              25
+             ],
+             "id": "task-filter-done",
+             "name": "done",
+             "role": "Button"
+            }
+           ],
+           "role": "Group"
+          },
+          {
+           "bounds": [
+            30,
+            195,
+            400,
+            395
+           ],
+           "children": [
+            {
+             "bounds": [
+              31,
+              196,
+              398,
+              40
+             ],
+             "children": [
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                41,
+                203,
+                26,
+                26
+               ],
+               "id": "task-1-toggle",
+               "role": "Button"
+              },
+              {
+               "bounds": [
+                75,
+                206,
+                204,
+                19
+               ],
+               "id": "task-1-title",
+               "name": "Sketch the shell layout",
+               "role": "Unknown"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                317,
+                202,
+                39,
+                27
+               ],
+               "id": "task-1-edit",
+               "name": "Edit",
+               "role": "Button"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                365,
+                202,
+                54,
+                27
+               ],
+               "id": "task-1-delete",
+               "name": "Delete",
+               "role": "Button"
+              }
+             ],
+             "id": "task-1",
+             "name": "Sketch the shell layoutr1EditDelete",
+             "role": "GenericContainer"
+            },
+            {
+             "bounds": [
+              31,
+              236,
+              398,
+              40
+             ],
+             "children": [
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                41,
+                243,
+                26,
+                26
+               ],
+               "id": "task-2-toggle",
+               "name": "✓",
+               "role": "Button"
+              },
+              {
+               "bounds": [
+                75,
+                246,
+                204,
+                19
+               ],
+               "id": "task-2-title",
+               "name": "Wire the agent socket",
+               "role": "Unknown"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                317,
+                242,
+                39,
+                27
+               ],
+               "id": "task-2-edit",
+               "name": "Edit",
+               "role": "Button"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                365,
+                242,
+                54,
+                27
+               ],
+               "id": "task-2-delete",
+               "name": "Delete",
+               "role": "Button"
+              }
+             ],
+             "id": "task-2",
+             "name": "✓Wire the agent socketr1EditDelete",
+             "role": "GenericContainer"
+            },
+            {
+             "bounds": [
+              31,
+              276,
+              398,
+              40
+             ],
+             "children": [
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                41,
+                283,
+                26,
+                26
+               ],
+               "id": "task-3-toggle",
+               "role": "Button"
+              },
+              {
+               "bounds": [
+                75,
+                286,
+                204,
+                19
+               ],
+               "id": "task-3-title",
+               "name": "Measure memory per app",
+               "role": "Unknown"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                317,
+                282,
+                39,
+                27
+               ],
+               "id": "task-3-edit",
+               "name": "Edit",
+               "role": "Button"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                365,
+                282,
+                54,
+                27
+               ],
+               "id": "task-3-delete",
+               "name": "Delete",
+               "role": "Button"
+              }
+             ],
+             "id": "task-3",
+             "name": "Measure memory per appr1EditDelete",
+             "role": "GenericContainer"
+            },
+            {
+             "bounds": [
+              31,
+              316,
+              398,
+              40
+             ],
+             "children": [
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                41,
+                323,
+                26,
+                26
+               ],
+               "id": "task-4-toggle",
+               "role": "Button"
+              },
+              {
+               "bounds": [
+                75,
+                326,
+                204,
+                19
+               ],
+               "id": "task-4-title",
+               "name": "Try Fast Refresh",
+               "role": "Unknown"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                317,
+                322,
+                39,
+                27
+               ],
+               "id": "task-4-edit",
+               "name": "Edit",
+               "role": "Button"
+              },
+              {
+               "actions": [
+                "click",
+                "focus"
+               ],
+               "bounds": [
+                365,
+                322,
+                54,
+                27
+               ],
+               "id": "task-4-delete",
+               "name": "Delete",
+               "role": "Button"
+              }
+             ],
+             "id": "task-4",
+             "name": "Try Fast Refreshr1EditDelete",
+             "role": "GenericContainer"
+            }
+           ],
+           "id": "task-list",
+           "name": "Sketch the shell layoutr1EditDelete✓Wire the agent socketr1EditDeleteMeasure mem",
+           "role": "GenericContainer"
+          }
+         ],
+         "role": "Group"
+        }
+       ],
+       "role": "Group"
+      }
+     ],
+     "id": "root",
+     "name": "CounterText & listTasksBenchTasksAddallopendone3 open · 1 doneSketch the shell l",
+     "role": "GenericContainer"
+    }
+   ],
+   "role": "Window"
+  }
+ ],
+ "role": "Window"
+}
