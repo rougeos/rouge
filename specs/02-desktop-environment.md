@@ -735,6 +735,14 @@ The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a
 - Not yet measured: power on real hardware, GPU power states, frame pacing on a real display, and the two idle wake-ups a second in the Rust apps.
 - A rule for our own code: draw only on damage, drive animation from the display's frame callbacks, and stop all timers when a window is hidden or the screen is off.
 
+The sleep and power plan is [22-sleep-and-power.md](22-sleep-and-power.md); its section 5.5 lists what it asks of the compositor and shell, and nothing there conflicts with the proofs. What the compositor proof does not do yet, against that list:
+
+- It does not listen for logind's "preparing for sleep" signal, so it cannot yet draw and present the lock screen before the machine sleeps. The lock frame must be on screen before the compositor lets sleep proceed, because systemd may freeze the user's session straight after.
+- It draws the pointer as part of the scene, not on a hardware cursor plane, so moving the pointer redraws the screen and would defeat panel self-refresh.
+- It never turns the display off.
+- It drives one GPU. Rendering on the integrated GPU while leaving a discrete one asleep is untested.
+- On battery, an agent desktop rendered in software should use the plain CPU renderer: scrolling a terminal cost 6% of a core with pixman and 265% with llvmpipe (10.1). This bears on Q61 and Q64.
+
 **systemd.** systemd stays as init and service manager behind our own interfaces (D123). Seat and session handling through logind, which the compositor proof already uses by way of libseat, is a safe assumption.
 
 **Flathub.** The catalog includes all of Flathub (D124). Most of those apps are GTK or Qt, so a matching theme for them, client-side decoration handling and the portals they expect are requirements, not extras.
