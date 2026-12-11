@@ -107,6 +107,8 @@ What we build: bootc, bootc-config, system, initial-scripts, initramfs, oci-tool
 | aarch64, `bst build` | 29 min (1,742 s) | 10 min (616 s) |
 | aarch64, whole job | 37 min | 18 min |
 
+With our kernel (`kernel=rouge`, the default since the last change), a warm run ([48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030)) takes 9 min to build and 18 min in all on x86_64, and 13 and 23 min on aarch64. The kernel comes from the cache, so a change that does not touch it never rebuilds it (51 min on x86_64).
+
 What remains in a warm run is pulling fdsdk's artifacts (most of it), rebuilding the `oci/` elements, and exporting. The cold numbers are higher than week one's (29 and 21 minutes) because a run now builds two image variants and the seal tools. The bit-for-bit comparison (section 11) never uses this cache.
 
 ## 5. The image
@@ -235,7 +237,7 @@ fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freed
 
 A refusal proves nothing if the untouched disk does not boot either. The harness therefore marks every tamper pass "inconclusive" unless B0 passed in the same run.
 
-**Results**: all pass in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) (images from base run [48764550824](https://github.com/rougeos/rouge/actions/runs/48764550824), our kernel). The tests ran for 36 minutes.
+**Results**: all pass in [run 48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) (images from base run [48764550824](https://github.com/rougeos/rouge/actions/runs/48764550824), our kernel). They pass again end to end, build included, in base run [48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030), the branch's head with our kernel as the default. The tests take 33 to 36 minutes.
 
 | Test | Change | Pass criterion | Result | What happened |
 | --- | --- | --- | --- | --- |
@@ -271,7 +273,7 @@ Every refusal shown above was already observed in the earlier runs, but those ru
 
 ### 9.1 Finding: transient fs-verity mismatches on correct data
 
-The untouched disk reads back clean on the host after install: 46,138 objects, with warm caches and again after a cold remount. Inside the booted system every object also reads back, before and after dropping the page cache. Yet the guest kernel logs `fs-verity … FILE CORRUPTED!` for some blocks: 45 such messages in B0, a lower bound because the kernel rate-limits them. Most of the rejected blocks read as all zeros.
+The untouched disk reads back clean on the host after install: 46,138 objects, with warm caches and again after a cold remount. Inside the booted system every object also reads back, before and after dropping the page cache. Yet the guest kernel logs `fs-verity … FILE CORRUPTED!` for some blocks: 45 such messages in B0 of one run and 139 in the next, lower bounds because the kernel rate-limits them. Most of the rejected blocks read as all zeros.
 
 So some reads, apparently readahead, return wrong data. fs-verity rejects them, and the read that follows returns the right data. No wrong byte reaches a program, which is the guarantee working, but something below fs-verity is misbehaving. It happens with QEMU bypassing the host page cache too (V1, `cache=none`: 18 messages), so it is not a host caching artifact. It also happened with fdsdk's kernel; both are 7.3.7. The cause is not known. Candidates: btrfs's read path with fs-verity in this kernel, or virtio-blk. Next checks: the same image on ext4, a different kernel version, real hardware. Until it is understood, a real failure would look the same in the logs, and the noise could hide one.
 
