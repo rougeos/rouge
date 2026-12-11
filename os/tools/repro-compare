@@ -38,6 +38,11 @@ for m in sorted(os.listdir(f"{a}/elements")):
         continue
     el = m[:-len(".manifest")]
     ma, mb = read(f"{a}/elements/{m}"), read(f"{b}/elements/{m}")
+    if not el.startswith("oci-"):
+        # BuildStream does not store file times in an artifact: a checkout
+        # gets the time of the checkout. Image layers keep theirs.
+        ma = [re.sub(r" mtime=\d+", "", l) for l in ma]
+        mb = [re.sub(r" mtime=\d+", "", l) for l in mb]
     da = {l.split(" ")[0]: l for l in ma}
     db = {l.split(" ")[0]: l for l in mb}
     diff = sorted(p for p in set(da) | set(db) if da.get(p) != db.get(p))
