@@ -1,13 +1,31 @@
-# The from-source base: cache coverage, image build and lint, and an
-# x86_64 boot test. The kernel is built by kernel.yml. Images pass between
-# jobs as workflow artifacts; nothing is published to a registry.
+# The from-source base: cache coverage, the product and TEST images, the
+# sealing tools, lint and measurements on both architectures; then, on
+# x86_64, the integrity tests (integrity.yml). Images pass between jobs as
+# workflow artifacts; nothing is published to a registry.
+#
+# Our own elements' artifacts are kept between runs with GitHub's cache
+# (os/tools/own-cache); freedesktop-sdk's come from its public cache.
 name: base
 
 on:
   push:
-    branches: [base/week1]
+    branches: [base/week2]
     paths: [os/**, .github/workflows/base.yml]
   workflow_dispatch:
+    inputs:
+      kernel:
+        description: 'Kernel: fdsdk (freedesktop-sdk, cached) or rouge (ours, signed modules, lockdown)'
+        type: choice
+        options: [fdsdk, rouge]
+        default: fdsdk
+      own-cache:
+        description: Restore and save the cache of our own elements
+        type: boolean
+        default: true
+      integrity:
+        description: Run the integrity tests on x86_64 after the build
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,12 +36,16 @@ defaults:
     shell: bash
 
 concurrency:
-  group: base-${{ github.ref }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'fdsdk' }}
   cancel-in-progress: true
+
+env:
+  KERNEL: ${{ inputs.kernel || 'fdsdk' }}
+  OWN_CACHE: ${{ github.event_name == 'push' || inputs.own-cache }}
 
 jobs:
   image:
-    name: image (${{ matrix.arch }})
+    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'fdsdk' }})
     strategy:
       fail-fast: false
       matrix:
@@ -39,54 +61,122 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        echo "BST=os/tools/bst --option arch ${{ matrix.arch }} --option kernel ${KERNEL}" >> "$GITHUB_ENV"
+        # Cache keys, computed once before anything writes under os/.
+        h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
+        echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-$(h os)" >> "$GITHUB_ENV"
+        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    # Two entries: our kernel (keyed on what decides its build) and our other
+    # elements (keyed on everything under os/). A changed element misses
+    # through BuildStream's own cache key, so a stale entry is harmless.
+    - name: Restore our kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge'
+      id: kernel-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kernel-
+    - name: Restore our other elements from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: own-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: ${{ env.OWN_KEY }}
+        restore-keys: own-${{ matrix.arch }}-${{ env.KERNEL }}-
+    - name: Import the cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/own-cache import own-cache-kernel
+        sudo -E os/tools/own-cache import own-cache
+        echo "cache_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-${{ matrix.arch }}.txt
+        echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Cache coverage
       run: |
-        mkdir -p out
-        sudo -E os/tools/coverage ${{ matrix.arch }} oci/image.bst out | tee out/coverage-summary-${{ matrix.arch }}.txt
+        sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} | tee out/coverage-summary-${{ matrix.arch }}.txt
     - name: Build
       run: |
         t0=$(date +%s)
-        sudo -E os/tools/bst --option arch ${{ matrix.arch }} build oci/image.bst
+        sudo -E $BST build oci/image.bst oci/test/image.bst rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
-    - name: Export OCI archive
-      run: sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar
+    - name: Save our elements to GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/system.bst rouge/initial-scripts.bst
+             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
+        sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
+        if [ "${KERNEL}" = rouge ]; then
+          sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst -- --option kernel rouge | tail -3
+        fi
+        sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
+        du -sh own-cache own-cache-kernel 2>/dev/null | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: env.OWN_CACHE == 'true' && steps.own-cache.outputs.cache-hit != 'true'
+      with:
+        path: own-cache
+        key: ${{ env.OWN_KEY }}
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+    - name: Export the images and the sealing tools
+      run: |
+        sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL}
+        TARGET=oci/test/image.bst sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-test-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL}
+        sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-${{ matrix.arch }}.tar.zst
+        sudo rm -rf os/.seal-tools
     - name: Lint and measure
       run: |
-        sudo podman load -i out/rouge-${{ matrix.arch }}.oci.tar | tee out/load.txt
-        id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
-        sudo podman tag "$id" localhost/rouge:${{ matrix.arch }}
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-${{ matrix.arch }}.txt
-        {
-          echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Size}}')"
-          echo "layers=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
-          echo "oci_archive_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar)"
-          echo "image_id=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Id}}')"
-        } | tee out/image-${{ matrix.arch }}.txt
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in rouge rouge-test; do
+          sudo podman load -i out/$v-${{ matrix.arch }}.oci.tar | tee out/load.txt
+          id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
+          sudo podman tag "$id" localhost/$v:${{ matrix.arch }}
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-$v-${{ matrix.arch }}.txt
+          {
+            echo "variant=$v"
+            echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Size}}')"
+            echo "layers=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
+            echo "oci_archive_bytes=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar)"
+            echo "image_id=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Id}}')"
+            sha256sum out/$v-${{ matrix.arch }}.oci.tar
+          } | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
-        zstd -T0 -10 --rm out/rouge-${{ matrix.arch }}.oci.tar
-        echo "oci_archive_zst_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+        for v in rouge rouge-test; do
+          zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
+          echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-${{ matrix.arch }}.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
     - name: Record time and disk
       if: always()
       run: |
-        mkdir -p out
         {
-          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }}"
+          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }} kernel=${KERNEL} own_cache=${OWN_CACHE}"
           echo "build_seconds=${BUILD_SECONDS:-unknown}"
           echo "job_seconds=$(( $(date +%s) - JOB_START ))"
           sudo os/tools/disk-sampler stop /tmp/disk
           echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
         } | tee out/metrics-image-${{ matrix.arch }}.txt
-        cat out/metrics-image-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+        cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
     - name: Collect logs
       if: always()
       run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: image-${{ matrix.arch }}
-        path: out/rouge-${{ matrix.arch }}.oci.tar.zst
+        path: |
+          out/rouge-${{ matrix.arch }}.oci.tar.zst
+          out/rouge-test-${{ matrix.arch }}.oci.tar.zst
+          out/seal-tools-${{ matrix.arch }}.tar.zst
         retention-days: 5
         compression-level: 0
         if-no-files-found: ignore
@@ -99,11 +189,13 @@ jobs:
           out/bst-logs-*.tar.gz
         retention-days: 14
 
-  boot:
+  integrity:
     needs: image
+    if: github.event_name == 'push' || inputs.integrity
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/boot.yml
+    uses: ./.github/workflows/integrity.yml
     with:
       run-id: ${{ github.run_id }}
+      kernel: ${{ inputs.kernel || 'fdsdk' }}

@@ -1,0 +1,6 @@
+# Installed only with our own kernel (project option kernel=rouge), whose
+# modules are signed: lockdown in integrity mode stops root from changing
+# the running kernel and refuses every module without a valid signature
+# (spec 21 section 2.4). freedesktop-sdk's kernel ships unsigned modules,
+# so this would stop it from loading any module.
+kargs = ["lockdown=integrity", "module.sig_enforce=1"]

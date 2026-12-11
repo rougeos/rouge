@@ -1,0 +1,127 @@
+# Seal the images with THROWAWAY TEST keys made in this job, install them in
+# the two-partition layout (D101), boot them under Secure Boot with those
+# keys enrolled, and run the integrity tests (os/tests/integrity.py, spec 21
+# section 9.1) and the update test. x86_64 only, under KVM.
+#
+# The private keys exist only in this job's temporary directory and are
+# deleted at the end; nothing signed with them is trusted anywhere else.
+name: integrity
+
+on:
+  workflow_call:
+    inputs:
+      run-id: {type: string, required: true}
+      kernel: {type: string, required: false, default: fdsdk}
+      only: {type: string, required: false, default: ''}
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: The base run whose image artifacts to test
+        type: string
+        required: true
+      kernel:
+        description: Which kernel that run built (fdsdk or rouge)
+        type: string
+        default: fdsdk
+      only:
+        description: Comma-separated test IDs to run (empty = all)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  integrity:
+    name: integrity (x86_64, kernel ${{ inputs.kernel }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        MIN_FREE_GB=50 os/tools/ci-prepare
+        sudo apt-get update -q
+        sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
+          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        # virt-fw-vars writes our test certificates into OVMF's variable store.
+        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+        mkdir -p out
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-x86_64
+        path: in
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: Throwaway test keys
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        cp "$RUNNER_TEMP"/keys/*.crt out/
+    - name: Load images and tools
+      run: |
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        for v in rouge rouge-test; do
+          zstd -d --rm in/$v-x86_64.oci.tar.zst
+          id=$(sudo podman load -i in/$v-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
+          sudo podman tag "$id" localhost/$v:unsigned
+          rm in/$v-x86_64.oci.tar
+        done
+    - name: Seal (sign) the images
+      run: |
+        t0=$(date +%s)
+        sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test.log
+        echo "seal_seconds=$(( $(date +%s) - t0 ))" | tee out/timing.txt
+        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-product.log
+        sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
+        sudo chown -R "$(id -u)" out
+        sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
+    - name: Install (ESP plus one btrfs partition, OS in a subvolume)
+      run: |
+        t0=$(date +%s)
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:sealed out/test.raw 12G 1G 2>&1 | tee out/install-test.log
+        echo "install_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge:sealed out/product.raw 12G 1G 2>&1 | tee out/install-product.log
+        sudo os/tools/inspect-disk out/test.raw | tee out/layout-test.txt
+        # Image B as an OCI directory on a disk of its own, for the update test.
+        sudo rm -rf /var/tmp/imageb && sudo mkdir -p /var/tmp/imageb
+        sudo skopeo copy -q containers-storage:localhost/rouge-test:sealed-b oci:/var/tmp/imageb/layout:latest
+        sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
+        sudo rm -rf /var/tmp/imageb
+        sudo chown "$(id -u)" out/*.raw
+    - name: Integrity and update tests
+      run: |
+        t0=$(date +%s)
+        sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --product-disk out/product.raw \
+          --keys "$RUNNER_TEMP/keys" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
+          --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel '${{ inputs.kernel }}' \
+          --out out/results ${{ inputs.only && format('--only {0}', inputs.only) || '' }} 2>&1 | tee out/integrity.log
+        echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+        cat out/results/results.md >> "$GITHUB_STEP_SUMMARY"
+    - name: Delete the keys
+      if: always()
+      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
+    - name: Report
+      if: always()
+      run: |
+        echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee -a out/timing.txt
+        sudo chown -R "$(id -u)" out || true
+        rm -f out/*.raw
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-integrity-x86_64-${{ inputs.kernel }}
+        path: |
+          out/
+          !out/**/*.efi
+        retention-days: 14

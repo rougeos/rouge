@@ -1,0 +1,99 @@
+#!/bin/bash
+# Seal an image: sign systemd-boot, move the kernel and initramfs out of the
+# root, compute the composefs digest of the root, and build one unified
+# kernel image (kernel, initramfs, kernel options including the digest),
+# signed for Secure Boot. Writes a new image with the signed UKI under
+# /boot/EFI/Linux, the layout bootc's sealed images use (bootc-sealed-images(7)).
+#
+#   os/tools/seal-image TOOLS_DIR SOURCE_REF TARGET_REF KEY_DIR [STAMP]
+#
+# TOOLS_DIR  rouge/seal-tools.bst checked out (bootc, ukify, systemd-sbsign).
+# KEY_DIR    db.key and db.crt: the Secure Boot signing key (os/tools/test-keys).
+# STAMP      optional text written to /usr/lib/rouge/stamp before sealing, to
+#            make a second, different image from the same build (update test).
+#
+# This is the signing step of spec 21 section 6.4, run with a TEST key. It
+# runs outside BuildStream because the digest must be computed over the root
+# exactly as bootc will import it (ownership and file capabilities), which
+# needs real root. Needs root and podman on Linux.
+set -euo pipefail
+tools="$(realpath "$1")"; src="$2"; dst="$3"; keys="$(realpath "$4")"; stamp="${5:-}"
+case "$(uname -m)" in x86_64) efi=x64;; aarch64) efi=aa64;; *) echo "unsupported arch" >&2; exit 1;; esac
+work="$(mktemp -d /var/tmp/rouge-seal.XXXXXX)"
+ctr=""
+cleanup() {
+  [ -n "${ctr}" ] && { podman unmount "${ctr}" >/dev/null 2>&1 || true; podman rm -f "${ctr}" >/dev/null 2>&1 || true; }
+  rm -rf "${work}"
+}
+trap cleanup EXIT
+
+tool() {  # run a command from the tools tree, with the root at /target
+  podman run --rm --network none --rootfs "${tools}:O" \
+    -v "${root}:/target" -v "${keys}:/keys:ro" -v "${work}:/work" -v "${work}/tmp:/var/tmp" \
+    "$@"
+}
+
+mkdir -p "${work}/kernel" "${work}/out" "${work}/tmp"
+ctr=$(podman create "${src}" /bin/true)
+root=$(podman mount "${ctr}")
+echo "root: ${root}"
+
+# Keep directory times as they were, so that the result depends only on
+# its inputs.
+keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
+
+# 1. A build stamp (update test only).
+if [ -n "${stamp}" ]; then
+  touch -r "${root}/usr/lib" "${work}/mtime-ref"
+  install -d "${root}/usr/lib/rouge"
+  printf '%s\n' "${stamp}" > "${root}/usr/lib/rouge/stamp"
+  touch -h -r "${root}/usr/lib/os-release" "${root}/usr/lib/rouge/stamp" "${root}/usr/lib/rouge"
+  keep_mtime "${root}/usr/lib"
+fi
+
+# 2. systemd-boot, signed. bootctl install prefers the .efi.signed file.
+bootdir=usr/lib/systemd/boot/efi
+touch -r "${root}/${bootdir}" "${work}/mtime-ref"
+tool /usr/lib/systemd/systemd-sbsign sign \
+  --private-key /keys/db.key --certificate /keys/db.crt \
+  --output "/target/${bootdir}/systemd-boot${efi}.efi.signed" "/target/${bootdir}/systemd-boot${efi}.efi"
+touch -r "${root}/${bootdir}/systemd-boot${efi}.efi" "${root}/${bootdir}/systemd-boot${efi}.efi.signed"
+keep_mtime "${root}/${bootdir}"
+
+# 3. Move the kernel and initramfs out: they go into the UKI.
+kver=$(ls "${root}/usr/lib/modules")
+[ "$(echo "${kver}" | wc -l)" = 1 ]
+touch -r "${root}/usr/lib/modules/${kver}" "${work}/mtime-ref"
+mkdir -p "${work}/kernel/${kver}"
+mv "${root}/usr/lib/modules/${kver}/vmlinuz" "${root}/usr/lib/modules/${kver}/initramfs.img" "${work}/kernel/${kver}/"
+keep_mtime "${root}/usr/lib/modules/${kver}"
+
+# 4. The UKI: bootc computes the composefs digest of the root and reads
+#    /usr/lib/bootc/kargs.d; ukify builds and signs.
+tool bootc container ukify --rootfs /target --kernel-dir "/work/kernel/${kver}" \
+  --write-dumpfile-to /work/out/rootfs.dump \
+  -- --output "/work/out/${kver}.efi" \
+  --signtool systemd-sbsign \
+  --secureboot-private-key /keys/db.key --secureboot-certificate /keys/db.crt
+tool ukify inspect "/work/out/${kver}.efi" | tee "${work}/out/uki-inspect.txt" | grep -A3 -E '^\.cmdline|^\.osrel' || true
+cmdline=$(tool objcopy -O binary --only-section=.cmdline "/work/out/${kver}.efi" /dev/stdout | tr -d '\0')
+echo "uki_cmdline=${cmdline}"
+grep -q 'composefs.digest=v1-sha512-12:' <<<"${cmdline}"
+if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity made optional" >&2; exit 1; fi
+
+# 5. Put the UKI in /boot/EFI/Linux, where bootc install finds it. /boot is
+#    not part of the composefs digest.
+install -d "${root}/boot/EFI/Linux"
+install -m644 "${work}/out/${kver}.efi" "${root}/boot/EFI/Linux/${kver}.efi"
+
+podman unmount "${ctr}" >/dev/null
+podman commit -q "${ctr}" "${dst}" >/dev/null
+podman rm -f "${ctr}" >/dev/null; ctr=""
+out="${SEAL_OUT:-}"
+if [ -n "${out}" ]; then
+  mkdir -p "${out}"
+  cp "${work}/out/${kver}.efi" "${work}/out/uki-inspect.txt" "${out}/"
+  zstd -q -f -10 "${work}/out/rootfs.dump" -o "${out}/rootfs.dump.zst"
+  echo "${cmdline}" > "${out}/uki-cmdline.txt"
+fi
+echo "sealed ${src} -> ${dst} (kernel ${kver})"

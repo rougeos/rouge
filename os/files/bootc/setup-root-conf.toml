@@ -1,3 +1,12 @@
-# Marks the image as composefs-native: bootc install uses its composefs
-# backend (with systemd-boot), not ostree. All options at their defaults.
-# See bootc-setup-root-conf.toml(5).
+# Read by bootc's root setup in the initramfs; see bootc-setup-root-conf.toml(5).
+# Its presence also marks the image as composefs-native: bootc install uses
+# its composefs backend (with systemd-boot), not ostree.
+#
+# Nothing outside the users' folders and the shared config may persist on
+# disk (spec 21 section 2.6). /etc is rebuilt at every boot as an in-memory
+# overlay over the image's own, verified /etc. /var is not bind-mounted from
+# disk either: the kernel argument systemd.volatile=state (kargs.d) makes it
+# a fresh tmpfs at every boot, and bootc's root setup sees that argument and
+# skips its /var bind mount.
+[etc]
+mount = "transient"

@@ -3,3 +3,6 @@ aliases:
   github: https://github.com/
   gitlab: https://gitlab.com/
   pypi: https://files.pythonhosted.org/packages/
+  # Same alias name and URL as freedesktop-sdk, so that sources it already
+  # caches (the kernel) have the same source key.
+  kernel: https://git.kernel.org/pub/scm/

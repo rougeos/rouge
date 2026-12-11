@@ -1,11 +1,13 @@
 #!/bin/bash
 # Check the OCI image out of BuildStream and write it as an OCI archive.
 #   os/tools/export-image ARCH OUTFILE.tar [extra bst options...]
+# Environment: TARGET, the image element (default oci/image.bst; the test
+# image is oci/test/image.bst).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 project="$(dirname "${here}")"
 arch="$1"; outfile="$2"; shift 2
 rm -rf "${project}/.checkout-${arch}"
-"${here}/bst" --option arch "${arch}" "$@" artifact checkout --deps none --directory "/src/.checkout-${arch}" oci/image.bst
+"${here}/bst" --option arch "${arch}" "$@" artifact checkout --deps none --directory "/src/.checkout-${arch}" "${TARGET:-oci/image.bst}"
 tar -C "${project}/.checkout-${arch}" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf "${outfile}" .
 rm -rf "${project}/.checkout-${arch}"

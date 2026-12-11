@@ -1,18 +1,24 @@
-# Our own kernel: freedesktop-sdk's kernel element built with our own
-# module-signing certificate (project option kernel=rouge), on GitHub's
-# hosted runners, with wall time and peak disk recorded.
+# Our own kernel (os/elements/kernel/linux.bst: freedesktop-sdk's kernel
+# with our throwaway module-signing certificate, every module signed,
+# signatures enforced), on GitHub's hosted runners, with wall time and peak
+# disk recorded. The built kernel is kept in GitHub's cache (it holds no
+# private key) and shared with base.yml runs that use kernel=rouge.
 name: kernel
 
 on:
   push:
-    branches: [base/week1]
+    branches: [base/week2]
     paths: [os/elements/kernel/**, os/elements/freedesktop-sdk.bst, .github/workflows/kernel.yml]
   workflow_dispatch:
+    inputs:
+      own-cache:
+        description: Restore and save our kernel from GitHub's cache
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
-# bash with -eo pipefail, so a failure before `| tee` fails the step.
 defaults:
   run:
     shell: bash
@@ -20,6 +26,9 @@ defaults:
 concurrency:
   group: kernel-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  OWN_CACHE: ${{ github.event_name == 'push' || inputs.own-cache }}
 
 jobs:
   kernel:
@@ -39,42 +48,74 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
+        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
-    - name: Cache coverage (kernel=rouge)
-      run: |
         mkdir -p out
-        sudo -E os/tools/coverage ${{ matrix.arch }} freedesktop-sdk.bst:components/linux.bst out --option kernel rouge | tee out/kernel-coverage-${{ matrix.arch }}.txt
+    - name: Restore our kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kernel-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kernel-
+    - name: Import the cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        sudo -E os/tools/own-cache import own-cache-kernel
+        echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-${{ matrix.arch }}.txt
+    - name: Cache coverage
+      run: |
+        sudo -E os/tools/coverage ${{ matrix.arch }} kernel/linux.bst out --option kernel rouge | tee out/kernel-coverage-${{ matrix.arch }}.txt
     - name: Pull dependencies
       run: |
         t0=$(date +%s)
-        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build --deps build freedesktop-sdk.bst:components/linux.bst || true
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build --deps build kernel/linux.bst || true
         echo "PULL_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
-    - name: Build the kernel with our certificate
+    - name: Build the kernel
       run: |
         t0=$(date +%s)
-        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build freedesktop-sdk.bst:components/linux.bst
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge build kernel/linux.bst
         echo "KERNEL_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
-    - name: Check the certificate is ours
+    - name: Check the configuration, the certificate and the signatures
       run: |
-        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact checkout --deps none --directory /src/.checkout-kernel freedesktop-sdk.bst:components/linux.bst
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact checkout --deps none --directory /src/.checkout-kernel kernel/linux.bst
         cfg=$(ls os/.checkout-kernel/usr/lib/modules/*/config)
-        grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
-        sudo -E os/tools/bst --option arch ${{ matrix.arch }} --option kernel rouge artifact log kernel/module-cert.bst | grep -E 'subject=|notBefore|notAfter' | tee -a out/kernel-config-${{ matrix.arch }}.txt || true
+        grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS|SECURITY_LOCKDOWN|MODULE_COMPRESS)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
+        openssl x509 -in os/.checkout-kernel/usr/share/rouge/linux-module-cert.crt -noout -subject -dates -fingerprint -sha256 | tee -a out/kernel-config-${{ matrix.arch }}.txt
+        total=$(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | wc -l)
+        signed=0
+        for m in $(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | head -200); do
+          case "$m" in *.zst) c="zstd -dc";; *.xz) c="xz -dc";; *) c=cat;; esac
+          sudo $c "$m" | tail -c 28 | grep -q 'Module signature appended' && signed=$((signed+1))
+        done
+        echo "modules=$total signed_in_first_200=$signed" | tee -a out/kernel-config-${{ matrix.arch }}.txt
         sudo rm -rf os/.checkout-kernel
+    - name: Save our kernel to GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst -- --option kernel rouge | tail -3
+        sudo chown -R "$(id -u)" own-cache-kernel
+        du -sh own-cache-kernel | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: env.OWN_CACHE == 'true' && steps.kernel-cache.outputs.cache-hit != 'true'
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
     - name: Record time and disk
       if: always()
       run: |
-        mkdir -p out
         {
-          echo "job=kernel arch=${{ matrix.arch }} runner=${{ matrix.runner }} nproc=$(nproc)"
+          echo "job=kernel arch=${{ matrix.arch }} runner=${{ matrix.runner }} nproc=$(nproc) own_cache=${OWN_CACHE}"
           echo "pull_seconds=${PULL_SECONDS:-unknown}"
           echo "kernel_build_seconds=${KERNEL_SECONDS:-unknown}"
           echo "job_seconds=$(( $(date +%s) - JOB_START ))"
           sudo os/tools/disk-sampler stop /tmp/disk
           echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
         } | tee out/metrics-kernel-${{ matrix.arch }}.txt
-        cat out/metrics-kernel-${{ matrix.arch }}.txt >> "$GITHUB_STEP_SUMMARY"
+        cat out/metrics-kernel-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
         sudo tar -C "$BST_CACHE" -czf out/bst-logs-kernel-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()

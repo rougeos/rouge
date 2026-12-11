@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Boot a disk under QEMU and talk to its serial console.
+
+A small library for os/tests/integrity.py, standard library only. The serial
+console is a Unix socket; everything read from it is also written to a log
+file. With the TEST image, root is logged in automatically on the serial
+console, so `run()` can execute shell commands inside the booted system.
+
+Firmware (x86_64): OVMF from Ubuntu's ovmf package. With secure_boot=True
+the Secure Boot build (needs SMM) and a variable store with our test keys
+enrolled are used.
+"""
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import threading
+import time
+
+
+class Timeout(Exception):
+    pass
+
+
+class VM:
+    def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
+                 tpm_dir=None, memory=4096, extra_drives=(), accel="kvm"):
+        self.disk, self.log_path = disk, log
+        self.arch, self.vars_file, self.code = arch, vars_file, code
+        self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
+        self.memory, self.extra_drives, self.accel = memory, list(extra_drives), accel
+        self.buf = b""
+        self.lock = threading.Lock()
+        self.proc = None
+        self.swtpm = None
+        self.sock = None
+        self.marker = 0
+
+    # -- life cycle -------------------------------------------------------
+    def start(self):
+        work = os.path.dirname(os.path.abspath(self.log_path))
+        sockpath = os.path.join(work, f".serial-{os.getpid()}-{id(self)}.sock")
+        if os.path.exists(sockpath):
+            os.unlink(sockpath)
+        args = ["qemu-system-x86_64", "-accel", self.accel, "-cpu", "host",
+                "-smp", "4", "-m", str(self.memory), "-display", "none", "-monitor", "none"]
+        if self.secure_boot:
+            args += ["-machine", "q35,smm=on",
+                     "-global", "driver=cfi.pflash01,property=secure,value=on",
+                     "-global", "ICH9-LPC.disable_s3=1"]
+        else:
+            args += ["-machine", "q35"]
+        args += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={self.code}",
+                 "-drive", f"if=pflash,format=raw,unit=1,file={self.vars_file}"]
+        fmt = "qcow2" if self.disk.endswith(".qcow2") else "raw"
+        args += ["-drive", f"file={self.disk},format={fmt},if=virtio"]
+        for d in self.extra_drives:
+            dfmt = "qcow2" if d.endswith(".qcow2") else "raw"
+            args += ["-drive", f"file={d},format={dfmt},if=virtio,readonly=on"]
+        args += ["-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0"]
+        if self.tpm_dir:
+            os.makedirs(self.tpm_dir, exist_ok=True)
+            tsock = os.path.join(self.tpm_dir, "sock")
+            self.swtpm = subprocess.Popen(
+                ["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={self.tpm_dir}",
+                 "--ctrl", f"type=unixio,path={tsock}", "--flags", "startup-clear"])
+            for _ in range(50):
+                if os.path.exists(tsock):
+                    break
+                time.sleep(0.1)
+            args += ["-chardev", f"socket,id=chrtpm,path={tsock}",
+                     "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
+                     "-device", "tpm-tis,tpmdev=tpm0"]
+        args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
+                 "-serial", "chardev:ser0"]
+        self.logf = open(self.log_path, "ab")
+        self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL)
+        for _ in range(100):
+            if os.path.exists(sockpath):
+                break
+            time.sleep(0.1)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(sockpath)
+        self.start_time = time.time()
+        threading.Thread(target=self._reader, daemon=True).start()
+        return self
+
+    def _reader(self):
+        while True:
+            try:
+                data = self.sock.recv(65536)
+            except OSError:
+                break
+            if not data:
+                break
+            with self.lock:
+                self.buf += data
+            self.logf.write(data)
+            self.logf.flush()
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.send_signal(signal.SIGTERM)
+            try:
+                self.proc.wait(20)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        if self.swtpm and self.swtpm.poll() is None:
+            self.swtpm.terminate()
+            self.swtpm.wait()
+        if self.sock:
+            self.sock.close()
+        if hasattr(self, "logf"):
+            self.logf.close()
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.stop()
+
+    # -- console ----------------------------------------------------------
+    def text(self):
+        with self.lock:
+            return self.buf.decode("utf-8", "replace")
+
+    def mark(self):
+        """Position in the console output, for wait(since=...)."""
+        with self.lock:
+            return len(self.buf)
+
+    def wait(self, patterns, timeout, since=0):
+        """Wait until one of the regexes appears after `since`. Returns
+        (pattern, match) or (None, None) on timeout or if QEMU exits."""
+        if isinstance(patterns, str):
+            patterns = [patterns]
+        compiled = [re.compile(p) for p in patterns]
+        end = time.time() + timeout
+        while time.time() < end:
+            with self.lock:
+                t = self.buf[since:].decode("utf-8", "replace")
+            for p, c in zip(patterns, compiled):
+                m = c.search(t)
+                if m:
+                    return p, m
+            if not self.alive():
+                return None, None
+            time.sleep(0.25)
+        return None, None
+
+    def send(self, s):
+        self.sock.sendall(s.encode())
+
+    def login(self, timeout=300):
+        """Wait for the automatic root login, then make the shell quiet."""
+        p, _ = self.wait([r"\(automatic login\)", r"login: root"], timeout)
+        if p is None:
+            raise Timeout("no automatic login on the serial console")
+        self.boot_seconds = time.time() - self.start_time
+        time.sleep(2)
+        for _ in range(20):
+            m = self.mark()
+            self.send("\nstty -echo; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            p, _ = self.wait(r"READY42", 5, since=m)
+            if p:
+                return self.boot_seconds
+        raise Timeout("shell did not answer")
+
+    def run(self, cmd, timeout=120, check=False):
+        """Run a shell command as root in the guest. Returns (rc, output)."""
+        self.marker += 1
+        tag = f"__END{self.marker}__"
+        m = self.mark()
+        self.send(f"{cmd}\nprintf '\\n%s %s\\n' '{tag}' \"$?\"\n")
+        p, match = self.wait(rf"{tag} (\d+)", timeout, since=m)
+        if p is None:
+            raise Timeout(f"command did not finish: {cmd}")
+        out = self.text()[m:]
+        out = out[: out.find(tag)] if tag in out else out
+        out = out.replace("\r", "").strip("\n")
+        rc = int(match.group(1))
+        if check and rc != 0:
+            raise RuntimeError(f"{cmd} failed ({rc}): {out}")
+        return rc, out
+
+    def poweroff(self, timeout=120):
+        self.send("\nsystemctl poweroff\n")
+        end = time.time() + timeout
+        while time.time() < end and self.alive():
+            time.sleep(0.5)
+        self.stop()
+
+
+def firmware_x86(secure):
+    base = "/usr/share/OVMF"
+    code = f"{base}/OVMF_CODE_4M.secboot.fd" if secure else f"{base}/OVMF_CODE_4M.fd"
+    return code, f"{base}/OVMF_VARS_4M.fd"
+
+
+def enrolled_vars(keys, out):
+    """An OVMF variable store with our test PK, KEK and db, Secure Boot on."""
+    guid = open(os.path.join(keys, "guid")).read().strip()
+    subprocess.run(["virt-fw-vars", "--input", firmware_x86(True)[1], "--output", out,
+                    "--set-pk", guid, os.path.join(keys, "PK.crt"),
+                    "--add-kek", guid, os.path.join(keys, "KEK.crt"),
+                    "--add-db", guid, os.path.join(keys, "db.crt"),
+                    "--sb"], check=True)
+    return out
+
+
+def fresh_vars(template, out):
+    shutil.copyfile(template, out)
+    return out
