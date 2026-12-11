@@ -510,6 +510,30 @@ The app dominates a desktop's memory: GNOME Calculator alone is 200–280 MB.
 - Each agent desktop needs a unique socket name and its own runtime directory.
 - Which software renderer agent desktops use without a GPU, and whether they need the modern look, are open (Q61, Q62).
 
+### 10.2 GPU-accelerated development VM (`desktop/dev/gpu-vm/`)
+
+Reviewed 2026-12-10. An aarch64 Fedora guest in UTM on the owner's Apple Silicon Mac, created and driven entirely from scripts. Details, numbers and limits are in that folder's README. All VM files live under the gitignored `build/vm/`.
+
+**Shown to work**
+
+- OpenGL ES 3.0 through virgl, accelerated by the Mac's GPU. Existing compositors (sway, labwc, weston) render with it and show in the VM's window.
+- Vulkan 1.4 through Venus for simple programs.
+- Heavy scenes run 10 to 50 times faster than software rendering. Light scenes gain nothing, because each frame costs 1 to 3 ms of round trip to the host.
+- Start, stop, run a command, copy a checkout, and take a screenshot from the host, all without prompts.
+
+**Does not work**
+
+- wgpu programs draw simple scenes correctly but abort on exit, and most of wgpu's own GPU tests fail. Vello does not run: most of its compute shaders fail to compile in the host's Vulkan-to-Metal layer.
+- Compositors that render with Vulkan show a black screen or crash.
+- The VM stalls while the Mac's display is asleep; the scripts wake the display briefly to work around it.
+- The shared folder is about 100 times slower than the guest's disk for creating files, so builds run on a copy inside the guest.
+
+**Consequences**
+
+- The compositor's GPU path (OpenGL ES) can be tested here (Q63).
+- The GPU paths of the UI framework candidates cannot: all of them draw through wgpu or Vello on the GPU. Measuring those needs a Linux machine with a native GPU driver (Q66).
+- This VM is still the way to see and use the desktop on screen during development.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
