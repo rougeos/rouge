@@ -12,7 +12,7 @@ One file per area. Each spec separates decisions from open questions.
 | [04-state-model.md](04-state-model.md) | Filesystem layout, user model, statelessness | Proposed, awaiting owner decision |
 | [05-agent-runtime.md](05-agent-runtime.md) | Agent environments, isolation, safeguards | Proposed, awaiting owner decision |
 | 06-build-pipeline.md | Image build, pinning, reproducibility probe, CI | In progress |
-| 07-from-source-base.md | What a from-source base (freedesktop-sdk, BuildStream) would mean for us | Research in progress |
+| [07-from-source-base.md](07-from-source-base.md) | What a from-source base (freedesktop-sdk, BuildStream) would mean for us | Proposed, awaiting owner decision (Q38) |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 
 Planned, not yet written:
