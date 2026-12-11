@@ -6,24 +6,27 @@ name: boot
 
 on:
   # A push that changes this file tests it against the image of an earlier
-  # base run (PUSH_IMAGE_RUN below), with and without the repack step.
+  # base run (PUSH_IMAGE_RUN below), once per diagnostic fix listed in the matrix.
   push:
     branches: [base/week1]
     paths: [.github/workflows/boot.yml]
   workflow_call:
     inputs:
       run-id: {type: string, required: false, default: ''}
-      repack: {type: boolean, required: false, default: false}
+      fix: {type: string, required: false, default: none}
   workflow_dispatch:
     inputs:
       run-id:
         description: Run whose image artifacts to use (empty = this run)
         type: string
         default: ''
-      repack:
-        description: Rewrite the layer through podman first (diagnostic)
-        type: boolean
-        default: false
+      fix:
+        description: >-
+          Diagnostic rewrite of the image before install: none, podman
+          (export and import), normalize, normalize-keep-checksum,
+          normalize-keep-dot (os/files/oci/normalize-layers.py)
+        type: string
+        default: none
 
 permissions:
   contents: read
@@ -38,12 +41,12 @@ env:
 
 jobs:
   boot:
-    name: boot (${{ matrix.arch }}${{ matrix.repack && ', repacked' || '' }})
+    name: boot (${{ matrix.arch }}${{ matrix.fix != 'none' && format(', {0}', matrix.fix) || '' }})
     strategy:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        repack: ${{ github.event_name == 'push' && fromJSON('[false, true]') || fromJSON(format('[{0}]', inputs.repack)) }}
+        fix: ${{ fromJSON(github.event_name == 'push' && '["normalize-keep-checksum", "normalize-keep-dot"]' || format('["{0}"]', inputs.fix || 'none')) }}
         include:
         - arch: x86_64
           runner: ubuntu-24.04
@@ -72,12 +75,22 @@ jobs:
         ls -l /dev/kvm || echo "no KVM on this runner"
     - name: Load the image
       run: |
-        zstd -d --rm out/rouge-${{ matrix.arch }}.oci.tar.zst
-        sudo podman load -i out/rouge-${{ matrix.arch }}.oci.tar | tee out/load.txt
+        fix='${{ matrix.fix }}'
+        archive=out/rouge-${{ matrix.arch }}.oci.tar
+        zstd -d --rm "$archive.zst"
+        case "$fix" in normalize*)
+          mkdir out/layout && tar -C out/layout -xf "$archive" && rm "$archive"
+          flags=""
+          [ "$fix" = normalize-keep-checksum ] && flags=--keep-checksum
+          [ "$fix" = normalize-keep-dot ] && flags=--keep-dot-names
+          python3 os/files/oci/normalize-layers.py out/layout $flags
+          tar -C out/layout -cf "$archive" . && rm -rf out/layout ;;
+        esac
+        sudo podman load -i "$archive" | tee out/load.txt
         id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
         sudo podman tag "$id" localhost/rouge-test:latest
-        rm out/rouge-${{ matrix.arch }}.oci.tar
-        if [ "${{ matrix.repack }}" = true ]; then
+        rm "$archive"
+        if [ "$fix" = podman ]; then
           sudo os/tools/repack-image localhost/rouge-test:latest localhost/rouge-test:repacked
           sudo podman tag localhost/rouge-test:repacked localhost/rouge-test:latest
         fi
@@ -111,7 +124,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: matrix.arch == 'aarch64'
       with:
-        name: disk-aarch64${{ matrix.repack && '-repacked' || '' }}
+        name: disk-aarch64${{ matrix.fix != 'none' && format('-{0}', matrix.fix) || '' }}
         path: out/disk-aarch64.qcow2
         retention-days: 5
         compression-level: 0
@@ -123,7 +136,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-boot-${{ matrix.arch }}${{ matrix.repack && '-repacked' || '' }}
+        name: report-boot-${{ matrix.arch }}${{ matrix.fix != 'none' && format('-{0}', matrix.fix) || '' }}
         path: |
           out/*.txt
           out/*.log

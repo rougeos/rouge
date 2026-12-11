@@ -64,7 +64,8 @@ jobs:
           echo "oci_archive_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar)"
           echo "image_id=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Id}}')"
         } | tee out/image-${{ matrix.arch }}.txt
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; uname -a; ls /usr/lib/modules' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
         zstd -T0 -10 --rm out/rouge-${{ matrix.arch }}.oci.tar
         echo "oci_archive_zst_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
     - name: Record time and disk

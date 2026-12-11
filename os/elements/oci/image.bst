@@ -6,6 +6,7 @@ build-depends:
 - freedesktop-sdk.bst:components/fakecap.bst
 - freedesktop-sdk.bst:components/oci-builder.bst
 - freedesktop-sdk.bst:vm/prepare-image.bst
+- rouge/oci-tools.bst
 - oci/init-scripts.bst
 - filename: oci/filesystem.bst
   config:
@@ -59,3 +60,5 @@ config:
           'org.opencontainers.image.title': 'Rouge'
           'org.opencontainers.image.version': '%{image-version}'
     EOF
+  # build-oci's tar layout trips bootc's composefs import; see the script.
+  - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}"
