@@ -2,6 +2,8 @@
 
 Status: **Partly decided.** Since this was written the owner decided: agents work on live files with snapshots and undo (D38); history covers `user`, `apps` and `config`, with folders an agent cannot reach snapshotted less often (D39); off-machine backup built on snapshots is a launch feature (D100). Where the text below still presents these as questions, the decisions win. The remaining defaults are Q100. Decided: btrfs inside each user's encrypted folder, for copy-on-write and snapshots (D36); the OS must make agent work safe, with continuous snapshotting of the user's files as one means (D37). This spec also relies on D23 (agents reach `user/` read-write by default), D25 (each user's folder holds exactly `apps/`, `config/` and `user/`), D26 (apps reach `user/` read-write), D28 (per-user encryption, unlocked at sign-in) and D34 (each user's apps and images live in their own folder). See [open-questions.md](open-questions.md). [05-agent-runtime.md](05-agent-runtime.md) describes the agent containers and the other safeguards; [04-state-model.md](04-state-model.md) describes the folder layout. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
+**Proof results.** Steps 1 to 6 of section 11 ran in December 2026, scaled down ([proofs/file-plan.md](proofs/file-plan.md), step 7). The test bed was stock Fedora 45, kernel 7.3.8, aarch64, in QEMU on a host under heavy load (load average over 100): every time is noisy, the stall figures are unreliable in both directions, and nothing ran on our own image. Results are marked **(proof, 7.N)** and summarized in section 11.
+
 ## Summary
 
 **The promise.** Whatever an agent or an app does to your files, you can see what changed and undo it, without losing your own work done in the meantime.
@@ -12,7 +14,7 @@ Status: **Partly decided.** Since this was written the owner decided: agents wor
 2. **The system takes snapshots of your files** (a snapshot is a frozen, read-only copy of a folder that costs almost nothing to make, because it shares all its data with the live folder until something changes). It takes one when an agent task starts and ends, every minute while an agent is writing, and every 15 minutes while anything else is writing. Nothing is taken while nothing changes.
 3. **The system writes down who changed which file**: which agent task, which app, or you. It learns this from the kernel, which reports every file change together with the process that made it, and every agent and app runs in its own process group.
 4. **"Undo this task"** puts back only the files that task changed, from the snapshot taken when it started. If you changed one of those files after the agent did, your version is kept and the agent's "before" version is offered beside it. Nothing else in your folder moves.
-5. **Old snapshots are thinned** (all from the last hour, one per hour for a day, one per day for two weeks) and history gives way to your files when space runs low: it never stops you from saving. The figures in items 2 and 5 are proposals (Q100).
+5. **Old snapshots are thinned** (all from the last hour, one per hour for a day, one per day for two weeks), a few at a time while you are not writing, because deleting snapshots is what slows the disk; history gives way to your files when space runs low: it never stops you from saving. The figures in items 2 and 5 are proposals (Q100).
 6. **For work you want to approve first**, an agent task can instead run on its own private copy of your folder (a writable snapshot), and you accept its changes, whole or file by file. This is a proposed option per project, not the default; live files are the default (D38), and the related overlay idea is deferred (Q103).
 
 **Why this and not more.** One mechanism, snapshots plus a record of who wrote what, covers agents and apps alike (D26), costs nothing visible while you work, and does not change how agents or apps behave. Section 3 shows what breaks without each of the pieces kept here, and section 2 why the private copy is an option rather than the default.
@@ -32,14 +34,14 @@ Status: **Partly decided.** Since this was written the owner decided: agents wor
 - **Writer:** whatever changed a file: an agent task, an app, or "you" (our own desktop programs, such as the file manager, acting on the user's request).
 - **Task:** one request to an agent, from the prompt to the agent's answer ([05](05-agent-runtime.md) section 2, "Session"). The unit the user undoes.
 - **envd:** the root system service that runs agent environments and creates snapshots ([05](05-agent-runtime.md) section 2). In this design it also keeps the change record. The name may change; the role is what matters.
-- **History area:** the place in the user's encrypted filesystem, beside the three folders and not visible inside them, where snapshots and the change record live.
+- **History area:** the place in the user's encrypted filesystem where snapshots and the change record live: at the filesystem's top level, beside homed's home subvolume, outside the three folders and reachable only through a root-only mount of the top level (section 7).
 
 ## 1. What "continuous" means on btrfs
 
 ### 1.1 What a btrfs snapshot costs
 
 - **Time.** A snapshot copies one tree root in the metadata, so it is "instantaneous", but creation "needs to flush dirty data that belong to the subvolume and this step may take some time" ([btrfs docs: subvolumes](https://btrfs.readthedocs.io/en/latest/Subvolumes.html)). In practice a snapshot waits for a transaction commit, so its cost is whatever is waiting to be written. A btrfs developer put it as "most of the performance penalty should come from the metadata writeback, not the snapshot creation itself" ([linux-btrfs, January 2021](https://www.mail-archive.com/linux-btrfs@vger.kernel.org/msg93409.html)).
-- **Current numbers.** On kernel 7.3.1 in November 2026, an Incus user measured snapshot-based copies at 86 ms on a quiet pool, 123 ms with 23 instances running, and 0.11 to 0.14 s with quotas off or simple quotas, but 4.5 to 6.4 s with full quota groups after deletions, for minutes ([incus-spawn issue 2061](https://github.com/Sanne/incus-spawn/issues/2061)). Tens to low hundreds of milliseconds is the expectation for our case **(to measure, section 11)**.
+- **Current numbers.** On kernel 7.3.1 in November 2026, an Incus user measured snapshot-based copies at 86 ms on a quiet pool, 123 ms with 23 instances running, and 0.11 to 0.14 s with quotas off or simple quotas, but 4.5 to 6.4 s with full quota groups after deletions, for minutes ([incus-spawn issue 2061](https://github.com/Sanne/incus-spawn/issues/2061)). Tens to low hundreds of milliseconds was the expectation for our case. **Measured** (proof, 7.1–7.2; 10 snapshots per sample, so p99 is the maximum): idle creation took 7–60 ms at 0, 50, 200 and 500 existing snapshots; under buffered 4 KB random writes it took 317–538 ms at the median and at most 1.3 s.
 - **Space.** Zero at creation. Afterwards, a snapshot holds every block that has since been changed or deleted in the live folder. Its cost is the churn since it was taken, not the folder's size. Deleting a file does not free its space while a snapshot still holds it ([openSUSE snapper docs](https://doc.opensuse.org/documentation/leap/reference/html/book-reference/cha-snapper.html)).
 - **Not a hidden I/O cost while idle.** Snapshots that nothing writes to cost nothing. The cost appears in writes (each first change to a shared block is a fresh allocation and more metadata) and in deletions (below).
 
@@ -50,13 +52,14 @@ There is no documented limit: "There are no restrictions for subvolume creation"
 - Community advice on the btrfs list: keep under about 300 per subvolume, under 100 if the schedule allows; others report 2,000 to 10,000 usable "in most cases", with quotas making it much worse ([linux-btrfs thread "limits on number of snapshots"](https://lore.kernel.org/linux-btrfs/970dff73-3501-327e-3c19-a0fe529889f5@knorrie.org/T/), summarized from search results; the page refused direct fetch, **unverified** in detail).
 - **A stress test with numbers.** Dave Chinner overwrote 10,000 random 4 KB blocks of a 4 GB file between snapshots, 1,000 times. Snapshot creation went from a few milliseconds at first to 1.5 s at 50 snapshots, 7.5 s at 200, 15 s at 500, levelling at about 30 s; write throughput fell to about half by 10 snapshots and about 15% of baseline later. The btrfs developers' answer: a near-worst-case workload for btrfs (small random direct writes explode metadata), and the time goes to metadata writeback, not the snapshot itself ([linux-btrfs, January 2021](https://www.mail-archive.com/linux-btrfs@vger.kernel.org/msg93409.html)). A user's documents folder is nothing like this; a VM image or a busy database inside it is (section 1.4).
 - **Our target:** at most about 200 snapshots of `user/` in heavy use, typically far fewer, and a proof that 500 is still acceptable (section 11, step 2).
+- **Measured** (proof, 7.2): up to 500 snapshots, creation stayed under 1.3 s under load, and ordinary file operations (creating 10,000 files, `find` over 200,000, deleting 10,000) did not slow with the count. 1,000 snapshots were not reached: with about 45 MB of churn per snapshot, the 40 GB test home ran out of space at 523. Space, not the count, was the limit.
 
 ### 1.3 Known pitfalls
 
 | Pitfall | What happens | What we do |
 | --- | --- | --- |
-| **Quota groups** | Accounting "can slow down transaction commits and lead to unacceptable latencies, especially in cases where snapshots scale up" ([btrfs docs: qgroups](https://btrfs.readthedocs.io/en/latest/Qgroups.html)). Benchmark: with 100 files and 10,000 snapshots, 717 s without quotas versus 14,171 s with qgroups ([simple-quotas cover letter, LWN, May 2023](https://lwn.net/Articles/930797)). Users report snapshot creation and deletion taking minutes with qgroups on. | **No qgroups.** Space is managed from free space, not per-snapshot accounting (section 5). Simple quotas (Linux 6.7, [btrfs pull for 6.7](https://lkml.iu.edu/2310.3/07216.html)) are cheap but "always report exclusive == shared", so they cannot say what deleting a snapshot would free ([LWN](https://lwn.net/Articles/930797)). This also changes [05](05-agent-runtime.md)'s idea of a per-environment btrfs quota group. |
-| **Snapshot deletion cost** | Deletion is instant for the directory; the space is freed later by a background cleaner whose work depends "on the amount of shared blocks" and "the number of currently queued deleted subvolumes" ([btrfs docs](https://btrfs.readthedocs.io/en/latest/Subvolumes.html)). The next snapshot's commit can wait behind it ([incus-spawn issue 2061](https://github.com/Sanne/incus-spawn/issues/2061)). | Delete a few at a time, during idle moments, not in bursts. Never delete right before a task-start snapshot. Measure (section 11, step 3). |
+| **Quota groups** | Accounting "can slow down transaction commits and lead to unacceptable latencies, especially in cases where snapshots scale up" ([btrfs docs: qgroups](https://btrfs.readthedocs.io/en/latest/Qgroups.html)). Benchmark: with 100 files and 10,000 snapshots, 717 s without quotas versus 14,171 s with qgroups ([simple-quotas cover letter, LWN, May 2023](https://lwn.net/Articles/930797)). Users report snapshot creation and deletion taking minutes with qgroups on. **Confirmed** (proof, 7.3): with full qgroups the cleaner freed 13 of 50 deleted snapshots in about 8 minutes, and `quota disable` took 35 s. | **No qgroups: ruled out.** Space is managed from free space, not per-snapshot accounting (section 5). Simple quotas (Linux 6.7, [btrfs pull for 6.7](https://lkml.iu.edu/2310.3/07216.html)) are cheap but "always report exclusive == shared", so they cannot say what deleting a snapshot would free ([LWN](https://lwn.net/Articles/930797)). In the proof, simple quotas were no worse than quotas off, possibly better, but host noise was larger than the difference; worth measuring on real hardware. This also changes [05](05-agent-runtime.md)'s idea of a per-environment btrfs quota group. |
+| **Snapshot deletion cost** | Deletion is instant for the directory; the space is freed later by a background cleaner whose work depends "on the amount of shared blocks" and "the number of currently queued deleted subvolumes" ([btrfs docs](https://btrfs.readthedocs.io/en/latest/Subvolumes.html)). The next snapshot's commit can wait behind it ([incus-spawn issue 2061](https://github.com/Sanne/incus-spawn/issues/2061)). **Measured, and the main cost** (proof, 7.3): deleting 50 snapshots stalled foreground writes for up to 5–6 s with quotas off, whether all at once or paced at one per 2 s; pacing only spread the stalls. The next snapshot under load took up to 7.2 s. The cleaner needed 57 s for 50 snapshots, and 251 s for 523 on an idle machine. Creation, by contrast, never stalled writes for more than about 1 s. | Delete in small batches, only when the user is idle (no foreground writes), never in bursts, never right before a task-start snapshot. Keep the cadence low enough that few snapshots ever need deleting (section 5.1). Whether idle-only deletion avoids the stalls is not yet measured (section 11, step 3). |
 | **Fragmentation** | Every snapshot turns the next overwrite of a shared block into a fresh allocation elsewhere. Files rewritten in place (databases, VM images, torrents) fragment. | Put such files in a folder without history (section 5.4). |
 | **Files marked no-COW** (`chattr +C`, used for VM images and some databases) | A snapshot forces copy-on-write once per block anyway, so frequent snapshots undo the benefit and fragment the file ([Fedora users list](https://lists.fedoraproject.org/archives/list/users@lists.fedoraproject.org/thread/6JDNY6TKASMAMPS3JDL4KKRGM4L6JWGK/)). No-COW files also have no checksums or compression. | Same: folder without history. |
 | **Defragmentation** | `btrfs filesystem defragment` "will break up the reflinks of COW data (for example files copied with cp --reflink, snapshots or de-duplicated data)", which "may cause considerable increase of space usage" ([btrfs docs](https://btrfs.readthedocs.io/en/latest/btrfs-filesystem.html)). | Never defragment the user's filesystem automatically. No `autodefrag` mount option. |
@@ -80,7 +83,7 @@ There is no documented limit: "There are no restrictions for subvolume creation"
 - Every **1 minute** while an agent task is running and `user/` has changed, every **15 minutes** while only apps or the user are writing. Nothing while nothing changes.
 - At once when a burst is detected (section 5.3), before app installs and updates ([03](03-app-model.md) section 5), and before any restore (so every undo can itself be undone).
 
-The 1-minute figure bounds the window in which something created and destroyed is lost. The whole schedule is a proposal (Q100), to confirm with the measurements in section 11.
+The 1-minute figure bounds the window in which something created and destroyed is lost. The whole schedule is a proposal (Q100), to confirm with the measurements in section 11. The proof adds one constraint: every snapshot taken must later be deleted, and deletion is what stalls writes (section 1.3), so the cadence also sets how much deletion work thinning must fit into idle moments.
 
 ## 2. Two models, and the pick
 
@@ -146,13 +149,15 @@ Without attribution, "undo this task" can only mean "restore every file that cha
 
 Two read-only snapshots can be compared with `btrfs send --no-data -p OLD NEW`, which produces a stream of metadata-only instructions ("faster and useful to show the differences in metadata", [btrfs-send](https://btrfs.readthedocs.io/en/latest/btrfs-send.html)), including create, rename, unlink and rmdir operations ([send stream format](https://btrfs.readthedocs.io/en/latest/dev/dev-send-stream.html)). This is the ground truth for "what is different between these two moments". `btrfs subvolume find-new` is cheaper but misses deletions and empty files ([linux-btrfs, 2021](https://lore.kernel.org/all/CAN4oSBe4UR1BA_QpPoAWor0p7ijBNAZqWEgSy13oaRKc-t5MPg@mail.gmail.com/)), so it is not enough. Snapshot comparison does not say who made a change.
 
+**Measured** (proof, 7.4): 1,000 scripted changes among 200,000 files were all reported (modifications, deletions, creations, file renames and a folder rename), and a file created and deleted inside the interval correctly did not appear. The dump took 0.24 s. One trap: **file renames come out as `link NEW dest=OLD` followed by `unlink OLD`, not as `rename`**; only folder renames and the temporary names of new files use `rename`. Our parser pairs a `link` and an `unlink` of the same inode as one rename. Modifications appear as `update_extent` with offset and length.
+
 ### 3.3 Who changed it: the options
 
 | Option | How | Reliability | Cost | Verdict |
 | --- | --- | --- | --- | --- |
-| **fanotify on the whole filesystem** | envd (root) places one filesystem mark on the user's filesystem for close-after-write, create, delete and rename events. Each event carries the writer's process ID; its cgroup names the agent environment or app, or "you" for our own desktop programs ([fanotify(7)](https://man7.org/linux/man-pages/man7/fanotify.7.html), [fanotify_mark(2)](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html)) | Good. Gaps: writes through memory-mapped files raise no modify event (the close-after-write event still names the file); a process that exits before envd reads the event cannot be looked up (envd asks for a process handle with the event, `FAN_REPORT_PIDFD`; a cgroup-ID record would be better and does not exist **(unverified)**); the queue can overflow, which is reported, not silent. Filesystem marks on a btrfs subvolume were long refused and gained support in late 2023 ([patch series](https://lore.kernel.org/linux-btrfs/CAOQ4uxhX8pKJTk7LetsR=jdpe8hDAM-qLR+FtQ_DgDjayuJW6A@mail.gmail.com/T/)); whether a filesystem-wide mark set through a subvolume works on our kernel is **unverified** (section 11, step 5) | Kernel work per event; one user-space daemon. To measure | **Recommended** |
-| Mount marks per agent | Each agent container gets its own mount of `user/`; a mark on that mount sees only that agent's writes, with no process lookup | Create, delete and rename events are refused on mount marks ([fanotify_mark(2)](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html)), so deletions are invisible | Low | Fallback if the filesystem mark is refused |
-| eBPF security hooks (BPF LSM) on open-for-write, unlink and rename, keyed by cgroup ID | Exact, synchronous, no race with exiting processes | Strong | Needs BPF LSM enabled in our kernel (we build it, D18) and more code we own | Kept in reserve if fanotify's process lookup proves lossy |
+| **fanotify on the whole filesystem** | envd (root) places one filesystem mark on the user's filesystem for close-after-write, create, delete and rename events, with `FAN_REPORT_DFID_NAME` and `FAN_REPORT_PIDFD`. **The mark goes through envd's root-only mount of the filesystem's top level** (`subvolid=5`), the same mount that reaches the history area: on kernel 7.3.8 a filesystem mark is refused (`EXDEV`) through the home mount and through any path inside a subvolume (proof, 7.5). Set there, it sees writes made through every mount, homed's idmapped mount and container bind and idmapped mounts included. For each event envd reads the **writer's cgroup ID from the pidfd** (`PIDFD_GET_INFO` with `PIDFD_INFO_CGROUPID`); the cgroup names the agent environment or app, or "you" for our own desktop programs ([fanotify(7)](https://man7.org/linux/man-pages/man7/fanotify.7.html), [fanotify_mark(2)](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html)) | **Measured** (proof, 7.5): every one of about 46,000 events from four concurrent writers (a host process, a Flatpak-like scope, a rootless and a root-started container) named the right cgroup, none a wrong one, none without one. This includes the 26–62% of events whose writer had already exited: the pidfd still returns the cgroup ID after exit. `mmap` writes were reported through close-after-write. Gap: the queue can overflow, which is reported, not silent; overflow could not be forced, so its handling is untested | A python stand-in used about 8% of one core while printing every event, above the 3% target; an optimized envd under `git clone` and `npm install` is not yet measured | **Recommended** |
+| Mount marks per agent | Each agent container gets its own mount of `user/`; a mark on that mount sees only that agent's writes, with no process lookup | Create, delete and rename events are refused on mount marks ([fanotify_mark(2)](https://man7.org/linux/man-pages/man2/fanotify_mark.2.html); confirmed, proof 7.5), so deletions are invisible | Low | Not needed: the filesystem mark works through the top level |
+| eBPF security hooks (BPF LSM) on open-for-write, unlink and rename, keyed by cgroup ID | Exact, synchronous, no race with exiting processes | Strong | Needs BPF LSM enabled in our kernel (we build it, D18) and more code we own | Kept in reserve; the proof found fanotify's cgroup lookup exact |
 | Snapshot comparison per writer | Give every writer its own branch (model B) | Exact | Only possible for agents in review mode | Used in model B |
 | Overlay per agent | Agent's writes go to an upper layer | Exact | Copy-up of large files, overlay quirks; [05](05-agent-runtime.md) already lists them | Replaced by model B's writable snapshot |
 
@@ -178,7 +183,7 @@ For task T, with its start snapshot S and its entries in the change record:
 3. **Later tasks that built on T.** If a later task changed files T created or changed, the manager says so and offers to undo both, or to skip those files.
 4. Report what was restored, what was skipped and why.
 
-Restoring is a reflink from the snapshot, renamed into place: instant, whatever the size of the file **(reflink from a read-only snapshot into the live subvolume, through the bind mounts in use, to verify, section 11, step 6)**.
+Restoring is a reflink from the snapshot, renamed into place: instant, whatever the size of the file. **Measured** (proof, 7.6): a 3 GiB file restored from a read-only snapshot in the history area in 6–8 ms, byte-identical and fully shared, by every route tried: as root on host paths, inside a rootless `keep-id` container, and inside a root-started `--userns=auto` container with idmapped mounts. One condition for containers: read through the top-level mount, the snapshot is owned by on-disk uid 65534 (homed's owner), so envd must idmap it the way homed does (65534 to the user) before a container can read it.
 
 ### 4.2 Restore one file or folder
 
@@ -197,11 +202,11 @@ A database is several files: `x.db` with `x.db-wal`, `x.db-shm` or `x.db-journal
 
 ### 4.5 Rolling back the whole folder
 
-Available, as "restore everything in this folder to how it was at 10:00", and implemented the same way as a folder restore: per file, reflinks, a snapshot first. Swapping the whole subvolume would be faster but needs every app to let go of it, which means signing out; it is not offered. Whole-folder rollback is the blunt tool; the manager steers users to per-task undo, because rolling back loses everything done since, by anyone.
+Available, as "restore everything in this folder to how it was at 10:00", and implemented the same way as a folder restore: per file, reflinks, a snapshot first. Swapping the whole subvolume would be faster but needs every app to let go of it, which means signing out; it is not offered. Whole-folder rollback is the blunt tool; the manager steers users to per-task undo, because rolling back loses everything done since, by anyone. For scale (proof, 7.6): restoring a tree of 200,000 files by reflink took 29 s; a writable snapshot of the whole subvolume, for a swap, took 0.38 s.
 
 ### 4.6 Large files
 
-Restore is a reflink, so a 50 GB file restores in an instant **(to measure)**. Comparing large files is not: "show what changed" shows sizes and times for binary and large files, and a content diff only for text under a size limit.
+Restore is a reflink, so a large file restores in an instant: 6–8 ms for 3 GiB in the proof (7.6); 50 GB was not tried. Comparing large files is not: "show what changed" shows sizes and times for binary and large files, and a content diff only for text under a size limit.
 
 ## 5. Retention and space
 
@@ -216,6 +221,8 @@ Kept, per subvolume:
 
 Snapshots are only taken when something changed, so a quiet day costs one or two. A heavy agent day stays under about 200 (60 + 23 + 13 + task boundaries, many of which coincide with minute snapshots). Retention is a proposal for the owner (Q100).
 
+**How thinning runs.** Deleting snapshots stalled writes for seconds in the proof, paced or not (section 1.3). So envd deletes expired snapshots in small batches, only when the user's filesystem has seen no foreground writes for a while, and waits for the cleaner to finish one batch before the next. Expired snapshots may therefore linger past their time; that costs space, never the user's work. Batch size and idle threshold are to measure (section 11, step 3).
+
 ### 5.2 A disk budget defined by free space
 
 btrfs cannot cheaply say how much space each snapshot holds (section 1.3, quota groups). So the budget is defined by what is left, as Time Machine counts its local snapshots as available space and drops them "when space is needed" ([Apple](https://support.apple.com/102154)):
@@ -223,6 +230,8 @@ btrfs cannot cheaply say how much space each snapshot holds (section 1.3, quota 
 - History may use space as long as free space in the user's folder stays above a **floor** (proposed: 15% of the folder's size, at least 5 GB) and history stays under a **ceiling** (proposed: 30% of the folder's size, estimated in the background).
 - Below the floor, envd deletes snapshots in thinning order, oldest first, a few at a time, and waits for the space to come back. It never deletes the most recent snapshot, the start snapshot of a running task, or anything less than an hour old, unless nothing else is left.
 - **History gives way to the user's files.** The user must never fail to save because of history.
+- **Space comes back late.** Deleting a snapshot returns its space only when the cleaner has finished: in the proof, 57 s for 50 snapshots and 251 s for 523 (proof, 7.2–7.3). The floor must leave room for that delay. Below the floor, deleting under write load also stalls the writer (section 1.3); that is accepted there, because running out of space is worse.
+- For scale: with modest churn (about 45 MB per snapshot), a 40 GB test home filled at about 500 snapshots (proof, 7.2).
 
 How the user's folder grows inside its encrypted image (homed resizes images) bears on what "free" means; to settle with the account-service proof ([04](04-state-model.md) section 14, Q52).
 
@@ -234,7 +243,7 @@ How the user's folder grows inside its encrypted image (homed resizes images) be
 
 ### 5.4 Exclusions and churned large files
 
-- **How exclusion works:** a folder with no history is its own subvolume inside `user/`. Snapshots of `user/` skip it (section 1.3). "Turn off history for this folder" converts it: create a subvolume, reflink-copy the contents in, swap the names. It needs nothing writing inside the folder at that moment.
+- **How exclusion works:** a folder with no history is its own subvolume inside `user/`. Snapshots of `user/` skip it (section 1.3). "Turn off history for this folder" converts it: create a subvolume, reflink-copy the contents in, swap the names. It needs nothing writing inside the folder at that moment. Because homed lets the user's own processes create subvolumes (section 7), any process running as the user can also make a folder that history skips. That is a known limit; whether envd should flag subvolumes it did not create is open (section 14).
 - **Excluded by default:** nothing in `user/` the user created. Outside `user/`, everything re-downloadable: `config/cache/` (the user's Flatpak installation and caches, [04](04-state-model.md) section 9.3) and the agent manager's container image storage and nested container storage ([05](05-agent-runtime.md) section 2). These should be their own subvolumes from creation.
 - **Suggested, not imposed:** VM images, large databases, datasets. When a large file is rewritten in place (detected from the change record), the file manager suggests turning off history for its folder.
 - **Downloads and video.** A 4 GB download deleted the next day stays in history up to 14 days. The storage panel shows "deleted files still held by history" with a "free this space now" action, which deletes the snapshots that alone hold them.
@@ -263,7 +272,8 @@ The storage panel shows: space used by files, by apps, by history, and "held onl
 
 - Only envd, running as root, creates, deletes and reads snapshots. The agent manager, the file manager and Settings ask envd; each request is authorized for the signed-in user through polkit ([05](05-agent-runtime.md) section 5).
 - Agents cannot list, read, or delete history, and cannot ask for a restore. Whether an agent may read old versions to repair its own mistakes is an owner question (Q100): it would also let an agent read files the user deleted.
-- A rootless container cannot delete subvolumes it cannot reach, and the history area is not mounted anywhere an agent or app runs. The `user_subvol_rm_allowed` mount option stays off ([btrfs mailing list](https://lore.kernel.org/linux-btrfs/CAJCQCtQZBdXcLdgF9yShz=7iT9E2krC=U8MrcPYkW7g=CeB2Hg@mail.gmail.com/T/)).
+- **Where history must be stored.** homed mounts every home with `user_subvol_rm_allowed` ([btrfs mailing list](https://lore.kernel.org/linux-btrfs/CAJCQCtQZBdXcLdgF9yShz=7iT9E2krC=U8MrcPYkW7g=CeB2Hg@mail.gmail.com/T/)). In the proof (step 8), the user, with no root helper, created and deleted read-only snapshots inside `~/user` and `~/apps`. So any process running as the user, an agent container with `~/user` mounted included, can create and delete subvolumes inside the three folders. History is therefore never inside them: it lives at the top level of the user's btrfs, beside homed's home subvolume, and only envd reaches it, through its own root-only mount of the top level (`subvolid=5`). Nothing an agent or app runs mounts that.
+- An earlier draft said `user_subvol_rm_allowed` stays off. With homed it is on, and turning it off is homed's choice, not ours (it would take a carried change to homed). With history at the top level it does no harm to history; it does let a process running as the user delete subvolumes it can reach, such as an excluded folder (section 5.4), as it could delete their files anyway.
 
 ## 8. What snapshots cannot make safe
 
@@ -317,7 +327,7 @@ The common gap: no system above attributes changes to writers and undoes one wri
 
 ## 11. Proof experiment
 
-Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a current kernel (record the version), btrfs inside a LUKS2 image file standing in for a user's folder, with `apps`, `config` and `user` subvolumes and a history area at the top level, as in [04](04-state-model.md) section 1. Quotas off unless a step says otherwise. Scratch files under the project's gitignored `build/`. Record every number in a table in the report.
+Another agent runs these. Environment: a Linux VM, x86_64 first for new work (D104), a current kernel (record the version), btrfs inside a LUKS2 image file standing in for a user's folder, with `apps`, `config` and `user` subvolumes and a history area at the top level, as in [04](04-state-model.md) section 1. Quotas off unless a step says otherwise. Scratch files under the project's gitignored `build/`. Record every number in a table in the report.
 
 1. **Snapshot latency.** Fill `user/` with 200,000 files, 20 GB, a mix of sizes (a source tree, photos, a 5 GB file). Take 100 snapshots idle, then 100 while `fio` does buffered random 4 KB writes in `user/`, then 100 during a large `git checkout` and a build. Record p50, p99 and max creation time, and `fio` write latency p99 in the second before and during each snapshot. **Pass:** p99 creation under 500 ms idle and under 2 s under load; no foreground write stalled over 500 ms.
 2. **Snapshot count.** Repeat step 1's loaded case with 50, 200 and 500 existing snapshots, each separated by realistic churn (check out a different commit of a large repository, or rewrite 1% of the files). **Pass:** at 200, creation p99 under 1 s and `fio` throughput within 20% of zero snapshots; at 500, record the numbers.
@@ -330,13 +340,31 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 9. **Review mode.** Writable snapshot branch mounted into a container at the same path as `user/`; the agent edits files while the user edits some of the same; accept per file with a three-way merge for text. **Pass:** non-conflicting changes applied atomically; conflicts reported; a git repository changed on both sides is handled as a branch, not merged file by file.
 10. **Cadence check.** With 1-minute snapshots during a 2-hour scripted agent session plus thinning, count snapshots at the end and measure total history space. **Pass:** under 200 snapshots; numbers recorded for the owner.
 
+**Status after the first run** ([proofs/file-plan.md](proofs/file-plan.md), step 7). Stock Fedora 45, kernel 7.3.8, aarch64, QEMU on a heavily loaded host: times are noisy and the stall figures unreliable in both directions. History sat at the top level of a homed LUKS home, beside the home subvolume. Scaled down: 200,501 files and 6.4 GB with a 3 GiB file (not 20 GB and 5 GB); 10 snapshots per sample (not 100); 2,000 operations per writer (not 10,000).
+
+| Step | Verdict | What remains |
+| --- | --- | --- |
+| 1. Latency | **Partly.** Idle creation 7–60 ms (pass). Under load, at most 1.3 s (within 2 s, pass). But one or two writes per 40 s run took 0.5–1 s once 50 or more snapshots existed (fail against "no stall over 500 ms") | The `git checkout` and build load; real hardware |
+| 2. Count | **Partly.** At 200 snapshots, loaded creation took 1.3 s (fail against 1 s); throughput did not drop. 500 recorded; space ran out at 523 | Real hardware; 1,000 with a larger disk |
+| 3. Deletion | **Fail.** 50 deletions stalled writes up to 5–6 s, at once or one per 2 s. Simple quotas: up to 4 s. Full qgroups: 13 of 50 cleaned in about 8 minutes (pitfall confirmed) | Small batches only when the user is idle (section 5.1), and one per 10 s as first specified; simple quotas on real hardware |
+| 4. Comparison | **Pass**, in 0.24 s; file renames appear as `link` plus `unlink` (section 3.2) | — |
+| 5. Attribution | **Pass, with one condition:** the mark must go through the top-level mount (section 3.3). 100% of about 46,000 events attributed | Forced overflow; envd's CPU under `git clone` and `npm install` |
+| 6. Undo | Restore part only: reflink restore of 3 GiB in 6–8 ms through every route (section 4.1) | The scripted task, conflicts, SQLite, git and redo |
+| 7–10 | Not run (time) | All of them |
+
+**Steps added by the first run:**
+
+11. **Repeat steps 1 to 3 on real x86_64 hardware** (D104) before the cadence is set: the host load made the stall figures unreliable.
+12. **Space comes back late:** with the floor policy of section 5.2, check that a burst of writes never fails while the cleaner is still freeing space.
+
 ## 12. Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Snapshot creation stalls writes on a busy filesystem | Skip when unchanged; measure (steps 1 and 2); lengthen the cadence if needed; no qgroups |
-| Snapshot deletion bursts stall the next snapshot | Paced deletion in idle moments (step 3) |
-| fanotify cannot mark a btrfs subvolume, or loses writers that exit quickly | Mount marks plus snapshot comparison; BPF LSM hooks in reserve; "unknown writer" shown, never guessed |
+| Snapshot creation stalls writes on a busy filesystem | Measured: under 1.3 s under load, short write stalls of 0.5–1 s (section 1.1). Skip when unchanged; lengthen the cadence if real hardware confirms the stalls; no qgroups |
+| Snapshot deletion stalls writes for seconds (measured, section 1.3) | Small batches only when the user is idle (section 5.1); a cadence that keeps deletions few |
+| fanotify cannot mark a btrfs subvolume, or loses writers that exit quickly | Answered by the proof: the mark goes through the top-level mount, and the pidfd gives the cgroup ID after exit (section 3.3). "Unknown writer" still shown, never guessed, for anything the record misses; BPF LSM hooks in reserve |
+| The user's own processes create or delete subvolumes inside the folder (`user_subvol_rm_allowed`) | History lives at the top level, out of their reach (section 7) |
 | History fills the disk | Floor and ceiling on free space; history yields; storage panel |
 | A writer fills the disk to erase history | Freeze the dominant writer before deleting older history (section 5.3) |
 | Large churned build outputs and downloads | Exclusions, `CACHEDIR.TAG` proposal, "free this space now" |
@@ -353,7 +381,8 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 - Summary item 2, second bullet, and section 3 "Snapshots": replace the schedule ("every 15 minutes while an agent is writing", "7 days") with a pointer to this spec's schedule and retention (sections 1.4 and 5.1).
 - Safeguard table, first row: the change record is fanotify on the user's filesystem, checked against snapshot comparison (section 3 here); per-file and per-task undo with conflict reporting.
 - Safeguard table, "Overlay view with reviewed merge-back", and "the user can tighten: review mode": replace overlayfs with a writable btrfs snapshot per task (model B, section 2.2 here); note git-aware acceptance.
-- Section 2, "Resource limits", disk: drop "a per-environment btrfs quota group"; quota groups slow snapshots badly (section 1.3 here). Use periodic accounting with warnings, or simple quotas if measured acceptable.
+- Section 2, "Resource limits", disk: drop "a per-environment btrfs quota group"; quota groups slow snapshots badly, and the proof confirmed it (section 1.3 here). Use periodic accounting with warnings, or simple quotas if measured acceptable.
+- Restore into a container: a snapshot read from the history area must be idmapped (on-disk 65534 to the user) before the container can read it (section 4.1 here).
 - Section 2, "Mounts": in review mode the `user` mount is the task's branch, not the live subvolume.
 - Section 2, "Where environments and images are stored": `containers/storage/` and each environment's `containers/` should be separate subvolumes, excluded from history.
 - Section 5, "Snapshots and undo": add `UndoTask(task)` returning restored files and conflicts, `Versions(path)`, `RestoreAsCopy`, `SetHistory(path, on/off)`, `HistoryUsage()`, and `Accept(task, paths)` for review mode; task start and end must reach envd from the manager (it already drives the harness, so no harness hooks are required).
@@ -372,13 +401,13 @@ Another agent runs these. Environment: an aarch64 Linux VM (OrbStack is fine), a
 
 ## 14. What is unverified
 
-- Snapshot creation and deletion times on our kernel and a desktop-like workload (section 11, steps 1 to 3). Current numbers come from one Incus report and an older stress test.
+- Snapshot creation and deletion times on real hardware and on our image. The first proof measured them on a heavily loaded VM (section 11), which makes the stall figures unreliable.
+- Whether deleting in small batches only when the user is idle avoids the write stalls (section 5.1).
+- fanotify queue overflow handling, and envd's CPU cost under real load (section 3.3).
 - Community limits on snapshot counts (the btrfs list thread could not be fetched directly).
-- That a fanotify filesystem mark can be set on a btrfs subvolume on our kernel, and how often the writer's process is already gone when envd reads an event.
 - Whether a fanotify pre-modify event is in mainline.
-- Reflink from a read-only snapshot into the live subvolume through the bind and idmapped mounts used for containers.
-- That `btrfs send --no-data` reports every deletion and rename as expected (documented commands exist; behavior to test).
 - How homed's image resizing interacts with the free-space floor.
+- Whether envd should flag subvolumes inside the three folders that it did not create, since history skips them (section 5.4).
 - Which build tools write `CACHEDIR.TAG`.
 - Per-step harness hooks for Codex and Antigravity.
 - The 64-shadow-copy limit applies to older Windows versions; current Windows limits were not checked.

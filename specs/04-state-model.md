@@ -2,6 +2,8 @@
 
 Status: **Proposed revision, awaiting owner decision**, except where marked decided. Decided so far: D25 (exactly `apps`, `config` and `user` in each user's folder), D26 (apps get read-write access to `~/user`), D28 (verified, unencrypted OS; per-user encrypted folders; the sign-in screen is the only prompt), D30 (a small shared config store), D32 (`apps/<app>` holds the app's data), D33 (the hostname is in shared config), D34 (no shared cache: each user's apps, runtimes and container images are their own), D35 (shared config holds every Wi-Fi network and every Bluetooth device), D36 (btrfs, for the installed system's disk and inside each user's encrypted folder), D39 (history covers everything in the user's folder), D100 (off-machine backup at launch) and D101 (an EFI system partition plus one btrfs partition with subvolumes). This revision also relies on D18, D21, D22, D23 and D24 in [open-questions.md](open-questions.md). It works on Q25, Q31, Q48, Q49, Q50, Q52, Q54 and Q55; Q6 and Q58 are later questions. Research date: 2026-12-10. Claims about outside projects carry links. Anything not checked is marked **(unverified)**.
 
+**Proof results.** A first proof experiment ran in December 2026; its write-up is [proofs/file-plan.md](proofs/file-plan.md). It ran on stock Fedora 45 (systemd 262, Flatpak 1.18.6), aarch64, in QEMU on a heavily loaded host. Timings are therefore noisy, and nothing ran on our own image. Results from it are marked **(proof, step N)** and summarized in section 14.
+
 ## Summary
 
 - **Each user's folder** is a separate encrypted volume, unlocked by that user's password at our own sign-in screen, the only prompt after power-on (D28). Its root is read-only and contains exactly `apps/`, `config/` and `user/` (D25). Everything a user installs is in it, apps, runtimes and container images included (D34).
@@ -38,9 +40,14 @@ Status: **Proposed revision, awaiting owner decision**, except where marked deci
 ```
 
 - Each of the three is a btrfs subvolume inside Alice's own encrypted filesystem (btrfs is decided, D36). Snapshots, quotas and resets act on one subvolume at a time.
-- The root directory is owned by root with mode 0755. The three children are owned by Alice. Nothing running as Alice can add, rename or remove an entry in the root. Defense in depth: mount the root read-only and mount the three subvolumes read-write on top of it.
-- **One honest exception.** homed keeps a copy of the user record at `~/.identity` and the user's blob directory at `~/.identity-blob/` in the home root ([homed home directories](https://systemd.io/HOME_DIRECTORY/), [blob directories](https://systemd.io/USER_RECORD_BLOB_DIRS/)). Both are written by homed as root and hidden from users. If "exactly three" must be literal, that is a reason to build our own account service (section 8.1).
-- A read-only root makes programs that ignore XDG variables fail loudly (`EACCES` when writing `~/.something`) instead of scattering dotfiles. Every host process is ours, so the CI drift test finds and fixes these.
+- **How the root is kept read-only: a mount.** The root stays owned by Alice, as homed requires. At sign-in the root is bind-mounted read-only over itself, and each of the three subvolumes is bound read-write onto itself. Nothing, Alice's processes or root, can then add, rename or remove an entry in the root through that mount, and the three folders stay writable (proof, step 1).
+- **Two simpler ways fail with homed** (proof, step 1):
+  - A root owned by root: homed maps the on-disk owner of the home's top directory to the user, so on the next sign-in the three folders appear as owned by `nobody` and Alice cannot open them.
+  - An immutable flag (`chattr +i`) on the root: homed writes its record into the root on every record change. On a password change it updated the LUKS key slot, then failed to write the record. The record copies disagreed, and neither the old nor the new password opened the folder; three recovery attempts failed. Seen on two users.
+- **What the mount costs.** homed must be able to write the root during every change to the user record (password change, `homectl update`), and the mounts must be gone before it signs the user out: with them in place, sign-out retried "busy" for about 30 s and failed, and one record update in that state crashed homed with an assertion. So our account service owns every homed call: it lifts the read-only mount, runs the homed operation, and puts the mount back; at sign-out it removes the mounts first. The alternative is a small carried patch to homed. This wrapper exists only because homed writes into the root. While the mount is lifted for a signed-in user's record change, that user's processes can write the root; that window conflicts with D25 (section 15, question 9).
+- **homed's own entries, a known exception.** homed keeps the signed user record at `~/.identity` (it includes the password hash) and the blob directory at `~/.identity-blob/` in the root ([homed home directories](https://systemd.io/HOME_DIRECTORY/), [blob directories](https://systemd.io/USER_RECORD_BLOB_DIRS/)). On disk they are owned by uid 65534, which homed's mount shows as the user (proof, step 1). homed also copies `/etc/skel` into the root when it creates a folder, so our image ships an empty `/etc/skel`. With homed the root therefore holds `apps`, `config`, `user` and these two entries. If "exactly three" must be literal, that is a reason to build our own account service (section 8.1, Q52).
+- **History is not in the folder.** Snapshots live at the top level of Alice's btrfs, beside homed's home subvolume, reachable only through a root-only mount of the top level ([09](09-agent-safety-snapshots.md) section 7). This matters because homed mounts the home with `user_subvol_rm_allowed`: any process running as Alice can create and delete subvolumes and snapshots inside the three folders (proof, step 8).
+- A read-only root makes programs that ignore XDG variables fail, but not always loudly. In the proof git and gpg failed with errors, ssh warned and forgot hosts, and Python and sqlite lost their history silently (proof, step 2). Every host process is ours: the session sets the extra variables in section 9.3, and the CI drift test must look for failed writes to the root, not only for errors.
 
 ### 1.2 Everything on the machine's writable storage that is not inside a user's folder
 
@@ -125,21 +132,25 @@ What sharing removes: a Bluetooth keyboard works at the sign-in screen; a networ
 
 ### 3.3 NetworkManager, BlueZ and the hostname, as upstream runs them
 
-- **Wi-Fi.** NetworkManager keeps ordinary persistent keyfile profiles. Its keyfile directory, `/etc/NetworkManager/system-connections/`, is a bind mount of `shared/networkmanager/` in the machine area. Passwords are stored in the keyfile (system-owned secrets), so networks connect before anyone signs in. 802.1X certificate files are kept beside the profiles. Users add, change and remove networks through NetworkManager's own D-Bus API; a polkit rule lets any signed-in user do so.
-- **Bluetooth.** bluetoothd's state directory, `/var/lib/bluetooth`, is a bind mount of `shared/bluetooth/`. BlueZ stores pairings there as usual. One bluetoothd, loaded once at boot, with no per-user loading and no restart at sign-in.
-- **Hostname.** `/etc/hostname` is a bind mount of `shared/hostname`, so systemd-hostnamed reads and writes it as usual. First-boot setup proposes a name and the user may change it. Who may change it later is proposed as administrators only (Q48).
+- **Wi-Fi.** NetworkManager keeps ordinary persistent keyfile profiles. Its keyfile directory, `/etc/NetworkManager/system-connections/`, is a bind mount of `shared/networkmanager/` in the machine area. Passwords are stored in the keyfile (system-owned secrets), so networks connect before anyone signs in. 802.1X certificate files are kept beside the profiles. Users add, change and remove networks through NetworkManager's own D-Bus API; a polkit rule lets any signed-in user do so. Proven (proof, step 5): a Wi-Fi profile saved with `nmcli` landed in the area with its password, and after a reboot with nobody signed in the machine joined that network.
+- **Bluetooth.** bluetoothd's state directory, `/var/lib/bluetooth`, is a bind mount of `shared/bluetooth/`. BlueZ stores pairings there as usual. One bluetoothd, loaded once at boot, with no per-user loading and no restart at sign-in. Not yet tested: the test bed had no virtual Bluetooth controller (proof, step 5).
+- **Hostname (stored in shared config, D33).** The name is the file `shared/hostname`. `/etc/hostname` cannot be that file: a bind mount on it fails, because `hostnamectl` replaces the file by rename ("Device or resource busy"), and a symlink into the area is replaced by a regular file, so the area is never updated (proof, step 5). Proposed instead:
+  - At boot, a small unit of ours sets the running hostname from `shared/hostname`, as early as it can: in the initrd if the area is open there, otherwise before hostnamed and NetworkManager start.
+  - Changes go through our Settings, which writes `shared/hostname` and then sets the running name. hostnamed's own file is not the store.
+  - This unit exists only because hostnamed saves the name nowhere but `/etc/hostname`, which is in memory on our image. A copy-in and copy-back pair of units also worked in the proof, but the first change after boot raced the copy-in and was lost, and PID 1 first set a stale name, so it is not proposed.
+  - First-boot setup proposes a name and the user may change it. Who may change it later is proposed as administrators only (Q48).
 - **VPNs and wired 802.1X stay per user** (D35). At sign-in the session service adds them to NetworkManager in memory only (`AddConnection2` with `IN_MEMORY`; [NM Settings API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html)), with `connection.permissions = user:alice` and secrets from Alice's keyring. NetworkManager disconnects such a connection when its user signs out: "the moment the user logs out, the connection becomes invisible and disconnects" (`nm-manager.c`, read 2026-12-10).
 
 ### 3.4 Layout and writers
 
 ```
 /var/lib/rouge/shared/            the machine area's shared/ directory, root-owned, mode 0700
-├── hostname                      → /etc/hostname
+├── hostname                      read at boot by our hostname unit; written by Settings (section 3.3)
 ├── networkmanager/               → /etc/NetworkManager/system-connections/ (keyfiles, mode 0600)
 └── bluetooth/                    → /var/lib/bluetooth
 ```
 
-- Only NetworkManager, bluetoothd and systemd-hostnamed write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
+- Only NetworkManager, bluetoothd and our hostname path write here, each in its own place. No user process writes the files directly. CI checks that nothing else ever appears in `shared/`. That is the "explicit, enumerated list" (D30) made testable.
 - **Removing a user:** the networks and devices they added stay; they belong to the machine. Their keyslot on the machine area is wiped (section 3.6.2).
 - **Resetting a user** changes nothing here.
 - **Factory reset** deletes the users' and machine's subvolumes and clears the TPM, so shared config is gone (section 10).
@@ -163,19 +174,20 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 #### 3.6.2 How it works
 
-**Storage.** `machine.area` on the `@machine` subvolume is a LUKS2 image file of a small fixed size, with btrfs inside so that damage is reported by checksums. systemd-cryptsetup opens it from `/etc/crypttab`, which accepts a file as well as a device ([crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html)), with `headless=yes` so it never prompts. A file rather than a partition: user folders are already stored this way, and it needs no extra partition.
+**Storage.** `machine.area` on the `@machine` subvolume is a LUKS2 image file of a small fixed size, with btrfs inside so that damage is reported by checksums. systemd-cryptsetup opens it from `/etc/crypttab`, which accepts a file as well as a device ([crypttab](https://www.freedesktop.org/software/systemd/man/latest/crypttab.html)), with `headless=yes` so it never prompts. A file rather than a partition: user folders are already stored this way, and it needs no extra partition. **Size:** btrfs needs at least about 109 MiB (proof, step 4), so the area is 128 MiB (proposal). A smaller filesystem would allow less, at the cost of btrfs's checksums.
 
 **Keyslots: one for the TPM, one per user.**
 - **The TPM slot.** Its secret is computed inside the TPM, as an HMAC of a fixed label with the TPM-resident key (section 8.4), which the TPM uses only under our signed boot policy. It is not a blob sealed by the TPM: sealing needs only public information (the TPM's storage key and the policy), and systemd-cryptenroll even enrolls a TPM that is not present (`--tpm2-device-key`, v255; [systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)). With a sealed slot anyone could build an area that our boot would open, holding a planted keyboard or network. The published attacks on TPM-unlocked Linux disks exploit this kind of gap ([oddlama, January 2025](https://oddlama.org/blog/bypassing-disk-encryption-with-tpm2-unlock/); [Fedora ticket](https://forge.fedoraproject.org/security/tickets/issues/7)).
   - A small unit computes the secret into memory over an encrypted TPM session, so it cannot be read off the bus, and erases it after use (`keyfile-erase`).
-  - At boot the area opens **only** with that secret: no LUKS2 token is tried and no prompt is shown, so a token planted in a substituted header is never used. Whether systemd-cryptsetup tries enrolled tokens on its own when a key file is given is **(unverified)**; the proof checks it, and our unit can call cryptsetup directly if needed.
-- **One slot per user.** The secret is 32 random bytes in `~/config/machine/area.key`, root-only, inside the user's own encrypted folder. It is not the password, so password changes and recovery-key resets need no hook here, and the slot can use a fast key derivation. A LUKS2 token on each slot records the username.
+  - Proven (proof, step 4). The key is a keyed-hash key created inside the TPM, with a policy on PCRs 7 and 16. The secret is computed with `tpm2_sign` using that key, in a salted, encrypted policy session; `tpm2_hmac` does not work under a policy session (`TPM_RC_AUTH_UNAVAILABLE`). The result is 32 bytes and the same at every boot; computing it took 635–739 ms, and systemd-cryptsetup then opened the area in 304 ms with no prompt and erased the key file. After a PCR change standing in for a changed boot, the TPM refused and the area did not open through it. Nothing secret is stored on disk.
+  - At boot the area opens **only** with that secret, so a token planted in a substituted header is never used. The proof answered the token question: systemd-cryptsetup, given a key file, does not fall back to LUKS2 tokens, even a planted token enrolled for the current PCRs. Plain `cryptsetup open` does: given a wrong key file, it opened the area through the planted token. **Rule:** any code of ours that opens the area outside crypttab, such as the sign-in path with a user's slot, passes `--disable-external-tokens --key-slot N`; with either option the planted token was refused (proof, step 4).
+- **One slot per user.** The secret is 32 random bytes in `~/config/machine/area.key`, root-only, inside the user's own encrypted folder. It is not the password, so password changes and recovery-key resets need no hook here, and the slot can use a fast key derivation. A LUKS2 token on each slot records the username. Proven (proof, step 4): a user's slot opens the area, also when the TPM refuses (in 201 ms); a removed slot is refused while the others still work.
 - **Limit:** LUKS2 has 32 keyslots (`LUKS2_KEYSLOTS_MAX` in cryptsetup's source), so one TPM slot and up to 31 users.
 - **Adding a user:** when the account is created, or at their first sign-in, the account service writes the secret and adds the slot. **Resetting a user:** a new secret goes into the recreated `config`, and the old slot is replaced. **Removing a user:** their slot is wiped and their folder erased. The area's volume key does not change: a former user who deliberately extracted it could read the area later if they get at the disk. An administrator can choose "Renew the machine area's key" (cryptsetup online re-encryption); it is not automatic.
 
 **At each sign-in** the session service tries the user's secret on the area:
 - The area is open and the secret opens it too: nothing to do.
-- The area is not open (the TPM refused or was cleared): the secret opens it, and the system re-enrolls the TPM slot. Networks and devices appear from then on.
+- The area is not open (the TPM refused or was cleared): the secret opens it, and the system re-enrolls the TPM slot. Networks and devices appear from then on. Re-enrolling needs the TPM to compute the secret, so it waits for a boot the TPM accepts (proof, step 4).
 - The area is open but the secret does not open it: the area in use is not this machine's own. Settings warns, and the area is closed and set aside until an administrator decides.
 
 #### 3.6.3 What someone with the disk can and cannot do
@@ -230,9 +242,9 @@ D34 defers this. The earlier design, kept here so the work is not redone:
 ### 4.2 Account cards (proposal, Q54)
 
 - **What it is.** homed keeps a host-side copy of each user record, and checks that it matches the in-home copy and is signed by a trusted key ([homed](https://systemd.io/HOME_DIRECTORY/)). It also keeps a host copy of each user's blob directory (avatar, sign-in background) in `/var/cache/systemd/home`, "so that the blob data is available while the home directory is encrypted" ([blob dirs](https://systemd.io/USER_RECORD_BLOB_DIRS/)). For LUKS homes, the copy inside the image's header is encrypted ([homed](https://systemd.io/HOME_DIRECTORY/)), so the host copy is the only readable source before sign-in.
-- **Is it strictly required?** Not for signing in. homed discovers `/home/*.home` images and rescans on demand (v258). The username is in the image's partition label. `homectl adopt` (v258) re-registers an existing home ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). Whether a LUKS home can be signed into from the image alone, with no host copy, is **(unverified)**; it is proof step 3.
+- **Is it strictly required?** Not for signing in. homed discovers `/home/*.home` images and rescans on demand (v258). The username is in the image's partition label. `homectl adopt` (v258) re-registers an existing home ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). Signing in from the image alone works on the same machine (proof, step 1e): with the host copies removed (`homectl unregister`), `homectl adopt` of the image followed by a password sign-in succeeded in 1.5 s, and homed wrote the host copies back. It works because the record is signed by this machine's homed key. On a machine with a different key, adopting would need that key or a record signed by a key the machine trusts; that case is not tested.
 - **Without it,** after every reboot the sign-in screen shows bare usernames: no real names, no pictures, no per-user language or layout, no "someone here uses the screen reader" (H2, H6), until each user signs in once.
-- **If kept,** it is the second machine item beside shared config. It is a cache of per-user public data, rebuilt at each sign-in and deleted with the user. Whether it holds password hashes (homed's privileged section) is **(unverified)**; if it does, those should be stripped from the host copy.
+- **If kept,** it is the second machine item beside shared config. It is a cache of per-user public data, rebuilt at each sign-in and deleted with the user. It holds the password hash: homed's host copy (`/var/lib/systemd/home/<user>.identity`) contains `privileged.hashedPassword` (proof, step 1). Whether homed still works with the hash stripped from its host copy is not tested; inside the machine area the hash is unreadable offline either way.
 - **Recommendation:** keep it. It is small, holds nothing beyond each user's own public card, and without it the sign-in screen is worse for everyone and much worse for blind users.
 - **Protection (Q55).** The cards live in the machine area's `cards/` directory, bind-mounted at `/var/lib/systemd/home` and `/var/cache/systemd/home` before homed starts, so they are unreadable offline, including any password hashes. Integrity also rests on homed: it refuses a record not signed by its key, and the signed `blobManifest` covers the blob files when enforced ([blob dirs](https://systemd.io/USER_RECORD_BLOB_DIRS/)). If the TPM refuses: bare usernames until the first user signs in.
 
@@ -263,7 +275,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Bluetooth pairings** | BlueZ's normal state, available to every user (D35) | S |
 | **Sign-in screen language and layout** | Image default, with on-screen switches; then the selected user's (H2) | OS, C |
 | **Sign-in screen accessibility** | Shortcuts and switches always available; the screen reader starts if any account uses it; then the selected user's settings (H6) | OS, C |
-| **Hostname** | Stored (D33) | S |
+| **Hostname** | Stored (D33); set at boot by our unit, changed through Settings (section 3.3) | S |
 | **Time zone** | Per user; system in UTC; sign-in clock uses the selected user's zone | U |
 | Locale | System `C.UTF-8`; per user otherwise | OS, U |
 | **Machine ID** | Derived from the TPM-resident key; firmware UUID (`systemd.machine_id=firmware`, [machine-id(5)](https://www.freedesktop.org/software/systemd/man/latest/machine-id.html)) without a TPM | D |
@@ -283,7 +295,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/cache/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
-| Subordinate UID ranges | Generated each boot from a fixed rule on the UID | D |
+| Subordinate UID ranges | Generated each boot from a fixed rule on the UID. Rootless Podman needs them, and homed does not provide them (proof, step 6). | D |
 | **Fonts** | Image fonts; user fonts in `~/config/fonts/` | OS, U |
 | **Keyrings** | `~/config/secrets/`, unlocked with the sign-in password | U |
 | SSH host keys | No sshd in the product; debug image only | — |
@@ -359,8 +371,13 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - **Backend.**
   - `luks` with btrfs inside (D36): per-user crypto and quotas. Costs a loop file on btrfs (mark it NOCOW). User data is encrypted once.
   - `fscrypt` would be ideal, but btrfs fscrypt is not in mainline. The v7 series was posted in May 2026 and was still under review in June ([v7](https://lkml.iu.edu/hypermail/linux/kernel/2605.1/09925.html), [June review](https://lkml.iu.edu/2606.0/01796.html)); btrfs-progs support reached v3 in July ([progs v3](https://lkml.iu.edu/2607.0/13896.html)). No merge found **(unverified after July)**.
-- **Our own service** would replace homed's LUKS lifecycle, signing and resize. Reasons: a literal three-entry root, restart-and-resume, TPM opt-in unlock. Several engineer-months **(estimate)**.
-- **Recommendation:** homed `luks` for v1; fscrypt when btrfs gains it; our own service if the proof shows homed cannot be bent to the model.
+- **What the proof showed** (proof, steps 1, 1e and 8):
+  - Works: one LUKS2 image per user with btrfs inside; two users; signed out means locked (the device-mapper device is gone); after an unclean shutdown the next sign-in ran a filesystem check and went on normally; adopting a home from its image alone (section 4.2).
+  - Times: `homectl activate` 3.2–4.2 s (11.2 s on a cold first run), sign-out 2.4–3.7 s, a password sign-in over ssh 4.5–4.6 s. No throughput loss was visible inside the encrypted home, but the test bed cannot show that LUKS is free.
+  - Brittle around its record: homed keeps three copies (host, LUKS header, inside the home). When it could not write one of them, they diverged and locked the user out for good. The host copy holds the password hash. One assertion crash was seen during an unusual sequence (section 1.1).
+  - It fights a read-only root: our account service must wrap every homed call, or we carry a small homed patch (section 1.1).
+- **Our own service** would replace homed's LUKS lifecycle, signing and resize. Reasons: a literal three-entry root with no unlock window, restart-and-resume, TPM opt-in unlock. Several engineer-months **(estimate)**.
+- **Recommendation (proposal, Q52):** homed `luks` for v1, with every homed call made by our account service; fscrypt when btrfs gains it; our own service if the owner wants "exactly three" literally, or if the wrapper proves fragile on our image.
 
 ### 8.2 Our own sign-in screen
 
@@ -380,6 +397,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - A factory reset clears the TPM, so every derived value changes and old account records stop being trusted.
 - Every TPM call here uses an encrypted session, so the results cannot be read off the bus of a discrete TPM.
 - Someone who takes over the TPM can replace this key (3.6.3). Every derived value then changes, and the machine area's sign-in check catches it.
+- **Proven:** the machine area's secret, computed this way (proof, step 4; section 3.6.2). The other derived values were not tested.
 - **Unverified:** whether homed accepts a key pair we provide this way (its key type and format); whether the machine ID can be derived early enough, given that PID 1 needs it at start (the initrd has TPM access, so it is plausible).
 - Without a TPM: machine ID from the firmware UUID, NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
 
@@ -391,9 +409,9 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 | Need | Mapping |
 | --- | --- |
-| App reaches its own folder | App code lives in the user's Flatpak installation, `~/config/cache/flatpak/` (D34). The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/`. That needs the small Flatpak patch (Q16; [03](03-app-model.md) section 4.4) unless another route is found. The symlink fallback is ruled out: under D25 the folder root is read-only and holds exactly three entries, so `~/.var` cannot exist. The only no-patch route left is 03's unverified private mount namespace. Flatpak has no such option: `.var/app` is still hard-coded on the main branch (2026-12-03), and the current releases are 1.18.6 stable and 1.19.4 development ([releases](https://github.com/flatpak/flatpak/releases)). |
-| App reaches `~/user` read-write | A global override generated from the image into the default system installation's `overrides/global` (in memory; the system installation holds nothing else): `filesystems=~/user;!home;!host;!host-etc;!host-os`. Flatpak merges system-global, system-per-app, user-global and user-per-app overrides in that order (`flatpak-dir.c`, read 2026-12-10), so an app's own `--filesystem=home` request is cancelled by the global `!home`, and `~/user` is granted to all. |
-| App does not reach other apps or `~/config` | Nothing but `~/user` and its own data directory is mounted into its sandbox. `home` and `host` are denied as above. Apps asking for `org.freedesktop.Flatpak` (host command escape) are refused by store policy (Q15). |
+| App reaches its own folder | App code lives in the user's Flatpak installation, `~/config/cache/flatpak/` (D34); installing there works (proof, step 3). The app's private data must move from `~/.var/app/<id>` to `~/apps/<id>/data/`, and this is not optional: with the root read-only, no Flatpak app starts, because Flatpak creates `~/.var/app/<id>` on every run (`mkdirat(.var): Read-only file system`; proof, step 3). Flatpak 1.18.6 has no option for it, and `.var/app` is still hard-coded on the main branch (2026-12-03). The symlink fallback is ruled out by D25, and a per-app fake `HOME` failed in the proof. Two routes remain, set out with their costs in [03](03-app-model.md) section 4.4; the choice is Q16: a carried Flatpak patch, or a root helper that starts each app in its own mount namespace (proven, without a graphical session). |
+| App reaches `~/user` read-write | A global override generated from the image: `filesystems=~/user;!home;!host;!host-etc;!host-os`. **The system installation does not work as its place:** Flatpak 1.18.6 shows a system-wide `overrides/global` but does not apply it to apps from a user installation, even with nothing installed system-wide (proof, step 3). In the user installation's `overrides/global` it works: it cancels an app's `home` and grants `~/user`, and `xdg-documents` resolves to `~/user/documents`. But that file is under `~/config`, which the user owns, so the user and any host process running as them can change it. Where it lives depends on Q16 ([03](03-app-model.md) section 5): with the Flatpak patch, the patch also makes Flatpak apply the system override to user installations, and the override stays in the system installation, in memory, generated from the image; with the root helper, the helper mounts the image's copy read-only over the user installation's `overrides/global` in each app's namespace (not tested). |
+| App does not reach other apps or `~/config` | Nothing but `~/user` and its own data directory is mounted into its sandbox. `home` and `host` are denied as above. **Specific paths an app requests survive `!home`** (proof, step 3): a test app's `--filesystem=~/config/secrets` and `--filesystem=~/apps:ro` were still mounted. The store therefore writes a per-app override negating each requested path outside `~/user` (`!~/config/secrets;!~/apps`); the proof verified that this works. Apps asking for `org.freedesktop.Flatpak` (host command escape) are refused by store policy (Q15). |
 | XDG user directories | `~/config/xdg/config/user-dirs.dirs` sets `XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on. Flatpak resolves `xdg-documents`-style permissions through these. |
 | What the app sees as home | `HOME=/home/alice` (Flatpak keeps the real path). Inside the sandbox, that directory contains only `user/` (bind mount) and the app's own data directory, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` pointing into it. `~/apps/<other>` and `~/config` do not exist there. |
 | Extra permissions | Static changes: recorded in `~/apps/<id>/app.toml`, the source of truth, and written by the store into the installation's `overrides/<id>`. Dynamic portal grants (camera, location, background, screenshots): the portal permission store at `~/config/xdg/data/flatpak/db`, keyed by app ID. Both are removed with the app (section 10). |
@@ -401,7 +419,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 **What D26 costs, and what limits the damage.** Any installed app can read, change, encrypt or delete every document: ransomware-style damage, exfiltration (61% of Flathub apps have network access, [03](03-app-model.md)) and silent corruption. Mitigations, in order of value:
 
 1. **Continuous snapshots** inside the user's own filesystem, covering `user`, `apps` and `config` (D39), read-only. This is the same mechanism as agent undo (D38). Schedule, retention and disk budget are proposed in [09](09-agent-safety-snapshots.md) sections 1.4 and 5 (Q100). Restoring one file or the whole folder is a Settings action.
-2. **A record of who changed which file.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the change record kept beside the snapshots says "files changed by app X" and allows "undo everything this app changed since …" ([09](09-agent-safety-snapshots.md) section 3; cost to measure).
+2. **A record of who changed which file.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the change record kept beside the snapshots says "files changed by app X" and allows "undo everything this app changed since …" ([09](09-agent-safety-snapshots.md) section 3). The proof attributed every one of about 46,000 events to the right cgroup (proof, step 7.5); the cost under real load is still to measure.
 3. **Mass-change detection.** If one app rewrites or deletes many files quickly, a snapshot is taken at once, the app's cgroup is frozen and the user asked (proposed thresholds in [09](09-agent-safety-snapshots.md) section 5.3, Q100).
 4. **Store policy and curation:** verified apps first, network access shown on install, no host escapes (Q15).
 5. **Per-app tightening** for apps the user distrusts: a "files only through the picker" switch that sets `!~/user` for that app.
@@ -418,7 +436,7 @@ What none of these stop: an app with network access reading documents and sendin
 
 ### 9.3 Keeping the root unwritable, and where XDG points for the session
 
-- Root of the folder: root-owned, mode 0755, optionally a read-only mount (section 1.1).
+- Root of the folder: owned by the user, as homed requires, and held read-only by a mount that our account service lifts only for homed's own record writes (section 1.1).
 - Host session (our desktop components, systemd user manager, PipeWire, portals, Flatpak's own state):
 
 | Variable | Points to |
@@ -429,7 +447,15 @@ What none of these stop: an app with network access reading documents and sendin
 | `XDG_CACHE_HOME` | `~/config/cache` (excluded from snapshots and backup; thumbnails of private files stay encrypted) |
 | `FLATPAK_USER_DIR` | `~/config/cache/flatpak` (the user's apps and runtimes, re-downloadable; [03](03-app-model.md) section 4.1) |
 | `XDG_RUNTIME_DIR` | `/run/user/<uid>` (tmpfs) |
+| `GNUPGHOME` | `~/config/xdg/data/gnupg` (gpg otherwise fails: "can't create directory") |
+| `HISTFILE` | `~/config/xdg/state/bash/history` (bash otherwise writes `~/.bash_history`) |
+| `PYTHON_HISTORY` | `~/config/xdg/state/python/history` (Python 3.13 and later; otherwise history is lost silently) |
+| `SQLITE_HISTORY` | `~/config/xdg/state/sqlite/history` (otherwise history is lost silently) |
 
+- **The XDG variables are not enough** (proof, step 2). Most programs tested follow them (less, wget, vim, tmux, nano, flatpak). The four variables added above cover gpg, bash, Python and sqlite; the paths are proposals. Two programs need more:
+  - **git** uses `$XDG_CONFIG_HOME/git/config` only if that file already exists, and otherwise fails on `~/.gitconfig.lock`. The account service creates an empty `~/config/xdg/config/git/config` when it creates `config/`.
+  - **ssh** has no relocation: it cannot remember host keys (`~/.ssh/known_hosts`). A `~/.ssh` link into `config/` would be a fourth entry in the root, which D25 rules out. Open; the options are to set `UserKnownHostsFile` and `IdentityFile` to paths under `~/config/` in the image's system-wide ssh client configuration (not tested), or to patch ssh.
+- **How the variables are set** (proof, step 2): `pam_env` lines with paths written as `/home/@{PAM_USER}/config/...` (`@{HOME}` did not work), for the PAM session, plus a user environment generator in `/etc/systemd/user-environment-generators/`, for the systemd user manager. Both reached the session. Not `/etc/environment.d/*.conf` with `${HOME}`: it leaked an unexpanded `${HOME}` into the session and overrode `pam_env`.
 - Our own settings use named folders: `~/config/network` (VPNs and wired 802.1X), `display`, `input`, `account`, `secrets`, `printers`, `fonts`, `fingerprint`, `desktop`, `machine` (the machine-area key). Third-party host components use the `xdg/` subtree. CI fails on any write elsewhere.
 
 ## 10. Reset and removal, as exact operations
@@ -499,7 +525,8 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 
 | Risk | Mitigation |
 | --- | --- |
-| homed conflicts with the read-only root, derived keys or suspend behavior | Proof first; our own account service as fallback (section 8.1) |
+| homed conflicts with the read-only root, derived keys or suspend behavior | The proof confirmed the conflict with the read-only root: our account service wraps every homed call (section 1.1). Derived keys and suspend are still untested. Our own account service as fallback (section 8.1) |
+| homed's record copies diverge and lock a user out for good (seen when homed could not write its record) | Nothing may ever block homed's writes to `.identity`: no immutable flag, and the read-only mount lifted before every record change. The recovery attempts tried in the proof all failed |
 | Loop-file LUKS on btrfs is slow (double copy-on-write) | NOCOW images; measure; fscrypt when btrfs has it. Nothing is encrypted twice. |
 | Forgotten password loses a user's data | Recovery key at account creation; optional FIDO2 key; said plainly at setup |
 | The TPM refuses after a firmware change | The first user to sign in opens the machine area with their keyslot and re-enrolls the TPM slot (section 3.6.2). Until then: no networks or devices and bare usernames. Derived values change, which re-signs records. Tested with swtpm. |
@@ -512,6 +539,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | Someone replaces the TPM key and plants an area of their own | Caught at the first sign-in, when that user's secret does not open it (section 3.6.2) |
 | More than 31 users | LUKS2 has 32 keyslots. Out of scope for a personal machine; documented. |
 | A service writes undeclared state | CI drift report on the in-memory `/etc` and `/var`, and a check that `shared/` holds only the three listed items |
+| A plain `cryptsetup open` of the area uses a planted LUKS2 token | Every open outside crypttab passes `--disable-external-tokens --key-slot N` (section 3.6.2; proven) |
 | No TPM present | Firmware UUID for the machine ID, random NetworkManager key per boot; the machine area's key in a plain file, so shared config is not protected offline (section 3.6.3); disclosed at setup |
 
 ## 14. Proof experiment
@@ -534,6 +562,28 @@ Goal: show that per-user homed LUKS folders, shared config in the machine area, 
 
 Success: steps 2 to 6 work without patching homed or NetworkManager (or with small carried patches); nothing persistent outside the three listed items.
 
+**Status after the first run** ([proofs/file-plan.md](proofs/file-plan.md)). It ran on stock Fedora 45, aarch64, in QEMU with swtpm, on a host under heavy load, so times are noisy and probably pessimistic. It is not our image: `/etc` and `/var` were persistent, and there was no graphical session. SELinux was set to permissive; we do not use it (D18).
+
+| Step | Verdict | What remains |
+| --- | --- | --- |
+| 1. Our image | Not run: the test bed was Fedora | All of it |
+| 2. Derived values | Only the machine area's secret was derived (pass) | Machine ID, NetworkManager key and homed key pair; homed accepting the key; the machine ID ready before PID 1 needs it |
+| 3. homed, read-only root, `cards/` emptied | **Partly.** Folders, locking and subvolumes work. A root-owned root and an immutable root fail; a read-only mount works, wrapped around every homed call (section 1.1). Sign-in after `homectl adopt` with the host copies gone: pass, on the same machine | Adopting with a different machine key |
+| 4. Wi-Fi, Bluetooth, before sign-in, VPN | Wi-Fi: pass. Bluetooth: not testable (no virtual controller) | Bluetooth; the check that only time sync and update units ran; the VPN check |
+| 5. Accessibility | Not run (no compositor) | All of it |
+| 6. Flatpak | **Partly** (see [03](03-app-model.md) section 11): installation works; with a read-only root no app starts; the system-wide override is ignored | The rest of 03 section 11 |
+| 7. Measures | Sign-in time measured (section 8.1); two GNOME apps used 2.5 GB | Memory for two sessions; disk per user with a typical set of apps |
+| 8. Machine area | User slots, slot removal and TPM refusal: pass. Token question answered (section 3.6.2) | An area built from outside with a sealed slot; putting back an older copy |
+| 9. Section 10 operations | Not run | All of it |
+
+**Steps added by the first run.** New work is proven on x86_64 first (D104).
+
+10. The account service's wrapper around homed on our image: sign-in, password change, record update and sign-out with the read-only mount, repeated, with no homed crash and no lingering home.
+11. The session variables of section 9.3 on our image, and a CI drift run that catches silent failed writes to the root.
+12. The hostname: set at boot from the area before hostnamed and NetworkManager (or in the initrd), changed through Settings, kept across a reboot (section 3.3).
+13. The machine area at 128 MiB with btrfs.
+14. The sign-in path opening the area with a user's slot, with `--disable-external-tokens --key-slot N`, against a planted token.
+
 ## 15. Questions only the owner can answer
 
 1. **Q48, administration:** first account is an administrator; administrators add and remove users, change the update channel and (new) the hostname; any signed-in user installs updates and adds networks and devices; anyone at the sign-in screen can factory-reset, with confirmation. Admin status lives in signed account records. Agreed?
@@ -547,5 +597,5 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 6. **Q49, agents after reboot:** is a one-time "restart and resume" for OS updates wanted?
 7. **Hibernation:** dropped in v1?
 8. **Logs:** volatile by default, persistent only in the debug image?
-9. **Q52, literal "exactly three":** are homed's hidden, system-owned `.identity` files in the folder root acceptable?
+9. **Q52, literal "exactly three":** the proof showed what homed needs (section 1.1). Its two entries, `.identity` and `.identity-blob`, stay in the folder root. And the read-only mount must be lifted while homed changes a signed-in user's record, so for that moment the user's own processes could write in the root. That window conflicts with D25 ("nothing can write directly to the user's folder"). Accept both with homed, or build our own account service, which would keep nothing in the root and need no window?
 10. **Q31 leftovers:** does a user reset delete `~/user` snapshots (proposed: no), and do `apps` and `config` show in the file manager?

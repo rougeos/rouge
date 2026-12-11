@@ -4,6 +4,8 @@ Status: **The app model is decided: Flatpak (D21).** The layout and access rules
 
 Research date: 2026-12-10. Facts were checked on the web on that date and are cited inline. Anything not confirmed is marked **unverified**. Numbers labelled "measured" come from Flathub's public API (`https://flathub.org/api/v2/...`), queried on 2026-12-10.
 
+**Proof results.** A first proof experiment ran in December 2026 ([proofs/file-plan.md](proofs/file-plan.md), step 3 for Flatpak, step 6 for containers). It used stock Fedora 45 with Flatpak 1.18.6, aarch64, in QEMU on a heavily loaded host, with no graphical session; nothing ran on our own image. Results are marked **(proof, step N)** and summarized in section 11.
+
 ## Terms used
 
 - **Flatpak**: a Linux app packaging and sandboxing system. An app is built against a shared **runtime** (a versioned base set of libraries such as the Freedesktop, GNOME or KDE platform) and runs in a sandbox built by **bubblewrap** (`bwrap`), a small tool that sets up Linux namespaces.
@@ -19,14 +21,14 @@ Research date: 2026-12-10. Facts were checked on the web on that date and are ci
 
 **Decided (D21): every app the user installs is a Flatpak.** There is one way to install an app, and it is the store. Dev environments and agent environments are containers ([05](05-agent-runtime.md)); they are a different product surface, not a second app model (section 2).
 
-The design, in one paragraph: each user has one ordinary Flatpak user installation, inside their own encrypted folder at `~/config/cache/flatpak/`. It holds the code of that user's apps and the runtimes they use, shared between that user's apps as Flatpak normally does, and nothing that cannot be downloaded again (D34). `~/apps/<id>/` holds that app's data and our record of the app, nothing else (D32). Nothing is shared between users (D34; Q58 later). A global override generated from the OS image gives every app read-write access to `~/user` and denies the rest of the home folder and the host (D24, D26). The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/` with a small Flatpak patch (Q16). We write the portal backends, the permission UI and the store, on top of Flathub's catalog (Q15).
+The design, in one paragraph: each user has one ordinary Flatpak user installation, inside their own encrypted folder at `~/config/cache/flatpak/`. It holds the code of that user's apps and the runtimes they use, shared between that user's apps as Flatpak normally does, and nothing that cannot be downloaded again (D34). `~/apps/<id>/` holds that app's data and our record of the app, nothing else (D32). Nothing is shared between users (D34; Q58 later). A global override generated from the OS image gives every app read-write access to `~/user` and denies the rest of the home folder and the host (D24, D26); per-app negations close the paths it does not cover. The app's private data moves from `~/.var/app/<id>` to `~/apps/<id>/data/`. Unpatched Flatpak cannot run at all under the read-only folder root, so this takes either a small Flatpak patch or a root helper that starts each app in its own mount namespace (Q16, section 4.4). We write the portal backends, the permission UI and the store, on top of Flathub's catalog (Q15).
 
 What we build:
 
 - **Portal backends** in Rust: at least FileChooser, Access (permission prompts), Settings (color scheme, accent color, reduced motion; the last added in 1.21.0, [NEWS](https://github.com/flatpak/xdg-desktop-portal/blob/main/NEWS.md)), Screenshot, ScreenCast and RemoteDesktop (with PipeWire), Notification, AppChooser, Inhibit, Background, GlobalShortcuts, Print, DynamicLauncher, and probably Secret. COSMIC's Rust backend shows the scale: its `.portal` file declares six interfaces ([xdg-desktop-portal-cosmic](https://github.com/pop-os/xdg-desktop-portal-cosmic)), and the `ashpd` crate provides Rust backend traits ([docs.rs](https://docs.rs/crate/ashpd/latest)). `xdg-desktop-portal-gtk` can cover missing interfaces during bring-up, but it needs GTK on the host, which freedesktop-sdk does not provide as an element ([07](07-from-source-base.md) section 11); so bring-up uses it only in a development image, or we add an element.
 - **A permission UI**: each app's overrides and portal grants.
 - **A store**: UI over `libflatpak` or the `flatpak` CLI. Flathub publishes AppStream metadata and a public API; GNOME Software, KDE Discover and [Bazaar](https://github.com/kolunmi/Bazaar) show the job is mostly UI.
-- **Layout glue**: the installation's location, the app records and the sign-in check that keeps the installation in line with them, the data-directory patch (sections 4 and 9).
+- **Layout glue**: the installation's location, the app records and the sign-in check that keeps the installation in line with them, and the data-directory patch or the launch helper (sections 4 and 9).
 
 freedesktop-sdk provides Flatpak, bubblewrap, the portal frontend and OSTree as elements ([07](07-from-source-base.md) section 11). The Flatpak runtimes are themselves built from freedesktop-sdk, so the host and the Freedesktop runtime share their libraries' origin.
 
@@ -103,7 +105,7 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 | User installation | `$XDG_DATA_HOME/flatpak` | `FLATPAK_USER_DIR`, or `flatpak_installation_new_for_path()` in libflatpak |
 | Overrides | `<installation>/overrides/<id>` and `overrides/global` | Moves with the installation |
 | Exported `.desktop` files and icons | `<installation>/exports/share` | Moves with the installation |
-| Per-app data (config, data, cache, state) | `~/.var/app/<id>/` | **No.** Hard-coded as `g_get_home_dir() + ".var/app"` in `flatpak_get_data_dir()` and two other places ([flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c), [flatpak-run.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-run.c); [Flathub Discourse](https://discourse.flathub.org/t/custom-home-env-variable-for-all-apps/6588)) |
+| Per-app data (config, data, cache, state) | `~/.var/app/<id>/`, created on every run | **No** (also confirmed in 1.18.6 by the proof). Hard-coded as `g_get_home_dir() + ".var/app"` in `flatpak_get_data_dir()` and two other places ([flatpak-context.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-context.c), [flatpak-run.c](https://github.com/flatpak/flatpak/blob/main/common/flatpak-run.c); [Flathub Discourse](https://discourse.flathub.org/t/custom-home-env-variable-for-all-apps/6588)) |
 | Portal permission store and document grants | `$XDG_DATA_HOME/flatpak/db` (one database for all apps) | Follows `XDG_DATA_HOME` |
 | Per-app runtime files | `$XDG_RUNTIME_DIR/app/<id>` | tmpfs, gone at sign-out |
 
@@ -112,7 +114,8 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - **Where:** `~/config/cache/flatpak/`. The session sets `FLATPAK_USER_DIR` to it, so it is simply "the user installation" for every Flatpak tool: the store, the launcher, `flatpak run`. Its `exports/share` is on the session's `XDG_DATA_DIRS`, so the desktop finds launchers and icons as usual.
 - **What it holds:** the deployed code of every app the user installed, and the runtimes and extensions (platforms, GL drivers, locale and theme extensions) those apps use. Two apps on the same runtime share one copy, as in any Flatpak user installation.
 - **Why there.** D25 allows only `apps`, `config` and `user` at the root. `apps/` holds one folder per app, each being that app's data (D32), so a non-app entry there would break "one folder per app, delete it and the app is gone". `~/config/cache` is already the session's `XDG_CACHE_HOME` ([04](04-state-model.md) section 9.3): the place for things that can be deleted and rebuilt, excluded from snapshots and backup. That is exactly what the installation is: deleting it loses nothing but download time (section 4.2). Flatpak's default user location, `$XDG_DATA_HOME/flatpak` (`~/config/xdg/data/flatpak`), is not used, because the portal permission store sits inside it at `flatpak/db`, and those grants are settings, not cache.
-- **Nothing is installed system-wide.** There is no machine-level installation. The default system installation path exists only to carry the global override generated from the image (section 5); the store never installs there, and Flatpak's polkit rule for system installs is set to deny.
+- **Proven** (proof, step 3): with `FLATPAK_USER_DIR=~/config/cache/flatpak`, Calculator and Text Editor installed from Flathub, shared one GNOME 51 runtime, and everything landed under `~/config/cache/flatpak`.
+- **Nothing is installed system-wide.** There is no machine-level installation; the store never installs there, and Flatpak's polkit rule for system installs is set to deny. Whether the default system installation path carries the global override depends on Q16 (section 5).
 - **Remotes** come from files in the OS image; the session adds any that are missing to the user installation at sign-in.
 
 ### 4.2 The app record and the list of installed apps
@@ -124,21 +127,35 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 
 ### 4.3 What this costs (D34)
 
-- **Disk per user.** Every user stores their own copy of every app and runtime they use. Runtimes are large: 0.67 to 1.12 GB each (section 3), roughly 2 to 4.5 GB per user with a few apps, before the apps themselves. Two users with the same apps store everything twice.
+- **Disk per user.** Every user stores their own copy of every app and runtime they use. Runtimes are large: 0.67 to 1.12 GB each (section 3), roughly 2 to 4.5 GB per user with a few apps, before the apps themselves. Two users with the same apps store everything twice. In the proof (aarch64), Calculator and Text Editor took 2.5 GB, almost all of it the runtime and its extensions: the GNOME platform 1.2 GB, two GL extensions at 461 MB each, codecs 34 MB. Calculator with its runtime took 282 s to install on a loaded host; Text Editor then took 12 s.
 - **Downloads per user.** Each user downloads their own copies, at install and at every update.
 - **A signed-out user's apps do not update.** Their folder is encrypted, so nothing can be written there. Apps and runtimes update after the user signs in; an app started before its update finishes runs the old version, including any runtime security fix not yet applied.
 - Sharing between users is deferred (Q58). The earlier machine-level design and its protection options are kept on record in [04](04-state-model.md) section 4.1.
 
 ### 4.4 The app's private data folder (Q16)
 
-The app's data must move from `~/.var/app/<id>` to `~/apps/<id>/data/`. Moving app code out of `~/apps` changes nothing here: the data location is hard-coded whatever installation the app is in, so the patch is still needed.
+The app's data must move from `~/.var/app/<id>` to `~/apps/<id>/data/`. Moving app code out of `~/apps` changes nothing here: the data location is hard-coded whatever installation the app is in.
 
-- **Proposed: a small patch** making the per-app data root configurable (about three call sites), carried until it lands upstream. Flatpak Next, which redesigns storage, is a natural place for it. Flatpak 1.20 has not shipped and has no such option, as far as could be found ([04](04-state-model.md) section 9.1).
-- **The symlink fallback no longer works.** Earlier this spec offered `~/.var/app/<id>` as a symlink to `~/apps/<id>/data`. Under D25 the folder root is read-only and holds exactly `apps`, `config` and `user` ([04](04-state-model.md) section 1.1), so `~/.var` cannot exist. A remaining no-patch route is for the launcher to start each app in a private mount namespace where `~/.var/app/<id>` is a bind mount of `~/apps/<id>/data` over a tmpfs home view (**unverified**; it adds a layer under bubblewrap). In practice Q16 becomes "carry the patch".
+**What the proof showed** (proof, step 3). With the folder root read-only, no app starts: Flatpak creates `~/.var/app/<id>` on every run and stops with `mkdirat(.var): Read-only file system`. So unpatched Flatpak, run directly, does not work under D25 at all. Flatpak 1.18.6 has no data-directory option. Three routes were tried or weighed:
+
+- **A per-app fake `HOME=~/apps/<id>`: fails.** Data lands at `~/apps/<id>/.var/app/<id>/`, `~` in overrides then means the fake home so `~/user` is lost, and the app sees the fake `HOME`.
+- **The symlink fallback: ruled out.** `~/.var` would be a fourth entry in the root, which D25 forbids ([04](04-state-model.md) section 1.1).
+- **A root helper with a mount namespace per app: works.** For each launch, a helper running as root makes a private mount namespace (slave propagation, so the document portal's mount, which arrives later, still appears), moves the real home aside with `rbind` (a plain bind loses the read-write subvolumes), puts a tmpfs over the home, binds `apps`, `config` and `user` back, binds `~/apps/<id>/data` at `.var/app/<id>`, makes the tmpfs read-only, then drops to the user and runs `flatpak run`. The app's data landed in `~/apps/<id>/data/` and `~/user` stayed writable. Not tested with a graphical session.
+
+So two routes remain. Which one is Q16, an owner question:
+
+| | **A. Carry a Flatpak patch** | **B. Root helper, a mount namespace per app** |
+| --- | --- | --- |
+| What it is | A data-directory option (about three call sites, estimate), plus applying the system-wide override to user installations (section 5); optionally a "nothing outside `~/user`" policy instead of per-app negations | Our own small launcher, run as root on every app start, as above |
+| Proven | No: not built yet | Yes, without a graphical session |
+| Where the global override lives | In the system installation, in memory, generated from the image; out of the user's reach | In the user installation, under `~/config`, which the user owns; the helper mounts the image's copy read-only over it in each app's namespace (not tested) |
+| Costs | A patch to carry and rebase on every Flatpak release until upstream takes it; Flatpak Next, which redesigns storage, is the natural place for it upstream | A root process on every app launch, which is attack surface; one more layer under bubblewrap; every way an app is started (launcher, D-Bus activation, portals) must go through it (to check) |
+
+**Proposed (Q16): route A, the patch**, because it adds no root process to every launch and keeps Flatpak's own launch paths. Route B is the fallback, and the one that works today; it can carry bring-up until the patch exists.
 
 ### 4.5 Host session XDG locations
 
-Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/cache/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents`.
+Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/cache/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents` (confirmed, proof step 3). The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
 
 ## 5. Access rules (D24, D26)
 
@@ -146,9 +163,9 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 | Need | How |
 | --- | --- |
-| App reaches its own folder | Its data folder `~/apps/<id>/data/` (section 4.4) is mounted into its sandbox, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` pointing into it. Its code is at `/app`, read-only. |
-| App reaches `~/user` read-write | A global override in the default system installation's `overrides/global` (`/var/lib/flatpak`, which holds nothing else; it is in memory and regenerated from the image at each boot): `filesystems=~/user;!home;!host;!host-etc;!host-os`. Users cannot change it. Flatpak merges system-global, system-per-app, user-global and user-per-app overrides in that order (`flatpak-dir.c`, read 2026-12-10), so an app's own `--filesystem=home` or `host` is cancelled and `~/user` is granted to all ([04](04-state-model.md) section 9.1). That the system-global override applies to apps in a user installation when the system installation has no deployments is to be checked (proof step 4). |
-| App does not reach other apps or `~/config` | Nothing else from the folder is mounted. Two gaps the global override does not close, handled at install by the store: (1) an app's manifest can name a specific path such as `~/config/...` or `~/apps/...`; a negation of `home` does not obviously cancel a more specific path (**unverified**; proof step 5), so the store writes a per-app override negating every requested filesystem path outside `~/user` and the `xdg-*` directories; (2) `--talk-name=org.freedesktop.Flatpak` (host command escape) is refused by store policy (Q15). Requests for other paths in the home root fail harmlessly: the root is read-only, so they cannot be created. |
+| App reaches its own folder | Its data folder `~/apps/<id>/data/` (section 4.4, by the patch or the launch helper) is mounted into its sandbox, with `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` pointing into it. Its code is at `/app`, read-only. |
+| App reaches `~/user` read-write | A global override generated from the image: `filesystems=~/user;!home;!host;!host-etc;!host-os`. It cancels an app's own `--filesystem=home` or `host` and grants `~/user` to all. **Where it lives was the plan's weak point** (proof, step 3): in the system installation (`/var/lib/flatpak/overrides/global`), Flatpak 1.18.6 shows it but does not apply it to apps from a user installation, even with nothing installed system-wide. In the user installation's `overrides/global` it works, but that is under `~/config`, which the user owns and can edit. So the place follows Q16 (section 4.4): with the patch, Flatpak applies the system override to user installations and it stays in `/var/lib/flatpak`, in memory, regenerated from the image at each boot, out of the user's reach; with the launch helper, it sits in the user installation and the helper mounts the image's copy read-only over it in each app's namespace (not tested). |
+| App does not reach other apps or `~/config` | Nothing else from the folder is mounted. Two gaps the global override does not close, handled at install by the store: (1) **specific paths an app requests survive `!home`** (proof, step 3: a test app's `~/config/secrets` and `~/apps` were still mounted), so the store writes a per-app override negating every requested filesystem path outside `~/user` and the `xdg-*` directories (`!~/config/secrets;!~/apps`), which the proof verified works; (2) `--talk-name=org.freedesktop.Flatpak` (host command escape) is refused by store policy (Q15). Requests for other paths in the home root fail harmlessly: the root is read-only, so they cannot be created. The per-app overrides are in the user installation too, so they share the global override's placement question. |
 | What the app sees as home | `HOME=/home/<user>`. Inside the sandbox that directory contains only `user/` and the app's own data folder. `~/config` and other apps' folders do not exist there. |
 | Extra permissions | Static changes: recorded in `~/apps/<id>/app.toml`, the source of truth, and written by the store into the installation's `overrides/<id>` (section 4.2). Dynamic portal grants (camera, location, background, screenshots): the portal permission store, keyed by app ID. Both are removed with the app (section 9). |
 | Per-app tightening | A "files only through the picker" switch sets `!~/user` for one app. Some apps will break; that is the user's choice. |
@@ -187,7 +204,8 @@ None of these stops an app with network access from reading documents and sendin
 │   └── xdg/data/flatpak/db/            portal permission store and document grants (all apps)
 └── user/                               documents, downloads, …: read-write for every app (D26)
 
-/var/lib/flatpak/overrides/global       in memory, generated from the image each boot: ~/user;!home;!host;…
+/var/lib/flatpak/overrides/global       with the patch (Q16): in memory, generated from the image each boot: ~/user;!home;!host;…
+                                        with the launch helper: mounted read-only over the user installation's overrides/global
 ```
 
 A user reset deletes `~/apps` and `~/config` ([04](04-state-model.md) section 10), which removes every app's data and records and the installation with them: that user's apps return to a clean, as-new state.
@@ -220,7 +238,7 @@ Earlier drafts conflicted. This spec had apps run on the host, launched by the a
 4. **The user's own windows are a separate grant.** Letting an agent see or drive a window on the user's desktop is a desktop permission ([02](02-desktop-environment.md) section 4, item 9), not an app-model one.
 5. **Which apps.** Proposed: the apps the user has installed, plus whatever the agent image ships. An agent asking for another app goes through the manager, and the user installs it. Whether an agent may install apps into its own environment by itself is part of Q29.
 
-**Mechanism, to prove.** Flatpak inside a rootless container needs nested user namespaces, which the environment already allows for nested Podman ([05](05-agent-runtime.md) section 2), and a `/proc` that bubblewrap can mount. Unprivileged containers often prevent the latter: Claude Code's docs say bubblewrap "cannot mount a fresh /proc" there ([sandboxing docs](https://code.claude.com/docs/en/sandboxing)). Podman options that unmask `/proc` may fix it (**unverified**). If it cannot be made to work, the fallback is for envd to run `flatpak run` on the host side but inside the agent's network namespace and cgroup, pointed at the agent's compositor socket, bus and per-environment data folder (**unverified** that Flatpak runs cleanly in a foreign network namespace). The fallback keeps the same reach but is weaker against sandbox escapes.
+**Mechanism, to prove.** Flatpak inside a rootless container needs nested user namespaces, which the environment already allows for nested Podman ([05](05-agent-runtime.md) section 2), and a `/proc` that bubblewrap can mount. Unprivileged containers often prevent the latter: Claude Code's docs say bubblewrap "cannot mount a fresh /proc" there ([sandboxing docs](https://code.claude.com/docs/en/sandboxing)). The proof answered this (proof, step 6; no compositor, so no app was shown on screen). In a rootless container with `--userns=keep-id` and the user's installation mounted read-only, `flatpak run` works only with both `seccomp=unconfined` and `systempaths=unconfined` (which removes Podman's masks over `/proc`), or with `--privileged`. `--cap-add=SYS_ADMIN` alone does not help, and with `--userns=auto` Flatpak cannot read the installation. Those options make the agent's container weaker; whether agents may run Flatpak apps at that price belongs with Q29 and [05](05-agent-runtime.md). If it is not accepted, the fallback is for envd to run `flatpak run` on the host side but inside the agent's network namespace and cgroup, pointed at the agent's compositor socket, bus and per-environment data folder (**unverified** that Flatpak runs cleanly in a foreign network namespace). The fallback keeps the same reach but is weaker against sandbox escapes.
 
 **The owner's choice:** confirm that agents use their own instance of the user's apps, with the user's app data only by specific permission. The alternative, agents driving the user's own apps with the user's data by default, contradicts D23 as written.
 
@@ -248,7 +266,9 @@ So "delete the folder and the app is gone" holds: if only step 2 happens (for ex
 | Sandbox escapes (one critical in 2026) | Medium | Ship Flatpak updates in OS images quickly; keep unsandboxed host apps reachable through OpenURI to a minimum; consider Landlock around Flatpak (no SELinux by default, D18) |
 | An app damages or leaks `~/user` (D26) | Medium | Section 5: snapshots, change record, mass-change freeze, curation, per-app tightening |
 | Apps break when `home` and `host` are cancelled | High | Measure against the top 100 apps in the proof; curate the default catalog; per-app exceptions only if Q15 allows them |
-| The data-dir patch is not accepted upstream | Medium | Carry it (about three call sites). The symlink fallback is ruled out by D25 (section 4.4) |
+| Unpatched Flatpak does not start apps under the read-only folder root | Certain (proof, step 3) | The patch or the launch helper (section 4.4, Q16). The symlink fallback is ruled out by D25 |
+| The data-dir patch is not accepted upstream | Medium | Carry it (about three call sites, plus the system-override change), or fall back to the launch helper (section 4.4) |
+| The user, or a host process running as them, edits the override files under `~/config` | Medium, without the patch | Keep the override in the system installation with the patch, or mount it read-only in the launch helper (section 5) |
 | Runtime disk use (4 to 6 GB across generations), per user (D34) | High | `flatpak uninstall --unused` after every removal and update; prefer apps on current runtimes; show runtime cost in the store. Sharing between users is Q58 |
 | A signed-out user's apps miss security fixes until they sign in | Certain | Update first thing at sign-in; show apps with pending updates; accepted cost of D34 |
 | aarch64 gaps in popular proprietary apps | Certain | Tell users; no app model fixes this |
@@ -270,10 +290,29 @@ Goal: show the layout works with Flatpak on both architectures, with only the da
 
 Measure disk use per app and in total, and cold-start time against a default Flatpak install.
 
+**Status after the first run** ([proofs/file-plan.md](proofs/file-plan.md), steps 3 and 6). Stock Fedora 45, aarch64, Flatpak 1.18.6, under QEMU on a heavily loaded host; no compositor, so no app was shown on screen.
+
+| Step | Verdict | What remains |
+| --- | --- | --- |
+| 1. Read-only root, session variables | Done. **No app starts** with the root read-only (section 4.4) | — |
+| 2. Install apps | **Pass** for two apps (Calculator, Text Editor): everything under `~/config/cache/flatpak/`, one shared runtime, 2.5 GB | Kate, LibreOffice, Firefox |
+| 3. Data-dir patch | Not built. The launch helper (route B) was proven instead, without graphics | Build the patch; run every app under a compositor with GPU and the FileChooser portal, by whichever route Q16 picks |
+| 4. Global override in the system installation | **Fail:** ignored for apps in a user installation. In the user installation it works; `xdg-documents` resolves to `~/user/documents` | The override's protected place (section 5) |
+| 5. Specific paths | Done: they survive `!home`; per-app negations close them | — |
+| 6. Removal and reconciliation | Not run | All of it |
+| 7. Deleting the installation | Not run | All of it |
+| 8. Agents | Done in a rootless container: needs `seccomp=unconfined` and `systempaths=unconfined`, or `--privileged` (section 8) | A run on a headless compositor |
+
+**Steps added by the first run.** New work is proven on x86_64 first (D104).
+
+9. Route B with a graphical session: the document portal, D-Bus activation and the desktop's launchers all start apps through the helper.
+10. The read-only override: with the launch helper, check that an app cannot see or change it; with the patch, that the system override applies to the user installation.
+11. Measure how many of the top 100 apps break with `home` and `host` cancelled (section 10).
+
 ## 12. Open questions
 
 - **Q15:** all of Flathub, a curated subset (for example verified apps without home or host access), or our own mirror (section 7)? Are apps needing broad access allowed at all, given the global override? Are proprietary apps in scope on day one?
-- **Q16:** carry the per-app data-dir patch and push it upstream? With the symlink fallback ruled out by D25, the alternative is the unverified mount-namespace route (section 4.4).
+- **Q16:** carry a Flatpak patch (data directory, system override applied to user installations) and push it upstream, or run every app through our root launch helper? Unpatched Flatpak does not run under the read-only root, so one of the two is required. Both are set out with their costs in section 4.4; the proposal is the patch.
 - **Q17:** is per-app network policy a v1 requirement?
 - **Q18:** paid apps or a store business? Flathub has no payments.
 - **Q11:** X11 apps through XWayland, or none?
