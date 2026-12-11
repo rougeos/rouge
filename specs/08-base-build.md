@@ -341,7 +341,33 @@ In the same 7.3.7 run, B0 (now strict) counted 210 messages on the system's own 
 
 ### 9.3 aarch64 by hand on the Mac
 
-AARCH64-SECTION
+Run by hand on an Apple Silicon Mac, QEMU 11.1.4, `-machine virt`, swtpm (`tpm-tis-device`, `ppi=off`), on 2026-12-11. **The image is the week-two aarch64 test image** (CI run 48796975030, freedesktop-sdk base, our kernel 7.3.7), sealed this week in the OrbStack machine with this week's `seal-image` and throwaway test keys, installed with the D101 layout. It is not the week-three image: that image's CI build had not finished. So it lacks the week-three changes (kernel 7.3.8, `rd.emergency=reboot`, the seat group, the TPM machine ID).
+
+**Firmware: Secure Boot on aarch64 needs host-side variables.** Three edk2 builds were tried:
+
+| Firmware | Result |
+| --- | --- |
+| Homebrew QEMU's edk2 (pflash) | Boots under HVF (login 18 s), but `bootctl` reports "Secure Boot: disabled (unsupported)": the build has no Secure Boot |
+| Fedora's plain `QEMU_EFI-pflash.raw` | Hangs at `BdsWait` under HVF; under TCG boots but also without Secure Boot (its descriptor lists no `secure-boot` feature) |
+| Fedora's `QEMU_EFI.qemuvars.fd` with QEMU's `uefi-vars-sysbus` device | **Secure Boot works**: "Secure Boot: enabled (user)". Variables live in a JSON file on the host, made with `virt-fw-vars --output-json` from `vars.blank.json` plus our PK, KEK and db. Under HVF it stalls at the console clear; under TCG it boots (login 181 s) |
+
+`vmtest.py` takes the JSON variable store (`uefi_vars_json`), which passes `-bios` and `-device uefi-vars-sysbus,jsonfile=...` instead of the two pflash drives. Fedora's firmware files were taken from the OrbStack machine's `edk2-aarch64` package and are not in the repository.
+
+**Sealing:** two sealings of the same image with the same keys gave identical summaries (composefs digest, UKI, kernel, initramfs, signed boot loader); 75 to 120 s each. Install: 49,012 objects read back warm and cold, 0 unreadable.
+
+**Tests run (TCG, Secure Boot on, overlays made with `qemu-nbd` in the OrbStack machine):**
+
+| Test | Result | What was seen |
+| --- | --- | --- |
+| B0 | Boots; read-back clean; **17 fs-verity mismatch messages** (7.3.7, as expected from section 9.1) | Secure Boot enabled (user), signed command line exact, lockdown `[integrity]`, our db certificate and module certificate in the keyrings, 49,012 objects read, 0 unreadable |
+| T4a (byte in the UKI's `.linux`) | Refused | systemd-boot: "Error loading EFI binary ... Access Denied" |
+| T4b (byte in the UKI's `.cmdline`) | Refused | Same |
+| T5 (byte in the boot loader's `.text`) | Refused | Firmware: "failed to load Boot0002 ... Access Denied" |
+| T1a (byte of PID 1, fs-verity re-enabled) | Refused | `overlayfs: ... has the wrong fs-verity digest`, then `Failed to execute /sbin/init, giving up: Input/output error` |
+| T2a (byte of a file not read at boot) | Pass | Boots; reading the file gives EIO; kernel: wrong fs-verity digest |
+| T3 | Refused, but drops to an emergency prompt instead of rebooting | Expected for the week-two image, which predates `rd.emergency=reboot`; not retested with the week-three image |
+
+Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matrix, and the week-three image. B0 under HVF with Homebrew's firmware (no Secure Boot) gave 58 mismatch messages on 7.3.7; under TCG with Fedora's firmware 11 and 17. seatd failed on this image for the reason in section 5 (no `seat` group), fixed in week three but not booted on aarch64.
 
 ## 10. Update and factory reset
 
