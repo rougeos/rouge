@@ -1,0 +1,6 @@
+{"kind": "begin", "what": "prep", "apps": ["gtk-min", "calculator", "xilem-min", "xilem-tasks", "gpui-min", "gpui-tasks", "dioxus-min", "dioxus-tasks", "react-node-min", "react-node-tasks", "react-bun-min", "react-bun-tasks", "react-qjs-min", "react-qjs-tasks"], "configs": ["default", "single"], "size": "800x600", "load": ["17.75", "13.73", "13.02"], "at": "2026-12-10T22:49:48"}
+{"kind": "prep", "family": "xilem", "columns": ["id", "title", "done"], "seed_rows": 5, "load": ["17.75", "13.73", "13.02"], "at": "2026-12-10T22:49:51"}
+{"kind": "prep", "family": "gpui", "columns": ["id", "title", "notes", "done", "position"], "seed_rows": 5, "load": ["18.81", "14.02", "13.11"], "at": "2026-12-10T22:49:56"}
+{"kind": "prep", "family": "dioxus", "columns": ["id", "title", "done", "position", "notes"], "seed_rows": 6, "load": ["19.07", "14.15", "13.16"], "at": "2026-12-10T22:49:59"}
+{"kind": "prep", "family": "react", "columns": ["id", "title", "done", "position", "created_at"], "seed_rows": 4, "load": ["18.66", "14.15", "13.16"], "at": "2026-12-10T22:50:03"}
+{"kind": "end", "what": "prep", "load": ["18.66", "14.15", "13.16"], "at": "2026-12-10T22:50:03"}

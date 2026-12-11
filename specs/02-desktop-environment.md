@@ -682,6 +682,39 @@ Reviewed 2026-12-10. Dioxus is a React-like Rust framework: components, hooks, k
 - Stylo is licensed MPL-2.0, which is file-level copyleft (Q71).
 - Not verified: real-GPU performance, a screen reader speaking, IBus.
 
+### 10.7 Same-method benchmark of the candidates (`desktop/bench/`)
+
+Run 2026-12-10. The proofs above measured different things at different window sizes and settings, so every candidate was measured again the same way: the same headless compositor, CPU rendering, windows fixed at 800×600 and at 1920×1080, and a GTK 4 app as a reference. The method, every table and the raw data are in [`desktop/bench/README.md`](../desktop/bench/README.md).
+
+Two configurations were measured. **Tuned** pins the app to one CPU with a single allocator arena, which removes the effect of renderer thread pools and repeats to within about 2 MB. **As built** is each app's default; its memory depends on how many renderer threads have run, so it is a range, and the quiet-machine end is the realistic one.
+
+Task-list app, memory as PSS:
+
+| | Xilem | Dioxus Native | React, QuickJS-ng | React, Bun | React, Node | GTK 4 minimal | GNOME Calculator |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Memory, 800×600, tuned | 16 MB | 40 MB | 28 MB | 64 MB | 79 MB | 29 MB | 47 MB |
+| Memory, 1920×1080, tuned | 24 MB | 56 MB | 52 MB | 87 MB | 101 MB | 35 MB | 54 MB |
+| Memory, 800×600, as built on a quiet machine | 30 MB | 75 MB | – | 84 MB | 105 MB | 39 MB | 60 MB |
+| Each further app, 1920×1080, tuned | 14 MB | 27 to 31 MB | 26 to 27 MB | 34 to 36 MB | 38 to 43 MB | 22 to 25 MB | 25 MB |
+| CPU time to first frame | 58 ms | 36 ms | 40 ms | 76 ms | 85 ms | 182 ms | 389 ms |
+| CPU time for a one-row change in 1,000 rows | 99 to 102 ms | 13 to 24 ms | 34 to 43 ms | 22 to 30 ms | 19 to 27 ms | – | – |
+| Shipped size, stripped | 20 MB | 35 MB | 26 MB | 129 MB | 175 MB | – | – |
+
+What it shows:
+
+- Xilem on Masonry uses about half the memory of a GTK 4 app. Blitz, under both Dioxus Native and React, is in the same range as GTK 4 apps and about twice Xilem.
+- Every Rust candidate, and React on the embedded engine, reaches its first frame on less CPU time than a minimal GTK 4 window.
+- For React, the cost is the JavaScript runtime. On the embedded engine it is no heavier than Dioxus Native; Node adds about 45 to 50 MB per app.
+- Xilem's one-row change is four to eight times more expensive than the others. The cause was not investigated; the Xilem proof had already found that it has no keyed lists.
+- All candidates use no CPU when idle.
+
+What it does not show:
+
+- GPUI. It has no CPU renderer, so it ran on software Vulkan (185 to 355 MB per app). That measures the software GPU, not GPUI.
+- Anything on a real GPU, a cold start, or memory after long use.
+- A like-for-like task list: the four are different apps. The minimal apps are closer, and show the same ordering.
+- Animation: each proof animates a different scene.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
