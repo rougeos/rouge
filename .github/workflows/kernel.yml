@@ -89,7 +89,7 @@ jobs:
         grep -E '^CONFIG_(MODULE_SIG|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERT|SECURITY_LOCKDOWN|MODULE_COMPRESS|KERNEL_|EFI_ZBOOT)' "$cfg" | tee out/kernel-config-${{ matrix.arch }}.txt
         total=$(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | wc -l)
         signed=0
-        for m in $(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | head -200); do
+        for m in $(sudo find os/.checkout-kernel/usr/lib/modules -name '*.ko*' | sed -n 1,200p); do
           case "$m" in *.zst) c="zstd -dc";; *.xz) c="xz -dc";; *) c=cat;; esac
           sudo $c "$m" | tail -c 28 | grep -q 'Module signature appended' && signed=$((signed+1))
         done

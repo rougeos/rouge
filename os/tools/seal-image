@@ -136,7 +136,9 @@ SIGN
   n=$(find "${root}/usr/lib/modules/${kver}" \( -name '*.ko' -o -name '*.ko.zst' \) | wc -l)
   [ "${n}" -gt 0 ] || { echo "seal-image: no modules found" >&2; exit 1; }
   tool sh -c "find /target/usr/lib/modules/${kver} \\( -name '*.ko' -o -name '*.ko.zst' \\) -print0 | sort -z | xargs -0 -r -n 32 -P \$(nproc) /work/sign-modules"
-  m1=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko' | sort | head -1)
+  # sed reads all of its input: "| head -1" would close the pipe early and,
+  # under pipefail, fail the script when sort gets EPIPE (repro run 48876441872).
+  m1=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko' | sort | sed -n 1p)
   [ -z "${m1}" ] || tail -c 28 "${m1}" | grep -q 'Module signature appended' || { echo "seal-image: ${m1} not signed" >&2; exit 1; }
   echo "signed ${n} modules"
   # The initramfs again, from the signed modules, as rouge/initramfs.bst
