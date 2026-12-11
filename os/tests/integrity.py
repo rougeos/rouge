@@ -247,7 +247,8 @@ STATE_CHECKS = [
     ("file caps", "getcap /usr/bin/newuidmap /usr/bin/newgidmap 2>&1"),
     ("machine-id", "cat /etc/machine-id"),
     ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home /var/lib/rouge/machine"),
-    ("seatd", "journalctl -b -o cat -u seatd.service --no-pager 2>&1 | tail -6"),
+    ("seatd", "systemctl is-failed seatd.service; journalctl -b -o cat -u seatd.service --no-pager 2>&1 | grep -v '^seatd.service:' | sort | uniq -c | head -8; "
+              "systemctl cat seatd.service 2>/dev/null | grep -E '^Exec'; getent group video seat"),
 ]
 
 

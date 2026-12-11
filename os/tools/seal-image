@@ -35,8 +35,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Signatures carry a signing time (the PKCS#7 signingTime attribute that
+# systemd-sbsign adds): without this, two sealings with the same key differ.
+# systemd-sbsign, and ukify through it, take the time from SOURCE_DATE_EPOCH,
+# set from the image's own os-release once the image is mounted.
+sde=""
 tool() {  # run a command from the tools tree, with the root at /target
-  podman run --rm --network none \
+  podman run --rm --network none ${sde:+-e SOURCE_DATE_EPOCH="${sde}"} \
     -v "${root}:/target" -v "${keys}:/keys:ro" -v "${work}:/work" -v "${work}/tmp:/var/tmp" \
     --rootfs "${tools}:O" "$@"
 }
@@ -45,6 +50,7 @@ mkdir -p "${work}/kernel" "${work}/out" "${work}/tmp"
 ctr=$(podman create "${src}" /bin/true)
 root=$(podman mount "${ctr}")
 echo "root: ${root}"
+sde=$(stat -c %Y "${root}/usr/lib/os-release")
 
 # Keep directory times as they were, so that the result depends only on
 # its inputs.
@@ -115,7 +121,6 @@ SIGN
   echo "signed ${n} modules"
   # The initramfs again, from the signed modules, as rouge/initramfs.bst
   # makes it, in the image itself.
-  sde=$(stat -c %Y "${root}/usr/lib/os-release")
   podman commit -q "${ctr}" "${dst}-initramfs" >/dev/null
   podman run --rm --network none -v "${work}:/work" -e SOURCE_DATE_EPOCH="${sde}" "${dst}-initramfs" \
     dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "${kver}" \
