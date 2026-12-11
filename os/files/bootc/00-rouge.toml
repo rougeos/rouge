@@ -3,6 +3,7 @@
 bootloader = "systemd"
 
 [install.filesystem.root]
-# ext4 is created with fs-verity by `bootc install to-disk`, so composefs
-# can enforce it.
-type = "ext4"
+# btrfs (owner decision D36). It supports fs-verity natively, which the
+# composefs backend uses. ext4 also installs and boots; pass
+# `--filesystem ext4` to `bootc install` to get it.
+type = "btrfs"
