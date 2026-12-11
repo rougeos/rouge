@@ -1,6 +1,6 @@
 # 01 — Base system
 
-**Status: Decided on 2026-12-10.** The owner chose the recommendation: Fedora image mode (bootc), with all inputs pinned now and bit-for-bit images as a measured goal (decisions D9 to D11 and D13 in [open-questions.md](open-questions.md)). The analysis below is kept as written; where it says "recommend" or lists owner questions, read it as the record of why. Section 8 was added by the orchestrator after the decision. **Under review:** later the same day the owner said they think they prefer the from-source approach described in section 8. The decision stands until that is settled; see Q38 in [open-questions.md](open-questions.md) and `07-from-source-base.md`. Research date: 2026-12-10. Every claim about the current state of a project is sourced inline; claims I could not verify are marked **(unverified)**.
+**Status: Superseded on 2026-12-10 by decision D18.** The owner first chose this document's recommendation, Fedora image mode (bootc), then switched the same day to a from-source base on freedesktop-sdk after the evaluation in [07-from-source-base.md](07-from-source-base.md). This analysis is kept as the record of the alternatives; its Fedora-specific plans no longer apply. See [open-questions.md](open-questions.md).
 
 ## 1. Summary
 

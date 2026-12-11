@@ -24,9 +24,10 @@ This file holds the working rules for every agent in this repo. It grows as the 
 ## Targets and infrastructure
 
 - The repository is `rougeos/rouge`. The org's older repos (`rougelegacy`, `rouge-akmods`, `rouge-config`, `rouge-registry`) are legacy; do not read from or write to them unless asked.
-- The base is Fedora image mode (bootc): the OS is a Containerfile built on Fedora packages and shipped as an OCI image. See [specs/01-base-system.md](specs/01-base-system.md). This is under review against a from-source base; see Q38 in the open questions.
+- The base is built from source: a BuildStream project on freedesktop-sdk, delivered as a bootc OCI image. Everything of ours, the desktop included, is a BuildStream element; there is no Containerfile. See [specs/07-from-source-base.md](specs/07-from-source-base.md). The earlier Fedora bootc image is kept under `reference/` as a comparison baseline only.
 - Every build input is pinned. Bit-for-bit identical images are a goal, measured on every build.
-- Keep our own code and configuration independent of Fedora specifics where practical, so the base can change later.
+- The image contains only what freedesktop-sdk provides plus our own elements. There is no package manager in it: a library the desktop needs must exist in freedesktop-sdk or be added as an element.
+- Do not patch freedesktop-sdk elements; a patch loses the public build cache for everything that depends on them. Fix upstream or add our own element.
 - Rouge targets both x86_64 and aarch64.
 - Builds run on GitHub Actions and publish to GHCR.
 - On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.

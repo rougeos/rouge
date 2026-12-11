@@ -1,6 +1,6 @@
 # 07 — A from-source base (BuildStream on freedesktop-sdk) versus Fedora bootc
 
-**Status: Proposed, awaiting owner decision.** Research and spike date: 2026-12-10. This document does not change decision D9 (Fedora bootc); only the orchestrator and the owner can. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
+**Status: Decided on 2026-12-10, differently from this document's recommendation.** The owner chose to switch to a from-source base now, built entirely with BuildStream on freedesktop-sdk alone, with the desktop as a BuildStream element and no Containerfile (decision D18 in [open-questions.md](open-questions.md)). The document recommended staying on Fedora and described a hybrid with a Containerfile product layer; read its hybrid sections with that layer replaced by BuildStream elements. The plan and exit criteria in section 8 are adopted (D19). Research and spike date: 2026-12-10. Every claim about an outside project has a source link. Claims I could not check are marked **(unverified)**. "I measured" means I ran it during the spike in section 5.
 
 ## 1. Summary
 

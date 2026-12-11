@@ -23,6 +23,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
 - **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
+- **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions
 
