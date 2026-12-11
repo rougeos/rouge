@@ -22,6 +22,7 @@ config:
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
   - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 50-rouge-volatile.toml
+  - install -Dm644 rouge-seat.sysusers "%{install-root}%{indep-libdir}/sysusers.d/rouge-seat.conf"
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
   - |
     m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-machine-id"

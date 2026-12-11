@@ -56,9 +56,16 @@ def sh(*cmd, check=True):
     return r.stdout
 
 
-def kmsg_count():
+def kmsg_count(dev=None):
+    """FILE CORRUPTED messages so far: for one device ("fs-verity (loop3, ..."),
+    or for any other device when dev is given as "!loop3"."""
     out = sh("dmesg", check=False)
-    return sum(1 for l in out.splitlines() if "FILE CORRUPTED" in l)
+    lines = [l for l in out.splitlines() if "FILE CORRUPTED" in l]
+    if dev is None:
+        return len(lines)
+    if dev.startswith("!"):
+        return sum(1 for l in lines if f"({dev[1:]}," not in l)
+    return sum(1 for l in lines if f"({dev}," in l)
 
 
 def drop_caches():
@@ -150,10 +157,11 @@ def main():
             name = os.path.basename(dev)
             with open(f"/sys/block/{name}/queue/read_ahead_kb", "w") as f:
                 f.write(f"{a.read_ahead_kb}\n")
-        total = {"corrupted_messages": 0, "eio_reads": 0, "wrong_content": 0}
+        name = os.path.basename(dev)
+        total = {"corrupted_messages": 0, "other_device_messages": 0, "eio_reads": 0, "wrong_content": 0}
         for n in range(a.passes):
             drop_caches()
-            before = kmsg_count()
+            before, before_other = kmsg_count(name), kmsg_count("!" + name)
             eio = wrong = 0
             for path, want in expected.items():
                 h = hashlib.sha256()
@@ -172,19 +180,21 @@ def main():
                 if h.hexdigest() != want:
                     wrong += 1
             time.sleep(0.5)
-            msgs = kmsg_count() - before
+            msgs = kmsg_count(name) - before
+            other = kmsg_count("!" + name) - before_other
             r = {"label": a.label, "kernel": os.uname().release, "fs": a.fs, "write_opts": a.write_opts,
                  "chunk_kib": a.chunk_kib, "read_ahead_kb": a.read_ahead_kb, "files": a.files,
-                 "size_mib": a.size_mib, "pass": n + 1, "corrupted_messages": msgs,
+                 "size_mib": a.size_mib, "pass": n + 1, "corrupted_messages": msgs, "other_device_messages": other,
                  "eio_reads": eio, "wrong_content": wrong}
             print(json.dumps(r), flush=True)
             total["corrupted_messages"] += msgs
+            total["other_device_messages"] += other
             total["eio_reads"] += eio
             total["wrong_content"] += wrong
         print(f"SUMMARY label={a.label or '-'} kernel={os.uname().release} fs={a.fs} "
               f"write_opts={a.write_opts or '-'} chunk_kib={a.chunk_kib} read_ahead_kb={a.read_ahead_kb} "
               f"passes={a.passes} files={a.files}x{a.size_mib}MiB "
-              f"corrupted_messages={total['corrupted_messages']} eio_reads={total['eio_reads']} "
+              f"corrupted_messages={total['corrupted_messages']} other_device_messages={total['other_device_messages']} eio_reads={total['eio_reads']} "
               f"wrong_content={total['wrong_content']}", flush=True)
         if extents:
             print(f"EXTENTS {extents}", flush=True)

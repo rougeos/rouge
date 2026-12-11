@@ -25,7 +25,18 @@ dev=$(losetup --find --show --partscan "${disk}")
 target=$(mktemp -d /var/tmp/rouge-target.XXXXXX)
 cleanup() { umount -R "${target}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${target}" 2>/dev/null || true; }
 trap cleanup EXIT
-udevadm settle || true
+# Partition nodes, where no udev creates them (containers, some VMs).
+part_nodes() {
+  udevadm settle 2>/dev/null || true
+  local p n want
+  for p in /sys/class/block/"$(basename "$1")"p*; do
+    n="/dev/$(basename "$p")"; want=$(cat "$p/dev")
+    if [ "$(stat -c '%Hr:%Lr' "$n" 2>/dev/null)" != "${want}" ]; then
+      rm -f "$n"; mknod "$n" b ${want%:*} ${want#*:}
+    fi
+  done
+}
+part_nodes "${dev}"
 mkfs.vfat -F 32 -n EFI-SYSTEM "${dev}p1" >/dev/null
 mkfs.btrfs -q -L root "${dev}p2"
 mount "${dev}p2" "${target}"
@@ -57,7 +68,7 @@ umount "${target}"
 losetup -d "${dev}"
 sync; echo 3 > /proc/sys/vm/drop_caches
 dev=$(losetup --find --show --partscan "${disk}")
-udevadm settle || true
+part_nodes "${dev}"
 mount -o subvol=@os "${dev}p2" "${target}"
 verify_objects "cold"
 umount "${target}"
