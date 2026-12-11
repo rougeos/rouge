@@ -38,6 +38,15 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - Do not install anything on the Mac itself without the owner's approval. Installing inside an OrbStack machine, a container or a VM is fine.
 - If something must live outside the project folder, say so in your report, with its location and size, so it can be removed later.
 
+## Notes and memory
+
+- Anything worth remembering across sessions goes in this repository, so every future agent sees it: working rules and pointers in this file, decisions and open questions in `specs/`. Do not keep project knowledge in an agent's private memory.
+- The repository is public, so the same limits apply to notes: no secrets, personal details or local machine paths.
+
+### Pointers
+
+- More disk space on GitHub's hosted runners: first check whether GitHub now offers a better way (larger standard runners, leaner runner images). Otherwise the workflows in the Universal Blue org's repos (`ublue-os`) and the DaVinci Resolve Flatpak repo in the `flatsoftware` org free a lot of space; reuse what fits and credit the source.
+
 ## Privacy
 
 - Do not put the project name, the owner's name, or any detail of this repo into web searches or requests to outside services.
