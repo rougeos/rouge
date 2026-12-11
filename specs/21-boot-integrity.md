@@ -20,9 +20,9 @@
 - **D120, TPM binding (2026-12-11).** Each user's folder key is bound to the TPM as well as the password, with a recovery key; recovery keys are to be held through cloud services the project will introduce (section 3.4).
 - **D121, signing keys (2026-12-11).** The first signing key is a private key held as a GitHub secret; machines trust two keys so that keys can be rotated; signing moves to a cloud-held key over time (section 12, question 6). **D125:** the second key's private half is generated and kept offline by the owner, never placed in GitHub.
 
-This document is the design behind those decisions. Still to design under Q104: how the keys are created and stored, the protected signing job, rotation on installed machines, what the TPM binding is tied to when Secure Boot is off, how recovery keys are kept until a cloud service exists, and rollback protection.
+This document is the design behind those decisions. **The rest of Q104 is now designed in section 6 (2026-12-11), as a proposal awaiting the owner:** which keys exist, how they are created, the protected signing job, rotation on installed machines, what a user's folder key is bound to with Secure Boot on or off, recovery keys until a cloud service exists, rollback protection in the first signed release, and whether a developer mode remains. **What the owner will be asked to do is listed in section 6.0.** Nothing in section 6 is built or tested, and no real key exists.
 
-Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
+The owner questions it raises are section 12, questions 12 to 21. Smaller open choices are also listed in section 12. Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117). Related: Q33 (enrollment), Q114 (the guarantee on Apple Silicon Macs, which are among the first hardware, D117).
 
 Research date: 2026-12-10. The design was written as desk research. Since then, part of the chain has been built and tested on x86_64, in GitHub Actions, with throwaway test keys only ([08](08-base-build.md), week two). The start of section 2 lists what is built and tested; the rest of this document is still the proposal. Claims about outside projects carry links. Anything I could not confirm from a primary source is marked **(unverified)**. Where only a search summary or an abstract was read, it says so.
 
@@ -65,7 +65,7 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 | Someone boots another OS from USB | It can read the unencrypted OS (which is public anyway) and change it, which is then detected. It cannot get TPM secrets, so it cannot open the shared config or, with TPM binding, any user's folder | It can show a fake sign-in screen to capture a password (section 4.5) |
 | Someone with a few minutes alone with the machine (the "evil maid") | All of the above. Changing Secure Boot settings changes what the TPM measures, so the TPM refuses its secrets and the user is warned | Firmware attacks (section 4.1); hardware attacks on the TPM (section 4.2); a fake sign-in screen |
 | Malware gains root while the machine runs | Kernel lockdown; signed modules only; read-only, verified OS files; nothing on disk persists outside users' folders and shared config | Full control of the running system until restart; it can plant data in users' folders and shared config (section 4.3) |
-| Our signing key is stolen | Keys held in hardware and used only by a separate signing step; key rotation and revocation (section 6) | Machines trust whatever the thief signs until revocation reaches them (section 4.4) |
+| Our signing key is stolen | The online key used only by a separate, approved signing step; offline keys on hardware tokens; rotation and revocation through a transition release (section 6) | Machines trust whatever the thief signs until revocation reaches them (sections 4.4 and 6.5) |
 | An older, validly signed but vulnerable version is put back on the disk | A security version number in each release, recorded in the TPM; the boot refuses anything lower (section 5) | A machine whose TPM was cleared will boot an old version, but with no secrets |
 | A tampered update is downloaded | Registry digests, our signature on the image, then the firmware's and kernel's own checks at the next boot (section 8) | None: a tampered update cannot be booted |
 
@@ -90,7 +90,7 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 2. Kernel lockdown, module signature enforcement, and the boot command-line hardening in section 2.9.
 3. The tamper test suite (section 9) running on every image, first on x86_64 with KVM.
 4. Transient `/etc` and `/var`, with the inventory test that nothing else persists.
-5. The separate signing job, with keys in a cloud HSM reached through GitHub's OIDC; module signing, Nvidia included.
+5. The key ceremony and the separate signing job (section 6): the online key as a GitHub environment secret (D121), offline keys on two tokens (D125); module signing, Nvidia included. A cloud-held key later.
 6. The TPM: a signed PCR policy, the machine area of [04](04-state-model.md) section 3.6, then the security version counter.
 7. aarch64: the same suite, on the owner's Mac (D104). QEMU under HVF now boots our image with a software TPM when the TPM's physical-presence interface is off ([08](08-base-build.md) section 6.2).
 8. Installer enrollment on real hardware, then user folders bound to the TPM.
@@ -104,6 +104,8 @@ The TPM adds a fifth: secrets that only the unmodified system can obtain.
 2. Is Secure Boot mandatory? **Decided (D106): no, but strongly encouraged.** The recommendation had been yes, with a labelled developer mode.
 3. Where the signing keys live. **Decided (D121):** start with a private key held as a GitHub secret, with two keys trusted so keys can be rotated, and move to a cloud-held key over time. The recommendation had been a cloud HSM from the start.
 4. What a debug build may be. **Decided (D107):** signed with a separate debug key that product machines never trust.
+
+New questions from the design of section 6 (section 12, questions 12 to 21): the offline keys as two tokens or one copied key; one online key for every purpose; what a folder is bound to with Secure Boot off; the folder key during sleep; the recovery key at setup; developer mode; a separate GitHub identity for agents; and smaller ones.
 
 Smaller choices, also in section 12:
 
@@ -182,7 +184,7 @@ What remains outside the guarantee is accepted as such and set out in section 4.
 
 ### 1.3 "What was shipped" and reproducible builds
 
-What the machine verifies is "what we signed". Reproducible builds (D10) let anyone check that what we signed is exactly what the public sources produce. The signing step signs only an artifact that two independent builds agree on (section 6.4), and every signature can be stripped off to compare against an independent rebuild. When bit-for-bit builds are reached, the guarantee extends from "what we signed" to "what anyone can rebuild from the published source". Until then it is "what we signed".
+What the machine verifies is "what we signed". Reproducible builds (D10) let anyone check that what we signed is exactly what the public sources produce. The signing step signs only an artifact that two independent builds agree on (section 6.11), and every signature can be stripped off to compare against an independent rebuild. When bit-for-bit builds are reached, the guarantee extends from "what we signed" to "what anyone can rebuild from the published source". Until then it is "what we signed".
 
 ### 1.4 The exact edge of the guarantee: unverified input that remains
 
@@ -207,7 +209,7 @@ This is the precise meaning of "hard guarantee" here. **Content** is guaranteed.
 | **Boots another OS on the machine** | USB boot of anything the firmware trusts, or Secure Boot off | Read secrets; change the OS | Reads nothing secret: TPM policies refuse. Changes are detected at our next boot. Can display a fake sign-in screen (4.5) |
 | **Evil maid** | Minutes of physical access, possibly twice; may enter firmware setup if it has no password; may attach hardware | Plant something that runs later inside our OS, or capture a password | Planting in the OS fails as above. Changing Secure Boot keys or state changes PCR 7, so TPM secrets are refused and the user sees a warning. Residual risk: firmware implants, TPM interposers, a fake sign-in screen (section 4) |
 | **Root at run time** | Code running as root in the booted, genuine system | Persist across reboot; change the kernel | Cannot change verified files or the kernel: lockdown, signed modules, read-only fs-verity files. Cannot write a bootable UKI without our key. Can do anything to the running session until reboot. Can plant data in users' folders and shared config, and code in a user's own apps (4.3) |
-| **Has stolen our signing key** | Can sign boot programs, UKIs, PCR policies and modules | Make machines boot their code | Succeeds until revocation (4.4). This is why keys are held in hardware with a separate signing step, and why each key does one job |
+| **Has stolen our signing key** | Can sign boot programs, UKIs, PCR policies and modules | Make machines boot their code | Succeeds until revocation (4.4, 6.5). This is why the online key is used only by a separate, approved signing step, and why the keys to recover with are kept offline, on hardware tokens (6.1) |
 | **Downgrade** | Puts an older, validly signed release, with a known hole, on the disk or serves it as an update | Run the vulnerable version, then exploit it | The security version check refuses it; an older release cannot get TPM secrets either (section 5) |
 
 ---
@@ -459,7 +461,7 @@ The third row is the decisive one. **Without binding, the integrity guarantee pr
   - TPM+PIN objects, whose wrong guesses count toward the TPM's own lockout ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html), `--tpm2-with-pin`), inside our own account service;
   - adding TPM support to homed upstream.
 
-**Decided (D120, 2026-12-11): bind**, with a recovery key per user. The orchestrator first recommended binding; the owner asked what Apple does and leaned to an option for enterprise customers; the orchestrator, given that macOS, Windows and ChromeOS keep recovery keys through an online account and this project has none, agreed to an option off by default; the owner then chose binding: "Ok, in that case I would do it. We will introduce cloud services anyway." Asked to confirm the reading "bind by default, as Apple does, with recovery keys held by our future cloud services", the owner answered: "Yes. Correct read." Open: no cloud service exists yet, so until then the user keeps the recovery key; homed cannot do the binding today (above); what it is tied to when Secure Boot is off (D106) is not designed; Macs have no TPM (Q114). The original recommendation follows.
+**Decided (D120, 2026-12-11): bind**, with a recovery key per user. The orchestrator first recommended binding; the owner asked what Apple does and leaned to an option for enterprise customers; the orchestrator, given that macOS, Windows and ChromeOS keep recovery keys through an online account and this project has none, agreed to an option off by default; the owner then chose binding: "Ok, in that case I would do it. We will introduce cloud services anyway." Asked to confirm the reading "bind by default, as Apple does, with recovery keys held by our future cloud services", the owner answered: "Yes. Correct read." Open: no cloud service exists yet, so until then the user keeps the recovery key; homed cannot do the binding today (above); Macs have no TPM (Q114). What it is tied to when Secure Boot is off (D106), what it means for sleep (D119) and how recovery keys are kept are now proposed in sections 6.6 and 6.7. The original recommendation follows.
 
 **Recommendation (as written before D120): bind**, with a recovery key per user that setup insists on saving. It is the only design in which a modified system cannot open a user's folder even with the right password, which is the data-side reading of D102. It also turns a weak password into one that cannot be attacked offline. It also makes "restart and resume" (Q49) natural: that is the same TPM under the same policy.
 
@@ -527,7 +529,7 @@ This is not an open question. The owner accepted these limits in D103: physical 
 ### 4.4 Our own signing key is stolen
 
 - **The problem.** The thief can sign a UKI that every enrolled machine accepts.
-- **Likelihood.** Low with hardware-held keys and a separate, approved signing step (section 6). High with a key in a CI secret, which is exposed to any compromise of the workflow, a dependency or the runner.
+- **Likelihood.** Low with hardware-held keys and a separate, approved signing step. Higher with a key held as a CI secret, which D121 chose as the start: it is exposed to any compromise of the workflow, a dependency or the runner. Section 6.4 sets out how far a protected GitHub environment narrows that, and what it does not cover compared with a cloud HSM.
 - **Limits.**
   - Keys separated by purpose.
   - Revocation through our KEK (dbx entries, or a new db key) and through the security version (section 5).
@@ -578,56 +580,339 @@ This is not an open question. The owner accepted these limits in D103: physical 
 5. **A cleared TPM** loses the record. An old release could then boot, but with no secrets: the machine area and TPM-bound folders do not open. The residual risk is an old system showing a fake sign-in screen, the same as any other OS.
 6. **Backstops:**
    - for a release whose hole is serious enough, our KEK can put its hash in dbx;
-   - if our db key itself is compromised, the key is rotated (section 6.3).
+   - if our db key itself is compromised, the key is rotated (section 6.5).
 
 **Cost.** One small initrd unit, one TPM NV index created at first boot, and an SVN field in our release process. Ours to build.
 
+**Revisited with the key design (section 6.8):** the index is written under the TPM key list rather than one key; each release's signed policy also checks the recorded version, so an old release cannot get secrets even where its own check is skipped; and the version does not stop a stolen key, which only dbx does.
+
 ---
 
-## 6. Signing keys
+## 6. Keys, signing, rotation and recovery
+
+**Status: proposed design for Q104, awaiting the owner.** What is decided: D106 (Secure Boot encouraged, not mandatory), D107 (a separate debug key), D120 (user folders bound to the TPM as well as the password, with a recovery key), D121 (the first key is a GitHub secret; machines trust two keys; a cloud-held key later) and D125 (the second key stays offline with the owner, never in GitHub). Everything else in this section is a proposal. Nothing in it is built or tested, and no real key exists. Research date: 2026-12-11. Where a step depends on firmware or TPM behaviour we have not tried on our own machines, it says **untested**. The owner questions it raises are in section 12, questions 12 to 21.
+
+### 6.0 What the owner will be asked to do
+
+| # | Action | When | Time |
+| --- | --- | --- | --- |
+| 1 | Buy two hardware security tokens of the same model (6.3) | Before the key ceremony | 15 minutes to order, then delivery |
+| 2 | Protect the GitHub account: a hardware security key as second factor; check that you are the only admin of the repository | Before the ceremony | 15 minutes |
+| 3 | Give agents their own GitHub identity, with no admin rights and not listed as a reviewer (6.4, question 18) | Before the first signed release | 30 minutes |
+| 4 | Run the key ceremony script on your Mac, in a terminal where no agent is running. It makes the online key and sends it straight into GitHub, makes the offline keys inside the two tokens, sets up the protected signing environment, and writes the public certificates to a folder (6.3) | Once, before the first signed release | About one hour |
+| 5 | Write the token PINs and the key fingerprints on paper. Put token 2 and its paper in a second place, away from token 1 | Right after the ceremony | One trip |
+| 6 | Hand the folder of public certificates to the orchestrator to commit | Right after the ceremony | 5 minutes |
+| 7 | Approve each signing job, after reading its one-page summary (6.4) | Every release, about weekly | 2 minutes each |
+| 8 | Check both tokens: the script signs a test message with each key and checks it | Once a year | 15 minutes |
+| 9 | If the online key leaks: the emergency procedure, with one token (6.5) | Only then | Half a day |
+| 10 | Move the online key to a cloud key service (D121's later step, 6.5 d) | When you choose | 1 to 2 hours, plus a cloud account |
 
 ### 6.1 The keys
 
-| Key | Signs | Trusted by | Used how often | Proposed custody |
-| --- | --- | --- | --- | --- |
-| **Platform key (PK)** | KEK changes | Firmware | Once, at install | **Per machine, generated by the installer, private half discarded** (7.1). Then nobody, us included, can change the KEK list remotely; only firmware setup can |
-| **Our KEK** | db and dbx updates (revocation, key rotation) | Firmware | Rarely: emergencies | Offline: a hardware token kept physically safe, with a second copy elsewhere |
-| **Secure Boot signing key (db)** | systemd-boot, every UKI, fwupd's EFI helper, the installer | Firmware | Every release | Cloud HSM, non-exportable |
-| **PCR policy key** | `.pcrsig` in every UKI | TPM policies | Every release | Cloud HSM, separate from the db key so either can rotate alone |
-| **Module signing key** | Every kernel module, Nvidia's included | Our kernel (certificate built in) | Every kernel build | Cloud HSM |
-| **Image signing key** | The OCI image, for updates (section 8) | Our update service's policy | Every release | Cloud HSM; signatures also logged in a public transparency log |
-| **Test and debug keys** | Test and debug images | Test VMs and developers' own machines only | Constantly | CI secret is acceptable: never enrolled on product machines |
+**Principle: one key per place it is kept, not one per purpose.** Two keys kept in the same secret and used by the same job leak together, so splitting them protects nothing and adds rotation steps. A key is split off where it is kept differently, or where the machines that trust it can replace it at a different cost.
 
-**A per-build, throwaway module key** would be the simplest, as Arch does ([Arch wiki](https://wiki.archlinux.org/title/Signed_kernel_modules)). It does not fit us, for two reasons:
+| Key | Signs | Where its public half lives on a machine | Two-key slot (D121) | Kept where | Lifetime |
+| --- | --- | --- | --- | --- | --- |
+| **Online release key (A)** | systemd-boot, every UKI, fwupd's EFI helper, the installer; the PCR 11 policy signatures (`.pcrsig`); every kernel module, Nvidia's included; the OS image signature checked before an update is staged (section 8) | Firmware db; `.pcrpkey` in each UKI and the TPM key list (6.5); the module certificate built into our kernel; the update service's signature policy in the image | Yes: the first slot | GitHub environment secret (D121), reachable only by the signing job (6.4). No copy is kept anywhere: if it is lost, it is rotated (6.5) | Until it leaks or is replaced by the cloud-held key. Certificate valid 10 years |
+| **Offline keys (B1, B2)** | Nothing in normal times. In an emergency, the transition release (6.5 b) | Firmware db; TPM key list; the update service's signature policy | Yes: the second slot, held as two keys, one per token (question 12) | Generated inside token 1 and token 2, never exportable (D125) | Long-lived. Replaced only if a token fails or is lost. Certificate valid 20 years; most firmware does not check expiry (**from memory, unverified**) |
+| **Key-exchange keys (K1, K2)** | db and dbx updates: adding a new release key, revoking a leaked one | Firmware KEK list, beside Microsoft's | Two, one per token, so that losing a token does not lose the power to change db | Same tokens as B1 and B2, in separate slots | As B |
+| **Platform key (PK)** | Changes to the KEK list | Firmware PK | No | Per machine, made by our installer, private half discarded (7.1) | The machine's life |
+| **Debug key (D)** (D107) | Debug UKIs, their boot loader, modules and PCR policy | Only on a machine whose owner enrolls it (6.9). Never in a product db, kernel or TPM key list | No | GitHub secret in a separate environment, `debug-signing`, without approval | Rotated freely |
+| **Test keys** | CI tests | Throwaway VMs | No | Made and destroyed in each CI job, as today ([08](08-base-build.md) section 7.3) | One job |
 
-- the Nvidia modules are built in a separate element after the kernel;
-- a new key each build puts a different certificate in the kernel every time, which defeats bit-for-bit kernels (D10).
+**Why A does four jobs.** The Secure Boot signature, the PCR policy signature, module signatures and the image signature are all made for every release, by the same job, from the same secret. A leak exposes all four whether they are one key or four. Of the four, only the db key is expensive to replace on machines (a firmware write, 6.5). The other three are replaced by shipping a release: a new `.pcrpkey` and key list, a new certificate in the next kernel, a new image policy. So merging costs nothing now, and when signing moves to a cloud key service each can be split into its own cloud key with its own permissions, at the cost of one release. If the image signature format we pick cannot use an RSA key (not checked), the image key is a second secret in the same environment, kept the same way.
 
-Week two's kernel uses exactly such a key, as a test arrangement only, and shows both costs ([08](08-base-build.md) section 8.1): the certificate and every module signature differ between builds, and no module built later can be signed for that kernel.
+**What merging gives up.** Rotating the PCR policy key or the module key alone, without a db change; nothing needs that before the cloud move. Also the habit of one key per protocol. Each use signs a hash in a different structure (Authenticode, a TPM policy digest, a module signature), so a signature made for one cannot pass as another without a hash collision; that is our reasoning, not a cited result.
 
-### 6.2 Where the keys live, given GitHub Actions
+**Why not a throwaway module key per build**, as Arch does ([Arch wiki](https://wiki.archlinux.org/title/Signed_kernel_modules)): the Nvidia modules are built in a separate element after the kernel, so they could not be signed for it; and a new key each build puts a different certificate in the kernel every time, which defeats bit-for-bit kernels (D10). Week two's kernel uses exactly such a key, as a test arrangement only, and shows both costs ([08](08-base-build.md) section 8.1).
+
+**Certificate lifetimes.** Ten years for A, as bootc's examples use ([bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)).
+
+**Algorithm.** RSA-2048 for every key the firmware sees. The UEFI specification requires firmware to accept RSA-2048, and larger keys are not reliably accepted (**from memory, unverified**); Microsoft's own UEFI certificates are RSA-2048 (**from memory, unverified**). The tokens generate RSA-2048 on the device (6.3). The tamper suite tries the exact certificates on each first machine's firmware before the ceremony, with throwaway keys of the same shape.
+
+**What "two keys" means on a machine.** db holds A, B1 and B2, plus the Microsoft certificates the installer keeps (7.1). The TPM key list holds A, B1 and B2. The KEK list holds K1, K2 and Microsoft's KEK. That is three release keys, not two, because the offline half is two keys on two tokens (question 12 sets out the two-key alternative).
+
+**What changes from the earlier proposal.** The earlier table had one key per purpose, all in a cloud HSM, and a single KEK on a token. D121 starts with a GitHub secret, so the per-purpose split now waits for the cloud move.
+
+### 6.2 Where the keys live: the options weighed before D121
 
 | Option | How | Risk |
 | --- | --- | --- |
 | A secret in CI (the start, D121; Universal Blue's way: a `ksign` environment only `main` can use, [akmods](https://github.com/ublue-os/akmods)) | The private key is a file on the runner during signing | Anyone who changes the workflow, a dependency or a cached artifact on that path can copy the key, and a copied key is forever |
-| **A cloud HSM reached through GitHub's OIDC** (recommended; the later step under D121) | The key never leaves the HSM. A signing job, in a protected GitHub environment that needs the owner's approval for releases, exchanges a short-lived OIDC token for permission to sign ([GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)). Tools that sign through PKCS#11 or OpenSSL providers: `systemd-sbsign` (v257+) for EFI files ([man page](https://man7.org/linux/man-pages/man1/systemd-sbsign.1.html)), the kernel's `sign-file` for modules ([module signing](https://docs.kernel.org/admin-guide/module-signing.html)). Google Cloud KMS has an official PKCS#11 library ([Google](https://docs.cloud.google.com/kms/docs/reference/pkcs11-library)); AWS KMS has a community one ([aws-kms-pkcs11](https://github.com/JackOfMostTrades/aws-kms-pkcs11)) | A compromised, approved signing job can sign one bad thing, but cannot take the key. Every use is logged by the cloud provider. Costs a few dollars a month (**estimate**) |
+| **A cloud HSM reached through GitHub's OIDC** (recommended before D121; the later step under D121) | The key never leaves the HSM. A signing job, in a protected GitHub environment that needs the owner's approval for releases, exchanges a short-lived OIDC token for permission to sign ([GitHub OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)). Tools that sign through PKCS#11 or OpenSSL providers: `systemd-sbsign` (v257+) for EFI files ([man page](https://man7.org/linux/man-pages/man1/systemd-sbsign.1.html)), the kernel's `sign-file` for modules ([module signing](https://docs.kernel.org/admin-guide/module-signing.html)). Google Cloud KMS has an official PKCS#11 library ([Google](https://docs.cloud.google.com/kms/docs/reference/pkcs11-library)); AWS KMS has a community one ([aws-kms-pkcs11](https://github.com/JackOfMostTrades/aws-kms-pkcs11)) | A compromised, approved signing job can sign one bad thing, but cannot take the key. Every use is logged by the cloud provider. Costs a few dollars a month (**estimate**) |
 | A hardware token held by the owner | The owner signs each release on their own machine | Strongest custody; makes the owner a step in every kernel bump, which happens roughly weekly ([07](07-from-source-base.md) section 6) |
 | Our own shim, reviewed (Q33) | Needs a verifiable legal entity, RSA-4096, SBAT, lockdown, and typically 2–3 months of review ([shim-review](https://github.com/rhboot/shim-review)) | Not a key-custody option as such; listed because it would change which keys users trust. Later, if at all |
 
-Fedora uses a dedicated signing service (sigul, moving to siguldry, [Fedora](https://docs.fedoraproject.org/bn/security/cryptography/signatures/)). Ubuntu signs Nvidia modules through Launchpad's signing service ([Launchpad](https://bugs.launchpad.net/bugs/1918134)). A cloud HSM with a gated job is the small-team version of the same idea.
+Fedora uses a dedicated signing service (sigul, moving to siguldry, [Fedora](https://docs.fedoraproject.org/bn/security/cryptography/signatures/)). Ubuntu signs Nvidia modules through Launchpad's signing service ([Launchpad](https://bugs.launchpad.net/bugs/1918134)).
 
-### 6.3 Rotation and revocation
+### 6.3 Creating the keys: the ceremony
 
-- **db key.**
-  - Certificates are valid for 10 years, as bootc's examples use ([bootc key management](https://bootc.dev/blog/2026-may-05-sealed-images-key-management/)).
-  - To rotate: our KEK adds the new db certificate, releases are signed with both for a transition, then the old one goes into dbx.
-  - Compromise: the same steps, done at once.
-- **PCR policy key.** Rotate by shipping UKIs with the new `.pcrpkey`. The running system re-enrolls the TPM objects under the new key, then removes the old binding.
-- **Module key.** It is built into the kernel, so it rotates with a kernel release.
-- **Image key.** Our update service's policy, which is inside the verified image, names the new key; the change ships with a release.
-- **What revocation cannot reach.** A machine that never comes online. dbx updates and SVN changes travel with updates.
+**Rules.** No private key ever appears on a screen, in a file on an ordinary disk, in a shell history, in a log, in the clipboard, or in any agent's context. The owner runs the ceremony personally, in a plain terminal, with no agent session running on the machine. Build agents write the script and test it end to end with throwaway keys and spare tokens; they never run it for real.
 
-### 6.4 Signing and bit-for-bit reproducible builds
+**Where it runs: the owner's Mac.** The offline keys are generated inside the tokens, so the Mac only ever sees their public halves and the PINs. The online key must end up on GitHub's servers anyway; it exists for a few seconds in the memory of one process on the Mac and is never written to disk. An offline computer is needed only for the alternative in question 12.
+
+**What the Mac needs.** The GitHub CLI (`gh`), logged in as the owner; OpenSSL (macOS ships LibreSSL; the script checks that it can make the keys and certificates, or uses a pinned OpenSSL); and Yubico's `ykman`. Installing `ykman` on the Mac needs the owner's approval (AGENTS.md). If the owner prefers not to install it, the token steps run from a Linux live USB stick on any PC instead.
+
+**The tokens.** Two YubiKey 5 series keys with firmware 5.7 or later, or an equivalent PIV token. Firmware before 5.7 has the EUCLEAK side channel on ECDSA, which needs the token in hand and expensive equipment ([Yubico YSA-2024-03](https://www.yubico.com/support/security-advisories/ysa-2024-03/)); our keys are RSA, but a 5.7 token costs nothing more. A YubiKey's PIV application can generate a key on the device and issue an attestation certificate proving that the key was generated there; an imported key cannot be attested ([Yubico](https://docs.yubico.com/yesdk/users-manual/application-piv/attestation.html)). Other makes were not checked.
+
+**The script** (to be written by the build agents, for example as `tools/keys/ceremony`):
+
+1. **Checks.** `gh` is logged in as the owner, who is an admin of the repository; no `GH_TOKEN` or similar variable from another tool is set; both tokens are factory-fresh. The script runs non-interactively, so nothing enters a shell history, with `umask 077`, and with tracing off.
+2. **The protected environment.** Creates or updates the `release-signing` environment through GitHub's API: the owner as required reviewer, deployments only from `main`, administrators not allowed to bypass (6.4). Prints the settings back for the owner to check on the web page.
+3. **The online key A.** In one process: generate an RSA-2048 key in memory; make its self-signed certificate (subject "Rouge release key A1", 10 years; the exact key usage and extended key usage are those the tamper suite showed both the firmware and the kernel accept); send the private key on standard input to `gh secret set RELEASE_KEY --env release-signing`. GitHub's API accepts a secret only after the client has encrypted it with the repository's public key, using libsodium ([GitHub](https://docs.github.com/en/rest/guides/encrypting-secrets-for-the-rest-api)), so it leaves the Mac encrypted. Only the certificate is written out. The process exits. No copy of A is kept: if it is ever lost, it is rotated (6.5).
+4. **Each token, in turn.** Reset its PIV application. The owner chooses a PIN and an unblocking code (PUK), typed only at the token tool's own prompt and written on paper by hand. The management key is set at random and stored on the token behind the PIN. Generate on the device, RSA-2048: K1 (or K2) in the signature slot, B1 (or B2) in a spare slot, each with "PIN always" and "touch always", so that every signature needs a finger on the token and nothing can sign silently while it is plugged in. Make each key's self-signed certificate on the token. Export the attestation certificates.
+5. **Public output.** A folder with the five certificates (A, B1, B2, K1, K2), the attestations, a fingerprint file (SHA-256 of each certificate and of each public key) and a short manifest. Nothing in it is secret. The orchestrator commits it, for example under `os/keys/`.
+6. **Paper.** The script prints one line per key: its name and the first 16 hex digits of its fingerprint. The owner copies these beside the PINs. Anyone can later compare them with the committed certificates.
+
+**Checking afterwards that the right key is in place, without revealing it.**
+
+- **A, in GitHub.** A small workflow in the `release-signing` environment (so it needs the owner's approval) loads the secret, derives its public key, compares its fingerprint with the committed certificate, signs a fixed message and verifies it with the committed certificate. It prints only "match" or "mismatch" and the fingerprint. The signing job runs the same check as its first step every time.
+- **The tokens.** The script reads the certificate in each slot, checks each attestation against Yubico's published root, signs a random message with each key (a touch each) and verifies it with the committed certificate. The yearly check (6.0, action 8) runs the same steps.
+
+**Where the offline keys live: the options compared** (D125).
+
+| Option | Exposure when made and used | If lost | Cost and effort |
+| --- | --- | --- | --- |
+| **Two tokens, each generating its own keys (recommended)** | The private keys never exist outside the tokens. Attested. A stolen token is useless without its PIN, which the token blocks after a few wrong tries (**from memory, unverified** for the exact count) | Losing one token loses its keys; the other token's keys still work (6.5 c) | Two tokens, roughly 50 to 100 dollars each (**from memory**). Machines trust three release keys instead of two |
+| One offline key, made on an offline computer and copied onto two tokens, plus an encrypted backup | The key exists once in software, on a computer booted offline from a live USB stick. Not attestable | Recoverable from the backup | Needs an offline computer and a longer ceremony. Keeps exactly two trusted keys, as D121 words it |
+| An encrypted file on two USB drives in two places | Every use decrypts the key onto a computer | Recoverable while one drive still reads; flash media left unpowered for years can lose data (**unverified**) | Cheap. The passphrase must be kept too |
+| Paper (printed key, or QR codes) | Restoring it puts the key on a computer | Survives decades if kept dry | Only sensible as the last backup of a file-based key |
+
+The recommendation is the first. For one person the larger risk is losing the key, not having it stolen. Two tokens in two buildings cover loss without the key ever existing in software.
+
+### 6.4 The signing job
+
+**Shape of the release workflow.** Every job runs on a GitHub-hosted runner, a fresh virtual machine. Self-hosted runners are not used: GitHub says they "should almost never be used for public repositories" ([GitHub, secure use](https://docs.github.com/en/actions/reference/security/secure-use)).
+
+1. **`build-a` and `build-b`.** Two independent unsigned builds, as `repro.yml` does today. No secrets.
+2. **`agree`.** Compares them and outputs the agreed digests (6.11).
+3. **`plan`.** Writes a one-page summary: the commit, the agreed digests, the security version, and the diff of the signing workflow, the signing scripts and the tools image since the last signed release, with any change in those shown first. No secrets. This is what the owner reads before approving.
+4. **`sign`**, with `environment: release-signing`:
+   - checks out the same commit with `actions/checkout` pinned by full commit SHA, without keeping credentials;
+   - downloads the unsigned artifacts and refuses them unless their digests equal the agreed ones;
+   - runs every tool from our own tools image, pulled by digest, not from the runner's packages;
+   - makes the key available only to the signing step: written to a file in the job's temporary directory, readable by the job's user only, deleted at the end;
+   - first checks that the key matches the committed certificate (6.3);
+   - signs the modules, computes the composefs digest, builds and signs the UKI and systemd-boot, signs the PCR 11 predictions, and signs the image;
+   - uploads the signed artifacts. Its token can only read the repository: no package write, no OIDC token.
+5. **`publish`.** No secret. Pushes the signed image, publishes the certificates, digests and expected measurements.
+6. **`integrity`.** The tamper suite on the signed image, with the production certificates (public halves) enrolled. A failure blocks publishing.
+
+**Rules for the `sign` job.** No third-party actions: only GitHub's own checkout and artifact actions, pinned by full SHA; GitHub can enforce SHA pinning for a repository ([GitHub changelog, 2025-08-15](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/)). No caches: GitHub warns that privileged workflows "share the same cache of the main branch" ([secure use](https://docs.github.com/en/actions/reference/security/secure-use)). Started only by a push to `main` or a manual run on `main`. No workflow in the repository uses `pull_request_target` or `workflow_run` to run code from a pull request.
+
+**The environment's settings**, as GitHub documents them ([deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)):
+
+- **Required reviewer: the owner.** Available on public repositories on every plan. A job "cannot access environment secrets until one of the required reviewers approves it."
+- **Deployment branches: `main` only.** Patterns are matched against the run's ref. "Forks with branches that match the protected branch name cannot deploy to the environment." No `refs/pull/*/merge` rule, which would let pull-request runs deploy.
+- **Administrators may not bypass.** By default they can; the environment is set to disallow it.
+- **Prevent self-review: on**, if agents have their own identity (question 18). Then a run started by an agent's push can be approved only by the owner, and an agent can never approve its own run. The owner never starts a signing run personally.
+- **The key is an environment secret**, never a repository or organization secret. GitHub states that "any user with write access to your repository has read access to all secrets configured in your repository" (secure use), since they can write a workflow that prints them. The reviewer and branch rules are what close that for an environment secret.
+
+**What each attacker can and cannot do.**
+
+| Attacker | Can | Cannot |
+| --- | --- | --- |
+| A pull request from a fork | Run our build workflows with a read-only token. "Secrets are not passed to the runner when a workflow is triggered from a forked repository" ([GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)) | Reach the environment: its ref is not `main`. Poison the signing job through a cache: it uses none |
+| Someone with write access (a collaborator, or a leaked agent token) | Push branches; open pull requests; push to `main` unless a rule stops it; start runs | Read the key without an approved run on `main`; change the environment's rules (administrators only); approve (not a reviewer) |
+| The same, with a malicious change to the signing path on `main` | Get the key, **if the owner approves that run without noticing the change** | Nothing else needed. This is the main residual risk. Limits: a ruleset on `main`; code owners on the signing files; the `plan` summary shows changes to the signing path first; the owner approves only when there are none, or after reading them |
+| An agent using the owner's own GitHub token | Approve the signing run itself: a required reviewer's classic token with `repo` scope can call GitHub's "review pending deployments" API ([GitHub](https://docs.github.com/en/rest/actions/workflow-runs#review-pending-deployments-for-a-workflow-run)) | This is why agents need their own identity (question 18) |
+| Whoever takes over the owner's GitHub account | Everything: approve, change the environment, read the key through a run | Limit: a hardware second factor (6.0, action 2) |
+| A compromised tool inside the `sign` job (our tools image, GitHub's checkout or artifact action, the runner image) | Copy the key | Pinning by digest and SHA narrows this; it does not remove it |
+| GitHub itself, if breached | Decrypt stored secrets | Outside our control |
+
+**What this does not protect against, compared with a cloud HSM.**
+
+- **A copied key works forever,** offline, leaving no trace. With an HSM, an attacker can sign only while they hold access, and the cloud provider logs every signature.
+- **No record of use** beyond GitHub's run logs, which an attacker with the key does not need.
+- **Revocation is slow and incomplete.** With an HSM, access is cut at once. With a copied key, the only remedy is the firmware path in 6.5, which misses machines that do not update.
+- **Neither** stops an approved malicious job from signing one bad release. Those signatures stay valid until revoked, in both cases.
+
+### 6.5 Rotation and revocation on installed machines
+
+**Facts the procedures rely on.**
+
+- **Changing db or dbx** is an authenticated write signed by a KEK. Microsoft's dbx updates work this way and reach millions of machines (2.10). An *append* write does not need a newer timestamp than the variable's last one: in EDK II, the reference firmware, the timestamp check is skipped for appends ([EDK II AuthService.c](https://qemu.googlesource.com/edk2/+/refs/heads/UDK2018/SecurityPkg/Library/AuthVariableLib/AuthService.c), read through a search summary). So a payload we sign once can be applied to any machine at any later time. Some firmware has mishandled older timestamps on appends ([edk2-devel](https://mail-archive.com/edk2-devel@lists.01.org/msg45886.html), search summary). **Untested on our machines.**
+- **Two signatures on one boot file are not relied on.** Firmware differs: EDK II accepts an image if any one signature is trusted, while U-Boot in 2020 required all of them ([edk2 wiki](https://github.com/lersek/edk2/wiki/SecurityPkg), [U-Boot thread](https://lore.kernel.org/all/3a30c76f-6813-fe85-379b-0b19ae99850f@gmx.de/), search summaries). Each boot file carries one signature.
+- **Revoking A in dbx** stops every program signed by A, including the systemd-boot and the fallback UKI already on the ESP. So each machine must have a boot loader and a UKI signed by another trusted key in place, and set as default, before the revocation is applied.
+- **PCR 7 measures db and dbx.** Any change to them changes PCR 7. The TPM side must accept the new value before the change is made, as systemd-pcrlock does with its predictions ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)).
+- **The TPM key list.** Every TPM object our policy protects (the TPM-resident key of [04](04-state-model.md) section 8.4, from which the machine ID, the machine area's key and each user's folder key are derived; the security version index of section 5) uses a `PolicyAuthorizeNV` policy. That policy points at one NV index, the **key list**, which holds the current rule: any one of the trusted PCR policy keys (A, B1, B2) together with the allowed PCR 7 values. Only a system that satisfies the current rule may rewrite it. A rotation therefore rewrites the list and leaves the TPM-resident key, and every value derived from it, unchanged. This is pcrlock's mechanism, which needs a TPM implementing version 1.38 or later of the TPM 2.0 specification ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)). systemd-cryptenroll's signed-policy option takes a single public key ([systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html)), so this is our own code. **Untested**, including whether the TPMs in the Framework 13 and the Alienware desktop support it.
+- **The update service** trusts image signatures from A, B1 and B2. Without B in that list, a machine could not accept the transition release after A is revoked.
+- **A transition release** is how a machine moves to a new db key: each release states which db keys it needs, and the update service installs the oldest release the machine still lacks before any later one. Transition releases stay downloadable indefinitely.
+
+**a. Routine rotation (A to a new key C, planned).**
+
+1. The owner, with one token, signs a db append adding C's certificate (K1).
+2. Release R1, still signed by A, carries C's certificate, that payload and the new key list (A, C, B1, B2). On each machine, the running system first rewrites the key list, allowing the PCR 7 value that db will have once C is added, then applies the db append. Nothing asks the user anything.
+3. Releases after R1 are signed by C.
+4. Months later, release R2, signed by C, carries a dbx entry for A, signed by the owner, and a key list without A. The machine applies it only once its boot loader and both UKIs on the ESP are signed by C.
+
+A machine switched off for a year boots its old release, which A still signs. Its update service installs R1 first, then R2, then the current release.
+
+**b. The GitHub-held key A leaks.**
+
+The owner, in about half a day, with one token:
+
+1. Deletes the GitHub secret, and makes a new online key C: in GitHub again once the cause is understood and fixed, or straight in a cloud key service.
+2. Signs with K1: a db append adding C, and a dbx append revoking A's certificate.
+3. Signs with B1 the **transition release T**: its systemd-boot and UKI, its PCR 11 policy and its image signature. T's security version is above every version A ever signed. Its kernel trusts C's module certificate and its modules are signed with C, so B1 makes only a handful of signatures, each with a touch.
+4. Publishes T, carrying the signed db and dbx payloads and a key list of C, B1 and B2.
+
+Each machine, in this order:
+
+1. Downloads T and checks its image signature against B1.
+2. Installs T's systemd-boot and UKI on the ESP and makes T the default.
+3. Rewrites the TPM key list to C, B1 and B2, allowing the PCR 7 value db and dbx will have after the change. The running system can do this because it satisfies the current list.
+4. Applies the db append (C), then the dbx append (A).
+5. Restarts into T, removes every A-signed file from the ESP, then updates to the current C-signed release.
+
+If it is interrupted before step 2, nothing has changed. After step 2, T is already in place, so the machine always has something it can start. If the firmware refuses the variable writes, T still starts (B1 is in db) but A is not revoked on that machine; the user is told. **Untested.**
+
+What A's thief can still do, and what does not stop:
+
+- Until a machine has run T, it trusts A completely. A thief who controls its network or our registry can serve it an update signed with A, and it will start. A public log of every signature we make (question 11 of section 12) would make that visible; it would not prevent it.
+- The security version does not stop the thief, who can sign any version number. It stops our own older releases. Only the dbx entry stops the thief's.
+- Nothing sealed to the TPM stops opening: the key list moves the trust to C, B1 and B2 while the derived keys stay the same. On a TPM that cannot hold the key list, T would instead create new TPM objects: the machine ID changes, the machine area gets a new key slot, and each user's folder key is moved to the new derivation at their next sign-in, while T can still open the old one.
+- A machine switched off for a year comes back trusting A, catches up through T, and is exposed to the first point until it does.
+
+**c. An offline key is lost.**
+
+- **One token lost or broken.** The other token still works. The owner buys a new token, generates B3 and K3, and with K2 ships a db append adding B3 and a key list with B3. A lost token whose PIN was not kept with it is useless to a finder. If the PIN may have been found with it, B1 is revoked with a dbx append signed by K2. **K1 can never be removed from installed machines:** the KEK list can only be changed with the PK, whose private half each machine discards at install (7.1). That residual risk is accepted, or the PK choice is revisited (question 20).
+- **Both tokens lost.** No more db or dbx changes can reach installed machines, and there is no emergency key. Machines go on trusting A. New offline keys can then reach a machine only through its firmware setup, by hand, on every machine. Until that is done, a leak of A cannot be revoked. This is why the tokens sit in two buildings and are checked every year.
+
+**d. The move to a cloud-held key.** It is the routine rotation of (a), with C created in the cloud key service and used through GitHub's OIDC (6.2). At the same time, the PCR policy, module and image signatures can each move to their own cloud key; each change ships in a release with no firmware write.
+
+**What depends on firmware or TPM behaviour we have not tested:**
+
+- authenticated append writes to db and dbx, signed by our KEK, on each first machine;
+- how each firmware handles their timestamps;
+- whether any firmware checks certificate expiry;
+- whether our PCR 7 predictions match what each firmware measures;
+- firmware updates that reset Secure Boot variables;
+- `PolicyAuthorizeNV` in each machine's TPM;
+- room in dbx for one more certificate entry.
+
+### 6.6 What a user's folder key is bound to
+
+**The mechanism of 3.4, restated.** The sign-in screen gives homed `K = HMAC(TPM-resident key, password)` instead of the password. The TPM computes the HMAC only while the key list's rule (6.5) is satisfied. This section is about what that rule demands of PCR 7 and PCR 4 on a given machine.
+
+**The states a machine can be in:**
+
+- **Verified:** Secure Boot on, with our keys.
+- **Not verified:** Secure Boot off. The firmware starts any boot program.
+- **Changing:**
+  - the user switches Secure Boot off in the firmware;
+  - the user switches it on with our enrollment tool. Turning it on in the firmware menu with the factory keys does not start our boot loader at all, so in practice it is turned on only through our tool;
+  - the firmware loses its settings, on a reset or a badly behaved firmware update. It usually returns to the factory keys with Secure Boot on (**untested** per vendor). Our boot loader then does not start until the user switches Secure Boot off or re-enrolls from the installer stick.
+
+**The options.**
+
+1. **Strict.** The TPM binding exists only on verified machines. On a machine without Secure Boot, folders open with the password alone (and the recovery key).
+2. **Bind to the state found at setup (recommended).**
+   - Verified: PCR 7 (Secure Boot on, our PK, KEK, db and dbx, our certificate approved the boot programs) plus the signed PCR 11.
+   - Not verified: PCR 7 as measured (Secure Boot off) **plus PCR 4**, which records the exact boot loader and UKI the firmware started, **plus** the signed PCR 11. Before each update, the running system checks the new boot loader's and UKI's signatures against A, B1 and B2, predicts the PCR 4 they will produce, and adds that to the key list, as pcrlock's `lock-uki` does ([systemd-pcrlock](https://www.freedesktop.org/software/systemd/man/latest/systemd-pcrlock.html)). This is measured boot in place of verified boot: anything else can start, but only our boot chain gets the folder key.
+3. **PCR 11 only, everywhere.** No dependence on Secure Boot state at all.
+
+**What happens to the user's data in each case.** In no option is data lost while the user has the recovery key or a backup. The options differ in when the recovery key is needed and in what an attacker gets.
+
+| Situation | 1. Strict | 2. State at setup (recommended) | 3. PCR 11 only |
+| --- | --- | --- | --- |
+| Verified machine: disk stolen | Guessing the password offline is impossible | Same | Same |
+| Verified machine: someone runs our genuine system patched in memory, through another signed loader, and the user types the password | Folder stays shut | Same | **Folder opens** (3.4, third row) |
+| Not-verified machine: disk stolen | **Password can be guessed offline** | Guessing needs this machine's TPM | Same as 2 |
+| Not-verified machine: someone changes the boot loader or UKI, and the user types the password | **Folder opens** | Folder stays shut: PCR 4 differs. The sign-in picture is missing | **Folder opens** if the attacker's loader starts our UKI and patches it |
+| User switches Secure Boot off on a verified machine | Recovery key, then the folder becomes password-only | Recovery key, then the folder is re-bound in not-verified mode, with the banner | No prompt |
+| User switches Secure Boot on with our tool | Folder gets its TPM binding at the next sign-in | No prompt: the tool allows the new PCR 7 first, and the not-verified rule is removed | No prompt |
+| Firmware loses its settings | Recovery key once | Recovery key once | No prompt |
+| An update that does not go through our update service (another OS writes the ESP) | No effect on verified machines | Recovery key on not-verified machines (PCR 4 not predicted) | No prompt |
+
+**Recommendation: option 2.** On a machine with Secure Boot off, the OS itself is not verified (D106), but nothing other than our boot chain can open a user's folder, and a weak password still cannot be guessed offline. It costs more prompts on not-verified machines, and PCR 4 prediction is fragile: firmware differs in what it records there, and pcrlock, which we would follow, is still marked experimental. **Untested.** If PCR 4 proves unworkable on a first machine, that machine falls back to option 1, and Settings says so.
+
+**What the recovery prompt says.** As in 3.5, and as Ubuntu tells its users: enter the recovery key only if you changed firmware settings yourself, otherwise someone may have tampered with this machine ([Ubuntu](https://ubuntu.com/desktop/docs/en/26.04/explanation/hardware-backed-disk-encryption/)). Typing the recovery key into a system that has been tampered with gives that system the folder. No design prevents that.
+
+**Sleep (D119).** In all three options the TPM is used at boot and at sign-in, never at resume.
+
+- **Default: the folder key stays in memory during sleep**, as [04](04-state-model.md) section 1.4 recommends. Waking never waits on the TPM. The lock screen checks the password with the folder already open. The cost: someone who takes a sleeping laptop and can read its memory (by freezing it or through a device with direct memory access) could get the key. The TPM binding does not change that.
+- **Option: lock folders on sleep** (homed's `lock-all`). Waking then needs a full sign-in, which asks the TPM for `K`. That needs the TPM's PCRs to survive sleep. With S3 sleep, Linux saves the TPM's state before sleeping and the firmware restores it on waking ([kernel commit](https://us-west-2b-production.gl-awslz.arm.com/linux-arm/linux-ae/-/commit/74d6b3ceaa17d111220c3f09f50f901bf955d7c8), search summary); firmware bugs on that path have been reported ([kernel bug 219383](https://bugzilla.kernel.org/show_bug.cgi?id=219383)). With s2idle the TPM stays powered (**from memory, unverified**). If the state were lost, the folder would not open after waking without the recovery key, which D119 does not allow. So this stays an option, off by default, offered only on machines where sleep and wake have been tested with it.
+- **Hibernation** is refused by the kernel under lockdown today. Patches proposed in 2026 would change that; whether any is merged was not confirmed ([LWN](https://lwn.net/Articles/1103190/), [LKML](https://lkml.iu.edu/2607.1/05091.html), search summaries). If hibernation is added, its image holds every signed-in user's folder key and must itself be encrypted to the TPM; that belongs to Q115.
+
+### 6.7 Recovery keys until a cloud service exists
+
+**What a recovery key is.** One per user. It uses systemd's format: 256 random bits, written as 64 characters in eight groups of eight, in "modhex", letters chosen because they sit at the same place on Western keyboard layouts ([systemd source](https://third-party-mirror.googlesource.com/systemd/+/refs/heads/master/src/shared/recovery-key.h), read through a mirror; [systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html) adds that it can be scanned as a QR code). homed can create one ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). For comparison: macOS's is 24 letters and digits, BitLocker's is 48 digits (below).
+
+It is never bound to the TPM. It is an ordinary key slot that opens the folder on any machine, and it is also a key slot of the user's backups ([20](20-backup.md) section 3).
+
+**What setup shows and asks.**
+
+1. After the password, a screen shows the key and says what it is for: "This key opens your folder and your backups if this computer cannot: after a repair, on another computer, or if you forget your password. Nobody else, including us, can open them for you."
+2. Three ways to keep it: print it; save it to a USB drive as text and a QR code; or write it down.
+3. The user types the last group back, to show they have it.
+4. It cannot be skipped (question 16).
+5. A copy is kept inside the user's own encrypted folder, so that Settings can show it again once the password is entered, as macOS keeps its key in the keychain. Settings can also make a new one; the old one stops working at once, and backups follow at their next run ([20](20-backup.md) section 3.4).
+
+**Where it opens the folder.**
+
+- **On this machine, when the TPM refuses.** The sign-in screen offers it, with the warning in 6.6. Once the folder is open, it is re-bound to the machine's current state, and the user is told what changed.
+- **On another machine.** The folder's image is copied across, and our account service takes it over with the recovery key. Whether homed can adopt a folder from another machine is **unverified**. homed's folders are LUKS2 images, and the recovery key is a LUKS key slot (**from memory, unverified**), so any Linux system with cryptsetup could open one.
+- **In a backup** ([20](20-backup.md)).
+
+**What it does not do.** It does not open other users' folders. It does not open the machine area directly: the user's own slot file inside the folder does ([04](04-state-model.md) section 3.6). If both the password and the recovery key are lost, the folder and its backups cannot be opened. Setup says so plainly.
+
+**What other systems do** (read 2026-12-11 in their own documentation):
+
+| System | The disk key is bound to | The recovery secret | Where it is kept |
+| --- | --- | --- | --- |
+| macOS (Apple silicon) | The user's password and the hardware UID; all key handling in the Secure Enclave | "A sequence of 24 random numbers and letters" | The user's keychain, synchronized by iCloud Keychain if the user uses it; optionally escrowed by an organization's device management ([Apple, FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web)) |
+| Windows (BitLocker) | The TPM, optionally with a PIN | A 48-digit recovery password | For a personal device with a Microsoft account, storing it in that account is "the default recommended recovery key storage method"; otherwise Entra ID, Active Directory, a file or paper ([Microsoft](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/recovery-overview)). The page does not say the copy in the account is unreadable by Microsoft |
+| ChromeOS | The user's Google account password and the TPM | None described. If the data cannot be decrypted, for example after the TPM is cleared, the system creates a new, empty vault | Local data is described as a subset of the user's cloud data ([Chromium](https://www.chromium.org/chromium-os/chromiumos-design-docs/protecting-cached-user-data/)); reading this as "local data is a cache" is ours |
+
+**What the later cloud escrow needs so that the service cannot read user data.**
+
+1. **The service holds only ciphertext.** The recovery key is encrypted on the machine to a secret only the user has, for example an escrow passcode. The service never holds anything that decrypts it.
+2. **Guessing that secret is limited by hardware the operators cannot reprogram.** Apple's iCloud Keychain escrow does this: HSM clusters allow 10 tries and then destroy the record, the rules are enforced in their firmware, and the cards that could change that firmware were destroyed ([Apple](https://support.apple.com/guide/security/escrow-security-for-icloud-keychain-sec3e341e75d/web)). Without such a limit, a short passcode could be guessed by the service itself.
+3. **Opt-in per user at setup.** Keeping the key only on paper stays possible, and the escrowed copy can be deleted.
+4. **Every retrieval** needs the user's account and a second factor, and is announced on the user's other devices.
+5. **A new recovery key replaces the escrowed one**, and the old record is destroyed.
+6. **The design and the code are published**, like this spec.
+
+Storing the key where the service can read it, which the Windows documentation does not rule out for Microsoft accounts, does not meet point 1.
+
+### 6.8 Rollback protection in the first signed release
+
+Section 5's mechanism stands: a security version in each signed UKI, the highest version run so far recorded in a TPM "bits" index, our initrd refusing anything lower, and the record advanced only after a good boot. In the light of this section:
+
+1. **The index is written under the key list** (6.5), not under one key, so a rotation does not strand it.
+2. **Bind TPM secrets to the version as well.** Each release's signed policy includes a check that the recorded version is not above its own. In TPM terms: `TPM2_PolicyNV`, testing that the bit for the next version is clear. An older release then cannot get the TPM's secrets even if its own initrd check is skipped. That matters with Secure Boot off, where nothing forces our initrd to run. This is our own code; systemd-measure signs only PCR values. **Untested.**
+3. **The version does not stop a stolen key.** The thief signs any version number. Only the dbx entry (6.5 b) stops the thief's releases. The version stops our own older releases.
+4. **The transition release T** gets a version above every version A has signed.
+5. **What must be in the first signed release**, because a release signed without it can never gain it: the initrd check, the bits index, the version term in each release's signed policy, and the key list. The key list could be added later, but only by re-creating every TPM object, which changes the machine ID and every derived key; it should not be left out.
+6. **A TPM without `PolicyAuthorizeNV`** (older than version 1.38) falls back to one TPM object per trusted key. **Untested.**
+
+Nothing else in section 5 changes.
+
+### 6.9 Is there still a developer mode?
+
+**Recommendation: no separate developer mode.** Settings and setup show one of four states, each with what it means:
+
+- **Verified:** Secure Boot on, with our keys.
+- **Not verified: Secure Boot is off.**
+- **Not verified: this machine also accepts debug builds.**
+- **Reduced protection: no TPM** (7.3).
+
+A developer who wants debug builds on real hardware enrolls the debug key with our enrollment tool, through the firmware's setup mode. That is the whole of it.
+
+**This changes one consequence recorded with D107.** D107's record says that enrolling the debug key cuts off TPM-bound data, as ChromeOS developer mode wipes it. That is not necessary. A debug build signs its PCR policy with the debug key, which is never in the TPM key list. So a debug build never gets the TPM's secrets on any machine, whatever is in its db. Our tool can therefore allow the new PCR 7 value for product builds before enrolling the debug key, and the user keeps their data. Whether to keep the ChromeOS-style cut-off anyway is question 19.
+
+What a developer mode might still mean is access to the host, such as a shell. That is Q10 and the vision's "no host terminal", outside this spec.
+
+### 6.10 Choices here that bear on Apple Silicon (Q114)
+
+- **The key list, the PCR policies, the version index and the not-verified binding of 6.6 all assume a TPM**, which Macs do not have under Linux today (Q114). Keep them behind one interface in our account service ("release a machine secret only to our signed system; record a version"), so that a Mac back end, the Secure Enclave if it proves usable, can be added without changing folders, backups or recovery keys.
+- **Two trusted keys and revocation must also exist in whatever verifies our kernel on a Mac** (the first-stage loader, Q114). If that verifier holds one key with no way to revoke it, rotation will never reach Macs. Ask for a key list from the start of the Mac work.
+- **RSA-2048 X.509 release keys** should be usable by any verifier; nothing found against.
+- **Recovery keys and the setup flow** do not depend on the platform.
+- **Dropping developer mode** costs nothing on Macs, which have their own boot security modes.
+
+### 6.11 Signing and bit-for-bit reproducible builds
 
 Signatures are outside the reproducible payload by definition ([01](01-base-system.md) section 4, item 6). The pipeline keeps them separable:
 
@@ -641,11 +926,29 @@ A third party then rebuilds, strips our signatures from our image, compares bit 
 
 The signing job is deliberately small: it receives artifacts and digests, not build tooling.
 
+**With a held key (D121), the kernel becomes reproducible.** Its element builds in A's committed certificate instead of a key generated in the build, and module signing moves into the signing job ([08](08-base-build.md) section 8.1). Nvidia's modules, built later, are signed there too.
+
 **Measured in week two** (x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 11):
 
 - **Unsigned images are bit-for-bit identical.** Two pairs of independent cold builds, with freedesktop-sdk's kernel, gave identical product and test images, down to the OCI manifest digest.
 - **Our kernel is not**, because its module key is generated in each build. Comparing it with its signatures stripped was not done.
 - **Sealed images are not**, and step 3's order does not hold as built. The signed systemd-boot sits inside `/usr` (`systemd-boot<arch>.efi.signed`, where `bootctl` looks for it), so it is part of the tree the composefs digest covers. Signing systemd-boot therefore changes the digest, and with it the UKI's command line. With a new test key in each CI job, four sealings of the same unsigned image gave four different digests. Stripping our signatures and comparing the rest, as described above, then needs one of two changes: the signed boot loader kept outside the digest (on the ESP only), or one held key, so that every sealing signs the same bytes. With one key two sealings should give the same digest; this is inferred, not tested.
+- **Consequence for the signing job.** While the signed boot loader is inside `/usr`, the signing job must run the whole sealing step (bootc's `ukify` path), not only sign. That works against "deliberately small". Recommended: keep the signed boot loader on the ESP only, outside the digest.
+
+### 6.12 Not verified in this section
+
+- Every firmware behaviour listed at the end of 6.5, on the Framework 13 and the Alienware desktop.
+- `PolicyAuthorizeNV` and the key list on those machines' TPMs; the version check through `TPM2_PolicyNV`.
+- PCR 4 prediction on those machines (6.6, option 2).
+- TPM state across S3 and s2idle on those machines (6.6, sleep).
+- Which key usage and extended key usage the firmware and our kernel both accept for one key.
+- Whether firmware accepts keys larger than RSA-2048; whether it checks certificate expiry.
+- That `gh secret set` encrypts on the client. GitHub's API requires the client to encrypt; that `gh` does so was not read in its source.
+- How many wrong PINs a YubiKey's PIV application allows; token prices.
+- Whether the image signature format can use an RSA key.
+- Whether homed can adopt a folder from another machine; whether its recovery key is a plain LUKS key slot.
+- Whether hibernation under lockdown has been allowed upstream.
+- Whether an environment's "prevent self-review" works as described for runs started by a separate agent identity.
 
 ---
 
@@ -687,9 +990,9 @@ So the guarantee holds with Microsoft's keys present **only if** user folders ar
   - A separate, explicit **developer mode** installs without it. It is labelled everywhere as "not verified", never binds user folders to the TPM, and never shows the sign-in picture.
   - If a product install later finds Secure Boot off, the TPM refusal and the banner in 3.5 apply.
 - **The risk the recommendation named now comes with the decision:** on a machine whose firmware loses its settings, Secure Boot can go off without the user acting, and the guarantee lapses. The notice is the only mitigation decided. It is not proof, since a modified system can omit it (3.5); only a TPM secret sealed to PCR 7 refusing to open is.
-- **Still open:** whether a separate developer mode survives at all, now that installing without Secure Boot needs none; debug images are covered by D107 (2.11).
+- **Still open:** whether a separate developer mode survives at all, now that installing without Secure Boot needs none; debug images are covered by D107 (2.11). Section 6.9 recommends none (question 17).
 - **Measured with Secure Boot off** (tamper test T10, x86_64, GitHub Actions, test keys; [08](08-base-build.md) section 9). The same installed disk, booted with stock firmware variables and no keys, boots and runs normally. Nothing stops a modified UKI or boot loader. PCR 7 differs from the Secure Boot boot; PCR 11 is the same. Only a secret sealed to PCR 7 in the TPM would notice, and none exists yet.
-- **What this means for Q104.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Secure Boot is not mandatory (D106). User folders are bound to the TPM (D120), so a system booted with Secure Boot off cannot open them if the binding includes the Secure Boot state (3.4). What the binding is tied to on a machine that runs with Secure Boot off all the time is not designed. Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
+- **What this means for Q104.** Today the guarantee rests entirely on Secure Boot staying on: with it off, a modified system would run, and nothing on the machine would refuse it. Secure Boot is not mandatory (D106). User folders are bound to the TPM (D120), so a system booted with Secure Boot off cannot open them if the binding includes the Secure Boot state (3.4). What the binding is tied to on a machine that runs with Secure Boot off all the time is proposed in section 6.6 (question 14): bind to the state found at setup, with PCR 4 standing in for the signature check when Secure Boot is off. Until a TPM-held secret exists, tamper test T10 has no pass criterion it can check.
 
 ### 7.3 Machines without a TPM
 
@@ -803,7 +1106,7 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
   - A verifier, such as a phone app or our web page, checks the quote against **published expected measurements** for every release. Those measurements are computable by anyone from the reproducible build.
   - systemd provides no verifier; Keylime or our own is needed.
   - Later work. Publishing expected PCR 11 values per release starts with the first signed release.
-- **Third parties: reproducible rebuild plus our transparency log** (6.4). Anyone can confirm that a published release is what the source produces and that we signed nothing else.
+- **Third parties: reproducible rebuild plus our transparency log** (6.11). Anyone can confirm that a published release is what the source produces and that we signed nothing else.
 
 ---
 
@@ -836,7 +1139,7 @@ T1–T9 and T14–T16 can run before any TPM work. T10–T13 and T17 need the TP
 **Ours to build:**
 
 1. Our build switched to a sealed UKI, with the command line in 2.9 and the `setup-root-conf` in 2.6.
-2. The signing job: a cloud HSM, OIDC, an approval gate, the two-build agreement, module and EFI signing, and publishing of digests and expected measurements.
+2. The key ceremony script and the signing job (6.3, 6.4): the online key as a GitHub environment secret with an approval gate (D121), the two-build agreement, module and EFI signing, and publishing of digests and expected measurements. Later, the move to a cloud-held key through OIDC (6.5 d). Also rotation support (6.5): the TPM key list, transition releases in the update service, and applying signed db and dbx payloads.
 3. The kernel with `MODULE_SIG_FORCE` and our real module certificate; Nvidia modules signed in the signing job.
 4. The tamper test suite (9.1) as a release gate.
 5. systemd-boot updates on the ESP, and boot counting for the composefs backend.
@@ -894,17 +1197,40 @@ The four main questions were 1, 2, 6 and 10. All four were decided on 2026-12-11
 
    Also: which cloud provider, and whether you accept being the approval step for weekly kernel releases. A second approver could be added later.
 
-   **Decided (D121): (a) to start**, a private key held as a GitHub secret, with machines trusting two keys so keys can be rotated, moving to a cloud-held key over time. Cost: a key held as a repository secret can be exposed by a compromise of the hosting account, of a workflow, or of an action the workflow uses, and with it an attacker could sign an OS our machines accept; the second trusted key is what makes recovery possible. **Decided (D125):** the second key's private half is generated and kept offline by the owner, never placed in GitHub. **Not designed:** how keys are created, the protected signing job, rotation on installed machines. No key exists yet; everything built so far uses throwaway test keys.
+   **Decided (D121): (a) to start**, a private key held as a GitHub secret, with machines trusting two keys so keys can be rotated, moving to a cloud-held key over time. Cost: a key held as a repository secret can be exposed by a compromise of the hosting account, of a workflow, or of an action the workflow uses, and with it an attacker could sign an OS our machines accept; the second trusted key is what makes recovery possible. **Decided (D125):** the second key's private half is generated and kept offline by the owner, never placed in GitHub. **Now proposed in section 6:** how keys are created (6.3), the protected signing job (6.4), rotation on installed machines (6.5); the choices it leaves are questions 12, 13, 18 and 20 below. No key exists yet; everything built so far uses throwaway test keys.
 7. **(Decided by D103: rollback protection is required; see section 5.)**
 8. **A sign-in picture sealed to the TPM, and a reserved key chord for the real sign-in screen?** **Recommended: both.**
 9. **Lockdown mode:** `integrity` (recommended) or `confidentiality`.
-10. **What may a debug build be?** (Q10) **Decided (D107), as recommended:** signed with a separate debug key that product machines never trust; installing it on real hardware means enrolling that key, which cuts off TPM-bound data, as ChromeOS developer mode does. With Secure Boot off (D106), nothing stops a debug build from starting.
+10. **What may a debug build be?** (Q10) **Decided (D107), as recommended:** signed with a separate debug key that product machines never trust; installing it on real hardware means enrolling that key, which cuts off TPM-bound data, as ChromeOS developer mode does. With Secure Boot off (D106), nothing stops a debug build from starting. Section 6.9 finds the cut-off unnecessary, since a debug build can never get the TPM's secrets; question 19.
 11. **Public transparency log for every signature we make?** **Recommended: yes**, so that a stolen key's signatures stand out.
+
+**New questions from the design of section 6 (2026-12-11).** Each has a recommendation. Questions 12, 14, 15, 16 and 18 are the owner's; the others are smaller and the orchestrator could adopt the recommendation.
+
+12. **The offline keys (D125): two tokens, or one key copied?**
+    - (a) **Two hardware tokens, each generating its own keys inside it, never exportable** (recommended). Machines trust three release keys (A, B1, B2) instead of two.
+    - (b) One offline key made on an offline computer and copied onto two tokens, with an encrypted backup. Exactly two trusted keys, as D121 is worded, but the key exists once in software.
+
+    (a) means no copy of the key ever exists outside a token, and losing one token is survivable (6.3, 6.5 c).
+13. **One online key for every purpose until the cloud move?** **Recommended: yes.** Key A signs boot files, PCR policies, modules and images. Splitting keys kept in the same secret protects nothing; the cheap ones split off at the cloud move (6.1).
+14. **What a user's folder is bound to when Secure Boot is off** (D106 with D120):
+    - (a) Strict: no TPM binding without Secure Boot; password only.
+    - (b) **Bind to the state found at setup: with Secure Boot off, PCR 4 stands in for the signature check, so only our boot chain opens the folder** (recommended).
+    - (c) PCR 11 only, everywhere.
+
+    (b) keeps folders shut to a modified boot chain even with Secure Boot off, and keeps weak passwords safe from offline guessing; it costs more recovery-key prompts on such machines and rests on untested PCR 4 prediction (6.6).
+15. **The folder key during sleep** (D119): **recommended: stays in memory by default**, so waking never depends on the TPM; "lock folders on sleep" as an option, offered only where tested (6.6).
+16. **The recovery key at setup:** **recommended: it cannot be skipped**; the user prints it, saves it to a USB drive or writes it down, and types its last group back; a copy inside the user's own folder lets Settings show it again. Cloud escrow later, opt-in, meeting the six conditions of 6.7.
+17. **Developer mode:** **recommended: none.** Four labelled states instead (6.9).
+18. **A separate GitHub identity for agents,** with no admin rights and not a reviewer of the signing environment: **recommended: yes.** With the owner's own token, an agent could approve a signing run through GitHub's API (6.4).
+19. **Does enrolling the debug key still cut off the user's data?** D107's record says it does, as ChromeOS does. **Recommended: no:** our tool allows the new Secure Boot state for product builds first, and debug builds never get the TPM's secrets anyway (6.9). This would change a consequence recorded with D107.
+20. **The per-machine platform key, private half discarded** (7.1): **recommended: keep it.** Accepted consequences: a lost KEK token can never be removed from installed machines (6.5 c), and Microsoft's future KEK updates, which are signed with each maker's platform key ([Microsoft](https://techcommunity.microsoft.com/blog/windows-itpro-blog/updating-microsoft-secure-boot-keys/4055324), search summary), will not apply on our machines; our installer enrolls Microsoft's current KEK itself.
+21. **Transition releases kept downloadable indefinitely** (6.5): **recommended: yes**, so that a machine switched off for years can still catch up through every key change.
 
 ---
 
 ## 13. Not verified
 
+- Everything listed in section 6.12, for the key, signing, rotation and recovery design.
 - Whether bootc 1.17.6 sealed UKIs, transient `/etc` and `verity=require` work together on btrfs on aarch64. On x86_64 they do, with test keys ([08](08-base-build.md) sections 7 and 9).
 - Why the kernel logs fs-verity errors on correct data (Q109, 2.5).
 - The systemd version in freedesktop-sdk 26.08.6, and so which of the v258–v263 features above are available without an element of our own.
@@ -954,5 +1280,10 @@ The four main questions were 1, 2, 6 and 10. All four were decided on 2026-12-11
   - The compositor reserves a secure key chord.
 - **[06-build-pipeline.md](06-build-pipeline.md):** its keyless cosign signing is superseded for the from-source image by section 6 here (that spec covers the Fedora reference only).
 - **[20-backup.md](20-backup.md):** note that TPM binding does not apply to backups; recovery keys are shared with section 3.4.
+- **From section 6 (2026-12-11), if the owner accepts it:**
+  - [04-state-model.md](04-state-model.md) section 1.4: the folder key stays in memory during sleep by default; "lock folders on sleep" is an option (6.6). Section 8.4: the TPM-resident key is protected by the key list (6.5), not by one public key. Section 15 item 14: answered by 6.7.
+  - [08-base-build.md](08-base-build.md) sections 7.1 and 8.1: the kernel builds in the committed certificate of key A; module signing and sealing move to the signing job; the signed boot loader should leave `/usr` (6.11).
+  - [20-backup.md](20-backup.md): the recovery key format and setup flow of 6.7; whether homed can enroll a given recovery key is still open there.
+  - [open-questions.md](open-questions.md): Q104's "to design" list now points to section 6; the new questions are section 12, questions 12 to 21.
 - **[README.md](README.md):** status of 21 becomes "Scope decided (D102, D103); design proposed, awaiting owner decision (Q104)".
 - **[00-vision.md](00-vision.md):** none; the integrity line already states the requirement.
