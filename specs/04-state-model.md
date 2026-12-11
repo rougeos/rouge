@@ -68,7 +68,7 @@ GPT disk
                                                     /var/cache/systemd/home (if Q54)         item 3
 ```
 
-- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Whether bootc installs and updates with this layout is being confirmed by a build test.
+- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Whether bootc installs and updates with this layout is being confirmed by a build test. Where later sections still say "the data partition", read "the users' and machine's subvolumes". In particular, factory reset (section 10) becomes deleting those subvolumes, not erasing a partition; that section is to be rewritten once the build test has confirmed the layout.
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
