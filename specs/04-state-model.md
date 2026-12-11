@@ -475,7 +475,7 @@ What none of these stop: an app with network access reading documents and sendin
 
 If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-app-model.md) section 4.2).
 
-**Reset one user** (keep the account and `~/user`; run as the user signs out, or by an administrator with the user's password). D112 lets each user wipe their own account; whether that is this operation, removal below, or both, is open (section 15):
+**Reset one user** (keep the account and `~/user`; run as the user signs out, or by an administrator with the user's password). This is not the "wipe" of D112: D128 defines that as removal, below. Reset stays a separate operation:
 
 1. Sign the user out; stop their agents and environments.
 2. With the folder activated, delete the `apps` and `config` subvolumes and recreate them empty. This removes app data and records, the Flatpak installation, container images and environments, VPNs and every setting.
@@ -483,7 +483,7 @@ If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-ap
 4. Keep `~/user` and its snapshots, the account record, password and picture.
 5. At the next sign-in a fresh keyring is created (saved passwords are gone; warn) and the desktop starts with defaults. A new machine-area secret is written into the new `config`, and their old keyslot is replaced (section 3.6.2).
 
-**Remove a user** (administrator; the user is signed out first if needed):
+**Remove a user** (an administrator, or the user themselves: this is what "wiping one's own account" means, D128; the user is signed out first if needed). Everything associated with the account is deleted, other accounts are untouched, and shared config, the Wi-Fi networks and Bluetooth devices included, is kept:
 
 1. Stop anything of theirs still running.
 2. Erase the keyslots of `/home/<user>.home` (`cryptsetup luksErase`), then `homectl remove <user>`. That deletes the image, the host record copy and the blob directory (the account card). Whether `homectl remove` already erases the header is **(unverified)**; the explicit erase makes it moot.
@@ -610,7 +610,7 @@ Questions 1 to 4 and 9 were decided on 2026-12-11 and are kept for the record.
 
 **Opened by the decisions of 2026-12-11** (for the orchestrator to place in `open-questions.md`):
 
-11. **Wiping one's own account (D112):** is it the reset in section 10 (keeps `~/user`), the removal (erases the folder), or both? May the last administrator wipe their own account?
+11. **Wiping one's own account (D112):** **decided (D128):** it is removal: the account and all its data are deleted, without affecting other accounts or the Wi-Fi and Bluetooth settings. Still open (Q116): may the last administrator wipe their own account, and does wiping touch that user's off-machine backups (proposed: no).
 12. **No administrator can sign in (D112):** the machine cannot then be factory-reset from the OS. The remaining route is reinstalling from installation media, which is not designed.
 13. **Connectivity checks before sign-in (D113):** allowed or not?
 14. **Recovery keys (D120):** until a cloud service exists, how the user keeps their recovery key, and what setup asks of them.

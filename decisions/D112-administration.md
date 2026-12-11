@@ -1,12 +1,12 @@
 ---
 id: D112
 title: Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset
-status: decided
+status: refined
 date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D128]
 specs:
   - specs/04-state-model.md
 ---
@@ -39,7 +39,7 @@ The rest of the proposal was accepted as put. The orchestrator's reasons for it,
 ## Costs and accepted consequences
 
 - **If no administrator can sign in, the machine cannot be reset from the OS.** For example, the only administrator forgot their password and lost their recovery key, or left. The remaining route is reinstalling from installation media. That route is not designed (open in [04-state-model.md](../specs/04-state-model.md) section 15).
-- **What "wipe their own account" does is not designed.** The spec has two operations: resetting a user, which keeps their files in `user/` and clears their apps and settings, and removing a user, which erases their folder. Which one, or both, a user may do to their own account is open. So is whether the last administrator may wipe their own account, since the spec says the last administrator cannot be removed.
+- **What "wipe their own account" does** was settled later the same day by [D128](D128-wipe-own-account.md): it removes the account and all its data.
 - Any signed-in user can join a network or pair a device for the whole machine, since those are shared (D35).
 - How administrator status is recorded (inside each user's signed account record, with the signing key derived from the TPM) was in the proposal's background, not in the question. It stays the spec's recommendation.
 

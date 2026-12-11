@@ -103,7 +103,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D36](D036-btrfs.md) | The filesystem is btrfs | decided | 2026-12-10 |
 | [D110](D110-machine-area.md) | Shared config sits in one small encrypted area, opened by the TPM or by any user signing in | decided | 2026-12-11 |
 | [D111](D111-account-cards.md) | Account cards are kept at machine level, readable before sign-in | decided | 2026-12-11 |
-| [D112](D112-administration.md) | Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset | decided | 2026-12-11 |
+| [D112](D112-administration.md) | Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset | refined | 2026-12-11 |
 | [D113](D113-before-sign-in.md) | Before anyone signs in, only time sync and OS updates run | decided | 2026-12-11 |
 | [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | decided | 2026-12-11 |
 | [D120](D120-tpm-bound-user-folders.md) | Each user's folder key is bound to the TPM as well as the password, with a recovery key | decided | 2026-12-11 |
@@ -121,6 +121,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D118](D118-x11-through-xwayland.md) | X11 apps are allowed through an optional XWayland in a separate process | decided | 2026-12-11 |
 | [D124](D124-all-of-flathub.md) | The app catalog includes all of Flathub | refined | 2026-12-11 |
 | [D127](D127-flathub-direct-first.md) | Flathub is added through its own servers at first, beside our own registry | decided | 2026-12-11 |
+| [D128](D128-wipe-own-account.md) | Wiping one's own account removes it and all its data | decided | 2026-12-11 |
 
 ### Agents and safety
 
