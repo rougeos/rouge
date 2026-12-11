@@ -12,6 +12,7 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - If you are a delegated agent: stay inside the scope of your brief, and report what you did, what you verified, and what you could not verify.
 - Delegated agents do not commit or push to `main`. The orchestrator commits there after reviewing the work. When a brief names a work branch (needed for anything that runs in GitHub Actions), the agent may commit and push to that branch only, from its own git worktree under `build/worktrees/`, and never force-pushes.
 - The repository is public. Never write secrets, personal details, or local machine paths into tracked files.
+- Commits carry no agent attribution. Do not add `Co-Authored-By` trailers, "Generated with" lines, or any other mention of the agent or model that wrote the change, in commit messages or pull request descriptions. This holds for every agent, whatever its own defaults say.
 
 ## Specs
 
