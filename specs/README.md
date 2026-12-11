@@ -11,7 +11,7 @@ One file per area. Each spec separates decisions from open questions.
 | [03-app-model.md](03-app-model.md) | Flatpak or OCI, `~/apps/` layout | Decided: Flatpak (D21). Layout and access rules to be revised for D22 to D25 |
 | [04-state-model.md](04-state-model.md) | Users, the three folders, per-user encryption, and what the machine may hold | Revised for D22 to D28; its open points are Q6, Q14 and Q47 to Q52 |
 | [05-agent-runtime.md](05-agent-runtime.md) | Agent environments, isolation, safeguards | Proposed, awaiting owner decision |
-| 06-build-pipeline.md | Fedora bootc image slice: the comparison baseline | Being wrapped up |
+| [06-build-pipeline.md](06-build-pipeline.md) | Fedora bootc image slice, kept in `reference/fedora-bootc/` as the comparison baseline | Implemented in part: aarch64 builds; not bit-for-bit (one metadata string differs) |
 | [07-from-source-base.md](07-from-source-base.md) | The from-source base: freedesktop-sdk, BuildStream, bootc delivery | Decided (D18); first two weeks planned in section 8 |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 

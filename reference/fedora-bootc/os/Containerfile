@@ -1,0 +1,90 @@
+# The OS image: Fedora image mode (bootc), see specs/01-base-system.md and
+# specs/06-build-pipeline.md. Build it with tools/build.sh, which supplies the
+# reproducibility flags (--source-date-epoch, --rewrite-timestamp, ...).
+#
+# Stages:
+#   rpms     fetches and verifies the locked RPMs (the only stage with network)
+#   system   base image + locked RPMs + our identity, built offline
+#   debug    system + serial-console root login; for development only
+#   product  system, unchanged; the default target (last stage)
+
+# Base: quay.io/fedora/fedora-bootc:45 (45.20261210.0), pinned by the digest
+# of its multi-arch index, so one pin covers x86_64 and aarch64. Update it with
+# tools/update-base.sh, then regenerate the RPM lock (tools/lock-rpms.sh).
+ARG BASE_IMAGE=quay.io/fedora/fedora-bootc@sha256:34955621fd9ea2d0a5601c6590ccbc34695f2f50090678cfe8d34e2e7b1897b7
+
+# ---------------------------------------------------------------------------
+# rpms: download exactly the RPMs in rpms.lock.yaml for this architecture,
+# check each SHA-256 against the lock and each signature against the Fedora
+# keys shipped in the base image. Nothing from this stage enters the image
+# except the verified .rpm files, mounted read-only into the next stage.
+FROM ${BASE_IMAGE} AS rpms
+# Optional: serve the locked RPMs from another host (our own mirror, later).
+ARG RPM_MIRROR=
+COPY rpms.lock.yaml /lock/rpms.lock.yaml
+COPY scripts/fetch-rpms.py /lock/fetch-rpms.py
+RUN python3 /lock/fetch-rpms.py /lock/rpms.lock.yaml /rpms \
+ && rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary \
+ && rpmkeys --checksig /rpms/*.rpm
+
+# ---------------------------------------------------------------------------
+# system: everything the product needs under any desktop. No network.
+FROM ${BASE_IMAGE} AS system
+ARG SOURCE_DATE_EPOCH
+
+# Directories some packages leave in /var, declared as tmpfiles.d entries so
+# systemd creates them at boot (bootc lint: var-tmpfiles).
+COPY files/usr/lib/tmpfiles.d/rouge-var.conf /usr/lib/tmpfiles.d/rouge-var.conf
+
+# Install exactly the locked set. All repositories are disabled and the
+# network is off, so dnf cannot pull in anything that is not in the lock;
+# a missing dependency fails the build. --allowerasing lets generic-release*
+# replace fedora-release* (Fedora trademark rule for modified derivatives).
+# Signatures were already checked in the rpms stage, against the base image's
+# keys, so dnf's own check of local files is not needed here.
+#
+# The cleanup runs in the same step so the deleted files never reach a layer.
+# Determinism and hygiene: remove caches, logs, runtime directories and
+# package-manager state the install produced. /var in the image is unpacked
+# only at first install, so it should hold nothing we did not mean to ship;
+# the base image has only /var/lib/rpm-state, /var/run and /var/tmp. dnf5's
+# transaction history and install-reason database record wall-clock times and
+# are not used on an image-mode system; the base image ships them empty.
+RUN --network=none --mount=type=bind,from=rpms,source=/rpms,target=/rpms \
+    dnf install -y \
+      --disablerepo='*' \
+      --setopt=install_weak_deps=False \
+      --setopt=localpkg_gpgcheck=False \
+      --allowerasing \
+      /rpms/*.rpm \
+ && if rpm -qa 'fedora-release*' 'fedora-logos*' | grep .; then \
+      echo "Fedora branding packages are still installed" >&2; exit 1; \
+    fi \
+ && rm -rf /var/cache/* /var/log/* /var/lib/dnf /var/tmp/* /tmp/* \
+           /var/lib/AccountsService /var/lib/flatpak \
+           /run/dnf /run/selinux-policy \
+           /usr/lib/sysimage/libdnf5/* \
+ && find /var /run -mindepth 1 -maxdepth 2 | sort
+
+# Product identity (placeholder values, kept in os/identity/os-release).
+COPY identity/os-release /usr/lib/os-release
+
+LABEL org.opencontainers.image.title="Rouge OS (development)" \
+      org.opencontainers.image.description="Placeholder identity; see os/identity/os-release"
+
+# ---------------------------------------------------------------------------
+# debug: development only, never published. Root logs in automatically on the
+# serial console, which the kernel is told to use. The product has no host
+# terminal (pillar 6); this stage exists only to debug boots (open question
+# Q10). Build it with tools/build.sh --debug (podman build --target debug).
+FROM system AS debug
+COPY debug/serial-getty-autologin.conf /usr/lib/systemd/system/serial-getty@.service.d/90-rouge-debug-autologin.conf
+COPY debug/kargs-debug-console-aarch64.toml /usr/lib/bootc/kargs.d/90-rouge-debug-console-aarch64.toml
+COPY debug/kargs-debug-console-x86_64.toml /usr/lib/bootc/kargs.d/90-rouge-debug-console-x86_64.toml
+LABEL org.opencontainers.image.title="Rouge OS (development, DEBUG: serial root login)"
+RUN bootc container lint --fatal-warnings
+
+# ---------------------------------------------------------------------------
+# product: the default target. Linting is the last build step.
+FROM system AS product
+RUN bootc container lint --fatal-warnings

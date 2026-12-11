@@ -1,0 +1,186 @@
+# Build the OS image natively on x86_64 and aarch64, lint it (inside the
+# build), and measure reproducibility by building twice and diffing.
+#
+# NOT YET RUN. Written alongside specs/06-build-pipeline.md; see that spec for
+# what was verified locally and what was not.
+#
+# Publishing (push to the registry, multi-arch index, cosign signature) is
+# gated on the repository variable ROUGE_IMAGE, which is deliberately unset:
+# the registry image name and the repository's visibility are open owner
+# questions (Q9). When it is set (for example to ghcr.io/OWNER/NAME), pushes
+# to main publish; pull requests never do.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The one place the published image name comes from. Empty = no publishing.
+  PUBLISH_IMAGE: ${{ vars.ROUGE_IMAGE }}
+
+jobs:
+  build:
+    name: build ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    outputs:
+      digest-x86_64: ${{ steps.push.outputs.digest-x86_64 }}
+      digest-aarch64: ${{ steps.push.outputs.digest-aarch64 }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Free disk space
+        # Two builds, their uncompressed and compressed exports and the base
+        # image need roughly 20 GB.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Show inputs
+        run: |
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+          grep '^ARG BASE_IMAGE=' os/Containerfile
+          sha256sum os/rpms.lock.yaml
+
+      # Build A and build B, both from scratch (--no-cache), then compare.
+      # Every build runs `bootc container lint --fatal-warnings` as its last
+      # step, so a lint failure fails here. The probe exits non-zero when the
+      # two images differ; that is expected today and must not fail the job.
+      - name: Build twice and compare (reproducibility probe)
+        id: probe
+        run: |
+          set +e
+          tools/repro-probe.sh --arch ${{ matrix.arch }} --no-diffoscope
+          status=$?
+          set -e
+          if [ ! -f build/probe-${{ matrix.arch }}/report/summary.txt ]; then
+            echo "::error::probe produced no report (build failure?)"; exit 1
+          fi
+          if [ "$status" = 0 ]; then
+            echo "::notice::${{ matrix.arch }}: the two builds are bit-for-bit identical"
+          else
+            echo "::warning::${{ matrix.arch }}: the two builds differ; see the probe artifact"
+          fi
+          {
+            echo "### Reproducibility probe, ${{ matrix.arch }}"
+            echo '```'
+            head -40 build/probe-${{ matrix.arch }}/report/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload probe results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repro-probe-${{ matrix.arch }}
+          path: |
+            build/probe-${{ matrix.arch }}/
+            build/*.build.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Push image (gated)
+        id: push
+        if: env.PUBLISH_IMAGE != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          digest="$(tools/push.sh --arch ${{ matrix.arch }} --source-tag probe-a \
+                      --dest-tag "${GITHUB_SHA}-${{ matrix.arch }}" | tail -1)"
+          echo "digest-${{ matrix.arch }}=$digest" >> "$GITHUB_OUTPUT"
+
+  diffoscope:
+    # Byte-level report on every differing file. diffoscope's container is
+    # published for amd64 only, so this runs on an x86_64 runner for both
+    # architectures' probe results.
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download probe results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: repro-probe-*
+          path: probe
+      - name: Run diffoscope
+        run: |
+          . tools/lib.sh
+          for dir in probe/repro-probe-*/probe-*; do
+            [ -d "$dir/report/files/a" ] || { echo "no differing files in $dir"; continue; }
+            docker run --rm -v "$PWD/$dir:/p" "$DIFFOSCOPE_IMAGE" \
+              --text /p/diffoscope.txt --max-report-size 20000000 /p/report/files/a /p/report/files/b || true
+          done
+      - name: Upload diffoscope reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diffoscope
+          path: probe/*/probe-*/diffoscope.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+  publish:
+    # Multi-arch index and keyless cosign signature. Gated like the push.
+    needs: build
+    if: vars.ROUGE_IMAGE != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing through GitHub OIDC
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Push multi-arch index
+        id: index
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          digest="$(tools/push-index.sh "$GITHUB_SHA" \
+            "${{ needs.build.outputs.digest-x86_64 }}" \
+            "${{ needs.build.outputs.digest-aarch64 }}" | tail -1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | cosign login "${PUBLISH_IMAGE%%/*}" -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes "$PUBLISH_IMAGE@$DIGEST"

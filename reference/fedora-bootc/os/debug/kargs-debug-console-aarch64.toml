@@ -1,0 +1,4 @@
+# DEBUG BUILDS ONLY (Containerfile stage "debug"). Kernel console, and with it
+# a serial getty, on the first PL011 serial port (QEMU virt machine).
+kargs = ["console=tty0", "console=ttyAMA0,115200n8"]
+match-architectures = ["aarch64"]

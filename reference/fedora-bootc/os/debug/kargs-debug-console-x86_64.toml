@@ -1,0 +1,4 @@
+# DEBUG BUILDS ONLY (Containerfile stage "debug"). Kernel console, and with it
+# a serial getty, on the first 16550 serial port.
+kargs = ["console=tty0", "console=ttyS0,115200n8"]
+match-architectures = ["x86_64"]

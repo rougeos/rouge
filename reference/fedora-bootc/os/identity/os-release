@@ -1,0 +1,19 @@
+# Product identity of the OS image. PLACEHOLDER VALUES: the product name,
+# version scheme, variant and URLs are not decided yet. This is the one file
+# to change; the build copies it verbatim to /usr/lib/os-release
+# (/etc/os-release is a symlink to it).
+#
+# Fedora's trademark rules require a modified derivative not to present itself
+# as Fedora, so NAME, ID and PRETTY_NAME must never say Fedora. ID_LIKE=fedora
+# is a factual compatibility hint that tools (dnf, bootc-image-builder) read;
+# it does not claim to be Fedora.
+NAME="Rouge"
+ID=rouge
+ID_LIKE=fedora
+VERSION_ID=0.1
+VERSION="0.1 (development)"
+PRETTY_NAME="Rouge 0.1 (development)"
+VARIANT="Development build"
+VARIANT_ID=dev
+ANSI_COLOR="0;31"
+DEFAULT_HOSTNAME="rouge"

@@ -1,0 +1,63 @@
+# Input for the RPM lockfile. Every RPM the image installs on top of the base
+# image is resolved from this list into rpms.lock.yaml by tools/lock-rpms.sh.
+# The image build installs exactly the locked set, offline. After editing this
+# file, run tools/lock-rpms.sh and commit both files together.
+#
+# Resolution runs against the rpmdb of the pinned base image (the BASE_IMAGE
+# argument in os/Containerfile), so only packages missing from the base, or
+# needed in a newer version, are locked.
+contentOrigin:
+  repos:
+    # Fedora's master mirror, so release and updates metadata are consistent
+    # with each other. Updates keeps only the newest build of each package, so
+    # locked URLs stop resolving once Fedora pushes a newer build. Mirroring
+    # the locked RPMs into storage we control is the named next step.
+    - repoid: fedora
+      baseurl: https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/$basearch/os/
+    - repoid: updates
+      baseurl: https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/$basearch/
+
+arches:
+  - x86_64
+  - aarch64
+
+# Weak dependencies (Recommends) are off: everything installed is listed here
+# or is a hard dependency of something listed here.
+installWeakDeps: false
+
+# Needed to replace fedora-release* with generic-release*.
+allowerasing: true
+
+packages:
+  # Branding: Fedora's trademark rules require a modified derivative to drop
+  # fedora-release* and fedora-logos*. The generic packages replace them; our
+  # own identity is then written over /usr/lib/os-release (os/identity/).
+  - generic-release
+  - generic-release-common
+  - generic-logos
+
+  # GPU userspace (Mesa). No Nvidia: a later -nvidia variant layers on top.
+  - mesa-dri-drivers
+  - mesa-vulkan-drivers
+  - mesa-libEGL
+  - mesa-libGL
+  - mesa-libgbm
+  - vulkan-loader
+
+  # Audio
+  - pipewire
+  - pipewire-alsa
+  - pipewire-pulseaudio
+  - wireplumber
+
+  # Networking. NetworkManager itself is in the base image.
+  - NetworkManager-wifi
+
+  # Apps. Podman is in the base image.
+  - flatpak
+
+  # Basic fonts
+  - google-noto-sans-fonts
+  - google-noto-serif-fonts
+  - google-noto-sans-mono-fonts
+  - google-noto-color-emoji-fonts
