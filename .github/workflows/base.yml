@@ -105,3 +105,5 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/boot.yml
+    with:
+      run-id: ${{ github.run_id }}

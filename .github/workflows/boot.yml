@@ -45,7 +45,9 @@ defaults:
     shell: bash
 
 env:
-  PUSH_IMAGE_RUN: '48703006212'
+  PUSH_IMAGE_RUN: '48717308634'
+  # When base.yml calls this workflow, github.event_name is still 'push';
+  # a direct push is told apart by the missing run-id input.
 
 jobs:
   boot:
@@ -54,8 +56,8 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        fix: ${{ fromJSON(github.event_name == 'push' && '["normalize"]' || format('["{0}"]', inputs.fix || 'none')) }}
-        filesystem: ${{ fromJSON(github.event_name == 'push' && '["btrfs", "ext4"]' || inputs.filesystems || '["default"]') }}
+        fix: ${{ fromJSON(github.event_name == 'push' && !inputs.run-id && '["none"]' || format('["{0}"]', inputs.fix || 'none')) }}
+        filesystem: ${{ fromJSON(github.event_name == 'push' && !inputs.run-id && '["btrfs", "ext4"]' || inputs.filesystems || '["default"]') }}
         include:
         - arch: x86_64
           runner: ubuntu-24.04
