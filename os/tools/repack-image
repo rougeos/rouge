@@ -1,0 +1,12 @@
+#!/bin/bash
+# Diagnostic: rewrite an image's single layer through podman (export and
+# import), keeping its config labels. Used to test whether a problem comes
+# from the layer tar that build-oci writes.
+#   os/tools/repack-image SOURCE_REF TARGET_REF
+set -euo pipefail
+src="$1"; dst="$2"
+labels=$(podman image inspect "${src}" --format '{{range $k, $v := .Labels}}--change=LABEL={{$k}}={{$v}} {{end}}')
+cid=$(podman create "${src}" /bin/true)
+# shellcheck disable=SC2086
+podman export "${cid}" | podman import ${labels} - "${dst}"
+podman rm "${cid}" >/dev/null

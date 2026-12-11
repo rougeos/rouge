@@ -3,7 +3,8 @@
 # login prompt on the serial console.
 #   os/tools/boot-qemu ARCH DISK.raw SERIAL_LOG [TIMEOUT_SECONDS]
 # Environment: QEMU_ACCEL (kvm, hvf or tcg; default: kvm on Linux, hvf on macOS),
-#   FIRMWARE_DIR (where edk2 firmware lives), SWTPM (set to 0 to skip the TPM).
+#   FIRMWARE_DIR (where edk2 firmware lives), AARCH64_CODE and AARCH64_VARS
+#   (explicit aarch64 firmware files), SWTPM (set to 0 to skip the TPM).
 set -uo pipefail
 arch="$1"; disk="$2"; log="$3"; timeout="${4:-600}"
 work="$(dirname "${log}")"
@@ -17,7 +18,7 @@ case "${arch}" in
   aarch64)
     qemu=qemu-system-aarch64
     machine=(-machine virt -cpu "$([ "${accel}" = tcg ] && echo max || echo host)")
-    code="${FIRMWARE_DIR}/edk2-aarch64-code.fd"; vars_tmpl=""
+    code="${AARCH64_CODE:-${FIRMWARE_DIR}/edk2-aarch64-code.fd}"; vars_tmpl="${AARCH64_VARS:-}"
     tpmdev=tpm-tis-device ;;
 esac
 vars="${work}/efivars-${arch}.fd"
@@ -37,7 +38,7 @@ start=$(date +%s)
 "${qemu}" -accel "${accel}" "${machine[@]}" -smp 4 -m 4096 \
   -drive if=pflash,format=raw,unit=0,readonly=on,file="${code}" \
   -drive if=pflash,format=raw,unit=1,file="${vars}" \
-  -drive file="${disk}",format=raw,if=virtio \
+  -drive file="${disk}",format="$(case "${disk}" in *.qcow2) echo qcow2;; *) echo raw;; esac)",if=virtio \
   -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
   "${tpm[@]}" \
   -display none -serial file:"${log}" -monitor none &
