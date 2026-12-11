@@ -498,10 +498,7 @@ The app dominates a desktop's memory: GNOME Calculator alone is 200–280 MB.
 
 **Not shown**
 
-- The real-GPU path is written but untested; the test machine has no GPU. To be run in the GPU-accelerated VM.
-- Single-app mode does not yet size the app to the output; the first fix did not work.
-- Shadows are misplaced at fractional scale 1.5; window sizing at that scale is correct.
-- Layer-shell clients, popup grabs, clipboard and dmabuf import were not exercised.
+- Real-hardware GPU performance. The GPU path itself now runs; see the follow-up below.
 - Pixman cannot draw rounded corners or shadows without a small change to Smithay's pixman renderer.
 
 **Consequences for the design**
@@ -509,6 +506,27 @@ The app dominates a desktop's memory: GNOME Calculator alone is 200–280 MB.
 - Section 5's design (one headless compositor process per agent, each with its own session bus) is confirmed as workable.
 - Each agent desktop needs a unique socket name and its own runtime directory.
 - Which software renderer agent desktops use without a GPU, and whether they need the modern look, are open (Q61, Q62).
+
+**Follow-up on a GPU and on screen (branch `spike/compositor-gpu`, reviewed 2026-12-10)**
+
+Run in the GPU-accelerated VM of section 10.2, which was otherwise idle. These numbers replace the earlier ones taken under load.
+
+- The GPU path works: OpenGL ES on the VM's virtual GPU, with the same output as the software paths.
+- GPU buffer sharing (dmabuf) works once the compositor tells clients which device it uses (linux-dmabuf version 4 with feedback). Without that, GTK 4 apps drew windows with no text. Offering dmabuf on the software paths crashed Mesa, so those offer shared memory only.
+- A first real-display backend (DRM/KMS with libseat and libinput, about 350 lines) puts the compositor on the VM's screen, with rounded corners and shadows, keyboard and pointer input, and frames driven by page flips.
+- Shell panels (a layer-shell bar), popup menus and clipboard between apps all work. Popups needed popup grabs, which the first version lacked.
+- Both known bugs are fixed: single-app mode now fills the output, and shadows are correct at scale 1.5.
+
+| Per desktop at 1920×1080 | GPU (virtual, through the VM) | OpenGL ES on llvmpipe | pixman |
+| --- | --- | --- | --- |
+| Idle CPU and wake-ups | 0 | 0 | 0 |
+| Threads | 2 | 14 | 1 |
+| Compositor memory (RSS) | 62 MB | 151 MB | 17.5 MB |
+| GNOME Calculator memory | 123 MB | 234 MB | 234 MB |
+| Scrolling a large terminal, compositor CPU | 6–15% | 265% | 6% |
+| Start to first frame, median | 88–188 ms | 116 ms | 9 ms |
+
+The GPU column measures the VM's virtual GPU, where every buffer upload crosses to the host; it is not a measure of real hardware. Still not shown: real-hardware GPU performance, frame pacing at the display's refresh rate, cursor themes, keyboard repeat, hot-plug and multiple outputs.
 
 ### 10.2 GPU-accelerated development VM (`desktop/dev/gpu-vm/`)
 
