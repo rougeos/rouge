@@ -60,5 +60,6 @@ config:
           'org.opencontainers.image.title': 'Rouge'
           'org.opencontainers.image.version': '%{image-version}'
     EOF
-  # build-oci's tar layout trips bootc's composefs import; see the script.
+  # build-oci leaves out the tar end-of-archive marker, which bootc's
+  # composefs import rejects; rewrite the layer (see the script).
   - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}"

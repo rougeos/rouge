@@ -2,16 +2,18 @@
 """Rewrite the layers of an OCI image layout so that bootc's composefs
 backend can import them.
 
-freedesktop-sdk's build-oci writes each regular file with a custom PAX
-record (freedesktopsdk.checksum.sha256), and names entries "./path" under a
-"." root entry. bootc 1.17.6 (composefs-rs 0.10.0) fails to import such a
-layer with "Unexpected EOF in splitstream", while the same files written by
-podman import fine. This rewrites each layer with plain names and without
-the custom PAX records, keeping ownership, modes, mtimes, links and
-extended attributes, then updates the manifest, config and index.
+freedesktop-sdk's build-oci (26.08.6, oci_builder/image_builder.py,
+build_layer) hashes and copies the layer tar before the tarfile object is
+closed, so the blob lacks tar's end-of-archive marker (two zero blocks).
+podman tolerates that; bootc 1.17.6 (composefs-rs 0.10.0) fails with
+"Unexpected EOF in splitstream". Rewriting the layer with Python's tarfile
+writes a complete archive. While at it, it drops the "." root entry, the
+"./" name prefixes and the custom freedesktopsdk.* PAX records (each of
+those changes alone was tested and is not needed for the fix). Ownership,
+modes, mtimes, links and extended attributes (file capabilities included)
+are kept. The manifest, config and index are updated to the new digests.
 
 Usage: normalize-layers.py LAYOUT_DIR [--keep-checksum] [--keep-dot-names]
-(the --keep flags turn off one change each, to find which one matters)
 Layers must be uncompressed (build-oci with gzip: disabled).
 """
 import hashlib
