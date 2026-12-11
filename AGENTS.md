@@ -22,6 +22,17 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - Only the orchestrator changes a decision in a spec. Delegated agents propose changes in their report.
 - [specs/open-questions.md](specs/open-questions.md) is the single list of open questions and decisions. The orchestrator maintains it. If you hit a question that is the owner's to answer, report it; do not answer it yourself.
 
+## Decision records
+
+Every core decision is recorded clearly enough to be published. The project will have a public site, in the manner of Oxide's RFDs, where people and agents can read the rationale behind each core decision. Write every record for that reader: someone with no access to our conversations.
+
+- One file per core decision in `decisions/`, named after its ID in [specs/open-questions.md](specs/open-questions.md) (for example `decisions/D018-from-source-base.md`). The table in `open-questions.md` stays as the index, one line per decision.
+- A record states, in this order: the decision in one or two sentences; its status (decided, superseded, or reversed) and date; who decided; the problem and context; the options that were considered; why this option was chosen; what it costs and which consequences were accepted; what it supersedes or is superseded by; and links to the specs that hold the detail.
+- Record the real reasons. If the reason was a preference, a constraint or a bet, say so. Do not invent a rationale that was not given; if a reason is missing, ask.
+- A decision that is changed is not edited away: the old record is marked superseded and links to the new one, so the history can be read.
+- Records are written when the decision is made, in the same change that updates the specs.
+- The usual limits for a public repository apply: no secrets, personal details or local machine paths.
+
 ## Targets and infrastructure
 
 - The repository is `rougeos/rouge`. The org's older repos (`rougelegacy`, `rouge-akmods`, `rouge-config`, `rouge-registry`) are legacy; do not read from or write to them unless asked.
