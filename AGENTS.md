@@ -31,6 +31,12 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - Builds run on GitHub Actions and publish to GHCR.
 - On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.
 
+## The owner's machine
+
+- Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.
+- Do not install anything on the Mac itself without the owner's approval. Installing inside an OrbStack machine, a container or a VM is fine.
+- If something must live outside the project folder, say so in your report, with its location and size, so it can be removed later.
+
 ## Privacy
 
 - Do not put the project name, the owner's name, or any detail of this repo into web searches or requests to outside services.
