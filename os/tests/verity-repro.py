@@ -28,8 +28,10 @@ fails verification; the folio is not marked up to date, and the next read
 succeeds. Fixed upstream by "btrfs: fix the fsverity callback where
 unexpected range is verified" (commit 254e15591ee4, in 7.4-rc and 7.3.8).
 Compressed extents trigger it almost always; uncompressed files trigger it
-where a large folio spans two extents (--chunk-kib with fsync between
-chunks makes many extents).
+where a large folio spans two extents (--chunk-kib makes many extents).
+Folios grow with the readahead window, so the loop device's read_ahead_kb
+matters: at the default 128 KiB a folio never spans two 128 KiB compressed
+extents (--read-ahead-kb 4096 lets folios grow past that).
 """
 import argparse
 import errno
@@ -94,7 +96,7 @@ def main():
     p.add_argument("--files", type=int, default=64)
     p.add_argument("--size-mib", type=int, default=4)
     p.add_argument("--passes", type=int, default=3)
-    p.add_argument("--chunk-kib", type=int, default=0, help="write in chunks with fsync between (more extents)")
+    p.add_argument("--chunk-kib", type=int, default=0, help="write all files in interleaved chunks with fsync between (many extents)")
     p.add_argument("--read-ahead-kb", type=int, default=None)
     p.add_argument("--workdir", default="/var/tmp")
     p.add_argument("--label", default="")
@@ -116,20 +118,28 @@ def main():
             sh("mkfs.ext4", "-q", "-F", "-O", "verity", dev)
         sh("mount", *(["-o", a.write_opts] if a.write_opts else []), dev, mnt)
         expected = {}
-        for i in range(a.files):
-            data = content(i, size)
-            path = os.path.join(mnt, f"f{i:04d}")
-            with open(path, "wb") as f:
-                if a.chunk_kib:
-                    step = a.chunk_kib << 10
-                    for off in range(0, size, step):
-                        f.write(data[off:off + step])
-                        f.flush()
-                        os.fsync(f.fileno())
-                else:
+        paths = [os.path.join(mnt, f"f{i:04d}") for i in range(a.files)]
+        datas = [content(i, size) for i in range(a.files)]
+        if a.chunk_kib:
+            # Interleaved chunks, each made durable before the next, so that
+            # every file is many separate extents, as an object written
+            # piecewise by bootc can be.
+            step = a.chunk_kib << 10
+            files = [open(p, "wb") for p in paths]
+            for off in range(0, size, step):
+                for f, data in zip(files, datas):
+                    f.write(data[off:off + step])
+                    f.flush()
+                    os.fsync(f.fileno())
+            for f in files:
+                f.close()
+        else:
+            for p, data in zip(paths, datas):
+                with open(p, "wb") as f:
                     f.write(data)
-            enable_verity(path)
-            expected[path] = hashlib.sha256(data).hexdigest()
+        for p, data in zip(paths, datas):
+            enable_verity(p)
+            expected[p] = hashlib.sha256(data).hexdigest()
         extents = ""
         if os.path.exists("/usr/bin/filefrag") or os.path.exists("/usr/sbin/filefrag"):
             extents = sh("filefrag", os.path.join(mnt, "f0000"), check=False).strip()

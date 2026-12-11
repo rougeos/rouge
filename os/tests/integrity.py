@@ -282,11 +282,13 @@ REPRO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verity-repro.p
 # the booted image on loop devices backed by memory: no virtual disk is
 # involved, so only the guest kernel's filesystem read path is measured.
 REPRO_CASES = [
-    ("btrfs-zstd", "--fs btrfs --write-opts compress-force=zstd"),
-    ("btrfs-zstd-ra0", "--fs btrfs --write-opts compress-force=zstd --read-ahead-kb 0"),
-    ("btrfs-chunked", "--fs btrfs --chunk-kib 64"),
-    ("btrfs-plain", "--fs btrfs"),
-    ("ext4-chunked", "--fs ext4 --chunk-kib 64"),
+    ("btrfs-zstd-ra4096", "--fs btrfs --write-opts compress-force=zstd --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra4096", "--fs btrfs --chunk-kib 64 --read-ahead-kb 4096"),
+    ("btrfs-chunked4-ra4096", "--fs btrfs --chunk-kib 4 --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra128", "--fs btrfs --chunk-kib 64"),
+    ("btrfs-plain-ra4096", "--fs btrfs --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra0", "--fs btrfs --chunk-kib 64 --read-ahead-kb 0"),
+    ("ext4-chunked64-ra4096", "--fs ext4 --chunk-kib 64 --read-ahead-kb 4096"),
 ]
 
 
@@ -310,7 +312,7 @@ def t_verity_repro():
         _, k = v.run("uname -r")
         out.append(f"kernel: {k}")
         for label, args in REPRO_CASES:
-            _, o = v.run(f"python3 -I /run/verity-repro.py {args} --files 48 --size-mib 4 --passes 3 "
+            _, o = v.run(f"python3 -I /run/verity-repro.py {args} --files 32 --size-mib 4 --passes 3 "
                          f"--workdir /run --label {label} 2>&1 | grep -E 'SUMMARY|EXTENTS|Error|error'", timeout=900)
             out.append(o)
         _, o = v.run("journalctl -k -b --no-pager | grep 'FILE CORRUPTED' | head -3")

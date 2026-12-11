@@ -103,17 +103,58 @@ def record(image, kit):
     os.unlink(helper.name)
     if image not in outputs:
         raise SystemExit(f"{image} was not rebuilt after vmlinux; recorded: {[t for t, _ in steps]}")
+    # Thin archives (kbuild's lib.a and built-in.a) only name their members.
+    todo = [p for p in inputs if p.endswith(".a")]
+    while todo:
+        a = todo.pop()
+        with open(a, "rb") as f:
+            if f.read(8) != b"!<thin>\n":
+                continue
+        for m in subprocess.run(["ar", "t", a], check=True, stdout=subprocess.PIPE, text=True).stdout.split():
+            for cand in (m, os.path.join(os.path.dirname(a), m)):
+                if os.path.isfile(cand):
+                    cand = norm(cand)
+                    if cand not in inputs:
+                        inputs.add(cand)
+                        if cand.endswith(".a"):
+                            todo.append(cand)
+                    break
     inputs -= outputs
     inputs |= {"vmlinux", "System.map", "scripts/insert-sys-cert"}
+    # fixdep leaves these out of deps_ on purpose (it lists the CONFIG_
+    # options used instead); every compile reads them.
+    for extra in ("include/linux/kconfig.h", "include/linux/compiler-version.h", "include/linux/compiler_types.h"):
+        if os.path.isfile(extra):
+            inputs.add(extra)
+    for gen in ["include/generated"] + [os.path.join("arch", a, "include", "generated")
+                                         for a in os.listdir("arch") if os.path.isdir(os.path.join("arch", a, "include", "generated"))]:
+        for root, _, files in os.walk(gen):
+            inputs.update(norm(os.path.join(root, f)) for f in files)
     tree = os.path.join(kit, "tree")
     for p in sorted(inputs):
         dst = os.path.join(tree, p)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(p, dst)
+    # vmlinux without its debug information: every command that reads it
+    # strips it (objcopy -S) or reads only its symbols (nm), so the result
+    # is the same, and the kit is much smaller.
+    subprocess.run([os.environ.get("CROSS_COMPILE", "") + "objcopy", "--strip-debug",
+                    os.path.join(tree, "vmlinux")], check=True)
     dirs = sorted({os.path.dirname(t) for t, _ in steps} | {os.path.dirname(os.path.join(".", t)) for t, _ in steps})
+    # The variables kbuild exports to its commands (tool names such as XZ or
+    # KGZIP, which helper scripts read), as the build had them.
+    env = subprocess.run(["make", "-s", "--no-print-directory", "run-command", "KBUILD_RUN_COMMAND=env -0"],
+                         check=True, stdout=subprocess.PIPE).stdout.decode()
+    exported = []
+    for item in env.split("\0"):
+        name, sep, value = item.partition("=")
+        if (sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and (os.environ.get(name) != value or name in ("ARCH", "SRCARCH", "CROSS_COMPILE"))
+                and not name.startswith("MAKE") and name not in ("MFLAGS", "KBUILD_RUN_COMMAND", "PWD", "OLDPWD", "SHLVL", "_")):
+            exported.append(f"export {name}={shlex.quote(value)}")
     with open(os.path.join(kit, "relink.sh"), "w") as f:
         f.write("#!/bin/sh\n# Rebuild the boot image from vmlinux: the commands kbuild ran, recorded\n"
                 "# by os/files/kernel/relink-kit.\nset -eu\ncd \"$(dirname \"$0\")/tree\"\nexport LC_ALL=C\n")
+        f.write("\n".join(sorted(exported)) + "\n")
         f.write("mkdir -p " + " ".join(shlex.quote(d) for d in dirs if d and d != ".") + "\n")
         for target, cmd in steps:
             f.write(f"# {target}\n{cmd}\n")

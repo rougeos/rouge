@@ -50,9 +50,13 @@ class VM:
         sockpath = os.path.join(work, f".serial-{os.getpid()}-{id(self)}.sock")
         if os.path.exists(sockpath):
             os.unlink(sockpath)
-        args = ["qemu-system-x86_64", "-accel", self.accel, "-cpu", "host",
+        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", "host",
                 "-smp", "4", "-m", str(self.memory), "-display", "none", "-monitor", "none"]
-        if self.secure_boot:
+        if self.arch == "aarch64":
+            # Secure Boot on aarch64 needs no SMM: the variable store is
+            # protected by the firmware itself (edk2 ArmVirtQemu).
+            args += ["-machine", "virt"]
+        elif self.secure_boot:
             args += ["-machine", "q35,smm=on",
                      "-global", "driver=cfi.pflash01,property=secure,value=on",
                      "-global", "ICH9-LPC.disable_s3=1"]
@@ -78,9 +82,11 @@ class VM:
                 time.sleep(0.1)
             else:
                 raise RuntimeError(f"swtpm did not create {tsock}")
+            # aarch64: ppi=off, or QEMU 11.1 aborts under HVF (HV_BAD_ARGUMENT).
+            tpmdev = "tpm-tis-device,ppi=off" if self.arch == "aarch64" else "tpm-tis"
             args += ["-chardev", f"socket,id=chrtpm,path={tsock}",
                      "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-                     "-device", "tpm-tis,tpmdev=tpm0"]
+                     "-device", f"{tpmdev},tpmdev=tpm0"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
         self.logf = open(self.log_path, "ab")
