@@ -20,6 +20,11 @@ import threading
 import time
 
 
+# systemd's terminal context sequences (OSC 3008), which its shell profile
+# and services write around every command; they are not command output.
+OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
 class Timeout(Exception):
     pass
 
@@ -168,7 +173,7 @@ class VM:
         time.sleep(2)
         for _ in range(20):
             m = self.mark()
-            self.send("\nstty -echo; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+            self.send("\nstty -echo; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
                 return self.boot_seconds
@@ -183,7 +188,9 @@ class VM:
         p, match = self.wait(rf"{tag} (\d+)", timeout, since=m)
         if p is None:
             raise Timeout(f"command did not finish: {cmd}")
-        out = self.text()[m:]
+        with self.lock:
+            out = self.buf[m:].decode("utf-8", "replace")
+        out = OSC.sub("", out)
         out = out[: out.find(tag)] if tag in out else out
         out = out.replace("\r", "").strip("\n")
         rc = int(match.group(1))

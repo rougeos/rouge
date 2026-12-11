@@ -36,6 +36,27 @@ podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
   -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "${target}:/target" \
   "${ref}" bootc install to-filesystem --source-imgref "containers-storage:${ref}" \
   --generic-image "$@" /target
+
+# Read back every object of the composefs store: fs-verity checks each block,
+# so a read error means the object on disk is not what was written. Done once
+# with the install's caches, and once after a cold remount.
+verify_objects() {
+  local bad=0 n=0 f
+  while IFS= read -r -d '' f; do
+    n=$((n + 1))
+    cat "$f" >/dev/null 2>&1 || { bad=$((bad + 1)); [ "${bad}" -le 5 ] && echo "  unreadable: ${f#${target}/}"; }
+  done < <(find "${target}/composefs/objects" -type f -print0)
+  echo "objects read back ($1): ${n}, unreadable: ${bad}"
+}
+verify_objects "warm"
+sync
+umount "${target}"
+losetup -d "${dev}"
+sync; echo 3 > /proc/sys/vm/drop_caches
+dev=$(losetup --find --show --partscan "${disk}")
+udevadm settle || true
+mount -o subvol=@os "${dev}p2" "${target}"
+verify_objects "cold"
 umount "${target}"
 # The sibling subvolume must be exactly as we left it.
 mount "${dev}p2" "${target}"

@@ -38,8 +38,8 @@ permissions:
   actions: read
 
 env:
-  PUSH_IMAGE_RUN: '48737256430'
-  PUSH_KERNEL: fdsdk
+  PUSH_IMAGE_RUN: '48764550824'
+  PUSH_KERNEL: rouge
   RUN_ID: ${{ inputs.run-id }}
   KERNEL: ${{ inputs.kernel }}
   ONLY: ${{ inputs.only }}

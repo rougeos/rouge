@@ -235,8 +235,9 @@ STATE_CHECKS = [
     ("os-release", "grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release"),
     ("secure boot", "bootctl status 2>/dev/null | grep -iE 'secure boot|measured|tpm2 support|stub' | head -8"),
     ("cmdline", "cat /proc/cmdline"),
-    ("root mount", "findmnt -no SOURCE,FSTYPE,OPTIONS /"),
-    ("etc and var", "findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS /etc; findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS /var; findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS /sysroot"),
+    ("root mount", "findmnt -rno SOURCE,FSTYPE,OPTIONS /"),
+    ("etc and var", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /etc; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /sysroot"),
+    ("verity errors", "journalctl -k -b --no-pager | grep -c 'FILE CORRUPTED'; journalctl -k -b --no-pager | grep 'FILE CORRUPTED' | head -3"),
     ("lockdown", "cat /sys/kernel/security/lockdown; cat /proc/sys/kernel/tainted"),
     ("kernel", "uname -r; grep -c . /proc/modules"),
     ("module key", "cat /proc/keys 2>/dev/null | grep -i asymmetri | head -5"),
@@ -270,15 +271,16 @@ def t_baseline():
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
-            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require",
+            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; no fs-verity error",
                    False, f"{e}\n{tail(v)}")
             return None
         st = state(v)
         signed = open(A.uki_cmdline).read().strip()
         ok = ("enabled" in st["secure boot"].lower() and st["cmdline"].strip() == signed
-              and "verity=require" in st["root mount"])
+              and "verity=require" in st["root mount"]
+              and st["verity errors"].strip().splitlines()[:1] == ["0"])
         record("B0", "Untouched sealed disk, Secure Boot on",
-               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require",
+               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; no fs-verity error",
                ok, f"login after {secs:.0f} s\nsigned cmdline: {signed}\n{fmt_state(st)}", boot_seconds=round(secs, 1))
         v.poweroff()
         A.baseline = st
@@ -297,7 +299,10 @@ def t_transient():
         writes = ["/etc/rouge-marker", "/etc/systemd/system/rouge-marker.service", "/var/rouge-marker",
                   "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/home/rouge-marker",
                   "/var/log/rouge-marker"]
-        targets = [l.split()[0] for l in mounts.splitlines() if l.strip() and l.split()[0] not in ("/",)]
+        # The EFI system partition (/boot) is writable and persists by design:
+        # what boots from it is checked by the firmware's signature check.
+        targets = [l.split()[0] for l in mounts.splitlines()
+                   if l.startswith("/") and l.split()[0] not in ("/", "/boot")]
         writes += [t.rstrip("/") + "/rouge-marker-mount" for t in targets]
         res = []
         for w in writes:
