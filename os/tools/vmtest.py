@@ -193,6 +193,8 @@ class VM:
         out = OSC.sub("", out)
         out = out[: out.find(tag)] if tag in out else out
         out = out.replace("\r", "").strip("\n")
+        # The shell prints its prompt ("$ ") before the end marker.
+        out = re.sub(r"(?:\n|^)\$ ?$", "", out.rstrip(" ")).rstrip("\n")
         rc = int(match.group(1))
         if check and rc != 0:
             raise RuntimeError(f"{cmd} failed ({rc}): {out}")

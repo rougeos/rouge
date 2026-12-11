@@ -275,6 +275,17 @@ def t_baseline():
                    False, f"{e}\n{tail(v)}")
             return None
         st = state(v)
+        # Every object of the store, read inside the booted system: which
+        # fail fs-verity, and whether they still fail after the caches are
+        # dropped (a disk problem) or not (a read-path problem).
+        _, st["verity read-back"] = v.run(
+            "cd /sysroot/composefs/objects && find . -type f > /run/objs; wc -l < /run/objs; "
+            "bad=$(while read -r f; do cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; done < /run/objs); "
+            "echo \"unreadable: $(printf '%s' \"$bad\" | grep -c .)\"; printf '%s\\n' \"$bad\" | head -5 | "
+            "while read -r f; do [ -n \"$f\" ] && echo \"$f inode $(stat -c %i \"$f\") size $(stat -c %s \"$f\")\"; done; "
+            "sync; echo 3 > /proc/sys/vm/drop_caches; "
+            "again=$(printf '%s\\n' \"$bad\" | while read -r f; do [ -n \"$f\" ] && { cat \"$f\" >/dev/null 2>&1 || echo \"$f\"; }; done | grep -c .); "
+            "echo \"still unreadable after dropping caches: $again\"", timeout=1500)
         signed = open(A.uki_cmdline).read().strip()
         ok = ("enabled" in st["secure boot"].lower() and st["cmdline"].strip() == signed
               and "verity=require" in st["root mount"]
