@@ -420,3 +420,34 @@ Nothing was installed on the Mac itself.
 5. **Is depending on Fedora's shim acceptable** after leaving Fedora, or should we plan for setup-mode enrollment or our own shim review?
 6. **Timeline tolerance.** Dakota's experience suggests the base work alone can take months. Is it acceptable for the desktop work to wait on it, or must base work run behind the desktop?
 7. **Hardware scope for v1** (Q8). The from-source route makes us responsible for kernel and firmware behaviour on every machine we claim to support, especially aarch64 laptops.
+
+## 11. Desktop dependencies checked against freedesktop-sdk 26.08.6
+
+Added by the orchestrator on 2026-12-10, after the switch (D18). The desktop work's provisional list of native dependencies (section 11 of [02-desktop-environment.md](02-desktop-environment.md)) was checked against the element files of tag `freedesktop-sdk-26.08.6`. This is a check by file name and, for Mesa, by build options. Versions, the options each library is built with, and whether an element is part of the default image were not checked.
+
+| Need | In freedesktop-sdk 26.08.6? |
+| --- | --- |
+| Wayland, wayland-protocols, libxkbcommon, xkeyboard-config | Yes |
+| Mesa EGL, GLES, GBM, libdrm | Yes |
+| Software rendering: llvmpipe (OpenGL) and lavapipe (Vulkan) | Yes, on both architectures (`extensions/mesa/mesa.yml`) |
+| Vulkan loader and headers | Yes (`vulkan-icd-loader`) |
+| pixman, fontconfig, FreeType, SQLite, at-spi2-core | Yes |
+| D-Bus (daemon and dbus-broker) | Yes |
+| libseat, libinput, systemd with udev, libei | Yes |
+| Podman with crun, conmon, netavark, aardvark-dns, passt, fuse-overlayfs | Yes (no slirp4netns; passt takes its place) |
+| Flatpak, bubblewrap, xdg-desktop-portal (frontend), ostree, composefs | Yes |
+| PipeWire, WirePlumber, ALSA, NetworkManager, BlueZ, iwd, wpa_supplicant | Yes |
+| Kernel, linux-firmware, shim, sbsigntools, fwupd, tpm2-tss, cryptsetup, btrfs-progs | Yes |
+| Fonts: Noto (all hinted families, which covers Arabic, Hebrew, Devanagari and Thai), Noto CJK, Noto Emoji | Yes |
+| Rust toolchain, LLVM | Yes |
+| OpenSSL, libxcb, libX11 (only if GPUI is chosen) | Yes |
+| GTK 3 | Yes |
+| Input-method framework (fcitx5 or the IBus daemon) | **No.** Only the client libraries `fcitx5-gtk` and `libibus` are present. Ours to add. |
+| JavaScript runtime (Node.js or Bun) | **No.** Ours to add if TypeScript apps go ahead. |
+| Orca and a speech synthesizer | **No.** Ours to add if screen-reader output is in scope. |
+| GTK 4, libadwaita, Qt | **No.** Not needed on the host if third-party apps run as Flatpaks with their own runtimes; needed only if a host component links them. |
+| xdg-desktop-portal-gtk (fallback portal backend) | **No.** |
+| bootc | **No.** Expected; to be added as our element. |
+| AccountsService, efibootmgr | **No.** |
+
+On aarch64, Mesa's Vulkan drivers do not include the virtio (Venus) driver that the x86_64 build has, so Vulkan inside an aarch64 VM would fall back to lavapipe.
