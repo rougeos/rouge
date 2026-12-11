@@ -1,0 +1,4 @@
+# The initrd never offers a shell (spec 21 sections 2.7 and 2.11): if it
+# fails (for example, the OS image does not match the signed digest), the
+# machine restarts instead of stopping in emergency mode.
+kargs = ["rd.shell=0", "rd.emergency=reboot"]

@@ -1,5 +1,7 @@
 # Configuration that makes the image a composefs-native bootc image, with
-# /etc and /var rebuilt in memory at every boot.
+# /etc and /var rebuilt in memory at every boot, the users' and machine's
+# subvolumes mounted from the OS's own btrfs filesystem, and a machine ID
+# derived from the TPM.
 kind: manual
 
 sources:
@@ -19,7 +21,12 @@ config:
   - install -Dm644 00-rouge.toml "%{install-root}%{indep-libdir}/bootc/install/00-rouge.toml"
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
-  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 50-rouge-volatile.toml
+  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 50-rouge-volatile.toml
+  - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
+  - |
+    m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-machine-id"
+    install -Dm755 -t "$m" dracut/90rouge-machine-id/module-setup.sh dracut/90rouge-machine-id/rouge-machine-id.sh
+    install -Dm644 -t "$m" dracut/90rouge-machine-id/rouge-machine-id.service
   (?):
   - kernel == "rouge":
       install-commands:

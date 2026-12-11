@@ -7,7 +7,7 @@ name: kernel
 
 on:
   push:
-    branches: [base/week2]
+    branches: [main, base/week3]
     paths: [os/elements/kernel/**, os/elements/freedesktop-sdk.bst, .github/workflows/kernel.yml]
   workflow_dispatch:
     inputs:
@@ -25,10 +25,12 @@ defaults:
 
 concurrency:
   group: kernel-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   OWN_CACHE: ${{ github.event_name == 'push' || inputs.own-cache }}
+  # kernel.yml runs only on pushes to our own branches and by hand, never for
+  # pull requests, so its cache saves are never a pull request's.
 
 jobs:
   kernel:

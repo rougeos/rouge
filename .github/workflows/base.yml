@@ -8,11 +8,17 @@
 name: base
 
 on:
+  # main gets its own runs, so that it has a tested head and a warm cache
+  # that every branch can restore from; base/week3 is this week's work.
   push:
-    branches: [base/week2]
-    # Changes to the tests, sealing and comparison tools do not rebuild.
-    paths: [os/elements/**, os/files/**, os/include/**, os/project.conf, os/tools/bst, os/tools/buildstream.conf,
-            os/tools/own-cache*, os/tools/export-image, os/tools/coverage, os/tools/ci-prepare, .github/workflows/base.yml]
+    branches: [main, base/week3]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml]
+  # Pull requests, forks included, build and test with the read-only token
+  # and no secrets (there are none). They may restore our cache but never
+  # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
+  # artifacts in front of main's builds.
+  pull_request:
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -37,13 +43,16 @@ defaults:
   run:
     shell: bash
 
+# A new push cancels the run in progress on a branch, but never on main:
+# every change to main gets a complete run.
 concurrency:
   group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   KERNEL: ${{ inputs.kernel || 'rouge' }}
-  OWN_CACHE: ${{ github.event_name == 'push' || inputs.own-cache }}
+  OWN_CACHE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.own-cache }}
+  OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
 
 jobs:
   image:
@@ -108,7 +117,7 @@ jobs:
         sudo -E $BST build oci/image.bst oci/test/image.bst rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     - name: Save our elements to GitHub's cache
-      if: env.OWN_CACHE == 'true'
+      if: env.OWN_CACHE_SAVE == 'true'
       run: |
         own=(rouge/bootc.bst rouge/bootc-config.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
@@ -119,12 +128,12 @@ jobs:
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE == 'true' && steps.own-cache.outputs.cache-hit != 'true'
+      if: env.OWN_CACHE_SAVE == 'true' && steps.own-cache.outputs.cache-hit != 'true'
       with:
         path: own-cache
         key: ${{ env.OWN_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
+      if: env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
@@ -193,7 +202,7 @@ jobs:
 
   integrity:
     needs: image
-    if: github.event_name == 'push' || inputs.integrity
+    if: github.event_name != 'workflow_dispatch' || inputs.integrity
     permissions:
       contents: read
       actions: read

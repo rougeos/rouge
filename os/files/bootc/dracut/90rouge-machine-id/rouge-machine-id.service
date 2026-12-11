@@ -1,0 +1,13 @@
+[Unit]
+Description=Machine ID derived from the TPM
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+# After bootc has mounted the OS at /sysroot with its in-memory /etc.
+After=bootc-root-setup.service systemd-udev-settle.service systemd-udev-trigger.service
+Before=initrd.target initrd-switch-root.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/rouge/machine-id-from-tpm /sysroot/etc/machine-id
+StandardOutput=journal+console

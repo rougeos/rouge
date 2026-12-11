@@ -8,7 +8,7 @@ name: repro
 
 on:
   push:
-    branches: [base/week2]
+    branches: [main, base/week3]
     paths: [.github/workflows/repro.yml, os/tools/repro-compare, os/tools/repro-manifest.py]
   workflow_dispatch:
     inputs:
