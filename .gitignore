@@ -4,3 +4,6 @@
 
 # Local build outputs
 build/
+
+# Agent worktrees and local harness state
+.claude/
