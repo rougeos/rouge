@@ -33,14 +33,15 @@ if [ "${SWTPM:-1}" != 0 ] && command -v swtpm >/dev/null; then
   swtpm socket --tpm2 --tpmstate dir="${work}/tpm" --ctrl type=unixio,path="${work}/tpm/sock" --daemon --pid file="${work}/tpm/pid"
   tpm=(-chardev socket,id=chrtpm,path="${work}/tpm/sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device "${tpmdev},tpmdev=tpm0")
 fi
+fmt=raw; case "${disk}" in *.qcow2) fmt=qcow2;; esac
 rm -f "${log}"
 start=$(date +%s)
 "${qemu}" -accel "${accel}" "${machine[@]}" -smp 4 -m 4096 \
   -drive if=pflash,format=raw,unit=0,readonly=on,file="${code}" \
   -drive if=pflash,format=raw,unit=1,file="${vars}" \
-  -drive file="${disk}",format="$(case "${disk}" in *.qcow2) echo qcow2;; *) echo raw;; esac)",if=virtio \
+  -drive file="${disk}",format="${fmt}",if=virtio \
   -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-  "${tpm[@]}" \
+  ${tpm[@]+"${tpm[@]}"} \
   -display none -serial file:"${log}" -monitor none &
 qpid=$!
 result=timeout
