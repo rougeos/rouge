@@ -1,0 +1,59 @@
+#!/bin/bash
+# Boot a raw disk image under QEMU with UEFI and a TPM, and wait for a
+# login prompt on the serial console.
+#   os/tools/boot-qemu ARCH DISK.raw SERIAL_LOG [TIMEOUT_SECONDS]
+# Environment: QEMU_ACCEL (kvm, hvf or tcg; default: kvm on Linux, hvf on macOS),
+#   FIRMWARE_DIR (where edk2 firmware lives), AARCH64_CODE and AARCH64_VARS
+#   (explicit aarch64 firmware files), SWTPM (set to 0 to skip the TPM).
+set -uo pipefail
+arch="$1"; disk="$2"; log="$3"; timeout="${4:-600}"
+work="$(dirname "${log}")"
+case "$(uname -s)" in Darwin) accel="${QEMU_ACCEL:-hvf}";; *) accel="${QEMU_ACCEL:-kvm}";; esac
+case "${arch}" in
+  x86_64)
+    qemu=qemu-system-x86_64
+    machine=(-machine q35 -cpu "$([ "${accel}" = tcg ] && echo max || echo host)")
+    code="${FIRMWARE_DIR:-/usr/share/OVMF}/OVMF_CODE_4M.fd"; vars_tmpl="${FIRMWARE_DIR:-/usr/share/OVMF}/OVMF_VARS_4M.fd"
+    tpmdev=tpm-tis ;;
+  aarch64)
+    qemu=qemu-system-aarch64
+    machine=(-machine virt -cpu "$([ "${accel}" = tcg ] && echo max || echo host)")
+    code="${AARCH64_CODE:-${FIRMWARE_DIR}/edk2-aarch64-code.fd}"; vars_tmpl="${AARCH64_VARS:-}"
+    # ppi=off: with the TPM physical-presence interface on, QEMU 11.1
+    # aborts under HVF (HV_BAD_ARGUMENT).
+    tpmdev=tpm-tis-device,ppi=off ;;
+esac
+vars="${work}/efivars-${arch}.fd"
+if [ -n "${vars_tmpl}" ]; then cp "${vars_tmpl}" "${vars}"; else rm -f "${vars}"; truncate -s 64M "${vars}"; fi
+if [ "${arch}" = aarch64 ]; then
+  # edk2's aarch64 code image must be padded to 64 MiB for pflash.
+  cp "${code}" "${work}/edk2-code-${arch}.fd"; truncate -s 64M "${work}/edk2-code-${arch}.fd"; code="${work}/edk2-code-${arch}.fd"
+fi
+tpm=()
+if [ "${SWTPM:-1}" != 0 ] && command -v swtpm >/dev/null; then
+  mkdir -p "${work}/tpm"
+  swtpm socket --tpm2 --tpmstate dir="${work}/tpm" --ctrl type=unixio,path="${work}/tpm/sock" --daemon --pid file="${work}/tpm/pid"
+  tpm=(-chardev socket,id=chrtpm,path="${work}/tpm/sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device "${tpmdev},tpmdev=tpm0")
+fi
+fmt=raw; case "${disk}" in *.qcow2) fmt=qcow2;; esac
+rm -f "${log}"
+start=$(date +%s)
+"${qemu}" -accel "${accel}" "${machine[@]}" -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file="${code}" \
+  -drive if=pflash,format=raw,unit=1,file="${vars}" \
+  -drive file="${disk}",format="${fmt}",if=virtio \
+  -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+  ${tpm[@]+"${tpm[@]}"} \
+  -display none -serial file:"${log}" -monitor none &
+qpid=$!
+result=timeout
+while [ $(( $(date +%s) - start )) -lt "${timeout}" ]; do
+  if grep -qa 'login:' "${log}" 2>/dev/null; then result=login; break; fi
+  kill -0 "${qpid}" 2>/dev/null || { result=exited; break; }
+  sleep 2
+done
+elapsed=$(( $(date +%s) - start ))
+kill "${qpid}" 2>/dev/null; wait "${qpid}" 2>/dev/null
+[ -f "${work}/tpm/pid" ] && kill "$(cat "${work}/tpm/pid")" 2>/dev/null
+echo "boot_result=${result} seconds=${elapsed}"
+[ "${result}" = login ]

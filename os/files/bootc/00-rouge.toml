@@ -1,0 +1,9 @@
+# Defaults for `bootc install`. See bootc-install-config(5).
+[install]
+bootloader = "systemd"
+
+[install.filesystem.root]
+# btrfs (owner decision D36). It supports fs-verity natively, which the
+# composefs backend uses. ext4 also installs and boots; pass
+# `--filesystem ext4` to `bootc install` to get it.
+type = "btrfs"

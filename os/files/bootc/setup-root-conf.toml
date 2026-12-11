@@ -1,0 +1,3 @@
+# Marks the image as composefs-native: bootc install uses its composefs
+# backend (with systemd-boot), not ostree. All options at their defaults.
+# See bootc-setup-root-conf.toml(5).

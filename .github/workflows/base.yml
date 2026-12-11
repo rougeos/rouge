@@ -1,0 +1,109 @@
+# The from-source base: cache coverage, image build and lint, and an
+# x86_64 boot test. The kernel is built by kernel.yml. Images pass between
+# jobs as workflow artifacts; nothing is published to a registry.
+name: base
+
+on:
+  push:
+    branches: [base/week1]
+    paths: [os/**, .github/workflows/base.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# bash with -eo pipefail, so a failure before `| tee` fails the step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: base-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
+    - name: Cache coverage
+      run: |
+        mkdir -p out
+        sudo -E os/tools/coverage ${{ matrix.arch }} oci/image.bst out | tee out/coverage-summary-${{ matrix.arch }}.txt
+    - name: Build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst --option arch ${{ matrix.arch }} build oci/image.bst
+        echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    - name: Export OCI archive
+      run: sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar
+    - name: Lint and measure
+      run: |
+        sudo podman load -i out/rouge-${{ matrix.arch }}.oci.tar | tee out/load.txt
+        id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
+        sudo podman tag "$id" localhost/rouge:${{ matrix.arch }}
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-${{ matrix.arch }}.txt
+        {
+          echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Size}}')"
+          echo "layers=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
+          echo "oci_archive_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar)"
+          echo "image_id=$(sudo podman image inspect localhost/rouge:${{ matrix.arch }} --format '{{.Id}}')"
+        } | tee out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
+        zstd -T0 -10 --rm out/rouge-${{ matrix.arch }}.oci.tar
+        echo "oci_archive_zst_bytes=$(stat -c %s out/rouge-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+    - name: Record time and disk
+      if: always()
+      run: |
+        mkdir -p out
+        {
+          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }}"
+          echo "build_seconds=${BUILD_SECONDS:-unknown}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+        } | tee out/metrics-image-${{ matrix.arch }}.txt
+        cat out/metrics-image-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+    - name: Collect logs
+      if: always()
+      run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ matrix.arch }}
+        path: out/rouge-${{ matrix.arch }}.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-image-${{ matrix.arch }}
+        path: |
+          out/*.txt
+          out/bst-logs-*.tar.gz
+        retention-days: 14
+
+  boot:
+    needs: image
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/boot.yml
+    with:
+      run-id: ${{ github.run_id }}
