@@ -1,0 +1,3 @@
+Hot reload, Tasks screen, dx 0.7.12 / subsecond 0.7.10 (contended VM, load 10-20; upper bounds)
+hot-patch: patches compiled in 8-96 s and the app logged 'hot patch applied', but the edited label never changed, even after forcing a logic re-run; a new AppState field crashed the app.
+rebuild and restart (plain dx serve, dev profile): save -> new label visible in 26.5 s (incremental build 12.0 s, then link, launch, GPU init and first frame); in-memory state lost, SQLite-backed state kept.

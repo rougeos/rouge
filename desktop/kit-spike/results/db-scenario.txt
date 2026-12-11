@@ -1,0 +1,28 @@
+
+== initial
+Write the kit spike | Measure vello_cpu | Try fcitx5 | Check AT-SPI | Read spec 10
+row views built: 0   live queries: 3   writes: 3   query runs: 4   results changed/kept: 1/0   last refresh: 0.01 ms
+
+== select task 2 (UI state row)
+Write the kit spike | Measure vello_cpu | Try fcitx5 | Check AT-SPI | Read spec 10
+row views built: 5   live queries: 3   writes: 4   query runs: 6   results changed/kept: 2/1   last refresh: 0.01 ms
+
+== toggle task 3 done
+row views built: 6   live queries: 3   writes: 5   query runs: 7   results changed/kept: 3/1   last refresh: 0.02 ms
+
+== add a task
+Write the kit spike | Measure vello_cpu | Try fcitx5 | Check AT-SPI | Read spec 10 | Added from the UI
+row views built: 7   live queries: 3   writes: 6   query runs: 8   results changed/kept: 4/1   last refresh: 0.01 ms
+
+== delete task 4
+Write the kit spike | Measure vello_cpu | Try fcitx5 | Read spec 10 | Added from the UI
+row views built: 8   live queries: 3   writes: 7   query runs: 9   results changed/kept: 5/1   last refresh: 0.01 ms
+
+== external process renames task 1 (python sqlite3, separate process)
+Renamed by another process | Measure vello_cpu | Try fcitx5 | Read spec 10 | Added from the UI
+row views built: 10   live queries: 3   writes: 7   query runs: 10   results changed/kept: 6/1   last refresh: 0.04 ms
+
+== type in the editor for task 2 (held locally, saved after 400 ms idle)
+right after typing:  Renamed by another process | Measure vello_cpu | Try fcitx5 | Read spec 10 | Added from the UI
+1 s later:           Renamed by another process | Measure vello_cpu (edited) | Try fcitx5 | Read spec 10 | Added from the UI
+row views built: 11   live queries: 3   writes: 8   query runs: 11   results changed/kept: 7/1   last refresh: 0.01 ms

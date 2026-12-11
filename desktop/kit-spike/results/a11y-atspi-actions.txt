@@ -1,0 +1,11 @@
+applications on the AT-SPI bus: ['kit-demo']
+button not found: Click me
+Clicked 0 times
+focused: entry single-line
+caret offset 0 chars 0
+EditableText interface present
+
+applications on the AT-SPI bus: ['kit-demo']
+invoking click on button 'Click me' accessible-id=counter-button [focusable] actions=click @16,95 91x32
+counter now: Clicked 1 times
+15:    label 'Clicked 1 times' accessible-id=counter-label text='Clicked 1 times' @117,102 98x18

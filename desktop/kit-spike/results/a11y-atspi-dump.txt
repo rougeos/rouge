@@ -1,0 +1,29 @@
+applications on the AT-SPI bus: ['kit-demo']
+application 'kit-demo'
+  frame '' @-1,-1 -1x-1
+    button 'Widgets' accessible-id=tab-widgets [focusable] actions=click @16,16 90x32
+      label 'Widgets' text='Widgets' @33,23 56x18
+    button 'Effects' accessible-id=tab-effects [focusable] actions=click @116,16 80x32
+      label 'Effects' text='Effects' @133,23 46x18
+    button 'Tasks (SQLite)' accessible-id=tab-tasks [focusable] actions=click @206,16 128x32
+      label 'Tasks (SQLite)' text='Tasks (SQLite)' @223,23 94x18
+    button '10k rows' accessible-id=tab-big [focusable] actions=click @344,16 94x32
+      label '10k rows' text='10k rows' @361,23 59x18
+    label 'Kit spike: Xilem on a custom Wayland host' text='Kit spike: Xilem on a custom Wayland host' @16,58 1888x27
+    button 'Click me' accessible-id=counter-button [focusable] actions=click @16,95 91x32
+      label 'Click me' text='Click me' @33,102 57x18
+    label 'Clicked 1 times' accessible-id=counter-label text='Clicked 1 times' @117,102 98x18
+    label 'Single line' text='Single line' @16,137 1888x18
+    entry '' accessible-id=single-line [editable,focusable,focused] @29,172 1862x18
+    label 'Multi line' text='Multi line' @16,207 1888x18
+    entry '' accessible-id=multi-line [editable,focusable] text='Latin, العربية (RTL), 中文 日本語 한국어\nहिन्दी देवनागरी, ภาษาไทย\nEm' @29,242 1862x136
+    label 'Scrolling list' text='Scrolling list' @16,395 1888x18
+    panel '' [focusable] @16,423 1888x180
+      label 'List item 1: the quick brown fox' text='List item 1: the quick brown fox' @16,423 212x26
+      label 'List item 2: the quick brown fox' text='List item 2: the quick brown fox' @16,459 214x26
+      label 'List item 3: the quick brown fox' text='List item 3: the quick brown fox' @16,495 215x26
+      label 'List item 4: the quick brown fox' text='List item 4: the quick brown fox' @16,531 215x26
+      label 'List item 5: the quick brown fox' text='List item 5: the quick brown fox' @16,567 214x26
+      label 'List item 6: the quick brown fox' text='List item 6: the quick brown fox' @16,603 215x26
+      label 'List item 60: the quick brown fox' text='List item 60: the quick brown fox' @16,2547 224x26
+      scroll bar '' [focusable] @1892,423 12x180

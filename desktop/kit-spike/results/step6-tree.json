@@ -1,0 +1,947 @@
+{
+  "ok": true,
+  "tree": {
+    "children": [
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          16.0,
+          16.0,
+          90.0,
+          32.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              33.0,
+              23.0,
+              56.0,
+              18.0
+            ],
+            "name": "Widgets",
+            "node": 1,
+            "role": "label"
+          }
+        ],
+        "id": "tab-widgets",
+        "name": "Widgets",
+        "node": 2,
+        "role": "button"
+      },
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          116.0,
+          16.0,
+          80.0,
+          32.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              133.0,
+              23.0,
+              46.0,
+              18.0
+            ],
+            "name": "Effects",
+            "node": 3,
+            "role": "label"
+          }
+        ],
+        "id": "tab-effects",
+        "name": "Effects",
+        "node": 4,
+        "role": "button"
+      },
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          206.0,
+          16.0,
+          128.0,
+          32.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              223.0,
+              23.0,
+              94.0,
+              18.0
+            ],
+            "name": "Tasks (SQLite)",
+            "node": 5,
+            "role": "label"
+          }
+        ],
+        "id": "tab-tasks",
+        "name": "Tasks (SQLite)",
+        "node": 6,
+        "role": "button"
+      },
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          344.0,
+          16.0,
+          94.0,
+          32.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              361.0,
+              23.0,
+              59.0,
+              18.0
+            ],
+            "name": "10k rows",
+            "node": 7,
+            "role": "label"
+          }
+        ],
+        "id": "tab-big",
+        "name": "10k rows",
+        "node": 8,
+        "role": "button"
+      },
+      {
+        "bounds": [
+          16.0,
+          58.0,
+          1888.0,
+          27.0
+        ],
+        "name": "Kit spike: Xilem on a custom Wayland host",
+        "node": 10,
+        "role": "label"
+      },
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          16.0,
+          95.0,
+          91.0,
+          32.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              33.0,
+              102.0,
+              57.0,
+              18.0
+            ],
+            "name": "Click me",
+            "node": 11,
+            "role": "label"
+          }
+        ],
+        "id": "counter-button",
+        "name": "Click me",
+        "node": 12,
+        "role": "button"
+      },
+      {
+        "bounds": [
+          117.0,
+          102.0,
+          100.0,
+          18.0
+        ],
+        "id": "counter-label",
+        "name": "Clicked 3 times",
+        "node": 13,
+        "role": "label"
+      },
+      {
+        "bounds": [
+          16.0,
+          137.0,
+          1888.0,
+          18.0
+        ],
+        "name": "Single line",
+        "node": 15,
+        "role": "label"
+      },
+      {
+        "actions": [
+          "focus",
+          "setTextSelection"
+        ],
+        "bounds": [
+          29.0,
+          172.0,
+          1862.0,
+          18.0
+        ],
+        "id": "single-line",
+        "node": 16,
+        "placeholder": "Type here",
+        "role": "textInput",
+        "value": "set by agent: مرحبا 你好"
+      },
+      {
+        "bounds": [
+          16.0,
+          207.0,
+          1888.0,
+          18.0
+        ],
+        "name": "Multi line",
+        "node": 20,
+        "role": "label"
+      },
+      {
+        "actions": [
+          "focus",
+          "setTextSelection"
+        ],
+        "bounds": [
+          29.0,
+          242.0,
+          1862.0,
+          136.0
+        ],
+        "id": "multi-line",
+        "node": 21,
+        "role": "multilineTextInput",
+        "value": "Latin, العربية (RTL), 中文 日本語 한국어\nहिन्दी देवनागरी, ภาษาไทย\nEmoji: 👍🏽 👨‍👩‍👧 🏳️‍🌈 🇫🇷"
+      },
+      {
+        "bounds": [
+          16.0,
+          395.0,
+          1888.0,
+          18.0
+        ],
+        "name": "Scrolling list",
+        "node": 26,
+        "role": "label"
+      },
+      {
+        "bounds": [
+          16.0,
+          423.0,
+          1888.0,
+          180.0
+        ],
+        "children": [
+          {
+            "actions": [
+              "focus",
+              "scrollDown"
+            ],
+            "bounds": [
+              16.0,
+              423.0,
+              1888.0,
+              180.0
+            ],
+            "children": [
+              {
+                "bounds": [
+                  16.0,
+                  423.0,
+                  212.0,
+                  26.0
+                ],
+                "name": "List item 1: the quick brown fox",
+                "node": 27,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  459.0,
+                  214.0,
+                  26.0
+                ],
+                "name": "List item 2: the quick brown fox",
+                "node": 28,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  495.0,
+                  215.0,
+                  26.0
+                ],
+                "name": "List item 3: the quick brown fox",
+                "node": 29,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  531.0,
+                  215.0,
+                  26.0
+                ],
+                "name": "List item 4: the quick brown fox",
+                "node": 30,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  567.0,
+                  214.0,
+                  26.0
+                ],
+                "name": "List item 5: the quick brown fox",
+                "node": 31,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  603.0,
+                  215.0,
+                  26.0
+                ],
+                "name": "List item 6: the quick brown fox",
+                "node": 32,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  639.0,
+                  214.0,
+                  26.0
+                ],
+                "name": "List item 7: the quick brown fox",
+                "node": 33,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  675.0,
+                  215.0,
+                  26.0
+                ],
+                "name": "List item 8: the quick brown fox",
+                "node": 34,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  711.0,
+                  215.0,
+                  26.0
+                ],
+                "name": "List item 9: the quick brown fox",
+                "node": 35,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  747.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 10: the quick brown fox",
+                "node": 36,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  783.0,
+                  219.0,
+                  26.0
+                ],
+                "name": "List item 11: the quick brown fox",
+                "node": 37,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  819.0,
+                  220.0,
+                  26.0
+                ],
+                "name": "List item 12: the quick brown fox",
+                "node": 38,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  855.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 13: the quick brown fox",
+                "node": 39,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  891.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 14: the quick brown fox",
+                "node": 40,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  927.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 15: the quick brown fox",
+                "node": 41,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  963.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 16: the quick brown fox",
+                "node": 42,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  999.0,
+                  220.0,
+                  26.0
+                ],
+                "name": "List item 17: the quick brown fox",
+                "node": 43,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1035.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 18: the quick brown fox",
+                "node": 44,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1071.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 19: the quick brown fox",
+                "node": 45,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1107.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 20: the quick brown fox",
+                "node": 46,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1143.0,
+                  220.0,
+                  26.0
+                ],
+                "name": "List item 21: the quick brown fox",
+                "node": 47,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1179.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 22: the quick brown fox",
+                "node": 48,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1215.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 23: the quick brown fox",
+                "node": 49,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1251.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 24: the quick brown fox",
+                "node": 50,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1287.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 25: the quick brown fox",
+                "node": 51,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1323.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 26: the quick brown fox",
+                "node": 52,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1359.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 27: the quick brown fox",
+                "node": 53,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1395.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 28: the quick brown fox",
+                "node": 54,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1431.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 29: the quick brown fox",
+                "node": 55,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1467.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 30: the quick brown fox",
+                "node": 56,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1503.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 31: the quick brown fox",
+                "node": 57,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1539.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 32: the quick brown fox",
+                "node": 58,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1575.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 33: the quick brown fox",
+                "node": 59,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1611.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 34: the quick brown fox",
+                "node": 60,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1647.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 35: the quick brown fox",
+                "node": 61,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1683.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 36: the quick brown fox",
+                "node": 62,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1719.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 37: the quick brown fox",
+                "node": 63,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1755.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 38: the quick brown fox",
+                "node": 64,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1791.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 39: the quick brown fox",
+                "node": 65,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1827.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 40: the quick brown fox",
+                "node": 66,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1863.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 41: the quick brown fox",
+                "node": 67,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1899.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 42: the quick brown fox",
+                "node": 68,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1935.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 43: the quick brown fox",
+                "node": 69,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  1971.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 44: the quick brown fox",
+                "node": 70,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2007.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 45: the quick brown fox",
+                "node": 71,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2043.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 46: the quick brown fox",
+                "node": 72,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2079.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 47: the quick brown fox",
+                "node": 73,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2115.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 48: the quick brown fox",
+                "node": 74,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2151.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 49: the quick brown fox",
+                "node": 75,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2187.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 50: the quick brown fox",
+                "node": 76,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2223.0,
+                  221.0,
+                  26.0
+                ],
+                "name": "List item 51: the quick brown fox",
+                "node": 77,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2259.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 52: the quick brown fox",
+                "node": 78,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2295.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 53: the quick brown fox",
+                "node": 79,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2331.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 54: the quick brown fox",
+                "node": 80,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2367.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 55: the quick brown fox",
+                "node": 81,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2403.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 56: the quick brown fox",
+                "node": 82,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2439.0,
+                  222.0,
+                  26.0
+                ],
+                "name": "List item 57: the quick brown fox",
+                "node": 83,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2475.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 58: the quick brown fox",
+                "node": 84,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2511.0,
+                  223.0,
+                  26.0
+                ],
+                "name": "List item 59: the quick brown fox",
+                "node": 85,
+                "role": "label"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  2547.0,
+                  224.0,
+                  26.0
+                ],
+                "name": "List item 60: the quick brown fox",
+                "node": 86,
+                "role": "label"
+              },
+              {
+                "actions": [
+                  "focus",
+                  "scrollDown"
+                ],
+                "bounds": [
+                  1892.0,
+                  423.0,
+                  12.0,
+                  180.0
+                ],
+                "node": 89,
+                "role": "scrollBar"
+              }
+            ],
+            "node": 90,
+            "role": "scrollView"
+          }
+        ],
+        "id": "scroll-list",
+        "node": 91,
+        "role": "genericContainer"
+      }
+    ],
+    "focused": true,
+    "node": 98,
+    "role": "window"
+  }
+}

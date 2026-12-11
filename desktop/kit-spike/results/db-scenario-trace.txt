@@ -1,0 +1,20 @@
+[55985.011] row view built: task 1 "Write the kit spike"
+[55985.011] row view built: task 2 "Measure vello_cpu"
+[55985.011] row view built: task 3 "Try fcitx5"
+[55985.011] row view built: task 4 "Check AT-SPI"
+[55985.011] row view built: task 5 "Read spec 10"
+== initial
+== select task 2 (UI state row)
+[55985.643] row view built: task 2 "Measure vello_cpu"
+== toggle task 3 done
+[55986.161] row view built: task 3 "Try fcitx5"
+== add a task
+[55986.582] row view built: task 6 "Added from the UI"
+== delete task 4
+[55986.933] row view built: task 5 "Read spec 10"
+[55986.933] row view built: task 6 "Added from the UI"
+== external process renames task 1 (python sqlite3, separate process)
+[55987.652] row view built: task 1 "Renamed by another process"
+== type in the editor for task 2 (held locally, saved after 400 ms idle)
+[55988.871] draft saved: task 2
+[55988.871] row view built: task 2 "Measure vello_cpu (edited)"

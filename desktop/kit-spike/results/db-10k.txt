@@ -1,0 +1,7 @@
+open: 10000 rows (virtualised). read during render: 4.51 ms   last refresh after write: 0.15 ms   row views built: 0
+{"frames":80,"fps":5.90924899533965,"avg_ms":{"compose":0.4067129999999999,"finish":36.79576222499999,"masonry_passes":1.9406785125,"render":77.83871965000002,"total":116.98187338750002},"max_total_ms":262.441839}
+after scrolling ~16000 px: 10000 rows (virtualised). read during render: 4.51 ms   last refresh after write: 0.15 ms   row views built: 0
+#00628  Item 628  qty 46
+#00784  Item 784  qty 8
+157
+after bump: 10000 rows (virtualised). read during render: 0.00 ms   last refresh after write: 14.41 ms   row views built: 6371

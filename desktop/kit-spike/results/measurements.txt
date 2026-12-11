@@ -1,0 +1,25 @@
+ 18:59:43 up  4:04,  0 users,  load average: 4.27, 7.14, 14.25
+# renderer=cpu output=1920x1080 scale=1 (vello_cpu 0.4 (multithreading: false) into wl_shm Xbgr8888)
+{"case":"idle","cpu_pct":0,"frames":0,"fps":0,"size":[1920,1080],"scale":1.0,"avg_ms":{"compose":0,"finish":0,"masonry_passes":0,"render":0,"total":0},"max_ms":0}
+{"case":"animating","cpu_pct":58,"frames":334,"fps":55.2,"size":[1920,1080],"scale":1.0,"avg_ms":{"compose":0.04,"finish":0,"masonry_passes":0.12,"render":10.13,"total":10.28},"max_ms":18.26}
+{"case":"forced full redraw x30","avg_ms":{"compose":0.03,"finish":0,"masonry_passes":0.08,"render":9.62,"total":9.73},"max_ms":22.28}
+VmHWM:	 43500 kB VmRSS:	 43500 kB 
+# renderer=gpu output=1920x1080 scale=1 (vello_gpu 0.4 on wgpu 30 / Vulkan / llvmpipe (LLVM 22.1.8, 128 bits) (llvmpipe) / Mailbox Opaque)
+{"case":"idle","cpu_pct":0,"frames":0,"fps":0,"size":[1920,1080],"scale":1.0,"avg_ms":{"compose":0,"finish":0,"masonry_passes":0,"render":0,"total":0},"max_ms":0}
+{"case":"animating","cpu_pct":175,"frames":58,"fps":9.3,"size":[1920,1080],"scale":1.0,"avg_ms":{"compose":0.04,"finish":15.26,"masonry_passes":0.1,"render":89.89,"total":105.29},"max_ms":288.65}
+{"case":"forced full redraw x30","avg_ms":{"compose":0.06,"finish":27.92,"masonry_passes":0.08,"render":124.6,"total":152.68},"max_ms":273.93}
+VmHWM:	 342024 kB VmRSS:	 332872 kB 
+# renderer=cpu output=3840x2160 scale=2 (vello_cpu 0.4 (multithreading: false) into wl_shm Xbgr8888)
+{"case":"idle","cpu_pct":0,"frames":0,"fps":0,"size":[3840,2160],"scale":2.0,"avg_ms":{"compose":0,"finish":0,"masonry_passes":0,"render":0,"total":0},"max_ms":0}
+{"case":"animating","cpu_pct":100,"frames":211,"fps":34.8,"size":[3840,2160],"scale":2.0,"avg_ms":{"compose":0.03,"finish":0,"masonry_passes":0.08,"render":28.33,"total":28.44},"max_ms":42.31}
+{"case":"forced full redraw x30","avg_ms":{"compose":0.03,"finish":0,"masonry_passes":0.08,"render":29.39,"total":29.5},"max_ms":41.8}
+VmHWM:	 94000 kB VmRSS:	 94000 kB 
+# renderer=gpu output=3840x2160 scale=2 (vello_gpu 0.4 on wgpu 30 / Vulkan / llvmpipe (LLVM 22.1.8, 128 bits) (llvmpipe) / Mailbox Opaque)
+{"case":"idle","cpu_pct":0,"frames":0,"fps":0,"size":[3840,2160],"scale":2.0,"avg_ms":{"compose":0,"finish":0,"masonry_passes":0,"render":0,"total":0},"max_ms":0}
+{"case":"animating","cpu_pct":351,"frames":38,"fps":6.1,"size":[3840,2160],"scale":2.0,"avg_ms":{"compose":0.04,"finish":27.89,"masonry_passes":0.1,"render":131.83,"total":159.86},"max_ms":225.79}
+{"case":"forced full redraw x30","avg_ms":{"compose":0.03,"finish":23.2,"masonry_passes":0.06,"render":100.88,"total":124.17},"max_ms":165.23}
+VmHWM:	 505712 kB VmRSS:	 490444 kB 
+ 19:00:55 up  4:05,  0 users,  load average: 6.37, 7.11, 13.68
+kit-demo: 165457096 bytes with line tables, 20084200 stripped
+kit-panel: 157830640 bytes with line tables, 17074152 stripped
+kitctl: 132158904 bytes with line tables, 428080 stripped

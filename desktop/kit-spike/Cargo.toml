@@ -1,0 +1,62 @@
+[package]
+name = "kit-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Proof of concept: Masonry widget tree hosted directly on smithay-client-toolkit, rendered with vello_gpu (wgpu) or vello_cpu."
+
+[features]
+default = []
+# Let vello_cpu rasterise on worker threads. Off by default: vello_cpu 0.4's multi-threaded
+# dispatcher panics on filter effects ("Filter effects are not yet supported in multi-threaded
+# rendering"), so the blur in the Effects screen crashes the CPU path with this on.
+cpu-mt = ["vello_cpu/multithreading"]
+# Hot-patching experiment: Dioxus's subsecond, driven by `dx serve --hot-patch`, outside Dioxus.
+hotpatch = ["dep:subsecond", "dep:dioxus-devtools"]
+
+[dependencies]
+subsecond = { version = "=0.7.10", optional = true }
+dioxus-devtools = { version = "=0.7.10", optional = true }
+# Reactive layer: views as a function of state, reconciled onto Masonry widgets.
+xilem_masonry = "=0.5.0"
+# Masonry does not enable Parley's dictionary line breaking for Thai, Lao, Khmer, Burmese,
+# Chinese and Japanese; turn it on through feature unification.
+parley = { version = "=0.12.0", default-features = false, features = ["complex-scripts"] }
+xilem_core = "=0.5.0"
+tokio = { version = "1.50", features = ["rt-multi-thread", "time", "sync"] }
+# Widget tree, text (Parley 0.12 via masonry_core), AccessKit nodes.
+masonry = "=0.5.0"
+vello_cpu = { version = "=0.4.0", default-features = false }
+# Data layer for the reactive-query demo (SQLite is public domain, rusqlite is MIT).
+rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
+rustix = { version = "1", features = ["fs"] }
+# AT-SPI bridge for screen readers.
+accesskit_unix = "0.24"
+# Renderer-neutral scene recording used by Masonry 0.5.
+imaging = "=0.0.2"
+# CPU fallback: vello_cpu 0.4 behind the imaging API.
+imaging_vello_cpu = "=0.0.3"
+# GPU primary path: vello_gpu 0.4 (formerly vello_hybrid) on wgpu 30.
+imaging_vello_hybrid = "=0.0.3"
+imaging_wgpu = "=0.0.3"
+wgpu = "30.0.2"
+raw-window-handle = "0.6"
+pollster = "0.4"
+# Wayland client.
+smithay-client-toolkit = { version = "=0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+wayland-client = "0.31.15"
+# libwayland-client backend, needed to hand raw display/surface pointers to wgpu.
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
+# Test tooling only (kit-vptr): wlroots virtual pointer.
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# Agent interface.
+accesskit = { version = "0.25.2", features = ["serde"] }
+serde_json = "1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+debug = "line-tables-only"

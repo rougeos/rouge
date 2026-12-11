@@ -1,0 +1,3 @@
+Same app, same screen, KIT_RENDERER=gpu (vello_gpu on lavapipe) vs KIT_RENDERER=cpu (vello_cpu, single-threaded), 1920x1080 at scale 1.
+step2-widgets cpu vs gpu: pixels differing by more than 2%: 0 of 2073600, PSNR 74.9 dB
+step4-effects cpu vs gpu: pixels differing by more than 2%: 0 of 2073600, PSNR 60.9 dB (blur, shadow, translucency)
