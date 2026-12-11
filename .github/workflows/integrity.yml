@@ -8,6 +8,11 @@
 name: integrity
 
 on:
+  # A push that changes the tests or the sealing re-runs them against the
+  # images of an earlier base run (PUSH_IMAGE_RUN below), without rebuilding.
+  push:
+    branches: [base/week2]
+    paths: [.github/workflows/integrity.yml, os/tests/**, os/tools/seal-image, os/tools/vmtest.py, os/tools/make-disk-subvol, os/tools/test-keys]
   workflow_call:
     inputs:
       run-id: {type: string, required: true}
@@ -32,13 +37,20 @@ permissions:
   contents: read
   actions: read
 
+env:
+  PUSH_IMAGE_RUN: ''
+  PUSH_KERNEL: fdsdk
+  RUN_ID: ${{ inputs.run-id }}
+  KERNEL: ${{ inputs.kernel }}
+  ONLY: ${{ inputs.only }}
+
 defaults:
   run:
     shell: bash
 
 jobs:
   integrity:
-    name: integrity (x86_64, kernel ${{ inputs.kernel }})
+    name: integrity (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -57,11 +69,12 @@ jobs:
         "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
         echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
         mkdir -p out
+        [ -n "$KERNEL" ] || echo "KERNEL=$PUSH_KERNEL" >> "$GITHUB_ENV"
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: image-x86_64
         path: in
-        run-id: ${{ inputs.run-id }}
+        run-id: ${{ inputs.run-id || env.PUSH_IMAGE_RUN }}
         github-token: ${{ github.token }}
     - name: Throwaway test keys
       run: |
@@ -104,8 +117,8 @@ jobs:
         t0=$(date +%s)
         sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --product-disk out/product.raw \
           --keys "$RUNNER_TEMP/keys" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
-          --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel '${{ inputs.kernel }}' \
-          --out out/results ${{ inputs.only && format('--only {0}', inputs.only) || '' }} 2>&1 | tee out/integrity.log
+          --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel "$KERNEL" \
+          --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log
         echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         cat out/results/results.md >> "$GITHUB_STEP_SUMMARY"
     - name: Delete the keys
@@ -120,7 +133,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-integrity-x86_64-${{ inputs.kernel }}
+        name: report-integrity-x86_64
         path: |
           out/
           !out/**/*.efi

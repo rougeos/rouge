@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Compare two repro builds (repro.yml) and explain the differences.
+
+    os/tools/repro-compare DIR_A DIR_B REPORT_DIR
+
+Each DIR holds keys.txt (BuildStream cache keys), elements/*.manifest (one
+line per file, os/tools/repro-manifest.py) and elements/*.tar.zst (the
+artifacts). Writes REPORT_DIR/summary.md and, for up to 25 differing files,
+diffoscope's text report on that file.
+"""
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+a, b, rep = sys.argv[1:4]
+os.makedirs(rep, exist_ok=True)
+lines = ["# Bit-for-bit comparison", ""]
+
+
+def read(path):
+    return open(path).read().splitlines() if os.path.exists(path) else []
+
+
+ka, kb = read(f"{a}/keys.txt"), read(f"{b}/keys.txt")
+lines.append(f"Cache keys: {'identical' if ka == kb else 'DIFFERENT'} ({len(ka)} elements)")
+if ka != kb:
+    lines += ["```"] + sorted(set(ka) ^ set(kb))[:20] + ["```"]
+lines.append("")
+lines.append("| Element | Files | Differing entries | Verdict |")
+lines.append("| --- | --- | --- | --- |")
+
+differing = []  # (element, path)
+for m in sorted(os.listdir(f"{a}/elements")):
+    if not m.endswith(".manifest"):
+        continue
+    el = m[:-len(".manifest")]
+    ma, mb = read(f"{a}/elements/{m}"), read(f"{b}/elements/{m}")
+    da = {l.split(" ")[0]: l for l in ma}
+    db = {l.split(" ")[0]: l for l in mb}
+    diff = sorted(p for p in set(da) | set(db) if da.get(p) != db.get(p))
+    lines.append(f"| {el} | {len(ma)} | {len(diff)} | {'identical' if not diff else 'differs'} |")
+    with open(f"{rep}/{el}.diff.txt", "w") as f:
+        for p in diff:
+            f.write(f"- {da.get(p, '(absent)')}\n+ {db.get(p, '(absent)')}\n")
+    for p in diff:
+        if p.startswith("#"):
+            continue
+        differing.append((el, p))
+lines.append("")
+
+
+def extract(side, el, path, dest):
+    """Extract one file of an element artifact (or of an image layer)."""
+    tz = f"{side}/elements/{el}.tar.zst"
+    tmp = tempfile.mkdtemp(dir=dest)
+    if ":" in path and path.startswith("layer"):
+        layer, member = path.split(":", 1)
+        # Find the layer blob inside the OCI layout tarball.
+        lst = subprocess.run(["sh", "-c", f"zstd -dc {tz} | tar -t"], capture_output=True, text=True).stdout.split()
+        blobs = [x for x in lst if "/blobs/sha256/" in x or x.startswith("blobs/sha256/")]
+        subprocess.run(["sh", "-c", f"zstd -dc {tz} | tar -C {tmp} -x"], check=True)
+        best = max((os.path.join(tmp, x) for x in blobs if os.path.isfile(os.path.join(tmp, x))), key=os.path.getsize)
+        with tarfile.open(best) as tf:
+            for cand in (member, "./" + member):
+                try:
+                    m = tf.getmember(cand)
+                    out = os.path.join(dest, os.path.basename(member) + f".{os.path.basename(side)}")
+                    if m.isreg():
+                        open(out, "wb").write(tf.extractfile(m).read())
+                        return out
+                except KeyError:
+                    pass
+        return None
+    subprocess.run(["sh", "-c", f"zstd -dc {tz} | tar -C {tmp} -x './{path}' 2>/dev/null || zstd -dc {tz} | tar -C {tmp} -x '{path}'"])
+    for cand in (os.path.join(tmp, path),):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+
+# Skip the image files that only differ because an element below them
+# differs (the same path in an element artifact is already listed).
+seen = set(p for el, p in differing if not el.startswith("oci-"))
+todo = [(el, p) for el, p in differing if not (el.startswith("oci-") and p.split(":", 1)[-1] in seen)]
+lines.append(f"Differing files: {len(differing)} ({len(todo)} after removing image copies of element files)")
+lines.append("")
+work = tempfile.mkdtemp(prefix="repro-")
+for i, (el, p) in enumerate(todo[:25]):
+    fa = extract(a, el, p, work)
+    fb = extract(b, el, p, work)
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", f"{el}__{p}")[-150:]
+    out = f"{rep}/diffoscope-{i:02d}-{name}.txt"
+    if fa and fb:
+        r = subprocess.run(["timeout", "600", "diffoscope", "--max-report-size", "2000000",
+                            "--text", out, fa, fb], capture_output=True, text=True)
+        head = open(out).read().splitlines()[:12] if os.path.exists(out) else [r.stderr[-500:]]
+    else:
+        head = [f"could not extract ({fa}, {fb})"]
+    lines.append(f"### {el}: {p}")
+    lines += ["```"] + head + ["```", ""]
+open(f"{rep}/summary.md", "w").write("\n".join(lines) + "\n")
+print("\n".join(lines))
