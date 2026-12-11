@@ -77,6 +77,8 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D101](D101-disk-layout.md) | Disk layout: an EFI partition plus one btrfs partition | decided | 2026-12-10 |
 | [D102](D102-os-integrity-guarantee.md) | A hard guarantee that the OS is exactly what was shipped | decided | 2026-12-10 |
 | [D103](D103-integrity-guarantee-scope.md) | What the integrity guarantee covers, and what it cannot | decided | 2026-12-10 |
+| [D104](D104-x86-first-aarch64-on-mac.md) | x86_64 first for now; aarch64 boot-tested on the owner's Mac | decided | 2026-12-10 |
+| [D105](D105-github-cache-for-our-elements.md) | Our own build results are cached with GitHub's built-in cache | decided | 2026-12-10 |
 
 ### Users, files and state
 
