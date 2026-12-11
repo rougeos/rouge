@@ -5,6 +5,11 @@
 name: boot
 
 on:
+  # A push that changes this file tests it against the image of an earlier
+  # base run (PUSH_IMAGE_RUN below), with and without the repack step.
+  push:
+    branches: [base/week1]
+    paths: [.github/workflows/boot.yml]
   workflow_call:
     inputs:
       run-id: {type: string, required: false, default: ''}
@@ -28,12 +33,17 @@ defaults:
   run:
     shell: bash
 
+env:
+  PUSH_IMAGE_RUN: '48703006212'
+
 jobs:
   boot:
-    name: boot (${{ matrix.arch }})
+    name: boot (${{ matrix.arch }}${{ matrix.repack && ', repacked' || '' }})
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
+        repack: ${{ github.event_name == 'push' && fromJSON('[false, true]') || fromJSON(format('[{0}]', inputs.repack)) }}
         include:
         - arch: x86_64
           runner: ubuntu-24.04
@@ -49,7 +59,7 @@ jobs:
       with:
         name: image-${{ matrix.arch }}
         path: out
-        run-id: ${{ inputs.run-id || github.run_id }}
+        run-id: ${{ inputs.run-id || (github.event_name == 'push' && env.PUSH_IMAGE_RUN) || github.run_id }}
         github-token: ${{ github.token }}
     - name: Install QEMU, OVMF and swtpm
       run: |
@@ -67,7 +77,7 @@ jobs:
         id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
         sudo podman tag "$id" localhost/rouge-test:latest
         rm out/rouge-${{ matrix.arch }}.oci.tar
-        if [ "${{ inputs.repack }}" = true ]; then
+        if [ "${{ matrix.repack }}" = true ]; then
           sudo os/tools/repack-image localhost/rouge-test:latest localhost/rouge-test:repacked
           sudo podman tag localhost/rouge-test:repacked localhost/rouge-test:latest
         fi
@@ -101,7 +111,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: matrix.arch == 'aarch64'
       with:
-        name: disk-aarch64
+        name: disk-aarch64${{ matrix.repack && '-repacked' || '' }}
         path: out/disk-aarch64.qcow2
         retention-days: 5
         compression-level: 0
@@ -113,7 +123,7 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-boot-${{ matrix.arch }}
+        name: report-boot-${{ matrix.arch }}${{ matrix.repack && '-repacked' || '' }}
         path: |
           out/*.txt
           out/*.log
