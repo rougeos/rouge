@@ -1,0 +1,8 @@
+# Where the root is, in the signed command line. With a sealed UKI the
+# command line is fixed when the image is signed, so it cannot name a disk:
+# systemd finds the root partition by its type (Discoverable Partitions
+# Specification, systemd-gpt-auto-generator), and these options say how to
+# mount it. The OS lives in the @os subvolume of that partition (owner
+# decision D101, spec 04 section 1.3); `rw` because bootc writes its state
+# there.
+kargs = ["rw", "rootflags=subvol=@os"]

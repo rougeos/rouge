@@ -7,11 +7,17 @@
 # Needs root, podman, sfdisk, mkfs.vfat and mkfs.btrfs on Linux.
 set -euo pipefail
 ref="$1"; disk="$2"; size="${3:-12G}"; esp_size="${4:-1G}"; shift 4 || shift $#
+# The root partition carries its Discoverable Partitions type, so that
+# systemd finds it without a root= option (the command line is signed).
+case "$(uname -m)" in
+  x86_64) roottype=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709 ;;
+  aarch64) roottype=B921B045-1DF0-41C3-AF44-4C6F280D3FAE ;;
+esac
 rm -f "${disk}"; truncate -s "${size}" "${disk}"
 sfdisk --quiet "${disk}" <<SFDISK
 label: gpt
 size=${esp_size}, type=uefi, name=EFI-SYSTEM
-type=linux, name=root
+type=${roottype}, name=root
 SFDISK
 dev=$(losetup --find --show --partscan "${disk}")
 target=$(mktemp -d /var/tmp/rouge-target.XXXXXX)

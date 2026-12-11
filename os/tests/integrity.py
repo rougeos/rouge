@@ -709,6 +709,15 @@ def main():
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
     shutil.rmtree(A.work, ignore_errors=True)
+    # A tamper test passes when the system refuses to run; that means
+    # nothing if the untouched disk does not run either.
+    base = [r for r in RESULTS if r["id"] == "B0"]
+    if base and base[0]["result"] != "pass":
+        for r in RESULTS:
+            if r["id"].startswith("T") and r["result"] == "pass":
+                r["result"] = "inconclusive"
+                r["evidence"] = "B0 (the untouched disk) did not pass, so a refusal proves nothing.\n" + r["evidence"]
+        write_results()
     bad = [r for r in RESULTS if r["result"] in ("fail", "error")]
     print(f"{len(RESULTS)} results, {len(bad)} failed or errored")
 
