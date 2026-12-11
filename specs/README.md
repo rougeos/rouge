@@ -14,7 +14,7 @@ One file per area. Each spec separates decisions from open questions.
 | [06-build-pipeline.md](06-build-pipeline.md) | Fedora bootc image slice, kept in `reference/fedora-bootc/` as the comparison baseline | Implemented in part: aarch64 builds; not bit-for-bit (one metadata string differs) |
 | [07-from-source-base.md](07-from-source-base.md) | The from-source base: freedesktop-sdk, BuildStream, bootc delivery | Decided (D18); first two weeks planned in section 8 |
 | 08-base-build.md | The from-source image as built: how to build and boot it, measurements | Being written on the `base/week1` branch |
-| 09-agent-safety-snapshots.md | Making agent work safe: continuous snapshots, seeing and undoing changes | Being written (D37) |
+| [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) | Making agent work safe: continuous snapshots, seeing and undoing changes | Proposed, awaiting owner decision (Q59, Q100, Q101); numbers not yet measured |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 
 Planned, not yet written:
