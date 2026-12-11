@@ -58,9 +58,9 @@ Not on writable storage at all: Secure Boot keys and boot entries (firmware NVRA
 
 ```
 GPT disk
-├── ESP                         systemd-boot, signed UKIs                                  item 1
-├── system (btrfs)              bootc image store (composefs, verified); /etc, /var in RAM  item 1
-└── data (btrfs, not encrypted itself)
+├── ESP (FAT)                   systemd-boot, signed UKIs; no separate /boot               item 1
+└── one btrfs partition (not encrypted itself)
+    ├── OS subvolume            bootc image store (composefs, verified); /etc, /var in RAM  item 1
     ├── @homes   → /home        alice.home, bob.home: one LUKS2 image per user, btrfs inside
     └── @machine                machine.area: one small LUKS2 image for the machine
                                  ├── shared/      shared config                              item 2
@@ -68,7 +68,9 @@ GPT disk
                                                     /var/cache/systemd/home (if Q54)         item 3
 ```
 
-- **Filesystems (decided, D36):** btrfs for the system and data partitions and inside every encrypted image.
+- **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. Whether bootc installs and updates with this layout is being confirmed by a build test.
+
+- **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
 - **Nothing is encrypted twice.** An earlier revision put a TPM-only LUKS2 layer under the whole data partition. It is dropped: it encrypted user data twice, and a TPM refusal locked out every user.
 - **What an offline reader of the partition can see:** file names and sizes: the usernames (also in each image's partition label), the users' folder sizes, nothing inside any image.
