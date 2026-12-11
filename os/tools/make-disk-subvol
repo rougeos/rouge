@@ -1,0 +1,37 @@
+#!/bin/bash
+# Build the two-partition layout (owner decision D101) and install into it:
+# an EFI system partition plus one btrfs partition whose subvolumes hold the
+# OS (@os, managed by bootc) and data bootc must not touch (@home here, with
+# a marker file to check after install). Uses `bootc install to-filesystem`.
+#   os/tools/make-disk-subvol IMAGE_REF DISK.raw [SIZE] [ESP_SIZE] [extra bootc args...]
+# Needs root, podman, sfdisk, mkfs.vfat and mkfs.btrfs on Linux.
+set -euo pipefail
+ref="$1"; disk="$2"; size="${3:-12G}"; esp_size="${4:-1G}"; shift 4 || shift $#
+rm -f "${disk}"; truncate -s "${size}" "${disk}"
+sfdisk --quiet "${disk}" <<SFDISK
+label: gpt
+size=${esp_size}, type=uefi, name=EFI-SYSTEM
+type=linux, name=root
+SFDISK
+dev=$(losetup --find --show --partscan "${disk}")
+target=$(mktemp -d /var/tmp/rouge-target.XXXXXX)
+cleanup() { umount -R "${target}" 2>/dev/null || true; losetup -d "${dev}" 2>/dev/null || true; rmdir "${target}" 2>/dev/null || true; }
+trap cleanup EXIT
+udevadm settle || true
+mkfs.vfat -F 32 -n EFI-SYSTEM "${dev}p1" >/dev/null
+mkfs.btrfs -q -L root "${dev}p2"
+mount "${dev}p2" "${target}"
+btrfs -q subvolume create "${target}/@os"
+btrfs -q subvolume create "${target}/@home"
+echo "user data that bootc must not touch" > "${target}/@home/marker"
+umount "${target}"
+mount -o subvol=@os "${dev}p2" "${target}"
+podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
+  -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "${target}:/target" \
+  "${ref}" bootc install to-filesystem --source-imgref "containers-storage:${ref}" \
+  --generic-image "$@" /target
+umount "${target}"
+# The sibling subvolume must be exactly as we left it.
+mount "${dev}p2" "${target}"
+echo "toplevel after install: $(ls "${target}" | tr '\n' ' ')"
+echo "marker: $(cat "${target}/@home/marker")"

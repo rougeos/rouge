@@ -1,0 +1,32 @@
+#!/bin/bash
+# Print the layout of an installed disk image: partitions, filesystems,
+# btrfs subvolumes, and what is on the EFI system partition, with sizes.
+#   os/tools/inspect-disk DISK.raw      (needs root)
+set -euo pipefail
+dev=$(losetup --find --show --partscan --read-only "$1")
+mnt=$(mktemp -d /var/tmp/rouge-inspect.XXXXXX)
+cleanup() { umount "${mnt}" 2>/dev/null || true; losetup -d "${dev}"; rmdir "${mnt}"; }
+trap cleanup EXIT
+udevadm settle || true
+echo "== partitions"; sfdisk -l "${dev}" | sed -n '/^Device/,$p'
+echo "== filesystems"; blkid "${dev}"p* || true
+for p in "${dev}"p*; do
+  case "$(blkid -o value -s TYPE "${p}" 2>/dev/null)" in
+    vfat)
+      mount -o ro "${p}" "${mnt}"
+      echo "== ESP ${p}: $(df -h --output=size,used "${mnt}" | tail -1)"
+      (cd "${mnt}" && find . -type f -exec ls -l {} + | awk '{print $5, $9}' | sort -k2)
+      umount "${mnt}" ;;
+    btrfs)
+      mount -o ro "${p}" "${mnt}"
+      echo "== btrfs ${p}: $(df -h --output=size,used "${mnt}" | tail -1)"
+      btrfs subvolume list "${mnt}" || true
+      echo "top level: $(ls "${mnt}" | tr '\n' ' ')"
+      umount "${mnt}" ;;
+    ext4|xfs)
+      mount -o ro "${p}" "${mnt}"
+      echo "== ${p}: $(df -h --output=size,used "${mnt}" | tail -1)"
+      echo "top level: $(ls "${mnt}" | tr '\n' ' ')"
+      umount "${mnt}" ;;
+  esac
+done

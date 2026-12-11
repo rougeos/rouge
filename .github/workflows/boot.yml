@@ -32,7 +32,8 @@ on:
       filesystems:
         description: >-
           JSON list of root filesystems to install with (default = the
-          image's install config, or btrfs, ext4, xfs)
+          image's install config, or btrfs, ext4, xfs; btrfs-subvol = an ESP
+          plus one btrfs partition with the OS in a subvolume)
         type: string
         default: '["default"]'
 
@@ -57,7 +58,7 @@ jobs:
       matrix:
         arch: [x86_64, aarch64]
         fix: ${{ fromJSON(github.event_name == 'push' && !inputs.run-id && '["none"]' || format('["{0}"]', inputs.fix || 'none')) }}
-        filesystem: ${{ fromJSON(github.event_name == 'push' && !inputs.run-id && '["btrfs", "ext4"]' || inputs.filesystems || '["default"]') }}
+        filesystem: ${{ fromJSON(github.event_name == 'push' && !inputs.run-id && '["btrfs", "btrfs-subvol"]' || inputs.filesystems || '["default"]') }}
         include:
         - arch: x86_64
           runner: ubuntu-24.04
@@ -78,7 +79,7 @@ jobs:
     - name: Install QEMU, OVMF and swtpm
       run: |
         sudo apt-get update -q
-        sudo apt-get install -y -q qemu-system-x86 qemu-system-arm qemu-utils ovmf qemu-efi-aarch64 swtpm
+        sudo apt-get install -y -q qemu-system-x86 qemu-system-arm qemu-utils ovmf qemu-efi-aarch64 swtpm btrfs-progs dosfstools
         if [ -e /dev/kvm ]; then
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -110,22 +111,26 @@ jobs:
       run: |
         t0=$(date +%s)
         fs='${{ matrix.filesystem }}'
-        fsarg=()
-        [ "$fs" != default ] && fsarg=(--filesystem "$fs")
-        truncate -s 12G out/disk.raw
-        sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
-          -e RUST_LOG=info \
-          -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "$PWD/out:/output" \
-          localhost/rouge-test:latest \
-          bootc install to-disk --via-loopback --generic-image --wipe \
-            --source-imgref containers-storage:localhost/rouge-test:latest \
-            "${fsarg[@]}" --karg console=${{ matrix.console }} /output/disk.raw 2>&1 | tee out/install-${{ matrix.arch }}.log
+        if [ "$fs" = btrfs-subvol ]; then
+          # Owner decision D101: an ESP plus one btrfs partition, OS in a subvolume.
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:latest out/disk.raw 12G 1G \
+            --karg console=${{ matrix.console }} 2>&1 | tee out/install-${{ matrix.arch }}.log
+        else
+          fsarg=()
+          [ "$fs" != default ] && fsarg=(--filesystem "$fs")
+          truncate -s 12G out/disk.raw
+          sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
+            -e RUST_LOG=info \
+            -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "$PWD/out:/output" \
+            localhost/rouge-test:latest \
+            bootc install to-disk --via-loopback --generic-image --wipe \
+              --source-imgref containers-storage:localhost/rouge-test:latest \
+              "${fsarg[@]}" --karg console=${{ matrix.console }} /output/disk.raw 2>&1 | tee out/install-${{ matrix.arch }}.log
+        fi
         echo "install_seconds=$(( $(date +%s) - t0 ))" | tee out/boot-${{ matrix.arch }}.txt
         sudo chown "$(id -u)" out/disk.raw
-        # Record which filesystem the root partition actually got.
-        dev=$(sudo losetup --find --show --partscan out/disk.raw)
-        sudo blkid "$dev"p* | tee -a out/boot-${{ matrix.arch }}.txt
-        sudo losetup -d "$dev"
+    - name: Record the disk layout
+      run: sudo os/tools/inspect-disk out/disk.raw | tee out/layout-${{ matrix.arch }}.txt
     - name: Boot to a login prompt (x86_64, KVM)
       if: matrix.arch == 'x86_64'
       run: os/tools/boot-qemu x86_64 out/disk.raw "$PWD/out/serial-x86_64.log" 600 | tee -a out/boot-x86_64.txt
