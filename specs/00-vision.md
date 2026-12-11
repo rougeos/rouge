@@ -24,6 +24,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.
 - **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
 - **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
+- **Safe agent work.** The OS makes it safe for agents to do work. Continuous snapshotting of the user's files, on btrfs, is one of the means: what an agent changes can be seen and undone.
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 

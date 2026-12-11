@@ -1,6 +1,6 @@
 # 05. Agent runtime: environments, isolation, safeguards
 
-Status: **Partly decided.** Decided: what agents reach by default (D23: the user's `user` folder, not `config` or `apps` except by specific permission), the harnesses (D6), the agent-first desktop and invisible agent desktops (D4, D5), GPU-first rendering with a CPU fallback (D40), multi-user with per-user encrypted folders (D22, D28), and the from-source base (D18). Everything else here is a proposal awaiting the owner: isolation strength (Q20), network default (Q21), credentials (Q22), the Antigravity GUI (Q23), how agents use Flatpak apps (Q29), a machine-level cache of container base images (Q53), agents after a reboot (Q49), and agent-desktop rendering without a GPU (Q61, Q62). See [open-questions.md](open-questions.md). [04-state-model.md](04-state-model.md) is the reference for the folder layout, encryption and access rules; the compositor side of agent desktops is in [02-desktop-environment.md](02-desktop-environment.md). Written 2026-12-10, revised the same day for D18 to D31.
+Status: **Partly decided.** Decided: btrfs inside each user's folder, on which snapshots and undo rest (D36); what agents reach by default (D23: the user's `user` folder, not `config` or `apps` except by specific permission), the harnesses (D6), the agent-first desktop and invisible agent desktops (D4, D5), GPU-first rendering with a CPU fallback (D40), multi-user with per-user encrypted folders (D22, D28), and the from-source base (D18). Everything else here is a proposal awaiting the owner: isolation strength (Q20), network default (Q21), credentials (Q22), the Antigravity GUI (Q23), how agents use Flatpak apps (Q29), agents after a reboot (Q49), and agent-desktop rendering without a GPU (Q61, Q62). Container images are stored per user (D34); sharing them between users is a later question (Q58). See [open-questions.md](open-questions.md). [04-state-model.md](04-state-model.md) is the reference for the folder layout, encryption and access rules; the compositor side of agent desktops is in [02-desktop-environment.md](02-desktop-environment.md). Written 2026-12-10, revised the same day for D18 to D36.
 
 ## Summary
 
@@ -16,14 +16,15 @@ Status: **Partly decided.** Decided: what agents reach by default (D23: the user
    - **Harness credentials held by the agent manager** in the user's encrypted folder and given to each environment separately (Q22).
    - **Hardening:** rootless, no new privileges, the default seccomp profile, Landlock where useful. There is no SELinux by default (D18).
    - **A complete audit log** of commands, file changes and network requests.
-3. **Where agent state lives.** Environment homes, harness credentials, policies and container storage live under the agent manager's app folder, `~/apps/<agent-manager>/`, inside the user's encrypted folder. Agents run only while their user is signed in or locked (section 2, lifecycle).
+3. **Where agent state lives.** Environment homes, harness credentials, policies and container images live under the agent manager's app folder, `~/apps/<agent-manager>/`, inside the user's encrypted folder. Agents run only while their user is signed in or locked (section 2, lifecycle).
 4. **What the user can change.** Loosen: open network, a shared credential, specific permissions on `~/apps/<id>` or `~/config` areas (D23), no snapshots for a bulk folder. Tighten: read-only `~/user` with a reviewed "proposed changes" overlay, folder-scoped access, a stronger runtime (gVisor). Per agent or per project.
 5. **One foundation for agents and human dev environments (pillar 6).** Same daemon, images and mounts. They differ in where the desktop shows, in network and snapshot defaults, and in who approves actions. devcontainer.json is accepted as an input. Toolbx and Distrobox are a UX reference, not a security model.
 
 **What would change the recommendation.**
 
 - If the owner wants protection against a kernel exploit from an agent, containers are not enough (Q20). The answer is gVisor (a user-space kernel; compatibility costs) or microVMs. Docker's agent sandboxes chose microVMs for this reason ([Docker: Why MicroVMs](https://www.docker.com/blog/why-microvms-the-architecture-behind-docker-sandboxes/)). The vision says "not a VM" about the desktop.
-- Snapshot-based undo needs btrfs inside each user's folder, which [04](04-state-model.md) proposes (homed LUKS images with btrfs inside, Q52). If the account route changes the filesystem, undo needs another mechanism, or the default moves from "undo after" to "review before".
+
+Snapshot-based undo rests on btrfs inside each user's folder, which is decided (D36).
 
 ## Terms used
 
@@ -97,12 +98,7 @@ Everything an environment owns is inside the user's encrypted folder (D28), unde
 
 Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)), which would put it in `~/config/xdg/data`. envd sets the graphroot to `~/apps/<agent-manager>/containers/storage` instead, so removing the agent manager removes its images, and a user reset (which empties `~/apps` and `~/config`) removes all environments while keeping `~/user`.
 
-**Public base images: two cases (Q53).**
-
-- **Without a machine-level cache (the state as decided: D31 names Flatpak runtimes only).** Each user's Podman pulls every base image into their own store. Nothing breaks. Each user pays the full size: the agent base image is several GB (**estimate**: compositor, browser, toolchains, three harnesses), plus each dev image they use. Two users who both run agents store it twice. Images are pulled only while the user is signed in.
-- **With a machine-level cache (if Q53 is accepted).** A root-written, read-only image store inside the machine's own encrypted area ([04](04-state-model.md) section 4.2), listed in each user's `additionalimagestores` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)). Images there appear read-only to users; users' own pulls go to their own store ([Red Hat](https://www.redhat.com/en/blog/image-stores-podman)). envd fills it with the public agent and dev base images we publish, and nothing else, so it holds no settings or secrets and can be deleted without loss, like the runtime cache. A rootless store owned by someone else can fail to start containers if permissions are wrong ([Red Hat KB](https://access.redhat.com/node/7016212)); this is a proof step. Whether it may update before anyone signs in would join Q50.
-
-Either way, environments reference images by digest, so the two cases run identical bits.
+**Images and layers are per user (D34).** Each user's Podman pulls every image, our public agent and dev base images included, into their own store. Each user pays the full size: the agent base image is several GB (**estimate**: compositor, browser, toolchains, three harnesses), plus each dev image they use. Two users who both run agents store and download it twice. Images are pulled and updated only while the user is signed in. Environments reference images by digest. A machine-level store shared between users is deferred (Q58; the earlier design is on record in [04](04-state-model.md) section 4.1).
 
 ### Mounts
 
@@ -112,9 +108,9 @@ Either way, environments reference images by digest, so the two cases run identi
 | The environment's `$HOME`, a container-only path such as `/home/agent` | `~/apps/<agent-manager>/envs/<env>/home` | Read-write, private to this environment |
 | Nested container storage | `~/apps/<agent-manager>/envs/<env>/containers` | Read-write |
 | `/run/secrets/…` | Injected by envd | Read-only, per environment |
-| Flatpak app code and runtimes (Q29 proposal) | The user's `~/apps/<id>/flatpak/` (deployed code and exports only) and the runtime cache | Read-only |
+| Flatpak app code and runtimes (Q29 proposal) | The user's Flatpak installation, `~/config/cache/flatpak/` ([03](03-app-model.md) section 4.1): downloaded code only, no user data | Read-only |
 | Anything granted in `policy.toml` | A named path under `~/apps/<id>` or a named area of `~/config` | As granted |
-| The rest of `~/apps`, `~/config`, `~/apps/<agent-manager>` outside this environment's folder, host `/run/user`, the user's session bus, the host Wayland socket | — | **Not mounted** |
+| The rest of `~/apps` and `~/config`, `~/apps/<agent-manager>` outside this environment's folder, host `/run/user`, the user's session bus, the host Wayland socket | — | **Not mounted** |
 
 Mounting `~/user` at the same absolute path means paths in agent output, transcripts and git match what the user sees. The environment's `$HOME` is separate, so harness configs, shell history, `.npmrc` and credentials do not land in `~/user` or leak between agents.
 
@@ -122,7 +118,7 @@ Mounting `~/user` at the same absolute path means paths in agent output, transcr
 
 - Extra access is an entry in the environment's `policy.toml`: "this agent may read `~/apps/org.gnome.TextEditor`", "this agent may use Firefox with my profile" (Q29), "this agent may read the display settings". Each entry names a path or area, read-only or read-write, and when and by whom it was granted ([04](04-state-model.md) section 9.2).
 - envd writes the file when the user approves a grant in the manager, and adds the mounts on the next start or live where possible. The file is outside everything the environment mounts, so an agent cannot grant itself access.
-- No grant reaches the machine's shared config store (D30). Only the settings service writes it ([04](04-state-model.md) section 3.4).
+- No grant reaches the machine's shared config (D30): environments have no access to the host's NetworkManager, bluetoothd or hostnamed, which are its only writers ([04](04-state-model.md) section 3.4).
 
 ### The per-agent desktop
 
@@ -139,7 +135,7 @@ Earlier drafts conflicted. [03](03-app-model.md) had apps run on the host, launc
 
 **Proposed, the same text in both specs:**
 
-1. **An agent uses its own instance of an app, inside its own environment.** envd starts the app inside the agent's container: on the agent's compositor and session bus, inside its network policy and cgroup. The app's code is mounted read-only from the user's installation (`~/apps/<id>/flatpak/`, deployed code and exports only, never `data/`), and runtimes read-only from the runtime cache.
+1. **An agent uses its own instance of an app, inside its own environment.** envd starts the app inside the agent's container: on the agent's compositor and session bus, inside its network policy and cgroup. The app's code and its runtimes are mounted read-only from the user's Flatpak installation (`~/config/cache/flatpak/`: downloaded code only, no user data), never the app's `~/apps/<id>/data`. This is the one part of `~/config` an agent's environment sees, read-only, as part of this proposal.
 2. **What that instance reaches:** `~/user` read-write, which both the agent (D23) and the app (D26) may reach, and a fresh data folder for that app in that environment, under `~/apps/<agent-manager>/envs/<env>/home`. Nothing else.
 3. **The user's own app data only by specific permission (D23).** A grant "this agent may use Firefox with my profile" makes envd mount `~/apps/<id>/data` into that environment. Many apps refuse to run twice on one profile, so the user's instance and the agent's cannot run at the same time; the manager says so.
 4. **The user's own windows are a separate grant.** Letting an agent see or drive a window on the user's desktop is a desktop permission ([02](02-desktop-environment.md) section 4, item 9), not an app-model one.
@@ -323,7 +319,7 @@ envd, a system service with a Varlink or D-Bus API. The agent manager is its mai
 | Flatpak cannot run inside the agent container (Q29). | Proof step; fallback of a host-side launch inside the agent's network namespace and cgroup. |
 | Harness updates change their sandbox or credential behavior. | Pin harness versions in images; run an integration suite against each new version before rolling it out. |
 | Snapshots fill the user's folder. | Retention by age and space budget (Q31); show snapshot space in the storage panel; exclude declared bulk folders. |
-| Base images stored once per user waste disk on shared machines. | Q53's machine-level cache, if accepted. |
+| Base images stored once per user waste disk and downloads on shared machines (D34). | Accepted for now; shown in the storage panel; sharing is Q58. |
 | Allowlisted domains still allow exfiltration (GitHub and package registries accept uploads). | Log every request; flag uploads and pushes to new repositories; review mode or scoped mounts for sensitive folders; say so in the UI. |
 | A kernel escape. | Kernel updates through the image pipeline; minimal seccomp; gVisor option; microVM as the escape hatch (Q20). |
 | Users click "allow" on every prompt. | Few, meaningful prompts (network, permissions, credentials); remember scoped decisions; no per-command prompts at the OS layer. |
@@ -338,10 +334,9 @@ Goal: one agent environment end to end, measuring the costs that decide the desi
 2. Inside: a headless wlroots-based compositor (sway or cage) as a stand-in for ours, first with `WLR_RENDERER=pixman`, then on a passed-in render node if the VM has a GPU; the Antigravity App (tarball), Chromium, and the Claude Code and Codex CLIs.
 3. Export frames to the host and view them. Measure idle CPU, CPU at 30 fps with a browser animating, and memory per environment, on the CPU and the GPU path. Try three environments at once.
 4. Run `podman run` inside the environment (nested). Record the flags needed.
-5. **Q29:** run a Flatpak app inside the environment, with its code mounted read-only from a per-app installation, runtimes from a read-only system installation, and a per-environment data folder. Record the Podman options bubblewrap needs. If it fails, try the host-side launch in the container's network namespace.
-6. **Q53:** a root-owned read-only image store listed in `additionalimagestores`; start the environment from it as the rootless user, with no copy in the user's own store.
-7. Have Claude Code run a task with `--dangerously-skip-permissions` that deletes and rewrites files. Snapshot before. Exercise per-file undo. Try a prompt-injection test file that asks the agent to `curl` a file to an unlisted domain, and confirm the proxy blocks and logs it.
-8. Test each harness's login inside the container (browser handoff for OAuth and device codes) and where its credential lands.
+5. **Q29:** run a Flatpak app inside the environment, with the user's Flatpak installation mounted read-only and a per-environment data folder. Record the Podman options bubblewrap needs. If it fails, try the host-side launch in the container's network namespace.
+6. Have Claude Code run a task with `--dangerously-skip-permissions` that deletes and rewrites files. Snapshot before. Exercise per-file undo. Try a prompt-injection test file that asks the agent to `curl` a file to an unlisted domain, and confirm the proxy blocks and logs it.
+7. Test each harness's login inside the container (browser handoff for OAuth and device codes) and where its credential lands.
 
 Success: three concurrent environments at under 5% total idle CPU and an acceptable working cost; nested Podman without privileged mode; a Flatpak app running in the environment, or the fallback working; undo works; the exfiltration attempt blocked and logged; all three harnesses authenticate.
 
@@ -354,7 +349,7 @@ Success: three concurrent environments at under 5% total idle CPU and an accepta
 - **Q29:** how agents use Flatpak apps. The proposal is in section 2; the same text is in [03](03-app-model.md) section 8.
 - **Q31:** the snapshot disk budget (for example 10% of the user's folder).
 - **Q49:** a one-time "restart and resume" so agents continue after an update reboot without the password.
-- **Q53:** a machine-level read-only cache of public base images, or one copy per user (section 2).
+- **Q58 (later):** sharing base images between users; for now each user stores their own (D34, section 2).
 - **Q61, Q62:** agent-desktop rendering without a GPU, and whether agent desktops need the modern look when nobody watches.
 - **New:** the agent base image's userland: Debian pinned through `snapshot.debian.org` (proposed), or another distro, or a BuildStream image with no package manager.
 - **New:** may an agent install Flatpak apps into its own environment without the user (section 2)?
