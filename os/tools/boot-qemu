@@ -28,6 +28,9 @@ if [ "${arch}" = aarch64 ]; then
   cp "${code}" "${work}/edk2-code-${arch}.fd"; truncate -s 64M "${work}/edk2-code-${arch}.fd"; code="${work}/edk2-code-${arch}.fd"
 fi
 tpm=()
+# QEMU 11.1 aborts under HVF with tpm-tis-device (HV_BAD_ARGUMENT), so the
+# aarch64 boot on a Mac runs without a TPM unless SWTPM=1 is forced.
+if [ "${arch}/${accel}" = aarch64/hvf ] && [ -z "${SWTPM:-}" ]; then SWTPM=0; fi
 if [ "${SWTPM:-1}" != 0 ] && command -v swtpm >/dev/null; then
   mkdir -p "${work}/tpm"
   swtpm socket --tpm2 --tpmstate dir="${work}/tpm" --ctrl type=unixio,path="${work}/tpm/sock" --daemon --pid file="${work}/tpm/pid"
