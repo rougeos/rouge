@@ -26,6 +26,10 @@ on:
         type: choice
         options: [rouge, fdsdk]
         default: rouge
+      run-id:
+        description: Compare only, from the two builds of an earlier repro run (its ID); empty = build twice
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -42,6 +46,7 @@ env:
 jobs:
   build:
     name: build ${{ matrix.copy }} (${{ inputs.arch || 'x86_64' }})
+    if: ${{ !inputs.run-id }}
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +94,11 @@ jobs:
 
   compare:
     needs: build
+    # With run-id, the builds are skipped and the artifacts come from that run.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.run-id && needs.build.result == 'skipped')) }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -96,9 +106,9 @@ jobs:
     - name: Free disk space
       run: MIN_FREE_GB=40 os/tools/ci-prepare
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-a, path: a}
+      with: {name: repro-a, path: a, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-b, path: b}
+      with: {name: repro-b, path: b, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
     - name: Install diffoscope
       run: |
         sudo apt-get update -q
