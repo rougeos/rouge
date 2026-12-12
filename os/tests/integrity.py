@@ -246,7 +246,9 @@ STATE_CHECKS = [
     ("pcr7", "tpm2_pcrread sha256:7,11,12 2>&1 | tail -4"),
     ("file caps", "getcap /usr/bin/newuidmap /usr/bin/newgidmap 2>&1"),
     ("machine-id", "cat /etc/machine-id"),
-    ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home /var/lib/rouge/machine"),
+    # One path per findmnt: given two, findmnt reads them as a source and a
+    # target and prints nothing (integrity run 48935850271).
+    ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine"),
     ("seatd", "systemctl is-failed seatd.service; journalctl -b -o cat -u seatd.service --no-pager 2>&1 | grep -v '^seatd.service:' | sort | uniq -c | head -8; "
               "systemctl cat seatd.service 2>/dev/null | grep -E '^Exec'; getent group video seat"),
 ]
@@ -801,10 +803,13 @@ def t_update():
         if p:
             v.login(30)
             _, st = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -12; systemctl is-system-running; "
-                          "findmnt -rno TARGET,SOURCE,FSTYPE /home /var/lib/rouge/machine; ls -A /home")
+                          "findmnt -rno TARGET,SOURCE,FSTYPE /home; findmnt -rno TARGET,SOURCE,FSTYPE /var/lib/rouge/machine; "
+                          "ls -A /home")
             v.poweroff()
+    mounted = all(re.search(rf"^{re.escape(t)} \S*\[/{sv}\] btrfs$", st, re.M)
+                  for t, sv in (("/home", "@homes"), ("/var/lib/rouge/machine", "@machine")))
     record("U2", "Factory reset: users' and machine's subvolumes deleted and recreated offline, OS subvolume untouched",
-           "The OS still boots to a login, with the empty subvolumes mounted", p is not None and "/home" in st,
+           "The OS still boots to a login, with the empty subvolumes mounted", p is not None and mounted,
            f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
 
 
