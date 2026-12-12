@@ -747,6 +747,37 @@ The sleep and power plan is [22-sleep-and-power.md](22-sleep-and-power.md); its 
 
 **Flathub.** The catalog includes all of Flathub (D124). Most of those apps are GTK or Qt, so a matching theme for them, client-side decoration handling and the portals they expect are requirements, not extras.
 
+### 10.10 Utility-class styling on Blitz (branch `spike/style`, `desktop/style-spike/`)
+
+Reviewed 2026-12-11. The owner asked whether Dioxus Native can give a React and Tailwind-like experience with no CSS files to manage, and whether TypeScript can share it. One screen was written only with Tailwind v4 class names, in Dioxus and in React, and compared against a browser.
+
+**What works**
+
+- With the stylesheet from the official Tailwind tool, the screen renders on Blitz as it does in Chromium, in both Dioxus and React: layout, spacing, type, colours through variables, a dark theme, borders, shadows, gradients, hover and active states, and a transition. Stylo accepts everything Tailwind v4 emits.
+- Four things do not render on Blitz whatever made the stylesheet: `focus-visible:`, the ellipsis of `truncate`, `line-clamp-*`, and container queries. Input placeholders are not drawn. Transforms whose arguments are variables are ignored.
+- The same class strings work from TSX (`className`) with the same stylesheet.
+
+**Generating the stylesheet without Node**
+
+- A Rust crate, encre-css (MIT, Tailwind v4 names), generates it from a build script, so the app developer writes no CSS and runs no tool. It is not yet good enough as it stands: `size-*` is missing, breakpoints come out in the wrong order, `divide-y` is misplaced, and its transforms hit the Blitz bug above. On the test screen this visibly breaks two of nine cards. It produced 10,484 of 11,024 class names against 10,994 for the official tool. We would carry fixes or contribute them.
+- The official Tailwind tool is a 106 MB binary with a JavaScript runtime inside.
+
+**Hot reload of classes** (under `dx serve`)
+
+| Edit | Save to screen |
+| --- | --- |
+| A class already in the stylesheet | 0.04 to 0.27 s |
+| A class not yet in the stylesheet | 0.05 to 0.65 s, typically under 0.1 s |
+| A class inside a compile-time-checked `tw!("…")` | 0.33 to 0.50 s |
+
+New classes reload through a small watcher of our own that regenerates the stylesheet in the app (1 to 2 ms) and replaces the text of a plain `style` element. This also explains the result in 10.6 where stylesheet edits never appeared: Dioxus's own stylesheet element is inserted once and ignores later changes.
+
+**Cost**, minimal app at 800×600: an on-demand stylesheet (only the classes used) costs nothing measurable. A complete fixed set (8,900 classes, 694 KB) costs about 10 MB and 17 ms of CPU per app, and the memory is not shared between apps. On demand is therefore the default to prefer.
+
+**Checking.** A 40-line macro makes an unknown class a compile error.
+
+**Missing next to React and Tailwind:** editor completion of class names inside `rsx!`, a class-merging helper, and a component library. Not tested: arbitrary values, `group-*` and `peer-*`, animations, and the cost at 1920×1080.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
