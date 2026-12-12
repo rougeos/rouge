@@ -541,6 +541,11 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     def killer(t_start):
         time.sleep(float(after))
         kill["ns"] = time.time_ns()
+        if interrupt == "power":
+            # The host watches the second console and kills the machine as
+            # soon as this line appears (within a few milliseconds).
+            mark(f"OP CUT {opid}")
+            time.sleep(3600)
         mark(f"OP KILL {opid} {interrupt}")
         subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
         kill["done_ns"] = time.time_ns()
@@ -554,6 +559,8 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     ok, reply, secs = run_op(kind, user, newpw)
     t_end = time.time_ns()
     mark(f"OP END {opid} {'ok' if ok else 'fail'} {secs:.3f}")
+    if th and interrupt == "power":
+        th.join()  # the machine is cut before this returns
     if th:
         th.join()
         # homed is started again, the service by systemd (Restart=); wait

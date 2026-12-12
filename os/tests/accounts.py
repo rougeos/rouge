@@ -428,7 +428,13 @@ def part_a():
     res = b.ag("partA", str(n), timeout=n * 60 + 3600)["result"]
     b.crashscan("0")
     b.poweroff()
+    pr = res.get("probe", {}).values()
     counts = {"rounds": f"{res['rounds']}/{n}", "ops": res["ops"], "failed_ops": res["failed_ops"],
+              "probe_attempts": sum(p["attempts"] for p in pr),
+              "probe_in_window": sum(p["got_in_window"] for p in pr),
+              "window_ms_max": max([p["window_ms_max"] for p in pr] or [0]),
+              "passwd_s_median": res["passwd_s"]["median"], "signin_s_median": res["signin_s"]["median"],
+              "signout_s_median": res["signout_s"]["median"],
               "seconds": round(time.time() - t0)}
     note = json.dumps(res, indent=1)
     finish(b, "A", counts, extra_fail=res["rounds"] != n, note=note)
@@ -504,6 +510,24 @@ def wait_mark(b, text, timeout):
     return False
 
 
+def watch_console(b, offset, text, timeout):
+    """Wait, polling every 2 ms, until `text` appears in the second
+    console's log after `offset`."""
+    end = time.time() + timeout
+    data = b""
+    with open(b.journal, "rb") as f:
+        f.seek(offset)
+        while time.time() < end:
+            chunk = f.read()
+            if chunk:
+                data += chunk
+                if text.encode() in data:
+                    return True
+            else:
+                time.sleep(0.002)
+    return False
+
+
 def power_calibrate(b, users):
     """For power cuts, timed from the host: when, after the host launches a
     request, it is seen to start and to end (three of each kind)."""
@@ -545,7 +569,7 @@ def part_b(kind):
     cal = b.ag("calibrate", timeout=900)["result"]
     dur = {k: sorted(v)[len(v) // 2] for k, v in cal.items()}
     users = sorted(b.state["users"])
-    pcal = power_calibrate(b, users) if kind == "power" else {}
+    pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
     t0 = time.time()
@@ -575,15 +599,24 @@ def part_b(kind):
         pre_state = json.loads(json.dumps(b.state))
         tried[op] += 1
         if kind == "power":
-            # The host cuts the power at a random moment between when the
-            # request was seen to start and to end during calibration.
-            lo, hi = pcal[op]
-            b.ag(*args, background=True)
-            time.sleep(random.uniform(lo, hi))
+            # The guest marks the moment on its second console, a random time
+            # into the request; the host, watching that file, kills QEMU at
+            # once. The cut landed if the request's end mark is not before it.
+            if len(args) == 4:
+                args.append("")
+            after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
+            offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+            b.ag(*args, "power", f"{after:.4f}", background=True)
+            seen = watch_console(b, offset, f"OP CUT {opid}", dur.get(op, 1.0) + 120)
             b.power_cut()
-            text = b.journal_text()
-            started = f"OP START {opid} " in text
-            was_landed = started and f"OP END {opid} " not in text
+            with open(b.journal, "rb") as f:
+                f.seek(offset)
+                text = f.read()
+            cut_at = text.find(f"OP CUT {opid}".encode())
+            end_at = text.find(f"OP END {opid} ".encode())
+            was_landed = seen and cut_at >= 0 and (end_at < 0 or end_at > cut_at)
+            if not seen:
+                b.state["events"].append({"t": time.time(), "kind": "harness-no-cut-mark", "op": opid})
             b.state = pre_state
             b.state["pace"].setdefault(user, []).append(time.time())
             b.boot()
