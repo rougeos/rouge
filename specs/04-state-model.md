@@ -596,7 +596,7 @@ D114 keeps systemd-homed only if it passes a stress test on our own image. This 
 
 **Before it can run.** None of this exists yet.
 
-- homed in our image. freedesktop-sdk 26.08 ships systemd 261.5 (the proof used 262). Its build does not switch homed on or off by name, so homed is built only if systemd's build detects what it needs. **Unverified:** whether the image contains homed. If it does not, we would need our own systemd element, which costs the public build cache for everything that depends on systemd (see [07](07-from-source-base.md)); that would reopen D114 before any test runs.
+- homed in our image. freedesktop-sdk 26.08 ships systemd 261.5 (the proof used 262). Its build does not switch homed on or off by name, so homed is built only if systemd's build detects what it needs. The image does contain it: the aarch64 image's file list has `systemd-homed`, `systemd-homework`, `homectl`, the PAM module and the homed and userdb units, and the x86_64 systemd build log shows homed and userdb enabled (checked in week three; the x86_64 file list was not read). So no systemd element of our own is needed for this.
 - A first version of the account service's front end: the part that lifts the read-only mount, makes the homed call, and puts the mount back. A script is enough for the test.
 - The users' subvolume mounted at `/home` and the machine area holding homed's records, since `/var` is in memory on our image. Until the derived homed key exists (step 2), a key kept in the machine area stands in for it, and the report says so.
 
