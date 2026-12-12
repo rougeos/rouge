@@ -77,6 +77,9 @@ jobs:
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-$(h os)" >> "$GITHUB_ENV"
         echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
+        # freedesktop-sdk's own elements: their keys depend only on the junction
+        # and the options our project passes to it.
+        echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(h os/elements/freedesktop-sdk.bst os/elements/plugins os/project.conf)" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
@@ -99,12 +102,24 @@ jobs:
         path: own-cache
         key: ${{ env.OWN_KEY }}
         restore-keys: own-${{ matrix.arch }}-${{ env.KERNEL }}-
+    # freedesktop-sdk artifacts its public cache lists but can no longer
+    # serve, built by an earlier run (spec 08 section 4.3). Exact key only:
+    # the entry holds what that run had to build.
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: fdsdk-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
         t0=$(date +%s)
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache
+        sudo -E os/tools/own-cache import fdsdk-cache
+        echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "cache_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
@@ -118,9 +133,8 @@ jobs:
         sudo -E $BST build oci/image.bst oci/test/image.bst rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
-    # so some of its elements are built here from source in every run (spec
-    # 08 section 4.1). Measured, not cached yet: how large those artifacts
-    # are, to see whether GitHub's cache (10 GB per repository) can hold them.
+    # so some of its elements are built here from source (spec 08 section
+    # 4.1). Their artifacts are measured and kept for GitHub's cache.
     - name: Measure the freedesktop-sdk artifacts built here
       if: always() && steps.build.outcome == 'success'
       continue-on-error: true
@@ -132,11 +146,11 @@ jobs:
         awk '{ print $1 }' /tmp/built-refs | sort -u > /tmp/built-keys
         echo "fdsdk_elements_built=$(wc -l < /tmp/built-short)" | tee "$f"
         if [ -s /tmp/built-keys ]; then
-          sudo -E os/tools/own-cache export-keys /var/tmp/upstream-built /tmp/built-keys | tail -1 | tee -a "$f"
-          echo "raw_bytes=$(sudo du -sb /var/tmp/upstream-built | cut -f1)" | tee -a "$f"
-          echo "zstd3_bytes=$(sudo tar -C /var/tmp/upstream-built -cf - . | zstd -T0 -3 -q -c | wc -c)" | tee -a "$f"
+          sudo -E os/tools/own-cache export-keys fdsdk-cache /tmp/built-keys | tail -1 | tee -a "$f"
+          echo "raw_bytes=$(sudo du -sb fdsdk-cache | cut -f1)" | tee -a "$f"
+          echo "zstd3_bytes=$(sudo tar -C fdsdk-cache -cf - . | zstd -T0 -3 -q -c | wc -c)" | tee -a "$f"
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
-          sudo rm -rf /var/tmp/upstream-built
+          sudo chown -R "$(id -u)" fdsdk-cache
         fi
     - name: Save our elements to GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
@@ -159,6 +173,11 @@ jobs:
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-cache.outputs.cache-hit != 'true' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}
     - name: Export the images and the sealing tools
       run: |
         sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL}
