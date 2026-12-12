@@ -29,8 +29,12 @@ trap 'rm -rf "$d"' EXIT
 # ones are a storage key's (restricted, decrypt), which a keyed-hash key
 # with the HMAC scheme cannot have; the TPM refused it ("unsupported or
 # incompatible scheme", integrity run 48923250018, E1).
+# noda: no dictionary-attack protection, which guards nothing for a key
+# with an empty authorization value. Without it, power cuts after the key
+# was used counted as failed authorizations, and after three (swtpm's
+# limit) the TPM refused the key (spec 23, Part B).
 tpm2_createprimary -Q -C o -G hmac -g sha256 \
-    -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign' -c "$d/key.ctx"
+    -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign|noda' -c "$d/key.ctx"
 printf 'rouge machine-id v1' > "$d/label"
 h=$(tpm2_hmac -c "$d/key.ctx" -g sha256 --hex "$d/label")
 h=$(printf '%s' "$h" | cut -c1-32)

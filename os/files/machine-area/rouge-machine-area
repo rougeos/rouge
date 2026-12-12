@@ -40,9 +40,14 @@ derive_key() {
     fi
     export TPM2TOOLS_TCTI=device:/dev/tpmrm0
     d=$(mktemp -d)
-    # Same template as the machine ID's key: an unrestricted signing key.
+    # Same template as the machine ID's key: an unrestricted signing key,
+    # with no dictionary-attack protection (noda). The key has an empty
+    # authorization value, so that protection guards nothing; with it, each
+    # power cut after the key was used counted as a failed authorization,
+    # and after three (swtpm's limit) the TPM refused the key for 1,000
+    # seconds: the area stayed closed and nobody could sign in (spec 23).
     tpm2_createprimary -Q -C o -G hmac -g sha256 \
-        -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign' -c "$d/key.ctx"
+        -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign|noda' -c "$d/key.ctx"
     printf 'rouge machine-area v1' > "$d/label"
     mkdir -p "${key_dir}"
     ( umask 077; tpm2_hmac -c "$d/key.ctx" -g sha256 --hex "$d/label" > "${key}.tmp" )
