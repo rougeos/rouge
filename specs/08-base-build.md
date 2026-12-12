@@ -521,6 +521,11 @@ So the sealed image is reproducible: the same unsigned image, tools and keys giv
 17. **A `seat` group from `sysusers.d`** so fdsdk's seatd unit starts (section 7.2).
 18. **The initramfs without `drm` and `plymouth`** (section 7.5): no boot splash, no graphics in the initramfs.
 19. **`kernel` option default**: `fdsdk` in the project, `rouge` in CI (section 2).
+20. **Directory times put back after parallel module signing** (section 7.1.1), rather than signing in one process or outside the overlay mount: it keeps signing parallel and fixes the cause where it happens; `seal-image` then checks that no directory time under the modules moved.
+21. **`/root` made a plain empty directory in the throwaway container that runs dracut**, rather than creating the symlink's target `/var/roothome`: the container is discarded, and only the initramfs leaves it.
+22. **The machine-ID key created as an unrestricted signing key** (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`): the smallest change that makes the TPM accept a keyed-hash key; the ID derived from it is new, so it differs from what a fixed week-two build would have given (no such build existed).
+23. **The relink kit records steps in dependency order, ties broken by name** (section 11).
+24. **freedesktop-sdk's lost artifacts in GitHub's cache**, one entry per architecture keyed on the junction, the plugin junctions and `project.conf`, exact key only, saved by every branch that misses it (section 4.3; the budget is question 8 of section 16).
 
 ## 15. What comes next
 
