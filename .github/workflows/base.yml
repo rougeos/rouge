@@ -112,10 +112,32 @@ jobs:
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} | tee out/coverage-summary-${{ matrix.arch }}.txt
     - name: Build
+      id: build
       run: |
         t0=$(date +%s)
         sudo -E $BST build oci/image.bst oci/test/image.bst rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    # freedesktop-sdk's public cache lists artifacts it can no longer serve,
+    # so some of its elements are built here from source in every run (spec
+    # 08 section 4.1). Measured, not cached yet: how large those artifacts
+    # are, to see whether GitHub's cache (10 GB per repository) can hold them.
+    - name: Measure the freedesktop-sdk artifacts built here
+      if: always() && steps.build.outcome == 'success'
+      continue-on-error: true
+      run: |
+        f=out/upstream-built-${{ matrix.arch }}.txt
+        sudo find "$BST_CACHE/buildstream/logs/freedesktop-sdk" -name '*-build.*.log' -printf '%f\n' 2>/dev/null | cut -d- -f1 | sort -u > /tmp/built-short || true
+        sudo find "$BST_CACHE/buildstream/artifacts/refs/freedesktop-sdk" -type f -printf '%f %P\n' \
+          | awk 'NR == FNR { s[$1] = 1; next } (substr($1, 1, 8) in s) { print }' /tmp/built-short - | sort -k2 > /tmp/built-refs
+        awk '{ print $1 }' /tmp/built-refs | sort -u > /tmp/built-keys
+        echo "fdsdk_elements_built=$(wc -l < /tmp/built-short)" | tee "$f"
+        if [ -s /tmp/built-keys ]; then
+          sudo -E os/tools/own-cache export-keys /var/tmp/upstream-built /tmp/built-keys | tail -1 | tee -a "$f"
+          echo "raw_bytes=$(sudo du -sb /var/tmp/upstream-built | cut -f1)" | tee -a "$f"
+          echo "zstd3_bytes=$(sudo tar -C /var/tmp/upstream-built -cf - . | zstd -T0 -3 -q -c | wc -c)" | tee -a "$f"
+          awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
+          sudo rm -rf /var/tmp/upstream-built
+        fi
     - name: Save our elements to GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
       run: |

@@ -45,7 +45,8 @@ def tree(digest):
         tree(sub.digest)
 
 
-refs_root = os.path.join("artifacts", "refs", "rouge")
+# Every project's refs: the keys decide what is copied.
+refs_root = os.path.join("artifacts", "refs")
 refs = []
 found = set()
 for dirpath, _, files in os.walk(os.path.join(src, refs_root)):

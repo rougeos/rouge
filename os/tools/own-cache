@@ -12,6 +12,8 @@
 #
 #   os/tools/own-cache export OUTDIR ARCH ELEMENT... [-- extra bst options]
 #   os/tools/own-cache import INDIR
+#   os/tools/own-cache export-keys OUTDIR KEYS_FILE   (any project's artifacts,
+#                                                     by strong key)
 #
 # Environment: BST_CACHE as for os/tools/bst. Needs podman (root in CI).
 set -euo pipefail
@@ -46,5 +48,14 @@ export)
     -v "${here}/own-cache.py:/own-cache.py:ro" "${image}" \
     python3 /own-cache.py /cache/buildstream /out/buildstream /cache/own-cache-keys
   ;;
-*) echo "usage: own-cache export|import ..." >&2; exit 2 ;;
+export-keys)
+  # Artifacts given by strong key, of any project (ours or freedesktop-sdk's).
+  keys="$(realpath "$1")"
+  rm -rf "${dir}"; mkdir -p "${dir}"
+  image="$(grep -o 'registry[^}"]*@sha256:[0-9a-f]*' "${here}/bst" | head -1)"
+  podman run --rm -v "${BST_CACHE}:/cache" -v "$(realpath "${dir}"):/out" -v "${keys}:/keys:ro" \
+    -v "${here}/own-cache.py:/own-cache.py:ro" "${image}" \
+    python3 /own-cache.py /cache/buildstream /out/buildstream /keys
+  ;;
+*) echo "usage: own-cache export|export-keys|import ..." >&2; exit 2 ;;
 esac
