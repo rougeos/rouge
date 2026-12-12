@@ -853,8 +853,12 @@ def main():
                 r["result"] = "inconclusive"
                 r["evidence"] = "B0 (the untouched disk) did not pass, so a refusal proves nothing.\n" + r["evidence"]
         write_results()
-    bad = [r for r in RESULTS if r["result"] in ("fail", "error")]
-    print(f"{len(RESULTS)} results, {len(bad)} failed or errored")
+    # Anything but pass or recorded fails the job: a run whose boots all
+    # panicked must not come out green (integrity run 48912769216).
+    bad = [r for r in RESULTS if r["result"] not in ("pass", "recorded")]
+    print(f"{len(RESULTS)} results, {len(bad)} failed, errored or inconclusive")
+    if bad:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

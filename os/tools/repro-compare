@@ -108,3 +108,6 @@ for i, (el, p) in enumerate(todo[:25]):
     lines += ["```"] + head + ["```", ""]
 open(f"{rep}/summary.md", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))
+# Any difference fails the job (the report and artifacts are kept by the
+# workflow's always() steps).
+sys.exit(1 if (ka != kb or differing) else 0)

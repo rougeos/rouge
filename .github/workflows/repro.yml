@@ -107,6 +107,8 @@ jobs:
     - name: Compare
       run: os/tools/repro-compare a b report | tee report.txt
     - name: Seal both test images with the same throwaway keys and compare
+      # Runs even when the unsigned comparison found a difference.
+      if: always()
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee report/seal-key-fingerprints.txt
         for c in a b; do
@@ -123,6 +125,7 @@ jobs:
         sudo chown -R "$(id -u)" report
         { echo; echo "## Sealing both builds with one set of test keys"; echo; echo '```'; paste -d'\n' report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt; echo '```'
           if diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt >/dev/null; then echo "Identical: same composefs digest, kernel, initramfs, boot loader and UKI."; else echo "DIFFERENT"; fi; } | tee -a report/summary.md
+        diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt
     - name: Delete the keys
       if: always()
       run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
