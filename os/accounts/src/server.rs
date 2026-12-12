@@ -69,6 +69,8 @@ fn admins() -> Result<Vec<String>, String> {
 
 /// Lock a signed-in user's root, logging the end of the window.
 fn relock(h: &Home, op: &str) -> Result<(), String> {
+    // Never while homed is still writing (see settle).
+    settle(&h.name)?;
     let r = mounts::lock(&h.dir());
     util::window(&h.name, "close", op);
     r
@@ -458,15 +460,39 @@ fn op_list(_req: &Value) -> R {
     Ok(json!({"users": v}))
 }
 
+/// homed's states in which no operation of its own is running.
+fn settled(state: &str) -> bool {
+    matches!(state, "inactive" | "dirty" | "active" | "lingering" | "locked" | "absent" | "unfixated")
+}
+
+/// Wait until homed has finished whatever it is doing on this folder. A
+/// service that restarts while homed changes a record (a password, say)
+/// must not lock the root before homed has written the record into it: the
+/// write would fail and leave the key slots and the record disagreeing.
+fn settle(name: &str) -> Result<Home, String> {
+    let t0 = Instant::now();
+    loop {
+        let h = homed::inspect(name)?;
+        if settled(&h.state) {
+            return Ok(h);
+        }
+        if t0.elapsed() > std::time::Duration::from_secs(900) {
+            return Err(format!("{name}: homed still in state {} after 15 minutes", h.state));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
 /// Bring the machine to a known state after the service (re)starts: every
-/// signed-in folder locked; every folder image on disk known to homed.
+/// signed-in folder locked, once homed has finished any operation on it;
+/// every folder image on disk known to homed.
 fn reconcile() -> R {
     let mut done = Vec::new();
     let listed = homed::list()?;
     for (name, state) in &listed {
         let ul = user_lock(name);
         let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
-        if let Ok(h) = homed::inspect(name) {
+        if let Ok(h) = settle(name) {
             if let Some(m) = clear_stale(&h) {
                 done.push(m);
             }
