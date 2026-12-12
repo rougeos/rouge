@@ -135,7 +135,31 @@ SIGN
   [ "${others}" = 0 ] || { echo "seal-image: ${others} modules compressed with xz or gzip, not handled" >&2; exit 1; }
   n=$(find "${root}/usr/lib/modules/${kver}" \( -name '*.ko' -o -name '*.ko.zst' \) | wc -l)
   [ "${n}" -gt 0 ] || { echo "seal-image: no modules found" >&2; exit 1; }
+  # Directory times before signing. Rewriting a file copies it up into the
+  # container's overlay layer; overlayfs then restores the parent
+  # directory's times, but it reads them before taking the directory's lock,
+  # so two copy-ups into one directory at once can leave the directory with
+  # the current time, nanoseconds included. The signed digest (computed from
+  # this tree) keeps the nanoseconds; the committed image's tar keeps whole
+  # seconds; so the two digests differed, and only now and then (integrity
+  # run 48923250018, attempt 1; reproduced in spec 08 section 7.1).
+  mdir="${root}/usr/lib/modules/${kver}"
+  find "${mdir}" -type d -printf '%T@ %p\0' | sort -z > "${work}/dir-times"
   tool sh -c "find /target/usr/lib/modules/${kver} \\( -name '*.ko' -o -name '*.ko.zst' \\) -print0 | sort -z | xargs -0 -r -n 32 -P \$(nproc) /work/sign-modules"
+  # Put back the time of every directory that moved, then check that none
+  # differs.
+  declare -A was
+  while IFS= read -r -d '' e; do was["${e#* }"]="${e%% *}"; done < "${work}/dir-times"
+  moved=0
+  while IFS= read -r -d '' e; do
+    p="${e#* }"
+    [ "${was[${p}]:-}" = "${e%% *}" ] && continue
+    [ -n "${was[${p}]:-}" ] || { echo "seal-image: ${p} appeared during signing" >&2; exit 1; }
+    touch -h -d "@${was[${p}]}" "${p}"; moved=$((moved + 1))
+  done < <(find "${mdir}" -type d -printf '%T@ %p\0')
+  echo "directory times put back after signing: ${moved}"
+  find "${mdir}" -type d -printf '%T@ %p\0' | sort -z | cmp -s - "${work}/dir-times" \
+    || { echo "seal-image: directory times under ${mdir} changed during signing" >&2; exit 1; }
   # sed reads all of its input: "| head -1" would close the pipe early and,
   # under pipefail, fail the script when sort gets EPIPE (repro run 48876441872).
   m1=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko' | sort | sed -n 1p)
@@ -146,10 +170,23 @@ SIGN
   podman commit -q "${ctr}" "${dst}-initramfs" >/dev/null
   # dracut-install resolves libraries through /etc/ld.so.conf, which does not
   # name the multiarch directory; rouge/initramfs.bst writes it there for the
-  # same reason. This container is thrown away, so the image is unchanged.
+  # same reason. In the image /root is a link to var/roothome, which only
+  # exists at run time; dracut installs /root and failed on the dangling link
+  # ("dracut-install: ERROR: installing '/root'"), so /root is made a plain
+  # directory here, as it is in the BuildStream sandbox where
+  # rouge/initramfs.bst runs dracut. This container is thrown away, so the
+  # image is unchanged.
   podman run --rm --network none -v "${work}:/work" -e SOURCE_DATE_EPOCH="${sde}" "${dst}-initramfs" \
     sh -c 'set -e; ls -d /usr/lib/*-linux-gnu > /etc/ld.so.conf
-      exec dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "$1" "/work/kernel/$1/initramfs.img"' _ "${kver}"
+      if [ -L /root ]; then rm /root; mkdir -m 0700 /root; fi
+      exec dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "$1" "/work/kernel/$1/initramfs.img"' _ "${kver}" \
+    > "${work}/dracut.log" 2>&1 || { cat "${work}/dracut.log"; echo "seal-image: dracut failed" >&2; exit 1; }
+  cat "${work}/dracut.log"
+  # dracut reports some failures (a file it could not install) and still
+  # exits 0. Any error line stops sealing: a broken initramfs is never signed.
+  if grep -qE 'dracut\[E\]|dracut-install: ERROR|FAILED' "${work}/dracut.log"; then
+    echo "seal-image: dracut reported an error" >&2; exit 1
+  fi
   # A broken initramfs boots to a kernel panic (integrity run 48912769216):
   # refuse it here instead.
   podman run --rm --network none -v "${work}:/work" "${dst}-initramfs" \
@@ -199,10 +236,22 @@ podman rm -f "${ctr}" >/dev/null; ctr=""
 #    and `bootc switch` will import it, is the one signed into the UKI.
 signed=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)
 imported=$(podman run --rm --privileged --network none -v /var/lib/containers:/var/lib/containers \
-  "${dst}" bootc container compute-composefs-digest-from-storage "${dst}" | tail -1)
+  -v "${work}:/work" "${dst}" \
+  bootc container compute-composefs-digest-from-storage --write-dumpfile-to /work/out/storage.dump "${dst}" | tail -1)
 echo "digest signed into the UKI: ${signed}"
 echo "digest of the image as imported: ${imported}"
-[ "${signed}" = "${imported}" ] || { echo "seal-image: digests differ" >&2; exit 1; }
+if [ "${signed}" != "${imported}" ]; then
+  # Keep the evidence: both trees as composefs dumps, and their difference.
+  ev="${SEAL_OUT:-$(mktemp -d /var/tmp/rouge-seal-mismatch.XXXXXX)}"
+  mkdir -p "${ev}"
+  zstd -q -f -10 "${work}/out/rootfs.dump" -o "${ev}/mismatch-signed.dump.zst"
+  zstd -q -f -10 "${work}/out/storage.dump" -o "${ev}/mismatch-imported.dump.zst"
+  diff "${work}/out/rootfs.dump" "${work}/out/storage.dump" > "${ev}/mismatch.diff" || true
+  echo "seal-image: digests differ; $(grep -c '^[<>]' "${ev}/mismatch.diff") differing dump lines, first ones:" >&2
+  head -20 "${ev}/mismatch.diff" | cut -c1-240 >&2
+  echo "seal-image: dumps and diff in ${ev}" >&2
+  exit 1
+fi
 
 out="${SEAL_OUT:-}"
 if [ -n "${out}" ]; then
