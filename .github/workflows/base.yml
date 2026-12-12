@@ -76,7 +76,7 @@ jobs:
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-$(h os)" >> "$GITHUB_ENV"
-        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
+        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
         # freedesktop-sdk's own elements: their keys depend only on the junction
         # and the options our project passes to it.
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(h os/elements/freedesktop-sdk.bst os/elements/plugins os/project.conf)" >> "$GITHUB_ENV"
