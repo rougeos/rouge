@@ -788,6 +788,13 @@ New classes reload through a small watcher of our own that regenerates the style
   - Apps from Flathub are built elsewhere and gain nothing from our build flags.
   - No scheduler has been compared. The compositor's frame pacing has only run in a virtual machine.
 
+The performance study, [24-performance.md](24-performance.md) section 4, then found by desk research that the CPU renderers choose their fast paths when they run, not when they are built: pixman, llvmpipe and vello_cpu all detect the processor at run time. A higher build baseline therefore does little for software-rendered desktops. Two build rules follow for the desktop's own code, adopted here:
+
+- Keep vello_cpu's default `std` feature on, because its run-time detection depends on it. None of the proofs turns it off directly; what their dependencies do was not checked.
+- Prefer run-time selection of fast paths to a raised minimum processor level.
+
+The minimum processor level itself is the owner's choice (O1 in that spec).
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
