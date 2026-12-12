@@ -1,0 +1,17 @@
+[package]
+name = "kit-style"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "The UI kit's utility-class stylesheet: design tokens plus a Tailwind-v4-compatible generator (encre-css), run at build time in Rust."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kit-style"
+path = "src/main.rs"
+
+[dependencies]
+encre-css = "=0.21.1"

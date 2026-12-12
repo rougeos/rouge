@@ -1,0 +1,17 @@
+[package]
+name = "style-min"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "rouge-style-min"
+path = "src/main.rs"
+
+[dependencies]
+dioxus-native.workspace = true
+
+[build-dependencies]
+kit-style = { path = "../kit-style" }

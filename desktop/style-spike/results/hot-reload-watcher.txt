@@ -1,0 +1,41 @@
+# dev/hot-reload-classes.py under dx serve, 2026-12-11 17:45, stylesheet in a plain
+# `style { }` element fed by the in-process watcher (KIT_CSS_WATCH). Machine load below;
+# the Mac's load average was 11 to 20 at the time. A first 3-round run (17:44, copied at the
+# end) is included in the README's ranges.
+load average: (2.71533203125, 2.98974609375, 3.14794921875)
+start height: 36.0
+round 1 existing edit   -> text-xl   0.060 s
+round 1 existing revert -> text-3xl  0.093 s
+round 1 new      edit   -> text-5xl  0.091 s
+round 1 new      revert -> text-3xl  0.085 s
+round 2 existing edit   -> text-xl   0.057 s
+round 2 existing revert -> text-3xl  0.095 s
+round 2 new      edit   -> text-5xl  0.100 s
+round 2 new      revert -> text-3xl  0.052 s
+round 3 existing edit   -> text-xl   0.042 s
+round 3 existing revert -> text-3xl  0.059 s
+round 3 new      edit   -> text-5xl  0.090 s
+round 3 new      revert -> text-3xl  0.081 s
+round 4 existing edit   -> text-xl   0.045 s
+round 4 existing revert -> text-3xl  0.087 s
+round 4 new      edit   -> text-5xl  0.072 s
+round 4 new      revert -> text-3xl  0.068 s
+round 5 existing edit   -> text-xl   0.042 s
+round 5 existing revert -> text-3xl  0.075 s
+round 5 new      edit   -> text-5xl  0.064 s
+round 5 new      revert -> text-3xl  0.046 s
+load average: (2.26025390625, 2.87548828125, 3.107421875)
+
+# First run, 17:44, same setup, right after dx's rebuild (machine load 2.9 / 3.0 / 3.2):
+round 1 existing edit   -> text-xl   0.092 s
+round 1 existing revert -> text-3xl  0.093 s
+round 1 new      edit   -> text-5xl  0.108 s
+round 1 new      revert -> text-3xl  0.115 s
+round 2 existing edit   -> text-xl   0.266 s
+round 2 existing revert -> text-3xl  0.210 s
+round 2 new      edit   -> text-5xl  0.647 s
+round 2 new      revert -> text-3xl  0.173 s
+round 3 existing edit   -> text-xl   0.070 s
+round 3 existing revert -> text-3xl  0.086 s
+round 3 new      edit   -> text-5xl  0.117 s
+round 3 new      revert -> text-3xl  0.118 s

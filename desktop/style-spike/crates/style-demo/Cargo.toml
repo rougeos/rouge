@@ -1,0 +1,25 @@
+[package]
+name = "style-demo"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "rouge-style-demo"
+path = "src/main.rs"
+
+[features]
+hot-reload = ["dioxus-native/hot-reload"]
+
+[dependencies]
+dioxus-native.workspace = true
+dioxus-native-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "0b16c296e1e64173009381396f24223344f62d95" }
+kit-style = { path = "../kit-style" }
+tw = { path = "../tw" }
+futures-channel = "0.3"
+futures-util = "0.3"
+
+[build-dependencies]
+kit-style = { path = "../kit-style" }

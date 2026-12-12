@@ -1,0 +1,36 @@
+/* The reference stylesheet: the same theme as crates/kit-style, for the real Tailwind v4
+   standalone CLI. Used only to compare; the app's own stylesheet comes from kit-style.
+
+     tailwindcss -i tailwind/input.css -o OUT.css      (run from desktop/style-spike)       */
+@import "tailwindcss";
+@source "../crates/style-demo/src";
+@source "../web";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: "Noto Sans", "DejaVu Sans", sans-serif;
+}
+
+:root, .light {
+  --bg: #f6f5f8; --surface: #ffffff; --fg: #1c1a22; --muted: #6b6676; --border: #dcd7e3;
+  --primary: #c2185b; --primary-hover: #a3134c; --primary-fg: #ffffff;
+  --accent: #3949ab; --success: #2e7d32; --warning: #e65100; --danger: #c62828;
+}
+.dark {
+  --bg: #131118; --surface: #1f1c26; --fg: #ece9f1; --muted: #a39dae; --border: #3a3544;
+  --primary: #f06292; --primary-hover: #f48fb1; --primary-fg: #1b0a12;
+  --accent: #8c9eff; --success: #81c784; --warning: #ffb74d; --danger: #ef9a9a;
+}

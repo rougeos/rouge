@@ -1,0 +1,21 @@
+# dev/hot-reload-classes.py, first run, 2026-12-11 ~17:43, with the stylesheet in
+# `document::Style { {css()} }` and the in-process watcher (KIT_CSS_WATCH) running.
+# The watcher regenerated the sheet within 1 to 2 ms of each save (dx log), but the new
+# text never reached the screen: document::Style inserts its <style> into <head> once, in a
+# use_hook, and ignores later changes. The class itself changed (the heading fell back to
+# 24 px, the unstyled h1), the rule for it never arrived.
+load average: (0.88, 2.88, 3.13)
+start height: 36.0
+round 1 existing edit   -> text-xl   0.116 s
+round 1 existing revert -> text-3xl  0.060 s
+round 1 new      edit   -> text-5xl  NOT SEEN (24.0 px)
+round 1 new      revert -> text-3xl  0.097 s
+round 2 existing edit   -> text-xl   0.039 s
+round 2 existing revert -> text-3xl  0.058 s
+round 2 new      edit   -> text-5xl  NOT SEEN (24.0 px)
+round 2 new      revert -> text-3xl  0.039 s
+round 3 existing edit   -> text-xl   0.042 s
+round 3 existing revert -> text-3xl  0.053 s
+round 3 new      edit   -> text-5xl  NOT SEEN (24.0 px)
+round 3 new      revert -> text-3xl  0.031 s
+load average: (2.03, 2.91, 3.13)
