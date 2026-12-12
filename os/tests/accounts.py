@@ -50,7 +50,7 @@ SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2}
 B_SHORT_SPLIT = {"power": 7, "homed": 7, "frontend": 6}
 
 # Events the guest reports that are information, not a failure.
-INFO_EVENTS = {"C-signout-refused"}
+INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full"}
 CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT|status=11/SEGV|"
                    r"status=7/BUS|status=4/ILL|status=8/FPE|panicked at|Worker process .*(crashed|died)")
 
