@@ -125,6 +125,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D129](D129-agent-identity-and-tokens-deferred.md) | No separate GitHub identity for agents and no hardware tokens for now; the first keys are provisional | decided | 2026-12-11 |
 | [D130](D130-framework-13-sleep-reference.md) | The Framework 13 is the reference machine for sleep, for now; the board is the Intel Core Ultra X7 358H | decided | 2026-12-11 |
 | [D131](D131-last-administrator.md) | The last administrator cannot wipe their own account; a machine no administrator can open is reinstalled; wiping leaves backups alone | decided | 2026-12-11 |
+| [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
 
 ### Agents and safety
 
