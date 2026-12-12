@@ -6,7 +6,7 @@ date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D128]
+refined_by: [D128, D131]
 specs:
   - specs/04-state-model.md
 ---

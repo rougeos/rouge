@@ -487,7 +487,7 @@ If only step 2 happens, the store's reconciliation runs steps 3 to 5 ([03](03-ap
 
 1. Stop anything of theirs still running.
 2. Erase the keyslots of `/home/<user>.home` (`cryptsetup luksErase`), then `homectl remove <user>`. That deletes the image, the host record copy and the blob directory (the account card). Whether `homectl remove` already erases the header is **(unverified)**; the explicit erase makes it moot.
-3. Machine area: their keyslot is wiped. Shared config: nothing is removed. The last administrator cannot be removed.
+3. Machine area: their keyslot is wiped. Shared config: nothing is removed. The last administrator cannot be removed, and cannot wipe their own account, until another account is an administrator (D131); a sole user who wants everything gone uses the factory reset. The user's backups outside the machine are not touched (D131).
 4. Nothing else refers to them: subordinate ID ranges are derived, and their apps and images were inside their folder.
 
 **Factory reset the machine:**
@@ -664,7 +664,7 @@ Questions 1 to 4 and 9 were decided on 2026-12-11 and are kept for the record.
 
 **Opened by the decisions of 2026-12-11** (for the orchestrator to place in `open-questions.md`):
 
-11. **Wiping one's own account (D112):** **decided (D128):** it is removal: the account and all its data are deleted, without affecting other accounts or the Wi-Fi and Bluetooth settings. Still open (Q116): may the last administrator wipe their own account, and does wiping touch that user's off-machine backups (proposed: no).
+11. **Wiping one's own account (D112):** **decided (D128):** it is removal: the account and all its data are deleted, without affecting other accounts or the Wi-Fi and Bluetooth settings. **Decided (D131):** the last administrator cannot wipe their own account until another account is an administrator; a machine no administrator can open is reinstalled from installation media, a route that is not designed yet; wiping leaves the user's off-machine backups alone.
 12. **No administrator can sign in (D112):** the machine cannot then be factory-reset from the OS. The remaining route is reinstalling from installation media, which is not designed.
 13. **Connectivity checks before sign-in (D113):** allowed or not?
 14. **Recovery keys (D120):** until a cloud service exists, how the user keeps their recovery key, and what setup asks of them.

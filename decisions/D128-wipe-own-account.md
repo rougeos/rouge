@@ -1,12 +1,12 @@
 ---
 id: D128
 title: Wiping one's own account removes it and all its data
-status: decided
+status: refined
 date: 2026-12-11
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D131]
 specs:
   - specs/04-state-model.md
 ---

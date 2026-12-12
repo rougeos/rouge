@@ -83,7 +83,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D106](D106-secure-boot-encouraged.md) | Secure Boot is strongly encouraged, not mandatory | decided | 2026-12-11 |
 | [D107](D107-separate-debug-key.md) | Debug builds are signed with a separate key that product machines never trust | decided | 2026-12-11 |
 | [D109](D109-stay-on-from-source-base.md) | The from-source base stays, with some exit criteria not yet met | decided | 2026-12-11 |
-| [D117](D117-first-hardware.md) | First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop | decided | 2026-12-11 |
+| [D117](D117-first-hardware.md) | First real hardware: two Apple Silicon Macs, a Framework 13 and probably an Alienware desktop | refined | 2026-12-11 |
 | [D119](D119-sleep-and-power.md) | Sleep and power management on laptops are paramount | decided | 2026-12-11 |
 | [D121](D121-signing-keys.md) | Signing starts with a key held as a GitHub secret; machines trust two keys so keys can be rotated | refined | 2026-12-11 |
 | [D123](D123-keep-systemd.md) | systemd stays as the init and service manager, behind our own interfaces | decided | 2026-12-11 |
@@ -121,7 +121,10 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D118](D118-x11-through-xwayland.md) | X11 apps are allowed through an optional XWayland in a separate process | decided | 2026-12-11 |
 | [D124](D124-all-of-flathub.md) | The app catalog includes all of Flathub | refined | 2026-12-11 |
 | [D127](D127-flathub-direct-first.md) | Flathub is added through its own servers at first, beside our own registry | decided | 2026-12-11 |
-| [D128](D128-wipe-own-account.md) | Wiping one's own account removes it and all its data | decided | 2026-12-11 |
+| [D128](D128-wipe-own-account.md) | Wiping one's own account removes it and all its data | refined | 2026-12-11 |
+| [D129](D129-agent-identity-and-tokens-deferred.md) | No separate GitHub identity for agents and no hardware tokens for now; the first keys are provisional | decided | 2026-12-11 |
+| [D130](D130-framework-13-sleep-reference.md) | The Framework 13 is the reference machine for sleep, for now; the board is the Intel Core Ultra X7 358H | decided | 2026-12-11 |
+| [D131](D131-last-administrator.md) | The last administrator cannot wipe their own account; a machine no administrator can open is reinstalled; wiping leaves backups alone | decided | 2026-12-11 |
 
 ### Agents and safety
 
