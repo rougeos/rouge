@@ -67,12 +67,35 @@ def chain(image):
     return [(t, c) for _, t, c in found]
 
 
+def toposort(steps, needs):
+    """The steps in an order that depends only on what they read: each after
+    the steps whose outputs it reads, ties broken by name. Completion time
+    gives a valid order too, but not the same one in every build (parallel
+    make), and the kit must be identical across builds (repro run
+    48912773072)."""
+    cmds = dict(steps)
+    wait = {t: (needs[t] & cmds.keys()) - {t} for t in cmds}
+    order, ready = [], sorted(t for t in cmds if not wait[t])
+    while ready:
+        t = ready.pop(0)
+        order.append(t)
+        for u in sorted(cmds):
+            if t in wait[u]:
+                wait[u].discard(t)
+                if not wait[u]:
+                    ready.append(u)
+        ready.sort()
+    if len(order) != len(cmds):
+        raise SystemExit(f"relink-kit: circular inputs among {sorted(set(cmds) - set(order))}")
+    return [(t, cmds[t]) for t in order]
+
+
 def record(image, kit):
     image = norm(image)
     helper = tempfile.NamedTemporaryFile("w", suffix=".mk", delete=False)
     helper.write(HELPER)
     helper.close()
-    steps, inputs, outputs = [], set(), set()
+    steps, inputs, outputs, needs = [], set(), set(), {}
     for target, cmdfile in chain(image):
         cmd = makevar(helper.name, cmdfile, f"savedcmd_{target}")
         if not cmd:
@@ -97,10 +120,13 @@ def record(image, kit):
                         cands.add(p)
         for var in (f"deps_{target}", f"source_{target}"):
             cands.update(makevar(helper.name, cmdfile, var).split())
+        needs[target] = set()
         for p in cands:
             if os.path.isfile(p) and not os.path.isabs(p):
                 inputs.add(norm(p))
+                needs[target].add(norm(p))
     os.unlink(helper.name)
+    steps = toposort(steps, needs)
     if image not in outputs:
         raise SystemExit(f"{image} was not rebuilt after vmlinux; recorded: {[t for t, _ in steps]}")
     # Thin archives (kbuild's lib.a and built-in.a) only name their members.
