@@ -1,0 +1,390 @@
+# 24. Performance in the manner of CachyOS: what it means for our build
+
+Status: **Desk research, 2026-12-12. Nothing here is measured by us, built, or decided beyond D132.** This spec answers the first step of Q119: read what CachyOS actually ships and why, then turn the direction in D132 into options with their costs. Sources were read on 2026-12-12 unless marked. Every claim carries one of three marks: **(sourced)** read in the primary source or documentation linked beside it; **(search summary)** seen only in a search result or a secondary page, not in the source; **(inferred)** our reasoning from sourced facts; **(unverified)** recalled or reported without a source we could read. Phoronix's pages refused automated reading on that day, so no Phoronix figure in this spec was read in full.
+
+## What is decided
+
+- **D132** (owner, 2026-12-12): performance tuning takes inspiration from CachyOS, compiler flags and scheduler tuning, for the best possible user experience. A direction, not a design.
+- **D119**: sleep and power on laptops are not traded for anything. Where speed conflicts with battery or sleep, sleep and power win.
+- **D102** ([21](21-boot-integrity.md)): kernel lockdown in `integrity` mode, module signatures enforced, the integrity guarantee. Not negotiable.
+- **D10** and the goal in D2: builds stay bit-for-bit reproducible.
+- **D18** and the rule in `AGENTS.md`: we do not patch freedesktop-sdk elements, because a change loses the public build cache for everything above it ([07](07-from-source-base.md), [08](08-base-build.md) section 4).
+- **D122**: our code is MIT; code from GPL projects is reference only for our own code.
+- **D130**: the Framework 13 with the Intel Core Ultra X7 358H is the reference machine for sleep and power.
+
+Everything else in this spec is research, options or a proposal.
+
+## Summary (one page)
+
+**What CachyOS ships.** Packages rebuilt for x86-64-v3, v4 and Zen 4, chosen per machine by asking the dynamic loader which levels it supports. Userspace built with GCC at `-O3` with LTO. Profile-guided builds (PGO) for a few toolchain and interpreter packages, trained during the build; no profile files are committed. No package is BOLT-optimised. The default kernel is EEVDF with CachyOS's tuning, built with Clang ThinLTO, at 1000 Hz, full tick-less mode and full preemption; AutoFDO and Propeller profiles are applied outside the public build recipes. Variants carry BORE. sched-ext schedulers are offered at run time. A settings package sets sysctls, I/O schedulers, zram, systemd limits and a process-priority daemon (section 1).
+
+**What the gains are.** Most are the project's own claims without published method. The best independent evidence is about processor levels: Canonical rebuilt Ubuntu for x86-64-v3 and found "around 1%" for most packages, more for numerical ones; Red Hat chose v3 for RHEL 10 while saying it could not show gains for most of its software. CachyOS claims 5% to 20%. No independent measurement was found for its kernel profiles, its settings, or its battery life. scx_lavd has power and frame-rate figures, all from its developers (section 1.7).
+
+**What our build looks like today.** freedesktop-sdk 26.08.6 builds everything with GCC 16.2 at `-O2`, the plain x86-64 baseline on x86_64 and Armv8-A on aarch64, frame pointers kept, LTO on for meson elements (Mesa excepted). It offers one supported switch, an experimental `x86_64_v3` project option, which changes the compiler's default at bootstrap and therefore rebuilds every element. Our kernel already has, by inference from its configuration: 1000 Hz on x86_64 and 250 Hz on aarch64, tick-less idle, lazy preemption, sched-ext built in, MGLRU, zswap on, BFQ available (section 2).
+
+**The renderers do not need a higher baseline.** pixman, llvmpipe and vello_cpu all choose their fast paths at run time from CPU detection. A higher build baseline would speed up only their plain C or Rust code around those paths. pixman has no AVX2 path at all (section 4). This removes the strongest reason for raising the minimum processor level.
+
+**sched-ext works under our lockdown, by reading the source.** Lockdown in `integrity` mode blocks BPF writes to user memory, which no scx scheduler uses. It does not block BPF reads of kernel memory, which every scx scheduler uses on its exit path; those are blocked only in `confidentiality` mode. Loading needs root-level capabilities (CAP_BPF and CAP_PERFMON), no kernel module. Not tested (section 5.3).
+
+**Recommendation (ours, section 8).** Spend effort where it is cheap and where a user can feel it: the kernel and the scheduler, measured on the Framework 13 first. Keep the base at freedesktop-sdk's baseline and do not set a higher minimum processor level now. Try Clang ThinLTO with AutoFDO on our kernel, with the profile as a pinned file. Offer scx_lavd as an optional, measured scheduler; do not carry BORE until a measurement says it is worth it. Write our own system settings, using CachyOS's list as a checklist, and reject the ones that cost power. Rebuild selected libraries only into glibc's hardware-capability directories, and only where a measurement shows a hot spot.
+
+## 1. What CachyOS ships, and the measured effect
+
+Read from CachyOS's repositories at these commits: linux-cachyos `5f92263` (2026-12-11), CachyOS-Settings `984681c` (2026-12-07, package 1.4.9), CachyOS-PKGBUILDS `be8c91e` (2026-12-12), cachyos-repo-add-script `5b27dc1` (2026-11-12). Shallow copies are under `build/perf-study/cachyos/`, read as data only.
+
+### 1.1 Repository levels and how a machine gets one
+
+- Four levels: generic `x86-64`, `x86-64-v3`, `x86-64-v4` and `znver4` (Zen 4 and 5), each with its own `cachyos-vN`, `cachyos-core-vN` and `cachyos-extra-vN` repositories (sourced: [linux-cachyos README](https://github.com/CachyOS/linux-cachyos/blob/master/README.md), [wiki, optimised repositories](https://wiki.cachyos.org/features/optimized_repos/), updated 2026-11-14). The README calls each a "full package set"; whether that means all of Arch's core and extra was not established.
+- znver4 packages are labelled `x86_64_v4` and served from the v4 mirror list (sourced: [docker-makepkg znver4 makepkg.conf](https://github.com/CachyOS/docker-makepkg/blob/HEAD/docker-makepkg-znver4/makepkg.conf)).
+- No aarch64 builds (sourced for the repo script and wiki, which are x86 only; search summary for [the forum](https://discuss.cachyos.org/t/arm-future-for-cachyos/727)).
+- **How a level is picked.** The repo script runs `/lib/ld-linux-x86-64.so.2 --help` and looks for `x86-64-v4 (supported, searched)` and so on; for Zen it runs `gcc -march=native -Q --help=target` and looks for `znver4` or `znver5`. Order: znver4, then v4, then v3 (sourced: [cachyos-repo.sh](https://github.com/CachyOS/cachyos-repo-add-script/blob/develop/cachyos-repo.sh), lines 106 to 178). The wiki warns that some Intel 12th-generation processors report v4 but cannot run AVX-512 (sourced: wiki above).
+- The README's table of which processors each level covers is wrong (it puts Nehalem at v3 and Haswell at v4); do not cite it (sourced: README lines 235 to 236, compared with the psABI in section 3).
+
+### 1.2 Compiler and linker flags
+
+From the public build containers (sourced: [CachyOS/docker-makepkg](https://github.com/CachyOS/docker-makepkg), last pushed 2025-04-09):
+
+- `CFLAGS="-march=<level> -mtune=generic -O3 -pipe -fno-plt -fexceptions -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security -fstack-clash-protection -fcf-protection -mpclmul"` (znver4 uses `-march=znver4` and no `-mtune`).
+- `CXXFLAGS="$CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS"`; `LDFLAGS="-Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now -Wl,-z,pack-relative-relocs"`; `LTOFLAGS="-flto=auto"`, with `lto` and `!debug` in `OPTIONS`.
+- `RUSTFLAGS="-C opt-level=3 -C target-cpu=<level> ..."` (znver4 uses `x86-64-v4` for Rust).
+- GCC for userspace; Clang per package (the kernel, LLVM). No frame pointers, unlike Arch. No mold or lld.
+- **Caveat:** CachyOS's devtools fork has an `x86_64_v3.conf` with `-O2` and frame pointers, like Arch's (sourced: [devtools x86_64_v3.conf](https://github.com/CachyOS/devtools/blob/master/config/makepkg/x86_64_v3.conf)). Which of the two the live builders use is **unverified**.
+- The `makepkg.conf` shipped to users for local builds uses `-march=native -O3` and `target-cpu=native` (sourced: CachyOS-PKGBUILDS `pacman/makepkg.conf`, `rust.conf`).
+
+### 1.3 LTO, PGO, BOLT, AutoFDO
+
+- **Userspace PGO, trained during the build** (sourced: CachyOS-PKGBUILDS at `be8c91e`): LLVM and Clang 23.1.7 (two-stage instrumented PGO plus ThinLTO, trained by building LLVM and a Linux `x86_64_defconfig`); Python 3.14.10 (CPython's standard PGO task); GCC 16.2.1 (`profiledbootstrap`); bash, git, Node.js, zstd and sqlite (each with its own training script). No `.profdata`, `.afdo` or `.fdata` file is committed anywhere in the tree. The zstd recipe excludes one file from PGO because it was "2-8% slower" with it, the only measurement found in the recipes.
+- Mesa: PGO only as a user option in `mesa-git`. Firefox: not in this repository.
+- **BOLT:** no package is BOLT-optimised. The Python recipe says BOLT is disabled because its instrumented binary crashes and hangs during training (sourced: same tree).
+- **Kernel AutoFDO and Propeller:** off by default in the public recipe (`_autofdo:=no`, `_propeller:=no`), with profiles supplied by hand; no profile files in the repository (sourced: [linux-cachyos PKGBUILD](https://github.com/CachyOS/linux-cachyos/blob/master/linux-cachyos/PKGBUILD)). CachyOS says AutoFDO has been on the default kernel since December 2024, profiled "on a Zen5 machine", with "minimal" gains (sourced: [December 2024 release](https://cachyos.org/blog/2412-december-release)), and Propeller on all levels since February 2025, "around 10%, depending on the workload", no data given (sourced: [February 2025 release](https://cachyos.org/blog/2502-february-release/)). So the shipped profiles are made and applied outside the public recipes (inferred). The profiling workload script runs CachyOS's benchmarker, sysbench, a kernel build, `find /` and `rg` (sourced: [kernel-autofdo.sh](https://github.com/CachyOS/cachyos-benchmarker/blob/master/kernel-autofdo.sh), stale: it still names 6.12). Method: `perf` sampling of taken branches with LBR, converted with `create_llvm_prof` (sourced: [AutoFDO blog post, 2024-11-03](https://cachyos.org/blog/2411-kernel-autofdo/)).
+
+### 1.4 Kernels
+
+`linux-cachyos` 7.3.8-2, built from a pre-patched CachyOS tree (sourced: PKGBUILD above).
+
+| Setting | Default kernel | Source |
+| --- | --- | --- |
+| Scheduler | `_cpusched:=cachyos`: EEVDF with CachyOS tuning. The description says "EEVDF + LTO + AutoFDO + Propeller" | sourced: PKGBUILD; the 7.3 base tree has no `SCHED_BORE` symbol, so the BORE line in the script does nothing for this variant (inferred) |
+| Tick rate | 1000 Hz (`_HZ_ticks:=1000`); options from 100 to 1000 | sourced |
+| Tick mode | `_tickrate:=full`: `NO_HZ_FULL`, `NO_HZ_FULL_NODEF` | sourced |
+| Preemption | `_preempt:=full`: `PREEMPT`, `PREEMPT_DYNAMIC` | sourced |
+| Compiler | Clang with ThinLTO, `LLVM=1` | sourced |
+| Optimisation | `-O3` (`_cc_harder:=yes`), but size-optimised when built in CI | sourced |
+| CPU target | native by default; repo builds use generic, v3, v4 or Zen 4 | sourced |
+| Other | sched-ext on, MGLRU on, `schedutil`, amd-pstate active mode, ADIOS I/O scheduler available, transparent huge pages `always`, BBRv3 off by default | sourced |
+
+- **CachyOS's tuning patches** (`CONFIG_CACHY`, default on): EEVDF base slice 0.4 ms (mainline 0.7 ms) and migration cost 0.4 ms; `vm.swappiness` 100; BFQ for single-queue and mq-deadline for multi-queue devices; split-lock mitigation off; proactive compaction and watermark boosting off; working-set protection for MGLRU. Other patches: more tick rates, `-O3`, processor-specific `-march` choices, larger readahead, ACS override, a sysctl to refuse unprivileged user namespaces, ADIOS (sourced: [CachyOS/linux 7.3/cachy commits](https://api.github.com/repos/CachyOS/linux/commits?sha=7.3/cachy)).
+- **Variants:** `-bore`, `-rt-bore` and `-hardened` carry BORE; `-bmq` Project C; `-eevdf` stock EEVDF; `-server` 300 Hz, lazy preemption, GCC without LTO; `-lts` (6.18) and `-deckify` CachyOS's EEVDF, GCC without LTO. Only the default kernel uses Clang ThinLTO (sourced: README lines 50 to 61 and each PKGBUILD). The wiki says `-lts` and `-deckify` use BORE; their recipes say otherwise (sourced: [wiki, kernel](https://wiki.cachyos.org/features/kernel/), updated 2026-08-31). This is the disagreement D132 noted.
+
+### 1.5 The settings package
+
+From [CachyOS-Settings](https://github.com/CachyOS/CachyOS-Settings) at `984681c` (sourced throughout):
+
+- **sysctl:** `vm.swappiness=100`, `vm.vfs_cache_pressure=50`, `vm.dirty_ratio=10`, `vm.dirty_background_ratio=3`, `vm.page-cluster=0`, `kernel.nmi_watchdog=0`, `kernel.unprivileged_userns_clone=1`, `kernel.kptr_restrict=2`, `kernel.sysrq=1`, larger network backlog and file limits.
+- **zram:** zram the size of memory, zstd, priority 100; when zram appears, swappiness 150 and zswap off.
+- **udev:** BFQ for rotating disks, mq-deadline for SATA SSDs and SD cards, `none` for NVMe; SATA link power policy `max_performance`; spinning disks never spin down (`hdparm -B 254 -S 0`); writeback limits for removable and USB disks; HD-audio power saving off on mains, back on battery; Nvidia runtime power management on; audio group access to CPU DMA latency and HPET.
+- **systemd:** stop timeout 10 s; file-descriptor limits raised; journal capped at 50 MB; systemd-oomd kills on swap and memory pressure; huge-page defragmentation `defer+madvise`.
+- **Modules:** watchdog drivers blacklisted; `ntsync` loaded; Nvidia and amdgpu options.
+- **Priorities:** depends on `ananicy-cpp` and CachyOS's rule set; a `game-performance` wrapper asks power-profiles-daemon (or TLP) for the performance profile and inhibits sleep for the game's lifetime; a PCI latency-timer script.
+- **Laptops and power:** nothing specific beyond the audio rule. power-profiles-daemon is an optional dependency; tuned and power-profiles-daemon are packaged; no governor or processor-driver mode is forced by the settings package.
+
+### 1.6 Licences
+
+| Component | Licence | Source |
+| --- | --- | --- |
+| CachyOS-Settings | GPL-3.0 (its `LICENSE.md`); the package metadata says `GPL-1.0-only`, a conflict | sourced |
+| linux-cachyos recipes | GPL-3.0; the kernel itself GPL-2.0-only | sourced |
+| CachyOS kernel-patches repository | no licence file; patches to the kernel are GPL-2.0 derivative works (inferred) | sourced (no file) |
+| CachyOS-PKGBUILDS | no top-level licence | sourced |
+| BORE | GPL-2.0 | sourced: [bore-scheduler](https://github.com/firelzrd/bore-scheduler) |
+| ADIOS | GPL-2.0 | sourced: [adios](https://github.com/firelzrd/adios) |
+| sched-ext/scx and its schedulers (lavd, bpfland, rusty, cosmos, p2dq) | GPL-2.0 (BPF code `GPL-2.0` by SPDX header; Rust parts `GPL-2.0-only`) | sourced: [scx](https://github.com/sched-ext/scx) |
+| scx_loader | GPL-2.0 | sourced: [scx-loader](https://github.com/sched-ext/scx-loader) |
+| ananicy-cpp | GPL-3.0-or-later | sourced: [ananicy-cpp](https://gitlab.com/ananicy-cpp/ananicy-cpp) |
+| CachyOS ananicy rules | GPL-3.0 | sourced |
+
+### 1.7 Measurements
+
+| Claim | Who measured, how | Result | Kind |
+| --- | --- | --- | --- |
+| v3 and v4 repositories: 5% to 20% | CachyOS, no method published | — | own claim (sourced: wiki) |
+| CachyOS v3 and v4 against generic, Threadripper PRO 7995WX, February 2024 | Phoronix | Compiling consistently faster; PHP gained most; Blender, Python, OpenSSL unchanged; the levels had different package versions | independent (search summary: [Phoronix](https://www.phoronix.com/review/cachyos-x86-64-v3-v4), [OpenBenchmarking](https://openbenchmarking.org/result/2402021-NE-CACHYOSTH81)); no overall figure read |
+| Ubuntu rebuilt for x86-64-v3 | Canonical | "most packages show a slight (around 1%) performance improvement … some packages, mostly those that are somewhat numerical in nature, improve more"; no method | other distribution (sourced: [Ubuntu discourse, 2025-10-30](https://discourse.ubuntu.com/t/introducing-architecture-variants-amd64v3-now-available-in-ubuntu-25-10/71312)) |
+| Ubuntu amd64v3, 25.10 desktop and 26.10 EPYC | Phoronix | "minor & rare" desktop gains; "slightly faster" over 200+ tests | independent (search summary: [Phoronix 26.10 EPYC](https://www.phoronix.com/review/ubuntu-2610-amd64v3-epyc)) |
+| RHEL 10 at x86-64-v3 | Red Hat | Chose v3 for one image and for independent vendors; "cannot show performance improvements" for most RHEL software | other distribution (search summary: [Red Hat Developer](https://developers.redhat.com/articles/2024/01/02/exploring-x86-64-v3-red-hat-enterprise-linux-10)) |
+| PGO packages | none published | only the zstd recipe comment | unmeasured |
+| Kernel AutoFDO, Propeller | CachyOS | "minimal", then "around 10%", no data | own claim, unmeasured independently |
+| BORE | Phoronix, June 2026 | figures not read | independent (search summary: [via LXer](https://lxer.com/module/newswire/view/365371/index.html)); older student studies compare it with CFS, not EEVDF (search summary: [hackmd](https://hackmd.io/@foxhoundsk/bore-sched)) |
+| scx_lavd on Steam Deck OLED | its developer (Igalia), LPC 2024 | energy per run equal or lower than EEVDF (Forza Horizon 5 1419 J against 1424 J; Tomb Raider 753 J against 896 J); average and 1%-low frame rates equal or better | developer's own (search summary: [slides](https://lpc.events/event/18/contributions/1713/attachments/1425/3058/scx_lavd-lpc-mc-24.pdf)) |
+| Battery life of CachyOS | Phoronix on the Framework 13 Pro | processor power (RAPL) no significant difference from Arch | independent (search summary: [Phoronix](https://www.phoronix.com/review/framework-laptop-13-pro-linux)); forum reports go both ways |
+| Settings package | none found | — | unmeasured |
+
+**Reading of the evidence (inferred).** The processor level gives about 1% for general desktop software and more for compilers, PHP and numerical code. Nothing independent supports a felt difference from the kernel profiles or the settings. The scheduler is where CachyOS's users report the felt difference, and it is the least measured part.
+
+## 2. Our build today
+
+### 2.1 freedesktop-sdk's flags and baseline (26.08.6, `build/fdsdk-src`)
+
+- **C and C++:** `-O2 -pipe -g -Wp,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -fexceptions -fstack-protector-strong -grecord-gcc-switches`, plus on x86_64 `-fasynchronous-unwind-tables -fstack-clash-protection -fcf-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer`, and on aarch64 the same with `-mbranch-protection=standard` instead of `-fcf-protection` (sourced: `include/flags.yml`).
+- **Linker:** `-Wl,-z,relro,-z,now -Wl,--as-needed` (sourced: same file).
+- **Rust:** `-Cforce-frame-pointers=yes -C debuginfo=2`, no `target-cpu` (sourced: same file); Rust's default target CPU is the plain `x86-64` (sourced: [rustc target spec](https://github.com/rust-lang/rust/blob/main/compiler/rustc_target/src/spec/targets/x86_64_unknown_linux_gnu.rs)) and `+v8a,+outline-atomics` on aarch64 (sourced: [aarch64 target spec](https://github.com/rust-lang/rust/blob/main/compiler/rustc_target/src/spec/targets/aarch64_unknown_linux_gnu.rs)).
+- **Processor baseline:** GCC 16.2 is configured `--with-arch_64=x86-64 --with-tune=generic` on x86_64 and with no `--with-arch` on aarch64, which is GCC's Armv8-A default (sourced: `elements/bootstrap/include/gcc-arch-opts.yml`, `elements/include/gcc-source.yml`).
+- **LTO:** on for every meson element (`-Db_lto=true`, `include/_private/meson-conf.yml`); Mesa turns it off (`meson-lto-flags: ''` in `elements/extensions/mesa/mesa.yml`); Python is built with `--with-lto` and `-O3` (sourced: `elements/components/python3.bst`). No PGO in Python's build options (sourced: same file); no BOLT anywhere (sourced: grep). The kernel is built with GCC (sourced: `elements/components/linux.bst`).
+- **Toolchain available to our elements:** GCC 16.2, LLVM and Clang 22.1.8 with lld and the BPF target, `perf`, `libbpf` 1.7, `bpftool`, `pahole` (sourced: `elements/include/llvm.yml`, `elements/components/llvm.bst`, `perf.bst`, `libbpf.bst`, `_private/bpf.bst`). BOLT is not built (`enabled-projects: clang;compiler-rt;lld;clang-tools-extra`).
+- **glibc 2.44** (sourced: `elements/bootstrap/include/glibc-source.yml`), which searches `glibc-hwcaps/x86-64-v4`, `v3` and `v2` directories on x86_64 (section 3.4).
+- **Power and priority tools:** no power-profiles-daemon, tuned, ananicy or irqbalance element; `gamemode` and `upower` are present (sourced: element names in `elements/components/`). This settles a point spec 22 section 5 left unverified.
+
+### 2.2 The one supported switch: `x86_64_v3`
+
+freedesktop-sdk has a project option `x86_64_v3`, described as "Enable x86_64-v3 (EXPERIMENTAL)", default off (sourced: `project.conf`). It changes GCC's configured default to `--with-arch_64=x86-64-v3 --with-tune=skylake` at bootstrap and adds `-march=x86-64-v3 -mtune=skylake` to the kernel (sourced: `gcc-arch-opts.yml`, `elements/components/linux.bst`). Our junction sets it to `false` (sourced: `os/elements/freedesktop-sdk.bst`).
+
+Because the compiler itself changes, every element's cache key changes: turning it on is a build of the whole base from source, about 770 elements per image (inferred; element count from [08](08-base-build.md) section 4.1). freedesktop-sdk's CI file never mentions the option, so its public cache is unlikely to hold any v3 artifact (inferred from `.gitlab-ci.yml`; unverified on the server). There is no per-element switch, and no aarch64 equivalent.
+
+**How flags reach elements.** The variables in `flags.yml` are evaluated per project. Setting `local_flags`, `target_flags` or `rust_local_flags` in our own `project.conf` or elements changes only our elements; freedesktop-sdk's elements keep their keys (inferred from BuildStream's per-project variable model; consistent with [08](08-base-build.md) section 4.1, where our options leave fdsdk's keys unchanged). A junction override that replaces an fdsdk element changes the keys of every element that depends on it (inferred: cache keys include dependency keys, [07](07-from-source-base.md) section 1).
+
+### 2.3 Our kernel's configuration
+
+`os/elements/kernel/linux.bst` runs `make defconfig`, then freedesktop-sdk's `files/linux/fdsdk-config.sh`, then our signing and lockdown settings. Neither script sets the tick rate or the preemption model (sourced: both files). So:
+
+| Setting | x86_64 | aarch64 | Source |
+| --- | --- | --- | --- |
+| Tick rate | 1000 Hz: `x86_64_defconfig` sets `CONFIG_HZ_1000=y` | 250 Hz: arm64 `defconfig` sets none and the Kconfig default is `HZ_250` | sourced: [x86_64_defconfig](https://raw.githubusercontent.com/torvalds/linux/v7.3/arch/x86/configs/x86_64_defconfig), [arm64 defconfig](https://raw.githubusercontent.com/torvalds/linux/v7.3/arch/arm64/configs/defconfig), [Kconfig.hz](https://raw.githubusercontent.com/torvalds/linux/v7.3/kernel/Kconfig.hz); result inferred |
+| Tick mode | tick-less idle (`NO_HZ_IDLE`) | tick-less idle | sourced: same defconfigs and [kernel/time/Kconfig](https://raw.githubusercontent.com/torvalds/linux/master/kernel/time/Kconfig); result inferred |
+| Preemption | lazy (`PREEMPT_LAZY`, set by fdsdk), switchable at boot with `preempt=full` (`PREEMPT_DYNAMIC` defaults on for x86) | lazy, set by fdsdk; `PREEMPT_DYNAMIC` defaults off on arm64 in 7.3, so no switch at boot | sourced: `fdsdk-config.sh` "Scheduler" block, [Kconfig.preempt](https://raw.githubusercontent.com/torvalds/linux/v7.3/kernel/Kconfig.preempt); result inferred |
+| Scheduler | EEVDF; sched-ext built in (`SCHED_CLASS_EXT`, BPF JIT, BTF, `BPF_JIT_ALWAYS_ON`); autogroup and core scheduling on | same | sourced: `fdsdk-config.sh` "BPF and sched_ext" |
+| Memory | MGLRU on, zswap on by default with zstd and its shrinker, zram as a module, transparent huge pages built, PSI for systemd-oomd | same | sourced: `fdsdk-config.sh` |
+| I/O | BFQ built; the default per device is the kernel's | same | sourced: same |
+| Processor frequency | `schedutil` default; amd-pstate built | CPPC and DT drivers | sourced: same |
+| Compiler | GCC, `-O2`, generic x86-64 | GCC, Armv8-A | sourced: `linux.bst` has no `LLVM=1` or `KCFLAGS` |
+
+Since 7.0, x86 and arm64 offer only full and lazy preemption; `none` and `voluntary` are gone on architectures with lazy preemption (sourced: [Kconfig.preempt history](https://api.github.com/repos/torvalds/linux/commits?path=kernel/Kconfig.preempt)). **To check:** read `/usr/lib/modules/*/config` from a built image on both architectures; the table above is inferred from the configuration scripts and has not been compared with a built kernel.
+
+So most of CachyOS's kernel choices are already ours by inheritance: 1000 Hz on x86_64, MGLRU, sched-ext, zstd swap compression. What differs: their full tick-less mode and full preemption, Clang ThinLTO with profiles, `-O3`, the 0.4 ms base slice, and BORE in variants.
+
+## 3. The minimum processor level
+
+### 3.1 What each x86-64 level requires and excludes
+
+Levels are cumulative (sourced: [x86-64 psABI](https://gitlab.com/x86-psABIs/x86-64-ABI/-/raw/master/x86-64-ABI/low-level-sys-info.tex)):
+
+- **v2:** CMPXCHG16B, LAHF-SAHF, POPCNT, SSE3, SSE4.1, SSE4.2, SSSE3. Excludes Intel before Nehalem (Core 2, 2006 to 2008) and AMD K8 and K10 (unverified for AMD).
+- **v3:** AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT, MOVBE, and the operating system must have enabled the AVX state. Excludes:
+  - Intel Sandy Bridge and Ivy Bridge (2011 to 2012) (unverified, recalled); Haswell (2013) was Intel's first v3 part and Excavator (2015) AMD's (sourced: [Red Hat Developer](https://developers.redhat.com/articles/2024/01/02/exploring-x86-64-v3-red-hat-enterprise-linux-10)).
+  - AMD Bulldozer, Piledriver, Steamroller (unverified). Every Zen part is v3 or higher.
+  - **Low-power Intel without AVX:** Goldmont and Goldmont Plus (Apollo Lake, Gemini Lake), Tremont (Jasper Lake, such as the N5105; Elkhart Lake) (unverified, recalled; consistent with Gracemont being the first Atom-class core to add AVX2, [Wikipedia](https://en.wikipedia.org/wiki/Gracemont_(microarchitecture))). Intel kept shipping Atom-class parts without AVX after 2021, among them Parker Ridge (2022) and an Elkhart Lake variant (2023) (sourced: Red Hat article above).
+  - **Core-based Pentium and Celeron with AVX fused off,** for example the Comet Lake Pentium Gold G6400 (search summary: [Intel ARK](https://www.intel.com/content/www/us/en/products/sku/199288/intel-pentium-gold-g6400-processor-4m-cache-4-00-ghz/specifications.html), [Phoronix](https://www.phoronix.com/review/celeron-pentium-cometlake)). AVX2 reached these brands only with Tiger Lake mobile parts (search summary: [TechPowerUp](https://techpowerup.com/273516/)).
+  - Intel N100 and N200 (Alder Lake-N, 2023) are v3 (sourced: [GCC `gracemont`](https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html)).
+- **v4:** AVX-512 F, BW, CD, DQ, VL. Present on Intel Xeon from Skylake-SP, client Ice Lake, Tiger Lake and Rocket Lake (unverified, recalled), and AMD Zen 4 and Zen 5 (sourced: GCC `znver4`, `znver5`). **Absent on every Intel hybrid client chip from Alder Lake on**, Meteor Lake, Lunar Lake, Arrow Lake and Panther Lake included (sourced: GCC entries). Nova Lake adds AVX10.2 and APX (sourced: GCC `novalake`); whether it is v4 depends on 512-bit support, which AVX10.2 does not require (search summary: [HotHardware](https://hothardware.com/news/intel-nova-lake-avx512-all-cores)).
+- **The reference laptop:** the Core Ultra X7 358H (Panther Lake) is **v3, not v4** (inferred from GCC's `pantherlake` entry; no per-model Intel document read). So a v4 build would not run on the reference machine at all.
+- The Alienware desktop's processor is not recorded (D117 says "probably"), so its level is unknown.
+
+### 3.2 Virtual and cloud processors (agent desktops, D40)
+
+- **QEMU's default model, `qemu64`, is v1:** no SSSE3, SSE4 or POPCNT; `kvm64` is the same (sourced: [qemu target/i386/cpu.c](https://gitlab.com/qemu-project/qemu/-/raw/master/target/i386/cpu.c), [QEMU CPU documentation](https://www.qemu.org/docs/master/system/i386/cpu.html)). QEMU has no models named after the levels; it documents which named models reach which level (sourced: QEMU `docs/system/cpu-models-x86.rst.inc`). With host pass-through, the guest sees the host's level.
+- **Proxmox:** new VMs default to its own `x86-64-v2-AES` model since version 8 (2023); VMs without a CPU type fall back to `kvm64` (search summary: [Proxmox list](https://lore.proxmox.com/all/20230608095106.2238253-1-aderumier@odiso.com/t)). Both fail v3.
+- **GitHub's hosted runners** report AMD EPYC 7763 (Zen 3), which is v3 and not v4 (search summary: [Geekbench upload](https://browser.geekbench.com/v6/cpu/baseline/15363094); GitHub documents no CPU model, [GitHub docs](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
+- **Google Cloud:** N1 can still land on Sandy Bridge or Ivy Bridge, v2 only, unless a minimum platform is set; E2 lands on Broadwell, Skylake or Zen 3, v3 at least; T2D (Zen 3) is v3; N2, C3, C3D, N4, C4 and C4D are v4 (sourced: [Google Cloud CPU platforms](https://docs.cloud.google.com/compute/docs/cpu-platforms)). Arm: T2A (Ampere Altra), C4A (Axion), N4A.
+- **AWS and Azure:** m5 and c5 v4, m6a v3, m7a v4, Graviton for aarch64; Azure Dv5 v4, Dasv5 v3 (unverified, recalled).
+- **Hetzner:** Xeon Scalable and EPYC under KVM; whether features are masked is unverified (search summary: [Hetzner FAQ](https://docs.hetzner.com/cloud/technical-details/faq)).
+- **Inferred:** current mainstream cloud instances are v3 or better. A v3 minimum fails on old Google N1 hosts, on conservative or migration-safe virtual CPU models (qemu64, kvm64, Proxmox's defaults), in some nested setups, and on hypervisors that hide the AVX state. Red Hat warns that hypervisors may need reconfiguring for v3 (sourced: Red Hat article). A v2 minimum fails only on qemu64 and kvm64.
+
+### 3.3 aarch64
+
+- Fedora and CentOS Stream 10 build aarch64 with no `-march`, so GCC's Armv8-A default (sourced: [Fedora rpmrc](https://src.fedoraproject.org/rpms/redhat-rpm-config/raw/rawhide/f/rpmrc), and their `gcc.spec` has no aarch64 `--with-arch`). freedesktop-sdk does the same (section 2.1). Arch's aarch64 port proposes Armv8.2 (search summary: [Arch aarch64 issue](https://gitlab.archlinux.org/archlinux/ports/aarch64/project-management/-/issues/6)).
+- Raspberry Pi 4 is Armv8.0 without LSE atomics; Pi 5, Graviton 2 and Ampere Altra are Armv8.2; Graviton 3 has 256-bit SVE, Graviton 4 128-bit SVE2 (search summaries: [Arm learning path](https://learn.arm.com/learning-paths/servers-and-cloud-computing/lse/intro/), [Ampere](https://amperecomputing.com/tuning-guides/locking-primitives-and-memory-ordering), [Graviton SVE](https://ashvardanian.com/posts/aws-graviton-checksums-on-neon-vs-sve/)). Apple M-series are about Armv8.5 to 8.6 with no SVE (unverified).
+- The main gain of a higher Arm baseline, LSE atomics, is already chosen at run time: GCC defaults to `-moutline-atomics` since 10.1, with negligible overhead against `+lse` on Graviton 2 (search summary: [AWS Graviton guide](https://aws.github.io/graviton/c-c++.html)). So an Armv8.0 baseline loses little (inferred).
+- Our aarch64 machines are Macs (D117), and Rouge in an aarch64 VM on a Mac. There is no case for an aarch64 baseline change (inferred).
+
+### 3.4 One image for several levels
+
+- **glibc hardware-capability directories.** glibc's loader on x86_64 searches `glibc-hwcaps/x86-64-v4`, `x86-64-v3` and `x86-64-v2` under each library directory before the plain one, chosen by the running processor (sourced: [dl-hwcaps-subdirs.c](https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=sysdeps/x86_64/dl-hwcaps-subdirs.c;hb=HEAD)). Only shared libraries benefit, not executables. **aarch64 has no such directories** (sourced: glibc tree; an "atomics" directory was proposed in 2020 and not merged, search summary: [glibc-cvs](https://sourceware.org/pipermail/glibc-cvs/2020q4/070735.html)).
+- openSUSE Tumbleweed ships optional `-x86-64-v3` subpackages for a limited set of libraries into these directories (search summary: [openSUSE news](https://news.opensuse.org/2023/03/02/tw-gains-optional-optimizations/), [openSUSE wiki](https://en.opensuse.org/openSUSE:X86-64-Architecture-Levels)). Fedora approved a similar change and appears never to have implemented it; its separate v3 architecture is deferred to Fedora 46 at the earliest (search summary: [Fedora change](https://fedoraproject.org/wiki/Changes/Build_x86-64-v3_Packages)).
+- **Size cost:** each copied library once more; no published figure was found (unverified). A library copy in a hwcaps directory adds to the image and to the integrity-verified file set, nothing else (inferred).
+- **Run-time dispatch already in place:** glibc's string and memory functions have SSE2, AVX2, EVEX and AVX-512 versions chosen at run time (sourced: glibc `sysdeps/x86_64/multiarch/`); aarch64 has generic, SVE and MOPS versions (sourced: same tree). GCC's `target_clones` attribute and `ifunc` do the same per function for code we write (unverified as to cost; the mechanism is standard).
+- **For our cache rule, a hwcaps copy is the cheap form of option (b):** our own element builds, say, `libfoo` at v3 and installs only into `glibc-hwcaps/x86-64-v3/`. freedesktop-sdk's `libfoo` and everything depending on it keep their keys and their cache, and the image composes both (inferred).
+
+## 4. The CPU renderers: run time, not build time
+
+| Renderer | How it picks its fast path | What a higher baseline changes | Source |
+| --- | --- | --- | --- |
+| **pixman** 0.46 (compositor) | At run time. `pixman-x86.c` reads CPUID in `detect_cpu_features()` and chains the MMX, SSE2 and SSSE3 implementations, each built as a separate library with its own flags; `PIXMAN_DISABLE` can turn them off. On aarch64 the NEON implementation is always used. **There is no AVX2 path and no build option for one.** | Only the plain C paths. | sourced: [pixman-x86.c](https://gitlab.freedesktop.org/pixman/pixman/-/raw/master/pixman/pixman-x86.c), `pixman-arm.c`, `meson.build`, `meson.options` |
+| **llvmpipe and lavapipe** (Mesa 26.2) | At run time. gallivm's JIT targets `llvm::sys::getHostCPUName()` with features from `util_get_cpu_caps()` (SSE to AVX-512); the vector width is the host's, capped at 256 bits by default (`LP_NATIVE_VECTOR_WIDTH` overrides). | Only Mesa's non-JIT C code (state, format packing, setup), not the generated shaders. | sourced: [lp_bld_misc.cpp](https://gitlab.freedesktop.org/mesa/mesa/-/raw/main/src/gallium/auxiliary/gallivm/lp_bld_misc.cpp), [u_cpu_detect.c](https://gitlab.freedesktop.org/mesa/mesa/-/raw/main/src/util/u_cpu_detect.c), `lp_bld_init_common.c`; lavapipe sharing gallivm is unverified |
+| **vello_cpu** (apps) | At run time on x86. `RenderSettings::default()` uses `Level::try_detect()`; fearless_simd detects SSE2, SSE4.2, AVX2 (about v3) and AVX-512 and its `dispatch!` macro compiles a copy per level. Needs the default `std` feature; without it, the compile-time baseline. On aarch64, NEON always, no detection. | Nothing for the dispatched kernels; something for surrounding Rust code. | sourced: [vello_cpu render.rs](https://github.com/linebender/vello/blob/main/vello_cpu/src/render.rs), [fearless_simd lib.rs](https://github.com/linebender/fearless_simd/blob/main/fearless_simd/src/lib.rs) (read on `main`, not the 1.1.0 tag) |
+| tiny-skia (if used) | At build time only (`cfg(target_feature = "avx")`). | Its AVX paths appear only with a v3 build. | sourced: [tiny-skia f32x8_t.rs](https://github.com/linebender/tiny-skia/blob/main/src/wide/f32x8_t.rs) |
+
+**Consequence (inferred).** A higher processor baseline does little for software-rendered agent desktops: their hot loops already use the best instructions the cloud machine offers. The software renderers do not argue for a higher minimum. Two things to keep in our own desktop code: build vello_cpu with its `std` feature, and use run-time dispatch (fearless_simd, `target_clones`) for any hot loop of our own rather than a raised baseline.
+
+## 5. Schedulers
+
+### 5.1 EEVDF, mainline
+
+- The mainline scheduler since 6.6. The base slice is 0.7 ms, settable only through debugfs (`/sys/kernel/debug/sched/base_slice_ns`); there is no sysctl (sourced: [fair.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/sched/fair.c), [debug.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/sched/debug.c)).
+- **Under our lockdown that debugfs file cannot be written:** integrity mode allows only read-only debugfs files (sourced: `debugfs_locked_down()` in [fs/debugfs/file.c](https://raw.githubusercontent.com/torvalds/linux/master/fs/debugfs/file.c), `LOCKDOWN_DEBUGFS` in [security.h](https://raw.githubusercontent.com/torvalds/linux/master/include/linux/security.h)). CachyOS's 0.4 ms slice would have to be a compiled-in default, which is a kernel patch, or a sched-ext scheduler.
+- **Per-task slices without a patch:** `sched_setattr()` with `sched_runtime` sets a task's own slice, clamped to 0.1 to 100 ms, and an unprivileged task may do it for its own threads (sourced: `__setparam_fair()` in fair.c, [syscalls.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/sched/syscalls.c)). Our compositor and shell could ask for short slices for themselves (inferred).
+- Default scheduler features include `RUN_TO_PARITY`, `PREEMPT_SHORT`, `DELAY_DEQUEUE` (sourced: [features.h](https://raw.githubusercontent.com/torvalds/linux/master/kernel/sched/features.h)).
+- No independent interactivity study of EEVDF was found.
+
+### 5.2 BORE, a carried patch
+
+- Adds a per-task "burst score" from CPU time since the task last slept; less bursty tasks get more weight and preempt more readily. Tunables are sysctls (`kernel.sched_bore`, `sched_burst_*`), so not gated by lockdown; one, `min_base_slice_ns`, is in debugfs and is (sourced: [bore-scheduler README and patch](https://github.com/firelzrd/bore-scheduler)).
+- Patches exist for 7.3 (stable BORE 7.0.0 for 7.3-rc2) and testing up to 7.4-rc4; last commit 2026-11-24. The 7.3 patch touches 14 files, 947 lines added and 11 removed, including a new `kernel/sched/bore.c` and 186 lines of `fair.c`, and `SCHED_BORE` defaults on (sourced: patch diffstat).
+- GPL-2.0 kernel code: it is part of the kernel we already distribute under GPL-2.0, not our MIT code (inferred; D122 governs our own code).
+- **Cost:** a patch rebased on every kernel update, on the single maintainer's schedule; the patch is for an `-rc` of 7.3, not for 7.3.8. Our kernel is our own element, so the build-cache cost is nothing beyond the kernel itself (inferred).
+- **Evidence:** a Phoronix benchmark of June 2026 (figures not read); older studies compare it with CFS, not with EEVDF (search summaries above). No battery measurement found.
+
+### 5.3 sched-ext, schedulers loaded at run time
+
+- **Kernel side:** `SCHED_CLASS_EXT` is built in, needs `BPF_SYSCALL`, `BPF_JIT` and `DEBUG_INFO_BTF`; BTF needs pahole 1.22 or later by Kconfig and 1.26 in practice (sourced: [Kconfig.preempt](https://raw.githubusercontent.com/torvalds/linux/master/kernel/Kconfig.preempt), [lib/Kconfig.debug](https://raw.githubusercontent.com/torvalds/linux/master/lib/Kconfig.debug), [changes.rst](https://raw.githubusercontent.com/torvalds/linux/master/Documentation/process/changes.rst); search summary for the pahole failure, [Red Hat bug 2515445](https://bugzilla.redhat.com/show_bug.cgi?id=2515445)). Our kernel has all of these (section 2.3). Some schedulers also want `KALLSYMS_ALL` (sourced: [scx README](https://raw.githubusercontent.com/sched-ext/scx/main/README.md)); whether ours has it is **to check**.
+- **No kernel module is involved,** so module signature enforcement does not apply (sourced: `SCHED_CLASS_EXT` is a `bool`).
+- **Privileges:** creating the struct_ops map needs CAP_BPF; loading the programs needs CAP_BPF and CAP_PERFMON; no `capable()` check in the sched-ext code itself (sourced: [kernel/bpf/syscall.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/bpf/syscall.c), `kernel/sched/ext/ext.c`). In practice the loader runs as root (unverified).
+- **Lockdown.** `integrity` mode blocks `LOCKDOWN_BPF_WRITE_USER` (the `bpf_probe_write_user` helper) and `LOCKDOWN_DEBUGFS` writes, among others; `confidentiality` mode adds `LOCKDOWN_BPF_READ_KERNEL` (`bpf_probe_read_kernel`), `LOCKDOWN_KPROBES`, `LOCKDOWN_PERF` and `LOCKDOWN_TRACEFS` (sourced: [security.h](https://raw.githubusercontent.com/torvalds/linux/master/include/linux/security.h), [bpf_trace.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/trace/bpf_trace.c)). No scx scheduler calls `bpf_probe_write_user`; every scheduler's exit path calls `bpf_probe_read_kernel_str` through `UEI_RECORD()`; programs attach as struct_ops, `tp_btf`, `fentry` and `syscall`, with kprobes only in the experimental scx_chaos and scxtop (sourced: [scx user_exit_info.bpf.h](https://github.com/sched-ext/scx/blob/main/scheds/include/scx/user_exit_info.bpf.h) and tree). **So scx schedulers should load under `lockdown=integrity`, our mode, and fail under `confidentiality`** (inferred from source; not tested; no report either way found). This matters if the owner's choice of lockdown mode (spec 21 section 12, question 9) ever moves to `confidentiality`.
+- **Signed BPF:** the kernel can verify a PKCS#7 signature on a BPF program against a `.bpf` keyring, but does not refuse unsigned programs on its own; enforcement would need an LSM policy, and a signed program cannot carry the CO-RE relocations scx's build relies on (sourced: [kernel/bpf/verifier.c](https://raw.githubusercontent.com/torvalds/linux/master/kernel/bpf/verifier.c), `kernel/bpf/keys.c`, [lsm_hook_defs.h](https://raw.githubusercontent.com/torvalds/linux/master/include/linux/lsm_hook_defs.h)). The release it landed in is unverified (about 6.18). **For D102 (inferred):** a root attacker can already load a BPF scheduler today, whether or not we ship one; it can degrade scheduling until reboot but not change the kernel's code or persist. That is within the existing "root at run time" row of spec 21 section 1.5. Restricting BPF loading to signed programs is a separate hardening question.
+- **Safety:** an error, a stall caught by the watchdog (at most 30 s), or SysRq-S drops every task back to the fair scheduler (sourced: [sched-ext.rst](https://raw.githubusercontent.com/torvalds/linux/master/Documentation/scheduler/sched-ext.rst), `ext.c`).
+- **Suspend:** on suspend-prepare the kernel puts the BPF scheduler into a bypass mode (a simple kernel-side queue) and leaves it after resume, because frozen user-space parts could otherwise stall it (sourced: `scx_pm_handler()` in `ext.c`). A scheduler without CPU hotplug callbacks is ejected with a restart request on hotplug, and user space must restart it (sourced: `handle_hotplug()`). Whether suspend's processor offlining reaches that path while bypassed is unverified. No suspend or resume bug report specific to scx was found; a loader that does not restart a stalled scheduler is reported (search summary: scx issue #937).
+- **Schedulers and power:** scx_lavd has `--autopower`, which follows power-profiles-daemon's profile over D-Bus and falls back to the processor's energy preference, plus `--powersave` and core compaction (sourced: scx_lavd `main.rs`, `scx_utils/src/autopower.rs`). Its developer reports equal or lower energy than EEVDF on the Steam Deck (section 1.7, developer's own). We have no power-profiles-daemon (section 2.1); spec 22's power service would have to provide the profile or drive the scheduler's mode directly (inferred).
+- **Packaging:** `scx.service` reading `/etc/default/scx`, or the separate D-Bus `scx_loader` (sourced: scx `services/README.md`, [scx-loader](https://github.com/sched-ext/scx-loader)). Building scx needs Rust, Clang with the BPF target, libbpf and bpftool, all in freedesktop-sdk (section 2.1); scx's Cargo dependencies would be vendored and pinned as for the desktop (inferred).
+- GPL-2.0 programs shipped as separate programs, as we ship the kernel and systemd; not copied into our MIT code (inferred; owner question O4).
+
+### 5.4 Tick rate and preemption against power
+
+- Tick-less idle is what saves battery: the kernel documentation says periodic-tick kernels drain batteries two to three times faster (search summary: [no_hz.rst](https://docs.kernel.org/next/timers/no_hz.html)). Both our architectures have it.
+- **1000 Hz against 250 Hz:** Ubuntu measured 2.02 W against 2.03 W idle and slightly lower power under load at 1000 Hz, on one machine with turbostat (search summary: [Ubuntu discourse](https://discourse.ubuntu.com/t/enable-low-latency-features-in-the-generic-ubuntu-kernel-for-24-04/42255), [Launchpad 2051342](https://launchpad.net/bugs/2051342)); in the 2025 kernel discussion on making 1000 Hz the default, a participant said 250 Hz raised power on Chromebooks (search summary: [LKML](https://lkml.iu.edu/2502.2/11204.html)). No independent battery-life study found. So 1000 Hz on x86_64 is not shown to cost battery (inferred), and aarch64 at 250 Hz is an inconsistency to measure, not a known problem.
+- **Full tick-less mode** (`NO_HZ_FULL`, CachyOS's default) adds work to every kernel entry and exit and helps mostly isolated, single-task processors (unverified as to size; mechanism per the kernel documentation above). It suits no case of ours that we know of (inferred).
+- **Full preemption against lazy:** on x86_64 we can compare at boot with `preempt=full` without rebuilding; on arm64 7.3 only a rebuild switches it (section 2.3).
+
+## 6. Reproducibility of profile-guided builds
+
+- **The rule (inferred from D10 and BuildStream):** a profile is a source like any other. It is a file in the repository or a pinned download with a checksum, it enters the element's cache key, and no profile is ever generated inside a build. A profile change is a reviewed commit, like a version bump. CachyOS trains its userspace PGO during the build (section 1.3); we would not.
+- **Why training in the build breaks reproducibility:** openSUSE names PGO as a main blocker for reproducible builds and disables it in reproducibility checks; the variance comes from the training run (address randomisation, parallel counters); a reproducible PGO GCC build was achieved with randomisation off and serial training (search summary: [openSUSE factory list](https://lists.opensuse.org/archives/list/factory@lists.opensuse.org/thread/CDIFFRNRSCI5BBXW7QSQSZVKE45YFTTH), [rb-general 2018](https://lists.reproducible-builds.org/pipermail/rb-general/2018-June/001068.html)). Debian's reproducibility tests build GCC and binutils with `nopgo` (search summary: [Debian policy list](https://lists.debian.org/debian-policy/2023/09/msg00169.html)). Committing the profile was proposed as the fix (search summary: [rb-general 2022](https://lists.reproducible-builds.org/pipermail/rb-general/2022-June/002633.html)).
+- **Kernel AutoFDO and Propeller:** `AUTOFDO_CLANG` (marked experimental) takes `CLANG_AUTOFDO_PROFILE=<file>`; `PROPELLER_CLANG` (Clang 19 or later) takes `CLANG_PROPELLER_PROFILE_PREFIX`; both need `LLVM=1` (sourced: [arch/Kconfig](https://raw.githubusercontent.com/torvalds/linux/master/arch/Kconfig), [Makefile.autofdo](https://raw.githubusercontent.com/torvalds/linux/master/scripts/Makefile.autofdo), [autofdo.rst](https://raw.githubusercontent.com/torvalds/linux/master/Documentation/dev-tools/autofdo.rst), [propeller.rst](https://raw.githubusercontent.com/torvalds/linux/master/Documentation/dev-tools/propeller.rst)). Profiles come from `perf` with Intel LBR or AMD BRS or LBRv2 on x86, and Arm SPE or ETM on arm64 (sourced: same). With a fixed profile the compile is a function of its inputs; no kernel report either way was found (unverified). The profile describes kernel code only (inferred); still to check that it carries no path or host name from the machine it was recorded on before committing it to the public repository.
+- **Clang ThinLTO kernels:** the kernel's reproducible-builds guide says nothing about LTO (sourced: [reproducible-builds.rst](https://raw.githubusercontent.com/torvalds/linux/master/Documentation/kbuild/reproducible-builds.rst)). The ThinLTO cache was removed from the kernel build because it gave stale output (search summary: [kernel stable list, 2024](https://lore.kernel.org/stable/20240501-kbuild-llvm-drop-thinlto-cache-v1-1-c117cc50a24b@kernel.org/)); today's Makefile passes no cache directory (sourced: [Makefile](https://raw.githubusercontent.com/torvalds/linux/master/Makefile)). No report of run-to-run nondeterminism was found, and none of reproducibility either (unverified). Android builds its kernels with Clang LTO and calls the build "hermetic" (search summary: [Android](https://source.android.com/docs/setup/build/building-kernels)); bit-for-bit is not claimed there in what we read. **Our own two-builds comparison in CI is the test** ([08](08-base-build.md) section 11).
+- **Only Clang can LTO the kernel:** `HAS_LTO_CLANG` needs Clang, lld and LLVM's assembler; there is no GCC LTO for the kernel in mainline (sourced: arch/Kconfig; the 2022 GCC LTO series was not merged, search summary: [LKML](https://lore.kernel.org/lkml/20221114114344.18650-1-jirislaby@kernel.org)). Our kernel enables Rust (fdsdk sets `RUST`); whether Rust and Clang LTO combine in 7.3, and whether freedesktop-sdk's rustc uses an LLVM compatible with its Clang 22, is **unverified** and the first thing a spike would hit.
+- **BOLT:** its developers treat different output for the same input as a bug and have fixed ordering issues; a `--deterministic-debuginfo` flag exists, which implies parallel debug-info output can otherwise vary (search summary: [llvm-commits](https://lists.llvm.org/pipermail/llvm-commits/Week-of-Mon-20230417/1149438.html), [BOLT options](https://llvm.googlesource.com/llvm-project.git/+/refs/heads/main/bolt/docs/CommandLineArgumentReference.md)). freedesktop-sdk does not build BOLT (section 2.1), so using it means adding LLVM's BOLT as our own element (inferred).
+- **The kernel relink kit:** our sealing step rebuilds the boot image from `vmlinux` and checks it bit for bit (`os/elements/kernel/linux.bst`). A Clang build changes the files the kit records; the check in the element would catch a mismatch (inferred). Propeller reorders code at link time, which interacts with the kit's relink most directly (inferred; to check in a spike).
+
+## 7. Options, by where they apply and what they cost
+
+"Cache cost" is what the change does to freedesktop-sdk's public cache and to our 10 GB GitHub cache ([08](08-base-build.md) section 4). "Evidence" is what section 1.7 and section 5 found.
+
+### 7.1 Where flags can apply
+
+| Option | What it is | Cache and build cost | Other costs | Evidence of gain |
+| --- | --- | --- | --- | --- |
+| **(a) Our elements only** | Flags on the kernel and, later, the desktop: `local_flags`, `rust_local_flags`, `LLVM=1` and `KCFLAGS` for the kernel | Only our elements rebuild. The kernel already builds in every changed run (67 to 87 min in CI); Clang ThinLTO is likely slower (unverified) | Desktop flags must still run on every supported machine, cloud agent desktops included | Kernel: own claims only. Desktop: the renderers dispatch at run time (section 4), so a higher `target-cpu` buys little |
+| **(b1) Selected libraries, overriding fdsdk's** | A junction override replacing, say, Mesa with our build | Every element above it rebuilds: for Mesa, about 78 elements such as xwayland and GStreamer plugins, as in the week-three cache misses (inferred from [08](08-base-build.md) section 4.1); they must then live in our GitHub cache (about 1.9 GB per architecture for that set) | We maintain the element on every fdsdk update | None measured for our use |
+| **(b2) Selected libraries, as extra copies in `glibc-hwcaps/x86-64-v3/`** | Our element builds the library again at v3 and installs only that copy | Only the new element builds; fdsdk's keys untouched (inferred) | Image size grows by each copy; x86_64 only; libraries only, not programs | Depends on the library; about 1% general, more for numerical code (Ubuntu) |
+| **(c) The whole base at v3** | Turn on fdsdk's `x86_64_v3` option | Every element, about 770 per image, from source, and no public cache for it (inferred); a cold build is hours and its artifacts far exceed what the 10 GB GitHub cache holds per build (inferred from the 1.9 GB for 78 elements) | Experimental upstream; excludes the processors in section 3.1 and the VMs in 3.2; does not reach Flatpak apps; x86_64 only | Canonical: about 1% for most packages |
+
+Which libraries matter most for (b2), if any: those on the desktop's hot path that do not already dispatch at run time. Candidates by reasoning, not measurement: zstd and zlib (snapshot and image I/O), libjpeg-turbo, libpng and libwebp (image decoding; these mostly dispatch already, unverified), Mesa's non-JIT code, and our own Rust dependencies (inferred). glibc, pixman, llvmpipe's shaders and vello_cpu do not need it (section 4).
+
+### 7.2 The kernel
+
+| Option | Cost | Risk | Evidence |
+| --- | --- | --- | --- |
+| K0. Keep today's configuration | none | — | Already has most of what CachyOS's kernel has (section 2.3) |
+| K1. Small configuration changes: aarch64 to 1000 Hz for parity, confirm `KALLSYMS_ALL`, keep lazy preemption or switch to full after measuring | a kernel rebuild | Power: to measure on battery (D119) | Mixed and small (section 5.4) |
+| K2. Clang ThinLTO, no profile | kernel element gains `llvm.bst` and `LLVM=1`; longer build (unverified) | Rust in the kernel with Clang LTO (unverified); reproducibility to measure; relink kit to adapt | CachyOS uses it; no independent figure |
+| K3. K2 plus AutoFDO, profile pinned | a profile file per architecture, refreshed by hand, recorded on the Framework (LBR) and on an aarch64 machine with SPE (the Macs have none, unverified) | profile staleness across kernel updates; aarch64 may not be profilable on our hardware | CachyOS: "minimal" |
+| K4. K3 plus Propeller | as K3, plus a second profile and a relink step | interacts with the relink kit | CachyOS: "around 10%", no data |
+| K5. `-O3` for the kernel | a flag | unusual for mainline; unmeasured | none |
+
+### 7.3 The scheduler
+
+| Option | Cost | Lockdown (D102) | Power and sleep (D119) | Evidence |
+| --- | --- | --- | --- | --- |
+| S0. EEVDF as is | none | no conflict | the mainline baseline | the baseline every other distribution ships |
+| S1. EEVDF plus per-task slices from our session: the compositor and the focused app's threads ask for short slices with `sched_setattr()`; cgroup CPU weights favour the foreground session | our code only; no kernel patch | no conflict (no debugfs) | to measure; should be neutral (inferred) | none yet; uses mainline interfaces |
+| S2. BORE patch | 947-line patch rebased each kernel update, on one maintainer's schedule | no conflict (sysctls) | unmeasured | Phoronix 2026, figures not read |
+| S3. sched-ext with scx_lavd, opt-in or default | an scx element (Rust, BPF, vendored crates), a service, our power service driving its mode | loads under `integrity` by source reading; untested | developer reports equal or lower energy; suspend uses bypass; hotplug restart path to test | developer's own |
+| S4. CachyOS's tuned EEVDF (0.4 ms slice) | a small kernel patch | no conflict | unmeasured | none |
+
+### 7.4 System settings
+
+Write our own files; do not copy CachyOS-Settings (GPL-3.0, its metadata contradicting itself). Values and ideas are not code, but our files should carry our own reasons and measurements (inferred; owner question O4). Against D119 and D102:
+
+- **Take as candidates to measure:** `vm.swappiness` and zram or zswap sizing (fdsdk already turns zswap on; zram and zswap together should not both be active, as CachyOS's rule handles), dirty-page ratios, per-device I/O scheduler rules (`none` for NVMe), systemd-oomd policy, journal size, `kernel.nmi_watchdog=0` (saves a periodic interrupt, inferred good for power).
+- **Reject, because they cost power:** SATA link power `max_performance`, disks never spinning down, HD-audio power saving off (unless only on mains, as CachyOS does), Nvidia runtime power management only where spec 22 wants it, transparent huge pages `always` until measured.
+- **Reject, because they touch security:** `kernel.unprivileged_userns_clone` (ours depends on the agent sandbox design in [05](05-agent-runtime.md)), split-lock mitigation off, `kernel.sysrq=1` beyond what spec 21 allows.
+- **Process priorities:** instead of ananicy-cpp and its rule lists, the compositor knows which app has focus and which agent desktops are in the background; it can set cgroup CPU and I/O weights through systemd slices directly (inferred; ties into S1). `gamemode` is in fdsdk if apps ask for it.
+
+### 7.5 What reaches Flatpak apps
+
+Apps and their runtimes come built from Flathub (D21, D124). They get: the kernel and its configuration, the scheduler, memory and I/O settings, cgroup weights, and run-time dispatch inside their own libraries. They do not get our compiler flags or processor level (sourced for the model: D132 record; inferred for the list). Flathub's runtimes are freedesktop-sdk-based and built at the same baseline as ours (inferred from section 2.1).
+
+## 8. Recommendation (ours, not decided)
+
+1. **Processor level: keep freedesktop-sdk's baseline for the image** (x86-64 v1 as built, Armv8-A). Do not turn on `x86_64_v3`. Reasons: a whole-base rebuild with no public cache, about 1% measured gain for general software, the renderers already dispatch at run time, and v3 would exclude conservative virtual CPUs that agent desktops may land on. Publish a *supported* minimum of x86-64-v2 if one must be stated, since nothing we know needs more (owner question O1). Revisit only if a measurement on our own machines shows a felt gain.
+2. **Desktop code:** build at the baseline, keep vello_cpu's run-time detection, use run-time dispatch for any hot loop of ours. Turn on LTO for our Rust (`lto = "thin"` or `"fat"`, `codegen-units = 1`) and measure; it changes nothing outside our elements.
+3. **Kernel first, on the Framework 13:** measure K0, then K1 (aarch64 tick rate, full against lazy preemption by boot parameter on x86_64), then a K2 spike (Clang ThinLTO) to answer the Rust and reproducibility questions. Go to K3 (AutoFDO with a pinned profile) only if K2 builds identical bits twice. Leave K4 and K5 until K3 shows a gain.
+4. **Scheduler:** keep EEVDF as the default. Build S1 into the compositor and session as part of normal desktop work. Package scx_lavd (S3) as an optional element, first for measurement, with the power service setting its mode; make it a default only if it wins on the measurements in section 9 and costs nothing on D119's. Do not carry BORE (S2) or a slice patch (S4) unless S1 and S3 both fail to deliver and a measurement shows BORE does.
+5. **Settings:** write our own sysctl, udev and systemd files from the checklist in 7.4, each with a reason and, where it affects power, a measurement.
+6. **Libraries:** none now. If a profile shows a hot library that does not dispatch, add a v3 copy in `glibc-hwcaps` (option b2), never an override (b1).
+7. **Profiles as inputs:** any PGO or AutoFDO profile is a committed or checksummed file, never generated in a build, refreshed by a recorded procedure, and checked for host details before it goes into the public repository.
+
+## 9. Measurement plan (a plan, not measurements)
+
+### 9.1 Machines
+
+- **Framework 13, Core Ultra X7 358H (D130):** x86-64-v3, Intel LBR for profiles, the reference for battery and sleep. Uses the rig in spec 22 section 6.1.
+- **Alienware desktop:** processor to record; Nvidia; mains power. For gaming-style frame pacing and compile times.
+- **A cloud machine without a GPU, two kinds:** one current v3 or v4 instance (for example Google Cloud T2D or C3D, or AWS m7a; 4 to 8 virtual processors) and one deliberately conservative virtual CPU (QEMU `x86-64-v2-AES` or `kvm64`), running agent desktops on pixman and llvmpipe.
+- **aarch64:** a Mac VM, for regressions only; it says nothing about power.
+
+### 9.2 What to measure, and the tool
+
+| What a user feels | Measure | Tool (proposal) |
+| --- | --- | --- |
+| Input latency under load | Time from input event to the frame that shows it, median and 99th percentile, idle and with all cores busy (a kernel build or `stress-ng`) | Compositor timestamps (input event time against presentation feedback); a high-speed camera once, to calibrate |
+| Frame pacing | Frame-time distribution, missed frames per minute, while scrolling and while dragging, idle and under load | Presentation-time feedback from our compositor; `perf sched` for wake-up latency |
+| Scheduler latency | Wake-up latency percentiles | `schbench`, `cyclictest` |
+| App start | Cold and warm start of a few Flathub apps and our own shell surfaces | `hyperfine` with caches dropped (cold) and not (warm) |
+| Compile time in a container | Kernel defconfig build and a mid-size Rust project in a rootless Podman container | wall time, three runs |
+| Agent desktops | CPU per agent desktop at 1080p, scrolling a terminal; agent desktops per machine before frame times slip | `pidstat`, compositor frame times |
+| Battery, idle | Screen on, nothing changing, 1 hour: average power and package idle residency | USB-C meter and RAPL, `turbostat`; spec 22 promise P8 and P9 |
+| Battery, under load | A scripted browsing and video loop until 20% | spec 22 rig |
+| Sleep | Time to sleep, time to the lock screen on wake, deepest-state residency, failures in 200 cycles, with each scheduler | `sleepgraph`, `/sys/power/suspend_stats` (spec 22 section 6.2) |
+
+Each configuration runs on the same image apart from the one change, three or more times, with the order randomised (proposal).
+
+### 9.3 What would count as worth shipping (proposal)
+
+- **A gain:** at least 5% on a throughput measure (compile time, app start), or at least 10% on a 99th-percentile latency or frame-time measure, on at least one reference machine, beyond run-to-run noise.
+- **No loss:** no measure worse than noise on any reference machine, and on the Framework none of spec 22's measures worse at all: idle power, drain asleep, residency, the 200-cycle sleep test.
+- **Cost:** reproducible bit for bit in the two-builds comparison; no change to fdsdk's cache keys unless the owner accepts the rebuild; a carried patch only with a named reason and an exit condition.
+
+## 10. Open questions
+
+### 10.1 For the owner
+
+- **O1. Minimum x86_64 processor level.** Options: (a) v1, what freedesktop-sdk builds today, no exclusions; (b) state v2 as the supported minimum without changing the build; (c) v3 for the whole image, a full rebuild without public cache, excluding pre-2013 Intel, Atom-class and fused Pentium and Celeron chips, and conservative virtual CPUs; (d) v1 image with v3 copies of chosen libraries in `glibc-hwcaps`. Our recommendation: (a) for the build, (b) as the stated minimum, (d) later if measured. v4 is ruled out by the reference laptop, which lacks AVX-512.
+- **O2. Do we carry a scheduler patch at all?** Our recommendation: not without a measurement; prefer mainline interfaces and sched-ext.
+- **O3. sched-ext as a shipped default, an opt-in, or not shipped.** Our recommendation: opt-in for measurement first.
+- **O4. Licences.** Is shipping unmodified GPL-2.0 programs (scx schedulers and loader) as separate parts of the image acceptable under D122, as for the kernel and systemd? And do we treat CachyOS-Settings (GPL-3.0) as reference only, writing our own settings? Our recommendation: yes to both.
+- **O5. A CI budget for a Clang kernel.** A longer kernel build in every kernel-changing run; size unknown until the spike.
+- **O6. Lockdown mode.** If spec 21's question on `integrity` against `confidentiality` ever chooses `confidentiality`, sched-ext schedulers stop loading (section 5.3). Worth noting in that choice.
+
+### 10.2 To measure or check
+
+- Our kernel's actual `.config` on both architectures: tick rate, preemption, `KALLSYMS_ALL`, BTF (section 2.3).
+- That an scx scheduler loads and runs under our signed image with `lockdown=integrity`; that it survives 200 suspend cycles; what happens on processor hotplug.
+- Whether Clang ThinLTO builds our 7.3 kernel with Rust enabled, using freedesktop-sdk's Clang and rustc; whether two builds are identical; what it does to the relink kit.
+- Whether an AutoFDO profile can be recorded under lockdown on the Framework (perf is not blocked in `integrity` mode, sourced: `LOCKDOWN_PERF` is a confidentiality reason) or needs the debug image (D107); whether any aarch64 machine of ours has SPE.
+- Whether freedesktop-sdk's public cache holds any `x86_64_v3` artifact.
+- The Alienware's processor and level.
+- The baseline in section 9 on the Framework 13, before any change.
+- Phoronix's figures for the CachyOS level comparison and for BORE, which we could not read.
+
+## 11. Not verified
+
+- Which compiler flags CachyOS's live package builders use (section 1.2).
+- Where CachyOS's shipped kernel profiles come from (section 1.3).
+- Every row marked (search summary) in section 1.7, Phoronix's included.
+- That sched-ext loads under `integrity` lockdown: read in source, not run.
+- The kernel configuration table in section 2.3: inferred from scripts, not read from a built kernel.
+- Processor-level membership of several older and Apple chips (section 3).
+- Size cost of `glibc-hwcaps` copies.
+- Reproducibility of Clang ThinLTO and AutoFDO kernel builds.
+
+## Sources downloaded
+
+Under the gitignored `build/perf-study/`, read as data, nothing executed: `cachyos/` (shallow copies of CachyOS's repositories, about 11 MB), `levels/` (pixman, Mesa, glibc and fearless_simd source files, about 2 MB), `sched/` (kernel source files and talk slides, about 87 MB).

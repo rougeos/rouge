@@ -281,7 +281,7 @@ So on x86_64, with test keys, the chain from the firmware to every OS file read 
 
   ([kernel_lockdown(7)](https://man7.org/linux/man-pages/man7/kernel_lockdown.7.html).)
 
-  `confidentiality` mode also stops reading kernel memory. **Proposed: `integrity`**, which is enough for D102 and breaks less tooling. The owner may prefer `confidentiality`, the macOS-like default; it costs little on a machine with no host terminal.
+  `confidentiality` mode also stops reading kernel memory. **Proposed: `integrity`**, which is enough for D102 and breaks less tooling. The owner may prefer `confidentiality`, the macOS-like default; it costs little on a machine with no host terminal. One known cost, from reading the kernel source and not from a test ([24](24-performance.md) section 5.3): schedulers loaded at run time through sched-ext read kernel memory when they exit, which `confidentiality` blocks, so they would stop working; under `integrity` they should load.
 - **Modules.** `CONFIG_MODULE_SIG_FORCE`: only modules signed by a key built into the kernel load ([module signing](https://docs.kernel.org/admin-guide/module-signing.html)).
 - **Why sign modules at all, when the module tree is already verified?** Because root at run time could otherwise load a module from memory or from a writable directory. That would not be a verified file. Signatures close that path independently of the filesystem.
 - **Nvidia.** The open kernel modules are built from Nvidia's release against our kernel in CI, as Dakota does ([07](07-from-source-base.md) section 4.1), and signed with our module key **in the signing step**. They then sit in the verified tree like every other module. The GSP firmware they load comes from `/usr/lib/firmware`, which is verified too.
