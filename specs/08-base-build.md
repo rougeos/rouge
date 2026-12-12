@@ -343,7 +343,7 @@ In the same 7.3.7 run, B0 (now strict) counted 210 messages on the system's own 
 
 ### 9.3 aarch64 by hand on the Mac
 
-Run by hand on an Apple Silicon Mac, QEMU 11.1.4, `-machine virt`, swtpm (`tpm-tis-device`, `ppi=off`), on 2026-12-11. **The image is the week-two aarch64 test image** (CI run 48796975030, freedesktop-sdk base, our kernel 7.3.7), sealed this week in the OrbStack machine with this week's `seal-image` and throwaway test keys, installed with the D101 layout. It is not the week-three image: that image's CI build had not finished. So it lacks the week-three changes (kernel 7.3.8, `rd.emergency=reboot`, the seat group, the TPM machine ID).
+Run by hand on an Apple Silicon Mac, QEMU 11.1.4, `-machine virt`, swtpm (`tpm-tis-device`, `ppi=off`), on 2026-12-11. **The image is the week-two aarch64 test image** (CI run 48796975030, freedesktop-sdk base, our kernel 7.3.7), sealed this week in the OrbStack machine with this week's `seal-image` and throwaway test keys, installed with the D101 layout. It is not the week-three image: that image's CI build had not finished. So it lacks the week-three changes (kernel 7.3.8, `rd.emergency=reboot`, the seat group, the TPM machine ID). **Nor does it exercise the week-three signing step**: its kernel was signed inside its own build and its sealing tools carry no relink kit, so `seal-image` skipped the kernel steps (certificate insertion, module signing, initramfs regeneration) and used the initramfs built by `rouge/initramfs.bst`. The keyrings show the build's own module key, not a sealing key.
 
 **Firmware: Secure Boot on aarch64 needs host-side variables.** Three edk2 builds were tried:
 
