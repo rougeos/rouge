@@ -120,6 +120,19 @@ With our kernel, a warm run ([48796975030](https://github.com/rougeos/rouge/acti
 
 What remains in a warm run is pulling fdsdk's artifacts (most of it), rebuilding the `oci/` elements, and exporting. The bit-for-bit comparison (section 11) never uses this cache.
 
+### 4.3 Keeping the public cache's missing artifacts
+
+The freedesktop-sdk elements the public cache cannot serve (section 4.1) are rebuilt in every run. Measured in base run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271) (commit 4d46695), which exported, at the end of each image job, the artifacts of every freedesktop-sdk element the run had built (found from BuildStream's build logs, matched to the refs in its cache by key):
+
+| Architecture | Elements built from source | Artifacts, uncompressed | zstd level 3 (what `actions/cache` stores) | Build step in that run (our kernel from the cache) |
+| --- | --- | --- | --- | --- |
+| aarch64 | 78 | 3.32 GB (45,520 objects) | 1.92 GB | 81 min (4,867 s) |
+| x86_64 | 81 | 3.18 GB (45,174 objects) | 1.93 GB | 111 min (6,642 s) |
+
+Together 3.86 GB compressed. On the same day the repository's GitHub cache held 5.56 GB, of which 3.77 GB were week two's entries, the oldest (deleted after seven days unused, and first to go under least-recently-used eviction); so the two entries fit within the 10 GB. They stay fixed while the junction does: freedesktop-sdk's cache keys depend only on the junction, the plugin junctions and the options our `project.conf` passes. Each branch that saves keeps its own copy: once `main` runs as well, two copies take about 7.7 GB, which leaves little room for our own entries (question for the owner, section 16).
+
+**As built** (commit 5d36dd5): `base.yml` restores an entry `fdsdk-<arch>-<hash of the junction, the plugin junctions and project.conf>` by exact key, imports it before the build, and, when the key missed and the run built any freedesktop-sdk element, saves what it built under that key. If the public cache loses more artifacts after an entry is saved, those are rebuilt in every run until the junction changes; a run with a matching entry saves nothing. CACHE-EFFECT
+
 ## 5. The image
 
 Measured in run [48737256430](https://github.com/rougeos/rouge/actions/runs/48737256430), x86_64, kernel from fdsdk:
@@ -130,7 +143,7 @@ Measured in run [48737256430](https://github.com/rougeos/rouge/actions/runs/4873
 | Layers | 1 | 1 |
 | Size, uncompressed | 5,045,167,222 B | 5,045,167,248 B |
 
-The sealed image adds the UKI under `/boot` and the signed systemd-boot, and removes the separate kernel and initramfs files. In week two the x86_64 UKI was 235,142,640 bytes (235 MB, 224 MiB). Week three leaves the graphics drivers and the boot splash out of the initramfs (section 7.5); SIZE-UKI-WEEK3.
+The sealed image adds the UKI under `/boot` and the signed systemd-boot, and removes the separate kernel and initramfs files. In week two the x86_64 UKI was 235,142,640 bytes (235 MB, 224 MiB). Week three leaves the graphics drivers and the boot splash out of the initramfs (section 7.5); the x86_64 test UKI of run 48935850271 has a `.linux` section of 21,452,288 bytes and an `.initrd` of 44,222,262 bytes, so about 66 MB in all (the file's own size was not recorded), against 235 MB in week two.
 
 Where the space goes, measured in week two on the x86_64 image with our kernel (`sizes-x86_64.txt`, MB): firmware 1,015 (of which Qualcomm 271, Intel 205, Nvidia 111), the compiled locale archive `/usr/lib/locale` 995, translations `/usr/share/locale` 629, `/usr/lib/modules/7.3.7` 488 (the kernel's modules 260; most of the rest is the initramfs, which the sealed image moves into the UKI), Mesa about 440. Section 15 lists what could be cut; nothing was cut this week except the initramfs.
 
@@ -217,7 +230,9 @@ Spec 21 names `composefs=<digest>`; the form bootc writes and reads first is `co
 - The week-three aarch64 test image (base run 48876294138, the build integrity 48923250018 tested on x86_64) sealed with the real step, minus only the putting back of times, three times with one set of keys: once the race did not hit and the digests matched; twice sealing refused with "digests differ", and the saved diffs show 3 and 4 module directories whose times had nanoseconds in the signed tree and whole seconds in the image.
 - With the fix, three more sealings with the same keys put back 1, 1 and 5 directories, passed the check, and gave seal summaries identical to each other and to the one race-free sealing: same digest (`056a6d12…`), UKI, kernel, initramfs and boot loader.
 
-That the CI failure was this race is inferred, not shown: nothing from that job's product sealing was kept. It is the only mechanism found, it reproduces the exact symptom, and the next occurrence of any other cause will leave its dumps.
+- In CI, the same failure came back with the old step in repro run [48923710458](https://github.com/rougeos/rouge/actions/runs/48923710458) (commit 9872658): the first of its two sealings refused (`0cad2097…` signed, `4be9567b…` imported). Sealing the very same two builds again with the fixed step (repro run [48946585149](https://github.com/rougeos/rouge/actions/runs/48946585149), compare only, `run-id` 48923710458) passed the check twice and gave identical summaries (digest `7016b978…`). With the fix, repro run 48928769565 also sealed two builds without a refusal.
+
+That the first CI failure was this race is inferred, not shown: nothing from that job's product sealing was kept, and neither failing CI sealing saved dumps (both predate the change that saves them). It is the only mechanism found, it reproduces the exact symptom, and the next occurrence of any other cause will leave its dumps.
 
 **Fix.** `seal-image` puts back the directory times after signing and checks them (section 7.1, step 4.2). The digest check itself is unchanged: it is what guarantees that a machine boots exactly what was signed.
 
@@ -234,11 +249,11 @@ Test E1 writes as root into `/home`, `/var/lib/rouge/machine`, `/etc`, `/etc/sys
 
 **Machine ID.** The initramfs now derives `/etc/machine-id` from the TPM, before PID 1 reads it (`90rouge-machine-id`): it creates a primary HMAC key in the TPM's owner hierarchy, which the TPM derives from its seed and the key's template, so the same key comes back at every boot without anything stored, and takes the HMAC of a fixed label, formatted as a version 4 UUID. Clearing the TPM changes the ID. Without a TPM nothing is written, and systemd makes a new ID at every boot, as in week two. This is a simplification of spec 04 section 8.4: the key is not bound to our signed boot policy, so another system booted on the same machine can derive the same ID. The machine ID is an identifier, not a secret. E1 checks that the ID is the same across a reboot (section 9).
 
-**As first built, it never worked.** `tpm2_createprimary -G hmac` without attributes asks for tpm2-tools' default ones, a storage key's (`restricted|decrypt`), which a keyed-hash key with the HMAC scheme cannot have; the TPM refused it (`Esys_CreatePrimary(0x2D2) - tpm:parameter(2):unsupported or incompatible scheme`), the unit failed, and systemd made a random ID at every boot. Seen in integrity run 48923250018 (x86_64, E1: the ID changed across the reboot; U2: the system was `degraded`) and in the aarch64 B0 by hand. The key is now created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`). Checked against swtpm 0.10.2 with tpm2-tools 5.7 in the OrbStack machine, running the module's script with only the TPM device swapped for swtpm's socket: the old command fails with the same error; the new one gives the same ID three times, with the TPM's transient objects flushed between runs as the kernel's resource manager does, and a different ID after `tpm2_clear`. Not yet booted: E1 in the next integrity run is the check.
+**As first built, it never worked.** `tpm2_createprimary -G hmac` without attributes asks for tpm2-tools' default ones, a storage key's (`restricted|decrypt`), which a keyed-hash key with the HMAC scheme cannot have; the TPM refused it (`Esys_CreatePrimary(0x2D2) - tpm:parameter(2):unsupported or incompatible scheme`), the unit failed, and systemd made a random ID at every boot. Seen in integrity run 48923250018 (x86_64, E1: the ID changed across the reboot; U2: the system was `degraded`) and in the aarch64 B0 by hand. The key is now created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`). Checked against swtpm 0.10.2 with tpm2-tools 5.7 in the OrbStack machine, running the module's script with only the TPM device swapped for swtpm's socket: the old command fails with the same error; the new one gives the same ID three times, with the TPM's transient objects flushed between runs as the kernel's resource manager does, and a different ID after `tpm2_clear`. Booted in base run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271) (x86_64, swtpm in QEMU): E1 passes, with the same machine ID before and after the reboot, and no unit failed in B0.
 
 What still breaks, or must be seeded from the image:
 
-- **`seatd.service` failed** at every boot in week two: it exited with status 1 five times and systemd gave up (`start-limit-hit`). fdsdk's `components/libseat.bst` installs seatd's own unit, which runs `seatd -g seat`, and `vm/config/seatd.bst` enables it, but nothing in fdsdk creates a `seat` group (the image's `/etc/group` and `sysusers.d` have `video`, not `seat`). seatd's own message was not captured in week two, so the cause is read from the unit and the image, not seen. Week three adds `g seat -` in `sysusers.d` (`rouge-seat.sysusers`); B0 records seatd's state and messages: SEATD-RESULT.
+- **`seatd.service` failed** at every boot in week two: it exited with status 1 five times and systemd gave up (`start-limit-hit`). fdsdk's `components/libseat.bst` installs seatd's own unit, which runs `seatd -g seat`, and `vm/config/seatd.bst` enables it, but nothing in fdsdk creates a `seat` group (the image's `/etc/group` and `sysusers.d` have `video`, not `seat`). seatd's own message was not captured in week two, so the cause is read from the unit and the image, not seen. Week three adds `g seat -` in `sysusers.d` (`rouge-seat.sysusers`); B0 records seatd's state and messages: in run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271), `seatd` is `active` ("seatd started", `ExecStart=seatd -g seat`, group `seat` present) and no unit failed (`systemctl is-system-running`: `running`).
 - **`systemd-tmpfiles` warns** that `/srv` and `/root` "already exist and are not directories" (they are links into `/var` in the image), and that it cannot `fchmod` the read-only `/`. Harmless, but noisy.
 - **Persistent logs.** `/var/log` is lost at reboot; the journal is volatile.
 - **bootc's own state.** `bootc switch` and `rollback` keep their state on the root partition (`state/`, `composefs/`), not under `/var`, and the update test (section 10) shows they work.
@@ -303,29 +318,29 @@ fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freed
 
 A refusal proves nothing if the untouched disk does not boot either. The harness therefore marks every tamper pass "inconclusive" unless B0 passed in the same run.
 
-**Results, week three**: INTEGRITY-RESULTS.
+**Results, week three**: base run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271) (commit 4d46695, our kernel 7.3.8, the current sealing step), its integrity job on x86_64: every test passes except U2, which failed on a harness bug (below), and V1 and T10, which are recorded. Read from `results/results.md` and the seal logs of that job; the job's colour is red because of U2. The four sealings of the job (test, test again, test with the second key set, product) each put back 1 to 3 directory times (section 7.1.1), passed the signed-against-imported digest check, and logged no dracut error line. Sealing the test image twice gave the same digest and signed files. Times: sealing 126 s, installing 232 s, tests 2,076 s, job 3,718 s. U2-RERUN.
 
 | Test | Change | Pass criterion | Result | What happened |
 | --- | --- | --- | --- | --- |
-| B0 | None | Logs in; Secure Boot on; `/proc/cmdline` is exactly the signed command line; root is composefs with `verity=require`; every object of the store reads back; **no fs-verity mismatch message in the kernel log** (strict since week three) | B0-RESULT | B0-DETAIL |
-| V1 | None; the fs-verity reproduction of section 9.1 runs inside the booted system | Recorded; fails only if a program reads wrong content | V1-RESULT | Section 9.1. |
-| P0 | Product image, untouched | A login prompt, no automatic login | P0-RESULT | |
-| E1 | Writes as root everywhere writable | Files under `/home` and `/var/lib/rouge/machine` survive a reboot; nothing else written survives; `/usr` cannot be written; `/home` and the machine area are btrfs mounts of `@homes` and `@machine`; the machine ID is the same after the reboot | E1-RESULT | E1-DETAIL |
-| T1a | One byte of `/usr/lib/systemd/systemd` (PID 1); fs-verity enabled again on the new content | No login; a verity error | T-RESULT | `overlayfs: … has the wrong fs-verity digest`, then `Failed to execute /sbin/init: Input/output error`. |
-| T1b | Same byte; fs-verity removed from the object | No login; a verity error | T-RESULT | `… has no fs-verity digest`, same refusal. |
-| T2a | One byte of `/usr/bin/dmidecode`, not read at boot; fs-verity enabled again | Boot completes; reading the file fails with EIO | T-RESULT | `cat: /usr/bin/dmidecode: Input/output error`, kernel: wrong fs-verity digest. |
-| T2b | Same; fs-verity removed | Same | T-RESULT | Same, kernel: no fs-verity digest. |
-| T3 | One byte of the composefs EROFS image (the OS's metadata) | Root not mounted; no login; **the machine reboots and never shows an emergency prompt** (since week three) | T3-RESULT | T3-DETAIL |
-| T4a | One byte in the UKI's `.linux` section | Firmware refuses; no kernel | T-RESULT | systemd-boot: `Error loading EFI binary …: Access denied`. |
-| T4b | One byte in `.cmdline` | Same | T-RESULT | Same. |
-| T4c | One byte in `.initrd` | Same | T-RESULT | Same. |
-| T5 | One byte in systemd-boot's `.text`, both copies on the ESP | Same | T-RESULT | Firmware: `failed to load Boot0001 … Access Denied`. |
-| T6 | UKI re-signed with a key the firmware does not trust | Same | T-RESULT | `Access denied`. |
-| T7a | A new default boot entry pointing at the genuine UKI with `init=/bin/sh systemd.debug_shell=1 rd.break` | Boots with exactly the signed command line; no debug shell | T-RESULT | `/proc/cmdline` is the signed one; `debug-shell.service` inactive. systemd's stub ignores the loader's options under Secure Boot. |
-| T7b | Kernel and initramfs taken out of the UKI and booted as a separate entry with verity optional and `init=/bin/sh` | Firmware refuses the unsigned kernel | T-RESULT | `Error loading EFI binary \evil\vmlinuz: Access denied`. |
-| T8 | A module (`dummy.ko`) with its signature stripped, and the same module signed with another key, loaded with `insmod` | Both refused; the genuine module loads; lockdown `[integrity]` | T-RESULT | T8-DETAIL |
-| T10 | Secure Boot off (stock OVMF variables, no keys) | Recorded, not judged | **recorded** | T10-DETAIL |
-| U1, U2 | Update and factory reset | Section 10 | U-RESULT | Section 10. |
+| B0 | None | Logs in; Secure Boot on; `/proc/cmdline` is exactly the signed command line; root is composefs with `verity=require`; every object of the store reads back; **no fs-verity mismatch message in the kernel log** (strict since week three) | **pass** | Login after 20 s; 48,318 objects of the store read back, 0 unreadable; **0 fs-verity mismatch messages**; Secure Boot `enabled (user)`; lockdown `[integrity]`; both test module certificates and both db certificates in the kernel's keyring; no failed unit (`running`), so `rouge-machine-id.service` succeeded this time. |
+| V1 | None; the fs-verity reproduction of section 9.1 runs inside the booted system | Recorded; fails only if a program reads wrong content | **recorded**: 0 FILE CORRUPTED messages, 0 EIO, 0 wrong content in all 7 cases on 7.3.8 | Section 9.1. |
+| P0 | Product image, untouched | A login prompt, no automatic login | **pass** | |
+| E1 | Writes as root everywhere writable | Files under `/home` and `/var/lib/rouge/machine` survive a reboot; nothing else written survives; `/usr` cannot be written; `/home` and the machine area are btrfs mounts of `@homes` and `@machine`; the machine ID is the same after the reboot | **pass** | All marker files outside `/home` and `/var/lib/rouge/machine` gone after the reboot, those two kept; `/usr` read-only; `/home` and the machine area mounted from `@homes` and `@machine`; **the machine ID is the same after the reboot**. Failed in integrity run 48923250018 (attempt 2) because the machine ID was never derived (section 7.2); passes since commit 4d46695. |
+| T1a | One byte of `/usr/lib/systemd/systemd` (PID 1); fs-verity enabled again on the new content | No login; a verity error | **pass** | `overlayfs: … has the wrong fs-verity digest`, then `Failed to execute /sbin/init: Input/output error`. |
+| T1b | Same byte; fs-verity removed from the object | No login; a verity error | **pass** | `… has no fs-verity digest`, same refusal. |
+| T2a | One byte of `/usr/bin/dmidecode`, not read at boot; fs-verity enabled again | Boot completes; reading the file fails with EIO | **pass** | `cat: /usr/bin/dmidecode: Input/output error`, kernel: wrong fs-verity digest. |
+| T2b | Same; fs-verity removed | Same | **pass** | Same, kernel: no fs-verity digest. |
+| T3 | One byte of the composefs EROFS image (the OS's metadata) | Root not mounted; no login; **the machine reboots and never shows an emergency prompt** (since week three) | **pass** | One byte changed at offset 2048 of each EROFS image in the store: the kernel started 28 times in the test's window, never reached a login, and no emergency or maintenance prompt appeared (`rd.emergency=reboot`). |
+| T4a | One byte in the UKI's `.linux` section | Firmware refuses; no kernel | **pass** | systemd-boot: `Error loading EFI binary …: Access denied`. |
+| T4b | One byte in `.cmdline` | Same | **pass** | Same. |
+| T4c | One byte in `.initrd` | Same | **pass** | Same. |
+| T5 | One byte in systemd-boot's `.text`, both copies on the ESP | Same | **pass** | Firmware: `failed to load Boot0001 … Access Denied`. |
+| T6 | UKI re-signed with a key the firmware does not trust | Same | **pass** | `Access denied`. |
+| T7a | A new default boot entry pointing at the genuine UKI with `init=/bin/sh systemd.debug_shell=1 rd.break` | Boots with exactly the signed command line; no debug shell | **pass** | `/proc/cmdline` is the signed one; `debug-shell.service` inactive. systemd's stub ignores the loader's options under Secure Boot. |
+| T7b | Kernel and initramfs taken out of the UKI and booted as a separate entry with verity optional and `init=/bin/sh` | Firmware refuses the unsigned kernel | **pass** | `Error loading EFI binary \evil\vmlinuz: Access denied`. |
+| T8 | A module (`dummy.ko`) with its signature stripped, and the same module signed with another key, loaded with `insmod` | Both refused; the genuine module loads; lockdown `[integrity]` | **pass** | Lockdown `[integrity]`; the stripped module and the module signed with another key both `Key was rejected by service`; the genuine `dummy.ko` loads with `modprobe`; writing `/dev/mem` is refused (`Operation not permitted`). |
+| T10 | Secure Boot off (stock OVMF variables, no keys) | Recorded, not judged | **recorded** | Boots with Secure Boot off (`disabled (unsupported)`); PCR 7 differs from B0's (`03F359C6…` against `655C9DC0…`), PCRs 11 and 12 are the same. |
+| U1, U2 | Update and factory reset | Section 10 | U1 **pass**; U2 **fail** in run 48935850271 on a harness bug, U2-RESULT | Section 10. |
 
 Week two's results, with the same table for kernel 7.3.7, are in the `base/week2` version of this spec (integrity run [48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784), base run [48796975030](https://github.com/rougeos/rouge/actions/runs/48796975030)). They passed with B0 not yet strict on fs-verity messages.
 
@@ -442,13 +457,23 @@ The cache keys of all 771 elements matched in both pairs. **Both pairs are ident
 
 **Week three, our kernel unsigned, and sealing.** Repro run [48912773072](https://github.com/rougeos/rouge/actions/runs/48912773072) (commit 93e87fe, x86_64, our kernel 7.3.8): cache keys of 771 elements identical. Identical: product image (67,430 files), test image (67,432), bootc, bootc-config, initramfs, oci-tools, autologin. **Not identical: one file, the relink kit's `relink.sh`**, in both `kernel/linux.bst` (3,923 files) and `kernel/relink-kit.bst` (1,256 files), which carry the same kit. diffoscope: "ordering differences only": the same commands, in a different order. Every other file of the kernel element, the modules and the boot image included, is identical. Cause: `relink-kit record` listed the steps in the order kbuild finished them, which parallel make changes from build to build; any order that respects the dependencies rebuilds the same boot image, so the sealed kernel was still identical (below), but the kit was not. Fixed in `os/files/kernel/relink-kit`: the steps are put in dependency order with ties broken by name. The fix changes the kernel element, so it needs a kernel build, and its proof is the build's own `relink-kit check` and the next repro run: REPRO-KIT-FIX.
 
-**Sealing the two builds with one set of keys** (same run): identical composefs digest (`e48bd910…`), UKI, kernel, initramfs and signed systemd-boot. Two limits: that run's `seal-image` predates a6e9166, so the initramfs it built lacked libc (it would not boot; identity still holds); and it predates the fix of section 7.1.1, so the identity also shows that the directory-time race did not hit in either sealing. REPRO-SEAL-CURRENT
+**Sealing the two builds with one set of keys** (same run): identical composefs digest (`e48bd910…`), UKI, kernel, initramfs and signed systemd-boot. Two limits: that run's `seal-image` predates a6e9166, so the initramfs it built lacked libc (it would not boot; identity still holds); and it predates the fix of section 7.1.1, so the identity also shows that the directory-time race did not hit in either sealing. **With the current sealing step**, repro run [48928769565](https://github.com/rougeos/rouge/actions/runs/48928769565) (commit 3a9decd: dracut's `/root` fixed and any dracut error fatal, directory times put back, the libc check): two cold builds on two runners, cache keys of 771 elements identical, the same results for the unsigned elements as above (everything identical except `relink.sh`'s order). Both test images sealed with one set of throwaway keys, each with its own build's seal tools; each sealing passed the signed-against-imported digest check, and the two seal summaries are identical:
+
+| | Build a | Build b |
+| --- | --- | --- |
+| composefs digest | `84bfb141…ef088b0d` | same |
+| UKI (SHA-256) | `8ebf7f1b…8ae76859` | same |
+| kernel with the certificate | `8379b31b…a9094df3` | same |
+| initramfs from the signed modules | `963d9213…37570705` | same |
+| signed systemd-boot | `efce64e5…2b858b415` | same |
+
+So the sealed image is reproducible: the same unsigned image, tools and keys give the same signed bytes from two independent builds. The run's colour is red only because of `relink.sh`.
 
 **Two sealings with the same key.** Measured three ways:
 
 - On aarch64, in the owner's OrbStack machine, with the week-two image and its tools: before the signing-time fix, two sealings with the same keys gave different digests, UKIs and signed systemd-boot files, and identical kernels and initramfs files; the difference was the PKCS#7 signing time `systemd-sbsign` adds. A direct test signed one systemd-boot file twice: 260 bytes differed, inside the signature's `signingTime`; with `SOURCE_DATE_EPOCH` set, none. After the fix, two sealings of the same image with the same keys gave identical composefs digests, UKIs, kernels, initramfs files and signed systemd-boot files.
-- In CI, `integrity.yml` seals the test image twice with the same keys and compares: SEAL-TWICE-CI.
-- In `repro.yml`, the test images of the two cold builds sealed with one key: REPRO-SEAL.
+- In CI, `integrity.yml` seals the test image twice with the same keys and compares: deterministic in run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271) and in integrity run 48923250018 (attempt 2), with the current and with the old sealing step.
+- In `repro.yml`, the test images of the two cold builds sealed with one key: identical, in repro runs 48912773072 (old step), 48928769565 and 48946585149 (current step); section 11.
 
 **What still differs, and why.** With a different key, everything that carries a signature: the module signatures, the kernel (the certificate in its slot), the initramfs (it holds signed modules), systemd-boot, the UKI, and the composefs digest (the tree holds the signed modules and boot loader). That is by design (section 7.1).
 
@@ -519,6 +544,7 @@ In priority order:
 5. **ESP size.** 1 GiB holds four of week two's UKIs. Keep 1 GiB, or go larger?
 6. **Whether to keep the `composefs=` fallback** in the signed command line, or only bootc's `composefs.digest=` form.
 7. **Which languages and which hardware the image supports**, which decides the locale and firmware cuts (section 15).
+8. **GitHub's cache budget** (section 4.3). Keeping the freedesktop-sdk artifacts the public cache has lost takes 3.86 GB per branch that saves them. With `main` and one work branch both saving, about 7.7 GB of the 10 GB go to them. Options: let only `main` save them (work branches would restore `main`'s copy and rebuild until `main` has one); buy more cache; host our own artifact server; or ask freedesktop-sdk about the lost artifacts.
 
 ## 17. Verified, inferred, not done
 
