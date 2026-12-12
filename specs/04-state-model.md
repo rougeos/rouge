@@ -76,11 +76,11 @@ GPT disk
 ```
 
 - **Two partitions (decided, D101):** the EFI system partition, which the firmware requires, and one btrfs partition for everything else. The OS and the users' data are separate subvolumes of that one partition, so free space is shared and no sizes are fixed at install time. **Tested on x86_64**, in GitHub Actions, with the sealed image booted under Secure Boot with throwaway test keys ([08](08-base-build.md) sections 6.3 and 10): bootc 1.17.6 installs the OS into its own subvolume and the system boots; an update, and a fall-back to the previous version, leave a sibling subvolume and the file in it unchanged; and a factory reset done by deleting that sibling subvolume and creating it again empty leaves the OS booting. The signed kernel command line cannot name a disk, so the root is found by its partition type, and the image boots only from an OS subvolume named `@os`. **Not yet tested:** mounting the users' subvolume (below), and the same layout on aarch64. The test used the subvolume names `@os` and `@home`; the names here are the design's.
-- **Today's build** ([08](08-base-build.md) section 7, x86_64, test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory. It differs elsewhere (Q110):
-  - **The users' subvolume is not mounted.** The image makes `/home` a link to `/var/home`, so with `/var` in memory, `/home` is in memory too. Either the subvolume is mounted at `/var/home`, or the image's `/home` stops being a link.
-  - **The machine ID changes at every boot**, because `/etc` is rebuilt in memory and the derivation proposed in section 8.4 is not built yet.
+- **Today's build** ([08](08-base-build.md) section 7, x86_64, test keys) matches the diagram's OS part: one signed UKI per version on the ESP, signed systemd-boot, and `/etc` and `/var` in memory. Since week three it also has the users' subvolume mounted at `/home`, a machine subvolume mounted at `/var/lib/rouge/machine`, and a machine ID that stays the same across reboots (tests E1 and U2, [08](08-base-build.md) section 7.2). It still differs elsewhere (Q110):
+  - **The machine ID's key is not bound to our signed boot policy.** The initrd derives the ID from a TPM key (section 8.4), but any system booted on the same machine can derive the same one.
   - **Logs are lost at reboot**: the journal is volatile. This matches the proposal in section 4.3.
-  - There is no `@machine` subvolume or machine area yet: the install creates only `@os` and `@home`. Users come from the image's `/etc`, so a user created at run time is gone at reboot.
+  - **The machine subvolume is empty.** `@machine` exists and persists, but there is no encrypted machine area in it yet, and nothing reads or writes it.
+  - **Users come from the image's `/etc`**, so a user created at run time is gone at reboot.
 
 - **Filesystems (decided, D36):** btrfs for the main partition and inside every encrypted image.
 - **The machine area** is a small fixed-size LUKS2 image file. It opens at boot through the TPM and, as a fallback, through any user's sign-in. Details in section 3.6.
@@ -402,7 +402,8 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - Every TPM call here uses an encrypted session, so the results cannot be read off the bus of a discrete TPM.
 - Someone who takes over the TPM can replace this key (3.6.3). Every derived value then changes, and the machine area's sign-in check catches it.
 - **Proven:** the machine area's secret, computed this way (proof, step 4; section 3.6.2). The other derived values were not tested.
-- **Unverified:** whether homed accepts a key pair we provide this way (its key type and format); whether the machine ID can be derived early enough, given that PID 1 needs it at start (the initrd has TPM access, so it is plausible).
+- **Built, for the machine ID only** ([08](08-base-build.md) section 7.2; x86_64, software TPM): the initrd creates a primary keyed-hash key in the TPM's owner hierarchy and takes the HMAC of a fixed label. A primary key is derived by the TPM from its seed and the key's template, so the same key comes back at every boot and nothing is stored, which differs from the non-volatile key described above. The key has to be created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`); with tpm2-tools' default attributes the TPM refuses it. The ID is ready before PID 1 reads it and is the same after a reboot (test E1). Not built: the binding to our signed boot policy, the encrypted session, and the other derived values.
+- **Unverified:** whether homed accepts a key pair we provide this way (its key type and format).
 - Without a TPM: machine ID from the firmware UUID, NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
 
 ## 9. Access rules

@@ -558,7 +558,7 @@ In priority order:
 5. **ESP size.** 1 GiB holds four of week two's UKIs. Keep 1 GiB, or go larger?
 6. **Whether to keep the `composefs=` fallback** in the signed command line, or only bootc's `composefs.digest=` form.
 7. **Which languages and which hardware the image supports**, which decides the locale and firmware cuts (section 15).
-8. **GitHub's cache budget** (section 4.3). Keeping the freedesktop-sdk artifacts the public cache has lost takes 3.86 GB per branch that saves them. With `main` and one work branch both saving, about 7.7 GB of the 10 GB go to them. Options: let only `main` save them (work branches would restore `main`'s copy and rebuild until `main` has one); buy more cache; host our own artifact server; or ask freedesktop-sdk about the lost artifacts.
+8. **GitHub's cache budget** (section 4.3). *Answered by the orchestrator, 2026-12-12: no change for now. Once `main` holds a copy, work branches restore it and save their own only when they change the freedesktop-sdk pin (tracker, Q40).* Keeping the freedesktop-sdk artifacts the public cache has lost takes 3.86 GB per branch that saves them. With `main` and one work branch both saving, about 7.7 GB of the 10 GB go to them. Options: let only `main` save them (work branches would restore `main`'s copy and rebuild until `main` has one); buy more cache; host our own artifact server; or ask freedesktop-sdk about the lost artifacts.
 
 ## 17. Verified, inferred, not done
 
