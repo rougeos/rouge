@@ -25,7 +25,12 @@ fi
 export TPM2TOOLS_TCTI=device:/dev/tpmrm0
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-tpm2_createprimary -Q -C o -G hmac -g sha256 -c "$d/key.ctx"
+# Attributes of an unrestricted signing key: tpm2_createprimary's default
+# ones are a storage key's (restricted, decrypt), which a keyed-hash key
+# with the HMAC scheme cannot have; the TPM refused it ("unsupported or
+# incompatible scheme", integrity run 48923250018, E1).
+tpm2_createprimary -Q -C o -G hmac -g sha256 \
+    -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign' -c "$d/key.ctx"
 printf 'rouge machine-id v1' > "$d/label"
 h=$(tpm2_hmac -c "$d/key.ctx" -g sha256 --hex "$d/label")
 h=$(printf '%s' "$h" | cut -c1-32)
