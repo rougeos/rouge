@@ -778,6 +778,16 @@ New classes reload through a small watcher of our own that regenerates the style
 
 **Missing next to React and Tailwind:** editor completion of class names inside `rsx!`, a class-merging helper, and a component library. Not tested: arbitrary values, `group-*` and `peer-*`, animations, and the cost at 1920×1080.
 
+### 10.11 Later decisions that touch the desktop (D129 to D132, 2026-12-12)
+
+- **Reference machine for sleep (D130).** The Framework 13 with Intel integrated graphics is the first real GPU and display for the compositor's sleep work: lock before sleep and powering the panel off.
+- **Account wiping (D131).** The last administrator cannot wipe their own account until another account is an administrator, and wiping leaves backups alone. Settings and the sign-in screen must follow this.
+- **Performance tuning (D132).** Build flags and scheduler tuning in the manner of CachyOS are a direction, not yet a design (Q119). Sleep and power (D119) win any conflict. What the desktop work can say so far:
+  - Every measurement in section 10 was taken on aarch64. Nothing has been measured on x86_64, so there is no evidence yet for or against a higher minimum processor level.
+  - The parts most sensitive to processor features are the CPU renderers: pixman in the compositor, vello_cpu in the apps, and llvmpipe. They are also what agent desktops use on cloud machines without a GPU (D40), so a minimum processor level on x86_64 has to hold for those machines too, not only for the owner's hardware.
+  - Apps from Flathub are built elsewhere and gain nothing from our build flags.
+  - No scheduler has been compared. The compositor's frame pacing has only run in a virtual machine.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
