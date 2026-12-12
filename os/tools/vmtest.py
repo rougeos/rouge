@@ -10,6 +10,7 @@ Firmware (x86_64): OVMF from Ubuntu's ovmf package. With secure_boot=True
 the Secure Boot build (needs SMM) and a variable store with our test keys
 enrolled are used.
 """
+import glob
 import os
 import re
 import shutil
@@ -31,12 +32,16 @@ class Timeout(Exception):
 
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
-                 tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts=""):
+                 tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
+                 uefi_vars_json=None):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
         self.memory, self.extra_drives, self.accel = memory, list(extra_drives), accel
         self.drive_opts = drive_opts
+        # aarch64 with Secure Boot: Fedora's edk2 keeps the variables on the
+        # host (QEMU's uefi-vars device, a JSON file) instead of in pflash.
+        self.uefi_vars_json = uefi_vars_json
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -50,16 +55,23 @@ class VM:
         sockpath = os.path.join(work, f".serial-{os.getpid()}-{id(self)}.sock")
         if os.path.exists(sockpath):
             os.unlink(sockpath)
-        args = ["qemu-system-x86_64", "-accel", self.accel, "-cpu", "host",
+        args = [f"qemu-system-{self.arch}", "-accel", self.accel, "-cpu", "max" if self.accel == "tcg" else "host",
                 "-smp", "4", "-m", str(self.memory), "-display", "none", "-monitor", "none"]
-        if self.secure_boot:
+        if self.arch == "aarch64":
+            # Secure Boot on aarch64 needs no SMM: the variable store is
+            # protected by the firmware itself (edk2 ArmVirtQemu).
+            args += ["-machine", "virt"]
+        elif self.secure_boot:
             args += ["-machine", "q35,smm=on",
                      "-global", "driver=cfi.pflash01,property=secure,value=on",
                      "-global", "ICH9-LPC.disable_s3=1"]
         else:
             args += ["-machine", "q35"]
-        args += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={self.code}",
-                 "-drive", f"if=pflash,format=raw,unit=1,file={self.vars_file}"]
+        if self.uefi_vars_json:
+            args += ["-bios", self.code, "-device", f"uefi-vars-sysbus,jsonfile={self.uefi_vars_json}"]
+        else:
+            args += ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={self.code}",
+                     "-drive", f"if=pflash,format=raw,unit=1,file={self.vars_file}"]
         fmt = "qcow2" if self.disk.endswith(".qcow2") else "raw"
         args += ["-drive", f"file={self.disk},format={fmt},if=virtio{self.drive_opts}"]
         for d in self.extra_drives:
@@ -78,9 +90,11 @@ class VM:
                 time.sleep(0.1)
             else:
                 raise RuntimeError(f"swtpm did not create {tsock}")
+            # aarch64: ppi=off, or QEMU 11.1 aborts under HVF (HV_BAD_ARGUMENT).
+            tpmdev = "tpm-tis-device,ppi=off" if self.arch == "aarch64" else "tpm-tis"
             args += ["-chardev", f"socket,id=chrtpm,path={tsock}",
                      "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-                     "-device", "tpm-tis,tpmdev=tpm0"]
+                     "-device", f"{tpmdev},tpmdev=tpm0"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
         self.logf = open(self.log_path, "ab")
@@ -223,8 +237,11 @@ def enrolled_vars(keys, out):
     subprocess.run(["virt-fw-vars", "--input", firmware_x86(True)[1], "--output", out,
                     "--set-pk", guid, os.path.join(keys, "PK.crt"),
                     "--add-kek", guid, os.path.join(keys, "KEK.crt"),
-                    "--add-db", guid, os.path.join(keys, "db.crt"),
-                    "--sb"], check=True)
+                    "--add-db", guid, os.path.join(keys, "db.crt")]
+                   # Firmware trusts a list (D121): db.crt plus any db-trust-*.crt.
+                   + [a for c in sorted(glob.glob(os.path.join(keys, "db-trust-*.crt")))
+                      for a in ("--add-db", guid, c)]
+                   + ["--sb"], check=True)
     return out
 
 

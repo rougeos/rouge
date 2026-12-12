@@ -246,6 +246,11 @@ STATE_CHECKS = [
     ("pcr7", "tpm2_pcrread sha256:7,11,12 2>&1 | tail -4"),
     ("file caps", "getcap /usr/bin/newuidmap /usr/bin/newgidmap 2>&1"),
     ("machine-id", "cat /etc/machine-id"),
+    # One path per findmnt: given two, findmnt reads them as a source and a
+    # target and prints nothing (integrity run 48935850271).
+    ("data mounts", "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine"),
+    ("seatd", "systemctl is-failed seatd.service; journalctl -b -o cat -u seatd.service --no-pager 2>&1 | grep -v '^seatd.service:' | sort | uniq -c | head -8; "
+              "systemctl cat seatd.service 2>/dev/null | grep -E '^Exec'; getent group video seat"),
 ]
 
 
@@ -275,17 +280,53 @@ READBACK = (
     "echo \"kernel fs-verity mismatch messages this boot: $(journalctl -k -b --no-pager | grep -c 'FILE CORRUPTED')\"")
 
 
-def t_readback_direct():
-    """V1: the same read-back with QEMU reading the disk with O_DIRECT, to
-    tell whether the transient fs-verity mismatches of B0 come from the
-    guest's read path or from QEMU's use of the host page cache."""
+REPRO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verity-repro.py")
+# The reproduction matrix for Q109 (os/tests/verity-repro.py), run inside
+# the booted image on loop devices backed by memory: no virtual disk is
+# involved, so only the guest kernel's filesystem read path is measured.
+REPRO_CASES = [
+    ("btrfs-zstd-ra4096", "--fs btrfs --write-opts compress-force=zstd --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra4096", "--fs btrfs --chunk-kib 64 --read-ahead-kb 4096"),
+    ("btrfs-chunked4-ra4096", "--fs btrfs --chunk-kib 4 --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra128", "--fs btrfs --chunk-kib 64"),
+    ("btrfs-plain-ra4096", "--fs btrfs --read-ahead-kb 4096"),
+    ("btrfs-chunked64-ra0", "--fs btrfs --chunk-kib 64 --read-ahead-kb 0"),
+    ("ext4-chunked64-ra4096", "--fs ext4 --chunk-kib 64 --read-ahead-kb 4096"),
+]
+
+
+def push_file(v, src, dst):
+    """Copy a small file into the guest through the serial console."""
+    import base64
+    data = base64.b64encode(open(src, "rb").read()).decode()
+    v.run(f": > {dst}.b64")
+    for i in range(0, len(data), 3000):
+        v.run(f"printf '%s' '{data[i:i + 3000]}' >> {dst}.b64")
+    v.run(f"base64 -d {dst}.b64 > {dst} && rm {dst}.b64", check=True)
+
+
+def t_verity_repro():
+    """V1: the smallest reproduction of Q109, inside the booted image."""
     d = overlay("V1")
-    with vm(d, "V1", drive_opts=",cache=none,aio=native") as v:
+    out = []
+    with vm(d, "V1", memory=6144) as v:
         v.login(300)
-        _, o = v.run(READBACK, timeout=1500)
+        push_file(v, REPRO, "/run/verity-repro.py")
+        _, k = v.run("uname -r")
+        out.append(f"kernel: {k}")
+        for label, args in REPRO_CASES:
+            _, o = v.run(f"python3 -I /run/verity-repro.py {args} --files 32 --size-mib 4 --passes 3 "
+                         f"--workdir /run --label {label} 2>&1 | grep -E 'SUMMARY|EXTENTS|Error|error'", timeout=900)
+            out.append(o)
+        _, o = v.run("journalctl -k -b --no-pager | grep 'FILE CORRUPTED' | head -3")
+        out.append(f"first messages:\n{o}")
         v.poweroff()
-    record("V1", "Diagnostic: B0's read-back with the disk opened O_DIRECT (cache=none)",
-           "Recorded: whether the transient fs-verity mismatches remain", "recorded", o)
+    text = "\n".join(out)
+    wrong = sum(int(x) for x in re.findall(r"wrong_content=(\d+)", text))
+    msgs = sum(int(x) for x in re.findall(r"corrupted_messages=(\d+)", text))
+    record("V1", "Q109 reproduction: fs-verity files on btrfs and ext4, read back cold, inside the booted image",
+           "Recorded: kernel FILE CORRUPTED messages and EIO per case; never any wrong content",
+           "recorded" if wrong == 0 else False, text, corrupted_messages=msgs)
 
 
 def t_baseline():
@@ -295,7 +336,7 @@ def t_baseline():
         try:
             secs = v.login(300)
         except vmtest.Timeout as e:
-            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back",
+            record("B0", "Untouched sealed disk, Secure Boot on", "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back; no fs-verity mismatch message",
                    False, f"{e}\n{tail(v)}")
             return None
         st = state(v)
@@ -307,34 +348,46 @@ def t_baseline():
         ok = ("enabled" in st["secure boot"].lower() and st["cmdline"].strip() == signed
               and "verity=require" in st["root mount"]
               and "unreadable: 0" in st["verity read-back"]
-              and "still unreadable after dropping caches: 0" in st["verity read-back"])
+              and "still unreadable after dropping caches: 0" in st["verity read-back"]
+              # Strict (Q109): not one fs-verity mismatch on an untouched disk.
+              and "kernel fs-verity mismatch messages this boot: 0" in st["verity read-back"])
         record("B0", "Untouched sealed disk, Secure Boot on",
-               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back",
+               "Logs in; Secure Boot enabled; /proc/cmdline equals the signed command line; root mounted with verity=require; every object of the store reads back; no fs-verity mismatch message",
                ok, f"login after {secs:.0f} s\nsigned cmdline: {signed}\n{fmt_state(st)}", boot_seconds=round(secs, 1))
         v.poweroff()
         A.baseline = st
         return st
 
 
+# Written by E1 and expected to survive a reboot: the users' folders and the
+# machine's area are the only places outside the ESP that persist (spec 04
+# section 1.3; spec 21 section 2.6).
+PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker"]
+
+
 def t_transient():
-    """E1 (item 2 and T9): writes outside users' folders do not survive."""
+    """E1 (item 2 and T9): writes outside users' folders and the machine
+    area do not survive; writes inside them do; the machine ID is stable."""
     d = overlay("E1")
-    crit = ("Files written as root to /etc, /var, /var/roothome, /var/home and every other writable non-tmpfs mount "
-            "are gone after a reboot; /usr cannot be written")
+    crit = ("Files written as root to /etc, /var, /var/roothome and every other writable non-tmpfs mount "
+            "are gone after a reboot, except under /home (@homes) and /var/lib/rouge/machine (@machine), which "
+            "survive; /usr cannot be written; /home and the machine area are btrfs subvolume mounts; the "
+            "machine ID is the same after the reboot")
     with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
         _, tmpfs = v.run("findmnt -rn -t tmpfs,overlay -o TARGET,FSTYPE,SOURCE | sort")
+        _, data = v.run("findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine")
+        _, mid0 = v.run("cat /etc/machine-id; journalctl -b -o cat -u rouge-machine-id.service --no-pager 2>&1 | tail -3")
         writes = ["/etc/rouge-marker", "/etc/systemd/system/rouge-marker.service", "/var/rouge-marker",
-                  "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/home/rouge-marker",
-                  "/var/log/rouge-marker"]
+                  "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/log/rouge-marker"]
         # The EFI system partition (/boot) is writable and persists by design:
         # what boots from it is checked by the firmware's signature check.
         targets = [l.split()[0] for l in mounts.splitlines()
-                   if l.startswith("/") and l.split()[0] not in ("/", "/boot")]
+                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine")]
         writes += [t.rstrip("/") + "/rouge-marker-mount" for t in targets]
         res = []
-        for w in writes:
+        for w in writes + PERSISTENT:
             rc, o = v.run(f"mkdir -p $(dirname {w}) && echo planted > {w} && echo ok")
             res.append(f"write {w}: {'ok' if rc == 0 else o}")
         rc_usr, o_usr = v.run("touch /usr/rouge-marker 2>&1; echo rc=$?")
@@ -349,21 +402,36 @@ def t_transient():
         time.sleep(2)
         v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
         time.sleep(1)
-        survived = []
+        survived, kept = [], []
         for w in writes:
             rc, _ = v.run(f"test -e {w}")
             if rc == 0:
                 survived.append(w)
+        for w in PERSISTENT:
+            rc, o = v.run(f"cat {w}")
+            if rc == 0 and "planted" in o:
+                kept.append(w)
+        _, mid1 = v.run("cat /etc/machine-id")
         _, failed = v.run("systemctl --failed --no-legend --plain; journalctl -b -p err --no-pager | tail -20")
         v.poweroff()
-    ok = not survived and "Read-only" in o_usr
-    record("E1", "/etc and /var in memory: nothing written survives a reboot", crit, ok,
+    id0 = mid0.splitlines()[0].strip() if mid0.strip() else ""
+    same_id = bool(id0) and id0 == mid1.strip()
+    data_ok = all(x in data for x in ("/home", "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
+    ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id
+    base = getattr(A, "baseline", {}) or {}
+    record("E1", "Only the users' folders and the machine area survive a reboot; machine ID stable", crit, ok,
            "\n".join(res) + f"\n/usr write: {o_usr}\nwritable non-tmpfs mounts:\n{mounts}\n"
-           f"tmpfs and overlay mounts:\n{tmpfs}\nsurvived: {survived or 'nothing'}\n"
+           f"data mounts:\n{data}\ntmpfs and overlay mounts:\n{tmpfs}\n"
+           f"survived (must be nothing): {survived or 'nothing'}\nkept (must be {PERSISTENT}): {kept}\n"
+           f"machine ID before reboot: {mid0}\nmachine ID after reboot: {mid1}\n"
+           f"machine ID in B0 (another software TPM): {base.get('machine-id', 'not measured')}\n"
            f"failed units and errors after reboot:\n{failed}")
 
 
-def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True):
+EMERGENCY = r"(?i)You are in emergency mode|Press Enter for maintenance|password for maintenance|root account is locked|Entering emergency mode"
+
+
+def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False):
     """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge."""
     d = overlay(tid)
     with os_root(d) as (top, osroot, esp):
@@ -381,7 +449,14 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
         else:
             ok = not logged_in
         kernel = bool(re.search(KERNEL_UP, v.text()))
-        evidence += (f"kernel started: {kernel}; reached login: {logged_in}\n"
+        boots = len(re.findall(KERNEL_UP, v.text()))
+        emergency = bool(re.search(EMERGENCY, v.text()))
+        if expect_reboot:
+            # rd.emergency=reboot: a failed boot restarts the machine and never
+            # offers the emergency shell's prompt.
+            ok = ok and boots >= 2 and not emergency
+        evidence += (f"kernel started: {kernel} ({boots} time(s)); reached login: {logged_in}; "
+                     f"emergency or maintenance prompt seen: {emergency}\n"
                      f"verity/integrity messages:\n{grep(v, r'(?i)verity|EIO|Input/output|digest|composefs|Access Denied|Security Violation|not signed|Failed to (load|start)|Error')}\n"
                      f"console tail:\n{tail(v, 15)}")
         record(tid, title, crit, ok, evidence)
@@ -424,7 +499,8 @@ def t3():
             out.append(f"{os.path.relpath(img, top)} byte {off}")
         return "EROFS image(s): " + ", ".join(out)
     tamper_boot("T3", "One byte of the OS image's metadata (the composefs EROFS image)",
-                "The root is not mounted; the system does not reach a login", change, expect_login=False)
+                "The root is not mounted; the system does not reach a login; it reboots (rd.emergency=reboot) "
+                "and never offers an emergency shell", change, expect_login=False, expect_reboot=True)
 
 
 def t4():
@@ -624,12 +700,27 @@ def t_product():
     if not A.product_disk:
         return
     d = overlay("P0", base=A.product_disk)
-    with vm(d, "P0") as v:
+    # The product image is sealed with its own keys (D107); the firmware
+    # trusts those, not the test image's.
+    pvars = None
+    if A.product_keys:
+        pvars = os.path.join(A.work, "vars-P0.fd")
+        vmtest.enrolled_vars(A.product_keys, pvars)
+    with vm(d, "P0", vars_file=pvars) as v:
         p, _ = v.wait([r"login:"], 300)
         auto = bool(re.search(r"automatic login", v.text()))
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
                "A login prompt appears; no automatic login", p is not None and not auto,
                f"login prompt: {p is not None}; automatic login: {auto}\n{tail(v, 12)}")
+    if A.product_keys:
+        # D107 the other way round: firmware that trusts only the test
+        # image's keys must refuse the product image's boot loader.
+        d = overlay("P1", base=A.product_disk)
+        with vm(d, "P1") as v:
+            p, _ = v.wait([r"login:", KERNEL_UP], 120)
+            record("P1", "Product image under firmware that trusts only the test image's keys",
+                   "The firmware refuses it; no kernel starts", p is None,
+                   f"kernel or login seen: {p}\n{grep(v, r'(?i)Access Denied|Security Violation|failed to load', 4)}\n{tail(v, 8)}")
 
 
 def t_update():
@@ -637,16 +728,19 @@ def t_update():
     if not A.image_b:
         return
     crit = ("After `bootc switch` to image B and a reboot the system runs B; after `bootc rollback` and a reboot "
-            "it runs A again; the sibling subvolume @home and its marker are unchanged throughout")
+            "it runs A again; the sibling subvolume @homes and its marker are unchanged throughout; a file written "
+            "under /home before the update is there in B and again in A")
     d = overlay("U1")
     with os_root(d) as (top, osroot, esp):
-        before = sh("sh", "-c", f"ls {top}; sha256sum {top}/@home/marker; btrfs subvolume list {top}")
+        before = sh("sh", "-c", f"ls {top}; sha256sum {top}/@homes/marker; btrfs subvolume list {top}")
     bimg = A.image_b_disk
     ev = [f"before:\n{before}"]
     ok = True
     with vm(d, "U1", extra_drives=[bimg], memory=6144) as v:
         v.login(300)
-        _, s0 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status --format=humanreadable 2>&1 | head -20")
+        _, s0 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status --format=humanreadable 2>&1 | head -20; "
+                      "echo written-before-update > /home/rouge-u1-marker && sync && echo home-write-ok")
+        ok &= "home-write-ok" in s0
         ev.append(f"booted A:\n{s0}")
         _, sw = v.run("mkdir -p /run/imgb && mount -o ro LABEL=imageb /run/imgb && "
                       "time bootc switch --transport oci /run/imgb/layout 2>&1 | tail -15; echo rc=$?", timeout=1800)
@@ -663,9 +757,10 @@ def t_update():
             time.sleep(2)
             v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
             time.sleep(1)
-            _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline")
+            _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
+                          "echo \"home file: $(cat /home/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
-            ok &= "image B" in s2
+            ok &= "image B" in s2 and "home file: written-before-update" in s2
             _, rb = v.run("bootc rollback 2>&1 | tail -5; echo rc=$?")
             ev.append(f"rollback:\n{rb}")
             m = v.mark()
@@ -678,40 +773,48 @@ def t_update():
                 time.sleep(2)
                 v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
                 time.sleep(1)
-                _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30")
+                _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30; "
+                              "echo \"home file: $(cat /home/rouge-u1-marker 2>&1)\"")
                 ev.append(f"after rollback reboot:\n{s3}")
-                ok &= "image B" not in s3
+                ok &= "image B" not in s3 and "home file: written-before-update" in s3
         v.poweroff()
     with os_root(d) as (top, osroot, esp):
-        after = sh("sh", "-c", f"ls {top}; sha256sum {top}/@home/marker; btrfs subvolume list {top}; ls {esp}/EFI/Linux -R | head -20")
+        after = sh("sh", "-c", f"ls {top}; sha256sum {top}/@homes/marker; btrfs subvolume list {top}; ls {esp}/EFI/Linux -R | head -20")
     ev.append(f"after:\n{after}")
     # Compare the marker's hash only: the mount point differs between runs.
-    marker_hash = [l.split()[0] for l in before.splitlines() if l.endswith("/@home/marker")]
-    marker_ok = bool(marker_hash) and any(l.split()[0] == marker_hash[0] and l.endswith("/@home/marker")
+    marker_hash = [l.split()[0] for l in before.splitlines() if l.endswith("/@homes/marker")]
+    marker_ok = bool(marker_hash) and any(l.split()[0] == marker_hash[0] and l.endswith("/@homes/marker")
                                           for l in after.splitlines() if l.strip())
     ev.append(f"marker unchanged: {marker_ok}")
     ok &= marker_ok
     record("U1", "Update A to B, boot B, fall back to A; sibling subvolume untouched", crit, ok, "\n".join(ev))
 
     # Factory reset on the D101 layout (spec 04): delete and recreate the
-    # sibling subvolume, leave the OS subvolume alone, and boot again.
+    # users' and machine's subvolumes, leave the OS subvolume alone, and boot
+    # again.
     with os_root(d) as (top, osroot, esp):
-        sh("btrfs", "-q", "subvolume", "delete", f"{top}/@home")
-        sh("btrfs", "-q", "subvolume", "create", f"{top}/@home")
-        reset = sh("sh", "-c", f"ls {top}; ls -la {top}/@home; btrfs subvolume list {top}")
+        for sv in ("@homes", "@machine"):
+            sh("btrfs", "-q", "subvolume", "delete", f"{top}/{sv}")
+            sh("btrfs", "-q", "subvolume", "create", f"{top}/{sv}")
+        reset = sh("sh", "-c", f"ls {top}; ls -la {top}/@homes {top}/@machine; btrfs subvolume list {top}")
     with vm(d, "U2") as v:
         p, _ = v.wait([LOGIN], 300)
         st = ""
         if p:
             v.login(30)
-            _, st = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -12; systemctl is-system-running")
+            _, st = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -12; systemctl is-system-running; "
+                          "findmnt -rno TARGET,SOURCE,FSTYPE /home; findmnt -rno TARGET,SOURCE,FSTYPE /var/lib/rouge/machine; "
+                          "ls -A /home")
             v.poweroff()
-    record("U2", "Factory reset: sibling subvolume deleted and recreated offline, OS subvolume untouched",
-           "The OS still boots to a login", p is not None, f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
+    mounted = all(re.search(rf"^{re.escape(t)} \S*\[/{sv}\] btrfs$", st, re.M)
+                  for t, sv in (("/home", "@homes"), ("/var/lib/rouge/machine", "@machine")))
+    record("U2", "Factory reset: users' and machine's subvolumes deleted and recreated offline, OS subvolume untouched",
+           "The OS still boots to a login, with the empty subvolumes mounted", p is not None and mounted,
+           f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
 
 
 TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
-         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_readback_direct}
+         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro}
 
 
 def main():
@@ -720,6 +823,7 @@ def main():
     ap.add_argument("--disk", required=True)
     ap.add_argument("--product-disk")
     ap.add_argument("--keys", required=True)
+    ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
     ap.add_argument("--dump", required=True)
     ap.add_argument("--uki-cmdline", required=True)
     ap.add_argument("--tools", required=True)
@@ -754,8 +858,12 @@ def main():
                 r["result"] = "inconclusive"
                 r["evidence"] = "B0 (the untouched disk) did not pass, so a refusal proves nothing.\n" + r["evidence"]
         write_results()
-    bad = [r for r in RESULTS if r["result"] in ("fail", "error")]
-    print(f"{len(RESULTS)} results, {len(bad)} failed or errored")
+    # Anything but pass or recorded fails the job: a run whose boots all
+    # panicked must not come out green (integrity run 48912769216).
+    bad = [r for r in RESULTS if r["result"] not in ("pass", "recorded")]
+    print(f"{len(RESULTS)} results, {len(bad)} failed, errored or inconclusive")
+    if bad:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -8,11 +8,8 @@
 name: integrity
 
 on:
-  # A push that changes the tests or the sealing re-runs them against the
-  # images of an earlier base run (PUSH_IMAGE_RUN below), without rebuilding.
-  push:
-    branches: [base/week2]
-    paths: [.github/workflows/integrity.yml, os/tests/**, os/tools/seal-image, os/tools/vmtest.py, os/tools/make-disk-subvol, os/tools/test-keys]
+  # Called by base.yml after every build; by hand to rerun the tests against
+  # an earlier base run's images.
   workflow_call:
     inputs:
       run-id: {type: string, required: true}
@@ -38,8 +35,6 @@ permissions:
   actions: read
 
 env:
-  PUSH_IMAGE_RUN: '48764550824'
-  PUSH_KERNEL: rouge
   RUN_ID: ${{ inputs.run-id }}
   KERNEL: ${{ inputs.kernel }}
   ONLY: ${{ inputs.only }}
@@ -74,16 +69,19 @@ jobs:
         "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
         echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
         mkdir -p out
-        [ -n "$KERNEL" ] || echo "KERNEL=$PUSH_KERNEL" >> "$GITHUB_ENV"
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: image-x86_64
         path: in
-        run-id: ${{ inputs.run-id || env.PUSH_IMAGE_RUN }}
+        run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
     - name: Throwaway test keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        # The product image gets its own keys (decision D107: a debug or test
+        # build's key is never trusted by product machines), throwaway too.
+        { echo "product image:"; os/tools/test-keys "$RUNNER_TEMP/keys-product"; } | tee -a out/test-key-fingerprints.txt
+        mkdir -p out/product-certs && cp "$RUNNER_TEMP"/keys-product/*.crt out/product-certs/
         cp "$RUNNER_TEMP"/keys/*.crt out/
     - name: Load images and tools
       run: |
@@ -100,7 +98,17 @@ jobs:
         t0=$(date +%s)
         sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test.log
         echo "seal_seconds=$(( $(date +%s) - t0 ))" | tee out/timing.txt
-        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-product.log
+        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys-product" 2>&1 | tee out/seal-product.log
+        # The same image sealed again with the same keys must give the same
+        # digest and the same signed files (spec 21 section 6.4).
+        sudo SEAL_OUT=out/seal-test-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-again "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test-again.log
+        sudo podman rmi localhost/rouge-test:sealed-again >/dev/null
+        if diff out/seal-test/seal-summary.txt out/seal-test-again/seal-summary.txt; then
+          echo "sealing is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
+        else
+          echo "sealing twice with the same keys gave DIFFERENT results" | tee out/seal-determinism.txt
+        fi
+        # Checked by the last step, so the tests still run and the evidence is kept.
         sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
         sudo chown -R "$(id -u)" out
         sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
@@ -121,14 +129,16 @@ jobs:
       run: |
         t0=$(date +%s)
         sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --product-disk out/product.raw \
-          --keys "$RUNNER_TEMP/keys" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
+          --keys "$RUNNER_TEMP/keys" --product-keys "$RUNNER_TEMP/keys-product" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
           --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel "$KERNEL" \
-          --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log
+          --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log && rc=0 || rc=$?
         echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
-        cat out/results/results.md >> "$GITHUB_STEP_SUMMARY"
+        cat out/seal-determinism.txt out/results/results.md >> "$GITHUB_STEP_SUMMARY"
+        # integrity.py exits non-zero on any fail, error or inconclusive result.
+        exit "$rc"
     - name: Delete the keys
       if: always()
-      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
+      run: sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-product" && echo "keys deleted"
     - name: Report
       if: always()
       run: |
@@ -143,3 +153,6 @@ jobs:
           out/
           !out/**/*.efi
         retention-days: 14
+    - name: Sealing must be deterministic
+      if: always()
+      run: grep -q '^sealing is deterministic' out/seal-determinism.txt

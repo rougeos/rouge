@@ -1,25 +1,27 @@
 # Our kernel: freedesktop-sdk's kernel (same source, same configuration
-# scripts, same build commands), with our own module-signing certificate,
-# every module signed, and signature enforcement built in. Used when the
-# project option kernel=rouge is set.
+# scripts, same build commands), built UNSIGNED and without any key, so that
+# two builds are bit-for-bit identical. Used when the project option
+# kernel=rouge is set.
 #
 # Adapted from freedesktop-sdk elements/components/linux.bst at tag
 # freedesktop-sdk-26.08.6 (MIT License, Copyright the Freedesktop-SDK
 # Developers). Its configuration scripts are not copied: the second source
 # checks out freedesktop-sdk at the junction's commit and they are used from
-# there. Changes: the certificate is generated here, modules are signed
-# here, MODULE_SIG_FORCE is on, BuildStream's stripping is off (it would
-# strip the signatures), kernel headers and vmlinux are not installed, and
-# the riscv-only patch is not applied.
+# there. Changes: module signing and lockdown are configured here (fdsdk
+# turns them on only when a certificate is supplied), modules are not signed
+# and no certificate is built in, MODULE_SIG_FORCE is on, an empty slot is
+# reserved for one certificate (SYSTEM_EXTRA_CERTIFICATE), BuildStream's
+# stripping is off, kernel headers and vmlinux are not installed in the
+# image, and the riscv-only patch is not applied.
 #
-# THROWAWAY TEST KEY. The signing key is generated inside this element's
-# build sandbox, in /tmp (outside the build directory, so it is never in a
-# cached build tree), used to sign the modules, and deleted before the
-# element finishes. Only the public certificate is in the artifact, so the
-# artifact holds no secret and may be cached. Nothing can be signed with the
-# key afterwards: a module built later (Nvidia's) cannot be signed for this
-# kernel. Real module signing is a separate step with a key held elsewhere
-# (spec 21 section 6).
+# Signing is a separate step that takes the key from outside (spec 21
+# section 6.4; os/tools/seal-image): it writes the module certificate into
+# the reserved slot with the kernel's insert-sys-cert, rebuilds the boot
+# image from vmlinux with the commands recorded here (os/files/kernel/
+# relink-kit), and signs every module. This element ships, outside the image
+# (split domain devel, filtered by kernel/relink-kit.bst), the kit for that:
+# vmlinux and every file those commands read. The build checks that the kit
+# rebuilds the boot image bit for bit.
 kind: manual
 
 build-depends:
@@ -41,7 +43,6 @@ build-depends:
 - freedesktop-sdk.bst:components/openssl.bst
 - freedesktop-sdk.bst:components/sign-file.bst
 - freedesktop-sdk.bst:components/findutils.bst
-- kernel/cert-link.bst
 
 sources:
 - kind: git_repo
@@ -49,11 +50,14 @@ sources:
   track: v*
   exclude:
   - '*-rc*'
-  ref: v7.3.7-0-gc75c928bb4af01748aa107d9fb254e7ac79c49a9
+  ref: v7.3.8-0-g5c986616994475d0e5f56f22dfddd2fadcd2c07b
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
   directory: .fdsdk
+- kind: local
+  path: files/kernel
+  directory: .rouge
 
 environment:
   ARCH: '%{kernel_arch}'
@@ -69,36 +73,37 @@ variables:
   image-name: '$(make -s image_name)'
   optimize-debug: False
   strip-binaries: ''
-  keydir: /tmp/rouge-module-key
+  kitdir: '%{prefix}/src/rouge-kernel-relink'
   (?):
   - arch == "aarch64":
       kernel_arch: arm64
 
 config:
-  # One command from key to signed modules: the key lives in /tmp, which is
-  # not kept between commands, and never in the build directory.
   install-commands:
   - |
     set -e
-    trap 'rm -rf %{keydir}' EXIT
-
-    # The throwaway key and certificate. fdsdk-config.sh turns module
-    # signing on when /keys/linux-module-cert.crt exists: a link to the
-    # certificate made here (kernel/cert-link.bst).
-    mkdir -p %{keydir}
-    chmod 700 %{keydir}
-    openssl req -new -nodes -utf8 -sha512 -days 3650 -batch -x509 \
-      -newkey rsa:4096 -subj "/CN=Rouge throwaway module signing TEST key/" \
-      -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
-      -keyout %{keydir}/key.pem -out %{keydir}/cert.pem 2>/dev/null
-    openssl x509 -in /keys/linux-module-cert.crt -outform DER -out %{keydir}/cert.der
-    openssl x509 -in /keys/linux-module-cert.crt -noout -subject -dates -fingerprint -sha256
-
     # Configure: freedesktop-sdk's scripts, then ours.
     make defconfig
     . .fdsdk/files/linux/config-utils.sh
     rm -f expected-configs
     . .fdsdk/files/linux/fdsdk-config.sh "%{arch}"
+    # Module signing as fdsdk configures it when given a certificate, but
+    # with no certificate and no key at build time: modules are signed
+    # later, and the certificate goes into the reserved slot then.
+    enable MODULE_SIG
+    value_str MODULE_SIG_KEY ""
+    remove MODULE_SIG_ALL
+    remove MODULE_SIG_SHA1
+    remove MODULE_SIG_SHA224
+    remove MODULE_SIG_SHA256
+    remove MODULE_SIG_SHA384
+    enable MODULE_SIG_SHA512
+    value_str MODULE_SIG_HASH "sha512"
+    value_str SYSTEM_TRUSTED_KEYS ""
+    enable SYSTEM_EXTRA_CERTIFICATE
+    value SYSTEM_EXTRA_CERTIFICATE_SIZE 4096
+    enable SECURITY_LOCKDOWN_LSM
+    enable SECURITY_LOCKDOWN_LSM_EARLY
     # Refuse any module without a valid signature, whatever the command
     # line says (spec 21 section 2.4).
     enable MODULE_SIG_FORCE
@@ -111,38 +116,40 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"
     release=$(make -s kernelrelease)
-    install -Dm644 "%{image-name}" "%{install-root}%{indep-libdir}/modules/${release}/vmlinuz"
+    image="%{image-name}"
+    install -Dm644 "${image}" "%{install-root}%{indep-libdir}/modules/${release}/vmlinuz"
     install -Dm644 .config "%{install-root}%{indep-libdir}/modules/${release}/config"
-    ZSTD_CLEVEL=19 make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
+    make -j1 INSTALL_MOD_PATH="%{install-root}%{prefix}" INSTALL_MOD_STRIP=1 modules_install
     rm -f "%{install-root}%{indep-libdir}/modules/${release}/build"
     if [ "%{arch}" = aarch64 ]; then
       make -j1 INSTALL_DTBS_PATH="%{install-root}%{indep-libdir}/modules/${release}/dtbs" dtbs_install
     fi
+    # No module carries a signature: signing is the separate step. fdsdk's
+    # configuration leaves modules uncompressed (.ko).
+    n=$(find "%{install-root}%{indep-libdir}/modules" -name '*.ko' | wc -l)
+    [ "${n}" -gt 1000 ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
+    if ! find "%{install-root}%{indep-libdir}/modules" -name '*.ko' -print0 | head -z -n 200 | \
+        xargs -0 -n1 sh -c '! tail -c 28 "$1" | grep -q "Module signature appended"' _ ; then
+      echo "a module is signed" >&2; exit 1
+    fi
 
-    # Sign every module with the throwaway key.
-    count=0
-    while IFS= read -r -d '' mod; do
-      case "${mod}" in
-        *.ko.zst) zstd -q -d --rm "${mod}"; ko="${mod%.zst}" ;;
-        *.ko.xz) xz -d "${mod}"; ko="${mod%.xz}" ;;
-        *) ko="${mod}" ;;
-      esac
-      sign-file sha512 %{keydir}/key.pem %{keydir}/cert.der "${ko}"
-      case "${mod}" in
-        *.ko.zst) zstd -q -19 --rm "${ko}" ;;
-        *.ko.xz) xz --check=crc32 --lzma2=dict=1MiB "${ko}" ;;
-      esac
-      count=$((count + 1))
-    done < <(find "%{install-root}%{indep-libdir}/modules" -type f \( -name '*.ko' -o -name '*.ko.zst' -o -name '*.ko.xz' \) -print0)
-    echo "signed ${count} modules"
-    [ "${count}" -gt 0 ]
+    # The kit that lets the signing step put the certificate into the
+    # reserved slot and rebuild the boot image, checked bit for bit.
+    kit="%{install-root}%{kitdir}/${release}"
+    python3 .rouge/relink-kit record "${image}" "${kit}"
+    python3 .rouge/relink-kit check "${image}" "${kit}"
+    install -m755 .rouge/relink-kit "${kit}/relink-kit"
+    du -sh "${kit}"
 
-    # Keep the public certificate; destroy the key.
-    install -Dm644 %{keydir}/cert.pem "%{install-root}%{datadir}/rouge/linux-module-cert.crt"
-    rm -rf %{keydir}
-    test ! -e %{keydir}
+public:
+  bst:
+    split-rules:
+      devel:
+        (>):
+        - '%{kitdir}'
+        - '%{kitdir}/**'

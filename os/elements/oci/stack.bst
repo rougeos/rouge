@@ -15,7 +15,9 @@ public:
     - rm -rf /boot /run /home /root /opt /mnt /srv /var /ostree /usr/local /media
     - mkdir /boot /run /sysroot /var /var/tmp
     # Relative targets: bootc container lint rejects absolute ones.
-    - ln -sT var/home /home
+    # /home is a real directory: the users' subvolume (@homes) is mounted
+    # there at boot (os/files/bootc/rouge-data-mounts).
+    - mkdir /home
     - ln -sT var/roothome /root
     - ln -sT var/opt /opt
     - ln -sT var/mnt /mnt

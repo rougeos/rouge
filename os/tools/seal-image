@@ -8,11 +8,22 @@
 #   os/tools/seal-image TOOLS_DIR SOURCE_REF TARGET_REF KEY_DIR [STAMP]
 #
 # TOOLS_DIR  rouge/seal-tools.bst checked out (bootc, ukify, systemd-sbsign).
-# KEY_DIR    db.key and db.crt: the Secure Boot signing key (os/tools/test-keys).
+# KEY_DIR    db.key and db.crt: the Secure Boot signing key; with our kernel
+#            also module.key, module.crt and module.der, the module-signing
+#            key; any module-trust-*.der is trusted by the kernel as well.
+#            The directory can come from anywhere the job provides (a
+#            throwaway key today, a secret later: D121). Test keys:
+#            os/tools/test-keys.
 # STAMP      optional text written to /usr/lib/rouge/stamp before sealing, to
 #            make a second, different image from the same build (update test).
 #
-# This is the signing step of spec 21 section 6.4, run with a TEST key. It
+# This is the signing step of spec 21 section 6.4, run with TEST keys. With
+# our kernel (built unsigned, with an empty certificate slot), it also
+# writes the module certificate into the kernel, rebuilds the kernel's boot
+# image with the commands recorded at build time, signs every module, and
+# makes the initramfs again from the signed modules. Every step is
+# deterministic: sealing the same image twice with the same keys gives the
+# same digest and the same UKI. It
 # runs outside BuildStream because the digest must be computed over the root
 # exactly as bootc will import it (ownership and file capabilities), which
 # needs real root. Needs root and podman on Linux.
@@ -27,8 +38,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Signatures carry a signing time (the PKCS#7 signingTime attribute that
+# systemd-sbsign adds): without this, two sealings with the same key differ.
+# systemd-sbsign, and ukify through it, take the time from SOURCE_DATE_EPOCH,
+# set from the image's own os-release once the image is mounted.
+sde=""
 tool() {  # run a command from the tools tree, with the root at /target
-  podman run --rm --network none \
+  podman run --rm --network none ${sde:+-e SOURCE_DATE_EPOCH="${sde}"} \
     -v "${root}:/target" -v "${keys}:/keys:ro" -v "${work}:/work" -v "${work}/tmp:/var/tmp" \
     --rootfs "${tools}:O" "$@"
 }
@@ -37,6 +53,7 @@ mkdir -p "${work}/kernel" "${work}/out" "${work}/tmp"
 ctr=$(podman create "${src}" /bin/true)
 root=$(podman mount "${ctr}")
 echo "root: ${root}"
+sde=$(stat -c %Y "${root}/usr/lib/os-release")
 
 # Keep directory times as they were, so that the result depends only on
 # its inputs.
@@ -58,6 +75,7 @@ tool /usr/lib/systemd/systemd-sbsign sign \
   --private-key /keys/db.key --certificate /keys/db.crt \
   --output "/target/${bootdir}/systemd-boot${efi}.efi.signed" "/target/${bootdir}/systemd-boot${efi}.efi"
 touch -r "${root}/${bootdir}/systemd-boot${efi}.efi" "${root}/${bootdir}/systemd-boot${efi}.efi.signed"
+cp "${root}/${bootdir}/systemd-boot${efi}.efi.signed" "${work}/systemd-boot.signed"
 keep_mtime "${root}/${bootdir}"
 
 # 3. Move the kernel and initramfs out: they go into the UKI.
@@ -67,6 +85,117 @@ touch -r "${root}/usr/lib/modules/${kver}" "${work}/mtime-ref"
 mkdir -p "${work}/kernel/${kver}"
 mv "${root}/usr/lib/modules/${kver}/vmlinuz" "${root}/usr/lib/modules/${kver}/initramfs.img" "${work}/kernel/${kver}/"
 keep_mtime "${root}/usr/lib/modules/${kver}"
+
+# 3b. Our kernel: the module certificate, the signed modules and the
+#     initramfs made from them (spec 21 section 6.4, steps 2 and 3).
+kit="${tools}/usr/src/rouge-kernel-relink/${kver}"
+if [ -d "${kit}" ]; then
+  for f in module.key module.crt module.der; do [ -f "${keys}/${f}" ] || { echo "seal-image: ${f} missing" >&2; exit 1; }; done
+  t0=$(date +%s)
+  # The certificate into the slot reserved in vmlinux, then the boot image
+  # rebuilt from it with the commands kbuild ran (os/files/kernel/relink-kit).
+  cp -a "${kit}" "${work}/relink"
+  # The kernel trusts a list: module.der (the signing certificate) and any
+  # module-trust-*.der beside it (for example the next key, so a key can be
+  # rotated, D121). The slot holds DER certificates back to back, which the
+  # kernel loads one by one; 4,096 bytes fit two RSA-4096 certificates.
+  cat "${keys}/module.der" $(ls "${keys}"/module-trust-*.der 2>/dev/null | sort) > "${work}/module-trust.der"
+  echo "module certificates trusted by the kernel: $(( $(ls "${keys}"/module-trust-*.der 2>/dev/null | wc -l) + 1 )), $(stat -c %s "${work}/module-trust.der") bytes"
+  tool sh -c 'cd /work/relink/tree && ./scripts/insert-sys-cert -s System.map -b vmlinux -c /work/module-trust.der'
+  tool /work/relink/relink.sh >/dev/null
+  cp "${work}/relink/tree/$(cat "${work}/relink/image")" "${work}/kernel/${kver}/vmlinuz"
+  rm -rf "${work}/relink"
+  echo "kernel with the module certificate: $(sha256sum < "${work}/kernel/${kver}/vmlinuz" | cut -c1-64)"
+  # Every module signed in place: same file, same owner, mode and time, so
+  # that only the signatures differ from the unsigned image.
+  cat > "${work}/sign-modules" <<'SIGN'
+#!/bin/bash
+# Modules as the kernel installed them: plain .ko (fdsdk's configuration
+# does not compress them) or .ko.zst, decompressed, signed and compressed
+# again at the same level.
+set -euo pipefail
+for m in "$@"; do
+  t=$(mktemp -d /var/tmp/sign.XXXXXX)
+  touch -r "$m" "$t/ref"
+  case "$m" in
+    *.ko) cp "$m" "$t/m.ko" ;;
+    *.ko.zst) zstd -q -dc "$m" > "$t/m.ko" ;;
+  esac
+  sign-file sha512 /keys/module.key /keys/module.crt "$t/m.ko"
+  case "$m" in
+    *.ko) cat "$t/m.ko" > "$m" ;;
+    *.ko.zst) zstd -q -19 -c "$t/m.ko" > "$m" ;;
+  esac
+  touch -r "$t/ref" "$m"
+  rm -rf "$t"
+done
+SIGN
+  chmod +x "${work}/sign-modules"
+  others=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko.xz' -o -name '*.ko.gz' | wc -l)
+  [ "${others}" = 0 ] || { echo "seal-image: ${others} modules compressed with xz or gzip, not handled" >&2; exit 1; }
+  n=$(find "${root}/usr/lib/modules/${kver}" \( -name '*.ko' -o -name '*.ko.zst' \) | wc -l)
+  [ "${n}" -gt 0 ] || { echo "seal-image: no modules found" >&2; exit 1; }
+  # Directory times before signing. Rewriting a file copies it up into the
+  # container's overlay layer; overlayfs then restores the parent
+  # directory's times, but it reads them before taking the directory's lock,
+  # so two copy-ups into one directory at once can leave the directory with
+  # the current time, nanoseconds included. The signed digest (computed from
+  # this tree) keeps the nanoseconds; the committed image's tar keeps whole
+  # seconds; so the two digests differed, and only now and then (integrity
+  # run 48923250018, attempt 1; reproduced in spec 08 section 7.1).
+  mdir="${root}/usr/lib/modules/${kver}"
+  find "${mdir}" -type d -printf '%T@ %p\0' | sort -z > "${work}/dir-times"
+  tool sh -c "find /target/usr/lib/modules/${kver} \\( -name '*.ko' -o -name '*.ko.zst' \\) -print0 | sort -z | xargs -0 -r -n 32 -P \$(nproc) /work/sign-modules"
+  # Put back the time of every directory that moved, then check that none
+  # differs.
+  declare -A was
+  while IFS= read -r -d '' e; do was["${e#* }"]="${e%% *}"; done < "${work}/dir-times"
+  moved=0
+  while IFS= read -r -d '' e; do
+    p="${e#* }"
+    [ "${was[${p}]:-}" = "${e%% *}" ] && continue
+    [ -n "${was[${p}]:-}" ] || { echo "seal-image: ${p} appeared during signing" >&2; exit 1; }
+    touch -h -d "@${was[${p}]}" "${p}"; moved=$((moved + 1))
+  done < <(find "${mdir}" -type d -printf '%T@ %p\0')
+  echo "directory times put back after signing: ${moved}"
+  find "${mdir}" -type d -printf '%T@ %p\0' | sort -z | cmp -s - "${work}/dir-times" \
+    || { echo "seal-image: directory times under ${mdir} changed during signing" >&2; exit 1; }
+  # sed reads all of its input: "| head -1" would close the pipe early and,
+  # under pipefail, fail the script when sort gets EPIPE (repro run 48876441872).
+  m1=$(find "${root}/usr/lib/modules/${kver}" -name '*.ko' | sort | sed -n 1p)
+  [ -z "${m1}" ] || tail -c 28 "${m1}" | grep -q 'Module signature appended' || { echo "seal-image: ${m1} not signed" >&2; exit 1; }
+  echo "signed ${n} modules"
+  # The initramfs again, from the signed modules, as rouge/initramfs.bst
+  # makes it, in the image itself.
+  podman commit -q "${ctr}" "${dst}-initramfs" >/dev/null
+  # dracut-install resolves libraries through /etc/ld.so.conf, which does not
+  # name the multiarch directory; rouge/initramfs.bst writes it there for the
+  # same reason. In the image /root is a link to var/roothome, which only
+  # exists at run time; dracut installs /root and failed on the dangling link
+  # ("dracut-install: ERROR: installing '/root'"), so /root is made a plain
+  # directory here, as it is in the BuildStream sandbox where
+  # rouge/initramfs.bst runs dracut. This container is thrown away, so the
+  # image is unchanged.
+  podman run --rm --network none -v "${work}:/work" -e SOURCE_DATE_EPOCH="${sde}" "${dst}-initramfs" \
+    sh -c 'set -e; ls -d /usr/lib/*-linux-gnu > /etc/ld.so.conf
+      if [ -L /root ]; then rm /root; mkdir -m 0700 /root; fi
+      exec dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "$1" "/work/kernel/$1/initramfs.img"' _ "${kver}" \
+    > "${work}/dracut.log" 2>&1 || { cat "${work}/dracut.log"; echo "seal-image: dracut failed" >&2; exit 1; }
+  cat "${work}/dracut.log"
+  # dracut reports some failures (a file it could not install) and still
+  # exits 0. Any error line stops sealing: a broken initramfs is never signed.
+  if grep -qE 'dracut\[E\]|dracut-install: ERROR|FAILED' "${work}/dracut.log"; then
+    echo "seal-image: dracut reported an error" >&2; exit 1
+  fi
+  # A broken initramfs boots to a kernel panic (integrity run 48912769216):
+  # refuse it here instead.
+  podman run --rm --network none -v "${work}:/work" "${dst}-initramfs" \
+    sh -c 'lsinitrd "/work/kernel/$1/initramfs.img" | grep -qE "usr/lib/[a-z0-9_]+-linux-gnu/libc.so.6"' _ "${kver}" \
+    || { echo "seal-image: the regenerated initramfs has no libc" >&2; exit 1; }
+  podman rmi -f "${dst}-initramfs" >/dev/null
+  echo "initramfs from the signed modules: $(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
+  echo "kernel steps: $(( $(date +%s) - t0 )) s"
+fi
 
 # 4. The UKI: bootc computes the composefs digest of the root and reads
 #    /usr/lib/bootc/kargs.d; ukify builds and signs.
@@ -107,10 +236,22 @@ podman rm -f "${ctr}" >/dev/null; ctr=""
 #    and `bootc switch` will import it, is the one signed into the UKI.
 signed=$(grep -o 'composefs.digest=v1-sha512-12:[0-9a-f]*' <<<"${cmdline}" | cut -d: -f2)
 imported=$(podman run --rm --privileged --network none -v /var/lib/containers:/var/lib/containers \
-  "${dst}" bootc container compute-composefs-digest-from-storage "${dst}" | tail -1)
+  -v "${work}:/work" "${dst}" \
+  bootc container compute-composefs-digest-from-storage --write-dumpfile-to /work/out/storage.dump "${dst}" | tail -1)
 echo "digest signed into the UKI: ${signed}"
 echo "digest of the image as imported: ${imported}"
-[ "${signed}" = "${imported}" ] || { echo "seal-image: digests differ" >&2; exit 1; }
+if [ "${signed}" != "${imported}" ]; then
+  # Keep the evidence: both trees as composefs dumps, and their difference.
+  ev="${SEAL_OUT:-$(mktemp -d /var/tmp/rouge-seal-mismatch.XXXXXX)}"
+  mkdir -p "${ev}"
+  zstd -q -f -10 "${work}/out/rootfs.dump" -o "${ev}/mismatch-signed.dump.zst"
+  zstd -q -f -10 "${work}/out/storage.dump" -o "${ev}/mismatch-imported.dump.zst"
+  diff "${work}/out/rootfs.dump" "${work}/out/storage.dump" > "${ev}/mismatch.diff" || true
+  echo "seal-image: digests differ; $(grep -c '^[<>]' "${ev}/mismatch.diff") differing dump lines, first ones:" >&2
+  head -20 "${ev}/mismatch.diff" | cut -c1-240 >&2
+  echo "seal-image: dumps and diff in ${ev}" >&2
+  exit 1
+fi
 
 out="${SEAL_OUT:-}"
 if [ -n "${out}" ]; then
@@ -118,5 +259,13 @@ if [ -n "${out}" ]; then
   cp "${work}/out/${kver}.efi" "${work}/out/uki-inspect.txt" "${out}/"
   zstd -q -f -10 "${work}/out/rootfs.dump" -o "${out}/rootfs.dump.zst"
   echo "${cmdline}" > "${out}/uki-cmdline.txt"
+  # For comparing two sealings: the digest, and every signed or sealed part.
+  {
+    echo "composefs_digest=${signed}"
+    echo "uki_sha256=$(sha256sum < "${work}/out/${kver}.efi" | cut -c1-64)"
+    echo "kernel_sha256=$(sha256sum < "${work}/kernel/${kver}/vmlinuz" | cut -c1-64)"
+    echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
+    echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
+  } > "${out}/seal-summary.txt"
 fi
 echo "sealed ${src} -> ${dst} (kernel ${kver})"

@@ -2,13 +2,17 @@
 # on two separate hosted runners, with no cache for our elements (the
 # public freedesktop-sdk cache still serves its own), then compare every
 # file of every one of our artifacts and of the image, and run diffoscope on
-# what differs. Unsigned artifacts only: signatures are compared separately
-# (spec 21 section 6.4).
+# what differs. With our kernel (the default) the kernel and its modules are
+# compared too: they are built unsigned. Then both test images are sealed
+# with ONE set of throwaway test keys made in the compare job, each with its
+# own build's sealing tools, and the two sealings are compared: same
+# composefs digest, same kernel, initramfs, boot loader and UKI (spec 21
+# section 6.4).
 name: repro
 
 on:
   push:
-    branches: [base/week2]
+    branches: [main, base/week3]
     paths: [.github/workflows/repro.yml, os/tools/repro-compare, os/tools/repro-manifest.py]
   workflow_dispatch:
     inputs:
@@ -17,6 +21,15 @@ on:
         type: choice
         options: [x86_64, aarch64]
         default: x86_64
+      kernel:
+        description: Kernel (rouge, ours, built unsigned; or fdsdk)
+        type: choice
+        options: [rouge, fdsdk]
+        default: rouge
+      run-id:
+        description: Compare only, from the two builds of an earlier repro run (its ID); empty = build twice
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -27,11 +40,13 @@ defaults:
 
 env:
   ARCH: ${{ inputs.arch || 'x86_64' }}
+  KERNEL: ${{ inputs.kernel || 'rouge' }}
   ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/oci-tools.bst rouge/initramfs.bst test/autologin.bst oci/image.bst oci/test/image.bst
 
 jobs:
   build:
     name: build ${{ matrix.copy }} (${{ inputs.arch || 'x86_64' }})
+    if: ${{ !inputs.run-id }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,20 +57,21 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner (no cache of our own elements)
       run: |
+        [ "$KERNEL" = rouge ] && echo "ELEMENTS=kernel/linux.bst kernel/relink-kit.bst $ELEMENTS" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         mkdir -p out/elements
         { echo "copy=${{ matrix.copy }} runner=$(hostname) kernel=$(uname -r) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"; } | tee out/host.txt
     - name: Build
       run: |
         t0=$(date +%s)
-        sudo -E os/tools/bst --option arch $ARCH build $ELEMENTS
+        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL build $ELEMENTS
         echo "build_seconds=$(( $(date +%s) - t0 ))" | tee -a out/host.txt
     - name: Cache keys and file manifests
       run: |
-        sudo -E os/tools/bst --option arch $ARCH show --deps all --format '%{full-key} %{name}' oci/image.bst oci/test/image.bst | grep -E '^[0-9a-f]{64} ' | sort -k2 > out/keys.txt
+        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL show --deps all --format '%{full-key} %{name}' oci/image.bst oci/test/image.bst | grep -E '^[0-9a-f]{64} ' | sort -k2 > out/keys.txt
         for e in $ELEMENTS; do
           n=$(echo "$e" | sed 's,/,-,g; s,\.bst$,,')
-          sudo -E os/tools/bst --option arch $ARCH artifact checkout --deps none --directory /src/.co-$n "$e"
+          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --directory /src/.co-$n "$e"
           case "$e" in
             oci/*) sudo python3 os/tools/repro-manifest.py --oci os/.co-$n > out/elements/$n.manifest ;;
             *) sudo python3 os/tools/repro-manifest.py os/.co-$n > out/elements/$n.manifest ;;
@@ -64,6 +80,10 @@ jobs:
           sudo rm -rf os/.co-$n
           echo "$n $(sha256sum < out/elements/$n.manifest | cut -c1-16)" | tee -a out/summary.txt
         done
+        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL build rouge/seal-tools.bst
+        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools.tar.zst
+        sudo rm -rf os/.seal-tools
         sudo chown -R "$(id -u)" out
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -74,21 +94,51 @@ jobs:
 
   compare:
     needs: build
+    # With run-id, the builds are skipped and the artifacts come from that run.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.run-id && needs.build.result == 'skipped')) }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Free disk space
+      run: MIN_FREE_GB=40 os/tools/ci-prepare
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-a, path: a}
+      with: {name: repro-a, path: a, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-b, path: b}
+      with: {name: repro-b, path: b, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
     - name: Install diffoscope
       run: |
         sudo apt-get update -q
-        sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils cpio zstd xz-utils \
+        sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils cpio zstd xz-utils skopeo \
           python3-libarchive-c python3-magic file squashfs-tools erofs-utils dracut-core 2>&1 | tail -2 || true
     - name: Compare
       run: os/tools/repro-compare a b report | tee report.txt
+    - name: Seal both test images with the same throwaway keys and compare
+      # Runs even when the unsigned comparison found a difference.
+      if: always()
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys" | tee report/seal-key-fingerprints.txt
+        for c in a b; do
+          sudo mkdir -p /var/tmp/seal-tools-$c
+          zstd -d -c $c/seal-tools.tar.zst | sudo tar -C /var/tmp/seal-tools-$c -xf -
+          zstd -d -c $c/elements/oci-test-image.tar.zst > /var/tmp/image-$c.tar.layout
+          mkdir -p /var/tmp/layout-$c && tar -C /var/tmp/layout-$c -xf /var/tmp/image-$c.tar.layout && rm /var/tmp/image-$c.tar.layout
+          sudo skopeo copy -q oci:/var/tmp/layout-$c containers-storage:localhost/repro-$c:unsigned
+          rm -rf /var/tmp/layout-$c
+          sudo SEAL_OUT=report/seal-$c os/tools/seal-image /var/tmp/seal-tools-$c localhost/repro-$c:unsigned localhost/repro-$c:sealed "$RUNNER_TEMP/keys" 2>&1 | tail -12
+          sudo rm -rf /var/tmp/seal-tools-$c
+          sudo rm -f report/seal-$c/*.efi
+        done
+        sudo chown -R "$(id -u)" report
+        { echo; echo "## Sealing both builds with one set of test keys"; echo; echo '```'; paste -d'\n' report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt; echo '```'
+          if diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt >/dev/null; then echo "Identical: same composefs digest, kernel, initramfs, boot loader and UKI."; else echo "DIFFERENT"; fi; } | tee -a report/summary.md
+        diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt
+    - name: Delete the keys
+      if: always()
+      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
     - name: Report
       if: always()
       run: cat report/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true

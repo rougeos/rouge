@@ -1,0 +1,4 @@
+# seatd's own unit (fdsdk components/libseat.bst) runs `seatd -g seat`, and
+# nothing in freedesktop-sdk creates the group, so seatd exited at every
+# boot. With /etc in memory, systemd-sysusers creates it at each boot.
+g seat -
