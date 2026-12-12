@@ -101,11 +101,80 @@ pub fn lock(home: &str) -> Result<(), String> {
             util::must("mount", &["--bind", &p, &p])?;
         }
     }
-    util::must("mount", &["-o", "remount,bind,ro", home])?;
+    remount_ro(home)?;
     if !locked(home) {
         return Err(format!("{home}: the root is still writable after locking"));
     }
     Ok(())
+}
+
+/// Make the root's mount read-only. The kernel refuses while any file on
+/// that mount is open for writing ("mount point is busy"). A user's program
+/// that created a file in the root during a window and keeps it open would
+/// so keep the root writable for good (full Part A, run 49013926086). A
+/// short race is retried; after that, the user's programs holding a file in
+/// the root open for writing are killed and the remount is made again.
+fn remount_ro(home: &str) -> Result<(), String> {
+    let mut last = String::new();
+    for i in 0..40 {
+        match util::must("mount", &["-o", "remount,bind,ro", home]) {
+            Ok(_) => return Ok(()),
+            Err(e) => last = e,
+        }
+        if i >= 10 {
+            let killed = kill_root_writers(home);
+            if !killed.is_empty() {
+                eprintln!("{home}: killed programs holding files in the root open for writing: {killed:?}");
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Err(last)
+}
+
+/// Kill (SIGKILL) every process owned by the folder's user that holds a file
+/// in the folder's root (not in apps, config or user) open for writing.
+/// Processes of other users, root's included, are left alone.
+fn kill_root_writers(home: &str) -> Vec<i32> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = match std::fs::metadata(format!("{home}/user")) {
+        Ok(m) => m.uid(),
+        Err(_) => return vec![],
+    };
+    let prefix = format!("{home}/");
+    let mut killed = vec![];
+    let Ok(procs) = std::fs::read_dir("/proc") else { return killed };
+    for e in procs.flatten() {
+        let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else { continue };
+        let Ok(m) = std::fs::metadata(format!("/proc/{pid}")) else { continue };
+        if m.uid() != uid {
+            continue;
+        }
+        let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+        let writer = fds.flatten().any(|fd| {
+            let Ok(target) = std::fs::read_link(fd.path()) else { return false };
+            let t = target.to_string_lossy();
+            let Some(rest) = t.strip_prefix(&prefix) else { return false };
+            let first = rest.split('/').next().unwrap_or("");
+            if FOLDERS.contains(&first) {
+                return false;
+            }
+            let info = std::fs::read_to_string(format!("/proc/{pid}/fdinfo/{}", fd.file_name().to_string_lossy()))
+                .unwrap_or_default();
+            info.lines()
+                .find_map(|l| l.strip_prefix("flags:"))
+                .and_then(|f| u32::from_str_radix(f.trim(), 8).ok())
+                .map(|f| f & 3 != 0)
+                .unwrap_or(false)
+        });
+        if writer {
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+            }
+            killed.push(pid);
+        }
+    }
+    killed
 }
 
 /// Make the root writable again, keeping the folders' binds: for homed's

@@ -30,6 +30,7 @@ import os
 import random
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -647,6 +648,15 @@ def part_a(rounds):
             try:
                 u = S["users"][user]
                 ok, reply, secs = fe("signin", user, env={"PASSWORD": u["pw"]})
+                if not ok and u.get("alt") and "BadPassword" in reply.get("error", ""):
+                    # A password change reported as failed (already counted
+                    # under limit 6) may have taken effect: the new password
+                    # is then the right one, and the user is not locked out.
+                    ok2, reply2, secs2 = fe("signin", user, env={"PASSWORD": u["alt"][0]})
+                    if ok2:
+                        event("A-password-changed-despite-error", user=user, round=rnd)
+                        u["pw"], u["alt"] = u["alt"][0], []
+                        ok, reply, secs = ok2, reply2, secs2
                 stats["ops"] += 1
                 if not ok:
                     failed("signin", user, rnd, reply)
@@ -1043,6 +1053,27 @@ CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT
                    r"status=7/BUS|status=4/ILL|status=8/FPE|panicked at|Worker process .*(crashed|died)")
 
 
+def space():
+    """Where the space on the partition holding /home goes: free space, each
+    entry of /home with its allocated and apparent size, and btrfs's view."""
+    st = os.statvfs("/home")
+    res = {"free": st.f_bavail * st.f_frsize, "size": st.f_blocks * st.f_frsize, "entries": {}}
+    for e in sorted(os.listdir("/home")):
+        p = f"/home/{e}"
+        try:
+            l = os.lstat(p)
+            res["entries"][e] = {"allocated": l.st_blocks * 512, "apparent": l.st_size,
+                                 "dir": stat.S_ISDIR(l.st_mode)}
+        except OSError as x:
+            res["entries"][e] = str(x)
+    r = subprocess.run(["btrfs", "filesystem", "usage", "-b", "/home"], capture_output=True, text=True)
+    res["btrfs"] = (r.stdout or r.stderr)[:1500]
+    r = subprocess.run(["sh", "-c", "du -sxb /home 2>/dev/null | cut -f1; ls /dev/mapper; losetup -l -n -O NAME,BACK-FILE"],
+                       capture_output=True, text=True)
+    res["other"] = r.stdout[:1500]
+    return res
+
+
 def cmd_crashscan(since):
     """Fail condition 4: homed, homework or the service crashing, in this
     boot's journal since the given time."""
@@ -1105,6 +1136,8 @@ def main():
         res = cmd_crashscan(args[0])
     elif cmd == "empty-records":
         res = cmd_empty_records()
+    elif cmd == "space":
+        res = space()
     elif cmd == "probe-report":
         res = probe_report()
     elif cmd == "root-write":

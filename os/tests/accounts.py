@@ -50,7 +50,7 @@ SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2}
 B_SHORT_SPLIT = {"power": 7, "homed": 7, "frontend": 6}
 
 # Events the guest reports that are information, not a failure.
-INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full"}
+INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full", "A-password-changed-despite-error"}
 CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT|status=11/SEGV|"
                    r"status=7/BUS|status=4/ILL|status=8/FPE|panicked at|Worker process .*(crashed|died)")
 
@@ -608,6 +608,7 @@ def part_b(kind):
     plan = ops_plan(n)
     rk_opens, rk_total = 0, 0
     i = 0
+    spaces = [("start", b.ag("space")["result"])]
     # An interruption that comes after the request has finished does not
     # count: the request is tried again (a new random moment) until n have
     # landed during a request, up to 3n attempts.
@@ -687,7 +688,9 @@ def part_b(kind):
                 b.guest_fresh = False
         b.ag("prep", user, "out")
         if attempts % 10 == 0:
-            print(f"-- B-{kind}: {attempts} attempts, landed {landed}", flush=True)
+            sp = b.ag("space")["result"]
+            spaces.append((attempts, sp))
+            print(f"-- B-{kind}: {attempts} attempts, landed {landed}, /home free {sp.get('free', 0) >> 20} MiB", flush=True)
             write_results()
     b.crashscan("0")
     # Crashes caused by Part B's own kills are not counted (spec): a killed
@@ -700,6 +703,9 @@ def part_b(kind):
               "boots": b.boots, "seconds": round(time.time() - t0)}
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
+    note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
+        f"{a}:{sp.get('free', 0) >> 20}" for a, sp in spaces)
+    note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 

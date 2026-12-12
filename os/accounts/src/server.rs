@@ -130,16 +130,17 @@ fn op_create(req: &Value) -> R {
     let size = format!("--disk-size={}", s(req, "size").unwrap_or(DEFAULT_SIZE));
     let skel = format!("--skel={SKEL}");
     let real = format!("--real-name={}", s(req, "real_name").unwrap_or(name));
-    // --luks-discard=no (homed's default): the image is allocated in full
-    // while the folder is open, so a full partition cannot make the
-    // folder's own file system fail under homed. With =yes (sparse, as in
-    // the proof) a full partition made it fail during a password change,
-    // after homed had replaced the key slots, and locked the user out
-    // (spec 23 section 6.6). Space is still given back at sign-out
-    // (homed's offline discard).
+    // Folder images are allocated in full and stay so (--luks-discard=no
+    // --luks-offline-discard=no). Sparse images (--luks-discard=yes, as in
+    // the proof) let a full partition make the folder's file system fail
+    // during a password change, after homed had replaced the key slots,
+    // and locked the user out (spec 23 section 6.6). Full-size images with
+    // homed's default offline discard (space given back at sign-out, taken
+    // again at sign-in) lose about 256 MiB of the partition at every
+    // sign-in that writes data, which btrfs never gets back (section 6.7).
     let mut args = vec![
         "create", name, "--storage=luks", "--fs-type=btrfs", &size, "--auto-resize-mode=off",
-        "--enforce-password-policy=no", "--luks-discard=no", &skel, &real,
+        "--enforce-password-policy=no", "--luks-discard=no", "--luks-offline-discard=no", &skel, &real,
     ];
     if req.get("admin").and_then(Value::as_bool).unwrap_or(false) {
         args.push("--member-of=wheel");
