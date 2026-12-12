@@ -362,7 +362,11 @@ def t_baseline():
 # Written by E1 and expected to survive a reboot: the users' folders and the
 # machine's area are the only places outside the ESP that persist (spec 04
 # section 1.3; spec 21 section 2.6).
-PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker"]
+PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker"]
+# The machine area (spec 23 section 2.1): an encrypted image file in
+# @machine, mounted at /var/lib/rouge/area, with homed's record directories
+# bind-mounted from it. It persists because @machine does.
+AREA_MOUNTS = ("/var/lib/rouge/area", "/var/lib/systemd/home", "/var/cache/systemd/home")
 
 
 def t_transient():
@@ -370,7 +374,8 @@ def t_transient():
     area do not survive; writes inside them do; the machine ID is stable."""
     d = overlay("E1")
     crit = ("Files written as root to /etc, /var, /var/roothome and every other writable non-tmpfs mount "
-            "are gone after a reboot, except under /home (@homes) and /var/lib/rouge/machine (@machine), which "
+            "are gone after a reboot, except under /home (@homes), /var/lib/rouge/machine (@machine) and the machine "
+            "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories), which "
             "survive; /usr cannot be written; /home and the machine area are btrfs subvolume mounts; the "
             "machine ID is the same after the reboot")
     with vm(d, "E1") as v:
@@ -384,7 +389,7 @@ def t_transient():
         # The EFI system partition (/boot) is writable and persists by design:
         # what boots from it is checked by the firmware's signature check.
         targets = [l.split()[0] for l in mounts.splitlines()
-                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine")]
+                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine") + AREA_MOUNTS]
         writes += [t.rstrip("/") + "/rouge-marker-mount" for t in targets]
         res = []
         for w in writes + PERSISTENT:
