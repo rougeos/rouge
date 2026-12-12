@@ -20,4 +20,6 @@ missing=$(grep -cE '^\s*not cached\s' "${raw}" || true)
 pct=$(awk -v a="$((cached + available))" -v t="${total}" 'BEGIN { printf "%.1f", (t ? 100*a/t : 0) }')
 echo "arch=${arch} target=${target} elements=${total} local=${cached} remote=${available} must_build=${missing} covered=${pct}%"
 echo "Must build:"
-grep -E '^\s*not cached\s' "${raw}" | awk '{print "  " $NF}'
+# An empty list is a success: grep finds nothing and returns 1 (kernel run
+# 48912765722, where the kernel was already in our cache).
+{ grep -E '^\s*not cached\s' "${raw}" || true; } | awk '{print "  " $NF}'
