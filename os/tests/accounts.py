@@ -448,7 +448,21 @@ def part_cde():
     ev_c = list(b.events())
     b.state["events"] = []
     b.guest_fresh = False
-    finish_sub(b, "C", {"cases": 2, "seconds": round(time.time() - t0)}, ev_c, json.dumps(c["result"], indent=1))
+    cr = c["result"] if isinstance(c.get("result"), dict) else {}
+    cases = [v for v in cr.values() if isinstance(v, dict)]
+    # Counted separately (limit 7): requests refused while the disk was full,
+    # and sign-ins once space was freed (fail condition 1 if one fails).
+    full_refused = sum(1 for v in cases for k in ("passwd", "update", "signout_full", "signin_full")
+                       if k in v and v[k] != "ok")
+    after = [v["signin_after_free"] for v in cases if "signin_after_free" in v]
+    after_ok = sum(1 for x in after if x in ("old", "new"))
+    rk = sum(1 for v in cases if isinstance(v.get("check"), dict) and v["check"].get("recovery_key_opens"))
+    finish_sub(b, "C", {"cases": len(cases), "refused_while_full": full_refused,
+                        "signin_while_full_refused": sum(1 for v in cases if v.get("signin_full", "ok") != "ok"),
+                        "signin_after_free": f"{after_ok}/{len(after)}",
+                        "recovery_key_opens": f"{rk}/{len(cases)}",
+                        "seconds": round(time.time() - t0)},
+               ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or len(cases) != 2)
     t0 = time.time()
     d = b.ag("partD", str(COUNTS["D"]), timeout=COUNTS["D"] * 120 + 1800)
     b.crashscan("0")
