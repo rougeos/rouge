@@ -130,9 +130,16 @@ fn op_create(req: &Value) -> R {
     let size = format!("--disk-size={}", s(req, "size").unwrap_or(DEFAULT_SIZE));
     let skel = format!("--skel={SKEL}");
     let real = format!("--real-name={}", s(req, "real_name").unwrap_or(name));
+    // --luks-discard=no (homed's default): the image is allocated in full
+    // while the folder is open, so a full partition cannot make the
+    // folder's own file system fail under homed. With =yes (sparse, as in
+    // the proof) a full partition made it fail during a password change,
+    // after homed had replaced the key slots, and locked the user out
+    // (spec 23 section 6.6). Space is still given back at sign-out
+    // (homed's offline discard).
     let mut args = vec![
         "create", name, "--storage=luks", "--fs-type=btrfs", &size, "--auto-resize-mode=off",
-        "--enforce-password-policy=no", "--luks-discard=yes", &skel, &real,
+        "--enforce-password-policy=no", "--luks-discard=no", &skel, &real,
     ];
     if req.get("admin").and_then(Value::as_bool).unwrap_or(false) {
         args.push("--member-of=wheel");
@@ -508,7 +515,10 @@ fn reconcile() -> R {
     // Folders whose machine-side record is gone (account cards emptied, or
     // a folder moved in): homed is asked to take each one back in from the
     // folder alone.
-    let known: Vec<&str> = listed.iter().filter(|(_, s)| s != "unfixated").map(|(n, _)| n.as_str()).collect();
+    // homed itself lists every image it finds in /home, as "unfixated" when
+    // it has no record for it; it fixes the record from the folder at the
+    // first sign-in. Only images it does not list at all are adopted.
+    let known: Vec<&str> = listed.iter().map(|(n, _)| n.as_str()).collect();
     if let Ok(rd) = std::fs::read_dir("/home") {
         let mut images: Vec<String> = rd
             .filter_map(|e| e.ok())

@@ -447,12 +447,14 @@ def part_cde():
     b.crashscan("0")
     ev_c = list(b.events())
     b.state["events"] = []
+    b.guest_fresh = False
     finish_sub(b, "C", {"cases": 2, "seconds": round(time.time() - t0)}, ev_c, json.dumps(c["result"], indent=1))
     t0 = time.time()
     d = b.ag("partD", str(COUNTS["D"]), timeout=COUNTS["D"] * 120 + 1800)
     b.crashscan("0")
     ev_d = list(b.events())
     b.state["events"] = []
+    b.guest_fresh = False
     pairs = sum(v["pairs"] for v in d["result"].values())
     refused = sum(v["refused_or_failed"] for v in d["result"].values())
     finish_sub(b, "D", {"pairs": f"{pairs}/{COUNTS['D']}", "refused_or_failed": refused, "seconds": round(time.time() - t0)},
@@ -681,6 +683,7 @@ def part_f():
     power = set(random.sample(present_idx, n_power // 2) + random.sample(emptied_idx, n_power - n_power // 2))
     done = {"present": 0, "emptied": 0, "power_cut": 0}
     adopted_ok = 0
+    provisional = 0
     for i in range(n):
         empty = i in emptied_idx
         cut = i in power
@@ -707,14 +710,24 @@ def part_f():
             b.state["events"].append({"t": time.time(), "kind": "fail6-accounts-not-known", "restart": i,
                                       "listed": sorted(listed), "emptied": empty})
             b.guest_fresh = False
-        else:
-            adm = {u: listed[u]["admin"] for u in want}
-            if adm != {u: b.state["users"][u]["admin"] for u in want}:
-                b.state["events"].append({"t": time.time(), "kind": "fail6-admin-changed", "restart": i, "admin": adm})
-                b.guest_fresh = False
-            elif empty:
-                adopted_ok += 1
         b.ag("check", "--ctx", f"F{i + 1}{'-emptied' if empty else ''}{'-cut' if cut else ''}", timeout=1800)
+        # The administrator flag, once every user has signed in again (a
+        # folder taken back in has only a provisional record until then).
+        rc, out = b.run("rouge-accounts list", timeout=120)
+        try:
+            after = {u["user"]: u for u in json.loads(out.strip().splitlines()[-1])["users"]}
+        except (ValueError, IndexError, KeyError):
+            after = {}
+        adm_before = {u: listed.get(u, {}).get("admin") for u in want}
+        adm_after = {u: after.get(u, {}).get("admin") for u in want}
+        if adm_after != {u: b.state["users"][u]["admin"] for u in want}:
+            b.state["events"].append({"t": time.time(), "kind": "fail6-admin-changed", "restart": i,
+                                      "admin_after_signin": adm_after})
+            b.guest_fresh = False
+        elif empty and set(listed) == want:
+            adopted_ok += 1
+        if empty and adm_before != adm_after:
+            provisional += 1
         done["emptied" if empty else "present"] += 1
         done["power_cut"] += cut
         if (i + 1) % 10 == 0:
@@ -724,6 +737,7 @@ def part_f():
     b.poweroff()
     counts = {"restarts": f"{i + 1}/{n}", "present": done["present"], "emptied": done["emptied"],
               "power_cut": done["power_cut"], "taken_back_in": f"{adopted_ok}/{done['emptied']}",
+              "admin_unknown_until_signin": f"{provisional}/{done['emptied']}",
               "boot_s_max": max(b.boot_seconds), "seconds": round(time.time() - t0)}
     finish(b, "F", counts, extra_fail=adopted_ok != done["emptied"])
 

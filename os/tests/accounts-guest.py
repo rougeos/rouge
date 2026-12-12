@@ -718,22 +718,31 @@ def part_a(rounds):
 
 
 def fill(path_dir, user=None, reserve_mib=0):
-    """Fill a file system: one large preallocated file, then 64 KiB files,
-    then 1-byte files, until it refuses (ENOSPC or EDQUOT)."""
+    """Fill a file system until it refuses: preallocated files, halving the
+    size each time one is refused, down to 1 MiB; then 64 KiB files, then
+    1-byte files, until ENOSPC (or EDQUOT)."""
     def f():
         os.makedirs(path_dir, exist_ok=True)
         st = os.statvfs(path_dir)
-        big = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024 - 8 * 1024 * 1024)
-        res = {"free_before": st.f_bavail * st.f_frsize, "big": big, "small": 0, "tiny": 0}
-        if big > 0:
-            fd = os.open(f"{path_dir}/big", os.O_WRONLY | os.O_CREAT, 0o600)
+        res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
+        size = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
+        i = 0
+        while size >= 1024 * 1024:
+            p = f"{path_dir}/big-{i}"
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT, 0o600)
             try:
-                os.posix_fallocate(fd, 0, big)
-            except OSError as e:
-                res["fallocate"] = errno.errorcode.get(e.errno, str(e.errno))
+                os.posix_fallocate(fd, 0, size)
+                res["preallocated"] += size
+                res["files"] += 1
+                i += 1
+            except OSError:
+                os.close(fd)
+                os.unlink(p)
+                size //= 2
+                continue
             os.close(fd)
-        end = time.time() + 120
-        for size, key, cap in ((65536, "small", 200000), (1, "tiny", 20000)):
+        end = time.time() + 300
+        for size, key, cap in ((65536, "small", 400000), (1, "tiny", 20000)):
             chunk = b"\0" * size
             for i in range(cap):
                 if time.time() > end:
@@ -756,8 +765,13 @@ def fill(path_dir, user=None, reserve_mib=0):
         return res
     if user:
         r = as_user(user, f)
-        return r.get("res", r)
-    return f()
+        res = r.get("res", r)
+    else:
+        res = f()
+    # The part means nothing if the file system was not in fact full.
+    if not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
+        event("harness-fill-incomplete", where=path_dir, fill=res)
+    return res
 
 
 def unfill(path_dir):
@@ -807,6 +821,11 @@ def part_c():
             res["password_now"] = "new" if pw_now == new else ("old" if pw_now == old else "?")
             u["pw"], u["alt"] = pw_now, []
             verify_files(user, ctx)
+        elif "NoDiskSpace" in reply.get("error", ""):
+            # Limit 7: "A full disk is a valid reason to refuse", if the same
+            # request then succeeds; the sign-in after freeing the space
+            # below must succeed, with the old or the new password.
+            event("C-signin-refused-disk-full", user=user, ctx=ctx, reply=reply)
         else:
             event("fail1-cannot-sign-in", user=user, ctx=ctx + "-full", reply=reply)
         # Free the space. Then, before anything else, can the user sign in

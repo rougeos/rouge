@@ -142,7 +142,13 @@ class VM:
                 self.proc.wait()
         if self.swtpm and self.swtpm.poll() is None:
             self.swtpm.terminate()
-            self.swtpm.wait()
+            try:
+                self.swtpm.wait(10)
+            except subprocess.TimeoutExpired:
+                # Seen on macOS: swtpm sometimes ignores SIGTERM after QEMU
+                # was killed. Its state is written as each command completes.
+                self.swtpm.kill()
+                self.swtpm.wait()
         if self.sock:
             self.sock.close()
         if hasattr(self, "logf"):

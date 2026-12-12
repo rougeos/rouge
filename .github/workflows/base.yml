@@ -35,9 +35,14 @@ on:
         type: boolean
         default: true
       accounts:
-        description: Run the accounts tests (short stress test) on x86_64 after the build
+        description: Run the accounts tests on x86_64 after the build
         type: boolean
         default: true
+      accounts-mode:
+        description: 'Accounts stress test: short (per-build counts) or full (spec 04 section 14.1 counts, one job per part)'
+        type: choice
+        options: [short, full]
+        default: short
 
 permissions:
   contents: read
@@ -265,4 +270,4 @@ jobs:
     uses: ./.github/workflows/accounts.yml
     with:
       run-id: ${{ github.run_id }}
-      mode: short
+      mode: ${{ inputs.accounts-mode || 'short' }}
