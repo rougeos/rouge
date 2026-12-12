@@ -33,7 +33,7 @@ class Timeout(Exception):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None):
+                 uefi_vars_json=None, console_log=None):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -42,6 +42,10 @@ class VM:
         # aarch64 with Secure Boot: Fedora's edk2 keeps the variables on the
         # host (QEMU's uefi-vars device, a JSON file) instead of in pflash.
         self.uefi_vars_json = uefi_vars_json
+        # A second, write-only console (virtio, /dev/hvc0 in the guest) logged
+        # to a file on the host: the accounts tests forward the guest's
+        # journal there, so a power cut does not lose its last messages.
+        self.console_log = console_log
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -95,6 +99,9 @@ class VM:
             args += ["-chardev", f"socket,id=chrtpm,path={tsock}",
                      "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
                      "-device", f"{tpmdev},tpmdev=tpm0"]
+        if self.console_log:
+            args += ["-device", "virtio-serial-pci", "-chardev", f"file,id=con1,path={self.console_log},append=on",
+                     "-device", "virtconsole,chardev=con1"]
         args += ["-chardev", f"socket,id=ser0,path={sockpath},server=on,wait=on",
                  "-serial", "chardev:ser0"]
         self.logf = open(self.log_path, "ab")
@@ -140,6 +147,14 @@ class VM:
             self.sock.close()
         if hasattr(self, "logf"):
             self.logf.close()
+
+    def power_cut(self):
+        """Kill QEMU at once, as pulling the power would. The software TPM is
+        stopped too and keeps its state for the next boot."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+        self.stop()
 
     def __enter__(self):
         return self.start()
