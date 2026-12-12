@@ -474,6 +474,15 @@ def check_user(user, ctx, rk=False, write=True):
         event("fail1-cannot-sign-in", user=user, ctx=ctx, reply=reply,
               tried=len(passwords_of(user)))
         out["signin"] = reply
+        if rk and u.get("rk"):
+            # Whether the recovery key still opens a folder the passwords no
+            # longer open is the datum that matters most here.
+            ok, reply, _ = fe("signin", user, env={"PASSWORD": u["rk"]})
+            out["recovery_key_opens"] = ok
+            if not ok:
+                out["recovery_key_error"] = reply.get("error")
+            fe("signout", user)
+            save()
         return out
     if which is not None and which > 0:
         # The other password was the right one: the change did or did not happen.
