@@ -144,9 +144,17 @@ SIGN
   # The initramfs again, from the signed modules, as rouge/initramfs.bst
   # makes it, in the image itself.
   podman commit -q "${ctr}" "${dst}-initramfs" >/dev/null
+  # dracut-install resolves libraries through /etc/ld.so.conf, which does not
+  # name the multiarch directory; rouge/initramfs.bst writes it there for the
+  # same reason. This container is thrown away, so the image is unchanged.
   podman run --rm --network none -v "${work}:/work" -e SOURCE_DATE_EPOCH="${sde}" "${dst}-initramfs" \
-    dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "${kver}" \
-    "/work/kernel/${kver}/initramfs.img"
+    sh -c 'set -e; ls -d /usr/lib/*-linux-gnu > /etc/ld.so.conf
+      exec dracut --quiet --force --reproducible --no-hostonly --no-machineid --zstd --kver "$1" "/work/kernel/$1/initramfs.img"' _ "${kver}"
+  # A broken initramfs boots to a kernel panic (integrity run 48912769216):
+  # refuse it here instead.
+  podman run --rm --network none -v "${work}:/work" "${dst}-initramfs" \
+    sh -c 'lsinitrd "/work/kernel/$1/initramfs.img" | grep -qE "usr/lib/[a-z0-9_]+-linux-gnu/libc.so.6"' _ "${kver}" \
+    || { echo "seal-image: the regenerated initramfs has no libc" >&2; exit 1; }
   podman rmi -f "${dst}-initramfs" >/dev/null
   echo "initramfs from the signed modules: $(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
   echo "kernel steps: $(( $(date +%s) - t0 )) s"
