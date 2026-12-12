@@ -523,17 +523,54 @@ def run_op(kind, user, newpw=None):
     return ok, reply, secs
 
 
-def cmd_op(opid, kind, user, newpw=None):
+KILLS = {
+    "homed": "systemctl kill -s KILL systemd-homed.service; sleep 0.5; systemctl start systemd-homed.service",
+    "frontend": "systemctl kill -s KILL rouge-accounts.service",
+}
+
+
+def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     """Part B: one request. For a password change the host chose the new
     password and recorded both before starting it, so it knows both after a
-    power cut."""
+    power cut. With `interrupt` (homed or frontend), homed or the service is
+    killed `after` seconds into the request, from here, so the moment is
+    exact; whether the kill landed during the request is measured."""
+    newpw = newpw or None
+    kill = {}
+
+    def killer(t_start):
+        time.sleep(float(after))
+        kill["ns"] = time.time_ns()
+        mark(f"OP KILL {opid} {interrupt}")
+        subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
+        kill["done_ns"] = time.time_ns()
+
     mark(f"OP START {opid} {kind} {user}")
+    t_start = time.time_ns()
+    th = None
+    if interrupt:
+        th = threading.Thread(target=killer, args=(t_start,))
+        th.start()
     ok, reply, secs = run_op(kind, user, newpw)
+    t_end = time.time_ns()
     mark(f"OP END {opid} {'ok' if ok else 'fail'} {secs:.3f}")
+    if th:
+        th.join()
+        # homed is started again, the service by systemd (Restart=); wait
+        # until both answer.
+        for _ in range(150):
+            homed_up = subprocess.run(["systemctl", "is-active", "-q", "systemd-homed.service"]).returncode == 0
+            if homed_up and fe("ping", timeout=30)[0]:
+                break
+            time.sleep(0.2)
     if kind == "signout" and ok:
         check_closed(user, f"op-{opid}")
     save()
-    return {"ok": ok, "reply": reply, "seconds": secs}
+    out = {"ok": ok, "reply": reply, "seconds": secs}
+    if interrupt:
+        out["landed"] = t_start <= kill["ns"] <= t_end
+        out["kill_after_s"] = (kill["ns"] - t_start) / 1e9
+    return out
 
 
 def cmd_prep(user, how):
@@ -1025,7 +1062,7 @@ def main():
     elif cmd == "check":
         res = cmd_check(args)
     elif cmd == "op":
-        res = cmd_op(*args)
+        res = cmd_op(*args)  # ID KIND USER [NEWPW [homed|frontend AFTER]]
     elif cmd == "prep":
         res = cmd_prep(*args)
     elif cmd == "calibrate":

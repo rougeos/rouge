@@ -91,11 +91,21 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let mut stream = match UnixStream::connect(crate::server::SOCKET) {
-        Ok(s) => s,
-        Err(e) => {
-            println!("{}", json!({"ok": false, "error": format!("cannot reach the account service: {e}")}));
-            return 1;
+    // The service restarts within a second or two if it stops (Restart= in
+    // its unit); a client started meanwhile waits for it, up to 20 s.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut stream = loop {
+        match UnixStream::connect(crate::server::SOCKET) {
+            Ok(s) => break s,
+            Err(e) if std::time::Instant::now() < deadline
+                && matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Err(e) => {
+                println!("{}", json!({"ok": false, "error": format!("cannot reach the account service: {e}")}));
+                return 1;
+            }
         }
     };
     if writeln!(stream, "{req}").is_err() {

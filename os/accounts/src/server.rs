@@ -92,6 +92,9 @@ fn record_change(name: &str, op: &str, args: &[&str], env: &[(&str, &str)]) -> R
 fn record_change_with(name: &str, op: &str, f: impl FnOnce(bool) -> Result<(), String>) -> R {
     let h = homed::inspect(name)?;
     let active = h.active();
+    if !active {
+        clear_stale(&h);
+    }
     if active {
         util::window(name, "open", op);
         if let Err(e) = mounts::open_root(&h.dir()) {
@@ -206,6 +209,7 @@ fn op_signin(req: &Value) -> R {
         }
         return Ok(json!({"already": true, "seconds": t0.elapsed().as_secs_f64()}));
     }
+    let cleared = clear_stale(&h);
     util::window(name, "open", "signin");
     let r = dbus::home1("ActivateHome", &[name, &dbus::secret(&[pw])]).map(|_| ()).map_err(|e| format!("activate: {e}"));
     let activated_s = t0.elapsed().as_secs_f64();
@@ -219,7 +223,52 @@ fn op_signin(req: &Value) -> R {
         return Err(e);
     }
     relock(&h, "signin")?;
-    Ok(json!({"already": false, "activate_seconds": activated_s, "seconds": t0.elapsed().as_secs_f64()}))
+    Ok(json!({"already": false, "activate_seconds": activated_s, "seconds": t0.elapsed().as_secs_f64(), "cleared": cleared}))
+}
+
+/// What a killed homework leaves behind: homed has restarted and calls the
+/// folder inactive or dirty, but the folder's encrypted device (and its
+/// loop device, and any mount of it) is still there, and homed refuses to
+/// open the folder again ("Device mapper device ... already exists"). The
+/// user is signed out, so nothing uses them: they are taken down. Only in
+/// those two states, never while homed has an operation running.
+fn clear_stale(h: &Home) -> Option<String> {
+    if !matches!(h.state.as_str(), "inactive" | "dirty") {
+        return None;
+    }
+    let dm = format!("home-{}", h.name);
+    let dev = format!("/dev/mapper/{dm}");
+    let points = mounts::points_of_source(&dev);
+    let has_dm = std::path::Path::new(&dev).exists();
+    if !has_dm && points.is_empty() {
+        return None;
+    }
+    let mut done = Vec::new();
+    for p in &points {
+        let r = util::run("umount", &[p], &[], std::time::Duration::from_secs(30))
+            .and_then(|o| if o.code == 0 { Ok(()) } else { Err(o.text()) });
+        if r.is_err() {
+            let _ = util::run("umount", &["-l", p], &[], std::time::Duration::from_secs(30));
+        }
+        done.push(format!("unmounted {p}"));
+    }
+    if has_dm {
+        let r = util::run("cryptsetup", &["close", &dm], &[], std::time::Duration::from_secs(60));
+        done.push(format!("closed {dm}: {}", r.map(|o| if o.code == 0 { "ok".to_string() } else { o.text() }).unwrap_or_else(|e| e)));
+    }
+    if !h.image.is_empty() {
+        if let Ok(o) = util::run("losetup", &["-j", &h.image], &[], std::time::Duration::from_secs(10)) {
+            for line in o.stdout.lines() {
+                if let Some(loopdev) = line.split(':').next() {
+                    let _ = util::run("losetup", &["-d", loopdev], &[], std::time::Duration::from_secs(10));
+                    done.push(format!("detached {loopdev}"));
+                }
+            }
+        }
+    }
+    let msg = format!("{}: cleared what a stopped homed operation left ({})", h.name, done.join(", "));
+    eprintln!("{msg}");
+    Some(msg)
 }
 
 /// Sign out: end the user's programs, remove the lock, close the folder.
@@ -228,7 +277,8 @@ fn signout_locked(name: &str) -> R {
     let t0 = Instant::now();
     let h = homed::inspect(name)?;
     if !h.active() && !mounts::is_mounted(&h.dir()) {
-        return Ok(json!({"already": true, "state": h.state}));
+        let cleared = clear_stale(&h);
+        return Ok(json!({"already": true, "state": h.state, "cleared": cleared}));
     }
     let signalled = procs::end_programs(h.uid)?;
     let ended_s = t0.elapsed().as_secs_f64();
@@ -417,6 +467,9 @@ fn reconcile() -> R {
         let ul = user_lock(name);
         let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(h) = homed::inspect(name) {
+            if let Some(m) = clear_stale(&h) {
+                done.push(m);
+            }
             if (h.active() || mounts::is_mounted(&h.dir())) && !mounts::locked(&h.dir()) {
                 util::window(name, "open", "reconcile");
                 match relock(&h, "reconcile") {

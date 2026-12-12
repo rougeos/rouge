@@ -55,6 +55,22 @@ fn top(path: &str) -> Option<String> {
     mounts().into_iter().rfind(|m| m.point == path).map(|m| m.opts)
 }
 
+/// Every mount point whose source is `dev` (for example a folder's
+/// encrypted device), last mounted first.
+pub fn points_of_source(dev: &str) -> Vec<String> {
+    let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mut out: Vec<String> = text
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(' ').collect();
+            let sep = f.iter().position(|x| *x == "-")?;
+            (f.get(sep + 2).map(|s| unescape(s)) == Some(dev.to_string())).then(|| unescape(f[4]))
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
 pub fn is_mounted(path: &str) -> bool {
     top(path).is_some()
 }

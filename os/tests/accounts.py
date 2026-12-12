@@ -504,12 +504,48 @@ def wait_mark(b, text, timeout):
     return False
 
 
+def power_calibrate(b, users):
+    """For power cuts, timed from the host: when, after the host launches a
+    request, it is seen to start and to end (three of each kind)."""
+    seen = {}
+    for k in ("signin", "update", "passwd", "signout"):
+        starts, ends = [], []
+        for j in range(3):
+            user = users[j % len(users)]
+            b.ag("prep", user, {"signin": "out", "signout": "in"}.get(k, "in"))
+            opid = f"cal-{k}-{j}"
+            args = ["op", opid, k, user]
+            if k == "passwd":
+                newpw = f"{user}-{random.getrandbits(48):012x}"
+                b.state["users"][user]["alt"] = [newpw]
+                b.guest_fresh = False
+                args.append(newpw)
+            b.ag(*args, background=True)
+            t = time.time()
+            ok_s = wait_mark(b, f"OP START {opid} ", 60)
+            ts = time.time() - t
+            ok_e = wait_mark(b, f"OP END {opid} ", 600)
+            te = time.time() - t
+            if ok_s and ok_e:
+                starts.append(ts)
+                ends.append(te)
+            # Let the request's own bookkeeping finish, then read the state.
+            b.run("for i in $(seq 100); do pgrep -f 'ag.py.*op' >/dev/null || break; sleep 0.1; done", timeout=60)
+            b.pull_state()
+        starts.sort()
+        ends.sort()
+        seen[k] = (starts[len(starts) // 2] if starts else 0.0, ends[len(ends) // 2] if ends else 1.0)
+    print(f"-- power-cut timing from launch (start, end) s: {seen}", flush=True)
+    return seen
+
+
 def part_b(kind):
     n = B_SHORT_SPLIT[kind] if A.short else COUNTS["B"]
     b = new_box(f"B-{kind}")
     cal = b.ag("calibrate", timeout=900)["result"]
     dur = {k: sorted(v)[len(v) // 2] for k, v in cal.items()}
     users = sorted(b.state["users"])
+    pcal = power_calibrate(b, users) if kind == "power" else {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
     t0 = time.time()
@@ -537,32 +573,28 @@ def part_b(kind):
             args.append(newpw)
             b.guest_fresh = False
         pre_state = json.loads(json.dumps(b.state))
-        b.ag(*args, background=True)
-        if not wait_mark(b, f"OP START {opid} ", 60):
-            b.state["events"].append({"t": time.time(), "kind": "harness-op-did-not-start", "op": opid})
-            continue
-        time.sleep(random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.05))
         tried[op] += 1
         if kind == "power":
+            # The host cuts the power at a random moment between when the
+            # request was seen to start and to end during calibration.
+            lo, hi = pcal[op]
+            b.ag(*args, background=True)
+            time.sleep(random.uniform(lo, hi))
             b.power_cut()
-            marks, text = console_marks(b)
-            was_landed = f"OP END {opid} " not in text
+            text = b.journal_text()
+            started = f"OP START {opid} " in text
+            was_landed = started and f"OP END {opid} " not in text
             b.state = pre_state
             b.state["pace"].setdefault(user, []).append(time.time())
             b.boot()
         else:
-            if kind == "homed":
-                cmd = "systemctl kill -s KILL systemd-homed.service; sleep 0.5; systemctl start systemd-homed.service"
-            else:
-                cmd = "systemctl kill -s KILL rouge-accounts.service"
-            kill_text_before = b.journal_text()
-            b.run(cmd, timeout=120)
-            was_landed = f"OP END {opid} " not in kill_text_before
-            # The request returns (with an error, usually) once its call fails.
-            if not wait_mark(b, f"OP END {opid} ", 900):
-                b.state["events"].append({"t": time.time(), "kind": "harness-op-did-not-end", "op": opid})
-            b.run("for i in $(seq 100); do systemctl is-active -q rouge-accounts.service systemd-homed.service && break; sleep 0.2; done", timeout=60)
-            b.pull_state()
+            # The guest kills homed or the service itself, at an exact moment
+            # into the request, and measures whether it landed during it.
+            if len(args) == 4:
+                args.append("")
+            after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
+            r = b.ag(*args, kind, f"{after:.4f}", timeout=1800)["result"]
+            was_landed = bool(r.get("landed"))
         if was_landed:
             landed[op] += 1
         rk_total += 1
@@ -603,7 +635,7 @@ def part_b(kind):
               "signout": landed["signout"], "recovery_key_opens": f"{rk_opens}/{rk_total}",
               "boots": b.boots, "seconds": round(time.time() - t0)}
     need_passwd = -(-n // 3)
-    note = f"calibrated durations (s): {json.dumps(cal)}\ntried: {json.dumps(tried)}"
+    note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 

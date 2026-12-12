@@ -5,6 +5,8 @@ Wants=systemd-homed.service
 # Stopped before homed and the machine area: at shutdown it signs every
 # signed-in user out (ExecStop), so nothing else needs to call homed.
 After=rouge-machine-area.service systemd-homed.service systemd-homed-activate.service
+# It must come back however often it stops: no start limit.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/rouge-accounts serve
