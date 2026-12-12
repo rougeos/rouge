@@ -97,6 +97,21 @@ def stress_line(part, verdict, counts):
 
 # --- the machine ------------------------------------------------------------
 
+def last_json(out):
+    """The last line of a command's output that holds a JSON object. The
+    shell's prompt sometimes lands in front of the output on the serial
+    console (seen once in 611 commands, full Part B run 49013926086), so
+    anything before the first brace is dropped."""
+    for line in reversed(out.strip().splitlines()):
+        i = line.find("{")
+        if i >= 0:
+            try:
+                return json.loads(line[i:])
+            except ValueError:
+                continue
+    raise ValueError(f"no JSON object in output: {out[-300:]!r}")
+
+
 class Box:
     """One test machine: a disk overlay, a TPM and a variable store that
     persist across its boots."""
@@ -169,7 +184,7 @@ class Box:
 
     def pull_state(self):
         rc, out = self.run("cat /run/ag/state.json; echo", timeout=120)
-        self.state = json.loads(out.strip().splitlines()[-1])
+        self.state = last_json(out)
 
     def ag(self, *args, timeout=1800, background=False):
         """Run a driver command; returns its result object."""
@@ -182,14 +197,14 @@ class Box:
         rc, out = self.run(f"{cmd} 2>> /run/ag/driver.err", timeout=timeout)
         self.pull_state()
         try:
-            return json.loads(out.strip().splitlines()[-1])
+            return last_json(out)
         except (ValueError, IndexError):
             raise RuntimeError(f"driver gave no result for {args}: {out[-2000:]}")
 
     def crashscan(self, since):
         try:
             rc, out = self.run(f"python3 /run/ag/ag.py crashscan {since} 2>/dev/null", timeout=120)
-            res = json.loads(out.strip().splitlines()[-1])["result"]
+            res = last_json(out)["result"]
             self.crash_hits += res["hits"]
         except Exception as e:  # noqa: BLE001
             self.crash_hits.append(f"harness: crashscan failed: {e}")
@@ -716,7 +731,7 @@ def part_f():
         b.boot()
         rc, out = b.run("rouge-accounts list", timeout=120)
         try:
-            listed = {u["user"]: u for u in json.loads(out.strip().splitlines()[-1])["users"]}
+            listed = {u["user"]: u for u in last_json(out)["users"]}
         except (ValueError, IndexError, KeyError):
             listed = {}
         want = set(b.state["users"])
@@ -729,7 +744,7 @@ def part_f():
         # folder taken back in has only a provisional record until then).
         rc, out = b.run("rouge-accounts list", timeout=120)
         try:
-            after = {u["user"]: u for u in json.loads(out.strip().splitlines()[-1])["users"]}
+            after = {u["user"]: u for u in last_json(out)["users"]}
         except (ValueError, IndexError, KeyError):
             after = {}
         adm_before = {u: listed.get(u, {}).get("admin") for u in want}
