@@ -1,0 +1,119 @@
+#!/bin/sh
+# The machine area (spec 04 sections 1.3 and 3.6, decisions D110 and D111):
+# a small LUKS2 image with btrfs inside, on the @machine subvolume, opened at
+# every boot with a secret only this machine's TPM computes. It holds
+# shared/ (shared config, empty for now) and cards/, homed's machine-side
+# records and blob directories (the account cards), which are bind-mounted
+# where homed keeps them, before homed starts. /var is in memory on this
+# image, so without the area every account would be forgotten at reboot.
+#
+#   rouge-machine-area start | stop
+#
+# The first boot creates the area. The secret is the HMAC of a fixed label
+# with a primary keyed-hash key of the TPM's owner hierarchy, the same key
+# the initrd derives the machine ID from (90rouge-machine-id): the TPM
+# derives it from its seed and the key's template, so it is the same at
+# every boot and changes when the TPM is cleared. Nothing secret is stored.
+#
+# Simplified from spec 04 section 3.6, and said so in spec 23: the key is not
+# bound to our signed boot policy (any system booted on this machine can
+# compute the secret), the TPM is not talked to over an encrypted session,
+# there are no per-user keyslots (so a TPM that refuses leaves the area
+# closed and homed not started), and a machine without a TPM gets no area.
+set -eu
+
+image=/var/lib/rouge/machine/machine.area
+name=rouge-machine-area
+area=/var/lib/rouge/area
+size=128M
+key_dir=/run/rouge
+key="${key_dir}/machine-area.key"
+
+log() { echo "rouge-machine-area: $*"; }
+
+derive_key() {
+    i=0
+    while [ ! -e /dev/tpmrm0 ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    if [ ! -e /dev/tpmrm0 ]; then
+        log "no TPM; the machine area cannot be opened (no TPM-less mode yet)"
+        exit 1
+    fi
+    export TPM2TOOLS_TCTI=device:/dev/tpmrm0
+    d=$(mktemp -d)
+    # Same template as the machine ID's key: an unrestricted signing key,
+    # with no dictionary-attack protection (noda). The key has an empty
+    # authorization value, so that protection guards nothing; with it, each
+    # power cut after the key was used counted as a failed authorization,
+    # and after three (swtpm's limit) the TPM refused the key for 1,000
+    # seconds: the area stayed closed and nobody could sign in (spec 23).
+    tpm2_createprimary -Q -C o -G hmac -g sha256 \
+        -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign|noda' -c "$d/key.ctx"
+    printf 'rouge machine-area v1' > "$d/label"
+    mkdir -p "${key_dir}"
+    ( umask 077; tpm2_hmac -c "$d/key.ctx" -g sha256 --hex "$d/label" > "${key}.tmp" )
+    tpm2_flushcontext "$d/key.ctx" 2>/dev/null || true
+    rm -rf "$d"
+    [ "$(wc -c < "${key}.tmp")" -ge 64 ] || { log "the TPM gave no secret"; rm -f "${key}.tmp"; exit 1; }
+    mv "${key}.tmp" "${key}"
+}
+
+# luksOpen with only the TPM slot (slot 0) and no token: a token planted in
+# a substituted header is never tried (spec 04 section 3.6.2, proof step 4).
+open_area() {
+    cryptsetup open --type luks2 --key-file "${key}" --key-slot 0 --disable-external-tokens \
+        "$1" "${name}"
+}
+
+create() {
+    log "first boot: creating the machine area (${size}, LUKS2, btrfs)"
+    new="${image}.new"
+    rm -f "${new}"
+    touch "${new}"
+    # No copy-on-write for an image that holds a filesystem of its own.
+    chattr +C "${new}" 2>/dev/null || true
+    fallocate -l "${size}" "${new}"
+    # The secret is 256 random bits, so a fast key derivation is enough.
+    cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "${key}" --key-slot 0 \
+        --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
+    open_area "${new}"
+    mkfs.btrfs -q -L rouge-machine "/dev/mapper/${name}"
+    mkdir -p "${area}"
+    mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
+    mkdir -p "${area}/shared" "${area}/cards/records" "${area}/cards/blobs"
+    chmod 0700 "${area}/shared" "${area}/cards" "${area}/cards/records" "${area}/cards/blobs"
+    umount "${area}"
+    cryptsetup close "${name}"
+    sync
+    mv "${new}" "${image}"
+    sync
+}
+
+start() {
+    derive_key
+    trap 'rm -f "${key}" "${key}.tmp"' EXIT
+    [ -e "${image}" ] || create
+    open_area "${image}"
+    rm -f "${key}"
+    mkdir -p "${area}"
+    mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
+    mkdir -p "${area}/shared" "${area}/cards/records" "${area}/cards/blobs"
+    mkdir -p /var/lib/systemd/home /var/cache/systemd/home
+    chmod 0700 /var/lib/systemd/home /var/cache/systemd/home
+    mount --bind "${area}/cards/records" /var/lib/systemd/home
+    mount --bind "${area}/cards/blobs" /var/cache/systemd/home
+    log "open: $(cryptsetup status "${name}" | awk '/ size:|loop:|device:/ {printf "%s ", $0}')"
+}
+
+stop() {
+    for m in /var/cache/systemd/home /var/lib/systemd/home "${area}"; do
+        mountpoint -q "$m" && umount "$m"
+    done
+    [ -e "/dev/mapper/${name}" ] && cryptsetup close "${name}"
+    return 0
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    *) echo "usage: $0 start|stop" >&2; exit 2 ;;
+esac

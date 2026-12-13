@@ -1,0 +1,15 @@
+[package]
+name = "rouge-accounts"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rouge's account service: the front end through which every systemd-homed call is made"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+debug = false
+strip = false

@@ -1,0 +1,170 @@
+# Accounts (spec 23): seal the TEST image with THROWAWAY TEST keys made in
+# the job, install it, boot it under Secure Boot with those keys enrolled,
+# and run os/tests/accounts.py: the ordinary path (create, sign in, reboot,
+# wipe) and the homed stress test of spec 04 section 14.1.
+#
+# After every build (from base.yml) the stress test runs in its short form
+# (50 rounds, 20 interruptions; spec 04 section 14.1, "What passing
+# shows"). By hand with mode=full it runs at full counts, one job per part,
+# and a last job merges the parts into one results file. Any fail
+# condition, unmet limit or harness error fails the job and the run.
+#
+# The private keys exist only in each job's temporary directory and are
+# deleted at the end; nothing signed with them is trusted anywhere else.
+name: accounts
+
+on:
+  workflow_call:
+    inputs:
+      run-id: {type: string, required: true}
+      mode: {type: string, required: false, default: short}
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: The base run whose image artifacts to test
+        type: string
+        required: true
+      mode:
+        description: short (per-build counts) or full (spec 04 section 14.1 counts, one job per part)
+        type: choice
+        options: [short, full]
+        default: full
+      seed:
+        description: Random seed (empty = a new one; it is printed in the results)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RUN_ID: ${{ inputs.run-id }}
+  SEED: ${{ inputs.seed }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  accounts:
+    name: accounts ${{ matrix.part }} (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.mode == 'full' && '["O","A","B-power","B-homed","B-frontend","CDE","F"]' || '["O","short"]') }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        MIN_FREE_GB=40 os/tools/ci-prepare
+        sudo apt-get update -q
+        sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
+          dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        # Ubuntu's AppArmor profile for swtpm refuses sockets in our work
+        # directory ("Could not open UnixIO socket: Permission denied").
+        if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then
+          sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true
+        fi
+        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+        mkdir -p out
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-x86_64
+        path: in
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    - name: Throwaway test keys
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        cp "$RUNNER_TEMP"/keys/*.crt out/
+    - name: Load the TEST image and the tools
+      run: |
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        zstd -d --rm in/rouge-test-x86_64.oci.tar.zst
+        id=$(sudo podman load -i in/rouge-test-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
+        sudo podman tag "$id" localhost/rouge-test:unsigned
+        rm -f in/*.tar in/*.zst
+    - name: Seal and install
+      run: |
+        sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" > out/seal-test.log 2>&1 \
+          || { tail -40 out/seal-test.log; exit 1; }
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:sealed out/test.raw 12G 1G > out/install-test.log 2>&1 \
+          || { tail -40 out/install-test.log; exit 1; }
+        sudo podman rmi -f localhost/rouge-test:sealed localhost/rouge-test:unsigned >/dev/null
+        sudo chown -R "$(id -u)" out
+    - name: Accounts tests
+      run: |
+        case "${{ matrix.part }}" in
+          short) args=(--parts A,B-power,B-homed,B-frontend,CDE,F --short) ;;
+          *) args=(--parts "${{ matrix.part }}") ;;
+        esac
+        sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
+          --out out/results --work /var/tmp/accounts-work ${SEED:+--seed $SEED} "${args[@]}" 2>&1 | tee out/accounts.log && rc=0 || rc=$?
+        sudo chown -R "$(id -u)" out
+        { echo '```'; cat out/results/stress-results.txt 2>/dev/null; echo '```'; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY" || true
+        # accounts.py exits non-zero on any fail, error or unmet count.
+        exit "$rc"
+    - name: Delete the keys
+      if: always()
+      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
+    - name: Report
+      if: always()
+      run: |
+        echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee out/timing.txt
+        sudo chown -R "$(id -u)" out || true
+        rm -f out/*.raw
+        # Serial logs of many boots: keep them, compressed.
+        find out/results -name '*.log' -size +1M -exec zstd -q --rm -10 {} \; 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-accounts-${{ matrix.part }}
+        path: |
+          out/
+          !out/**/*.efi
+        retention-days: 14
+
+  # One results file for the whole test, one line per part; fails if any
+  # part did not pass or did not report.
+  verdict:
+    needs: accounts
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: report-accounts-*
+        path: reports
+    - name: Merge
+      run: |
+        mkdir -p out
+        {
+          echo "# accounts stress test, mode ${{ inputs.mode }}, base run ${RUN_ID}, workflow run ${{ github.run_id }}"
+          for f in reports/report-accounts-*/results/stress-results.txt; do cat "$f"; done
+        } | tee out/stress-results.txt
+        want="A B-power B-homed B-frontend C D E F"
+        missing=""
+        for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
+        for f in reports/report-accounts-*/results/results.json; do
+          python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
+        done | tee out/all-results.txt
+        { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
+        if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
+        if grep -vq ' pass$' out/all-results.txt; then echo "a test did not pass"; exit 1; fi
+        echo "every part passed"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: accounts-stress-results
+        path: out/
+        retention-days: 30

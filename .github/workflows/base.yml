@@ -9,16 +9,16 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from; base/week3 is this week's work.
+  # that every branch can restore from; base/week4 is this week's work.
   push:
-    branches: [main, base/week3]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml]
+    branches: [main, base/week3, base/week4]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -34,6 +34,15 @@ on:
         description: Run the integrity tests on x86_64 after the build
         type: boolean
         default: true
+      accounts:
+        description: Run the accounts tests on x86_64 after the build
+        type: boolean
+        default: true
+      accounts-mode:
+        description: 'Accounts stress test: short (per-build counts) or full (spec 04 section 14.1 counts, one job per part)'
+        type: choice
+        options: [short, full]
+        default: short
 
 permissions:
   contents: read
@@ -155,7 +164,7 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
-        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/system.bst rouge/initial-scripts.bst
+        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
         if [ "${KERNEL}" = rouge ]; then
@@ -251,3 +260,14 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+
+  accounts:
+    needs: image
+    if: github.event_name != 'workflow_dispatch' || inputs.accounts
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/accounts.yml
+    with:
+      run-id: ${{ github.run_id }}
+      mode: ${{ inputs.accounts-mode || 'short' }}

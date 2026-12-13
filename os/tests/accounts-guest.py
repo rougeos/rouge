@@ -1,0 +1,1167 @@
+#!/usr/bin/env python3
+"""Guest side of the accounts tests (spec 23; the stress test of spec 04
+section 14.1). Runs as root inside the booted TEST image, standard library
+only. os/tests/accounts.py copies it to /run/ag/ag.py at every boot and runs
+one command at a time:
+
+    ag.py setup USER[:admin] ...      create the users (state: passwords)
+    ag.py check [--rk USER]           every user signs in, files checked, signs out
+    ag.py op ID KIND USER             one request, for Part B (marks on /dev/hvc0)
+    ag.py prep USER in|out            sign USER in or out
+    ag.py calibrate                   time each request kind
+    ag.py partA ROUNDS | partC | partD PAIRS | partE N
+    ag.py crashscan SINCE             homed crashes in this boot's journal
+    ag.py empty-records               Part F: empty homed's machine-side records
+
+The test state (passwords, recovery keys, the files written and their
+hashes, recent homed requests per user) lives in /run/ag/state.json; the
+host pushes it before a command and reads it back after, so it survives a
+power cut on the host side. Every command prints one JSON object on its
+last line.
+
+Every request goes through the account service's client (rouge-accounts).
+The checks read the kernel's view (mounts, device-mapper) and never call
+homed.
+"""
+import errno
+import hashlib
+import json
+import os
+import random
+import re
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import time
+
+AG = "/run/ag"
+STATE = f"{AG}/state.json"
+FE = "/usr/bin/rouge-accounts"
+WINDOWS = "/run/rouge/accounts/windows.log"
+FOLDERS = ("apps", "config", "user")
+# homed refuses more than 30 authenticating requests (sign-in, password
+# check, password change, record change) per user per minute
+# (DEFAULT_RATELIMIT_BURST in systemd's user-record.c). The tests keep
+# homed's default and pace themselves under it, as a person would be.
+PACE_LIMIT, PACE_WINDOW = 25, 60.0
+COUNTED = {"signin", "passwd", "update", "admin"}
+
+S = {}
+LOCK = threading.RLock()
+
+
+# --- state, log, console marks ---------------------------------------------
+
+def load():
+    global S
+    with open(STATE) as f:
+        S = json.load(f)
+    S.setdefault("users", {})
+    S.setdefault("pace", {})
+    S.setdefault("events", [])
+
+
+def save():
+    with LOCK:
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(S, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, STATE)
+
+
+def log(msg):
+    line = f"{time.strftime('%H:%M:%S')} {msg}"
+    print(line, file=sys.stderr, flush=True)
+    with open(f"{AG}/driver.log", "a") as f:
+        f.write(line + "\n")
+
+
+def mark(text):
+    """A line on the second console (/dev/hvc0), which the host logs to a
+    file: it is still there after a power cut."""
+    try:
+        fd = os.open("/dev/hvc0", os.O_WRONLY | os.O_NOCTTY | os.O_APPEND)
+        os.write(fd, f"\nAGMARK {time.time_ns()} {text}\n".encode())
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def event(kind, **kw):
+    """Something the host must count: a failed request, a check that failed."""
+    with LOCK:
+        e = {"t": time.time(), "kind": kind}
+        e.update(kw)
+        S["events"].append(e)
+    log(f"EVENT {kind} {json.dumps(kw)}")
+
+
+# --- the account service ------------------------------------------------------
+
+def pace(user):
+    while True:
+        with LOCK:
+            now = time.time()
+            ts = [t for t in S["pace"].get(user, []) if now - t < PACE_WINDOW]
+            S["pace"][user] = ts
+            if len(ts) < PACE_LIMIT:
+                ts.append(now)
+                return
+            wait = PACE_WINDOW - (now - ts[0]) + 0.05
+        time.sleep(wait)
+
+
+def fe(*args, env=None, timeout=900):
+    """One request through the account service. Returns (ok, reply, seconds)."""
+    op = args[0]
+    if op in COUNTED and len(args) > 1:
+        pace(args[1])
+    e = {k: v for k, v in os.environ.items() if k not in ("PASSWORD", "NEWPASSWORD", "RECOVERYKEY")}
+    e.update(env or {})
+    t0 = time.time()
+    try:
+        r = subprocess.run([FE, *args], env=e, capture_output=True, text=True, timeout=timeout)
+        out, code = r.stdout.strip(), r.returncode
+    except subprocess.TimeoutExpired:
+        out, code = '{"ok": false, "error": "client timed out"}', -1
+    secs = time.time() - t0
+    try:
+        reply = json.loads(out.splitlines()[-1]) if out else {}
+    except (ValueError, IndexError):
+        reply = {"ok": False, "error": f"unparsable reply: {out[-300:]}"}
+    if not out:
+        reply = {"ok": False, "error": f"no reply (exit {code}): {r.stderr[-300:] if code != -1 else ''}"}
+    ok = code == 0 and reply.get("ok") is True
+    return ok, reply, secs
+
+
+def signin(user, passwords):
+    """Sign in with the first password that works; returns (ok, which, reply)."""
+    last = None
+    for i, pw in enumerate(passwords):
+        if not pw:
+            continue
+        ok, reply, secs = fe("signin", user, env={"PASSWORD": pw})
+        last = reply
+        if ok:
+            return True, i, reply
+        if "BadPassword" not in reply.get("error", "") and "incorrect" not in reply.get("error", ""):
+            return False, i, reply
+    return False, None, last
+
+
+def signout(user):
+    return fe("signout", user)
+
+
+def passwords_of(user):
+    u = S["users"][user]
+    return [u["pw"]] + [p for p in u.get("alt", []) if p != u["pw"]]
+
+
+def new_password(user):
+    return f"{user}-{random.getrandbits(48):012x}"
+
+
+def change_password(user, new):
+    """passwd through the service. Before the request both passwords are
+    recorded as acceptable; after a reply, only the right one."""
+    u = S["users"][user]
+    old = u["pw"]
+    with LOCK:
+        u["alt"] = [old]
+        u["pending"] = new
+        save()
+    ok, reply, secs = fe("passwd", user, env={"PASSWORD": old, "NEWPASSWORD": new, "RECOVERYKEY": u.get("rk") or ""})
+    with LOCK:
+        if ok:
+            u["pw"], u["alt"] = new, []
+        u.pop("pending", None)
+        if not ok:
+            # Refused or failed: either may now be true; the check finds out.
+            u["alt"] = [new]
+        save()
+    return ok, reply, secs
+
+
+# --- the kernel's view ----------------------------------------------------------
+
+def mountinfo():
+    out = []
+    with open("/proc/self/mountinfo") as f:
+        for line in f:
+            p = line.split()
+            point = re.sub(r"\\(\d{3})", lambda m: chr(int(m.group(1), 8)), p[4])
+            out.append((point, p[5]))
+    return out
+
+
+def opts_of(path):
+    o = [opts for point, opts in mountinfo() if point == path]
+    return o[-1].split(",") if o else None
+
+
+def is_open(user):
+    home = f"/home/{user}"
+    return os.path.exists(f"/dev/mapper/home-{user}") or any(
+        p == home or p.startswith(home + "/") for p, _ in mountinfo())
+
+
+def root_locked(user):
+    home = f"/home/{user}"
+    o = opts_of(home)
+    if not o or "ro" not in o:
+        return False
+    return all((opts_of(f"{home}/{d}") or ["ro"])[0] == "rw" for d in FOLDERS)
+
+
+def check_closed(user, ctx):
+    """Fail condition 3: a folder still unlocked after a sign-out reported success."""
+    if is_open(user):
+        event("fail3-open-after-signout", user=user, ctx=ctx,
+              dm=os.path.exists(f"/dev/mapper/home-{user}"))
+        return False
+    return True
+
+
+def check_locked(user, ctx):
+    if not root_locked(user):
+        event("root-not-locked", user=user, ctx=ctx)
+        return False
+    return True
+
+
+# --- as the user ------------------------------------------------------------
+
+def as_user(user, fn):
+    """Run fn() in a child process with the user's uid and gid."""
+    uid = S["users"][user]["uid"]
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(r)
+        try:
+            os.setgroups([])
+            os.setgid(uid)
+            os.setuid(uid)
+            res = fn()
+            os.write(w, json.dumps({"ok": True, "res": res}).encode())
+            os._exit(0)
+        except BaseException as e:  # noqa: BLE001 - reported to the parent
+            os.write(w, json.dumps({"ok": False, "error": repr(e),
+                                    "errno": getattr(e, "errno", None)}).encode())
+            os._exit(1)
+    os.close(w)
+    data = b""
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        data += chunk
+    os.close(r)
+    os.waitpid(pid, 0)
+    try:
+        return json.loads(data)
+    except ValueError:
+        return {"ok": False, "error": "child gave no answer"}
+
+
+def write_file(user, tag, size=4096):
+    """Write and sync a file as the user; record its hash once synced."""
+    data = os.urandom(size)
+    rel = f"user/ag/{tag}"
+    path = f"/home/{user}/{rel}"
+
+    def w():
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.write(fd, data)
+        os.fsync(fd)
+        os.close(fd)
+        d = os.open(os.path.dirname(path), os.O_RDONLY)
+        os.fsync(d)
+        os.close(d)
+        return True
+
+    r = as_user(user, w)
+    if r["ok"]:
+        with LOCK:
+            S["users"][user]["files"][rel] = hashlib.sha256(data).hexdigest()
+    return r
+
+
+def verify_files(user, ctx):
+    """Fail condition 2: every file recorded as synced is there, unchanged."""
+    bad = []
+    for rel, sha in list(S["users"][user]["files"].items()):
+        try:
+            with open(f"/home/{user}/{rel}", "rb") as f:
+                got = hashlib.sha256(f.read()).hexdigest()
+            if got != sha:
+                bad.append(f"{rel}: damaged")
+        except OSError as e:
+            bad.append(f"{rel}: {e.strerror}")
+    if bad:
+        event("fail2-file-lost", user=user, ctx=ctx, files=bad[:10], count=len(bad))
+    return not bad
+
+
+def try_root_write(user):
+    """As the user: try to create entries in the folder's root."""
+    home = f"/home/{user}"
+
+    def t():
+        res = {}
+        for what, f in (("file", lambda: os.close(os.open(f"{home}/ag-x", os.O_CREAT | os.O_WRONLY, 0o600))),
+                        ("dir", lambda: os.mkdir(f"{home}/ag-d")),
+                        ("rename", lambda: os.rename(f"{home}/user", f"{home}/user2")),
+                        ("symlink", lambda: os.symlink("user", f"{home}/ag-l"))):
+            try:
+                f()
+                res[what] = "WROTE"
+            except OSError as e:
+                res[what] = errno.errorcode.get(e.errno, str(e.errno))
+        try:
+            with open(f"{home}/user/ag-ok", "w") as fh:
+                fh.write("ok")
+            res["user/"] = "ok"
+        except OSError as e:
+            res["user/"] = errno.errorcode.get(e.errno, str(e.errno))
+        return res
+    return as_user(user, t)
+
+
+# --- the probe (fail condition 5) ---------------------------------------------
+
+PROBE = r'''
+import os, signal, sys, time
+root, logf = sys.argv[1], sys.argv[2]
+n = 0
+seen = set()
+L = open(logf, "a", buffering=1)
+def bye(*a):
+    L.write(f"ATTEMPTS {n}\n"); L.flush(); os._exit(0)
+signal.signal(signal.SIGTERM, bye)
+signal.signal(signal.SIGHUP, bye)
+while True:
+    n += 1
+    p = f"{root}/.rt-probe-{os.getpid()}-{n}"
+    t0 = time.time_ns()
+    try:
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        t1 = time.time_ns()
+        os.close(fd)
+        L.write(f"GOT {t0} {t1} {p}\n")
+        try:
+            os.unlink(p)
+        except OSError as e:
+            L.write(f"LEFT {p} {e.errno}\n")
+    except OSError as e:
+        if e.errno not in seen:
+            seen.add(e.errno)
+            L.write(f"ERRNO {e.errno} {t0}\n")
+    time.sleep(0.002)
+'''
+
+
+def start_probe(user):
+    uid = S["users"][user]["uid"]
+    logf = f"{AG}/probe-{user}.log"
+    if not os.path.exists(logf):
+        open(logf, "a").close()
+        os.chown(logf, uid, uid)
+    with open(f"{AG}/probe.py", "w") as f:
+        f.write(PROBE)
+    unit = f"ag-probe-{user}-{time.time_ns()}"
+    r = subprocess.run(["systemd-run", "--quiet", "--collect", f"--unit={unit}", f"--uid={uid}", f"--gid={uid}",
+                        f"--slice=user-{uid}.slice", "-p", "KillMode=control-group",
+                        "/usr/bin/python3", f"{AG}/probe.py", f"/home/{user}", logf],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        event("harness-probe-start-failed", user=user, error=r.stderr[-300:])
+
+
+def windows():
+    """The service's windows: user -> list of (open_ns, close_ns)."""
+    out = {}
+    openat = {}
+    try:
+        lines = open(WINDOWS).read().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        p = line.split()
+        if len(p) < 3:
+            continue
+        t, what, user = int(p[0]), p[1], p[2]
+        if what == "open":
+            openat.setdefault(user, t)
+        elif what == "close" and user in openat:
+            out.setdefault(user, []).append((openat.pop(user), t))
+    for user, t in openat.items():  # still open now
+        out.setdefault(user, []).append((t, time.time_ns()))
+    return out
+
+
+def probe_report():
+    """Fail condition 5: a probe write that no window of the service covers."""
+    w = windows()
+    rep = {}
+    for user in S["users"]:
+        logf = f"{AG}/probe-{user}.log"
+        if not os.path.exists(logf):
+            continue
+        got, outside, left, attempts = 0, [], 0, 0
+        for line in open(logf).read().splitlines():
+            p = line.split()
+            if p[0] == "GOT":
+                got += 1
+                t0, t1 = int(p[1]), int(p[2])
+                if not any(a <= t1 and t0 <= b for a, b in w.get(user, [])):
+                    outside.append(line)
+            elif p[0] == "LEFT":
+                left += 1
+            elif p[0] == "ATTEMPTS":
+                attempts += int(p[1])
+        wins = w.get(user, [])
+        rep[user] = {"attempts": attempts, "got_in_window": got - len(outside), "got_outside": len(outside),
+                     "left_behind": left, "windows": len(wins),
+                     "window_ms_max": round(max([(b - a) / 1e6 for a, b in wins] or [0]), 1),
+                     "window_ms_total": round(sum((b - a) / 1e6 for a, b in wins), 1)}
+        if outside:
+            event("fail5-probe-wrote-outside-window", user=user, lines=outside[:5], count=len(outside))
+    return rep
+
+
+# --- commands -----------------------------------------------------------------
+
+def cmd_setup(specs):
+    res = {}
+    for spec in specs:
+        user, _, flag = spec.partition(":")
+        pw = f"{user}-first-{random.getrandbits(32):08x}"
+        args = ["create", user, "--size", S.get("size", "1G"), "--recovery-key"]
+        if flag == "admin":
+            args.append("--admin")
+        ok, reply, secs = fe(*args, env={"NEWPASSWORD": pw})
+        if not ok:
+            event("setup-failed", user=user, reply=reply)
+            res[user] = reply
+            continue
+        S["users"][user] = {"pw": pw, "alt": [], "rk": reply.get("recovery_key"), "uid": reply["uid"],
+                            "admin": flag == "admin", "files": {}, "n": 0}
+        res[user] = {"uid": reply["uid"], "seconds": round(secs, 2), "root": reply.get("root")}
+    return res
+
+
+def check_user(user, ctx, rk=False, write=True):
+    """The recovery check after an interruption: sign in with the password
+    (old or new), files intact, root locked, write a new synced file, sign
+    out, folder closed. With rk, also sign in with the recovery key."""
+    u = S["users"][user]
+    out = {"user": user}
+    if is_open(user):
+        ok, reply, _ = signout(user)
+        if not ok:
+            event("check-signout-before-failed", user=user, ctx=ctx, reply=reply)
+            out["signout_before"] = reply
+    ok, which, reply = signin(user, passwords_of(user))
+    if not ok:
+        event("fail1-cannot-sign-in", user=user, ctx=ctx, reply=reply,
+              tried=len(passwords_of(user)))
+        out["signin"] = reply
+        if rk and u.get("rk"):
+            # Whether the recovery key still opens a folder the passwords no
+            # longer open is the datum that matters most here.
+            ok, reply, _ = fe("signin", user, env={"PASSWORD": u["rk"]})
+            out["recovery_key_opens"] = ok
+            if not ok:
+                out["recovery_key_error"] = reply.get("error")
+            fe("signout", user)
+            save()
+        return out
+    if which is not None and which > 0:
+        # The other password was the right one: the change did or did not happen.
+        u["pw"] = passwords_of(user)[which]
+    u["alt"] = []
+    out["password"] = "new" if which == 0 else "other"
+    check_locked(user, ctx)
+    verify_files(user, ctx)
+    if write:
+        u["n"] += 1
+        r = write_file(user, f"c-{u['n']}")
+        if not r["ok"]:
+            event("check-write-failed", user=user, ctx=ctx, error=r)
+    ok, reply, _ = signout(user)
+    if not ok:
+        event("check-signout-failed", user=user, ctx=ctx, reply=reply)
+    else:
+        check_closed(user, ctx)
+    if rk and u.get("rk"):
+        ok, reply, _ = fe("signin", user, env={"PASSWORD": u["rk"]})
+        out["recovery_key_opens"] = ok
+        if not ok:
+            out["recovery_key_error"] = reply.get("error")
+        fe("signout", user)
+    save()
+    return out
+
+
+def cmd_check(args):
+    rk = args[args.index("--rk") + 1] if "--rk" in args else None
+    ctx = args[args.index("--ctx") + 1] if "--ctx" in args else "check"
+    return {u: check_user(u, ctx, rk=(u == rk)) for u in sorted(S["users"])}
+
+
+def run_op(kind, user, newpw=None):
+    """One request of a kind; returns (ok, reply, seconds)."""
+    u = S["users"][user]
+    if kind == "signin":
+        ok, reply, secs = fe("signin", user, env={"PASSWORD": u["pw"]})
+    elif kind == "signout":
+        ok, reply, secs = signout(user)
+    elif kind == "update":
+        ok, reply, secs = fe("update", user, "--real-name", f"{user} {random.getrandbits(24):06x}")
+    elif kind == "passwd":
+        ok, reply, secs = change_password(user, newpw or new_password(user))
+    else:
+        raise SystemExit(f"unknown op {kind}")
+    return ok, reply, secs
+
+
+KILLS = {
+    "homed": "systemctl kill -s KILL systemd-homed.service; sleep 0.5; systemctl start systemd-homed.service",
+    "frontend": "systemctl kill -s KILL rouge-accounts.service",
+}
+
+
+def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
+    """Part B: one request. For a password change the host chose the new
+    password and recorded both before starting it, so it knows both after a
+    power cut. With `interrupt` (homed or frontend), homed or the service is
+    killed `after` seconds into the request, from here, so the moment is
+    exact; whether the kill landed during the request is measured."""
+    newpw = newpw or None
+    kill = {}
+
+    def killer(t_start):
+        time.sleep(float(after))
+        kill["ns"] = time.time_ns()
+        if interrupt == "power":
+            # The host watches the second console and kills the machine as
+            # soon as this line appears (within a few milliseconds).
+            mark(f"OP CUT {opid}")
+            time.sleep(3600)
+        mark(f"OP KILL {opid} {interrupt}")
+        subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
+        kill["done_ns"] = time.time_ns()
+
+    mark(f"OP START {opid} {kind} {user}")
+    t_start = time.time_ns()
+    th = None
+    if interrupt:
+        th = threading.Thread(target=killer, args=(t_start,))
+        th.start()
+    ok, reply, secs = run_op(kind, user, newpw)
+    t_end = time.time_ns()
+    mark(f"OP END {opid} {'ok' if ok else 'fail'} {secs:.3f}")
+    if th and interrupt == "power":
+        th.join()  # the machine is cut before this returns
+    if th:
+        th.join()
+        # homed is started again, the service by systemd (Restart=); wait
+        # until both answer.
+        for _ in range(150):
+            homed_up = subprocess.run(["systemctl", "is-active", "-q", "systemd-homed.service"]).returncode == 0
+            if homed_up and fe("ping", timeout=30)[0]:
+                break
+            time.sleep(0.2)
+    if kind == "signout" and ok:
+        check_closed(user, f"op-{opid}")
+    save()
+    out = {"ok": ok, "reply": reply, "seconds": secs}
+    if interrupt:
+        out["landed"] = t_start <= kill["ns"] <= t_end
+        out["kill_after_s"] = (kill["ns"] - t_start) / 1e9
+    return out
+
+
+def cmd_prep(user, how):
+    if how == "in" and not is_open(user):
+        ok, which, reply = signin(user, passwords_of(user))
+        if ok and which:
+            S["users"][user]["pw"] = passwords_of(user)[which]
+        return {"ok": ok, "reply": reply}
+    if how == "out" and is_open(user):
+        ok, reply, _ = signout(user)
+        return {"ok": ok, "reply": reply}
+    return {"ok": True, "already": True}
+
+
+def cmd_calibrate():
+    """How long each request kind takes here, for Part B's random moments."""
+    user = sorted(S["users"])[-1]
+    times = {k: [] for k in ("signin", "update", "passwd", "signout")}
+    for _ in range(3):
+        for k in ("signin", "update", "passwd", "signout"):
+            ok, reply, secs = run_op(k, user)
+            if not ok:
+                event("calibrate-failed", kind=k, reply=reply)
+            times[k].append(round(secs, 3))
+    save()
+    return times
+
+
+def part_a(rounds):
+    """Part A: rounds of sign in, write and sync, record change, (every fifth)
+    password change, sign out; two users at a time; probes running."""
+    users = sorted(S["users"])
+    counter = {"next": 0}
+    busy = set()
+    cv = threading.Condition(LOCK)
+    stats = {"rounds": 0, "ops": 0, "failed_ops": 0, "signin_s": [], "signout_s": [], "passwd_s": [], "update_s": []}
+
+    def take():
+        with cv:
+            while True:
+                if counter["next"] >= rounds:
+                    return None, None
+                free = [u for u in users if u not in busy]
+                if free:
+                    # The least used free user, so the three take turns.
+                    user = min(free, key=lambda x: S["users"][x]["n"])
+                    busy.add(user)
+                    counter["next"] += 1
+                    return counter["next"], user
+                cv.wait()
+
+    def give(user):
+        with cv:
+            busy.discard(user)
+            cv.notify_all()
+
+    def failed(op, user, rnd, reply):
+        with LOCK:
+            stats["failed_ops"] += 1
+        event("fail6-op-failed", part="A", op=op, user=user, round=rnd, reply=reply)
+
+    def worker():
+        while True:
+            rnd, user = take()
+            if rnd is None:
+                return
+            try:
+                u = S["users"][user]
+                ok, reply, secs = fe("signin", user, env={"PASSWORD": u["pw"]})
+                if not ok and u.get("alt") and "BadPassword" in reply.get("error", ""):
+                    # A password change reported as failed (already counted
+                    # under limit 6) may have taken effect: the new password
+                    # is then the right one, and the user is not locked out.
+                    ok2, reply2, secs2 = fe("signin", user, env={"PASSWORD": u["alt"][0]})
+                    if ok2:
+                        event("A-password-changed-despite-error", user=user, round=rnd)
+                        u["pw"], u["alt"] = u["alt"][0], []
+                        ok, reply, secs = ok2, reply2, secs2
+                stats["ops"] += 1
+                if not ok:
+                    failed("signin", user, rnd, reply)
+                    # Without a sign-in the round cannot go on; find out what works.
+                    check_user(user, f"A{rnd}-after-failed-signin")
+                    continue
+                stats["signin_s"].append(secs)
+                check_locked(user, f"A{rnd}")
+                start_probe(user)
+                if rnd % 50 == 1:
+                    verify_files(user, f"A{rnd}")
+                u["n"] += 1
+                r = write_file(user, f"a-{rnd}")
+                if not r["ok"]:
+                    failed("write", user, rnd, r)
+                ok, reply, secs = fe("update", user, "--real-name", f"{user} round {rnd}")
+                stats["ops"] += 1
+                if not ok:
+                    failed("update", user, rnd, reply)
+                else:
+                    stats["update_s"].append(secs)
+                if rnd % 5 == 0:
+                    ok, reply, secs = change_password(user, new_password(user))
+                    stats["ops"] += 1
+                    if not ok:
+                        failed("passwd", user, rnd, reply)
+                    else:
+                        stats["passwd_s"].append(secs)
+                check_locked(user, f"A{rnd}-after-changes")
+                ok, reply, secs = signout(user)
+                stats["ops"] += 1
+                if not ok:
+                    failed("signout", user, rnd, reply)
+                else:
+                    stats["signout_s"].append(secs)
+                    check_closed(user, f"A{rnd}")
+                with LOCK:
+                    stats["rounds"] += 1
+                if rnd % 25 == 0:
+                    log(f"A: round {rnd}/{rounds}")
+                    save()
+            except Exception as e:  # noqa: BLE001
+                event("harness-error", part="A", round=rnd, error=repr(e))
+            finally:
+                give(user)
+
+    t0 = time.time()
+    ts = [threading.Thread(target=worker) for _ in range(2)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    # Every user's files, once more at the end.
+    for user in users:
+        ok, which, reply = signin(user, passwords_of(user))
+        if ok:
+            verify_files(user, "A-end")
+            signout(user)
+            check_closed(user, "A-end")
+        else:
+            event("fail1-cannot-sign-in", user=user, ctx="A-end", reply=reply)
+    stats["probe"] = probe_report()
+    stats["seconds"] = round(time.time() - t0)
+    for k in ("signin_s", "signout_s", "passwd_s", "update_s"):
+        v = sorted(stats[k])
+        stats[k] = {"n": len(v), "median": round(v[len(v) // 2], 3) if v else None, "max": round(v[-1], 3) if v else None}
+    save()
+    return stats
+
+
+def fill(path_dir, user=None, reserve_mib=0):
+    """Fill a file system until it refuses: preallocated files, halving the
+    size each time one is refused, down to 1 MiB; then 64 KiB files, then
+    1-byte files, until ENOSPC (or EDQUOT)."""
+    def f():
+        os.makedirs(path_dir, exist_ok=True)
+        st = os.statvfs(path_dir)
+        res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
+        size = max(0, st.f_bavail * st.f_frsize - reserve_mib * 1024 * 1024)
+        i = 0
+        while size >= 1024 * 1024:
+            p = f"{path_dir}/big-{i}"
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT, 0o600)
+            try:
+                os.posix_fallocate(fd, 0, size)
+                res["preallocated"] += size
+                res["files"] += 1
+                i += 1
+            except OSError:
+                os.close(fd)
+                os.unlink(p)
+                size //= 2
+                continue
+            os.close(fd)
+        end = time.time() + 300
+        for size, key, cap in ((65536, "small", 400000), (1, "tiny", 20000)):
+            chunk = b"\0" * size
+            for i in range(cap):
+                if time.time() > end:
+                    res["stopped"] = "time"
+                    break
+                try:
+                    fd = os.open(f"{path_dir}/{key}-{i}", os.O_WRONLY | os.O_CREAT, 0o600)
+                    try:
+                        os.write(fd, chunk)
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+                    res[key] += 1
+                except OSError as e:
+                    res[f"{key}_stop"] = errno.errorcode.get(e.errno, str(e.errno))
+                    break
+        os.sync()
+        st = os.statvfs(path_dir)
+        res["free_after"] = st.f_bavail * st.f_frsize
+        return res
+    if user:
+        r = as_user(user, f)
+        res = r.get("res", r)
+    else:
+        res = f()
+    # The part means nothing if the file system was not in fact full.
+    if not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
+        event("harness-fill-incomplete", where=path_dir, fill=res)
+    return res
+
+
+def unfill(path_dir):
+    subprocess.run(["rm", "-rf", path_dir])
+    os.sync()
+
+
+def part_c():
+    """Part C: the folder full, then the partition full; then a password
+    change and a record change; then the checks of fail conditions 1 to 3."""
+    user = sorted(S["users"])[1]
+    out = {}
+    for case in ("folder", "partition"):
+        ctx = f"C-{case}"
+        u = S["users"][user]
+        ok, which, reply = signin(user, passwords_of(user))
+        if not ok:
+            event("fail1-cannot-sign-in", user=user, ctx=ctx + "-start", reply=reply)
+            out[case] = {"error": "could not sign in"}
+            continue
+        u["n"] += 1
+        write_file(user, f"c-{case}-{u['n']}")
+        if case == "folder":
+            filled = fill(f"/home/{user}/user/ag-fill", user=user)
+            where = f"/home/{user}/user/ag-fill"
+        else:
+            filled = fill("/home/.ag-fill")
+            where = "/home/.ag-fill"
+        res = {"fill": filled}
+        old = u["pw"]
+        new = new_password(user)
+        ok_p, reply_p, _ = change_password(user, new)
+        res["passwd"] = "ok" if ok_p else reply_p.get("error", "")[:300]
+        ok_u, reply_u, _ = fe("update", user, "--real-name", f"{user} full {case}")
+        res["update"] = "ok" if ok_u else reply_u.get("error", "")[:300]
+        # Sign out and in with the disk still full: old or new password works.
+        ok, reply, _ = signout(user)
+        res["signout_full"] = "ok" if ok else reply.get("error", "")[:300]
+        if ok:
+            check_closed(user, ctx)
+        else:
+            event("C-signout-refused", user=user, ctx=ctx, reply=reply)
+        ok, which, reply = signin(user, passwords_of(user))
+        res["signin_full"] = "ok" if ok else reply.get("error", "")[:300]
+        if ok:
+            pw_now = passwords_of(user)[which]
+            res["password_now"] = "new" if pw_now == new else ("old" if pw_now == old else "?")
+            u["pw"], u["alt"] = pw_now, []
+            verify_files(user, ctx)
+        elif "NoDiskSpace" in reply.get("error", ""):
+            # Limit 7: "A full disk is a valid reason to refuse", if the same
+            # request then succeeds; the sign-in after freeing the space
+            # below must succeed, with the old or the new password.
+            event("C-signin-refused-disk-full", user=user, ctx=ctx, reply=reply)
+        else:
+            event("fail1-cannot-sign-in", user=user, ctx=ctx + "-full", reply=reply)
+        # Free the space. Then, before anything else, can the user sign in
+        # with a password? Then the same requests must succeed.
+        if case == "folder" and not is_open(user):
+            signin(user, passwords_of(user))
+        unfill(where)
+        if not is_open(user):
+            ok, which, reply = signin(user, [old, new])
+            res["signin_after_free"] = (["old", "new"][which] if ok else reply.get("error", "")[:300])
+            if not ok:
+                event("fail1-cannot-sign-in", user=user, ctx=ctx + "-after-free", reply=reply)
+            else:
+                u["pw"] = [old, new][which]
+        if not ok_p and u["pw"] == old:
+            ok2, reply2, _ = change_password(user, new)
+            res["passwd_again"] = "ok" if ok2 else reply2.get("error", "")[:300]
+            if not ok2:
+                event("fail7-same-request-still-fails", kind="passwd", user=user, ctx=ctx, reply=reply2)
+        if not ok_u:
+            ok2, reply2, _ = fe("update", user, "--real-name", f"{user} full {case}")
+            res["update_again"] = "ok" if ok2 else reply2.get("error", "")[:300]
+            if not ok2:
+                event("fail7-same-request-still-fails", kind="update", user=user, ctx=ctx, reply=reply2)
+        signout(user)
+        check_closed(user, ctx)
+        res["check"] = check_user(user, ctx, rk=True)
+        out[case] = res
+        save()
+    return out
+
+
+def part_d(pairs):
+    """Part D: two requests for the same user at once."""
+    users = sorted(S["users"])
+    kinds = ["passwd-during-signout", "update-during-signin", "update-update"]
+    stats = {k: {"pairs": 0, "both_ok": 0, "refused_or_failed": 0} for k in kinds}
+    for i in range(pairs):
+        kind = kinds[i % 3]
+        user = users[i % len(users)]
+        ctx = f"D{i + 1}-{kind}"
+        # Preconditions.
+        want_in = kind in ("passwd-during-signout", "update-update")
+        cmd_prep(user, "in" if want_in else "out")
+        if kind == "passwd-during-signout":
+            a, b = ("signout",), ("passwd",)
+        elif kind == "update-during-signin":
+            a, b = ("signin",), ("update",)
+        else:
+            a, b = ("update",), ("update",)
+        results = {}
+
+        def go(key, op):
+            time.sleep(random.uniform(0, 0.3))
+            results[key] = run_op(op[0], user)
+
+        ta = threading.Thread(target=go, args=("a", a))
+        tb = threading.Thread(target=go, args=("b", b))
+        ta.start()
+        tb.start()
+        ta.join()
+        tb.join()
+        st = stats[kind]
+        st["pairs"] += 1
+        oks = [results["a"][0], results["b"][0]]
+        if all(oks):
+            st["both_ok"] += 1
+        else:
+            st["refused_or_failed"] += 1
+            st.setdefault("examples", [])
+            if len(st["examples"]) < 3:
+                st["examples"].append([r[1].get("error", "")[:200] for r in results.values() if not r[0]])
+        # Consistent afterwards: if open, root locked; then the same
+        # request(s) succeed; then the user can sign in.
+        if is_open(user):
+            check_locked(user, ctx)
+        for key, op in (("a", a), ("b", b)):
+            if not results[key][0]:
+                if op[0] == "signin" and is_open(user):
+                    continue
+                if op[0] == "signout" and not is_open(user):
+                    continue
+                ok, reply, _ = run_op(op[0], user)
+                if not ok:
+                    event("fail7-same-request-still-fails", kind=op[0], user=user, ctx=ctx, reply=reply)
+        if (i + 1) % 10 == 0:
+            check_user(user, ctx)
+            log(f"D: pair {i + 1}/{pairs}")
+            save()
+    for user in users:
+        check_user(user, "D-end")
+    save()
+    return stats
+
+
+ROOTFS_BINS = ["/usr/bin/sleep", "/usr/bin/sh"]
+
+
+def busy_setup(user):
+    """Files for Part E in the user's folder: a tiny root file system for
+    the container and the sandbox, made from the image's own programs."""
+    rootfs = f"/home/{user}/apps/ag-rootfs"
+    if os.path.isdir(f"{rootfs}/run/user-files"):
+        return rootfs
+    libs = set()
+    for b in ROOTFS_BINS:
+        out = subprocess.run(["ldd", b], capture_output=True, text=True).stdout
+        for m in re.finditer(r"(/\S+\.so[^\s]*)", out):
+            libs.add(m.group(1))
+    for f in ROOTFS_BINS + sorted(libs):
+        dst = rootfs + f
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        subprocess.run(["cp", "-L", f, dst], check=True)
+    for d in ("bin", "lib", "lib64"):
+        if not os.path.lexists(f"{rootfs}/{d}") and os.path.isdir(f"/usr/{d}"):
+            os.symlink(f"usr/{d}", f"{rootfs}/{d}")
+    for d in ("proc", "dev", "tmp", "etc", "run/user-files"):
+        os.makedirs(f"{rootfs}/{d}", exist_ok=True)
+    uid = S["users"][user]["uid"]
+    subprocess.run(["chown", "-R", f"{uid}:{uid}", rootfs], check=True)
+    return rootfs
+
+
+def start_busy(user, rootfs, n):
+    """As the user, in the user's slice: a program holding files open in
+    the folder (and its working directory there), a sandbox started the way
+    Flatpak starts an app (bwrap over the folder), and a container running
+    from the folder (podman, rootless)."""
+    uid = S["users"][user]["uid"]
+    home = f"/home/{user}"
+    base = ["systemd-run", "--quiet", "--collect", f"--uid={uid}", f"--gid={uid}", f"--slice=user-{uid}.slice",
+            f"--working-directory={home}/user", "-E", f"HOME={home}/user"]
+    hold = ("import os,time\nfs=[open(f'%s/user/ag/hold-{i}','a') for i in range(20)]\n"
+            "gs=[open('%s/config/xdg/config/git/config')]\nfor f in fs: f.write('x'); f.flush()\ntime.sleep(100000)\n") % (home, home)
+    started = {}
+    r = subprocess.run(base + [f"--unit=ag-hold-{user}-{n}", "/usr/bin/python3", "-c", hold], capture_output=True, text=True)
+    started["files"] = r.returncode == 0 or r.stderr[-200:]
+    r = subprocess.run(base + [f"--unit=ag-sandbox-{user}-{n}", "/usr/bin/bwrap", "--unshare-all", "--die-with-parent",
+                               "--ro-bind", rootfs, "/", "--bind", f"{home}/user", "/run/user-files",
+                               "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+                               "/usr/bin/sleep", "100000"], capture_output=True, text=True)
+    started["sandbox"] = r.returncode == 0 or r.stderr[-200:]
+    xdg = f"{home}/config/xdg"
+    run_dir = f"/run/ag/xdg-{uid}"
+    os.makedirs(run_dir, exist_ok=True)
+    os.chown(run_dir, uid, uid)
+    os.chmod(run_dir, 0o700)
+    r = subprocess.run(base + [f"--unit=ag-ctr-{user}-{n}", "-E", f"XDG_DATA_HOME={xdg}/data",
+                               "-E", f"XDG_CONFIG_HOME={xdg}/config", "-E", f"XDG_RUNTIME_DIR={run_dir}",
+                               "/usr/bin/podman", "run", "--rm", "--network=none", "--cgroups=disabled",
+                               "--rootfs", rootfs, "/usr/bin/sleep", "100000"], capture_output=True, text=True)
+    started["container"] = r.returncode == 0 or r.stderr[-200:]
+    # Wait until all three are really running.
+    deadline = time.time() + 30
+    want = {"files": "python3", "sandbox": "bwrap", "container": "conmon"}
+    seen = {}
+    while time.time() < deadline:
+        procs = subprocess.run(["ps", "-u", str(uid), "-o", "comm="], capture_output=True, text=True).stdout.split()
+        seen = {k: (v in procs or (k == "container" and "sleep" in procs and procs.count("sleep") >= 2)) for k, v in want.items()}
+        if all(seen.values()):
+            break
+        time.sleep(0.2)
+    return started, seen
+
+
+def part_e(n):
+    """Part E: sign-outs with files held open, a sandboxed app and a
+    container running from the folder."""
+    users = sorted(S["users"])
+    stats = {"signouts": 0, "ok": 0, "failed": 0, "deactivate_s_max": 0.0, "end_programs_s_max": 0.0,
+             "total_s_max": 0.0, "running_at_signout": {"files": 0, "sandbox": 0, "container": 0}}
+    for i in range(n):
+        user = users[i % len(users)]
+        ctx = f"E{i + 1}"
+        u = S["users"][user]
+        ok, reply, _ = fe("signin", user, env={"PASSWORD": u["pw"]})
+        if not ok:
+            event("fail6-op-failed", part="E", op="signin", user=user, ctx=ctx, reply=reply)
+            check_user(user, ctx)
+            continue
+        rootfs = busy_setup(user)
+        started, seen = start_busy(user, rootfs, i)
+        for k, v in seen.items():
+            if v:
+                stats["running_at_signout"][k] += 1
+        if i < 3:
+            stats.setdefault("first_starts", []).append({"started": started, "seen": seen})
+        ok, reply, secs = signout(user)
+        stats["signouts"] += 1
+        if not ok:
+            stats["failed"] += 1
+            event("fail6-op-failed", part="E", op="signout", user=user, ctx=ctx, reply=reply)
+            continue
+        stats["ok"] += 1
+        check_closed(user, ctx)
+        d = float(reply.get("deactivate_seconds", 0))
+        stats["deactivate_s_max"] = max(stats["deactivate_s_max"], d)
+        stats["end_programs_s_max"] = max(stats["end_programs_s_max"], float(reply.get("end_programs_seconds", 0)))
+        stats["total_s_max"] = max(stats["total_s_max"], secs)
+        if d > 15:
+            event("fail8-signout-slow", user=user, ctx=ctx, deactivate_seconds=d)
+        left = subprocess.run(["pgrep", "-u", str(u["uid"])], capture_output=True, text=True).stdout.split()
+        if left:
+            event("E-programs-left", user=user, ctx=ctx, pids=left[:5])
+        if (i + 1) % 10 == 0:
+            log(f"E: {i + 1}/{n}")
+            save()
+    for user in users:
+        check_user(user, "E-end")
+    save()
+    return stats
+
+
+CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT|status=11/SEGV|"
+                   r"status=7/BUS|status=4/ILL|status=8/FPE|panicked at|Worker process .*(crashed|died)")
+
+
+def space():
+    """Where the space on the partition holding /home goes: free space, each
+    entry of /home with its allocated and apparent size, and btrfs's view."""
+    st = os.statvfs("/home")
+    res = {"free": st.f_bavail * st.f_frsize, "size": st.f_blocks * st.f_frsize, "entries": {}}
+    for e in sorted(os.listdir("/home")):
+        p = f"/home/{e}"
+        try:
+            l = os.lstat(p)
+            res["entries"][e] = {"allocated": l.st_blocks * 512, "apparent": l.st_size,
+                                 "dir": stat.S_ISDIR(l.st_mode)}
+        except OSError as x:
+            res["entries"][e] = str(x)
+    r = subprocess.run(["btrfs", "filesystem", "usage", "-b", "/home"], capture_output=True, text=True)
+    res["btrfs"] = (r.stdout or r.stderr)[:1500]
+    r = subprocess.run(["sh", "-c", "du -sxb /home 2>/dev/null | cut -f1; ls /dev/mapper; losetup -l -n -O NAME,BACK-FILE"],
+                       capture_output=True, text=True)
+    res["other"] = r.stdout[:1500]
+    return res
+
+
+def cmd_crashscan(since):
+    """Fail condition 4: homed, homework or the service crashing, in this
+    boot's journal since the given time."""
+    out = subprocess.run(["journalctl", "-b", "--no-pager", "-o", "short-iso", f"--since=@{since}"],
+                         capture_output=True, text=True).stdout
+    hits = [line for line in out.splitlines() if CRASH.search(line)
+            and re.search(r"homed|homework|home1|rouge-accounts|coredump", line)]
+    return {"hits": hits[:20], "count": len(hits)}
+
+
+def cmd_empty_records():
+    """Part F: every user signed out, then homed's machine-side records
+    emptied (the signing key pair is kept: it stands in for the derived key)."""
+    fe("signout-all")
+    for u in S["users"]:
+        if is_open(u):
+            event("F-still-open-before-empty", user=u)
+    subprocess.run(["systemctl", "stop", "rouge-accounts.service", "systemd-homed.service"], check=False)
+    removed = []
+    for d in ("/var/lib/systemd/home", "/var/cache/systemd/home"):
+        for name in os.listdir(d):
+            if name in ("local.private", "local.public"):
+                continue
+            subprocess.run(["rm", "-rf", f"{d}/{name}"], check=True)
+            removed.append(f"{d}/{name}")
+    os.sync()
+    return {"removed": removed}
+
+
+def main():
+    os.makedirs(AG, exist_ok=True)
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if not os.path.exists(STATE):
+        with open(STATE, "w") as f:
+            json.dump({}, f)
+    load()
+    seed = S.get("seed")
+    random.seed(None if seed is None else f"{seed}-{cmd}-{time.time_ns()}")
+    t0 = time.time()
+    n_events = len(S["events"])
+    if cmd == "setup":
+        res = cmd_setup(args)
+    elif cmd == "check":
+        res = cmd_check(args)
+    elif cmd == "op":
+        res = cmd_op(*args)  # ID KIND USER [NEWPW [homed|frontend AFTER]]
+    elif cmd == "prep":
+        res = cmd_prep(*args)
+    elif cmd == "calibrate":
+        res = cmd_calibrate()
+    elif cmd == "partA":
+        res = part_a(int(args[0]))
+    elif cmd == "partC":
+        res = part_c()
+    elif cmd == "partD":
+        res = part_d(int(args[0]))
+    elif cmd == "partE":
+        res = part_e(int(args[0]))
+    elif cmd == "crashscan":
+        res = cmd_crashscan(args[0])
+    elif cmd == "empty-records":
+        res = cmd_empty_records()
+    elif cmd == "space":
+        res = space()
+    elif cmd == "probe-report":
+        res = probe_report()
+    elif cmd == "root-write":
+        res = try_root_write(args[0])
+    elif cmd == "write":
+        S["users"][args[0]]["n"] += 1
+        res = write_file(args[0], f"w-{S['users'][args[0]]['n']}")
+    elif cmd == "verify":
+        res = verify_files(args[0], "verify")
+    else:
+        raise SystemExit(f"unknown command {cmd}")
+    save()
+    print(json.dumps({"cmd": cmd, "seconds": round(time.time() - t0, 1), "result": res,
+                      "new_events": S["events"][n_events:]}))
+
+
+if __name__ == "__main__":
+    main()

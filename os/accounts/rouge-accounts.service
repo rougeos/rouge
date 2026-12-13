@@ -1,0 +1,19 @@
+[Unit]
+Description=Account service (the front end over systemd-homed)
+Requires=rouge-machine-area.service
+Wants=systemd-homed.service
+# Stopped before homed and the machine area: at shutdown it signs every
+# signed-in user out (ExecStop), so nothing else needs to call homed.
+After=rouge-machine-area.service systemd-homed.service systemd-homed-activate.service
+# It must come back however often it stops: no start limit.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/rouge-accounts serve
+ExecStop=/usr/bin/rouge-accounts signout-all
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

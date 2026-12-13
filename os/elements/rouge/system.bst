@@ -69,6 +69,8 @@ depends:
 - freedesktop-sdk.bst:vm/mesa-default.bst
 - rouge/bootc.bst
 - rouge/bootc-config.bst
+- rouge/machine-area.bst
+- rouge/accounts.bst
 
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst).
