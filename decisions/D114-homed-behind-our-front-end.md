@@ -10,6 +10,7 @@ refined_by: []
 specs:
   - specs/04-state-model.md
   - specs/proofs/file-plan.md
+  - specs/23-accounts-build.md
 ---
 
 # D114: Accounts build on systemd-homed behind our own front end, if it passes a stress test
@@ -62,6 +63,12 @@ The stress test runs on our own image: sign-in, password change, record update a
 - Few desktops ship homed yet; GNOME OS named it a blocker for its stable release in February 2026.
 
 The owner then asked whether to use systemd at all, or write our own. That was a separate question, Q113, decided later the same day in [D123](D123-keep-systemd.md): systemd stays.
+
+## Outcome of the stress test
+
+The test ran at full counts on 2026-12-12 and failed. One power cut during a password change left a user whom neither the old nor the new password let in: homed destroys the old password's key slot before any copy of the new record exists. The recovery key repaired it, but the test's first fail condition forbids needing one. The failure is homed's own, not our front end's, so the condition this decision set is not met.
+
+The decision is not changed by this record. The choice it foresaw, a small carried homed patch or our own account service, is open as Q120 and is the owner's. The detail is in [23-accounts-build.md](../specs/23-accounts-build.md) sections 5.2 and 6.12.
 
 ## Supersedes and superseded by
 

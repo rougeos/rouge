@@ -169,6 +169,8 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 ### 3.6 Offline protection: the machine area (decided: D110)
 
+**As built in week four** ([23-accounts-build.md](23-accounts-build.md) section 2.1): a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a secret the TPM derives, holding homed's records. It is not yet bound to our signed boot policy, so today it protects against a removed disk and not against another system booted on the same machine.
+
 #### 3.6.1 The design in plain words
 
 - The machine gets one small encrypted area of its own, built like a user's folder and sitting beside the users' folders, so nothing is encrypted twice.
@@ -326,7 +328,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 
 ### 6.4 Quotas, and agents after a reboot
 
-- **Quotas.** Each homed LUKS image has a size. homed grows and shrinks it at sign-in and sign-out (`--auto-resize-mode`, default `shrink-and-grow` for LUKS2 with btrfs) and rebalances free space between homes by weight (`--rebalance-weight`) ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). Each user's apps, runtimes and images count against their own folder (D34).
+- **Quotas.** Each homed LUKS image has a size. homed grows and shrinks it at sign-in and sign-out (`--auto-resize-mode`, default `shrink-and-grow` for LUKS2 with btrfs) and rebalances free space between homes by weight (`--rebalance-weight`) ([homectl](https://www.freedesktop.org/software/systemd/man/latest/homectl.html)). Each user's apps, runtimes and images count against their own folder (D34). **Measured in week four:** homed's default storage lost about 256 MiB of the partition per sign-in on btrfs, and sparse images let a full partition lock a user out; the build turns resizing off and keeps folders allocated in full, as a stand-in until Q121 is decided ([23-accounts-build.md](23-accounts-build.md) sections 6.6 and 6.7).
 - **Agents after a reboot** wait for their user, even though the machine may now be online. Options:
   1. Accept it (default).
   2. **"Restart and resume", once** (recommended addition, Q49). Before an update reboot started by a signed-in user, the session enrolls a single-use unlock secret for that user's folder, sealed to the TPM under the next boot's signed policy. At boot it unlocks that folder, starts the user's network and agents, shows the lock screen, and is removed. This is Android's [Resume on Reboot](https://source.android.com/docs/core/ota/resume-on-reboot) and macOS's `fdesetup authrestart` **(from memory)**. homed does not offer it. It can be approximated with a temporary second password **(unverified that homed allows several on one LUKS home)**, or done in our own unlock service.
@@ -387,7 +389,7 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 - The greeter talks to homed directly: lists homes, reads account cards, offers the recovery key and FIDO2.
 - It switches language, layout and visual accessibility as tiles are selected, and hosts the screen-reader shortcut. It has no factory-reset action: only an administrator can factory-reset (D112).
-- Session start still goes through PAM (`pam_systemd_home`, `pam_systemd`). A small login daemon (greetd, or our own) is enough. No GDM, and no AccountsService, which freedesktop-sdk lacks (07 section 11).
+- Session start still goes through PAM (`pam_systemd_home`, `pam_systemd`). **To change:** `pam_systemd_home` calls homed directly, past our service; session start should go through the service, which needs our own PAM configuration in place of freedesktop-sdk's (Q123; [23-accounts-build.md](23-accounts-build.md) section 11). A small login daemon (greetd, or our own) is enough. No GDM, and no AccountsService, which freedesktop-sdk lacks (07 section 11).
 
 ### 8.3 NetworkManager and BlueZ
 
@@ -402,7 +404,8 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - Every TPM call here uses an encrypted session, so the results cannot be read off the bus of a discrete TPM.
 - Someone who takes over the TPM can replace this key (3.6.3). Every derived value then changes, and the machine area's sign-in check catches it.
 - **Proven:** the machine area's secret, computed this way (proof, step 4; section 3.6.2). The other derived values were not tested.
-- **Built, for the machine ID only** ([08](08-base-build.md) section 7.2; x86_64, software TPM): the initrd creates a primary keyed-hash key in the TPM's owner hierarchy and takes the HMAC of a fixed label. A primary key is derived by the TPM from its seed and the key's template, so the same key comes back at every boot and nothing is stored, which differs from the non-volatile key described above. The key has to be created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`); with tpm2-tools' default attributes the TPM refuses it. The ID is ready before PID 1 reads it and is the same after a reboot (test E1). Not built: the binding to our signed boot policy, the encrypted session, and the other derived values.
+- **Built, for the machine ID only** ([08](08-base-build.md) section 7.2; x86_64, software TPM): the initrd creates a primary keyed-hash key in the TPM's owner hierarchy and takes the HMAC of a fixed label. A primary key is derived by the TPM from its seed and the key's template, so the same key comes back at every boot and nothing is stored, which differs from the non-volatile key described above. The key has to be created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`); with tpm2-tools' default attributes the TPM refuses it. The ID is ready before PID 1 reads it and is the same after a reboot (test E1). Not built: the binding to our signed boot policy, the encrypted session, and the other derived values. Since week four the key is also made with `noda` (no dictionary-attack protection): with an empty authorization value the protection guarded nothing, and power cuts were counted as failed authorizations until the TPM refused the key ([23-accounts-build.md](23-accounts-build.md) section 6.9). The derived ID changed with the template.
+- **Built, for the machine area** ([23-accounts-build.md](23-accounts-build.md) section 2.1): its secret is the HMAC of a second label under a key of the same kind. homed's signing key pair is homed's own, kept inside the area, as the stand-in for the derived key. Not built: the same list as above, plus per-user key slots and a TPM-less mode.
 - **Unverified:** whether homed accepts a key pair we provide this way (its key type and format).
 - Without a TPM: machine ID from the firmware UUID, NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
 
@@ -589,7 +592,7 @@ Success: steps 2 to 6 work without patching homed or NetworkManager (or with sma
 13. The machine area at 128 MiB with btrfs.
 14. The sign-in path opening the area with a user's slot, with `--disable-external-tokens --key-slot N`, against a planted token.
 
-### 14.1 The homed stress test (Q118; proposed by the orchestrator, not run)
+### 14.1 The homed stress test (Q118; run on 2026-12-12: fails)
 
 D114 keeps systemd-homed only if it passes a stress test on our own image. This section says what the test runs and what counts as passing. It is written around the failures the proof actually produced (section 8.1): a user locked out for good after a record write failed, a folder left open after sign-out, and one homed crash.
 
@@ -640,6 +643,15 @@ And these limits:
 **What passing shows.** No lockout in 300 interruptions means the chance of a lockout per interruption is probably under 1 in 100 (95% confidence). It does not show the chance is zero. That is why the recovery key (D120) stays the last resort, and why a shorter version of the test (50 rounds, 20 interruptions) then runs on every build, so that a systemd update that breaks this is caught.
 
 **If it fails.** Look first at whether the failure is in our front end or in homed. A front-end bug is fixed and the test repeated. A lockout or lost file that comes from homed itself means the D114 condition is not met: the choice is then a small carried homed patch, if one fixes it, or our own account service. That choice goes back to the owner.
+
+**Result (2026-12-12).** The test ran at full counts on x86_64 under Secure Boot with test keys (run 49028093396; record in [23-accounts-build.md](23-accounts-build.md) section 5.2). It fails.
+
+- Passed: Part A (1,000 rounds; every write a user's program got into the root fell inside a window), Part B with homed killed (100) and with our service killed (100), Parts C, D and E.
+- Failed, Part B with power cuts: one cut during a password change left a user whom neither the old nor the new password let in. homed had destroyed the old password's key slot before any copy of the new record existed ([23](23-accounts-build.md) section 6.12). The recovery key repaired it, which fail condition 1 does not allow. This is homed's own, so the D114 condition is not met and the choice is the owner's (Q120).
+- Failed, Part F: five sign-ins were refused for lack of disk space after 95 restarts, because homed gives a folder's free space back and allocates it again when it takes the folder back in ([23](23-accounts-build.md) section 6.13).
+- An earlier full run (49013926086) failed on three faults that were then fixed: a space leak from homed's default storage, our service failing to lock a root again while a file was open in it, and the TPM's dictionary-attack lockout after power cuts ([23](23-accounts-build.md) sections 6.7, 6.10, 6.9).
+- Part C's meaning depends on the storage choice (Q121): with folders kept fully allocated, a full partition cannot reach a folder at all.
+- The short version (50 rounds, 20 interruptions) now runs after every build.
 
 **Not covered here.** Sleep and wake with a user signed in ([22](22-sleep-and-power.md)); binding the folder to the TPM (D120; [21](21-boot-integrity.md) section 6.6); taking in a folder made on another machine.
 
