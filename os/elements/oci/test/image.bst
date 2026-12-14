@@ -1,6 +1,7 @@
 # The TEST image: the product image plus a root shell on the serial
-# console, so that CI can run checks inside the booted system. It must
-# never be published or installed on a real machine.
+# console and on the screen, so that CI (and the hardware lab) can run
+# checks inside the booted system. It must never be published or installed
+# on a real machine, except the lab's test machine (lab/README.md).
 kind: script
 
 (@):
@@ -18,7 +19,7 @@ build-depends:
 
 variables:
   variant-id: test
-  variant-name: TEST, autologin on the serial console
+  variant-name: TEST, autologin on the serial and virtual consoles
   # Serial last: systemd's status output and emergency messages go there,
   # where the test harness reads them.
   console-kargs: '"console=tty0", "console=%{serial-console},115200n8"'

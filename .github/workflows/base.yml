@@ -9,9 +9,9 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from; base/week4 is this week's work.
+  # that every branch can restore from; base/week5 is this week's work.
   push:
-    branches: [main, base/week3, base/week4]
+    branches: [main, base/week3, base/week4, base/week5]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -43,6 +43,10 @@ on:
         type: choice
         options: [short, full]
         default: short
+      lab-disk:
+        description: Publish the installed test disk and its public test certificates for the hardware lab (lab/README.md)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -260,6 +264,8 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+      # The hardware lab's disk: on every push to this week's branch, and by hand.
+      lab-disk: ${{ github.ref == 'refs/heads/base/week5' || inputs.lab-disk == true }}
 
   accounts:
     needs: image
