@@ -991,6 +991,19 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 
 **Reading:** the closest match to the developer experience asked for, with animation to match, at a memory cost between Dioxus and React on Bun. The risks are its age and pace, the lack of SQLite and system access from TSX without Rust, and that our look would be a design system and not something the OS imposes.
 
+**A Linux backend without GTK (desk work on the 0.9.0 source, after D54).** Feasible, and large.
+
+- **What a backend implements:** four interfaces. The engine sends batches of 44 kinds of mount item and 68 commands; the backend supplies a text engine and sends input back. The reactive engine, layout, Tailwind, animation timing, scroll physics, list virtualisation, the text-editing model and the JavaScript host are platform-neutral, about 700,000 lines.
+- **No shared drawing layer.** Each backend maps nodes onto its own toolkit. The Windows and GPUI backends keep a retained tree of plain structs and paint the whole tree, with Direct2D and with GPUI. That pattern is what a self-drawn backend on Wayland needs; only the painter changes.
+- **Starting point:** the GPUI backend, not the GTK one. It already has the retained tree, its own text engine and editor, accessibility through AccessKit, and input logic largely shared with the Windows backend. About 85% of the GTK backend is GTK-specific.
+- **Size:** an estimated 45,000 to 65,000 lines including tests: tree, input and scrolling 15,000 to 20,000; a painter on Vello with a CPU path 10,000 to 14,000; text engine, editor and input methods 8,000 to 10,000; Wayland windowing 6,000 to 9,000; popups, menus and portals 4,000 to 6,000; accessibility 2,000 to 3,000; dev host and tests 2,000 to 3,000. Blur behind panels and blend modes would be extra work of ours.
+- **Effort:** an estimated two to three months for three or four coding agents with review, to reach what our own apps use, without web views or video. This is an estimate from reading code, not from building anything.
+- **Keeping up:** the named interfaces barely changed between 0.7.0 and 0.9.0, two weeks apart, but what flows through them did: the Linux backend grew from 47,000 to 61,500 lines in that time. NSH's own advice is to pin a version and re-release a platform for every NSH release. That is a permanent cost.
+- **Upstream:** out-of-tree platforms are the supported route, as a separate program its command-line tool calls. A new platform in its own repository is unlikely to be accepted. The core's design record is in a private repository.
+- **Why its GPUI backend misbehaved in our test:** it cannot be packaged by upstream policy (it is for embedding only); the right-to-left field bug is in NSH's own editor; the CPU use is GPUI on software rendering, which has no CPU renderer.
+
+**Text on macOS (D53), read in the source:** text inputs are real AppKit controls, `NSTextField` for one line and `NSTextView` for several, with NSH drawing only the decoration around them. Plain labels are drawn text.
+
 ### 10.18 Where the candidates stand after D52 to D55 (2026-12-14)
 
 | Candidate | Status | Why |
@@ -999,7 +1012,7 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 | React on GTK 4 (10.13) | Out | Depends on GTK (D54) |
 | Day (10.14) | Out | Depends on GTK and libadwaita (D54); no hot reload |
 | GPUI (10.3) | Out | Cost without a GPU; weakest hot reload and text |
-| Native Shell (10.17) | In, conditionally | Only with a Linux backend other than GTK (D54): its GPUI backend was unfit in the proof, so in practice one we write. Being sized. |
+| Native Shell (10.17) | In, conditionally | Only with a Linux backend we write (D54): an estimated 45,000 to 65,000 lines, then a permanent cost to follow upstream. Meets D53: real native text controls on macOS |
 | Dioxus Native on Blitz (10.6) | In | Draws everything itself. Open: editor support in `rsx!` (D52), text on macOS (D53), real-GPU speed |
 | Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
 | Rune (spec 11) | In, proof running | Draws everything itself; built for speed by its own account |
