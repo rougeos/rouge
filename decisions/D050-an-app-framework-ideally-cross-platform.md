@@ -13,7 +13,7 @@ specs:
 
 # D50: We ship a framework for building apps, ideally cross-platform
 
-The project ships a framework that makes it easy to build apps for its platform. Ideally it is cross-platform: one codebase gives an app that runs and looks native on our OS and can also target macOS and Windows.
+The project ships a framework that makes it easy to build apps for its platform. Ideally it is cross-platform: one codebase gives an app that runs and looks native on our OS and can also target macOS and Windows. The web is not a required target.
 
 **Status:** decided on 2026-12-14 by the owner.
 
@@ -29,7 +29,7 @@ Until now the UI framework was being chosen for the project's own shell and firs
 
 ## Why
 
-The owner's stated reason: people should be able to "easily build an app that runs on our new OS and looks native, while also being able to target Mac/Windows at the same time from a single codebase." The owner called the cross-platform part ideal, not required.
+The owner's stated reason: people should be able to "easily build an app that runs on our new OS and looks native, while also being able to target Mac/Windows at the same time from a single codebase." The owner called the cross-platform part ideal, not required. The owner added the same day that the multi-platform story does not need to support the web.
 
 ## Costs and accepted consequences
 

@@ -808,7 +808,7 @@ Criteria this adds to the comparison in Q4:
 | Criterion | What is asked of a candidate |
 | --- | --- |
 | Our style at platform level | We can define the look once and every app follows, without per-app work |
-| Reach | The same app code runs on macOS and Windows; how finished those targets are |
+| Reach | The same app code runs on macOS and Windows; how finished those targets are. The web is not required, so a candidate gains nothing for having a web target and loses nothing for lacking one |
 | Look on other platforms | Ours everywhere, or each platform's own (Q72) |
 | Fit for outside developers | A familiar model, documentation, stable APIs, tooling |
 | Animation | A real animation and transition system, with layers and blur |
