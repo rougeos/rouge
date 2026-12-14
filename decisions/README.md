@@ -105,7 +105,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D111](D111-account-cards.md) | Account cards are kept at machine level, readable before sign-in | decided | 2026-12-11 |
 | [D112](D112-administration.md) | Administrators manage the machine; each user can wipe their own account; only an administrator can factory-reset | refined | 2026-12-11 |
 | [D113](D113-before-sign-in.md) | Before anyone signs in, only time sync and OS updates run | decided | 2026-12-11 |
-| [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | decided | 2026-12-11 |
+| [D114](D114-homed-behind-our-front-end.md) | Accounts build on systemd-homed behind our own front end, if it passes a stress test | superseded by D134 | 2026-12-11 |
 | [D120](D120-tpm-bound-user-folders.md) | Each user's folder key is bound to the TPM as well as the password, with a recovery key | decided | 2026-12-11 |
 
 ### Apps
@@ -127,6 +127,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D131](D131-last-administrator.md) | The last administrator cannot wipe their own account; a machine no administrator can open is reinstalled; wiping leaves backups alone | decided | 2026-12-11 |
 | [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
 | [D133](D133-lab-test-keys.md) | Lab machines trust one long-lived test key; the real keys wait for the signing job | decided | 2026-12-14 |
+| [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
 
 ### Agents and safety
 
