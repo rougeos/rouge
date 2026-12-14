@@ -169,3 +169,5 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |
 | [D52](D052-ui-languages-tsx-and-checked-rust.md) | UI is written in TSX or Rust; separate UI languages are disfavoured | decided | 2026-12-14 |
 | [D53](D053-native-text-controls-on-macos.md) | On macOS, text handling uses the platform's native controls | decided | 2026-12-14 |
+| [D54](D054-no-gtk-dependency-optimise-for-speed.md) | The framework does not depend on GTK and is optimised for speed | decided | 2026-12-14 |
+| [D55](D055-linux-platform-pieces-are-ours.md) | On our platform, controls and accessibility are built by us, not inherited | decided | 2026-12-14 |

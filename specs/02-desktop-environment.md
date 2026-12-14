@@ -816,6 +816,8 @@ Criteria this adds to the comparison in Q4:
 | Accessibility by default | Complete, including text fields |
 | UI language (D52) | TSX, or Rust. A Rust UI macro counts only if autocomplete and type checking work inside it. A separate UI language counts against a candidate |
 | Text on macOS (D53) | Text fields use the platform's own text controls, so dictation, Siri and similar system features find them |
+| No GTK (D54) | The framework does not depend on GTK; rendering on our platform is chosen for speed |
+| Our platform's own pieces (D55) | On our OS a candidate is not credited for inheriting GTK's controls or accessibility, nor marked down for lacking them, if it lets us build them |
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
@@ -988,6 +990,23 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 **Not tested:** a real GPU, a screen reader speaking, what stalls when JavaScript is busy, macOS and Windows, and building NSH itself from source.
 
 **Reading:** the closest match to the developer experience asked for, with animation to match, at a memory cost between Dioxus and React on Bun. The risks are its age and pace, the lack of SQLite and system access from TSX without Rust, and that our look would be a design system and not something the OS imposes.
+
+### 10.18 Where the candidates stand after D52 to D55 (2026-12-14)
+
+| Candidate | Status | Why |
+| --- | --- | --- |
+| GTK 4 from Rust (10.16) | Out | Depends on GTK (D54) |
+| React on GTK 4 (10.13) | Out | Depends on GTK (D54) |
+| Day (10.14) | Out | Depends on GTK and libadwaita (D54); no hot reload |
+| GPUI (10.3) | Out | Cost without a GPU; weakest hot reload and text |
+| Native Shell (10.17) | In, conditionally | Only with a Linux backend other than GTK (D54): its GPUI backend was unfit in the proof, so in practice one we write. Being sized. |
+| Dioxus Native on Blitz (10.6) | In | Draws everything itself. Open: editor support in `rsx!` (D52), text on macOS (D53), real-GPU speed |
+| Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
+| Rune (spec 11) | In, proof running | Draws everything itself; built for speed by its own account |
+| Exact (spec 11) | In, proof running | Per-platform hosts with no GTK on Linux; marked down for its UI language (D52) |
+| FerroUI, GPUIX (spec 11) | Not yet tested | |
+
+Every measurement so far used CPU rendering in a virtual machine. With speed now the thing to optimise (D54), the remaining candidates need measuring on a real GPU (Q66) before the choice.
 
 ## 11. Native dependencies
 
