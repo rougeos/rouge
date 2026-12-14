@@ -1,0 +1,48 @@
+#!/bin/bash
+# Generate the LAB TEST signing keys: long-lived test keys for the test lab's
+# machines, so that a lab machine enrolls one certificate once instead of a
+# new one for every build. They sign TEST images only. They are not, and
+# never become, Rouge's real keys; no product machine may trust them (D107).
+#
+#   lab/make-lab-keys PRIVATE_DIR PUBLIC_DIR
+#
+# Run by the owner, or by the orchestrator when the owner asks for it in so
+# many words; never by a delegated agent. PRIVATE_DIR receives db.key and
+# module.key: put them into the signing job's secret store and delete them.
+# PUBLIC_DIR receives the certificates, which are public and are committed
+# (lab/keys/). Same shapes as os/tools/test-keys, which the sealing step
+# (os/tools/seal-image) expects.
+set -euo pipefail
+priv="$1"; pub="$2"
+[ -e "${priv}/db.key" ] && { echo "make-lab-keys: ${priv}/db.key exists; refusing to overwrite" >&2; exit 1; }
+mkdir -p "${priv}" "${pub}"; chmod 700 "${priv}"
+umask 077
+days=1825
+# Secure Boot signing key (firmware db): signs the boot loader and the UKI.
+openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days "${days}" -batch \
+  -subj "/CN=Rouge LAB TEST db - DO NOT TRUST/" \
+  -keyout "${priv}/db.key" -out "${pub}/db.crt" 2>/dev/null
+# Kernel module signing key: its certificate is written into the kernel.
+openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days "${days}" -batch \
+  -subj "/CN=Rouge LAB TEST module signing - DO NOT TRUST/" \
+  -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+  -keyout "${priv}/module.key" -out "${pub}/module.crt" 2>/dev/null
+openssl x509 -in "${pub}/module.crt" -outform DER -out "${pub}/module.der"
+# The "next" certificates, trusted alongside and never used to sign: the
+# trust lists hold two keys so that a key can be rotated (D121). Their
+# private keys are deleted at once.
+openssl req -new -x509 -newkey rsa:4096 -nodes -sha512 -days "${days}" -batch \
+  -subj "/CN=Rouge LAB TEST module signing NEXT - DO NOT TRUST/" \
+  -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+  -keyout "${priv}/next.key" -outform DER -out "${pub}/module-trust-next.der" 2>/dev/null
+openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days "${days}" -batch \
+  -subj "/CN=Rouge LAB TEST db NEXT - DO NOT TRUST/" \
+  -keyout "${priv}/next.key" -out "${pub}/db-trust-next.crt" 2>/dev/null
+rm -f "${priv}/next.key"
+# A fixed owner GUID for these entries in a machine's firmware key lists.
+uuidgen | tr 'A-Z' 'a-z' > "${pub}/guid"
+chmod 644 "${pub}"/*
+for k in db module; do
+  echo "${k}: $(openssl x509 -in "${pub}/${k}.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
+done
+echo "private halves: ${priv}/db.key ${priv}/module.key"
