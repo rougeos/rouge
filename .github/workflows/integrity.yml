@@ -15,7 +15,6 @@ on:
       run-id: {type: string, required: true}
       kernel: {type: string, required: false, default: fdsdk}
       only: {type: string, required: false, default: ''}
-      lab-disk: {type: boolean, required: false, default: false}
   workflow_dispatch:
     inputs:
       run-id:
@@ -30,10 +29,6 @@ on:
         description: Comma-separated test IDs to run (empty = all)
         type: string
         default: ''
-      lab-disk:
-        description: Also publish the installed test disk and its public test certificates for the hardware lab
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -130,67 +125,6 @@ jobs:
         sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
         sudo rm -rf /var/tmp/imageb
         sudo chown "$(id -u)" out/*.raw
-    # The hardware lab (lab/README.md, spec 25): the installed TEST disk,
-    # before any test runs, and the PUBLIC halves of the keys that sealed it,
-    # in the forms firmware enrollment takes. Signed lists are made here,
-    # where the private keys are, and the private keys never leave the job.
-    - name: Lab disk and public test certificates
-      if: inputs.lab-disk
-      run: |
-        sudo apt-get install -y -q efitools
-        k="$RUNNER_TEMP/keys"; d=lab/disk; c=lab/keys
-        mkdir -p "$d" "$c"
-        t0=$(date +%s)
-        zstd -q -T0 -3 out/test.raw -o "$d/rouge-test-x86_64.raw.zst"
-        ( cd "$d" && stat -c '%s' ../../out/test.raw > rouge-test-x86_64.raw.size && sha256sum ../../out/test.raw | sed 's| .*|  rouge-test-x86_64.raw|' > rouge-test-x86_64.raw.sha256 )
-        cp out/layout-test.txt out/seal-test/seal-summary.txt out/seal-test/uki-cmdline.txt "$d/" 2>/dev/null || true
-        echo "lab_disk_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
-        guid=$(cat "$k/guid")
-        for n in PK KEK db db-trust-next module; do
-          [ -e "$k/$n.crt" ] || continue
-          cp "$k/$n.crt" "$c/$n.crt"
-          openssl x509 -in "$k/$n.crt" -outform DER -out "$c/$n.cer"
-        done
-        cp "$k/module-trust-next.der" "$c/module-trust-next.cer"
-        echo "$guid" > "$c/owner-guid.txt"
-        # EFI signature lists: each certificate alone, and db with both of its
-        # certificates (the one that signs and the "next" one).
-        for n in PK KEK db db-trust-next; do cert-to-efi-sig-list -g "$guid" "$k/$n.crt" "$c/$n.esl"; done
-        cat "$c/db.esl" "$c/db-trust-next.esl" > "$c/db-both.esl"
-        # Signed updates. db-append.auth appends both db certificates and is
-        # signed by this run's KEK: firmware takes it from the OS only once
-        # this run's KEK is enrolled. KEK-append.auth is signed by this run's
-        # PK, so it is of use only on firmware that has this run's PK, which
-        # the lab never installs (the factory PK stays). PK.auth is
-        # self-signed, for firmware in setup mode.
-        sign-efi-sig-list -a -g "$guid" -k "$k/KEK.key" -c "$k/KEK.crt" db "$c/db-both.esl" "$c/db-append.auth"
-        sign-efi-sig-list -a -g "$guid" -k "$k/PK.key" -c "$k/PK.crt" KEK "$c/KEK.esl" "$c/KEK-append.auth"
-        sign-efi-sig-list -g "$guid" -k "$k/PK.key" -c "$k/PK.crt" PK "$c/PK.esl" "$c/PK.auth"
-        for n in PK KEK db module; do
-          echo "$n: $(openssl x509 -in "$k/$n.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
-        done > "$c/fingerprints.txt"
-        cat > lab/README.txt <<README
-        Hardware lab disk from integrity run $GITHUB_RUN_ID (base run $RUN_ID), commit $GITHUB_SHA.
-        disk/rouge-test-x86_64.raw.zst  the sealed TEST image installed in the D101 layout
-                                        (zstd; .size and .sha256 are of the raw disk)
-        keys/*.crt, *.cer               PEM and DER certificates (public halves only)
-        keys/*.esl                      EFI signature lists, owner GUID in owner-guid.txt
-        keys/db-append.auth             append to db, signed by this run's KEK
-        keys/KEK-append.auth, PK.auth   signed by this run's PK
-        The private keys were made in this job and deleted at its end.
-        These are THROWAWAY TEST keys: never trust them on a machine you care about.
-        README
-        sed -i 's/^        //' lab/README.txt
-        # Nothing private in what is uploaded.
-        if grep -rl 'PRIVATE KEY' lab/keys lab/README.txt; then echo "private key material in lab/"; exit 1; fi
-        ls -la "$d" "$c"
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: inputs.lab-disk
-      with:
-        name: lab-disk-x86_64
-        path: lab/
-        retention-days: 7
-        compression-level: 0
     - name: Integrity and update tests
       run: |
         t0=$(date +%s)
