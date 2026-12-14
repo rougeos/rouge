@@ -1,0 +1,20 @@
+app pid 111600
+== A: CSS animation while JavaScript is busy
+{"busyMs": 2000, "framesInSecondBefore": 57, "framesDuringBusy": 0, "longestGapMs": 2004, "signalToBusyStartMs": 1}
+== B: typing while JavaScript is busy
+{"typedAt": 1797290562089, "textSeenAt": 1797290570956, "busyEnd": 1797290563883, "textSeenAfterTypingMs": 8867, "textSeenAfterBusyEndMs": 7073}
+== C: wheel scrolling while JavaScript is busy
+== D: an AT-SPI query while JavaScript is busy
+{"atspiQueryDuringBusyMs": 1838}
+== B2: typing, control then busy
+control, no busy: text=[]
+during busy (AT-SPI answers only after it ends): text=[]
+after busy: text=[]
+{"event":"busy-start","at":1797290613038}
+{"event":"busy-end","at":1797290615038}
+== B2: typing, control then busy
+control, no busy: text=[abc]
+during busy (AT-SPI answers only after it ends): text=[hello]
+after busy: text=[hello]
+{"event":"busy-start","at":1797290632084}
+{"event":"busy-end","at":1797290634084}

@@ -1,0 +1,9 @@
+== counter: three real clicks
+{"role": "button", "id": "counter-inc", "name": "Clicked 3 times", "states": ["sensitive", "showing"], "bounds": [0, 120, 131, 36], "actions": ["click"]}
+== text field filtering a list
+{"role": "text", "id": "fruit-filter", "states": ["editable", "sensitive", "showing"], "bounds": [0, 90, 736, 38], "actions": ["activate"], "editableText": true}
+scroll the list down with the wheel
+== tasks
+== 1,000 rows
+== theme
+done

@@ -1,0 +1,1727 @@
+[
+ {
+  "role": "application",
+  "id": "dev.example.GtkSpike",
+  "name": "GtkSpike",
+  "description": "GtkSpike",
+  "states": [],
+  "children": [
+   {
+    "role": "frame",
+    "name": "React on GTK 4",
+    "states": [
+     "sensitive",
+     "showing"
+    ],
+    "bounds": [
+     0,
+     0,
+     800,
+     600
+    ],
+    "actions": [
+     "window.close",
+     "window.toggle-maximized",
+     "default.activate"
+    ],
+    "children": [
+     {
+      "role": "panel",
+      "states": [
+       "sensitive",
+       "showing"
+      ],
+      "bounds": [
+       0,
+       0,
+       800,
+       600
+      ],
+      "actions": [],
+      "children": [
+       {
+        "role": "panel",
+        "states": [
+         "sensitive",
+         "showing"
+        ],
+        "bounds": [
+         0,
+         0,
+         417,
+         42
+        ],
+        "actions": [],
+        "children": [
+         {
+          "role": "button",
+          "id": "tab-counter",
+          "name": "Counter",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           0,
+           0,
+           80,
+           34
+          ],
+          "actions": [
+           "click"
+          ],
+          "children": [
+           {
+            "role": "label",
+            "name": "Counter",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             0,
+             0,
+             56,
+             20
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "Counter"
+           }
+          ]
+         },
+         {
+          "role": "button",
+          "id": "tab-list",
+          "name": "Text & list",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           82,
+           0,
+           91,
+           34
+          ],
+          "actions": [
+           "click"
+          ],
+          "children": [
+           {
+            "role": "label",
+            "name": "Text & list",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             82,
+             0,
+             67,
+             20
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "Text & list"
+           }
+          ]
+         },
+         {
+          "role": "button",
+          "id": "tab-tasks",
+          "name": "Tasks",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           175,
+           0,
+           62,
+           34
+          ],
+          "actions": [
+           "click"
+          ],
+          "children": [
+           {
+            "role": "label",
+            "name": "Tasks",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             175,
+             0,
+             38,
+             20
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "Tasks"
+           }
+          ]
+         },
+         {
+          "role": "button",
+          "id": "tab-bench",
+          "name": "1,000 rows",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           239,
+           0,
+           97,
+           34
+          ],
+          "actions": [
+           "click"
+          ],
+          "children": [
+           {
+            "role": "label",
+            "name": "1,000 rows",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             239,
+             0,
+             73,
+             20
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "1,000 rows"
+           }
+          ]
+         },
+         {
+          "role": "button",
+          "id": "tab-theme",
+          "name": "Theme",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           338,
+           0,
+           71,
+           34
+          ],
+          "actions": [
+           "click"
+          ],
+          "children": [
+           {
+            "role": "label",
+            "name": "Theme",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             338,
+             0,
+             47,
+             20
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "Theme"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "role": "panel",
+        "states": [
+         "sensitive",
+         "showing"
+        ],
+        "bounds": [
+         0,
+         54,
+         772,
+         518
+        ],
+        "actions": [],
+        "children": [
+         {
+          "role": "label",
+          "name": "Tasks",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           0,
+           54,
+           51,
+           26
+          ],
+          "actions": [
+           "clipboard.copy",
+           "selection.delete",
+           "clipboard.paste",
+           "link.open",
+           "clipboard.cut",
+           "link.copy",
+           "menu.popup",
+           "selection.select-all"
+          ],
+          "text": "Tasks"
+         },
+         {
+          "role": "panel",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           0,
+           90,
+           736,
+           38
+          ],
+          "actions": [],
+          "children": [
+           {
+            "role": "text",
+            "id": "task-new",
+            "states": [
+             "editable",
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             0,
+             90,
+             673,
+             38
+            ],
+            "actions": [
+             "activate"
+            ],
+            "text": "",
+            "editableText": true
+           },
+           {
+            "role": "button",
+            "id": "task-add",
+            "name": "Add",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             681,
+             90,
+             55,
+             38
+            ],
+            "actions": [
+             "click"
+            ],
+            "children": [
+             {
+              "role": "label",
+              "name": "Add",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               681,
+               90,
+               27,
+               22
+              ],
+              "actions": [
+               "clipboard.copy",
+               "selection.delete",
+               "clipboard.paste",
+               "link.open",
+               "clipboard.cut",
+               "link.copy",
+               "menu.popup",
+               "selection.select-all"
+              ],
+              "text": "Add"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "role": "panel",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           0,
+           138,
+           736,
+           28
+          ],
+          "actions": [],
+          "children": [
+           {
+            "role": "button",
+            "id": "task-filter-all",
+            "name": "all",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             0,
+             138,
+             37,
+             28
+            ],
+            "actions": [
+             "click"
+            ],
+            "children": [
+             {
+              "role": "label",
+              "name": "all",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               138,
+               17,
+               20
+              ],
+              "actions": [
+               "clipboard.copy",
+               "selection.delete",
+               "clipboard.paste",
+               "link.open",
+               "clipboard.cut",
+               "link.copy",
+               "menu.popup",
+               "selection.select-all"
+              ],
+              "text": "all"
+             }
+            ]
+           },
+           {
+            "role": "button",
+            "id": "task-filter-open",
+            "name": "open",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             41,
+             138,
+             55,
+             28
+            ],
+            "actions": [
+             "click"
+            ],
+            "children": [
+             {
+              "role": "label",
+              "name": "open",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               41,
+               138,
+               35,
+               20
+              ],
+              "actions": [
+               "clipboard.copy",
+               "selection.delete",
+               "clipboard.paste",
+               "link.open",
+               "clipboard.cut",
+               "link.copy",
+               "menu.popup",
+               "selection.select-all"
+              ],
+              "text": "open"
+             }
+            ]
+           },
+           {
+            "role": "button",
+            "id": "task-filter-done",
+            "name": "done",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             100,
+             138,
+             55,
+             28
+            ],
+            "actions": [
+             "click"
+            ],
+            "children": [
+             {
+              "role": "label",
+              "name": "done",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               100,
+               138,
+               35,
+               20
+              ],
+              "actions": [
+               "clipboard.copy",
+               "selection.delete",
+               "clipboard.paste",
+               "link.open",
+               "clipboard.cut",
+               "link.copy",
+               "menu.popup",
+               "selection.select-all"
+              ],
+              "text": "done"
+             }
+            ]
+           },
+           {
+            "role": "label",
+            "name": "3 open · 2 done",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             159,
+             138,
+             577,
+             28
+            ],
+            "actions": [
+             "clipboard.copy",
+             "selection.delete",
+             "clipboard.paste",
+             "link.open",
+             "clipboard.cut",
+             "link.copy",
+             "menu.popup",
+             "selection.select-all"
+            ],
+            "text": "3 open · 2 done"
+           }
+          ]
+         },
+         {
+          "role": "scroll pane",
+          "id": "task-list",
+          "states": [
+           "sensitive",
+           "showing"
+          ],
+          "bounds": [
+           0,
+           176,
+           736,
+           360
+          ],
+          "actions": [],
+          "children": [
+           {
+            "role": "list",
+            "states": [
+             "sensitive",
+             "showing"
+            ],
+            "bounds": [
+             0,
+             176,
+             736,
+             360
+            ],
+            "actions": [
+             "list.unselect-all",
+             "list.select-all"
+            ],
+            "children": [
+             {
+              "role": "list item",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               176,
+               736,
+               40
+              ],
+              "actions": [
+               "listitem.scroll-to"
+              ],
+              "children": [
+               {
+                "role": "panel",
+                "id": "task-1",
+                "states": [
+                 "sensitive",
+                 "showing"
+                ],
+                "bounds": [
+                 0,
+                 176,
+                 716,
+                 28
+                ],
+                "actions": [],
+                "children": [
+                 {
+                  "role": "button",
+                  "id": "task-1-toggle",
+                  "name": "✓",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   0,
+                   179,
+                   22,
+                   22
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "✓",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     0,
+                     179,
+                     18,
+                     18
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "✓"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "label",
+                  "id": "task-1-title",
+                  "name": "Sketch the shell layout",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   30,
+                   176,
+                   535,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "Sketch the shell layout"
+                 },
+                 {
+                  "role": "label",
+                  "name": "r2",
+                  "description": "renders of this row",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   573,
+                   176,
+                   23,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "r2"
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-1-edit",
+                  "name": "Edit",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   604,
+                   176,
+                   43,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Edit",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     604,
+                     176,
+                     27,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Edit"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-1-delete",
+                  "name": "Delete",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   655,
+                   176,
+                   61,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Delete",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     655,
+                     176,
+                     45,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Delete"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "role": "list item",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               216,
+               736,
+               40
+              ],
+              "actions": [
+               "listitem.scroll-to"
+              ],
+              "children": [
+               {
+                "role": "panel",
+                "id": "task-2",
+                "states": [
+                 "sensitive",
+                 "showing"
+                ],
+                "bounds": [
+                 0,
+                 216,
+                 716,
+                 28
+                ],
+                "actions": [],
+                "children": [
+                 {
+                  "role": "button",
+                  "id": "task-2-toggle",
+                  "name": "✓",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   0,
+                   219,
+                   22,
+                   22
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "✓",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     0,
+                     219,
+                     18,
+                     18
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "✓"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "label",
+                  "id": "task-2-title",
+                  "name": "Wire the agent socket",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   30,
+                   216,
+                   535,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "Wire the agent socket"
+                 },
+                 {
+                  "role": "label",
+                  "name": "r1",
+                  "description": "renders of this row",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   573,
+                   216,
+                   23,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "r1"
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-2-edit",
+                  "name": "Edit",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   604,
+                   216,
+                   43,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Edit",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     604,
+                     216,
+                     27,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Edit"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-2-delete",
+                  "name": "Delete",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   655,
+                   216,
+                   61,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Delete",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     655,
+                     216,
+                     45,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Delete"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "role": "list item",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               256,
+               736,
+               40
+              ],
+              "actions": [
+               "listitem.scroll-to"
+              ],
+              "children": [
+               {
+                "role": "panel",
+                "id": "task-3",
+                "states": [
+                 "sensitive",
+                 "showing"
+                ],
+                "bounds": [
+                 0,
+                 256,
+                 716,
+                 28
+                ],
+                "actions": [],
+                "children": [
+                 {
+                  "role": "button",
+                  "id": "task-3-toggle",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   0,
+                   259,
+                   22,
+                   22
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     0,
+                     259,
+                     18,
+                     18
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": ""
+                   }
+                  ]
+                 },
+                 {
+                  "role": "label",
+                  "id": "task-3-title",
+                  "name": "Measure memory per app",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   30,
+                   256,
+                   535,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "Measure memory per app"
+                 },
+                 {
+                  "role": "label",
+                  "name": "r1",
+                  "description": "renders of this row",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   573,
+                   256,
+                   23,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "r1"
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-3-edit",
+                  "name": "Edit",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   604,
+                   256,
+                   43,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Edit",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     604,
+                     256,
+                     27,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Edit"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-3-delete",
+                  "name": "Delete",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   655,
+                   256,
+                   61,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Delete",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     655,
+                     256,
+                     45,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Delete"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "role": "list item",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               296,
+               736,
+               40
+              ],
+              "actions": [
+               "listitem.scroll-to"
+              ],
+              "children": [
+               {
+                "role": "panel",
+                "id": "task-4",
+                "states": [
+                 "sensitive",
+                 "showing"
+                ],
+                "bounds": [
+                 0,
+                 296,
+                 716,
+                 28
+                ],
+                "actions": [],
+                "children": [
+                 {
+                  "role": "button",
+                  "id": "task-4-toggle",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   0,
+                   299,
+                   22,
+                   22
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     0,
+                     299,
+                     18,
+                     18
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": ""
+                   }
+                  ]
+                 },
+                 {
+                  "role": "label",
+                  "id": "task-4-title",
+                  "name": "Try Fast Refresh",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   30,
+                   296,
+                   535,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "Try Fast Refresh"
+                 },
+                 {
+                  "role": "label",
+                  "name": "r1",
+                  "description": "renders of this row",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   573,
+                   296,
+                   23,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "r1"
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-4-edit",
+                  "name": "Edit",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   604,
+                   296,
+                   43,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Edit",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     604,
+                     296,
+                     27,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Edit"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-4-delete",
+                  "name": "Delete",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   655,
+                   296,
+                   61,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Delete",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     655,
+                     296,
+                     45,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Delete"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "role": "list item",
+              "states": [
+               "sensitive",
+               "showing"
+              ],
+              "bounds": [
+               0,
+               336,
+               736,
+               40
+              ],
+              "actions": [
+               "listitem.scroll-to"
+              ],
+              "children": [
+               {
+                "role": "panel",
+                "id": "task-5",
+                "states": [
+                 "sensitive",
+                 "showing"
+                ],
+                "bounds": [
+                 0,
+                 336,
+                 716,
+                 28
+                ],
+                "actions": [],
+                "children": [
+                 {
+                  "role": "button",
+                  "id": "task-5-toggle",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   0,
+                   339,
+                   22,
+                   22
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     0,
+                     339,
+                     18,
+                     18
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": ""
+                   }
+                  ]
+                 },
+                 {
+                  "role": "label",
+                  "id": "task-5-title",
+                  "name": "Added by an agent over AT-SPI",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   30,
+                   336,
+                   535,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "Added by an agent over AT-SPI"
+                 },
+                 {
+                  "role": "label",
+                  "name": "r1",
+                  "description": "renders of this row",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   573,
+                   336,
+                   23,
+                   28
+                  ],
+                  "actions": [
+                   "clipboard.copy",
+                   "selection.delete",
+                   "clipboard.paste",
+                   "link.open",
+                   "clipboard.cut",
+                   "link.copy",
+                   "menu.popup",
+                   "selection.select-all"
+                  ],
+                  "text": "r1"
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-5-edit",
+                  "name": "Edit",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   604,
+                   336,
+                   43,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Edit",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     604,
+                     336,
+                     27,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Edit"
+                   }
+                  ]
+                 },
+                 {
+                  "role": "button",
+                  "id": "task-5-delete",
+                  "name": "Delete",
+                  "states": [
+                   "sensitive",
+                   "showing"
+                  ],
+                  "bounds": [
+                   655,
+                   336,
+                   61,
+                   28
+                  ],
+                  "actions": [
+                   "click"
+                  ],
+                  "children": [
+                   {
+                    "role": "label",
+                    "name": "Delete",
+                    "states": [
+                     "sensitive",
+                     "showing"
+                    ],
+                    "bounds": [
+                     655,
+                     336,
+                     45,
+                     20
+                    ],
+                    "actions": [
+                     "clipboard.copy",
+                     "selection.delete",
+                     "clipboard.paste",
+                     "link.open",
+                     "clipboard.cut",
+                     "link.copy",
+                     "menu.popup",
+                     "selection.select-all"
+                    ],
+                    "text": "Delete"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

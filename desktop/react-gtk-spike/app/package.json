@@ -1,0 +1,42 @@
+{
+    "name": "react-gtk-spike",
+    "version": "0.0.1",
+    "private": true,
+    "description": "React in TypeScript driving GTK 4 through GTKX: a time-boxed proof",
+    "license": "MIT",
+    "author": "",
+    "type": "module",
+    "engines": {
+        "node": ">=26.7.0"
+    },
+    "scripts": {
+        "dev": "gtkx dev",
+        "build": "gtkx build",
+        "codegen": "gtkx codegen",
+        "typecheck": "gtkx codegen && tsc",
+        "start": "node dist/bundle.mjs",
+        "deploy": "gtkx deploy"
+    },
+    "allowScripts": {
+        "@swc/core": true,
+        "esbuild": true
+    },
+    "dependencies": {
+        "@gtkx/cairo": "2.4.0",
+        "@gtkx/css": "2.4.0",
+        "@gtkx/react": "2.4.0",
+        "@gtkx/runtime": "2.4.0",
+        "react": "^19.3.1",
+        "@gtkx/components": "2.4.0"
+    },
+    "devDependencies": {
+        "@gtkx/cli": "2.4.0",
+        "@gtkx/config": "2.4.0",
+        "@gtkx/mcp": "2.4.0",
+        "@gtkx/testing": "2.4.0",
+        "@types/node": "^26.6.12",
+        "@types/react": "^19.3.4",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.3"
+    }
+}

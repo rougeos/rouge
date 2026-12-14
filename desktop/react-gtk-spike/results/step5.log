@@ -1,0 +1,22 @@
+== act by id: switch to the Tasks tab, type a task, add it, toggle task 1
+{"id": "tab-tasks", "action": "click", "ok": true, "ms": 4.4}
+{"id": "task-new", "ok": true, "ms": 5.5}
+{"id": "task-add", "action": "click", "ok": true, "ms": 5.0}
+{"id": "task-1-toggle", "action": "click", "ok": true, "ms": 8.4}
+ids in tree: 37
+{"role": "label", "id": "task-5-title", "name": "Added by an agent over AT-SPI", "states": ["sensitive", "showing"], "bounds": [30, 336, 535, 28], "actions": ["clipboard.copy", "selection.delete", "clipboard.paste", "link.open", "clipboard.cut", "link.copy", "menu.popup", "selection.select-all"], "text": "Added by an agent over AT-SPI"}
+{"role": "button", "id": "task-1-toggle", "name": "✓", "states": ["sensitive", "showing"], "bounds": [0, 179, 22, 22], "actions": ["click"]}
+== timing: 10 round trips of find + act on counter-inc (the click itself lands ~250 ms later, GTK's activate animation)
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.9}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.6}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.8}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.7}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.6}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.8}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 5.1}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.5}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 4.9}
+{"id": "counter-inc", "action": "click", "ok": true, "ms": 5.8}
+{"role": "button", "id": "counter-inc", "name": "Clicked 10 times", "states": ["sensitive", "showing"], "bounds": [0, 120, 139, 36], "actions": ["click"]}
+== 1,000 rows: what the tree holds for a virtualised list
+nodes in tree: 81; rows with text 'Row number': 14

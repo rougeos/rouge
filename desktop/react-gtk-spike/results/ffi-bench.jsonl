@@ -1,0 +1,6 @@
+{"event":"ffi-bench","runtime":"node 26.15.0","getVisible_us":0.60317232,"setMarginStart_us":0.70252492,"setLabel_us":1.0105852499999999,"getLabel_us":0.69019157,"load1":1.16}
+{"event":"ffi-bench","runtime":"node 26.15.0","getVisible_us":1.00241815,"setMarginStart_us":0.66887155,"setLabel_us":1.02437735,"getLabel_us":0.67656281,"load1":0.76}
+{"event":"ffi-bench","runtime":"node 26.15.0","getVisible_us":0.96849562,"setMarginStart_us":0.6520090300000001,"setLabel_us":0.98836481,"getLabel_us":0.68205365,"load1":0.71}
+{"event":"ffi-bench","runtime":"bun 1.4.5","getVisible_us":0.95929561,"setMarginStart_us":0.59076396,"setLabel_us":0.9222001599999999,"getLabel_us":0.5993548}
+{"event":"ffi-bench","runtime":"bun 1.4.5","getVisible_us":0.939176,"setMarginStart_us":0.57959145,"setLabel_us":0.90998972,"getLabel_us":0.58068395}
+{"event":"ffi-bench","runtime":"bun 1.4.5","getVisible_us":0.95774686,"setMarginStart_us":0.59586063,"setLabel_us":0.97010812,"getLabel_us":0.59288272}

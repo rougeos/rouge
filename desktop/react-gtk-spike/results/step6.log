@@ -1,0 +1,13 @@
+== right-to-left: Arabic and Hebrew in the filter field
+{"role": "text", "id": "fruit-filter", "states": ["editable", "sensitive", "showing"], "bounds": [0, 90, 736, 38], "actions": ["activate"], "text": "مرحبا بالعالم", "editableText": true}
+after Home, Left x2, X: {"role": "text", "id": "fruit-filter", "states": ["editable", "sensitive", "showing"], "bounds": [0, 90, 736, 38], "actions": ["activate"], "text": "مرXحبا بالعالم", "editableText": true}
+{"role": "text", "id": "fruit-filter", "states": ["editable", "sensitive", "showing"], "bounds": [0, 90, 736, 38], "actions": ["activate"], "text": "שלום עולם abc 123", "editableText": true}
+== input method: fcitx5 Pinyin
+fcitx5-remote state (2 = active): 2
+after nihao + space, zhongwen + 1: {"role": "text", "id": "fruit-filter", "states": ["editable", "sensitive", "showing"], "bounds": [0, 90, 736, 39], "actions": ["activate"], "text": "你好中文", "editableText": true}
+fcitx5 log tail:
+I2026-12-14 15:01:43.178688 addonmanager.cpp:312] Unloading addon imselector
+I2026-12-14 15:01:43.178785 addonmanager.cpp:312] Unloading addon unicode
+I2026-12-14 15:01:43.178832 addonmanager.cpp:312] Unloading addon clipboard
+I2026-12-14 15:01:43.178866 addonmanager.cpp:312] Unloading addon quickphrase
+I2026-12-14 15:01:43.179154 addonmanager.cpp:312] Unloading addon xcb

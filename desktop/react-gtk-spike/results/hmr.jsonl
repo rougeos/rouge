@@ -1,0 +1,9 @@
+{"run":"run1","edit":"style","saveToFrameMs":337,"draftAfter":"draft kept?","statePreserved":true,"load":"1.04 1.70 1.06"}
+{"run":"run1","edit":"event-handler logic","saveToFrameMs":142,"draftAfter":"draft kept?","statePreserved":true,"load":"0.95 1.67 1.06"}
+{"run":"run1","edit":"state shape (new hook)","saveToFrameMs":308,"draftAfter":"","statePreserved":false,"load":"0.95 1.67 1.06"}
+{"run":"run2","edit":"style","saveToFrameMs":100,"draftAfter":"draft kept?","statePreserved":true,"load":"0.81 1.62 1.04"}
+{"run":"run2","edit":"event-handler logic","saveToFrameMs":101,"draftAfter":"draft kept?","statePreserved":true,"load":"0.81 1.62 1.04"}
+{"run":"run2","edit":"state shape (new hook)","saveToFrameMs":98,"draftAfter":"","statePreserved":false,"load":"0.74 1.59 1.04"}
+{"run":"run3","edit":"style","saveToFrameMs":86,"draftAfter":"draft kept?","statePreserved":true,"load":"0.63 1.54 1.03"}
+{"run":"run3","edit":"event-handler logic","saveToFrameMs":99,"draftAfter":"draft kept?","statePreserved":true,"load":"0.63 1.54 1.03"}
+{"run":"run3","edit":"state shape (new hook)","saveToFrameMs":104,"draftAfter":"","statePreserved":false,"load":"0.66 1.53 1.03"}
