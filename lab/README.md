@@ -1,0 +1,48 @@
+# Test lab
+
+A physical x86_64 machine for install tests, on the owner's network. It is reached three ways. Addresses and passwords are in the gitignored `.env` at the repo root and are never printed or committed.
+
+| What | How | `.env` variables |
+| --- | --- | --- |
+| Screen, keyboard, mouse, virtual media | GL.iNet Comet PoE KVM, through its built-in API (PiKVM's kvmd; unofficial on this device) | `KVM_HOST`, `KVM_PASS` |
+| Power | Tapo P110M smart plug | `PLUG_HOST`, `PLUG_USER`, `PLUG_PASS` |
+| Shell | SSH, once an OS with our key is running | none |
+
+The machine is an Alienware Aurora ACT1250: Core Ultra 9 285 (24 cores, AVX2, no AVX-512), 32 GB, GeForce RTX 5080, 1 TB NVMe, Realtek 2.5 GbE (`r8169`), Intel Wi-Fi 7 (`iwlwifi`), UEFI with Secure Boot (Dell and Microsoft keys) and a firmware TPM 2.0, suspend-to-idle only. A full inventory taken from its previous OS on 2026-12-14 is kept outside git, under `build/lab/station01-hw/`.
+
+The owner approved wiping this machine's whole disk on 2026-12-14. That approval covers this machine only.
+
+## Tools
+
+- `lab/kvm.sh shot [name]` saves a screenshot under `build/lab/shots/` and prints its path.
+- `lab/kvm.sh key K...` presses keys (names as in web `KeyboardEvent.code`: `Enter`, `Tab`, `F2`, `ArrowDown`). `down K` and `up K` hold and release one, for combinations.
+- `lab/kvm.sh type TEXT` types text (US layout).
+- `lab/kvm.sh click X Y` clicks at a pixel of a 2560x1440 screen.
+- `lab/kvm.sh get PATH` and `post PATH` call the API directly.
+- `lab/plug.sh state | watts | on | off | cycle [seconds]`.
+
+`plug.sh` runs python-kasa inside the OrbStack machine `rouge-base`, in `~/lab-venv-tpap`. The plug's firmware (1.4.4) speaks a newer protocol (TPAP) that the released python-kasa 0.13.0 does not; the venv holds upstream pull request 1592 at commit `a1e4120494ea`:
+
+    python3 -m venv ~/lab-venv-tpap
+    ~/lab-venv-tpap/bin/pip install "git+https://github.com/python-kasa/python-kasa@a1e4120494ea07c8c64e508ba4afca08f3ea0065"
+
+Move to a release once one supports TPAP.
+
+## What was checked on 2026-12-14
+
+- KVM: reading state, screenshots, key presses, typing, mouse clicks in a running desktop. 28.8 GB free for virtual media.
+- Plug: state and power draw (about 40 W idle at a login screen), off, on.
+- Power cut and return: with the firmware's AC Recovery set to Power On (set that day), the machine started by itself and answered SSH 39 seconds after power came back.
+
+Not checked: virtual media; screenshots with no web console open; the KVM's API across a KVM firmware update (automatic updates are on).
+
+## Firmware setup (Dell)
+
+- F2 during start-up enters setup; pressing it every 0.3 s from the restart works.
+- The mouse does not work there. Tab moves through the menu, then through the page's controls; Shift+Tab goes backwards (from the first control it reaches Exit, Apply Changes, Load Defaults). Enter selects a radio button or presses a button; Space does nothing. After Apply Changes, focus returns to the menu. Escape leaves setup at once when nothing is pending.
+- A screenshot fails with "Service Unavailable" while the machine has no video signal, for example during a restart.
+
+## Care
+
+- Screenshots can show private things on the machine. Keep them under `build/lab/`, which git ignores.
+- The Security page in firmware setup has a switch that clears the TPM. Do not press Enter there without looking at a screenshot first.
