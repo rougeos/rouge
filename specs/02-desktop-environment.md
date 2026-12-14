@@ -858,6 +858,44 @@ Most of the memory is the JavaScript engine plus the generated bindings for all 
 
 **Reading:** a complete and pleasant React stack for apps on our OS only, at about 1.6 times the memory of React on Blitz. The shared thread and the Linux-only reach count against it under D50 and D51.
 
+### 10.14 Day (2026-12-14)
+
+A proof on branch `spike/kit-day`, in `desktop/kit-spike-day/`. Day (github.com/daybrite/day, MPL-2.0, version 0.8) is a Rust framework with a SwiftUI-like reactive API that renders with each platform's own toolkit; on Linux, GTK 4 with libadwaita.
+
+**What worked** on GTK 4: every step except two. The window at scale 1 and 1.5 on both GTK renderers, the basics, the SQLite task list (a write from another process shows in 63 to 115 ms), a virtualised 10,000-row list, text in every script tested, a layer-shell panel through an escape hatch, the CPU renderer in a rootless container, and rounded corners, soft shadows, gradients, springs and layout animation through Day's own API. The input method was not tested.
+
+**What did not:**
+
+- **No hot reload, by design.** Rebuild and restart took 3.1 to 3.3 s from save to a new window, and the app's state is lost. There is no TypeScript path in the framework itself.
+- **libadwaita is required** and cannot be removed; the GTK backend uses it throughout.
+- **Stable ids do not reach the accessibility tree on GTK.** Day's own automation channel has stable ids and is fast (1 to 8 ms a step), but it is off unless the app is started for it, and it covers only controls the developer gave an id.
+
+**Our own look, as platform vendor (D49):** one GTK stylesheet restyled every Day screen with no app change. The hazard showed too: the theme outranked an app's own styles and made text on a white card unreadable. Day neither models nor tests styling from underneath. A backend of our own in place of a theme would be 10,000 to 30,000 lines, judging by the existing ones, against an interface that is unstable and unpublished.
+
+**Measured** with the `desktop/bench` method, GTK's CPU renderer:
+
+| | GTK 4 in C, minimal | Day, minimal | Day, task list |
+| --- | --- | --- | --- |
+| Memory, 800x600, single CPU | 28 MB | 39 MB | 43 MB |
+| Memory, 1920x1080, single CPU | 35 MB | 41 MB | 43 MB |
+| Each further app, 800x600, single CPU | 11 MB | 15 MB | 14 to 16 MB |
+| CPU to first frame, minimum | 36 ms | 72 ms | 56 ms |
+| Stripped binary | 68 KB | 5.3 MB | 5.9 MB |
+
+Idle is 0% CPU with no wake-ups. A continuous animation took 64% of a core on GTK's CPU renderer. A change in the task list re-runs every visible row's bindings: 4 ms at 800x600, 16 ms at 1920x1080.
+
+**Ownership:** five months old; one person wrote 1,363 of 1,446 commits; about thirty releases since late October; contributions by invitation, with copyright assigned to the project; its CI tests Linux on X11 only.
+
+**Animation next to macOS (D51):** springs, layout animation and continuous animation exist. Missing: shared-element transitions, enter and exit transitions for conditional content, and any blur or material API on Linux. Backdrop blur did work through GTK 4.22's CSS from an escape hatch, on both renderers, for content inside the window.
+
+**Reading:** the most finished and best documented candidate so far, and light. Not a fit: no hot reload, a goal opposite to ours (matching another vendor's look), mandatory libadwaita, and one maintainer who does not take outside contributions.
+
+**A correction to 10.4 and 10.6: the Korean failure is probably a font problem on the test machines, not a bug in the text engine.** Day, which uses GTK's mature text stack, showed the same separated Korean letters. The cause was a fallback font (Droid Sans Fallback) that wins selection for Korean but lacks most syllables; with it excluded, Korean rendered correctly (`results/drive/fonts-nodroid.png`). The machines used for the Xilem and Dioxus proofs have the same font installed. Those two have not been re-run with it excluded.
+
+### 10.15 Projects the first search missed (2026-12-14)
+
+A desk survey against the widened goals is in [11-ui-framework-survey.md](11-ui-framework-survey.md). It shortlists four projects for hands-on proofs: Rune, Exact, GPUIX and FerroUI. Three were first published in October or November 2026. Nothing in it was built or run. A proof of Rune is running; Exact depends on Q73.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
