@@ -59,6 +59,8 @@ Every core decision is recorded clearly enough to be published. The project will
 
 - More disk space on GitHub's hosted runners: first check whether GitHub now offers a better way (larger standard runners, leaner runner images). Otherwise the workflows in the Universal Blue org's repos (`ublue-os`) and the DaVinci Resolve Flatpak repo in the `flatsoftware` org free a lot of space; reuse what fits and credit the source.
 
+- Test lab: a physical x86_64 test machine sits behind a GL.iNet Comet PoE KVM on the owner's network. Its address and password are in the gitignored `.env` at the repo root (`KVM_HOST`, `KVM_PASS`); load them in a script and never print or commit them. The KVM's built-in API (PiKVM's kvmd, unofficial on this device) answers over HTTPS with the headers `X-KVMD-User: admin` and `X-KVMD-Passwd`. Checked on 2026-12-14: reading state, screenshots (`/api/streamer/snapshot`) and key presses (`/api/hid/events/send_key`). Not checked: virtual media, screenshots with no web console open, SSH to the KVM. The KVM has no power-control board. Keep screenshots under `build/lab/`. Ask the owner before anything that writes to the test machine's disk.
+
 ## Privacy
 
 - Do not put the project name, the owner's name, or any detail of this repo into web searches or requests to outside services.
