@@ -817,6 +817,47 @@ Criteria this adds to the comparison in Q4:
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
+### 10.13 React in TypeScript on GTK 4 (2026-12-14)
+
+A proof on branch `spike/react-gtk`, in `desktop/react-gtk-spike/`. It uses GTKX, the only live React renderer for GTK 4 on Node: a React reconciler over TypeScript bindings generated from GTK's interface files, with a Rust addon that calls GTK one function at a time. GTKX is MPL-2.0, has one author, and made twelve releases in five weeks.
+
+**What worked,** with real pointer and keyboard input:
+
+- a counter, a filtered list, the SQLite task list (only the touched row re-renders) and a 1,000-row list on GTK's virtualised list;
+- our own look from a clean slate: rounded corners, layered soft shadows, gradients, transitions and keyframes, with no Adwaita styling;
+- hot reload with state kept: median 100 ms for a style or handler edit, 104 ms for a new hook (that component remounts, as React's rule says);
+- right-to-left editing and a Pinyin input method;
+- the accessibility tree with no work by the developer. Stable ids needed a ten-line helper of ours;
+- a layer-shell panel, with a preloaded library and a thirty-line helper;
+- the same bundle on Bun.
+
+**Measured** with the `desktop/bench` method, single-CPU configuration:
+
+| | GTKX on Node | GTKX on Bun | React on Blitz, Node | GTK 4 in C |
+| --- | --- | --- | --- | --- |
+| Memory, task list, 800x600 | 130 MB | 129 MB | 79 MB | 29 MB |
+| Memory, task list, 1920x1080 | 139 MB | 134 MB | 101 MB | 35 MB |
+| Each further app, 1920x1080 | 74 to 76 MB | 69 MB | 38 to 43 MB | 24 MB |
+| CPU to first frame, task list | 248 ms | not measured | 85 ms | |
+| One-row change in 1,000 rows | 6 to 18 ms | | 19 to 27 ms | |
+
+Most of the memory is the JavaScript engine plus the generated bindings for all of GTK, which are private to each process. A lighter engine cannot host GTKX without porting its native layer.
+
+**The main weakness: one thread.** GTK runs on the JavaScript thread. During a two-second busy loop in JavaScript, a running CSS animation drew no frames, typing and scrolling froze on screen, and an accessibility query from another process waited 1.8 seconds. In the Blitz design, with the UI on its own thread, only React updates were delayed.
+
+**Styling.** Layout is widget properties, not CSS: GTK's CSS has no flexbox, grid, gap or width. Paint is good: custom properties, `calc()`, modern colour functions, shadows, transforms, transitions and keyframes. Tailwind's output does not load. A generator for paint-only utility classes is feasible and would be ours to write.
+
+**Against the widened goals (10.12):**
+
+- **Our style at platform level (tested):** a stylesheet installed as the GTK theme restyled an app that has no CSS of its own. It also restyles plain GTK apps, but not apps built on libadwaita.
+- **Reach (desk check):** GTKX is Linux only, with no stated plan for macOS or Windows.
+- **Animation:** CSS transitions and keyframes, revealers, stack transitions and libadwaita's springs are reachable. All stop while JavaScript is busy. There is no layer tree, backdrop blur or matched-geometry transition.
+- **Agents and accessibility:** GTK's tree, the most complete on Linux, with no developer work. A virtualised list exposes only the rows that exist as widgets.
+
+**Not tested:** the GPU renderer (everything ran on GTK's CPU renderer), a screen reader speaking, libadwaita's animations, and GTK on macOS or Windows.
+
+**Reading:** a complete and pleasant React stack for apps on our OS only, at about 1.6 times the memory of React on Blitz. The shared thread and the Linux-only reach count against it under D50 and D51.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
