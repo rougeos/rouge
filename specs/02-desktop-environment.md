@@ -896,6 +896,50 @@ Idle is 0% CPU with no wake-ups. A continuous animation took 64% of a core on GT
 
 A desk survey against the widened goals is in [11-ui-framework-survey.md](11-ui-framework-survey.md). It shortlists four projects for hands-on proofs: Rune, Exact, GPUIX and FerroUI. Three were first published in October or November 2026. Nothing in it was built or run. A proof of Rune is running; Exact depends on Q73.
 
+### 10.16 GTK 4 from Rust with Relm4 (2026-12-14)
+
+A proof on branch `spike/kit-gtk`, in `desktop/kit-spike-gtk/`: GTK 4 through gtk4-rs and Relm4 (an Elm-style layer), with our own theme and no libadwaita in the app.
+
+**What worked:** one binary on GTK's CPU (Cairo), GL and Vulkan renderers at scale 1.5; the basics; SQLite live queries with writes from another process; a 10,000-row virtualised list; every script tested, with right-to-left editing; a layer-shell panel with an exclusive zone; the CPU renderer in a rootless container, where GTK falls back to it on its own; and our look, including live backdrop blur inside a window in about 60 lines.
+
+**Caveats:**
+
+- **Accessibility and agents.** The tree is there by default. Stable ids needed a ten-line workaround that relies on a GTK internal. Check boxes expose no action, focusing a control from outside failed, and reported positions are offset by CSS padding.
+- **Text.** Right-to-left fields stay left-aligned. The input method did not work in the test session and the cause was not found, so it is not verified here. (It did work in the React on GTK 4 proof, 10.13.)
+- **Developer experience.** Relm4 is an Elm architecture over a widget tree that is built once and then patched: reactive, but not "UI as a function of data" as React is. Lists need GObject row types and factories. No mature React-like layer exists for Rust on GTK.
+- **Hot reload.** CSS reloads live in 3 to 9 ms with state kept. Any Rust change, markup included, means rebuild and restart: about 1.3 s, with in-memory state lost and what is in SQLite coming back.
+
+**Measured** with the `desktop/bench` method, CPU renderer:
+
+| | Rust task list | Rust minimal | GTK 4 in C, minimal |
+| --- | --- | --- | --- |
+| Memory, 800x600, single CPU | 44 MB | 30 MB | 29 MB |
+| Memory, 1920x1080, single CPU | 51 MB | 35 MB | 36 MB |
+| Each further app, 1920x1080, single CPU | 30 MB | 16 MB | 25 MB |
+| CPU to first frame, minimum | 51 ms | 28 ms | 41 ms |
+| One-row change in 1,000 rows | 3.6 to 8.6 ms | | |
+| Stripped binary | 3.3 MB | 0.66 MB | |
+
+Idle is 0% CPU with no wake-ups, after one fix: an endless CSS animation on a hidden page kept GTK drawing about 50 times a second until it was limited to the visible page.
+
+**Three things to know when running GTK on our OS:**
+
+- Without a GPU, GTK picks its Vulkan renderer on the software driver, at about 208 to 300 MB per app. CPU-only desktops must set `GSK_RENDERER=cairo`.
+- On the CPU renderer every frame redraws the whole window; on Vulkan a blinking caret damaged 1 by 20 pixels.
+- GTK waits up to 50 s at start when the portal service is installed with no backend.
+
+**Against the widened goals (10.12):**
+
+- **Our style on every GTK app (D49).** Plain GTK 4 apps take our theme completely. libadwaita apps ignore the theme setting; forcing a theme in made GNOME Calculator a hybrid of two looks, with its accent lost and drop-down arrows gone. Only colours and the accent reach libadwaita apps cleanly. Flathub apps bring GNOME's runtime, not ours. So a GTK theme gives third-party GNOME apps our colours, not our look.
+- **Reach (D50, desk check).** GTK runs on macOS and Windows but looks foreign there, has no screen-reader support on them, and must ship 40 to 60 libraries by hand. It would be the weakest candidate on those platforms.
+- **Animation (D51).** CSS transitions and keyframes, stack transitions, a frame clock, and a scene graph with 3D transforms and blur. Missing next to macOS: automatic animation of layout and state changes, interruptible springs (those are in libadwaita), shared-element transitions, and animation that runs in the compositor.
+
+**Not tested:** a real GPU, a screen reader speaking, hot-patching Rust code, and whether GTK 4.22 needs newer libraries than our base provides.
+
+**Reading:** the most complete and cheapest candidate at run time, and low risk for the shell and our own apps on Linux. Weakest on developer experience and hot reload among the candidates that work, and a poor fit as the cross-platform framework of D50.
+
+**Fonts.** This proof also found Korean broken by the fallback font, confirming 10.14. Our font configuration should prefer Noto CJK over Droid Sans Fallback, or not ship the latter.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
