@@ -1,0 +1,350 @@
+session up: HEADLESS-1 1920x1080 scale 1.0
+######## idle-probe.sh 0.61 1.08 1.48
+keyframes animation with (hidden page): 0 context switches/s
+keyframes animation without (hidden page): 0 context switches/s
+exit 0
+######## damage.sh 0.59 1.04 1.45
+Traceback (most recent call last):
+  File "<spike>/dev/atctl.py", line 133, in <module>
+    main()
+    ~~~~^^
+  File "<spike>/dev/atctl.py", line 127, in main
+    print(json.dumps({"ok": n.get_component_iface().grab_focus()}))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+gi.repository.GLib.GError: atspi_error:  (1)
+exit 1
+######## text.sh 0.59 1.04 1.45
+fcitx5 state: 0 (0 closed, 1 inactive, 2 active)
+== right-to-left field: click at its right end, type, move the caret by word, delete
+Traceback (most recent call last):
+  File "<spike>/dev/atctl.py", line 133, in <module>
+    main()
+    ~~~~^^
+  File "<spike>/dev/atctl.py", line 127, in main
+    print(json.dumps({"ok": n.get_component_iface().grab_focus()}))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+gi.repository.GLib.GError: atspi_error:  (1)
+exit 1
+######## panel.sh 0.70 1.06 1.46
+== layer surfaces (sway): {"x":0,"y":0,"width":1920,"height":1080}
+== demo window placed below the panel's exclusive zone: [{"name":"GTK 4 from Rust","rect":{"x":0,"y":68,"width":1920,"height":1012}}]
+== keyboard: click into the panel's field and type
+{"id":"panel-search","bounds":[134,8,250,40]}
+{"id":"panel-status","text":"launched 1 · firefox"}
+== AT-SPI: the panel's tree and a click by id
+{"id":"org.example.GtkRsPanel","role":"application","name":"gtk-rs-panel","states":[]}
+{"id":"panel-apps","role":"button","name":"Apps","states":["focusable","sensitive","showing","visible"]}
+{"id":"panel-search","role":"text","name":"","states":["editable","focusable","focused","sensitive","showing","visible"]}
+{"id":"panel-status","role":"label","name":"launched 1 · firefox","states":["sensitive","showing","visible"]}
+{"id":"panel-clock","role":"label","name":"15:28","states":["sensitive","showing","visible"]}
+{"ok": true, "action": "click", "ms": 1.8}
+{"id":"panel-status","text":"launched 2 · firefox"}
+exit 0
+######## hot reload: css 0.67 1.04 1.45
+Traceback (most recent call last):
+  File "<spike>/dev/hot-reload.py", line 128, in <module>
+    {"css": css, "restart": restart}[sys.argv[1]](int(sys.argv[2]) if len(sys.argv) > 2 else 5)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<spike>/dev/hot-reload.py", line 80, in css
+    rl = [l for l in open(LOG).read().splitlines() if l.startswith("css-reload")][-1]
+         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^
+IndexError: list index out of range
+######## hot reload: rebuild and restart 0.48 0.97 1.42
+Traceback (most recent call last):
+  File "<spike>/dev/sql.py", line 10, in <module>
+    c.execute("UPDATE ui_state SET value = ? WHERE key = 'tab'", params)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: ui_state
+{"kind": "restart", "edits": [{"edit": 1, "build_s": 0.89, "save_to_first_frame_s": null, "build_ok": true, "tab_kept_from_sqlite": false}, {"edit": 2, "build_s": 1.03, "save_to_first_frame_s": null, "build_ok": true, "tab_kept_from_sqlite": false}, {"edit": 3, "build_s": 1.01, "save_to_first_frame_s": null, "build_ok": true, "tab_kept_from_sqlite": false}, {"edit": 4, "build_s": 0.87, "save_to_first_frame_s": null, "build_ok": true, "tab_kept_from_sqlite": false}], "load": ["0.62", "0.84", "1.30"]}
+######## container 0.62 0.84 1.30
+Updating and loading repositories:
+ Fedora 44 openh264 (From Cisco) - aarc 100% |   2.4 KiB/s |   5.3 KiB |  00m02s
+ Fedora 44 - aarch64 - Updates          100% |   5.3 MiB/s |  12.9 MiB |  00m02s
+ Fedora 44 - aarch64                    100% |   7.1 MiB/s |  35.2 MiB |  00m05s
+Repositories loaded.
+Total size of inbound packages is 212 MiB. Need to download 212 MiB.
+After this operation, 648 MiB extra will be used (install 648 MiB, remove 0 B).
+[  1/138] gtk4-layer-shell-0:1.3.0-1.fc 100% | 112.3 KiB/s |  35.5 KiB |  00m00s
+[  2/138] google-noto-sans-hebrew-fonts 100% | 799.0 KiB/s | 187.8 KiB |  00m00s
+[  3/138] google-noto-sans-arabic-fonts 100% |   2.3 MiB/s |   1.7 MiB |  00m01s
+[  4/138] fonts-filesystem-1:5.0.0-2.fc 100% | 120.2 KiB/s |   8.9 KiB |  00m00s
+[  5/138] google-noto-fonts-common-0:20 100% | 239.7 KiB/s |  17.7 KiB |  00m00s
+[  6/138] google-noto-sans-fonts-0:2025 100% |   7.4 MiB/s |  11.1 MiB |  00m01s
+[  7/138] adwaita-icon-theme-0:50.0-1.f 100% |   5.1 MiB/s | 404.9 KiB |  00m00s
+[  8/138] colord-libs-0:1.4.8-4.fc44.aa 100% |   2.1 MiB/s | 220.0 KiB |  00m00s
+[  9/138] graphene-0:1.10.8-4.fc44.aarc 100% | 756.9 KiB/s |  62.1 KiB |  00m00s
+[ 10/138] hicolor-icon-theme-0:0.18-3.f 100% | 835.5 KiB/s |  66.0 KiB |  00m00s
+[ 11/138] libXcursor-0:1.2.3-4.fc44.aar 100% | 254.5 KiB/s |  31.3 KiB |  00m00s
+[ 12/138] libXdamage-0:1.1.6-7.fc44.aar 100% | 176.9 KiB/s |  23.3 KiB |  00m00s
+[ 13/138] libXext-0:1.3.6-5.fc44.aarch6 100% | 433.5 KiB/s |  38.6 KiB |  00m00s
+[ 14/138] libXfixes-0:6.0.1-7.fc44.aarc 100% | 226.2 KiB/s |  19.2 KiB |  00m00s
+[ 15/138] libXinerama-0:1.1.5-10.fc44.a 100% | 146.9 KiB/s |  14.2 KiB |  00m00s
+[ 16/138] libXrandr-0:1.5.4-7.fc44.aarc 100% | 233.1 KiB/s |  27.0 KiB |  00m00s
+[ 17/138] libepoxy-0:1.5.10-12.fc44.aar 100% |   2.2 MiB/s | 240.8 KiB |  00m00s
+[ 18/138] libjpeg-turbo-0:3.1.3-1.fc44. 100% |   2.7 MiB/s | 251.2 KiB |  00m00s
+[ 19/138] libxkbcommon-0:1.13.1-2.fc44. 100% |   2.4 MiB/s | 177.5 KiB |  00m00s
+[ 20/138] pango-0:1.57.1-1.fc44.aarch64 100% |   3.3 MiB/s | 355.6 KiB |  00m00s
+[ 21/138] shared-mime-info-0:2.4-3.fc44 100% |   3.5 MiB/s | 394.6 KiB |  00m00s
+[ 22/138] vulkan-loader-0:1.4.341.0-1.f 100% |   1.8 MiB/s | 172.6 KiB |  00m00s
+[ 23/138] adwaita-cursor-theme-0:50.0-1 100% |   5.0 MiB/s | 380.7 KiB |  00m00s
+[ 24/138] gtk4-0:4.22.5-3.fc44.aarch64  100% |   2.6 MiB/s |   6.5 MiB |  00m03s
+[ 25/138] google-noto-sans-cjk-fonts-1: 100% |  27.4 MiB/s |  80.5 MiB |  00m03s
+[ 26/138] adwaita-icon-theme-legacy-0:4 100% |   7.2 MiB/s |   2.5 MiB |  00m00s
+[ 27/138] libgusb-0:0.4.9-5.fc44.aarch6 100% | 699.8 KiB/s |  60.9 KiB |  00m00s
+[ 28/138] libXrender-0:0.9.12-4.fc44.aa 100% | 270.5 KiB/s |  26.8 KiB |  00m00s
+[ 29/138] xkeyboard-config-0:2.47-1.fc4 100% |  12.5 MiB/s |   1.0 MiB |  00m00s
+[ 30/138] libXft-0:2.3.8-10.fc44.aarch6 100% | 764.0 KiB/s |  71.1 KiB |  00m00s
+[ 31/138] lcms2-0:2.16-7.fc44.aarch64   100% | 578.2 KiB/s | 181.0 KiB |  00m00s
+[ 32/138] libthai-0:0.1.30-2.fc44.aarch 100% |   2.1 MiB/s | 214.5 KiB |  00m00s
+[ 33/138] json-glib-0:1.10.8-5.fc44.aar 100% |   1.7 MiB/s | 169.9 KiB |  00m00s
+[ 34/138] libdatrie-0:0.2.14-2.fc44.aar 100% | 261.2 KiB/s |  32.1 KiB |  00m00s
+[ 35/138] libxcb-0:1.17.0-7.fc44.aarch6 100% |   2.2 MiB/s | 241.3 KiB |  00m00s
+[ 36/138] lzo-0:2.10-16.fc44.aarch64    100% | 863.9 KiB/s |  64.8 KiB |  00m00s
+[ 37/138] pixman-0:0.46.2-3.fc44.aarch6 100% |   1.4 MiB/s | 212.4 KiB |  00m00s
+[ 38/138] libXau-0:1.0.12-4.fc44.aarch6 100% | 314.5 KiB/s |  33.7 KiB |  00m00s
+[ 39/138] google-noto-color-emoji-fonts 100% |   3.3 MiB/s |   2.4 MiB |  00m01s
+[ 40/138] cairo-gobject-0:1.18.6-1.fc44 100% |  58.3 KiB/s |  16.9 KiB |  00m00s
+[ 41/138] cairo-0:1.18.6-1.fc44.aarch64 100% | 830.3 KiB/s | 702.4 KiB |  00m01s
+[ 42/138] default-fonts-core-sans-0:4.3 100% | 379.6 KiB/s |  29.2 KiB |  00m00s
+[ 43/138] fontconfig-0:2.17.0-5.fc44.aa 100% |   1.4 MiB/s | 274.7 KiB |  00m00s
+[ 44/138] xml-common-0:0.6.3-68.fc44.no 100% | 409.6 KiB/s |  31.1 KiB |  00m00s
+[ 45/138] abattis-cantarell-vf-fonts-0: 100% |   1.5 MiB/s | 120.4 KiB |  00m00s
+[ 46/138] freetype-0:2.14.3-1.fc44.aarc 100% |   2.9 MiB/s | 415.7 KiB |  00m00s
+[ 47/138] fribidi-0:1.0.18-1.fc44.aarch 100% | 786.3 KiB/s | 104.6 KiB |  00m00s
+[ 48/138] graphite2-0:1.3.14-20.fc44.aa 100% | 996.3 KiB/s |  91.7 KiB |  00m00s
+[ 49/138] google-noto-sans-vf-fonts-0:2 100% |   1.6 MiB/s | 614.9 KiB |  00m00s
+[ 50/138] harfbuzz-0:14.1.0-2.fc44.aarc 100% |   3.9 MiB/s |   1.0 MiB |  00m00s
+[ 51/138] libX11-0:1.8.13-3.fc44.aarch6 100% |   1.7 MiB/s | 649.6 KiB |  00m00s
+[ 52/138] libX11-common-0:1.8.13-3.fc44 100% | 712.5 KiB/s | 175.3 KiB |  00m00s
+[ 53/138] libusb1-0:1.0.30-1.fc44.aarch 100% | 397.0 KiB/s |  79.0 KiB |  00m00s
+[ 54/138] libwayland-client-0:1.26.0-1. 100% | 496.3 KiB/s |  33.8 KiB |  00m00s
+[ 55/138] libwayland-cursor-0:1.26.0-1. 100% | 274.7 KiB/s |  19.0 KiB |  00m00s
+[ 56/138] cups-libs-1:2.4.20-1.fc44.aar 100% |   1.9 MiB/s | 258.8 KiB |  00m00s
+[ 57/138] cups-filesystem-1:2.4.20-1.fc 100% | 165.1 KiB/s |  11.1 KiB |  00m00s
+[ 58/138] avahi-libs-0:0.9~rc2-8.fc44.a 100% | 761.5 KiB/s |  65.5 KiB |  00m00s
+[ 59/138] gdk-pixbuf2-0:2.44.6^really2. 100% |   3.5 MiB/s | 485.9 KiB |  00m00s
+[ 60/138] libnice-0:0.1.23-2.fc44.aarch 100% |   2.4 MiB/s | 193.8 KiB |  00m00s
+[ 61/138] libva-0:2.23.0-3.fc44.aarch64 100% |   1.3 MiB/s | 117.7 KiB |  00m00s
+[ 62/138] gupnp-igd-0:1.6.0-8.fc44.aarc 100% | 376.5 KiB/s |  33.5 KiB |  00m00s
+[ 63/138] libglvnd-glx-1:1.7.0-9.fc44.a 100% |   1.2 MiB/s | 130.0 KiB |  00m00s
+[ 64/138] gstreamer1-0:1.28.9-1.fc44.aa 100% |   3.0 MiB/s |   1.6 MiB |  00m01s
+[ 65/138] libglvnd-1:1.7.0-9.fc44.aarch 100% |   1.1 MiB/s | 108.7 KiB |  00m00s
+[ 66/138] cdparanoia-libs-0:10.2-50.fc4 100% | 580.7 KiB/s |  53.4 KiB |  00m00s
+[ 67/138] gstreamer1-plugins-bad-free-l 100% |   1.4 MiB/s |   1.1 MiB |  00m01s
+[ 68/138] iso-codes-0:4.20.1-3.fc44.noa 100% |  13.0 MiB/s |   4.0 MiB |  00m00s
+[ 69/138] libglvnd-egl-1:1.7.0-9.fc44.a 100% | 405.9 KiB/s |  36.1 KiB |  00m00s
+[ 70/138] libXv-0:1.0.13-4.fc44.aarch64 100% |  61.3 KiB/s |  18.7 KiB |  00m00s
+[ 71/138] libgudev-0:238-9.fc44.aarch64 100% | 345.9 KiB/s |  33.9 KiB |  00m00s
+[ 72/138] libogg-2:1.3.6-2.fc44.aarch64 100% | 418.1 KiB/s |  33.4 KiB |  00m00s
+[ 73/138] gstreamer1-plugins-base-0:1.2 100% |   3.0 MiB/s |   2.2 MiB |  00m01s
+[ 74/138] libtheora-1:1.1.1-41.fc44.aar 100% |   1.5 MiB/s | 156.1 KiB |  00m00s
+[ 75/138] libvisual-1:0.4.2-4.fc44.aarc 100% | 916.3 KiB/s | 145.7 KiB |  00m00s
+[ 76/138] opus-0:1.6-2.fc44.aarch64     100% |   2.0 MiB/s | 250.3 KiB |  00m00s
+[ 77/138] gtk-update-icon-cache-0:3.24. 100% | 493.7 KiB/s |  33.6 KiB |  00m00s
+[ 78/138] orc-0:0.4.41-3.fc44.aarch64   100% |   1.3 MiB/s | 220.1 KiB |  00m00s
+[ 79/138] libXi-0:1.8.3-1.fc44.aarch64  100% | 584.0 KiB/s |  39.7 KiB |  00m00s
+[ 80/138] libvorbis-1:1.3.7-14.fc44.aar 100% | 594.7 KiB/s | 184.4 KiB |  00m00s
+[ 81/138] libpng-2:1.6.59-1.fc44.aarch6 100% |   1.7 MiB/s | 117.8 KiB |  00m00s
+[ 82/138] libtiff-0:4.7.2-3.fc44.aarch6 100% |   2.2 MiB/s | 214.5 KiB |  00m00s
+[ 83/138] jbigkit-libs-0:2.1-33.fc44.aa 100% | 570.8 KiB/s |  53.1 KiB |  00m00s
+[ 84/138] libwebp-0:1.6.0-3.fc44.aarch6 100% |   2.2 MiB/s | 260.3 KiB |  00m00s
+[ 85/138] avahi-glib-0:0.9~rc2-8.fc44.a 100% | 146.6 KiB/s |  15.1 KiB |  00m00s
+[ 86/138] libtinysparql-0:3.11.1-1.fc44 100% |   2.5 MiB/s | 340.5 KiB |  00m00s
+[ 87/138] libstemmer-0:3.0.1-11.fc44.aa 100% |   1.1 MiB/s | 147.1 KiB |  00m00s
+[ 88/138] libwayland-egl-0:1.26.0-1.fc4 100% | 184.4 KiB/s |  12.5 KiB |  00m00s
+[ 89/138] alsa-lib-0:1.2.16.1-1.fc44.aa 100% |   3.7 MiB/s | 521.6 KiB |  00m00s
+[ 90/138] libX11-xcb-0:1.8.13-3.fc44.aa 100% | 122.2 KiB/s |  11.0 KiB |  00m00s
+[ 91/138] libdrm-0:2.4.134-1.fc44.aarch 100% |   1.3 MiB/s | 192.1 KiB |  00m00s
+[ 92/138] mesa-libgbm-0:26.2.8-1.fc44.a 100% | 237.2 KiB/s |  15.9 KiB |  00m00s
+[ 93/138] libpciaccess-0:0.16-17.fc44.a 100% | 260.9 KiB/s |  26.6 KiB |  00m00s
+[ 94/138] mesa-libEGL-0:26.2.8-1.fc44.a 100% |   1.8 MiB/s | 127.7 KiB |  00m00s
+[ 95/138] expat-0:2.9.0-1.fc44.aarch64  100% |   1.9 MiB/s | 131.1 KiB |  00m00s
+[ 96/138] libxshmfence-0:1.3.2-8.fc44.a 100% | 164.3 KiB/s |  13.5 KiB |  00m00s
+[ 97/138] lm_sensors-libs-0:3.6.0-24.fc 100% | 307.7 KiB/s |  40.9 KiB |  00m00s
+[ 98/138] mesa-filesystem-0:26.2.8-1.fc 100% |  25.6 KiB/s |   9.4 KiB |  00m00s
+[ 99/138] spirv-tools-libs-0:2026.1-1.f 100% |   5.7 MiB/s |   1.6 MiB |  00m00s
+[100/138] libXxf86vm-0:1.1.6-4.fc44.aar 100% | 168.8 KiB/s |  17.6 KiB |  00m00s
+[101/138] mesa-libGL-0:26.2.8-1.fc44.aa 100% | 255.6 KiB/s | 126.8 KiB |  00m00s
+[102/138] python3-0:3.14.10-2.fc44.aarc 100% |  75.0 KiB/s |  29.9 KiB |  00m00s
+[103/138] mpdecimal-0:4.0.1-3.fc44.aarc 100% |   1.2 MiB/s |  95.4 KiB |  00m00s
+[104/138] mesa-dri-drivers-0:26.2.8-1.f 100% |   3.7 MiB/s |  10.3 MiB |  00m03s
+[105/138] glycin-libs-0:2.1.5-1.fc44.aa 100% | 819.8 KiB/s |   1.5 MiB |  00m02s
+[106/138] python3-libs-0:3.14.10-2.fc44 100% |   2.2 MiB/s |   9.9 MiB |  00m04s
+[107/138] hwdata-0:0.414-1.fc44.noarch  100% | 682.3 KiB/s |   1.7 MiB |  00m03s
+[108/138] gssdp-0:1.6.6-1.fc44.aarch64  100% | 165.3 KiB/s |  58.9 KiB |  00m00s
+[109/138] glycin-loaders-0:2.1.5-1.fc44 100% | 982.7 KiB/s |   3.1 MiB |  00m03s
+[110/138] gupnp-0:1.6.10-1.fc44.aarch64 100% | 261.2 KiB/s | 105.3 KiB |  00m00s
+[111/138] dbus-libs-1:1.16.6-1.fc44.aar 100% | 621.8 KiB/s | 146.1 KiB |  00m00s
+[112/138] python-pip-wheel-0:26.0.1-3.f 100% |   3.5 MiB/s |   1.1 MiB |  00m00s
+[113/138] tzdata-0:2026f-1.fc44.noarch  100% |   1.7 MiB/s | 713.6 KiB |  00m00s
+[114/138] elfutils-libelf-0:0.197-1.fc4 100% | 563.1 KiB/s | 262.4 KiB |  00m00s
+[115/138] llvm-filesystem-0:22.1.8-4.fc 100% |  30.2 KiB/s |  10.0 KiB |  00m00s
+[116/138] libedit-0:3.1-59.20260512cvs. 100% | 195.1 KiB/s | 106.3 KiB |  00m01s
+[117/138] libsoup3-0:3.6.6-11.fc44.aarc 100% | 348.9 KiB/s | 395.4 KiB |  00m01s
+[118/138] liblerc-0:4.3.0-1.fc44.aarch6 100% | 248.0 KiB/s | 197.2 KiB |  00m01s
+[119/138] glib-networking-0:2.80.1-8.fc 100% | 302.1 KiB/s | 200.9 KiB |  00m01s
+[120/138] libproxy-0:0.5.12-2.fc44.aarc 100% | 186.6 KiB/s |  44.0 KiB |  00m00s
+[121/138] duktape-0:2.7.0-11.fc44.aarch 100% | 772.9 KiB/s | 170.0 KiB |  00m00s
+[122/138] dbus-1:1.16.6-1.fc44.aarch64  100% |  22.4 KiB/s |   7.5 KiB |  00m00s
+[123/138] llvm-libs-0:22.1.8-4.fc44.aar 100% |   7.4 MiB/s |  32.8 MiB |  00m04s
+[124/138] bubblewrap-0:0.12.0-1.fc44.aa 100% | 176.7 KiB/s |  65.4 KiB |  00m00s
+[125/138] libopenjph-0:0.25.3-3.fc44.aa 100% | 702.6 KiB/s | 113.8 KiB |  00m00s
+[126/138] rav1e-libs-0:0.8.1-3.fc44.aar 100% |   3.2 MiB/s | 832.8 KiB |  00m00s
+[127/138] libicu-0:77.1-4.fc44.aarch64  100% |   2.3 MiB/s |  10.6 MiB |  00m05s
+[128/138] svt-av1-libs-0:3.1.2-2.fc44.a 100% |   5.6 MiB/s |   1.3 MiB |  00m00s
+[129/138] libheif-0:1.23.7-1.fc44.aarch 100% |   1.1 MiB/s | 776.9 KiB |  00m01s
+[130/138] highway-0:1.3.0-2.fc44.aarch6 100% |   1.7 MiB/s | 174.0 KiB |  00m00s
+[131/138] libjxl-1:0.11.2-3.fc44.aarch6 100% |   7.4 MiB/s | 851.3 KiB |  00m00s
+[132/138] librsvg2-0:2.62.4-1.fc44.aarc 100% |   8.8 MiB/s |   1.8 MiB |  00m00s
+[133/138] libseccomp-0:2.6.1-2.fc44.aar 100% | 543.6 KiB/s |  75.6 KiB |  00m00s
+[134/138] gsettings-desktop-schemas-0:5 100% |   4.4 MiB/s | 864.3 KiB |  00m00s
+[135/138] libdav1d-0:1.5.5-1.fc44.aarch 100% |   4.1 MiB/s | 377.6 KiB |  00m00s
+[136/138] libaom-0:3.15.3-1.fc44.aarch6 100% |  12.0 MiB/s |   1.7 MiB |  00m00s
+[137/138] openjpeg-0:2.5.4-5.fc44.aarch 100% |   1.6 MiB/s | 183.6 KiB |  00m00s
+[138/138] openh264-0:2.6.0-3.fc44.aarch 100% | 464.1 KiB/s | 381.5 KiB |  00m01s
+--------------------------------------------------------------------------------
+[138/138] Total                         100% |  10.6 MiB/s | 212.5 MiB |  00m20s
+Running transaction
+[  1/140] Verify package files          100% | 414.0   B/s | 138.0   B |  00m00s
+[  2/140] Prepare transaction           100% |   5.4 KiB/s | 138.0   B |  00m00s
+[  3/140] Installing fonts-filesystem-1 100% |   0.0   B/s | 788.0   B |  00m00s
+[  4/140] Installing libwayland-client- 100% |  69.5 MiB/s |  71.2 KiB |  00m00s
+[  5/140] Installing expat-0:2.9.0-1.fc 100% |  47.8 MiB/s | 391.6 KiB |  00m00s
+[  6/140] Installing libX11-xcb-0:1.8.1 100% |   0.0   B/s |  67.7 KiB |  00m00s
+[  7/140] Installing libpng-2:1.6.59-1. 100% | 264.7 MiB/s | 271.0 KiB |  00m00s
+[  8/140] Installing libjpeg-turbo-0:3. 100% | 663.5 MiB/s | 679.4 KiB |  00m00s
+[  9/140] Installing google-noto-fonts- 100% |   0.0   B/s |  18.5 KiB |  00m00s
+[ 10/140] Installing libogg-2:1.3.6-2.f 100% |  77.3 MiB/s |  79.2 KiB |  00m00s
+[ 11/140] Installing shared-mime-info-0 100% | 164.7 MiB/s |   2.6 MiB |  00m00s
+[ 12/140] Installing libwayland-cursor- 100% |   0.0   B/s |  82.4 KiB |  00m00s
+[ 13/140] Installing libdav1d-0:1.5.5-1 100% | 450.1 MiB/s | 921.8 KiB |  00m00s
+[ 14/140] Installing mesa-filesystem-0: 100% |   0.0   B/s |   4.3 KiB |  00m00s
+[ 15/140] Installing libwayland-egl-0:1 100% |   0.0   B/s |  69.5 KiB |  00m00s
+[ 16/140] Installing libwebp-0:1.6.0-3. 100% | 267.2 MiB/s | 820.9 KiB |  00m00s
+[ 17/140] Installing libglvnd-1:1.7.0-9 100% |   1.3 GiB/s |   1.3 MiB |  00m00s
+[ 18/140] Installing fribidi-0:1.0.18-1 100% |  44.7 MiB/s | 458.0 KiB |  00m00s
+[ 19/140] Installing xml-common-0:0.6.3 100% |  79.2 MiB/s |  81.1 KiB |  00m00s
+[ 20/140] Installing json-glib-0:1.10.8 100% | 613.6 MiB/s | 628.3 KiB |  00m00s
+[ 21/140] Installing lcms2-0:2.16-7.fc4 100% | 474.9 MiB/s | 486.3 KiB |  00m00s
+[ 22/140] Installing vulkan-loader-0:1. 100% | 601.6 MiB/s | 616.1 KiB |  00m00s
+[ 23/140] Installing graphene-0:1.10.8- 100% |  88.0 MiB/s | 180.2 KiB |  00m00s
+[ 24/140] Installing iso-codes-0:4.20.1 100% |   1.0 GiB/s |  22.5 MiB |  00m00s
+[ 25/140] Installing libtheora-1:1.1.1- 100% | 459.7 MiB/s | 470.8 KiB |  00m00s
+[ 26/140] Installing libvorbis-1:1.3.7- 100% | 413.9 MiB/s | 847.7 KiB |  00m00s
+[ 27/140] Installing google-noto-sans-v 100% | 463.8 MiB/s |   1.4 MiB |  00m00s
+[ 28/140] Installing abattis-cantarell- 100% | 189.9 MiB/s | 194.4 KiB |  00m00s
+[ 29/140] Installing default-fonts-core 100% |   3.6 MiB/s |  18.2 KiB |  00m00s
+[ 30/140] Installing openjpeg-0:2.5.4-5 100% | 404.6 MiB/s | 414.3 KiB |  00m00s
+[ 31/140] Installing libaom-0:3.15.3-1. 100% | 685.6 MiB/s |   4.1 MiB |  00m00s
+[ 32/140] Installing openh264-0:2.6.0-3 100% | 508.9 MiB/s |   1.0 MiB |  00m00s
+[ 33/140] Installing gsettings-desktop- 100% | 875.8 MiB/s |   6.1 MiB |  00m00s
+[ 34/140] Installing libseccomp-0:2.6.1 100% | 242.3 MiB/s | 248.1 KiB |  00m00s
+[ 35/140] Installing highway-0:1.3.0-2. 100% | 735.8 MiB/s |   1.5 MiB |  00m00s
+[ 36/140] Installing libjxl-1:0.11.2-3. 100% | 654.2 MiB/s |   2.6 MiB |  00m00s
+[ 37/140] Installing svt-av1-libs-0:3.1 100% | 670.9 MiB/s |   3.4 MiB |  00m00s
+[ 38/140] Installing rav1e-libs-0:0.8.1 100% | 688.4 MiB/s |   2.1 MiB |  00m00s
+[ 39/140] Installing libopenjph-0:0.25. 100% | 319.1 MiB/s | 326.8 KiB |  00m00s
+[ 40/140] Installing libheif-0:1.23.7-1 100% | 443.5 MiB/s |   2.7 MiB |  00m00s
+[ 41/140] Installing bubblewrap-0:0.12. 100% |  22.7 MiB/s | 186.0 KiB |  00m00s
+[ 42/140] Installing dbus-1:1.16.6-1.fc 100% |   0.0   B/s | 124.0   B |  00m00s
+[ 43/140] Installing duktape-0:2.7.0-11 100% | 657.8 MiB/s | 673.6 KiB |  00m00s
+[ 44/140] Installing libproxy-0:0.5.12- 100% | 164.3 MiB/s | 168.2 KiB |  00m00s
+[ 45/140] Installing glib-networking-0: 100% | 293.6 MiB/s | 902.0 KiB |  00m00s
+[ 46/140] Installing libsoup3-0:3.6.6-1 100% | 597.6 MiB/s |   1.2 MiB |  00m00s
+[ 47/140] Installing gssdp-0:1.6.6-1.fc 100% | 188.6 MiB/s | 193.1 KiB |  00m00s
+[ 48/140] Installing gupnp-0:1.6.10-1.f 100% | 314.3 MiB/s | 321.9 KiB |  00m00s
+[ 49/140] Installing gupnp-igd-0:1.6.0- 100% |  98.2 MiB/s | 100.5 KiB |  00m00s
+[ 50/140] Installing libnice-0:0.1.23-2 100% |  66.9 MiB/s | 616.7 KiB |  00m00s
+[ 51/140] Installing liblerc-0:4.3.0-1. 100% | 536.4 MiB/s | 549.2 KiB |  00m00s
+[ 52/140] Installing libicu-0:77.1-4.fc 100% | 777.4 MiB/s |  36.5 MiB |  00m00s
+[ 53/140] Installing libedit-0:3.1-59.2 100% | 275.4 MiB/s | 282.0 KiB |  00m00s
+[ 54/140] Installing llvm-filesystem-0: 100% |   0.0   B/s |   1.1 KiB |  00m00s
+[ 55/140] Installing llvm-libs-0:22.1.8 100% | 906.5 MiB/s | 135.1 MiB |  00m00s
+[ 56/140] Installing elfutils-libelf-0: 100% | 412.0 MiB/s |   1.6 MiB |  00m00s
+[ 57/140] Installing tzdata-0:2026f-1.f 100% |  12.4 MiB/s |   1.5 MiB |  00m00s
+[ 58/140] Installing python-pip-wheel-0 100% |   1.2 GiB/s |   1.2 MiB |  00m00s
+[ 59/140] Installing dbus-libs-1:1.16.6 100% | 389.2 MiB/s | 398.6 KiB |  00m00s
+[ 60/140] Installing avahi-libs-0:0.9~r 100% | 227.0 MiB/s | 232.4 KiB |  00m00s
+[ 61/140] Installing avahi-glib-0:0.9~r 100% |   0.0   B/s |  68.2 KiB |  00m00s
+[ 62/140] Installing hwdata-0:0.414-1.f 100% |   1.1 GiB/s |  10.2 MiB |  00m00s
+[ 63/140] Installing libpciaccess-0:0.1 100% |   0.0   B/s |  73.8 KiB |  00m00s
+[ 64/140] Installing libdrm-0:2.4.134-1 100% | 188.2 MiB/s | 771.0 KiB |  00m00s
+[ 65/140] Installing mpdecimal-0:4.0.1- 100% |  92.0 MiB/s | 282.6 KiB |  00m00s
+[ 66/140] Installing python3-libs-0:3.1 100% | 201.5 MiB/s |  46.1 MiB |  00m00s
+[ 67/140] Installing python3-0:3.14.10- 100% |  10.6 MiB/s |  86.5 KiB |  00m00s
+[ 68/140] Installing gstreamer1-0:1.28. 100% | 282.0 MiB/s |   5.9 MiB |  00m00s
+[ 69/140] Installing spirv-tools-libs-0 100% | 633.1 MiB/s |   5.7 MiB |  00m00s
+[ 70/140] Installing lm_sensors-libs-0: 100% |  92.6 MiB/s |  94.8 KiB |  00m00s
+[ 71/140] Installing libxshmfence-0:1.3 100% |  67.9 MiB/s |  69.5 KiB |  00m00s
+[ 72/140] Installing alsa-lib-0:1.2.16. 100% |  73.7 MiB/s |   1.5 MiB |  00m00s
+[ 73/140] Installing libstemmer-0:3.0.1 100% | 354.9 MiB/s | 726.8 KiB |  00m00s
+[ 74/140] Installing libtinysparql-0:3. 100% | 367.0 MiB/s |   1.1 MiB |  00m00s
+[ 75/140] Installing jbigkit-libs-0:2.1 100% | 178.9 MiB/s | 183.2 KiB |  00m00s
+[ 76/140] Installing libtiff-0:4.7.2-3. 100% | 646.2 MiB/s | 661.7 KiB |  00m00s
+[ 77/140] Installing orc-0:0.4.41-3.fc4 100% |  95.1 MiB/s | 876.6 KiB |  00m00s
+[ 78/140] Installing opus-0:1.6-2.fc44. 100% | 446.1 MiB/s | 456.9 KiB |  00m00s
+[ 79/140] Installing libvisual-1:0.4.2- 100% | 479.5 MiB/s | 491.0 KiB |  00m00s
+[ 80/140] Installing libgudev-0:238-9.f 100% |   0.0   B/s | 105.2 KiB |  00m00s
+[ 81/140] Installing cdparanoia-libs-0: 100% | 135.5 MiB/s | 138.7 KiB |  00m00s
+[ 82/140] Installing cups-filesystem-1: 100% |   1.7 MiB/s |   1.8 KiB |  00m00s
+[ 83/140] Installing cups-libs-1:2.4.20 100% | 357.6 MiB/s | 732.4 KiB |  00m00s
+[ 84/140] Installing libusb1-0:1.0.30-1 100% | 177.1 MiB/s | 181.4 KiB |  00m00s
+[ 85/140] Installing libgusb-0:0.4.9-5. 100% | 179.3 MiB/s | 183.6 KiB |  00m00s
+[ 86/140] Installing colord-libs-0:1.4. 100% | 316.7 MiB/s | 972.8 KiB |  00m00s
+[ 87/140] Installing libX11-common-0:1. 100% |  59.3 MiB/s |   1.2 MiB |  00m00s
+[ 88/140] Installing graphite2-0:1.3.14 100% |  29.5 MiB/s | 241.5 KiB |  00m00s
+[ 89/140] Installing freetype-0:2.14.3- 100% | 429.8 MiB/s | 880.3 KiB |  00m00s
+[ 90/140] Installing harfbuzz-0:14.1.0- 100% | 445.4 MiB/s |   2.7 MiB |  00m00s
+[ 91/140] Installing fontconfig-0:2.17. 100% |   1.2 MiB/s |   1.2 MiB |  00m01s
+[ 92/140] Installing libXau-0:1.0.12-4. 100% |  59.7 MiB/s | 122.3 KiB |  00m00s
+[ 93/140] Installing libxcb-0:1.17.0-7. 100% |  80.1 MiB/s |   2.2 MiB |  00m00s
+[ 94/140] Installing libX11-0:1.8.13-3. 100% | 268.6 MiB/s |   1.3 MiB |  00m00s
+[ 95/140] Installing libXext-0:1.3.6-5. 100% | 143.5 MiB/s | 147.0 KiB |  00m00s
+[ 96/140] Installing libXrender-0:0.9.1 100% |  69.5 MiB/s |  71.1 KiB |  00m00s
+[ 97/140] Installing libXfixes-0:6.0.1- 100% |  69.8 MiB/s |  71.5 KiB |  00m00s
+[ 98/140] Installing mesa-dri-drivers-0 100% | 616.3 MiB/s |  39.4 MiB |  00m00s
+[ 99/140] Installing mesa-libgbm-0:26.2 100% |   0.0   B/s |  68.5 KiB |  00m00s
+[100/140] Installing libXi-0:1.8.3-1.fc 100% |   0.0   B/s | 137.5 KiB |  00m00s
+[101/140] Installing mesa-libEGL-0:26.2 100% | 386.1 MiB/s | 395.4 KiB |  00m00s
+[102/140] Installing libglvnd-egl-1:1.7 100% |  68.7 MiB/s |  70.3 KiB |  00m00s
+[103/140] Installing libXcursor-0:1.2.3 100% |   0.0   B/s |  71.0 KiB |  00m00s
+[104/140] Installing libXdamage-0:1.1.6 100% |   0.0   B/s |  97.1 KiB |  00m00s
+[105/140] Installing libXrandr-0:1.5.4- 100% |   0.0   B/s |  72.8 KiB |  00m00s
+[106/140] Installing libXft-0:2.3.8-10. 100% |   0.0   B/s | 193.8 KiB |  00m00s
+[107/140] Installing libXinerama-0:1.1. 100% |   0.0   B/s |  72.0 KiB |  00m00s
+[108/140] Installing libXv-0:1.0.13-4.f 100% |   0.0   B/s |  71.1 KiB |  00m00s
+[109/140] Installing libXxf86vm-0:1.1.6 100% |   0.0   B/s |  70.4 KiB |  00m00s
+[110/140] Installing mesa-libGL-0:26.2. 100% | 389.6 MiB/s | 399.0 KiB |  00m00s
+[111/140] Installing libglvnd-glx-1:1.7 100% |   1.0 GiB/s |   1.0 MiB |  00m00s
+[112/140] Installing libva-0:2.23.0-3.f 100% | 182.8 MiB/s | 561.6 KiB |  00m00s
+[113/140] Installing pixman-0:0.46.2-3. 100% | 640.1 MiB/s | 655.4 KiB |  00m00s
+[114/140] Installing lzo-0:2.10-16.fc44 100% | 160.6 MiB/s | 164.4 KiB |  00m00s
+[115/140] Installing cairo-0:1.18.6-1.f 100% | 594.9 MiB/s |   1.8 MiB |  00m00s
+[116/140] Installing cairo-gobject-0:1. 100% |   0.0   B/s |  67.9 KiB |  00m00s
+[117/140] Installing libdatrie-0:0.2.14 100% |   0.0   B/s |  94.9 KiB |  00m00s
+[118/140] Installing libthai-0:0.1.30-2 100% | 807.3 MiB/s | 826.7 KiB |  00m00s
+[119/140] Installing pango-0:1.57.1-1.f 100% |  97.0 MiB/s |   1.2 MiB |  00m00s
+[120/140] Installing gstreamer1-plugins 100% | 386.4 MiB/s |   8.5 MiB |  00m00s
+[121/140] Installing gstreamer1-plugins 100% | 336.6 MiB/s |   4.4 MiB |  00m00s
+[122/140] Installing glycin-libs-0:2.1. 100% | 813.5 MiB/s |   4.1 MiB |  00m00s
+[123/140] Installing gdk-pixbuf2-0:2.44 100% | 258.7 MiB/s |   2.6 MiB |  00m00s
+[124/140] Installing librsvg2-0:2.62.4- 100% | 653.4 MiB/s |   4.6 MiB |  00m00s
+[125/140] Installing glycin-loaders-0:2 100% | 807.9 MiB/s |  12.9 MiB |  00m00s
+[126/140] Installing gtk-update-icon-ca 100% |  11.6 MiB/s |  95.1 KiB |  00m00s
+[127/140] Installing xkeyboard-config-0 100% | 215.6 MiB/s |   6.5 MiB |  00m00s
+[128/140] Installing libxkbcommon-0:1.1 100% | 154.0 MiB/s | 473.2 KiB |  00m00s
+[129/140] Installing adwaita-icon-theme 100% |  17.1 MiB/s |   2.4 MiB |  00m00s
+[130/140] Installing adwaita-cursor-the 100% | 879.1 MiB/s |  11.4 MiB |  00m00s
+[131/140] Installing adwaita-icon-theme 100% |  22.9 MiB/s |   1.3 MiB |  00m00s
+[132/140] Installing libepoxy-0:1.5.10- 100% | 625.3 MiB/s |   1.3 MiB |  00m00s
+[133/140] Installing hicolor-icon-theme 100% |   5.7 MiB/s | 179.7 KiB |  00m00s
+[134/140] Installing gtk4-0:4.22.5-3.fc 100% | 690.8 MiB/s |  28.3 MiB |  00m00s
+[135/140] Installing gtk4-layer-shell-0 100% |  84.9 MiB/s |  86.9 KiB |  00m00s
+[136/140] Installing google-noto-sans-f 100% | 770.6 MiB/s |  43.2 MiB |  00m00s
+[137/140] Installing google-noto-sans-a 100% | 641.9 MiB/s |   8.3 MiB |  00m00s
+[138/140] Installing google-noto-sans-h 100% | 236.5 MiB/s | 968.7 KiB |  00m00s
+[139/140] Installing google-noto-sans-c 100% | 639.1 MiB/s | 124.6 MiB |  00m00s
+[140/140] Installing google-noto-color- 100% |  15.1 MiB/s |   4.8 MiB |  00m00s
+Complete!
+a34e43873e0a1a3ea7ff219cd16cbe0148ffc1d3e02aee31f4c16da2ea11bf19
+image size 755341950

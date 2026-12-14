@@ -1,0 +1,12 @@
+[package]
+name = "gtk-rs-panel"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Step 7: a panel on a screen edge through gtk4-layer-shell, with keyboard and accessibility"
+
+[dependencies]
+gtk.workspace = true
+relm4.workspace = true
+gtk4-layer-shell = "0.9"

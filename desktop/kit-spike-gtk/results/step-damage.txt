@@ -1,0 +1,12 @@
+== renderer cairo, window 1920x1080
+-- one label changes (counter click): damage_buffer requests
+      1 wl_surface#40.damage_buffer(0, 0, 1920, 1080)
+-- caret blinking for 3 s in a focused field: damage_buffer requests
+     95 wl_surface#40.damage_buffer(0, 0, 1920, 1080)
+-- commits during the 3 s: 95
+== renderer vulkan, window 1920x1080
+-- one label changes (counter click): damage_buffer requests
+      1 wl_surface#40.damage_buffer(0, 0, 1920, 1080)
+-- caret blinking for 3 s in a focused field: damage_buffer requests
+     99 wl_surface#40.damage_buffer(1115, 141, 1, 20)
+-- commits during the 3 s: 99

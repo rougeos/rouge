@@ -1,0 +1,4 @@
+{"kind": "begin", "what": "rows", "apps": ["gtkrs-tasks", "gtkrs-tasks-vk"], "configs": ["default", "single"], "size": "1920x1080", "load": ["0.54", "1.29", "1.59"], "at": "2026-12-14T15:25:49"}
+{"kind": "rows", "app": "gtkrs-tasks", "config": "default", "size": "1920x1080", "updates": 100, "ok": true, "secs": 10.31, "cpu_ms_total": 863.46, "cpu_ms_per_update": 8.635, "threads": 7, "window_rect": [1920, 1080], "load": ["0.46", "1.25", "1.57"], "at": "2026-12-14T15:26:02"}
+{"kind": "rows", "app": "gtkrs-tasks", "config": "single", "size": "1920x1080", "updates": 100, "ok": true, "secs": 10.35, "cpu_ms_total": 713.05, "cpu_ms_per_update": 7.13, "threads": 7, "window_rect": [1920, 1080], "load": ["0.36", "1.19", "1.54"], "at": "2026-12-14T15:26:16"}
+{"kind": "end", "what": "rows", "load": ["0.36", "1.19", "1.54"], "at": "2026-12-14T15:26:17"}

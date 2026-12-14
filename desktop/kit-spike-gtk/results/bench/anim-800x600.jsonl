@@ -1,0 +1,4 @@
+{"kind": "begin", "what": "anim", "apps": ["gtk-min", "gtkrs-min", "gtkrs-tasks"], "configs": ["default", "single"], "size": "800x600", "load": ["1.21", "1.98", "1.75"], "at": "2026-12-14T15:16:14"}
+{"kind": "anim", "app": "gtkrs-tasks", "config": "default", "size": "800x600", "secs": 8.0, "frames": 432, "fps": 54.0, "cpu_pct": 90.2, "cpu_ms_per_frame": 16.705, "threads": 7, "load": ["1.33", "1.98", "1.75"], "at": "2026-12-14T15:16:24"}
+{"kind": "anim", "app": "gtkrs-tasks", "config": "single", "size": "800x600", "secs": 8.0, "frames": 362, "fps": 45.2, "cpu_pct": 96.8, "cpu_ms_per_frame": 21.407, "threads": 7, "load": ["1.44", "1.98", "1.76"], "at": "2026-12-14T15:16:35"}
+{"kind": "end", "what": "anim", "load": ["1.44", "1.98", "1.76"], "at": "2026-12-14T15:16:36"}

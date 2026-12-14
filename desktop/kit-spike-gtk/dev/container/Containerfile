@@ -1,0 +1,10 @@
+# Step 9: GTK 4 runtime for the demo on the CPU renderer in a rootless container with no devices.
+# Only GTK 4 and its dependencies as Fedora packages them, plus fonts; the Mesa drivers GTK's
+# packaging pulls in are deleted, so no GPU userspace is left.
+FROM registry.fedoraproject.org/fedora-minimal:44
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+      gtk4 gtk4-layer-shell \
+      google-noto-sans-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts \
+      google-noto-sans-cjk-fonts google-noto-color-emoji-fonts \
+    && microdnf clean all \
+    && rm -rf /usr/lib64/dri /usr/lib64/gbm /usr/share/vulkan /usr/lib64/libvulkan_*.so /usr/lib64/libgallium*.so

@@ -1,0 +1,11 @@
+[package]
+name = "gtk-rs-min"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Benchmark minimal app: one label and one button, Relm4 on gtk4-rs, with the spike's theme"
+
+[dependencies]
+gtk.workspace = true
+relm4.workspace = true

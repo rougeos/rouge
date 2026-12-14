@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/livedb", "crates/demo", "crates/minimal", "crates/panel", "crates/vinput"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+relm4 = { version = "0.11", default-features = false, features = ["macros"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+livedb = { path = "crates/livedb" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
+[profile.dev]
+debug = "line-tables-only"
