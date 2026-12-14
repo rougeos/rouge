@@ -163,3 +163,6 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D45](D045-typescript-and-rust.md) | Support both TypeScript and Rust for app code, unless Rust alone can match hot reload | decided | 2026-12-10 |
 | [D47](D047-lighter-javascript-runtime.md) | A lighter JavaScript runtime is acceptable if Node.js is too heavy | decided | 2026-12-10 |
 | [D48](D048-native-ui-state-of-the-art-performance.md) | The UI system is native, with state-of-the-art performance | decided | 2026-12-10 |
+| [D49](D049-we-are-the-platform-vendor.md) | We are the platform vendor, with our own UI style | decided | 2026-12-14 |
+| [D50](D050-an-app-framework-ideally-cross-platform.md) | We ship a framework for building apps, ideally cross-platform | decided | 2026-12-14 |
+| [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |

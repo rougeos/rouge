@@ -795,6 +795,28 @@ The performance study, [24-performance.md](24-performance.md) section 4, then fo
 
 The minimum processor level itself is the owner's choice (O1 in that spec).
 
+### 10.12 Widened goals (D49 to D51, 2026-12-14) and what they change
+
+The owner widened the goal while the framework was being chosen:
+
+- **We are the vendor (D49).** The platform has its own UI style, for the desktop and every app we ship. "Native" on this platform means our style.
+- **The framework is a product (D50).** We ship it for others to build apps with, ideally from one codebase that also targets macOS and Windows.
+- **State of the art (D51).** Agent control through easy visibility into apps, accessibility, and rich animations and transitions. Building here should not feel like a downgrade from macOS.
+
+Criteria this adds to the comparison in Q4:
+
+| Criterion | What is asked of a candidate |
+| --- | --- |
+| Our style at platform level | We can define the look once and every app follows, without per-app work |
+| Reach | The same app code runs on macOS and Windows; how finished those targets are |
+| Look on other platforms | Ours everywhere, or each platform's own (Q72) |
+| Fit for outside developers | A familiar model, documentation, stable APIs, tooling |
+| Animation | A real animation and transition system, with layers and blur |
+| Agent access by default | Every app exposes a readable, drivable structure with no work by its developer |
+| Accessibility by default | Complete, including text fields |
+
+The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
