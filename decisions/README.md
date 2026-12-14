@@ -167,3 +167,5 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D49](D049-we-are-the-platform-vendor.md) | We are the platform vendor, with our own UI style | decided | 2026-12-14 |
 | [D50](D050-an-app-framework-ideally-cross-platform.md) | We ship a framework for building apps, ideally cross-platform | decided | 2026-12-14 |
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |
+| [D52](D052-ui-languages-tsx-and-checked-rust.md) | UI is written in TSX or Rust; separate UI languages are disfavoured | decided | 2026-12-14 |
+| [D53](D053-native-text-controls-on-macos.md) | On macOS, text handling uses the platform's native controls | decided | 2026-12-14 |

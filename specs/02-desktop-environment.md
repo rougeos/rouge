@@ -814,6 +814,8 @@ Criteria this adds to the comparison in Q4:
 | Animation | A real animation and transition system, with layers and blur |
 | Agent access by default | Every app exposes a readable, drivable structure with no work by its developer |
 | Accessibility by default | Complete, including text fields |
+| UI language (D52) | TSX, or Rust. A Rust UI macro counts only if autocomplete and type checking work inside it. A separate UI language counts against a candidate |
+| Text on macOS (D53) | Text fields use the platform's own text controls, so dictation, Siri and similar system features find them |
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
@@ -894,7 +896,7 @@ Idle is 0% CPU with no wake-ups. A continuous animation took 64% of a core on GT
 
 ### 10.15 Projects the first search missed (2026-12-14)
 
-A desk survey against the widened goals is in [11-ui-framework-survey.md](11-ui-framework-survey.md). It shortlists four projects for hands-on proofs: Rune, Exact, GPUIX and FerroUI. Three were first published in October or November 2026. Nothing in it was built or run. A proof of Rune is running; Exact depends on Q73.
+A desk survey against the widened goals is in [11-ui-framework-survey.md](11-ui-framework-survey.md). It shortlists four projects for hands-on proofs: Rune, Exact, GPUIX and FerroUI. Three were first published in October or November 2026. Nothing in it was built or run. A proof of Rune is running. Exact stays a candidate, marked down for its UI language (D52).
 
 ### 10.16 GTK 4 from Rust with Relm4 (2026-12-14)
 
