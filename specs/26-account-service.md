@@ -1,0 +1,210 @@
+# 26 — The account service, without systemd-homed
+
+**Status: Design, 2026-12-14, for D134. Implementation and test results follow in sections 12 and 13.** Written by a delegated agent on the `base/accounts-own` branch. Nothing here changes a decision: choices made on the owner's behalf are in section 14, questions in section 15, and proposed edits to other specs and the tracker in section 16.
+
+D134 replaces systemd-homed with our own code inside the account service that already wrapped it (`rouge-accounts`, [23-accounts-build.md](23-accounts-build.md) section 2.2). This spec is the design that code follows: where everything lives on disk, the user record, the key slots, every operation as an ordered list of durable steps, sign-in and sign-out, taking a folder back after a crash, and what is deliberately left out.
+
+## 1. What is replaced and what is kept
+
+| Kept | Replaced |
+| --- | --- |
+| LUKS2, through libcryptsetup (loaded at run time, as systemd does), one encrypted image file per user | homed's LUKS lifecycle, run in `homework` |
+| The machine area of spec 04 section 3.6, opened at boot with its TPM-derived secret, unchanged | homed's three record copies and its signing key pair |
+| systemd-logind for sessions; PAM as the entry point for sign-in | `pam_systemd_home` (our image's own PAM service, section 9) |
+| systemd's user database interface: the rest of the OS learns about users from `io.systemd.UserDatabase` (Varlink) | homed's userdb service; nothing is written to `/etc/passwd` |
+| The service's socket, its requests and its client (`list`, `status`, `create`, `signin`, `signout`, `signout-all`, `passwd`, `update`, `admin`, `wipe`, `reconcile`, `ping`) | The lock windows: nothing ever writes in the folder's root, so it is never made writable |
+| The stress test of spec 04 section 14.1 and its fail conditions | |
+
+homed's units stay in the image (they come with freedesktop-sdk's systemd and we do not patch it) but never start: a drop-in gives `systemd-homed.service`, `systemd-homed-activate.service` and `systemd-homed-firstboot.service` a condition that is never met. The homed wrapper stays buildable behind a build option (`accounts=homed`, section 12).
+
+## 2. On disk
+
+```
+@homes (mounted at /home)
+├── alice.home              the folder image: LUKS2, NOCOW, sparse; header region allocated
+│   └── LUKS2 header        key slots (section 4) and one token, "rouge-account": the signed
+│                             identity copy of the record (section 3)
+│   └── btrfs (label alice) top level, never visible to Alice:
+│       ├── home/           subvolume, mounted at /home/alice: owned by root, group alice, 0750
+│       │   ├── apps/ config/ user/      subvolumes, owned by Alice, 0700 (D25)
+│       └── rouge/          root-only: record.json, the in-folder copy of the record
+└── alice/                  the mount point, root-owned, empty while signed out
+
+@machine → machine.area (unchanged) → mounted at /var/lib/rouge/area
+└── accounts/               root-only
+    ├── key                 32 random bytes: the key that signs header copies
+    ├── users/alice.json    the record (authoritative)
+    └── intents/alice.json  present only while a change to Alice is in progress
+```
+
+- **The root holds exactly `apps`, `config` and `user`.** The record is outside the three folders, in three places, none of them in the root: the machine area (authoritative, and the account card of D111), the LUKS2 header (so a folder can be taken back in when the area's records are lost, spec 04 section 14.1 Part F) and the folder's top level (so the display name survives that loss as well). homed's `.identity` and `.identity-blob` do not come back in any form.
+- **The root is owned by root**, group the user, mode 0750, and mounted read-only. homed required the user to own it (spec 04 section 1.1); we do not. The user can list it and cannot add, rename or remove anything in it, with or without the mount; the read-only mount keeps root's own processes out as well. Nothing ever lifts it, so there is no window (D114's first exception goes away with its second).
+- **Why the top level.** btrfs mounts the `home` subvolume at `/home/alice`; the top level is mounted only for a moment by the service at sign-in, at a root-only path. Snapshots (spec 09 section 7) will live there too.
+- **The image.** A file on `@homes` with copy-on-write off (`FS_NOCOW_FL`), apparent size the folder's size, sparse. The first 16 MiB (the LUKS2 header and key-slot area) are allocated with `fallocate` before formatting, so header writes are in-place overwrites that need no new space on the partition. Disk use is section 10.
+
+## 3. The user record
+
+```json
+{"version": 1, "userName": "alice", "uid": 1000, "gid": 1000, "realName": "Alice",
+ "admin": true, "luksUuid": "…", "keys": [{"slot": 0, "kind": "password"},
+ {"slot": 1, "kind": "recovery"}], "generation": 7, "provisional": false}
+```
+
+- **No secret, no password hash.** Passwords are checked by LUKS2 alone: a password is right if it opens a key slot. So the record and the key slots can never disagree about a password, which is the defect that locked users out with homed (spec 23 sections 6.6 and 6.12).
+- **Copies, and which wins.** The machine area's copy is authoritative. Every change increments `generation` and writes the header copy before the area copy, under an intent (section 5), so after any interruption the two are made equal again from the intent. The header copy (a LUKS2 token of type `rouge-account`, bound to no key slot) holds the identity only: `userName`, `uid`, `gid`, `admin`, `keys`, `generation`, and an HMAC-SHA256 under the area's `key` over those fields and the volume's LUKS UUID. It has no display name, which D111 keeps unreadable offline. The in-folder copy is the whole record, written at sign-in when it is older than the area's (best effort: a failure is logged, the sign-in goes on).
+- **Taking a folder back in** (the area has no record for an image in `/home`): the service reads the header copy, checks the HMAC, the UUID and that the name matches the file name, and writes a record marked `provisional`, with the display name equal to the user name. At that user's next sign-in the display name is read back from the in-folder copy and `provisional` is cleared. A header copy whose HMAC does not verify is never taken in: an image planted on the disk by someone who cannot compute the key does not become an account, and its administrator flag cannot be forged.
+- **Users and groups for the rest of the OS** come from the record through the userdb interface (section 9): a user record with `homeDirectory` `/home/<name>`, shell `/bin/bash`, disposition `regular`, `memberOf: ["wheel"]` for an administrator, and a group of the same name and ID.
+- **IDs.** The lowest free ID from 1000 to 59999 that no record and no line of the image's `/etc/passwd` or `/etc/group` uses. The user's group has the same number.
+
+## 4. Key slots
+
+- **Kinds.** `password` (exactly one), `recovery` (one at creation), and any kind added later. A slot's kind is recorded in the record's `keys` (both copies), not in the LUKS2 format, so a new kind (the planned cloud-held recovery key, a TPM-bound slot for D120) is a new value in that list and needs no format change. Operations change only the slots of their own kind and leave every other slot alone; an unknown kind is kept as it is.
+- **Key derivation.** The password slot: argon2id, cryptsetup's benchmark targeting 1 s, at most 512 MiB and 4 threads. The recovery slot: PBKDF2-SHA256 at cryptsetup's minimum (1,000 iterations); the recovery key is 256 random bits, so a slow derivation adds nothing, and a wrong password then costs one argon2id run rather than two.
+- **The recovery key** is 64 "modhex" characters in eight groups (the format homed used), shown once, at creation. It opens the folder at sign-in like a password.
+- **A password change needs the current password only.** It replaces the password slot and leaves the recovery slot untouched (spec 23 question 1 goes away).
+- **Sign-in tries every slot** (`CRYPT_ANY_SLOT`), so the recovery key signs in too. A password change authenticates the current password against the password slot only (`crypt_volume_key_get` on that slot).
+
+## 5. Durable writes and intents
+
+- **Atomic file write:** write a temporary file in the same directory, `fsync` it, `rename` it over the target, `fsync` the directory. **Removal:** `unlink`, `fsync` the directory. Used for every file in the area's `accounts/` and for the in-folder copy.
+- **LUKS2 header writes are atomic.** libcryptsetup 2.8.9 writes the primary header, syncs, then the secondary, syncs (`LUKS2_disk_hdr_write`, `lib/luks2/luks2_disk_metadata.c`), each with a sequence number and checksum; on load the valid copy with the higher sequence number wins. A cut mid-write leaves the old header or the new one. Adding a key slot writes its key material before the header that refers to it; destroying one wipes the material, then writes the header. (Read in cryptsetup's source; not tested by us.) After every header change the service also `fsync`s the image file.
+- **Intents.** Every change made of more than one durable write first writes an intent, `accounts/intents/<user>.json`, which says what the change is and how far it got. Requests for one user are served one at a time, so a user has at most one intent.
+- **At start-up, and before any request for a user who has one,** the service finishes or undoes each intent (section 6), then deletes it. Each intent says in advance which: a change is undone if it had not reached its commit point and finished if it had. Finishing and undoing are made of the same idempotent steps, so an interruption during recovery is recovered the same way at the next start.
+- **Nothing is retried in a loop to make a state right.** Kernel state (open devices, mounts) is not durable: after a power cut nothing is open, and after the service is killed the start-up pass closes or locks what it finds (section 7).
+
+## 6. Operations, step by step
+
+After each step: what a power cut there leaves behind, and what the next start does.
+
+### 6.1 Password change (`passwd USER`, current and new password)
+
+Precondition: the current password opens the password slot `M` (`crypt_volume_key_get` on `M` gives the volume key). `N` is the lowest free slot.
+
+| # | Step (each durable) | A cut after it leaves | The next start |
+| --- | --- | --- | --- |
+| 1 | Intent `{passwd, old M, new N, phase: adding}` | old opens | undo: nothing to remove |
+| 2 | Add slot `N` with the new password from the volume key; `fsync` | old and new open | undo: destroy `N`; old opens |
+| 3 | Check that the new password opens `N` | old and new open | undo: destroy `N` |
+| 4 | **Commit:** intent phase `verified` | old and new open | finish: steps 5 to 8; new opens |
+| 5 | Header copy of the record: password slot `N`, generation + 1 | old and new open | finish |
+| 6 | Area copy, the same | old and new open | finish |
+| 7 | Destroy slot `M`; `fsync` | new opens | finish |
+| 8 | Delete the intent | new opens | nothing |
+
+At every instant at least one of the two opens the folder: `M` is untouched until step 7, and `N` is verified and on disk before the commit at step 4. After recovery exactly one does: the old one if the cut came before step 4, the new one after. The recovery slot is never touched. The folder may be open or closed; nothing in it is written.
+
+### 6.2 Record change (`update`, `admin`)
+
+1. Intent `{update, record: the new record}`. 2. Header copy. 3. Area copy. 4. Delete the intent. Recovery always finishes (steps 2 to 4 from the intent's record). No key slot is involved, and the folder is not touched. `admin off` is refused for the last administrator before any step (D131).
+
+### 6.3 Creating an account
+
+1. Intent `{create, user, uid}`. 2. `/home/<user>.home.new`: created, NOCOW, size set, the header region allocated. 3. LUKS2 format (label the user name), password slot, recovery slot, header copy. 4. Opened as `home-<user>`; btrfs made; `home`, `home/apps`, `home/config`, `home/user` as subvolumes with their owners and modes, the XDG folders and an empty git config under `config` (spec 04 section 9.3), the in-folder copy; closed. 5. `fsync` the image; rename it to `/home/<user>.home`; make the mount point; `fsync` `/home`. 6. Area record. 7. Delete the intent.
+
+Recovery: if the area record exists, delete the intent (it was complete); otherwise remove the image (`.new` or renamed), the mount point and the intent. A create cut short is undone, never finished: its recovery key was never shown to anyone. If the cut falls between steps 7 and the reply, the account exists and its recovery key was not shown; the client sees no answer and a retry says the account exists (section 15).
+
+### 6.4 Wiping an account (D128)
+
+After the last-administrator check (D131) and sign-out: 1. Intent `{wipe}`. 2. Destroy every key slot; `fsync`. 3. Remove the image and the mount point; `fsync` `/home`. 4. Remove the area record. 5. Delete the intent. Recovery always finishes: once the intent exists the account is going away.
+
+### 6.5 Sign-in
+
+1. Finish any intent of the user. 2. If the folder is open: check the password against the key slots without opening anything (`crypt_activate_by_passphrase` with no name), lock the root if it is not, and answer. 3. Otherwise clear what an interrupted sign-in or sign-out left (an open `home-<user>` with nothing mounted from it). 4. Open the image as `home-<user>` (`crypt_activate_by_passphrase`, any slot, discards allowed): this is the password check. 5. Mount the top level at `/run/rouge/accounts/mnt/<user>` (root-only), refresh or read the in-folder copy, bind `home` onto `/home/<user>`, bind each of `apps`, `config`, `user` onto itself, remount `/home/<user>` read-only, unmount the top level. Mount options: `nodev,nosuid,compress=zstd:1,discard=async`.
+
+Nothing here is durable, so a power cut at any point leaves a closed folder. A service killed between steps 4 and 5 leaves an open device with nothing mounted, which the next start closes; the client saw no answer and signs in again.
+
+### 6.6 Sign-out
+
+1. End the user's programs (SIGTERM to the user's slice and processes, 5 s, then SIGKILL; unchanged from the homed wrapper). 2. Unmount `apps`, `config`, `user`, then `/home/<user>` (retried for up to 5 s while busy). 3. Close `home-<user>` (retried for up to 10 s; the loop device goes with it). 4. Check that nothing is mounted and the device is gone. The root is never made writable on the way.
+
+### 6.7 Start-up
+
+In order, before the socket accepts anything: create the area's `accounts/` folders and its `key` if missing; recover every intent; remove `/home/*.home.new` left without an intent; take back in every image without a record (section 3); rewrite any header copy whose generation differs from the area's; for each user, close an open device with nothing mounted and lock every open folder whose lock is missing; then start the userdb socket and the service's socket.
+
+### 6.8 Test hook
+
+The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/test-pause` (root-only, in memory) names an operation, a user and a step, the service removes the file at that step, writes `/run/rouge/accounts/test-paused`, logs a line and stops there until it is killed or the power is cut. Nothing creates the file outside the tests.
+
+## 7. Taking a folder back after a crash
+
+- **Power cut:** nothing is open after the reboot. Intents are recovered at start-up. btrfs replays its log at the next mount; nothing like homed's "dirty" state exists.
+- **The service killed or restarted:** systemd restarts it (no start limit). Open folders stay open and signed in; the start-up pass locks any whose lock was not complete and closes any device that was opened but not mounted. The interrupted request is answered by nobody; the client sees an error, and the same request then succeeds.
+- **The area's records lost:** every folder is taken back in from its header copy (section 3), administrator flag included, before the first request; display names come back at each user's next sign-in.
+- **The area lost** (TPM cleared or another machine): its `key` is gone, so no header copy verifies and no folder is taken back in automatically. Taking in a folder from another machine is not built (section 11).
+
+## 8. Errors that are not interruptions
+
+A step that fails with an error (a full disk, an I/O error) stops the operation, and the service runs the same recovery for that user at once and answers with the error. A password change that fails before its commit point leaves the old password; after it, the new one. A partition so full that the header copy or the area cannot be written leaves the intent in place, and the next request or start finishes it.
+
+## 9. userdb, PAM, and who may ask what
+
+- **userdb.** The service listens on `/run/systemd/userdb/io.rouge.Accounts` (mode 0666; the records hold nothing secret) and answers `io.systemd.UserDatabase.GetUserRecord`, `GetGroupRecord` and `GetMemberships`, single and enumerated, from an in-memory copy of the records refreshed after every change. It never waits for a user's lock, so name lookups do not stall while a password changes. nss-systemd is in the image's name service configuration (`passwd: files systemd`, from systemd's factory copy of `nsswitch.conf`), so `getent`, `id`, `ls` and logind see our users. A user record has no password hash; nss-systemd gives such a user a locked shadow entry (`!*`), so `pam_unix` cannot sign them in with an empty password (checked by test O2).
+- **PAM.** Our own PAM service, `/etc/pam.d/rouge-signin`, for the sign-in screen and anything else that signs a user in: `auth` runs `pam_exec expose_authtok` with `rouge-accounts pam`, which sends the password to the service as a `signin` (opening the folder, or checking the password if it is open); `account` checks the account exists; `session` runs `pam_keyinit`, `pam_limits` and `pam_systemd` (logind). freedesktop-sdk's `system-auth`, with `pam_systemd_home`, is left as it is: no PAM service we use includes it, and with homed never started `pam_systemd_home` has nobody to call. Sign-out is a request to the service, not a PAM session close.
+- **Root only.** The service's socket is root-only (0600), as before: only root asks it anything, the future sign-in screen through PAM or the socket. Who else may ask what is still spec 23 question 5.
+
+## 10. Disk use (Q121)
+
+**Chosen: sparse images whose size defaults to the whole partition, with discard.** A folder takes on the partition what it holds, and gives back what it frees: btrfs inside discards freed blocks (`discard=async`), dm-crypt passes them on (discards allowed), and the loop device punches them out of the image file. Free space is shared between users as D101 intends, and no size is fixed: by default each folder may grow to the whole partition. `create --size` still caps a folder (the tests use 1 GiB).
+
+**Why this is safe here and was not with homed.** With homed a full partition reached the folder's file system during a password change, which then failed after the key slots were replaced (spec 23 section 6.6). Here a password change or record change writes only into the header's region (allocated at creation, overwritten in place, copy-on-write off) and into the machine area (a preallocated image), so a full partition cannot make either fail half-way; and if it did, the intent finishes or undoes it. What a full partition still does: writes inside a folder fail, and btrfs inside may turn read-only until the folder is closed and space is freed. That is lost unsaved work, not a lockout. Part C measures it.
+
+**The alternatives and what they cost:**
+
+| Layout | Free space shared | Cost |
+| --- | --- | --- |
+| Sparse, discard (chosen) | Yes | A full partition makes writes in every open folder fail; no reserve keeps one user from filling the disk for all |
+| Allocated in full (the homed wrapper's) | No: every folder holds its whole size from the day it is made | Against D101 |
+| Allocated in full at sign-in, given back at sign-out (homed's default) | Partly | Lost about 256 MiB of partition per sign-in on btrfs (spec 23 section 6.7) |
+| Sparse plus a reserve the service keeps free | Mostly | A reserve file or quota to manage; not built |
+| One btrfs subvolume per user with fscrypt | Fully, with no image | Not in a released kernel: `fs/btrfs/inode.c` has no fscrypt code at the v7.3 tag (our kernel is 7.3.8) and has it on the master branch (7.4-rc7), checked 2026-12-14. When it ships it removes the image file and the loop device; it would be a new storage backend behind the same record and slots |
+
+Measurements: section 13.
+
+## 11. Deliberately not built
+
+- Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
+- Resetting a forgotten password with the recovery key (signing in with it works; replacing the password with it is a user-facing flow for the owner to decide).
+- Making a new recovery key, renaming an account, resizing a folder, pictures (homed's blob directories).
+- Taking in a folder made on another machine, or after the machine area was lost (section 7).
+- A rate limit on wrong passwords (homed had 30 a minute per user); argon2id makes each guess cost about a second.
+- Per-user key slots on the machine area (spec 04 section 3.6), unchanged from spec 23.
+- Signing out when the last PAM session ends.
+
+## 12. Build and tests
+
+- **Build switch.** A BuildStream option `accounts` (`own`, the default; `homed`). `own` builds `rouge/accounts.bst`: the service without homed, its unit, the PAM service and the drop-ins that keep homed from starting. `homed` builds `rouge/accounts-homed.bst`: the same crate with the cargo feature `homed`, the wrapper's unit and drop-ins, and freedesktop-sdk's homed preset, as on `main`. The machine area no longer binds homed's directories unless the homed variant asks for it.
+- **Unit tests** (`cargo test`, no VM): the password change, record change, create and wipe against an in-memory model of a LUKS2 header with atomic writes, with a crash injected after each step and an error injected at each step; after each, recovery runs and the test checks that at least one password opened the folder throughout, that exactly the intended one does afterwards, and that the recovery key still does. The same LUKS2 calls against real libcryptsetup 2.8.9 on an image file, where the machine allows it.
+- **The harness** (os/tests/accounts.py, accounts-guest.py) runs against this service. Changes, none loosening a fail condition or lowering a count:
+  - Part B "homed killed" becomes **B-restart**: the service restarted with `systemctl restart` at a random moment of a request (its stop signs everyone out while a request is in flight). "Service killed" (SIGKILL) stays as B-frontend.
+  - Two parts added for password changes: **P-power**, power cuts during a password change, half at each of the seven step boundaries of section 6.1 in turn (by the test hook, section 6.8) and half at random moments; **P-kill**, the same with the service killed instead. After each, both passwords are tried: one must open the folder (fail condition 1) and exactly the intended one must (new fail condition X: neither both, nor the wrong one at an exact step).
+  - Fail condition 5's probe still runs; with no window, any file it gets into the root fails the part.
+  - O2 expects exactly `apps`, `config`, `user`, and checks the user through NSS (`getent passwd`, `id -Gn` with `wheel` for an administrator, a locked shadow entry). O1, O5, O6 and O8 look at the area's `accounts/` instead of homed's directories. O10 also fails if homed, homework or homectl ran at all. New: O11, sign-in through PAM (`rouge-signin`), with a right and a wrong password; O12, disk use (recorded, section 10).
+  - A password change no longer passes the recovery key.
+  - Part F empties the area's `accounts/users/` instead of homed's records (the signing `key` is kept, as homed's key pair was).
+  - Crash scan: also lines of `rouge-accounts` (Rust panics), as before.
+
+## 13. Results
+
+Not run yet.
+
+## 14. Choices made on the owner's behalf
+
+1. The record holds no password hash; LUKS2 is the only password check.
+2. The root is owned by root (group the user, 0750) and always read-only; homed's ownership requirement is gone.
+3. Three copies of the record (area, header identity copy, in-folder copy), with the area authoritative.
+4. The header copy carries the administrator flag in clear (HMAC-protected); the display name only inside the folder and the area.
+5. Sparse images, size defaulting to the whole partition, discards on (section 10).
+6. Key derivation: argon2id about 1 s and at most 512 MiB for passwords, PBKDF2 at the minimum for the recovery key.
+7. IDs from 1000 to 59999; user's group with the same ID.
+8. Sign-in accepts the recovery key; a password change does not.
+9. Recovery of a create always undoes it.
+10. A test hook in the service, active only through a root-only file in memory.
+11. The userdb service name `io.rouge.Accounts` and the PAM service name `rouge-signin`.
+
+## 15. Questions for the owner
+
+To be completed with the results.
+
+## 16. Proposed edits to other specs and the tracker
+
+To be completed with the results.
