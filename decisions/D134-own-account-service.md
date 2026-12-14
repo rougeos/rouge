@@ -17,7 +17,7 @@ specs:
 
 Rouge's own service creates, unlocks, locks and re-keys each user's encrypted folder. systemd-homed, which did this until now behind our front end, is replaced.
 
-**Status:** decided on 2026-12-14 by the owner. How the service is built is not decided: the design below is the orchestrator's direction for a first implementation, and that implementation has to pass the same stress test homed failed.
+**Status:** decided on 2026-12-14 by the owner, who also confirmed the same day that homed is replaced as a whole rather than kept in part ("Let's replace as a whole"). The rest of how the service is built is the orchestrator's direction for a first implementation, and that implementation has to pass the same stress test homed failed.
 
 ## Context
 
@@ -42,7 +42,7 @@ The orchestrator adds one of its own: accounts are where the product departs fur
 
 ## Direction for the first implementation
 
-The orchestrator's, not yet confirmed by the owner or by a test:
+The first point is confirmed by the owner. The others are the orchestrator's and are not yet confirmed by the owner or by a test.
 
 - **homed is removed as a whole.** It cannot be kept in part: one daemon owns the user record, the password flow and the storage, and the defects are in those.
 - **What is kept is what surrounds it.** The kernel's disk encryption through LUKS2 and libcryptsetup; systemd-logind for sessions; systemd's user database interface (userdb), so the rest of the system learns about users from our service without `/etc/passwd`; PAM as the entry point for sign-in.
