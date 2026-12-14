@@ -453,3 +453,138 @@ The container image used for step 9 was `fedora-minimal:44`, digest `sha256:9b69
 2. For D49, is "our look as a design system and component library on top of NSH, injected by our runner" enough? Or must the OS impose the look on apps that hard-code their colours?
 3. Is giving up blur behind translucent panels acceptable until NSH wires GTK 4.22's copy and paste nodes? We could contribute that fix.
 4. Should we plan to contribute upstream (the AT-SPI id, blur)? CONTRIBUTING accepts agent-written PRs.
+
+## A Linux backend without GTK
+
+This is desk work on the v0.9.0 source, added after D54 and D55: NSH with a non-GTK backend, tuned for speed, with our own text input and accessibility. Line counts include each crate's tests. Paths are in the NSH repository.
+
+### Answer in brief
+
+- **The interface is small.** It is four interfaces, and only a handful of methods are required.
+- **The work is large.** Each backend implements every element, style and behaviour of the protocol itself. They are 58k to 109k lines each.
+- **There is no shared drawing layer.** Each backend keeps a retained tree of its own view objects and draws them with the toolkit's primitives. The self-drawn backends (Windows, GPUI) paint the whole tree themselves. That is exactly the shape of a Vello-on-Wayland backend.
+- **Fork the GPUI backend, not GTK's.** The best starting point is the GPUI backend (or the Windows one it was derived from). Keep its retained tree, input, editing, AccessKit and canvas logic, and replace its painting, windowing and text with Vello, smithay-client-toolkit and a Rust text stack.
+- **Size.** Expect 45k to 65k lines and two to three months for a few coding agents with review before it matches what our apps use.
+- **The main risk is keeping up.** The Linux backend changed by about 14k lines in the two weeks from 0.7.0 to 0.9.0. The design record behind the core is private, and upstream will not take a new platform in-tree.
+
+### 1. The platform interface
+
+A backend has four jobs, each with one interface (`website/docs/platform-extensions.md`, "Building a platform"):
+
+| Interface | Where | Size | Required |
+|---|---|---|---|
+| `MountSink` (engine → backend) | `crates/nsh-engine/src/lib.rs:836`, 98 lines | 13 methods | 1 (`submit(MountBatch)`). The rest have defaults: frame requests, main-thread tasks, resize notices, errors, content height, tree order. |
+| `MountItem` (what a batch holds) | `crates/nsh-core/src/mount.rs`, 1,312 lines | 44 variants, from `Create`/`Insert`/`Frame`/`ViewStyle`/`Text` to `Animation`, `LayoutAnimation`, `Shader`, `GpuView`, `Gestures`, `Accessibility*` | All must be applied, but the docs say to skip "the kinds the platform does not show". |
+| `TextEngine` (layout asks the backend to measure text) | `crates/nsh-core/src/text.rs:1500`, 142 lines | 15 methods | 3 without defaults: `prepare`, `measure`, `layout`. Optional: hit testing, caret and range rectangles, baselines, font registration. |
+| `EngineControl` (backend → engine: input, scroll, focus, sizes) | `crates/nsh-engine/src/lib.rs:1875` | about 57 public methods | The backend calls those it needs. |
+
+There are also 68 `Command` variants (`crates/nsh-core/src/ops.rs`, 4,669 lines) that the engine runs and that may reach the backend. And `ViewStyle`, `TextStyle` and element props: `style.rs` alone is 6,152 lines of types a backend has to draw.
+
+**Platform-neutral:** `nsh-core` (311k lines), `nsh-engine` (64k) and `nsh-js` (77k, the QuickJS host and modules), plus `nsh-base` (266k, components). These contain:
+- the reactive graph;
+- layout;
+- Tailwind and style resolution (`tailwind` 9.5k, `style.rs` 6.2k);
+- animation timing (`animation` 10k, `transition.rs` 2.2k);
+- scroll physics (`scroll*` 4.3k);
+- list diffing and virtualisation (`list_diff.rs` 1.5k);
+- navigation decisions;
+- the editing model of a text input (`text_edit.rs`, 887 lines, "the Windows and GPUI backends draw it with their own text engines");
+- cross-text selection (`selection.rs` 4.5k);
+- accessibility props (`access.rs` 5k);
+- the canvas display list (`canvas*` 5.2k).
+
+**In each backend:** applying batches to views, drawing every decoration, text layout and drawing, input routing and focus, scrolling views, text inputs, accessibility mapping, popups and menus, windows, and system services.
+
+**The GTK backend (61,529 lines) by area:**
+
+| Area | Files | Lines | GTK glue or reusable logic |
+|---|---|---|---|
+| Windowing, app lifecycle, window chrome | `window.rs` 3,771, `surface.rs` 2,036, `app.rs` 1,248, `chrome.rs` 1,019, `quit_request`, `login_item`, `session`, `presenting`, `desktop_file`, `lib` | 9,370 | Mostly glue (GtkWindow, GdkSurface, xdg). The rules (window model v2, close and quit requests) are reusable as logic. |
+| Batch application and view tree | `mount.rs` 590, `view.rs` 1,889 | 2,479 | Glue: one GtkWidget per node. Rewrite as a plain retained tree (Windows and GPUI already have one). |
+| Drawing | `decor.rs` 1,672, `image.rs` 2,011, `canvas.rs` 3,106 (+294), `shader.rs` 1,672, `gpu.rs` 358, `decor/bench` 135 | 9,248 | Glue to GSK and cairo. The order and rules of what to draw are reusable; every call is rewritten. |
+| Text and text input | `text.rs` 4,910 (Pango), `text_input.rs` 2,726 (GtkText/GtkTextView), `selectable_view.rs` 1,252 | 8,888 | Glue (Pango, GtkText, IM). A new backend writes its own `TextEngine` and editor; the GPUI backend's `text.rs` (4.8k) and `text_input.rs` (3.2k) are the model. |
+| Input, keyboard, focus, scrolling, file drop | `input.rs` 4,157, `key_focus.rs` 1,988, `keyboard.rs` 1,025, `keymap.rs` 967, `scroll.rs` 832, `file_drop.rs` 1,141, `xtest.rs` 492, `synth.rs` 180 | 10,782 | Half and half: event plumbing is GTK; hit testing, gesture and focus rules are logic, but written against GTK types. |
+| Accessibility and agent driving | `access.rs` 3,126, `agent.rs` 714 | 3,840 | GtkAccessible glue. Rewrite on AccessKit (the GPUI backend's `access.rs`, 2.2k, already does). |
+| Animation and frame pacing | `transition.rs` 314, `animation.rs` 86, `fps.rs` 914 | 1,314 | Thin: timing is in core; the backend ticks the frame clock and applies values. |
+| Navigation (stacks, tabs, sheets) | `navigation.rs` 2,207 | 2,207 | Logic with GTK hosting. |
+| Lists | none of their own | 0 | Virtualisation and diffing are in core; the backend sees views. |
+| Menus, popups, dialogs, system services | `system.rs` 2,320, `popup.rs` 895, `menu_style.rs` 476, `tray.rs` 931, `global_shortcut.rs` 912, `notifications.rs` 645, `links.rs` 709, `file_requests.rs` 217 | 7,105 | Glue (GtkPopover, portals through GIO). Ours would be our own popups on layer or xdg popups, plus portals through zbus. |
+| Media | `gst.rs` 726, `sound.rs` 837, `audio.rs` 566, `sound_off.rs` 80 | 2,209 | Mostly reusable (GStreamer, not GTK), except video display (`gtk::Video`). |
+| Web views and native components | `native.rs` 1,152, `native/web*.rs` 2,002 | 3,154 | WebKitGTK glue. Out of scope for a self-drawn backend (no web views, or a separate process). |
+| Dev host and tests | `dev.rs` 783, `gtk_test.rs` 150 | 933 | Glue. |
+
+In short: about 85 % of the GTK backend is GTK calls or logic written against GTK objects. Little of it moves as is; the logic a new backend needs is better taken from the self-drawn backends.
+
+### 2. Is there a drawing abstraction?
+
+No shared one. There is no display list, scene or layer tree in `nsh-core`. The only recorded drawing is the `<canvas>` element's operation list, which "platforms replay natively" (`crates/nsh-core/src/canvas.rs:1`). Each backend maps nodes onto its toolkit:
+- **Linux:** one `GtkWidget` per node, whose `snapshot` emits GSK nodes (`docs/dev/linux.md:54`).
+- **macOS:** one AppKit view and CALayer per node; text drawn with CoreText into the layer; shape layers for complex borders (`docs/dev/macos.md:396`).
+- **Windows:** "each node is an `NshView`, a retained view the core placed at its frame. A surface's window draws the whole tree with Direct2D into a flip-model swap chain" (`crates/nsh-platform-windows/src/lib.rs:1`, `render.rs` 6,577 lines).
+- **GPUI:** the same retained `NshView` tree, painted as one GPUI element "with GPUI's primitives (quads, shadows, paths, glyphs, images)" (`crates/gpui/nsh-platform-gpui/src/lib.rs:1`).
+
+So the self-drawn pattern exists twice already: a retained tree of plain structs, a painter that walks it in a fixed order (shadows and background, content, children, border, hosted items), and the backend's own text and editor. A backend that paints into a Vello scene on wgpu, with Vello's CPU renderer or tiny-skia as the CPU path, on smithay-client-toolkit, is a natural fit. The painter is the piece that changes: Vello's paths, gradients, blurred rounded rectangles and clips cover what `render.rs`/`decor.rs` draw. Blur behind panels and filter blur would be our own work in either renderer.
+
+### 3. The GPUI backend's problems, and whether to start from it
+
+| Problem seen | Whose limitation | Evidence |
+|---|---|---|
+| Cannot be packaged | NSH's policy, by design | "The GPUI backend is for embedding… It is not a standalone desktop backend, and it does not follow AppKit, Win32 or GTK feature for feature" (`CONTRIBUTING.md`, The GPUI backend). Application, window, menu and system features are out of its scope. |
+| Thai marks misplaced | Most likely GPUI's text system | NSH's GPUI backend "shapes each paragraph once… with GPUI's text system" and only places the glyphs it is given (`gpui/nsh-platform-gpui/src/text.rs:1`). Not traced to a line in GPUI. |
+| RTL field shows one letter | NSH's backend: its editor is NSH's own | `text_input.rs` (3,208 lines): "an editor of nsh's own, laid out with GPUI's text system". Static RTL text in the same backend was right, so the bug is in that editor. |
+| About 4 CPUs for one spinning square | GPUI plus software Vulkan | GPUI has no CPU renderer, so on lavapipe every frame is rasterised in software by the GPU driver emulation. The backend repaints the surface element while something animates. It would cost little on a real GPU; it shows why a CPU path must be a renderer of its own. |
+| Other documented gaps | GPUI's primitives | Opacity per colour, not per group; text and borders not cut by rounded clips; no `filter: blur()`, `backdropFilter` or `mixBlendMode`; text stays upright under rotation (`website/docs/gpui.md`, Differences). |
+
+The GPUI backend is actively developed: 124 commits touched it from 2026-11-14 to 2026-12-14. For comparison: Linux 256, Windows 316, macOS 408 (GitHub commit counts by path). It grew from 55,048 to 58,363 lines between 0.7.0 and 0.9.0. But upstream treats it as an embedding target only: new features need not reach it, and porting features to it "is not a contribution in itself".
+
+**As a starting point it is the better one.** It already has:
+- a retained tree and a whole-tree painter;
+- its own `TextEngine` with bidi reordering (`unicode-bidi`);
+- its own editor on core's `text_edit.rs`;
+- AccessKit (`access.rs` 2,208);
+- canvas replay (4,491);
+- input, scrolling, transition and navigation logic. Its `lib.rs` says this is "the Windows backend's"; `input.rs` shares 1,633 identical lines with Windows' and `navigation.rs` 832.
+
+What is GPUI-specific and would be replaced:
+- painting: `render.rs` 998, `decor.rs` 746, parts of `image.rs`/`canvas.rs`;
+- windowing and the app loop: `window.rs` 2,626, `app.rs` 1,368, `surface.rs` 1,215;
+- the text system calls in `text.rs`.
+
+What it lacks, by scope, and we would port from the GTK backend's logic or write: window chrome and the app, menus and popups, system services, file drop, the dev host.
+
+### 4. Size, effort and risk of a self-drawn Wayland backend
+
+| Part | Basis | Estimate (lines) |
+|---|---|---|
+| Retained tree, batch application, input, focus, scrolling, navigation, transitions | Fork of the GPUI or Windows logic | 15k to 20k (mostly kept) |
+| Painter on Vello (wgpu) with a CPU path (vello_cpu or tiny-skia), images, canvas replay, shaders and GPU views | Rewrite of `render`/`decor`/`image`/`canvas` | 10k to 14k |
+| Text engine (Parley or HarfRust with swash, fontconfig) and our own editor with text-input-v3 IME | GPUI `text.rs` and `text_input.rs` as models, core's `text_edit.rs` | 8k to 10k |
+| Windowing on smithay-client-toolkit (xdg, layer shell, popups, fractional scale, cursor, clipboard, DnD) and the app loop | New | 6k to 9k |
+| Accessibility on AccessKit (its Unix adapter speaks AT-SPI) | GPUI `access.rs` | 2k to 3k |
+| Popups and menus, alerts, portals (file chooser, notifications), global shortcuts | Partly new | 4k to 6k |
+| Dev host, test hooks, agent driving | From the GPUI and GTK backends | 2k to 3k |
+| **Total, with tests** | | **about 45k to 65k** |
+
+**Effort.** Two to three months for three or four coding agents under an orchestrator with review, to reach what our apps use: everything the demo did, plus popups, IME and AccessKit. That assumes a working Vello and SCTK base and leaves out web views and video. Parity with the GTK backend's full feature list would take longer. Ongoing upkeep is a permanent share of one agent, because of the churn below.
+
+**Risks:**
+- **Protocol churn.** The named traits are stable:
+  - `MountSink` did not change between 0.7.0 (2026-11-25) and 0.9.0 (2026-12-09);
+  - `TextEngine` changed by 20 lines;
+  - `MountItem` gained one variant (43 → 44, `GpuView`);
+  - `Command` went from 69 to 68.
+
+  But what flows through them moves fast:
+  - `ops.rs` changed by 461 lines;
+  - `nsh-core/src/text.rs` by 678;
+  - `nsh-engine/src/lib.rs` (which holds `EngineControl`) by 2,548;
+  - `nsh-core` grew from 250k to 311k lines.
+
+  The backends absorb it: the Linux backend grew from 47,222 to 61,529 lines, with 13,897 changed diff lines in 43 files; Windows from 71,937 to 97,251. An outside backend must follow at that pace or pin NSH and fall behind. The docs say so: "the mount items, the text engine and the events are NSH's protocol and grow with each release. Pin the NSH version… and release the platform again for each NSH release."
+- **Private design notes.** "The design behind NSH's core mechanisms lives in the private repository `longbridge/nsh-docs`: key algorithms, inner data structures and protocols… tuning, thresholds" (`AGENTS.md`, Core design record). Contributors without access write "Maintainers" in the PR's design-record field. We would work from the public `docs/dev` (25k lines) and the code.
+- **Upstream acceptance.** Out of tree is the supported route: "A platform built outside NSH lives in a repository of its own, on the API NSH's own backends use", shipped as an `nsh-platform-<name>` program the CLI calls for unknown `--target`s. The worked example is a WeChat Mini Program platform by the lead maintainer. In tree is unlikely: CONTRIBUTING says a feature "that would need a new section or page of its own… opens a new direction… needs a maintainer's agreement on an issue first, and it is rarely accepted". A new platform would also add to their rule that features work "the same on every platform NSH supports". Expect to carry it ourselves.
+- **Fidelity work Vello does not give.** Backdrop blur, filter blur, blend modes and 3D transforms of text need our own passes. These are the visuals the owner wants and the GTK backend also lacks.
+
+### 5. macOS text inputs (D53)
+
+Yes: real AppKit controls. `crates/nsh-platform-macos/src/text_input.rs` opens with "Text inputs: an `NSTextField` (single line; `NSSecureTextField` for `secureTextEntry`) or an `NSTextView` in an `NSScrollView` (`multiline`) at the content box the core laid out". The fields are subclassed only to hear delegate callbacks, and NSH draws only the decoration around them. Input methods use AppKit's marked text. `docs/dev/macos.md:408` says the same. Static text is CoreText drawn into the view's layer, not `NSTextField` labels.
