@@ -22,6 +22,7 @@ One file per area. Each spec separates decisions from open questions.
 | [24-performance.md](24-performance.md) | Performance in the manner of CachyOS: flags, processor level, scheduler, settings, measurement plan | Desk research 2026-12-12; direction decided (D132); options and a recommendation proposed, six questions for the owner (Q119); nothing measured |
 | [proofs/file-plan.md](proofs/file-plan.md) | Proof experiment for the file plan (04) and snapshots (09), run in a VM; scripts in `tools/proof/file-plan/` | Run on a stock Fedora test bed, on a heavily loaded machine: most steps pass or pass in part; two fail without a patch or a helper (a read-only root of the user folder, Flatpak under it); several steps not yet run |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
+| [11-ui-framework-survey.md](11-ui-framework-survey.md) | Survey of UI frameworks missed by the earlier search, against the widened goals (D49 to D51) | Desk research, 2026-12-14; nothing built or decided |
 
 Planned, not yet written:
 
