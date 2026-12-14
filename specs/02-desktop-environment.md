@@ -942,6 +942,53 @@ Idle is 0% CPU with no wake-ups, after one fix: an endless CSS animation on a hi
 
 **Fonts.** This proof also found Korean broken by the fallback font, confirming 10.14. Our font configuration should prefer Noto CJK over Droid Sans Fallback, or not ship the latter.
 
+### 10.17 Native Shell (2026-12-14)
+
+A proof on branch `spike/kit-nsh`, in `desktop/kit-spike-nsh/`. Native Shell (NSH, github.com/longbridge/nsh, Apache-2.0, version 0.9) runs apps written in TSX with Tailwind classes and signals on an embedded JavaScript interpreter, extended with Rust modules. On Linux it draws its own controls inside GTK 4, and uses real GTK widgets for text inputs.
+
+**What worked** on its GTK 4 backend: the window at scale 1.5 on both GTK renderers; the basics; a SQLite task list through a Rust module we wrote (about 180 lines; NSH has no SQLite), where only the changed row is rebuilt and a write from another process shows within 113 ms; a 10,000-row list; every script tested with right-to-left editing; an NSH view inside our own layer-shell window as a top panel, in about 40 lines of Rust; the CPU renderer in a rootless container; rounded corners, soft shadows, transitions and continuous animation.
+
+**Developer experience.** Components run once and read signals, as in Solid, with React Native style props (`testID`, `accessibilityLabel`) and Tailwind `class` strings. Of everything tested it is the closest to the React-like experience D41 asks for.
+
+**Hot updates.** A saved edit is ready in about 50 ms and on screen 21 to 41 ms after a keypress or a click on its "Update ready" button; it does not apply by itself in the desktop dev host. State at module level survives. State inside the edited component, typed text included, resets. A Rust module change is a rebuild: 2.7 s incremental for a small crate, and 1 m 40 s to 2 m 7 s to re-link the packaged runner.
+
+**Measured** with the `desktop/bench` method on packaged release apps, GTK's CPU renderer, single-CPU configuration:
+
+| | Task list | Minimal app, prebuilt full runner |
+| --- | --- | --- |
+| Memory, 800x600 | 47 MB | 69 MB |
+| Memory, 1920x1080 | 61 MB | 82 MB |
+| Each further app, 800x600 | 15 MB | 19 to 21 MB |
+| CPU to first frame, minimum | 38 to 47 ms | 43 to 53 ms |
+| One-row change in 1,000 rows | 3 to 9 ms (virtualised), 22 to 30 ms (all rows) | |
+| What ships | 20 MB runner | 59 MB runner, which links WebKitGTK |
+
+Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GPU costs about 300 MB per app, so CPU-only desktops must force the CPU renderer.
+
+**What a TSX app cannot do without Rust:** SQLite or any embedded database, D-Bus and portals, Node built-ins and native addons, file watching, and work on other threads. It can use files, network, child processes, crypto, compression and a small key-value store, each behind a declared permission. npm packages work only if they need neither Node built-ins nor the DOM. The JavaScript engine is an interpreter with no JIT.
+
+**Gaps and bugs:**
+
+- Control ids do not reach the accessibility tree on GTK (they do on its GPUI backend). Acting on controls from outside worked by role and label.
+- Blur behind translucent panels is not drawn on Linux.
+- The input method was not verified either way.
+- After a build error the dev host showed a blank window over the app that swallowed clicks.
+- A TSX-only app on aarch64 gets a prebuilt runner that links WebKitGTK.
+- Its GPUI backend runs but is not usable for us: it cannot be packaged, text was wrong in two scripts, and one spinning square used about four CPUs on software rendering.
+
+**Against the widened goals (10.12):**
+
+- **Our style at platform level (D49).** It cannot come from the OS: NSH draws its own controls and clears GTK styling from the few GTK widgets it uses. What works is a design system: our theme tokens and a styled component library on NSH's unstyled components, injected by our own app runner. An app that hard-codes colours would not follow it. A platform backend of our own is not realistic: the existing ones are 60,000 to 109,000 lines each against an interface that changes every release.
+- **Reach (D50, desk check).** The macOS and Windows backends are larger and better tested than the Linux one. An app carries its own design everywhere.
+- **Animation (D51).** Close to SwiftUI in scope, declarative, and run without JavaScript on each frame: spring entrances, animated reordering, a card opening into its detail, a spring sheet and a blur filter were built on Linux, with CPU back at zero afterwards.
+- **Agents and accessibility (D51).** A drivable tree for every app with no developer effort; stable ids missing on GTK.
+
+**Maturity:** two months old, about a hundred commits a day, funded by one company for its own apps, core design notes private, every minor release from 0.5 to 0.9 broke something, no aarch64 CI. It welcomes pull requests written by coding agents. No telemetry.
+
+**Not tested:** a real GPU, a screen reader speaking, what stalls when JavaScript is busy, macOS and Windows, and building NSH itself from source.
+
+**Reading:** the closest match to the developer experience asked for, with animation to match, at a memory cost between Dioxus and React on Bun. The risks are its age and pace, the lack of SQLite and system access from TSX without Rust, and that our look would be a design system and not something the OS imposes.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
