@@ -28,6 +28,14 @@ The owner approved wiping this machine's whole disk on 2026-12-14. That approval
 
 Move to a release once one supports TPAP.
 
+## Signing keys
+
+Lab machines trust one long-lived set of TEST keys ([D133](../decisions/D133-lab-test-keys.md)). They sign test images only, and no product machine may trust them.
+
+- `lab/keys/` holds the public certificates: `db.crt` (enroll this one in a lab machine's firmware `db` list, next to the factory entries), `module.crt` and `module.der` (written into the kernel), the two "next" certificates that are trusted but never sign, and `guid`, the owner GUID for our firmware entries.
+- The private halves are the secrets `LAB_DB_KEY` and `LAB_MODULE_KEY` in the GitHub environment `lab-signing`, usable by jobs on `main` and `base/*`. A job writes them to `$RUNNER_TEMP` as `db.key` and `module.key` beside the certificates, calls `os/tools/seal-image`, and deletes them.
+- `lab/make-lab-keys` made them. Rerun it only to replace the keys, which means enrolling again on every lab machine.
+
 ## What was checked on 2026-12-14
 
 - KVM: reading state, screenshots, key presses, typing, mouse clicks in a running desktop. 28.8 GB free for virtual media.

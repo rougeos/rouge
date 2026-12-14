@@ -6,7 +6,8 @@
 #
 #   lab/make-lab-keys PRIVATE_DIR PUBLIC_DIR
 #
-# Run by the owner, not by an agent. PRIVATE_DIR receives db.key and
+# Run by the owner, or by the orchestrator when the owner asks for it in so
+# many words; never by a delegated agent. PRIVATE_DIR receives db.key and
 # module.key: put them into the signing job's secret store and delete them.
 # PUBLIC_DIR receives the certificates, which are public and are committed
 # (lab/keys/). Same shapes as os/tools/test-keys, which the sealing step
