@@ -1,0 +1,18 @@
+[package]
+name = "nsh-layer-panel"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Spike: an NSH AppView (TSX bundle) inside a gtk4-layer-shell window anchored to the top edge."
+
+[dependencies]
+nsh-platform-linux = { version = "=0.9.0", default-features = false, features = ["js"] }
+nsh-base = "=0.9.0"
+gtk4-layer-shell = "*"
+
+[profile.release]
+debug = false
+strip = true
+
+[workspace]

@@ -1,0 +1,17 @@
+{
+  "name": "nshdemo",
+  "id": "dev.example.nshdemo",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "kit-sqlite": {
+      "path": "ext/kit-sqlite"
+    }
+  },
+  "capabilities": {
+    "process": {
+      "env": ["DEMO_TAB", "DEMO_EACH", "APP_TITLE"]
+    },
+    "windows": { "kinds": ["normal"], "max": 1 }
+  }
+}
