@@ -1,0 +1,4 @@
+{"kind": "begin", "what": "rows", "apps": ["day-tasks"], "configs": ["default", "single"], "size": "1920x1080", "load": ["0.30", "0.68", "1.19"], "at": "2026-12-14T15:32:42"}
+{"kind": "rows", "app": "day-tasks", "config": "default", "size": "1920x1080", "updates": 100, "ok": true, "secs": 10.64, "cpu_ms_total": 1596.85, "cpu_ms_per_update": 15.968, "threads": 8, "window_rect": [1920, 1080], "load": ["0.23", "0.65", "1.17"], "at": "2026-12-14T15:32:56"}
+{"kind": "rows", "app": "day-tasks", "config": "single", "size": "1920x1080", "updates": 100, "ok": true, "secs": 10.67, "cpu_ms_total": 1506.73, "cpu_ms_per_update": 15.067, "threads": 8, "window_rect": [1920, 1080], "load": ["0.18", "0.62", "1.15"], "at": "2026-12-14T15:33:10"}
+{"kind": "end", "what": "rows", "load": ["0.18", "0.62", "1.15"], "at": "2026-12-14T15:33:11"}

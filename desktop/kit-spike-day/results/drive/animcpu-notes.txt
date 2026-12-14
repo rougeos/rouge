@@ -1,0 +1,4 @@
+animcpu spinning cairo: 64.4 % of one core over 8.0 s
+animcpu spinning vulkan: 13.7 % of one core over 8.0 s
+animcpu still cairo: 0.0 % of one core over 8.0 s
+animcpu still vulkan: 0.0 % of one core over 8.0 s

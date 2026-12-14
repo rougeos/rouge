@@ -1,0 +1,1 @@
+visual-vulkan: shots taken; frames are in the PNGs

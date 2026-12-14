@@ -1,0 +1,6 @@
+trace after add: trace rows=4 query_runs=1 row_label_bindings=0
+trace after pointer toggle: trace rows=4 query_runs=2 row_label_bindings=16
+external UPDATE visible over AT-SPI after 63 ms (polling every 10 ms + tree walk)
+trace before: trace rows=4 query_runs=2 row_label_bindings=16
+trace after external update: trace rows=4 query_runs=3 row_label_bindings=20
+trace after external insert+delete: trace rows=4 query_runs=5 row_label_bindings=31

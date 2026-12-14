@@ -1,0 +1,3 @@
+{"kind": "begin", "what": "prep", "apps": ["gtk-min", "calculator", "xilem-min", "xilem-tasks", "gpui-min", "gpui-tasks", "dioxus-min", "dioxus-tasks", "react-node-min", "react-node-tasks", "react-bun-min", "react-bun-tasks", "react-qjs-min", "react-qjs-tasks", "day-min", "day-tasks"], "configs": ["default", "single"], "size": "800x600", "load": ["0.76", "0.89", "1.32"], "at": "2026-12-14T15:30:40"}
+{"kind": "prep", "family": "day", "seed_rows": 4, "load": ["0.76", "0.89", "1.32"], "at": "2026-12-14T15:30:43"}
+{"kind": "end", "what": "prep", "load": ["0.76", "0.89", "1.32"], "at": "2026-12-14T15:30:43"}

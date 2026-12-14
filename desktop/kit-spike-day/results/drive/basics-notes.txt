@@ -1,0 +1,8 @@
+atspi walk: 53 nodes in 0.07 s
+non-empty accessible ids: ['dev.daybrite.day.app']
+after 2 pointer clicks: Count: ⁨2⁩
+after typing: 2 characters; upper case: OÉ | Hello, ⁨oé⁩!
+atspi do_action(click) -> True; label now: Count: ⁨2⁩ (243 ms incl. re-walk)
+atspi set_text_contents -> True; derived: 15 characters; upper case: SET OVER AT-SPI
+async load, 100 ms: ?
+async load, 1.1 s: Loaded 3 items after 700 ms

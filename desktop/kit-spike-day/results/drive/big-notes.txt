@@ -1,0 +1,1 @@
+10,000-row list: 75 AT-SPI nodes walked in 0.10 s; labels: 16

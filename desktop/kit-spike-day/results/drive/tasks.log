@@ -1,0 +1,40 @@
+
+(day:92599): Gdk-WARNING **: 15:26:31.288: Cannot get portal org.freedesktop.portal.Settings version: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Settings”
+
+(day:92599): Gdk-WARNING **: 15:26:31.289: Cannot get portal org.freedesktop.portal.Inhibit version: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: No such interface “org.freedesktop.portal.Inhibit”
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: ../src/imagination/vulkan/pvr_instance.c:75: Failed to enumerate drm devices (errno 2: No such file or directory) (VK_ERROR_INITIALIZATION_FAILED)
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: Loader Message: setup_loader_term_phys_devs: Call to 'vkEnumeratePhysicalDevices' in ICD /usr/lib64/libvulkan_powervr_mesa.so failed with error code -3
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: ../src/imagination/vulkan/pvr_instance.c:75: Failed to enumerate drm devices (errno 2: No such file or directory) (VK_ERROR_INITIALIZATION_FAILED)
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: Loader Message: setup_loader_term_phys_devs: Call to 'vkEnumeratePhysicalDevices' in ICD /usr/lib64/libvulkan_powervr_mesa.so failed with error code -3
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: ../src/imagination/vulkan/pvr_instance.c:75: Failed to enumerate drm devices (errno 2: No such file or directory) (VK_ERROR_INITIALIZATION_FAILED)
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: Loader Message: setup_loader_term_phys_devs: Call to 'vkEnumeratePhysicalDevices' in ICD /usr/lib64/libvulkan_powervr_mesa.so failed with error code -3
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: ../src/imagination/vulkan/pvr_instance.c:75: Failed to enumerate drm devices (errno 2: No such file or directory) (VK_ERROR_INITIALIZATION_FAILED)
+
+(day:92599): Gdk-WARNING **: 15:26:31.353: Vulkan: Loader Message: setup_loader_term_phys_devs: Call to 'vkEnumeratePhysicalDevices' in ICD /usr/lib64/libvulkan_powervr_mesa.so failed with error code -3
+MESA-EGL: warning: failed to get driver name for fd -1
+MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+MESA-EGL: warning: failed to get driver name for fd -1
+MESA: error: ZINK: failed to choose pdev
+MESA-EGL: warning: egl: failed to create dri2 screen
+trace rows=4 query_runs=1 row_label_bindings=0
+trace external check: data_version 2 -> 2
+trace external check: data_version 2 -> 2
+trace rows=4 query_runs=2 row_label_bindings=16
+trace external check: data_version 2 -> 2
+trace external check: data_version 2 -> 3
+trace rows=4 query_runs=3 row_label_bindings=20
+trace external check: data_version 3 -> 3
+trace external check: data_version 3 -> 4
+trace rows=5 query_runs=4 row_label_bindings=27
+trace external check: data_version 4 -> 4
+trace external check: data_version 4 -> 5
+trace rows=4 query_runs=5 row_label_bindings=31
+trace external check: data_version 5 -> 5
+trace external check: data_version 5 -> 5

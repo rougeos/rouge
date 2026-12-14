@@ -1,0 +1,10 @@
+schema = 1
+
+[app]
+id = "dev.spike.daydemo"
+title = "Day spike"
+targets = ["linux-gtk"]
+
+[window]
+width = 800
+height = 600

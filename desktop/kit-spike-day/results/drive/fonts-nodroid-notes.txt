@@ -1,0 +1,1 @@
+fonts-nodroid NotoSansCJK-Regular.ttc: "Noto Sans CJK KR" "Regular"

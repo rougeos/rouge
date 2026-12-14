@@ -1,0 +1,4 @@
+
+(day:17): GLib-GIO-WARNING **: 23:38:04.269: Failed to create /.config/glib-2.0/settings: Permission denied
+
+(day:17): Gtk-WARNING **: 23:38:04.288: Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY

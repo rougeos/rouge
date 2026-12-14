@@ -1,0 +1,9 @@
+{"profile": "release", "edit": "style", "run": 1, "build_s": 2.89, "start_to_window_s": 0.274, "save_to_window_s": 3.17, "load": ["0.31", "0.49", "1.03"]}
+{"profile": "release", "edit": "style", "run": 2, "build_s": 2.87, "start_to_window_s": 0.194, "save_to_window_s": 3.07, "load": ["0.45", "0.51", "1.03"]}
+{"profile": "release", "edit": "style", "run": 3, "build_s": 2.9, "start_to_window_s": 0.197, "save_to_window_s": 3.1, "load": ["0.61", "0.55", "1.04"]}
+{"profile": "release", "edit": "handler", "run": 1, "build_s": 2.98, "start_to_window_s": 0.194, "save_to_window_s": 3.18, "load": ["0.72", "0.57", "1.04"]}
+{"profile": "release", "edit": "handler", "run": 2, "build_s": 3.0, "start_to_window_s": 0.194, "save_to_window_s": 3.2, "load": ["0.82", "0.59", "1.05"]}
+{"profile": "release", "edit": "handler", "run": 3, "build_s": 3.05, "start_to_window_s": 0.203, "save_to_window_s": 3.26, "load": ["0.92", "0.62", "1.05"]}
+{"profile": "release", "edit": "state", "run": 1, "build_s": 2.94, "start_to_window_s": 0.192, "save_to_window_s": 3.14, "load": ["1.00", "0.65", "1.06"]}
+{"profile": "release", "edit": "state", "run": 2, "build_s": 2.99, "start_to_window_s": 0.196, "save_to_window_s": 3.19, "load": ["1.08", "0.67", "1.06"]}
+{"profile": "release", "edit": "state", "run": 3, "build_s": 2.97, "start_to_window_s": 0.191, "save_to_window_s": 3.16, "load": ["1.16", "0.69", "1.07"]}

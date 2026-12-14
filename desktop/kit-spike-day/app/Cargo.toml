@@ -1,0 +1,42 @@
+[package]
+name = "day-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[lib]
+name = "dayspike"
+
+[[bin]]
+name = "day-demo"
+path = "src/bin/demo.rs"
+
+[[bin]]
+name = "day-min"
+path = "src/bin/min.rs"
+
+[features]
+default = ["gtk"]
+gtk = ["day/gtk", "dep:day-toolkit-gtk", "dep:gtk4"]
+
+[dependencies]
+# Pinned to the release evaluated (0.8.3, 2026-12-14).
+day = { package = "day-app", version = "=0.8.3", default-features = false }
+day-toolkit-gtk = { version = "=0.8.3", optional = true }
+gtk4 = { version = "0.11", optional = true }
+rusqlite = "0.37"
+inotify = { version = "0.11", default-features = false }
+
+[build-dependencies]
+day-build = "=0.8.3"
+
+[workspace]
+
+[profile.release]
+opt-level = 3
+debug = false
+strip = false
+
+[profile.dev]
+debug = 1

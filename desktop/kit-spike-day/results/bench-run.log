@@ -1,0 +1,14 @@
+total 10988
+-rwxr-xr-x 1 user user 5909872 Dec 14 15:27 day-demo
+-rwxr-xr-x 1 user user 5320192 Dec 14 15:27 day-min
+-rwxr-xr-x 1 user user 68392 Dec 14 15:27 gtk-min
+== memory 800x600 0.52 1.10 1.49
+   exit 0 15:29:14
+== rows 800x600 0.67 0.96 1.39
+   exit 0 15:29:42
+== startup 800x600 0.62 0.91 1.36
+   exit 0 15:30:39
+== memory 1920x1080 0.76 0.89 1.32
+   exit 0 15:32:42
+== rows 1920x1080 0.30 0.68 1.19
+   exit 0 15:33:11
