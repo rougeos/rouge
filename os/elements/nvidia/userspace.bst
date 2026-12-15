@@ -14,6 +14,7 @@ kind: manual
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
+- freedesktop-sdk.bst:components/tar.bst
 - freedesktop-sdk.bst:components/zstd.bst
 
 sources:
@@ -30,7 +31,13 @@ config:
   install-commands:
   - |
     set -e
-    sh nvidia.run --extract-only --target nv > /dev/null
+    # The package is a makeself archive: a shell header, then a zstd tar.
+    # Its own extractor failed in the sandbox ("Extraction failed."), so the
+    # archive is unpacked directly, from the line the header names.
+    skip=$(head -n 20 nvidia.run | sed -n 's/^skip=//p')
+    [ -n "${skip}" ]
+    mkdir nv
+    tail -n +"${skip}" nvidia.run | zstd -d | tar -xf - -C nv
     fw="%{install-root}%{indep-libdir}/firmware/nvidia/%{nv-version}"
     install -d "${fw}"
     for f in gsp_ga10x.bin gsp_tu10x.bin ucodes_ga10x.bin ucodes_tu10x.bin; do
