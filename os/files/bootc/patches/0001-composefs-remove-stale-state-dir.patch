@@ -12,8 +12,6 @@ straight to do_upgrade() and fails in write_composefs_state():
 validate_update() already removes such a directory when the image is
 still in the repository; do the same in do_upgrade() just before the
 state is written, once no live deployment has the digest.
-
-Carried on bootc 1.17.6 until upstream has a fix (spec 08 section 10.1).
 ---
 diff --git a/crates/lib/src/bootc_composefs/update.rs b/crates/lib/src/bootc_composefs/update.rs
 index f673592e..c60dd4b4 100644
