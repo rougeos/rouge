@@ -1141,6 +1141,61 @@ Compared with TSX in a TypeScript editor, a developer loses errors while typing,
 
 **The Korean failure is a font problem, confirmed for Dioxus and Xilem.** With the fallback font Droid Sans Fallback excluded, by either of two methods, Korean rendered correctly in both. The mechanism: that font has all the separate Korean letters but 3 of the 11,172 syllables, the system's configuration ranks it above Noto Sans CJK, and the text engine accepts a font that covers a syllable's decomposed form. Syllables without a final consonant decompose into two letters it has, so it is chosen and draws them apart. Our platform should not ship that font, or should rank it below Noto CJK.
 
+### 10.22 React and Tailwind on Rune (2026-12-15)
+
+On branch `spike/react-rune`, in `desktop/react-rune-spike/`. The owner asked for "a PoC of a TypeScript layer … that would use actual React + Tailwind", with the Tailwind classes turned into Rune's own style properties by the compiler at build time.
+
+**It works.** Unmodified React 19 (`react-reconciler`) drives a retained tree in a Rust host built on Rune's public API. Rune itself was not patched. The layer is about 4,900 lines.
+
+**How it is built**
+
+- **One process, two threads.** A Node-API addon (40 MB, about 1,200 lines of Rust) runs Rune's event loop on the process's main thread, which is what macOS requires; the app (React, live queries) runs in a worker thread. The cost is a second JavaScript isolate that only waits.
+- **A patch protocol** between the two: nine operations (create, patch props, set text, set input value, insert or move, remove, focus, blur, scroll to) and eleven events, documented on its own so that another renderer library can target it. An unchanged subtree is reused through Rune's memoisation.
+- **One runtime-specific module** for Node and Bun; a third runtime must provide addon loading, a second thread, a synchronous SQLite, a file watcher and timers.
+- **Elements:** `<view>`, `<text>`, `<input>`, `<scroll>` and a virtual list; `testID`, `role` and `aria-*` props become Rune's key, role and label, so the accessibility tree carries stable ids.
+- **Controlled text inputs** use a sequence number so a slow JavaScript answer cannot overwrite newer typing: 200 characters typed with no delay lost none, on both runtimes.
+
+**Tailwind at build time**
+
+- Tailwind v4's own engine resolves each class to CSS declarations during the build; a table maps the declarations onto Rune properties. The transform is offered as a Vite, an esbuild and a Bun plugin. The app ships constant style objects hoisted to module level and a 1 KiB merge function; there is no CSS engine and no class parsing at run time.
+- A class Tailwind does not know is a build error with file, line and column. A class Rune cannot draw is a warning that says why. Classes assembled at run time get a warning and a lookup table built from the module's strings.
+- `hover:`, `active:` and `focus:` become Rune's own paint states, with no re-render. `dark:` and the breakpoints are resolved in Rust: switching to dark ran no React render and one Rust view pass of 0.44 ms.
+- **Coverage,** over the 23,700 classes Tailwind's editor extension completes. Mapped: flex layout, spacing, sizes, colours, gradients, radius, borders, one shadow, opacity, type size, weight and leading, `transition` and `duration-*` (as springs), translate, scale, rotate, `blur` and `backdrop-blur`, plus our own utilities for springs, enter and exit, and loops. Not mapped because Rune does not draw them: masks, blend modes, filters other than blur, SVG. Not mapped because they rely on CSS selectors: `space-*`, `divide-*`, `peer-*`; `group-hover:` works partly. Not mapped yet though Rune has them: grid, per-side borders, radial gradients, fractional insets.
+- The editor story (class completion in `className` and inside a `cn(...)` helper) was checked on paper only.
+
+**Measured** (CPU painter, aarch64 VM; "one arena" sets one malloc arena but, unlike the `single` configuration of `desktop/bench`, does not pin to one CPU, so the comparison with earlier tuned figures is approximate)
+
+| | Node 26 | Bun 1.4 | Pure-Rust Rune | React on Blitz (Node / Bun) |
+| --- | --- | --- | --- | --- |
+| Memory, one app, 800×600, default / one arena | 141 / 101 MB | 129 / 92 MB | 84 / 52 MB | 79 / 64 MB |
+| Each further app, default / one arena | 72 / 31 MB | 65 / 29 MB | 38–43 / 9–14 MB | 22 / 15–17 MB |
+| CPU to React's first frame (min) | 152 ms | 131 ms | 25 ms | 85 / 76 ms |
+| One-row change in 1,000 rows, CPU (median) | 19 ms | 38 ms | 5–17 ms | 19–27 / 22–30 ms |
+| Click to new pixels, median / worst of 30 | 3.4 / 5.3 ms | 3.6 / 6.7 ms | not measured | not measured |
+| Idle wake-ups per second | 4.4 | 95–104 | 2–4 | 0 / 100–150 |
+
+- A one-row change sends one operation of 54 bytes and re-renders one component. Of its 19 ms on Node, about 14 ms is Rune laying out and painting; React's commit is 0.2 ms and the bridge 0.07 ms.
+- An idle runtime with one worker thread is 51 MB on Node and 36 MB on Bun; the JavaScript heap of the demo is 6 MB and 3 MB. The runtime, not React, is the memory cost. As shipped, without `RUNE_CPU_FIRST=only`, Rune's unused software GPU device adds about 110 MB per app on a machine with no GPU.
+- glibc's per-thread malloc arenas add about 40 MB to each further app; `MALLOC_ARENA_MAX=1` removes most of it. This applies to every Rune app.
+- Frames never stopped during a two-second JavaScript block.
+- On Bun the JavaScript thread does about five times Node's work per interaction; the cause was not traced.
+- What ships: the 40 MB addon, a 177 KiB bundle (139 KiB of it React), and the runtime (Node 153 MB, Bun 107 MB).
+
+**Hot reload** through Vite with React Fast Refresh, host never restarted: 11 to 27 ms from save to frame for a class edit, a handler edit and a shared-component edit, all with state kept; a new `useState` remounts that component, as Fast Refresh does everywhere. The earlier React proof on Blitz had a 153 ms median.
+
+**Data.** `useLiveQuery` on SQLite in the JavaScript process (`node:sqlite`, `bun:sqlite`), on the pattern of spec 10. A write from another process reached the screen in 12 ms (Node) and 32 ms (Bun).
+
+**Code on the UI thread (Q74).** Declarative bindings were built: a scroll offset or a drag position becomes a named value in the host, and props map it through an interpolation onto opacity, scale, rotation, blur or offset each frame, in Rust. A scroll-linked header and a drag-driven spring ran with no React commit and no event to JavaScript. An interpreter on the UI thread for general worklets was not built or measured.
+
+**Not done or not verified**
+
+- An `<image>` element; rich text spans; overlays, popups and further windows; Rune's component library; variable-height virtual rows; events with React DOM semantics (bubbling, `preventDefault`).
+- The React Compiler: it is a Babel plugin and both pipelines use oxc and esbuild.
+- Nothing was run on macOS.
+- The agent's estimate from this proof to a layer for outside developers is four to six months for one engineer, of which a component library in our style is four to eight weeks.
+
+**Questions this raises for the owner:** whether 30 to 70 MB more memory per app than pure-Rust Rune is acceptable for TypeScript apps, or whether to pursue a shared runtime, a native launcher that removes the second isolate, or a lighter engine; Node or Bun as the default; and whether a Tailwind subset with build warnings is acceptable as the styling story.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
