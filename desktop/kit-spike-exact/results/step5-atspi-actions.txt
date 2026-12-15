@@ -1,0 +1,12 @@
+{"ok": true, "action": "click", "ms": 59.4}
+{"ok": true, "action": "click", "ms": 63.1}
+{"id": "count", "role": "label", "name": "Count: 2", "states": ["sensitive", "showing", "visible"], "bounds": [213, 108, 94, 33], "text": null}
+{"id": "draft", "role": "entry", "name": "Draft", "states": ["editable", "focusable", "sensitive", "showing", "visible"], "bounds": [24, 171, 1872, 54], "actions": ["click"], "text": "你好"}
+{"ok": true, "text": "set by AT-SPI", "ms": 34.3}
+{"id": "derived", "role": "label", "name": "Upper: SET BY AT-SPI (13 chars)", "states": ["sensitive", "showing", "visible"], "bounds": [24, 243, 1872, 33], "text": null}
+{"ok": true}
+{"ok": true, "action": "click", "ms": 46.0}
+{"id": "left", "role": "label", "name": "2 left of 3", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 171, 1872, 33]}
+{"id": "done-1", "role": "check box", "name": "Write the report", "depth": 2, "states": ["checked", "focusable", "sensitive", "showing", "visible"], "bounds": [36, 235, 30, 30], "actions": ["click"]}
+{"id": "done-2", "role": "check box", "name": "Buy milk", "depth": 2, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [36, 292, 30, 30], "actions": ["click"]}
+{"id": "done-3", "role": "check box", "name": "From another process", "depth": 2, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [36, 349, 30, 30], "actions": ["click"]}

@@ -1,0 +1,16 @@
+== painter cpu, default, threads 15
+scroll 10,000 rows: 5.1 s, 47 frames (9.3/s), CPU 3% of one core, 2.97 ms CPU per frame
+pulse animation (Visual tab): 6.0 s, 312 frames (51.9/s), CPU 100% of one core, 19.22 ms CPU per frame
+layout transition (one 300 ms width change): 1.0 s, 50 frames (49.9/s), CPU 100% of one core, 20.03 ms CPU per frame
+== painter cpu, single, threads 15
+scroll 10,000 rows: 5.1 s, 47 frames (9.2/s), CPU 3% of one core, 2.99 ms CPU per frame
+pulse animation (Visual tab): 6.0 s, 323 frames (53.8/s), CPU 100% of one core, 18.57 ms CPU per frame
+layout transition (one 300 ms width change): 1.0 s, 49 frames (48.9/s), CPU 100% of one core, 20.47 ms CPU per frame
+== painter gpu, default, threads 35
+scroll 10,000 rows: 5.1 s, 47 frames (9.2/s), CPU 28% of one core, 30.91 ms CPU per frame
+pulse animation (Visual tab): 6.0 s, 113 frames (18.8/s), CPU 386% of one core, 205.44 ms CPU per frame
+layout transition (one 300 ms width change): 1.0 s, 17 frames (16.8/s), CPU 366% of one core, 217.27 ms CPU per frame
+== painter gpu, single, threads 17
+scroll 10,000 rows: 5.0 s, 46 frames (9.1/s), CPU 21% of one core, 23.30 ms CPU per frame
+pulse animation (Visual tab): 6.0 s, 46 frames (7.7/s), CPU 100% of one core, 130.52 ms CPU per frame
+layout transition (one 300 ms width change): 1.0 s, 7 frames (6.9/s), CPU 100% of one core, 143.99 ms CPU per frame

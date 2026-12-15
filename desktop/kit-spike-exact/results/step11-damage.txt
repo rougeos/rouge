@@ -1,0 +1,12 @@
+== painter cpu, window 1280x720 (logical; scale 1.5)
+-- one label changes (counter click): commits 13; damage requests:
+     13 wl_surface#26.damage_buffer(0, 0, 1920, 1080)
+-- idle 5 s on Basics, nothing focused: protocol lines 0, commits 0, context switches/s 3, CPU ticks 0 (1 tick = 10 ms)
+-- caret blinking 3 s in a focused field: commits 0; damage requests:
+-- idle 5 s on Tasks (polls the database every 500 ms): commits 0, context switches/s 146, CPU ticks 3
+== painter gpu, window 1280x720 (logical; scale 1.5)
+-- one label changes (counter click): commits 15; damage requests:
+     15 wl_surface#26.damage_buffer(0, 0, 1920, 1080)
+-- idle 5 s on Basics, nothing focused: protocol lines 0, commits 0, context switches/s 2, CPU ticks 0 (1 tick = 10 ms)
+-- caret blinking 3 s in a focused field: commits 0; damage requests:
+-- idle 5 s on Tasks (polls the database every 500 ms): commits 0, context switches/s 148, CPU ticks 2

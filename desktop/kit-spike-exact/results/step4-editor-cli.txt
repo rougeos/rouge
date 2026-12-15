@@ -1,0 +1,23 @@
+app.contract:50:13 [type-operand] `+` joins two strings, given `number` and `string`: write a template, `` `Total: ${n}` `` for `"Total: " + n`
+ 50 |     count = count + "one"
+    |             ^^^^^
+app.contract:95:28 [type-unknown-name] unknown name `cuont`; did you mean `count`?
+ 95 |             text `Count: ${cuont}` testId="count"
+    |                            ^^^^^
+---fmt
+component X
+  state n = 0
+  view
+    column gap=4
+      text `n is ${n}`
+--- symbols
+{"definitions":[{"col":9,"component":"Demo","end_col":14,"file":"app.contract","kind":"state","line":29,"name":"count"},{"col":43,"component":"Demo","end_col":50,"file":"app.contract","kind":"testId","line":95,"name":"count"}],"references":[{"col":5,"end_col":10,"file":"app.contract","kind":"state","line":50,"name":"count","to":0},{"col":13,"end_col":18,"file":"app.contract","kind":"state","line":50,"name":"count","to":0},{"col":28,"end_col":33,"file":"app.contract","kind":"state","line":95,"name":"count","to":0}]}
+app.contract: 11 slots, 4 derives, 4 resources, 13 actions, 76 nodes, 8 regions, 14960 bytes
+  own plan code by component (shared bodies counted per use): Demo: 3521 B (1 instance)
+app.ts(43,5): error TS2322: Type 'Promise<{ id: string; title: string; done: number; }[] | T9>' is not assignable to type 'Promise<T9>'.
+  Type '{ id: string; title: string; done: number; }[] | T9' is not assignable to type 'T9'.
+    Type '{ id: string; title: string; done: number; }[]' is not assignable to type 'T3[]'.
+      Type '{ id: string; title: string; done: number; }' is not assignable to type 'T3'.
+        Types of property '"done"' are incompatible.
+          Type 'number' is not assignable to type 'boolean'.
+error: exact-ed: app.ts failed the type check every host's build runs

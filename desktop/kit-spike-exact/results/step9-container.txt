@@ -1,0 +1,9 @@
+--- devices in the container: core fd full mqueue null ptmx pts random shm stderr stdin stdout tty urandom zero 
+--- /dev/dri: ls: cannot access '/dev/dri': No such file or directory
+--- GPU libraries in the image: none 
+--- windows: Demo
+--- log:
+xkbcommon: ERROR: [XKB-679] No Compose file for locale "en_US.UTF-8": locale is either invalid or not installed
+xkbcommon: ERROR: [XKB-679] couldn't find a Compose file for locale "C" (mapped to "C")
+painting on the CPU: no GPU (no adapter: No suitable graphics adapter found; noop not requested, vulkan drivers/libraries could not be loaded, metal support not compiled in, dx12 support not compiled in, gl not requested, webgpu support not compiled in)
+exact: Wayland window presented 420x860

@@ -1,0 +1,6 @@
+{"kind": "begin", "what": "anim", "apps": ["exact-anim", "exact-anim-gpu"], "configs": ["default", "single"], "size": "800x600", "load": ["2.81", "2.11", "2.52"], "at": "2026-12-14T16:26:35"}
+{"kind": "anim", "app": "exact-anim", "config": "default", "size": "800x600", "secs": 8.01, "frames": 433, "fps": 54.1, "cpu_pct": 92.4, "cpu_ms_per_frame": 17.081, "threads": 15, "load": ["3.14", "2.21", "2.55"], "at": "2026-12-14T16:26:45"}
+{"kind": "anim", "app": "exact-anim", "config": "single", "size": "800x600", "secs": 8.0, "frames": 449, "fps": 56.1, "cpu_pct": 96.3, "cpu_ms_per_frame": 17.166, "threads": 15, "load": ["3.50", "2.32", "2.58"], "at": "2026-12-14T16:26:55"}
+{"kind": "anim", "app": "exact-anim-gpu", "config": "default", "size": "800x600", "secs": 8.0, "frames": 190, "fps": 23.7, "cpu_pct": 276.6, "cpu_ms_per_frame": 116.508, "threads": 35, "load": ["4.05", "2.47", "2.63"], "at": "2026-12-14T16:27:07"}
+{"kind": "anim", "app": "exact-anim-gpu", "config": "single", "size": "800x600", "secs": 8.0, "frames": 109, "fps": 13.6, "cpu_pct": 99.8, "cpu_ms_per_frame": 73.242, "threads": 17, "load": ["3.81", "2.47", "2.63"], "at": "2026-12-14T16:27:18"}
+{"kind": "end", "what": "anim", "load": ["3.81", "2.47", "2.63"], "at": "2026-12-14T16:27:18"}

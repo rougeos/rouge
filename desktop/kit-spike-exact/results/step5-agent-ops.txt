@@ -1,0 +1,38 @@
+clock 0 ms · settled · generation 1 · epoch 1 · diagnostic="`slow` waits on an answer timer due in 800 ms. Run `clock +800` or `clock settle` to fire it."
+tapped #15 "inc" · delivery platform · generation 1 · epoch 2 · clock 0 ms
+tapped #15 "inc" · delivery platform · generation 1 · epoch 3 · clock 0 ms
+typed #18 "draft" · delivery platform · generation 1 · epoch 4 · clock 0 ms · value="hello agent"
+2
+"hello agent"
+state is 422.8 KB, over the 8.0 KB printed whole · generation 1 · epoch 4 · incarnation 1 · clock 0 ms
+slots {"tab":"basics","count":2,"draft":"hello agent","query":"","loadKey":0,"newTask":"","open":false,"big":false,"wide":false,"animate":false,"saved":null}
+language {"lang":"en","dir":"ltr"}
+time {"epochAtZero":1767225600000,"utcOffset":0,"locale":"en-US","timeZone":"UTC","seed":1}
+derives {"shout":"HELLO AGENT","fruits":["Apple","Apricot","Banana","Blueberry","Cherry","Grape","Lemon","Mango","Orange","Pear","Plum"],"shown":["Apple","Apricot","Banana","Blueberry","Cherry","Grape","Lemon","Mango","Orange","Pear","Plum"],"left":0}
+mutationRequests 0
+planDigest "ccf8254430e0feb93108cd35e8589907112ed7de268b4a2c29b04680c7330728"
+resourcesMeasuredFrom 0
+pending [{"name":"slow","ticket":1,"timer":800}]
+background {"queued":0,"inFlight":0,"done":18,"failed":0,"last":null}
+tasks {"watch":null}
+taskTiming {"watch":{"due":null,"wait":0,"held":false,"cap":null,"tolerance":0}}
+wakelock {"held":false,"by":[]}
+orientationlock {"held":false,"by":[],"words":[],"lock":null,"conflict":null,"applied":"unavailable"}
+store ["exact.kept.tasks","exact.kept.version"]
+head {"title":null,"description":null,"image":null,"canonical":null,"robots":null,"themeColor":null,"status":null,"edited":false}
+delivery {"stream":"embedded","seq":0,"embeddedSeq":0,"staged":false,"sunset":"","interpreted":[],"compatibilityId":"03a9df974aa4f78360a706adea65ab9e","version":"0.1.0","buildNumber":"1","production":false,"refusedReason":"","refusedSeq":0,"L":"0","E":["hermes","native"]}
+logic {"revision":"50afcabb52d6526783ed73f404df1fa63ec4d1e727230cdfaecd1485f4ed7d6a","rustExecutor":null,"ready":true}
+painter {"api":null,"cached":false,"counters":null,"device":null,"deviceMs":0,"installed":"cpu","lastRefusal":null,"name":"cpu","recovering":false,"shadersMs":0}
+focus {"logical":18}
+paint {"ms":0.308709,"readbackMs":0}
+mediaSession {"actions":[],"claimants":[],"metadata":null,"owner":null,"playbackState":"none","position":null,"published":"none","readback":null,"seekOffsets":null,"testId":null}
+storage {"available":true,"store":"default"}
+bars {"unavailable":true}
+keyboard {"unavailable":true}
+navigation {"unavailable":true}
+not shown: resources 417.8 KB · resourceStatus 1.8 KB · device 634 B · raster 344 B
+one section: "state resources", or a state, derive or resource by name, dotted: "state resources.<key>"; all of it: "state --full", or the drive flag --json
+tapped #5 "tab-tasks" · delivery platform · generation 1 · epoch 5 · clock 0 ms
+clock 800 ms · settled · generation 1 · epoch 5
+ax       unavailable: no AT-SPI tree (LLP 1015 §7)
+op 11/16 `layout inc`: no view matches inc by testId, label or text; targets here: tab-basics, tab-tasks, tab-big, tab-text, tab-visual, new-task, add-task; tree lists live targets, and a virtualized list's row outside its window comes in by key: `tap <list> into <key>` (feed F10); this drive kept the store `default` from earlier drives, so the screen can show what they saved (a `persist` state): --reset-storage starts it empty

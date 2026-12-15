@@ -1,0 +1,26 @@
+{"id": "", "role": "application", "name": "demo-linux", "depth": 0, "states": []}
+{"id": "", "role": "frame", "name": "Demo", "depth": 1, "states": ["sensitive", "showing", "visible"], "bounds": [0, 0, 1920, 1080]}
+{"id": "tabs", "role": "page tab list", "name": "", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [0, 0, 571, 72]}
+{"id": "tab-basics", "role": "page tab", "name": "Basics", "depth": 3, "states": ["focusable", "focused", "selected", "sensitive", "showing", "visible"], "bounds": [12, 12, 111, 48], "actions": ["click"]}
+{"id": "tab-tasks", "role": "page tab", "name": "Tasks", "depth": 3, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [129, 12, 102, 48], "actions": ["click"]}
+{"id": "tab-big", "role": "page tab", "name": "10,000", "depth": 3, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [237, 12, 115, 48], "actions": ["click"]}
+{"id": "tab-text", "role": "page tab", "name": "Text", "depth": 3, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [358, 12, 87, 48], "actions": ["click"]}
+{"id": "tab-visual", "role": "page tab", "name": "Visual", "depth": 3, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [451, 12, 108, 48], "actions": ["click"]}
+{"id": "inc", "role": "button", "name": "Increment", "depth": 2, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [24, 96, 171, 57], "actions": ["click"]}
+{"id": "count", "role": "label", "name": "Count: 0", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [213, 108, 94, 33]}
+{"id": "draft", "role": "entry", "name": "Draft", "depth": 2, "states": ["editable", "focusable", "sensitive", "showing", "visible"], "bounds": [24, 171, 1872, 54], "actions": ["click"]}
+{"id": "derived", "role": "label", "name": "Upper: 你好 (2 chars)", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 243, 1872, 36]}
+{"id": "reload", "role": "button", "name": "Reload", "depth": 2, "states": ["focusable", "sensitive", "showing", "visible"], "bounds": [24, 297, 130, 57], "actions": ["click"]}
+{"id": "slow", "role": "label", "name": "Loaded (request 0)", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [172, 309, 211, 33]}
+{"id": "filter", "role": "entry", "name": "Filter", "depth": 2, "states": ["editable", "focusable", "sensitive", "showing", "visible"], "bounds": [24, 372, 1872, 54], "actions": ["click"]}
+{"id": "fruit-Apple", "role": "label", "name": "Apple", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 444, 1872, 33]}
+{"id": "fruit-Apricot", "role": "label", "name": "Apricot", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 495, 1872, 33]}
+{"id": "fruit-Banana", "role": "label", "name": "Banana", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 546, 1872, 33]}
+{"id": "fruit-Blueberry", "role": "label", "name": "Blueberry", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 597, 1872, 33]}
+{"id": "fruit-Cherry", "role": "label", "name": "Cherry", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 648, 1872, 33]}
+{"id": "fruit-Grape", "role": "label", "name": "Grape", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 699, 1872, 33]}
+{"id": "fruit-Lemon", "role": "label", "name": "Lemon", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 750, 1872, 33]}
+{"id": "fruit-Mango", "role": "label", "name": "Mango", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 801, 1872, 33]}
+{"id": "fruit-Orange", "role": "label", "name": "Orange", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 852, 1872, 33]}
+{"id": "fruit-Pear", "role": "label", "name": "Pear", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 903, 1872, 33]}
+{"id": "fruit-Plum", "role": "label", "name": "Plum", "depth": 2, "states": ["sensitive", "showing", "visible"], "bounds": [24, 954, 1872, 33]}

@@ -1,0 +1,3 @@
+{"kind": "begin", "what": "prep", "apps": ["exact-min", "exact-tasks", "exact-tasks-gpu"], "configs": ["default", "single"], "size": "800x600", "load": ["0.78", "2.03", "2.62"], "at": "2026-12-14T16:23:33"}
+{"kind": "prep", "family": "exact", "columns": ["id", "title", "done"], "seed_rows": 0, "files": ["exact/com.example.kit-tasks/data/tasks.db", "exact/com.example.kit-tasks/kv/exact.kept/orqxg23t", "exact/com.example.kit-tasks/kv/exact.kept/ozsxe43jn5xa", "exact/com.example.kit-tasks/widget-store-generation"], "load": ["0.72", "1.99", "2.60"], "at": "2026-12-14T16:23:36"}
+{"kind": "end", "what": "prep", "load": ["0.72", "1.99", "2.60"], "at": "2026-12-14T16:23:36"}

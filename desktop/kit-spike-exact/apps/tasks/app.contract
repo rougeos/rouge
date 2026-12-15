@@ -1,0 +1,41 @@
+// Bench task list: the demo's Tasks screen alone. A change counter row, kept by triggers,
+// is polled every 500 ms so writes from another process show (no live query in Exact).
+shape Task
+  id: string
+  title: string
+  done: bool
+shape Version
+  n: number
+shape Saved
+  ok: bool
+
+component Tasks
+  state newTask = ""
+  resource version = dbVersion() as shape Version
+  resource tasks = loadTasks(version.n) as shape Task[] else empty()
+  mutation saved as shape Saved refreshes version
+  derive left = tasks.filter(t => not t.done).length
+  action editTask(v: string)
+    newTask = v
+  action addTask
+    if newTask.trim() != ""
+      send saved = addTask(newTask.trim())
+      newTask = ""
+  action toggle(id: string, done: bool)
+    send saved = setDone(id, done)
+  action poll
+    refresh version
+  task watch mount
+    every(500, poll)
+  view
+    column testId="root" width="100%" height="100%" padding=16 gap=12 display="flex" flex-direction="column"
+      row gap=8
+        input value=newTask input=editTask submit=addTask placeholder="New task" aria-label="New task" testId="new-task" flex=1 min-width=0
+        button press=addTask testId="add-task"
+          text "Add"
+      text `${left} left of ${tasks.length}` testId="left"
+      list virtualized=true estimated-item-height=40 flex=1 min-height=0 testId="task-list"
+        for t in tasks key=t.id
+          row gap=8 align-items="center" padding=8 testId=`task-${t.id}`
+            input type="checkbox" checked=t.done change=toggle(t.id) aria-label=t.title testId=`done-${t.id}`
+            text t.title flex=1

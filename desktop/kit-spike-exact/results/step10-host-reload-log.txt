@@ -1,0 +1,9 @@
+reloaded demo.plan in 3.8 ms
+reloaded demo.plan in 3.6 ms
+reloaded demo.plan in 3.8 ms
+reloaded demo.plan in 3.7 ms
+reloaded demo.plan in 3.9 ms
+reloaded demo.plan in 3.5 ms
+reloaded demo.plan in 4.1 ms
+reloaded demo.plan in 3.8 ms
+reloaded demo.plan in 3.7 ms

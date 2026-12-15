@@ -1,0 +1,164 @@
+// Kit proof demo: the same screens as the other framework proofs, in Contract.
+// Tabs: basics (counter, field, derived state, async load, list), tasks (SQLite),
+// big (10,000 rows), text (scripts), visual (look and motion).
+shape Slow
+  text: string
+shape Task
+  id: string
+  title: string
+  done: bool
+shape Version
+  n: number
+shape Saved
+  ok: bool
+shape Row
+  id: string
+  label: string
+
+keyframes pulse
+  from opacity=0.35 scale=0.92
+  50% opacity=1 scale=1.06
+  to opacity=0.35 scale=0.92
+
+style Card
+  padding=16 gap=8 border-radius=16 background-color="#ffffff"
+  box-shadow="0 8px 24px rgba(20, 30, 60, 0.18), 0 2px 6px rgba(20, 30, 60, 0.12)"
+
+component Demo
+  state tab = "basics"
+  state count = 0
+  state draft = ""
+  state query = ""
+  state loadKey = 0
+  state newTask = ""
+  state open = false
+  state big = false
+  state wide = false
+  state animate = false
+  resource slow = slowLoad(loadKey) as shape Slow else empty(text="Loading…")
+  resource version = dbVersion() as shape Version
+  resource tasks = loadTasks(version.n) as shape Task[] else empty()
+  resource rows = bigRows() as shape Row[] else empty()
+  mutation saved as shape Saved refreshes version
+  derive shout = draft.toUpperCase()
+  derive fruits = ["Apple", "Apricot", "Banana", "Blueberry", "Cherry", "Grape", "Lemon", "Mango", "Orange", "Pear", "Plum"]
+  derive shown = fruits.filter(f => f.toLowerCase().includes(query.toLowerCase()))
+  derive left = tasks.filter(t => not t.done).length
+  action pick(name: string)
+    tab = name
+  action inc
+    count = count + 1
+  action edit(v: string)
+    draft = v
+  action search(v: string)
+    query = v
+  action reload
+    loadKey = loadKey + 1
+  action editTask(v: string)
+    newTask = v
+  action addTask
+    if newTask.trim() != ""
+      send saved = addTask(newTask.trim())
+      newTask = ""
+  action toggle(id: string, done: bool)
+    send saved = setDone(id, done)
+  action poll
+    refresh version
+  action flip
+    open = not open
+  action grow
+    big = not big
+  action widen
+    wide = not wide
+  action spin
+    animate = not animate
+  task watch when tab == "tasks"
+    every(500, poll)
+  view
+    column testId="root" width="100%" height="100%" display="flex" flex-direction="column"
+      row role="tablist" gap=4 padding=8 testId="tabs"
+        button role="tab" aria-selected=(tab == "basics") press=pick("basics") testId="tab-basics"
+          text "Basics"
+        button role="tab" aria-selected=(tab == "tasks") press=pick("tasks") testId="tab-tasks"
+          text "Tasks"
+        button role="tab" aria-selected=(tab == "big") press=pick("big") testId="tab-big"
+          text "10,000"
+        button role="tab" aria-selected=(tab == "text") press=pick("text") testId="tab-text"
+          text "Text"
+        button role="tab" aria-selected=(tab == "visual") press=pick("visual") testId="tab-visual"
+          text "Visual"
+      column flex=1 min-height=0 padding=16 gap=12
+        if tab == "basics"
+          row gap=12 align-items="center"
+            button press=inc testId="inc"
+              text "Increment"
+            text `Count: ${count}` testId="count"
+          input value=draft input=edit placeholder="Type here" aria-label="Draft" testId="draft"
+          text `Upper: ${shout} (${draft.length} chars)` testId="derived"
+          row gap=12 align-items="center"
+            button press=reload testId="reload"
+              text "Reload"
+            text (pending(slow) ? "Loading…" : slow.text) testId="slow"
+          input type="search" value=query input=search placeholder="Filter fruit" aria-label="Filter" testId="filter"
+          for f in shown key=f
+            text f testId=`fruit-${f}`
+        if tab == "tasks"
+          row gap=8
+            input value=newTask input=editTask submit=addTask placeholder="New task" aria-label="New task" testId="new-task" flex=1 min-width=0
+            button press=addTask testId="add-task"
+              text "Add"
+          text `${left} left of ${tasks.length}` testId="left"
+          list virtualized=true estimated-item-height=40 flex=1 min-height=0 testId="task-list"
+            for t in tasks key=t.id
+              row gap=8 align-items="center" padding=8 testId=`task-${t.id}`
+                input type="checkbox" checked=t.done change=toggle(t.id) aria-label=t.title testId=`done-${t.id}`
+                text t.title flex=1
+        if tab == "big"
+          text `${rows.length} rows` testId="big-count"
+          list virtualized=true estimated-item-height=32 flex=1 min-height=0 testId="big-list"
+            for r in rows key=r.id
+              row padding=6 testId=`big-${r.id}`
+                text r.label
+        if tab == "text"
+          column gap=6 testId="scripts"
+            text "English: The quick brown fox"
+            text "Arabic: مرحبا بالعالم، كيف حالك؟" testId="arabic"
+            text "Hebrew: שלום עולם, מה שלומך?" testId="hebrew"
+            text "Mixed: Hello عالم and שלום 123 end" testId="mixed"
+            text "Chinese: 你好，世界。繁體中文測試" testId="cjk"
+            text "Japanese: こんにちは世界、カタカナ" testId="japanese"
+            text "Korean: 안녕하세요 세계, 한국어 시험" testId="korean"
+            text "Devanagari: नमस्ते दुनिया, हिन्दी" testId="devanagari"
+            text "Thai: สวัสดีชาวโลก ภาษาไทย" testId="thai"
+            text "Emoji: 👋🌍🎉 👩‍💻 🏳️‍🌈" testId="emoji"
+            input value=draft input=edit placeholder="Type any script" aria-label="Script field" testId="script-field"
+            input value=draft input=edit direction="rtl" placeholder="اكتب هنا" aria-label="RTL field" testId="rtl-field"
+        if tab == "visual"
+          column flex=1 min-height=0 gap=16 padding=16 border-radius=20
+            background-image="linear-gradient(135deg, #5b7cfa 0%, #c86dd7 50%, #ff9a76 100%)" testId="stage"
+            row gap=8
+              button press=flip testId="flip"
+                text "Fade"
+              button press=grow testId="grow"
+                text "Spring"
+              button press=widen testId="widen"
+                text "Layout"
+              button press=spin testId="spin"
+                text (animate ? "Stop" : "Animate")
+            row gap=16 align-items="center"
+              column class=Card width=160 opacity=(open ? 1 : 0.25) transition="opacity 400ms ease" testId="fade-card"
+                text "Fade" font-weight=600
+                text "opacity transition"
+              column class=Card width=160 scale=(big ? 1.25 : 1) transition="scale -exact-spring(180, 12, 1)" testId="spring-card"
+                text "Spring" font-weight=600
+                text "scale spring"
+              column class=Card width=(wide ? 320 : 160) -exact-layout-transition="300ms ease" testId="layout-card"
+                text "Layout" font-weight=600
+                text "width animates"
+            row gap=16 align-items="center"
+              column width=96 height=96 border-radius=48 background-image="radial-gradient(circle, #ffffff 0%, #ffd36e 60%, #ff7a59 100%)"
+                box-shadow="0 12px 30px rgba(0,0,0,0.35)" animation=(animate ? "pulse 1.2s ease-in-out infinite" : "none") testId="orb"
+              column padding=20 border-radius=18 background-color="rgba(255,255,255,0.25)" backdrop-filter="blur(16px) saturate(1.4)"
+                border="1px solid rgba(255,255,255,0.5)" testId="glass"
+                text "Backdrop blur" font-weight=600 color="#1b1b2f"
+                text "A glass panel over the gradient" color="#1b1b2f"

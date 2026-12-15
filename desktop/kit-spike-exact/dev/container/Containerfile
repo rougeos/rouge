@@ -1,0 +1,10 @@
+# Step 9: runtime for the Exact demo on the CPU painter in a rootless container with no devices.
+# The binary links only glibc and libstdc++; it loads libwayland-client (and the X11/xcb libraries)
+# at run time, so the image adds those and fonts, and no Mesa, Vulkan loader or GPU driver.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf install -y --setopt=install_weak_deps=0 \
+      libwayland-client libwayland-cursor libxkbcommon libX11-xcb \
+      google-noto-sans-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts \
+      google-noto-sans-cjk-fonts google-noto-color-emoji-fonts \
+    && dnf clean all \
+    && rm -rf /usr/lib64/dri /usr/lib64/gbm /usr/share/vulkan /usr/lib64/libvulkan*.so* /usr/lib64/libgallium*.so

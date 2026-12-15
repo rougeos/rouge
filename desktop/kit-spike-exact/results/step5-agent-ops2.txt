@@ -1,0 +1,301 @@
+clock 0 ms · settled · generation 1 · epoch 1 · diagnostic="`slow` waits on an answer timer due in 800 ms. Run `clock +800` or `clock settle` to fire it."
+viewport 800×600 · clock 0 ms
+node #15 [inc] Control · site 14 · instance arm 0 · generation 1 · epoch 1 · incarnation 1
+  @ ~/exact-spike/apps/demo/app.contract:93:13 (Demo) · compatible source map
+  accent_color = auto (initial)
+  appearance = auto (authored, tag)
+  box_sizing = border-box (authored, tag)
+  caret_color = auto (initial)
+  clip_rule = nonzero (initial)
+  color_interpolation_filters = linearRGB (initial)
+  color_scheme = normal (initial)
+  cursor = auto (initial)
+  direction = ltr (initial)
+  display = flex (authored, tag)
+  dominant_baseline = auto (initial)
+  dynamic_range_limit = no-limit (initial)
+  fill = currentcolor (initial)
+  fill_opacity = 1 (initial)
+  fill_rule = nonzero (initial)
+  font_family = 0 (initial)
+  font_feature_settings = normal (initial)
+  font_optical_sizing = auto (initial)
+  font_size = 16 (initial)
+  font_smoothing = auto (initial)
+  font_stretch = 100 (initial)
+  font_style = normal (initial)
+  font_variant_ligatures = 0 (initial)
+  font_variant_numeric = 0 (initial)
+  font_variation_settings = normal (initial)
+  font_weight = 500 (initial)
+  hyphens = manual (initial)
+  image_rendering = auto (initial)
+  interpolate_size = numeric-only (initial)
+  letter_spacing = 0 (initial)
+  line_height = normal (initial)
+  list_style_type = disc (initial)
+  marker_end = none (initial)
+  marker_mid = none (initial)
+  marker_start = none (initial)
+  mode = 0 (initial)
+  orphans = 2 (initial)
+  overflow_wrap = normal (initial)
+  paint_order = normal (initial)
+  pointer_events = auto (initial)
+  stroke = none (initial)
+  stroke_dasharray = none (initial)
+  stroke_dashoffset = 0 (initial)
+  stroke_linecap = butt (initial)
+  stroke_linejoin = miter (initial)
+  stroke_miterlimit = 4 (initial)
+  stroke_opacity = 1 (initial)
+  stroke_width = 1 (initial)
+  symbol_palette = none (initial)
+  symbol_rendering = monochrome (initial)
+  text_align = center (initial)
+  text_anchor = start (initial)
+  text_box_edge = auto (initial)
+  text_color = CanvasText (initial)
+  text_indent = 0 (initial)
+  text_shadow = none (initial)
+  text_stroke_color = currentcolor (initial)
+  text_stroke_width = 0 (initial)
+  text_transform = none (initial)
+  text_underline_offset = auto (initial)
+  text_wrap_style = auto (initial)
+  visibility = visible (initial)
+  white_space = normal (initial)
+  widows = 2 (initial)
+  space viewport 16,62 116×36 · frame 0,0 116×36 (kernel, in the parent or containing block) · scale 1
+  visible hidden=false inert=false
+  native unavailable=true
+tapped #5 "tab-tasks" · delivery platform · generation 1 · epoch 2 · clock 0 ms
+typed #37 "new-task" · delivery platform · generation 1 · epoch 3 · clock 0 ms · value="Agent task"
+tapped #38 "add-task" · delivery platform · generation 1 · epoch 4 · clock 0 ms
+clock 0 ms · settled · generation 1 · epoch 5 · diagnostic="`slow` waits on an answer timer due in 800 ms. Run `clock +800` or `clock settle` to fire it."
+generation 1 · epoch 5 · incarnation 1 · clock 0 ms · 23 nodes
+View#1 [root]
+  View#2 [tabs]
+    Control#3 [tab-basics] (press)
+      Text#4 "Basics"
+    Control#5 [tab-tasks] (press)
+      Text#6 "Tasks"
+    Control#7 [tab-big] (press)
+      Text#8 "10,000"
+    Control#9 [tab-text] (press)
+      Text#10 "Text"
+    Control#11 [tab-visual] (press)
+      Text#12 "Visual"
+  View#13
+    View#36
+      TextInput#37 [new-task] value="" label="New task" (input, submit)
+      Control#38 [add-task] [focused] (press)
+        Text#39 "Add"
+    Text#40 [left] "1 left of 1"
+    List#41 [task-list]
+      View#45
+        View#42 [task-1]
+          Control#43 [done-1] label="Agent task" checked=false (change)
+          Text#44 "Agent task"
+t=0 version shows its kept answer from the last session
+t=0 tasks shows its kept answer from the last session
+t=0 boot: 35 nodes, epoch 1
+t=0 rows shows its build-time answer until its source answers
+t=0 trust roots: the system's trust store (119 roots)
+t=0 query slow: slowLoad
+t=0 query version: dbVersion
+t=0 query tasks: loadTasks
+t=0 query rows: bigRows
+t=0 rows answered: equal to its build-time answer
+t=0 continuation 1 (slow): executor token 1
+t=0 continuation 2 (version): executor token 2
+t=0 continuation 3 (tasks): executor token 3
+t=0 data_ready (4 asked again) → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 4 (version): executor token 2
+t=0 fulfil 2 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 1 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 5 (version): executor token 2
+t=0 fulfil 4 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 6 (version): executor token 2
+t=0 fulfil 5 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 7 (version): executor token 2
+t=0 fulfil 6 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 8 (version): executor token 2
+t=0 fulfil 7 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 9 (version): executor token 2
+t=0 fulfil 8 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 10 (version): executor token 2
+t=0 fulfil 9 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 11 (version): executor token 2
+t=0 fulfil 10 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 fulfil 11 (version) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 12 (tasks): executor token 3
+t=0 fulfil 3 (tasks) [HTTP 200, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 13 (tasks): executor token 3
+t=0 fulfil 12 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 14 (tasks): executor token 3
+t=0 fulfil 13 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 15 (tasks): executor token 3
+t=0 fulfil 14 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 16 (tasks): executor token 3
+t=0 fulfil 15 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 17 (tasks): executor token 3
+t=0 fulfil 16 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 18 (tasks): executor token 3
+t=0 fulfil 17 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 19 (tasks): executor token 3
+t=0 fulfil 18 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 20 (tasks): executor token 3
+t=0 fulfil 19 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 fulfil 20 (tasks) [HTTP 204, 0 bytes; wall 0 ms] → epoch 1 (+0 −0 ~0)
+t=0 press view 5 (pick) → epoch 2 (+6 −22 ~3)
+t=0 input view 37 (editTask) → epoch 3 (+0 −0 ~1)
+t=0 continuation 21 (saved): executor token 5
+t=0 press view 38 (addTask) → epoch 4 (+0 −0 ~1)
+t=0 saved: the reply asks for one more request
+t=0 continuation 22 (saved): executor token 5
+t=0 fulfil 21 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 23 (saved): executor token 5
+t=0 fulfil 22 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 24 (saved): executor token 5
+t=0 fulfil 23 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 25 (saved): executor token 5
+t=0 fulfil 24 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 26 (saved): executor token 5
+t=0 fulfil 25 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 27 (saved): executor token 5
+t=0 fulfil 26 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 28 (saved): executor token 5
+t=0 fulfil 27 (saved) [HTTP 204, 0 bytes; wall 0 ms] → epoch 4 (+0 −0 ~0)
+t=0 saved: the reply asks for one more request
+t=0 continuation 29 (saved): executor token 5
+t=0 fulfil 28 (saved) [HTTP 204, 0 bytes; wall 10 ms; delivery wait 12 ms] → epoch 4 (+0 −0 ~0)
+t=0 query version: dbVersion
+t=0 continuation 30 (version): executor token 6
+t=0 fulfil 29 (saved) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 21 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 31 (version): executor token 6
+t=0 fulfil 30 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 32 (version): executor token 6
+t=0 fulfil 31 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 23 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 33 (version): executor token 6
+t=0 fulfil 32 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 34 (version): executor token 6
+t=0 fulfil 33 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 25 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 35 (version): executor token 6
+t=0 fulfil 34 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 36 (version): executor token 6
+t=0 fulfil 35 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 37 (version): executor token 6
+t=0 fulfil 36 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 20 ms] → epoch 4 (+0 −0 ~0)
+t=0 version: the reply asks for one more request
+t=0 continuation 38 (version): executor token 6
+t=0 fulfil 37 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 query tasks: loadTasks
+t=0 continuation 39 (tasks): executor token 7
+t=0 store exact.kept.version
+t=0 fulfil 38 (version) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 21 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 40 (tasks): executor token 7
+t=0 fulfil 39 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 20 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 41 (tasks): executor token 7
+t=0 fulfil 40 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 20 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 42 (tasks): executor token 7
+t=0 fulfil 41 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 20 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 43 (tasks): executor token 7
+t=0 fulfil 42 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 22 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 44 (tasks): executor token 7
+t=0 fulfil 43 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 25 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 45 (tasks): executor token 7
+t=0 fulfil 44 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 25 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 46 (tasks): executor token 7
+t=0 fulfil 45 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 tasks: the reply asks for one more request
+t=0 continuation 47 (tasks): executor token 7
+t=0 fulfil 46 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 4 (+0 −0 ~0)
+t=0 store exact.kept.tasks
+t=0 fulfil 47 (tasks) [HTTP 204, 0 bytes; wall 0 ms; delivery wait 24 ms] → epoch 5 (+4 −0 ~2)
+clock 500 ms · generation 1 · epoch 5 · inflight=1 · background=1 · diagnostic="1 request still in flight on real time (a store's, a worker's, the network's): `clock +N` moved the clock without waiting for it; `clock data` or `clock settle` lands them (then `clock +N`), and `state` lists them under pending. A native view's UIView.animate runs on for up to N ms (at most 1.5 s) of a `clock +N`, and `clock settle` waits up to 1.5 s for it; one a display link moves runs only with `clock +N real`"
+prefer · generation 1 · epoch 5 · clock 500 ms · fold={"device-posture":"continuous","horizontal-viewport-segments":1,"vertical-viewport-segments":1,"viewport-segments":[]} · media={"any-hover":"hover","any-pointer":"fine","color-gamut":"srgb","dynamic-range":"standard","hover":"hover","pointer":"fine","prefers-color-scheme":"dark","prefers-contrast":"no-preference","prefers-reduced-motion":"no-preference","prefers-reduced-transparency":"no-preference"} · page={"can-open-files":true,"can-share":true,"can-share-files":true,"can-share-pictures":true,"display-scale":1,"frozen":false,"gpu-tier":"high","has-focus":true,"iframe-partition":false,"online":true,"presented":true,"root-font-size":16,"screen-reader":"unknown","visibility-state":"visible"}
+screenshot /tmp/exact-agent-dark.png · 800×600 · generation 1 · epoch 5 · clock 500 ms · rotation=0
+every root — seq 61 · clock 500 ms · incarnation 1
+  component  site              instances  created  retired  evaluated  unchanged  authored  inherited  moved  rowConstructed  rowRebound  rowRetired
+  Demo       app.contract:78   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:79   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:80   1          1        0        1          0          1         0          0      0               0           0
+  Demo       app.contract:81   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:82   1          1        0        1          0          1         0          0      0               0           0
+  Demo       app.contract:83   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:84   1          1        0        1          1          0         0          0      0               0           0
+  Demo       app.contract:85   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:86   1          1        0        1          1          0         0          0      0               0           0
+  Demo       app.contract:87   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:88   1          1        0        1          1          0         0          0      0               0           0
+  Demo       app.contract:89   1          1        0        0          0          0         0          0      0               0           0
+  Demo       app.contract:90   1          1        0        0          0          1         0          0      0               0           0
+  Demo       app.contract:92   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:93   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:94   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:95   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:96   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:97   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:98   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:99   0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:100  0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:101  0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:102  0          1        1        0          0          0         0          0      0               0           0
+  Demo       app.contract:104  0          11       11       0          0          0         0          0      0               0           0
+  Demo       app.contract:106  1          1        0        4          0          0         0          1      0               0           0
+  Demo       app.contract:107  1          1        0        10         0          2         0          1      0               0           0
+  Demo       app.contract:108  1          1        0        6          0          0         0          1      0               0           0
+  Demo       app.contract:109  1          1        0        1          0          0         0          1      0               0           0
+  Demo       app.contract:110  1          1        0        3          0          1         0          1      0               0           0
+  Demo       app.contract:111  1          1        0        10         0          1         0          1      1               0           0
+  Demo       app.contract:113  1          1        0        10         0          0         0          1      0               0           0
+  Demo       app.contract:114  1          1        0        6          0          0         0          1      0               0           0
+  Demo       app.contract:115  1          1        0        4          0          0         0          1      0               0           0
+handlers
+  press at app.contract:82 (Demo): 1 dispatched, 1 changed the tree
+  input at app.contract:107 (Demo): 1 dispatched, 1 changed the tree
+  press at app.contract:108 (Demo): 1 dispatched, 1 changed the tree
+resources asked
+  slow: 1
+  version: 3
+  tasks: 2
+  rows: 1
+work (session, since 0 runner-clock-ms): timersPrecise=1
+op 13/13 `check`: check: the web, iOS and Android hosts carry it, not linux
