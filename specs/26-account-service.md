@@ -325,7 +325,8 @@ The orchestrator makes these. Nothing below has been edited.
   - `os/elements/oci/test/stack.bst` (the test-hook element, own variant only);
   - `os/files/machine-area/` (the cards binding made conditional; the homed drop-ins moved to `os/accounts/homed/`);
   - `os/elements/rouge/system.bst` and `machine-area.bst`;
-  - `os/files/bootc/rouge-data-mounts` (the layout of section 2, chosen by a marker file the service's element installs; directed by the coordinator).
+  - `os/files/bootc/rouge-data-mounts` (the layout of section 2, chosen by a marker file the service's element installs; directed by the coordinator);
+  - `os/tests/integrity.py`: E1, U1 and U2 now look for `@homes` at `/var/lib/rouge/homes`; E1 also checks that a file written in `/home` (now in memory) is gone after a reboot. They failed in base run 49513126860 only because they looked for `@homes` at `/home`. The homed variant is not tested by them.
 
 ## 17. What can be deleted once this is accepted
 
