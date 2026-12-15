@@ -155,7 +155,40 @@ What was verified with Secure Boot off is in section 12.
 
 ## 6. The lab update channel
 
-TO BE FILLED
+### 6.1 How it works
+
+- CI publishes the lab-signed TEST image as `ghcr.io/rougeos/rouge-lab`. The tags are the commit and the moving tag `lab` (section 2.1). The package is public, so the machine pulls it with no credential, and no token is put on the machine.
+- `lab/update.sh [IMAGE]` runs from the Mac over SSH:
+  1. Reports what runs: image, digest, composefs digest, boot entry, Secure Boot state, kernel, and the signers of the UKI and systemd-boot.
+  2. `bootc switch IMAGE` the first time, `bootc upgrade` afterwards. Records the bytes received on the wired link, and the time.
+  3. Finalizes the staged deployment, finds the running entry and the new entry by their UKI's composefs digest, pins the running one as systemd-boot's default, and sets the new one as a one-shot.
+  4. Restarts from our OS. If the new image comes up, it removes the pin and reports. If the machine does not answer within 5 minutes, it cycles the power once. The pinned previous entry then starts, and the script reports the failure.
+- `lab/update.sh --status` only reports.
+- The full reinstall path is unchanged: `lab/msd.sh` plus `lab/install-nvme.sh`.
+
+Both scripts can be rehearsed against the same image in QEMU. Set `LAB_HOST`, `LAB_SSH_PORT`, `LAB_TYPE` and `LAB_POWER_CYCLE`; see the scripts' headers.
+
+### 6.2 What the QEMU rehearsal found
+
+- **bootc's composefs backend (1.17.6) writes the new boot entry only when the staged deployment is finalized**, when `bootc-finalize-staged.service` stops at shutdown. It also renames the entries then: the new image takes `bootc_rouge-0.1-1.conf`, the name that sorts first, and the old one becomes `-0`.
+  - The first version of the script looked for the new entry before the restart and found none.
+  - It then pinned the running entry by name, and after the renaming that name meant the new image. The update succeeded only because bootc's own order chose the new image. The fallback would not have worked.
+  - The script now stops `bootc-finalize-staged.service` itself, which finalizes, and then finds both entries by digest.
+- **bootc refuses to switch to an image it holds as the rollback** ("Target image has the same fs-verity digest as the existing Rollback deployment"). Going back to the previous image goes through `bootc rollback`, not `switch`.
+- **User-space update, QEMU** (L0 `57acad4` to L1 `0e067b6`): 2,487 MiB received in 230 s for pull, import and staging, on emulated x86_64 through QEMU's user network. The restart to SSH took 128 s, emulated. That is both layers in full (2,265 MiB plus 129 MiB), inferred from the size: the build's single layer changes with any change to the image, so layers save nothing.
+
+### 6.3 What is not checked on this path
+
+**No signature of ours is checked before an image is staged.** Spec 21 section 8 designs that check and it is not built. Today the lab relies on:
+- TLS to ghcr.io, and the registry's access control on who can push `rouge-lab`. Only the lab job, through its own `GITHUB_TOKEN`, can push.
+- The image's own seal, at boot:
+  - With Secure Boot on, the firmware would refuse a UKI not signed by a key in db.
+  - The UKI's signed command line names the composefs digest, and composefs with fs-verity refuses any file that does not match it.
+  - With Secure Boot off, as on the lab machine now, neither holds against an attacker who can write the disk. Against a bad image from the registry, only the TLS and registry trust remain, plus the kernel's own module signature check (`MODULE_SIG_FORCE`).
+
+### 6.4 The two updates on the lab machine
+
+RESULTS
 
 ## 7. Hardware: what works with our image
 
@@ -291,7 +324,45 @@ These are to be read from our OS once it runs again.
 
 ## 12. Verified, inferred, not done
 
-TO BE FILLED
+**Verified on the machine** (records under `build/lab/results/` and screenshots under `build/lab/shots/`, not tracked):
+- The image boots from the KVM's virtual drive with Secure Boot off. With Secure Boot on and factory keys, the firmware does not start it.
+- The console works through the KVM. Automatic root login and SSH work.
+- The hardware table of section 7.
+- The machine ID derived from the TPM is stable. The machine area opens.
+- Every composefs object reads back with fs-verity on the NVMe.
+- The install onto the NVMe: the root grown to 952.9 GB, a 21 s boot, and recovery from a cold power cut with nobody at the machine.
+- The lab-key disk from CI installed and booted. Its UKI and systemd-boot are signed by the lab db certificate, as read on the machine.
+- The factory key lists matched the saved copies, before milestone 5.
+- The lockout counter and NV findings of section 8, as observations.
+
+**Verified in CI:**
+- The lab keys match the committed certificates.
+- Sealing with the lab key is deterministic.
+- No lab private key is in the sealed image, and none is left in the job.
+- `rouge-lab` is pushed and anonymously pullable.
+
+**Verified in QEMU only:**
+- The update script, from L0 to L1 (section 6.2).
+- The entry-naming behaviour of bootc that it must handle.
+
+**Inferred:**
+- SupportAssist on Secure Boot refusal means a signature refusal.
+- The dd speed is limited by the KVM's USB link.
+- The TPM counter's mechanism.
+- The firmware's Security Manager would have applied the append had the code been typed.
+
+**Not done on hardware:**
+- Secure Boot on with our certificate, and every check that needs it:
+  - signed command line enforced;
+  - a tampered or unsigned UKI refused;
+  - boot-loader options refused;
+  - `verity=require` under Secure Boot.
+- A modified OS file refused, on hardware. It does not need Secure Boot; it was not reached before the machine left our hands.
+- The accounts test (dropped).
+- Sleep and resume.
+- Audio.
+- A graphical session.
+- Wi-Fi association.
 
 ## 13. Proposed edits to other specs and the tracker
 
