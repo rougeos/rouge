@@ -1,0 +1,175 @@
+# Update tests through a registry (spec 29), x86_64 under KVM:
+#   M  the bytes and time an update fetches, for an image that differs from
+#      the installed one by one small file in one of our elements, and for
+#      one whose kernel layer changed (modules signed with another key, the
+#      same change on disk as a kernel update);
+#   F  lab/update.sh against an image that does not boot: the machine must
+#      come back on the previous image with nobody involved.
+# Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
+# images are served from a registry on the runner (os/tests/oci-registry.py).
+name: updates
+
+on:
+  # Called by base.yml after a build; by hand against an earlier base run;
+  # on pushes to the work branch that change only the tests, against the
+  # newest successful base run on main.
+  workflow_call:
+    inputs:
+      run-id: {type: string, required: true}
+      fail: {type: boolean, required: false, default: true}
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: The base run whose image artifacts to test (empty = newest successful run on main)
+        type: string
+        default: ''
+      fail:
+        description: Also run lab/update.sh against images that do not boot
+        type: boolean
+        default: true
+  push:
+    branches: [base/layers]
+    paths: [.github/workflows/updates.yml, os/tests/updates.py, os/tests/oci-registry.py, os/tests/make-variant.py, lab/update.sh]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: updates-${{ github.ref }}-${{ inputs.run-id || 'main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  updates:
+    name: updates (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        MIN_FREE_GB=60 os/tools/ci-prepare
+        sudo apt-get update -q
+        sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
+          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+        if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true; fi
+        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+        mkdir -p out
+        run="${{ inputs.run-id }}"
+        if [ -z "$run" ]; then
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow base.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+        fi
+        echo "IMAGE_RUN=$run" | tee -a "$GITHUB_ENV" out/source.txt
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-x86_64
+        path: in
+        run-id: ${{ env.IMAGE_RUN }}
+        github-token: ${{ github.token }}
+    - name: Throwaway test keys
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
+        # The kernel variant: the same Secure Boot keys, another module key.
+        # Every module, the kernel (its certificate slot) and the initramfs
+        # then differ, as they do after a kernel update.
+        os/tools/test-keys "$RUNNER_TEMP/keys-other" >/dev/null
+        cp -a "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-k"
+        cp "$RUNNER_TEMP"/keys-other/module.* "$RUNNER_TEMP/keys-k/"
+        rm -rf "$RUNNER_TEMP/keys-other"
+    - name: Unsigned images and variants
+      run: |
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        mkdir -p /var/tmp/oci/a && zstd -d -c in/rouge-test-x86_64.oci.tar.zst | tar -C /var/tmp/oci/a -xf -
+        rm -rf in
+        # One small file of one of our own elements (rouge/bootc-config.bst).
+        python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
+          --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
+        # Images that do not boot (F tests). hang: the new image's init
+        # never returns, so the machine never answers (needs the power cut);
+        # reboot: its root cannot be mounted, so the initrd restarts the
+        # machine itself (rd.emergency=reboot).
+        printf '#!/bin/sh\necho "update test: this image hangs on purpose" > /dev/console\nwhile :; do sleep 3600; done\n' > /var/tmp/hang
+        printf 'kargs = ["init=/usr/libexec/rouge-test-hang"]\n' > /var/tmp/hang.toml
+        python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/hang \
+          --add /usr/libexec/rouge-test-hang 755 /var/tmp/hang --add /usr/lib/bootc/kargs.d/99-rouge-test-hang.toml 644 /var/tmp/hang.toml
+        printf 'kargs = ["rootflags=subvol=@missing"]\n' > /var/tmp/noroot.toml
+        python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/noroot \
+          --add /usr/lib/bootc/kargs.d/99-rouge-test-noroot.toml 644 /var/tmp/noroot.toml
+        for v in a ours hang noroot; do
+          sudo skopeo copy -q oci:/var/tmp/oci/$v containers-storage:localhost/rouge-test:unsigned-$v
+          rm -rf /var/tmp/oci/$v
+        done
+    - name: Seal
+      run: |
+        seal() {  # SOURCE TARGET KEYS NAME
+          t0=$(date +%s)
+          sudo SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+            || { tail -40 out/seal-$4.log; exit 1; }
+          echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+        }
+        k="$RUNNER_TEMP/keys"
+        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a
+        seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
+        seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+        if [ "${{ inputs.fail != false }}" = true ]; then
+          seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
+          seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
+        fi
+        sudo chown -R "$(id -u)" out
+    - name: Install A; the registry's images
+      run: |
+        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
+        sudo chown "$(id -u)" out/a.raw
+        # skopeo compresses the layers with gzip on the way into the layout,
+        # as it does when pushing to a registry.
+        sudo mkdir -p /var/tmp/registry
+        for t in a ours kernel hang noroot; do
+          sudo podman image exists localhost/rouge-test:$t || continue
+          sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
+        done
+        sudo chown -R "$(id -u)" /var/tmp/registry
+        for t in a ours kernel; do
+          d=$(jq -r --arg t "$t" '.manifests[] | select(.annotations["org.opencontainers.image.ref.name"] == $t) | .digest' /var/tmp/registry/index.json)
+          echo "== $t: $d"
+          jq -r '.layers[] | "\(.digest) \(.size)"' "/var/tmp/registry/blobs/sha256/${d#sha256:}"
+          sudo podman image inspect localhost/rouge-test:$t --format 'uncompressed {{.Size}} B, {{len .RootFS.Layers}} layers'
+        done | tee out/images.txt
+        df -h / /var/tmp | tee -a out/images.txt
+    - name: Update tests
+      run: |
+        fail=""
+        [ "${{ inputs.fail != false }}" = true ] && fail="--fail hang,noroot"
+        sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
+          --layout /var/tmp/registry --out out/results --measure ours,kernel $fail 2>&1 | tee out/updates.log && rc=0 || rc=$?
+        cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
+        exit "$rc"
+    - name: Delete the keys
+      if: always()
+      run: sudo rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/keys-k" && echo "keys deleted"
+    - name: Report
+      if: always()
+      run: |
+        echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee -a out/timing.txt
+        sudo chown -R "$(id -u)" out build 2>/dev/null || true
+        rm -f out/*.raw
+        mkdir -p out/lab-results && cp -r build/lab/results/. out/lab-results/ 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-updates-x86_64
+        path: |
+          out/
+          !out/**/*.efi
+        retention-days: 14
