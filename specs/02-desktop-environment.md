@@ -1233,6 +1233,50 @@ On branch `spike/macos-rune`, in `desktop/macos-rune-spike/`. Built and run nati
 
 **Kept outside the project folder: nothing.** Everything is under the gitignored `build/macos-rune/` (9.3 GB, of which 7.6 GB is build output). One slip was caught and undone by the job: an optional npm package ran `node-gyp`, which downloaded Node's headers into a cache folder in the home Library (64 MB); it was deleted and the scripts now keep that cache in `build/`.
 
+### 10.24 React on Rune: the optimisation round (2026-12-15)
+
+On branch `spike/react-rune`, in `desktop/react-rune-spike/opt/`. The owner's plan after 10.22: "see if optimization are possible through using another JS runtime, or using another React replacement lib, or using the React Compiler." Measured in the same Linux VM, CPU painter, 800×600 unless stated. The host Mac was busy, so comparisons come from interleaved rounds; single runs are comparable only within about a factor of two.
+
+**The runtime is the cost, not React.** React's own start-up work is under 10 ms and its heap 3 to 6 MB. Where the proof's start-up CPU goes on Node (about 100 ms): Rune 20 to 25 ms, Node's boot and its two isolates 40 to 50 ms, the bundle 5 to 7 ms, React's first render and commit about 4 ms, SQLite 1.5 ms. Where the memory goes: with glibc's default allocator, 45 to 61 MB of every app is per-thread malloc arenas, pure Rune included; with one arena, V8 or JavaScriptCore still hold 15 to 16 MB of private memory, against 1.2 MB for QuickJS-ng.
+
+| Variant | One app, default / one arena | Each further app, default / one arena | Wall to first frame | One-row change in 1,000, all / JavaScript | Idle wake-ups per second |
+| --- | --- | --- | --- | --- | --- |
+| Pure-Rust Rune demo | 71 / 40 MB | 44 / 12 MB | 25 ms CPU (10.20) | 5–17 ms all (10.20) | 2–4 |
+| React on Node, the proof's design | 121 / 79 MB | 79–85 / 34–37 MB | 53–73 ms | 16.5 / 4.8 ms | 4 |
+| React on Bun, the proof's design | 127 / 89 MB | 65 / 26–27 MB | 47–60 ms | 17.2 / 3.3 ms | 87 |
+| React on Bun, best found | 83 MB (arena set) | 21–22 MB | 50 ms | 20 / 3.8 ms | 6.5 |
+| React on Node, best found | 94 MB (arena set) | 25 MB | 45–48 ms | 21 / 5.7 ms | 2.6 |
+| React on QuickJS-ng embedded in the host | 79 / 40 MB | 50 / 11–13 MB | 33–37 ms | 38 / 29 ms | 2–4 |
+| JavaScriptCore embedded (LGPL) | 115 / 47 MB | 64–71 / 25–31 MB | 49 ms | 21 / 5.2 ms | 54–100 |
+| Deno, the proof's design | 147 MB | 83–86 MB | 87 ms | 25 ms | 2 |
+| libnode with a native launcher (one isolate) | 133 / 92 MB | 67 / 25 MB | 95–98 ms | 18.5 / 5.5 ms | 3 |
+
+The first figures of 10.22 (Node 141 / 101 MB) were taken in a different session of the same VM; proportional set size moves with what else is mapped at the time, so this table's own baseline rows are the ones to compare against.
+
+**Keeping real React on Node or Bun.** Three cheap changes:
+
+- **One malloc arena** (`MALLOC_ARENA_MAX=1`, or set inside the host). Most of the saving, and it applies to pure-Rust Rune apps too.
+- **Rune's event loop off the main thread, on Linux only.** A seven-line patch to Rune (winit's any-thread option, behind an environment variable) lets plain `node app.mjs` or `bun app.mjs` run with no launcher and no second JavaScript isolate; 4 to 8 MB per app. On macOS the window must stay on the main thread, so the worker design or the native launcher remains.
+- **For Bun, JavaScriptCore's garbage collector on one helper thread.** This removes Bun's idle wake-ups (87 to 6.5 a second) at no measured cost.
+
+Start-up does not move: 45 to 60 ms of wall time and 70 to 100 ms of CPU to React's first frame. V8 flags, a start-up snapshot, a code cache, Bun's `--smol` and Bun's bytecode executable gave no consistent gain; V8's lite mode doubles the JavaScript time per interaction. Bun cannot be embedded (read, not tried). The "five times Node's JavaScript work on Bun" of 10.22 was an artefact of our own probe, which read Bun's heap statistics inside each timed interaction.
+
+**A lighter engine.** QuickJS-ng 0.18 embedded in the Rust host on a second thread, one 40.6 MB binary, runs React and the app's source unchanged: the bundle is built for a different target that swaps the runtime module and compiles in small shims for the few Node modules used. With one arena it measures the same memory as the pure-Rust Rune demo, and reaches its first frame in about half Node's wall time. Its costs: three to six times V8's JavaScript time per interaction (29 against 5 ms on the one-row change, 53 against 27 ms filtering 1,000 rows; about twice the total CPU on small changes and the same on large ones, since Rune's share is unchanged); no Node standard library beyond what the host provides, no npm packages that need it, no native addons, no JIT and no debugger protocol; hot reload is not built on this host. LLRT, txiki.js and Hermes were read about, not measured.
+
+**Two tiers on one source** work already: the same app source ran on Node, Bun, Deno, QuickJS-ng and JavaScriptCore. One bundle for both tiers would need the app to import only a platform module that each tier provides.
+
+**A shared runtime** (several apps in one runtime process) was estimated at 22 to 26 MB per further React app: no better than the best per-process setup, and process isolation is lost.
+
+**React replacements and the React Compiler** (Node, the proof's design):
+
+- **The React Compiler** does not replace `memo` on list rows: without `memo`, all 1,000 row components run on a one-row change, with or without the compiler (the patch is still one operation). It adds 11 KiB, slows dev start from 335 to 856 ms and hot reload from about 20 to about 50 ms, and silently skips components with side effects during render.
+- **Preact** (compat) runs the proof's app unchanged and sends exactly React's operations, through a 52-line adapter on a 370-line DOM-shaped bridge. It saves 125 KiB of bundle, 0.6 MB of heap and the most start-up CPU of the three; hot reload keeps state. The saving is lost in a 100 MB process and matters more on QuickJS-ng.
+- **Solid** (universal renderer) is not faster here, and its hot reload loses the edited component's state.
+
+**Not checked:** anything on macOS; why the native libnode launcher starts 30 to 40 ms slower; JavaScriptCore's idle activity and its timeouts on the heavier tests; the proof's functional checks on the QuickJS-ng host.
+
+**Questions this raises for the owner:** whether three to six times slower JavaScript per interaction is acceptable for default apps in exchange for pure Rune's memory and half the start-up (a two-tier design), or whether TypeScript apps always run on Node or Bun at about twice pure Rune's memory per further app; which system APIs a light tier must offer; Node or Bun for the full tier; whether to carry the Linux patch to Rune; and whether one malloc arena (or another allocator) becomes the default for all app processes.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
