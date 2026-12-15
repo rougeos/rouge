@@ -24,6 +24,8 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
   signout-all                  sign every signed-in user out (the service's stop)
   passwd USER                  change password from $PASSWORD to $NEWPASSWORD (the homed
                                variant also needs the recovery key in $RECOVERYKEY)
+  repair USER                  an account in NeedsRepair: new password from $NEWPASSWORD,
+                               with the recovery key in $RECOVERYKEY
   update USER --real-name NAME change the display name (the homed variant needs $PASSWORD
                                for a signed-out folder)
   admin USER on|off            mark or unmark an administrator
@@ -56,6 +58,8 @@ fn build(args: &[String]) -> Result<Value, String> {
             }
             v
         }
+        "repair" => json!({"op": "repair", "user": user()?, "new_password": newpw()?,
+                           "recovery_key": env("RECOVERYKEY").ok_or("RECOVERYKEY is not set")?}),
         "create" => {
             let mut v = json!({"op": "create", "user": user()?, "password": newpw()?,
                                "admin": has("--admin"), "recovery_key": has("--recovery-key")});

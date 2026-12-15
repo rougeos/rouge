@@ -177,7 +177,53 @@ def landed(interrupt, t_start, t_end, kill, ok):
         return False
     if not (t_start <= kill["ns"] < t_end):
         return False
-    return True if interrupt == "restart" else not ok
+    if interrupt == "restart":
+        return True
+    # A kill: its signal sent (timed just after) before the request ended,
+    # and the request did not succeed.
+    return "sent_ns" in kill and kill["sent_ns"] < t_end and not ok
+
+
+OPS_LOG = "/run/rouge/accounts/ops.log"
+
+
+def inflight(text, op, user, t_start):
+    """Whether the service's own log (ops.log: a "start" line written before
+    it acts on a request, an "end" line written before it replies) shows
+    request `op` for `user`, started at or after `t_start` (ns), with no
+    end: read while the service is frozen, so the request was neither
+    answered nor finished when the power was cut."""
+    started, ended = [], set()
+    for line in text.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict):
+            continue
+        if e.get("event") == "start" and e.get("op") == op and e.get("user") == user:
+            try:
+                if int(e.get("t", "0")) >= t_start:
+                    started.append(e["t"])
+            except (TypeError, ValueError):
+                continue
+        elif e.get("event") == "end":
+            ended.add(e.get("started"))
+    return any(t not in ended for t in started)
+
+
+def frozen(cgroup, timeout=2.0):
+    """Wait until the kernel reports the cgroup frozen."""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with open(f"/sys/fs/cgroup{cgroup}/cgroup.events") as f:
+                if "frozen 1" in f.read().split("\n"):
+                    return True
+        except OSError:
+            return False
+        time.sleep(0.001)
+    return False
 
 
 def signin(user, passwords):
@@ -634,15 +680,26 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             # carry it out, longer than a whole record change or sign-out.
             # What the kernel already holds still reaches the disk or not, as
             # in a cut at any later moment (spec 26 section 12).
+            froze = False
             if cgroup:
                 try:
                     with open(f"/sys/fs/cgroup{cgroup}/cgroup.freeze", "w") as f:
                         f.write("1")
-                except OSError as e:
-                    kill["freeze_error"] = str(e)
+                    froze = frozen(cgroup)
+                except OSError:
+                    froze = False
+            # The verdict, from the service's own record of this request,
+            # read while it cannot move: it counts only if the request was
+            # started and not yet answered (crash re-check, finding 2).
+            try:
+                with open(OPS_LOG) as f:
+                    infl = inflight(f.read(), kind, user, t_start)
+            except OSError:
+                infl = False
             # The host watches the second console and kills the machine as
-            # soon as this line appears (within a few milliseconds).
-            mark(f"OP CUT {opid}")
+            # soon as this line appears (within a few milliseconds). A
+            # freeze that failed is reported in it (froze=0).
+            mark(f"OP CUT {opid} inflight={int(infl)} froze={int(froze)}")
             time.sleep(3600)
         mark(f"OP KILL {opid} {interrupt}")
         delivered = False
@@ -654,9 +711,11 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             try:
                 os.kill(pid, signal.SIGKILL)
                 delivered = True
+                kill["sent_ns"] = time.time_ns()
             except ProcessLookupError:
                 pass
         r = subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
+        kill.setdefault("sent_ns", time.time_ns())
         # Carried out: the signal reached the process, or the command
         # succeeded.
         kill["delivered"] = delivered or r.returncode == 0
@@ -1034,6 +1093,89 @@ def cmd_rereview():
                       "socket_active": q("is-active", "systemd-userdbd.socket"),
                       "service_active": q("is-active", "systemd-userdbd.service"),
                       "userdb_dir": sorted(os.listdir("/run/systemd/userdb")) if os.path.isdir("/run/systemd/userdb") else None}
+    return res
+
+
+def _slots(img):
+    """The image's active key slots, from its LUKS2 metadata."""
+    r = subprocess.run(["cryptsetup", "luksDump", "--dump-json-metadata", img], capture_output=True, text=True)
+    try:
+        return sorted(int(k) for k in json.loads(r.stdout).get("keyslots", {}))
+    except ValueError:
+        return None
+
+
+def cmd_needsrepair():
+    """Crash re-check, finding 4 (spec 26 section 6.1): a password change
+    held by the test hook after step 2 (the new slot added, not committed),
+    the old password slot destroyed from outside meanwhile, the service
+    killed. Start-up must keep the account in need of repair (no slot
+    destroyed); both passwords are refused as wrong, the recovery key signs
+    in, and `repair` with the recovery key sets a new password that then
+    works, leaving exactly two slots."""
+    u = "u14"
+    pw, new, rep = (f"{u}-{x}-{random.getrandbits(32):08x}" for x in ("a", "b", "c"))
+    ok, reply, _ = fe("create", u, "--size", "256M", env={"NEWPASSWORD": pw})
+    rk = reply.get("recovery_key")
+    res = {"created": bool(ok and rk)}
+    if not res["created"]:
+        return res
+    img = f"{IMAGES}/{u}.home"
+    with open(f"{AREA}/users/{u}.json") as f:
+        m = next(k["slot"] for k in json.load(f)["keys"] if k["kind"] == "password")
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    with open(PAUSE, "w") as f:
+        f.write(f"passwd {u} 2\n")
+    out = {}
+    th = threading.Thread(target=lambda: out.update(r=fe("passwd", u, env={"PASSWORD": pw, "NEWPASSWORD": new})))
+    th.start()
+    for _ in range(3000):
+        if os.path.exists(PAUSED):
+            break
+        time.sleep(0.05)
+    res["held"] = os.path.exists(PAUSED)
+    res["slots_held"] = _slots(img)
+    # The old password slot destroyed from outside while the change is held.
+    with open("/run/ag-k1", "w") as f:
+        f.write(rk)
+    k = subprocess.run(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file", "/run/ag-k1", img, str(m)],
+                       capture_output=True, text=True)
+    os.unlink("/run/ag-k1")
+    res["killslot"] = [k.returncode, k.stderr[-300:]]
+    subprocess.run(["systemctl", "kill", "-s", "KILL", "rouge-accounts.service"], check=False)
+    th.join()
+    for p in (PAUSE, PAUSED):
+        if os.path.exists(p):
+            os.unlink(p)
+    for _ in range(150):
+        if fe("ping", timeout=30)[0]:
+            break
+        time.sleep(0.2)
+    res["slots_after_start"] = _slots(img)
+    res["intent_kept"] = os.path.exists(f"{AREA}/intents/{u}.json")
+    r = fe("passwd", u, env={"PASSWORD": pw, "NEWPASSWORD": rep})[1]
+    res["passwd_refused"] = r.get("error", "")[:200]
+    res["old"] = _try(u, pw)
+    res["new"] = _try(u, new)
+    res["rk"] = _try(u, rk)
+    fe("signout", u)
+    r = fe("repair", u, env={"RECOVERYKEY": new, "NEWPASSWORD": rep})[1]
+    res["repair_with_a_password"] = [r.get("ok"), r.get("error", "")[:200]]
+    r = fe("repair", u, env={"RECOVERYKEY": rk, "NEWPASSWORD": rep})[1]
+    res["repair"] = [r.get("ok"), r.get("error", "")[:200]]
+    res["repaired"] = _try(u, rep)
+    res["mounted"] = _mounted(f"/home/{u}")
+    fe("signout", u)
+    res["new_after"] = _try(u, new)
+    res["rk_after"] = _try(u, rk)
+    fe("signout", u)
+    res["slots_after"] = _slots(img)
+    res["intent_after"] = os.path.exists(f"{AREA}/intents/{u}.json")
+    r = fe("repair", u, env={"RECOVERYKEY": rk, "NEWPASSWORD": pw})[1]
+    res["repair_again"] = [r.get("ok"), r.get("error", "")[:200]]
+    _drop(u)
     return res
 
 
@@ -1809,6 +1951,8 @@ def main():
         res = cmd_hostile()
     elif cmd == "rereview":
         res = cmd_rereview()
+    elif cmd == "needsrepair":
+        res = cmd_needsrepair()
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":

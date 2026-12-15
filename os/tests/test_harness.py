@@ -8,6 +8,7 @@ Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
 import importlib.util
+import json
 import os
 import sys
 import unittest
@@ -62,8 +63,8 @@ class Replies(unittest.TestCase):
 
 
 class Landing(unittest.TestCase):
-    def kill(self, ns, delivered=True):
-        return {"ns": ns, "done_ns": ns + 1, "delivered": delivered}
+    def kill(self, ns, delivered=True, sent=None):
+        return {"ns": ns, "sent_ns": ns + 1 if sent is None else sent, "done_ns": ns + 2, "delivered": delivered}
 
     def test_a_kill_during_a_request_that_then_failed(self):
         self.assertTrue(guest.landed("kill", 100, 200, self.kill(150), ok=False))
@@ -89,18 +90,82 @@ class Landing(unittest.TestCase):
         self.assertFalse(guest.landed("restart", 100, 200, self.kill(250), ok=True))
         self.assertFalse(guest.landed("restart", 100, 200, self.kill(150, delivered=False), ok=True))
 
+    def test_a_kill_sent_after_the_request_ended_does_not_count(self):
+        # Chosen during the request, the signal sent after it ended.
+        self.assertFalse(guest.landed("kill", 100, 200, self.kill(150, sent=250), ok=False))
+        self.assertFalse(guest.landed("kill", 100, 200, {"ns": 150, "done_ns": 160, "delivered": True}, ok=False))
+
+    def cut(self, inflight, froze, opid="Ppower-1"):
+        return f"AGMARK 1 OP START {opid} passwd u1\nAGMARK 2 OP CUT {opid} inflight={inflight} froze={froze}\n".encode()
+
     def test_a_power_cut_after_a_reply_does_not_count(self):
-        text = b"AGMARK 1 OP START Ppower-1 passwd u1\nAGMARK 2 OP CUT Ppower-1\nAGMARK 3 OP END Ppower-1 ok 4.8\n"
+        text = self.cut(1, 1) + b"AGMARK 3 OP END Ppower-1 ok 4.8\n"
         self.assertFalse(host.power_landed(text, "Ppower-1"))
 
-    def test_a_power_cut_with_no_reply(self):
-        text = b"AGMARK 1 OP START Ppower-1 passwd u1\nAGMARK 2 OP CUT Ppower-1\n"
+    def test_a_power_cut_with_the_request_in_flight(self):
+        text = self.cut(1, 1)
         self.assertTrue(host.power_landed(text, "Ppower-1"))
         # Another request's reply does not count against it.
         self.assertTrue(host.power_landed(text + b"AGMARK 3 OP END Ppower-10 ok 1\n", "Ppower-1"))
 
+    def test_a_power_cut_after_the_service_answered_does_not_count(self):
+        # The service had written its end (and replied); the guest had not
+        # yet written OP END.
+        self.assertFalse(host.power_landed(self.cut(0, 1), "Ppower-1"))
+
+    def test_a_power_cut_before_the_request_reached_the_service_does_not_count(self):
+        self.assertFalse(host.power_landed(self.cut(0, 1), "Ppower-1"))
+
+    def test_a_power_cut_without_a_freeze_does_not_count_and_is_noted(self):
+        text = self.cut(1, 0)
+        self.assertFalse(host.power_landed(text, "Ppower-1"))
+        self.assertEqual([e["kind"] for e in host.cut_events(True, text, "Ppower-1")], ["info-freeze-failed"])
+        self.assertEqual([e["kind"] for e in host.cut_events(True, self.cut(0, 1), "Ppower-1")], ["info-cut-not-in-flight"])
+        self.assertEqual(host.cut_events(True, self.cut(1, 1), "Ppower-1"), [])
+        self.assertEqual([e["kind"] for e in host.cut_events(False, b"", "Ppower-1")], ["harness-no-cut-mark"])
+
+    def test_another_requests_cut_mark_is_not_this_ones(self):
+        self.assertFalse(host.power_landed(self.cut(1, 1, "Ppower-10"), "Ppower-1"))
+        self.assertIsNone(host.cut_mark(self.cut(1, 1, "Ppower-10"), "Ppower-1"))
+
     def test_no_cut_asked_for(self):
         self.assertFalse(host.power_landed(b"AGMARK 1 OP START Ppower-1 passwd u1\n", "Ppower-1"))
+
+
+class InFlight(unittest.TestCase):
+    """The guest's reading of the service's ops.log, frozen."""
+
+    def log(self, *events):
+        return "\n".join(json.dumps(e) for e in events) + "\n"
+
+    def test_started_not_ended(self):
+        text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u1"})
+        self.assertTrue(guest.inflight(text, "passwd", "u1", 100))
+
+    def test_ended_before_the_cut(self):
+        text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u1"},
+                        {"t": "180", "started": "150", "event": "end", "op": "passwd", "user": "u1", "ok": True})
+        self.assertFalse(guest.inflight(text, "passwd", "u1", 100))
+
+    def test_not_yet_received(self):
+        # Only an earlier request of the same kind, ended.
+        text = self.log({"t": "50", "event": "start", "op": "passwd", "user": "u1"},
+                        {"t": "60", "started": "50", "event": "end", "op": "passwd", "user": "u1"})
+        self.assertFalse(guest.inflight(text, "passwd", "u1", 100))
+
+    def test_an_earlier_request_left_unended_does_not_count(self):
+        # Started before this request (its service was killed).
+        text = self.log({"t": "50", "event": "start", "op": "passwd", "user": "u1"})
+        self.assertFalse(guest.inflight(text, "passwd", "u1", 100))
+
+    def test_another_user_or_op(self):
+        text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u2"},
+                        {"t": "160", "event": "start", "op": "signin", "user": "u1"})
+        self.assertFalse(guest.inflight(text, "passwd", "u1", 100))
+
+    def test_a_torn_last_line_is_ignored(self):
+        text = self.log({"t": "150", "event": "start", "op": "passwd", "user": "u1"}) + '{"t": "190", "started": "15'
+        self.assertTrue(guest.inflight(text, "passwd", "u1", 100))
 
 
 if __name__ == "__main__":

@@ -242,14 +242,22 @@ pub struct Area {
 impl Area {
     /// `root` is <area>/accounts; its folders are made if missing.
     /// Every directory made is made durable: its parent is synced.
+    /// Every directory is made durable by an `fsync` of its parent, at
+    /// every open and not only by the process that made it: one killed
+    /// between the `mkdir` and that `fsync` leaves the name for the next to
+    /// make durable (crash re-check, finding 3).
     pub fn open(root: &Path) -> Res<Area> {
         for d in [root.to_path_buf(), root.join("users"), root.join("intents")] {
-            let made = !d.exists();
-            fs::create_dir_all(&d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
-            fs::set_permissions(&d, fs::Permissions::from_mode(0o700)).map_err(|e| format!("chmod {}: {e}", d.display()))?;
-            if made {
-                fsync_dir(d.parent().ok_or("no parent")?)?;
+            if !d.exists() {
+                #[cfg(test)]
+                {
+                    crash::point()?;
+                    crash::changing(&d);
+                }
+                fs::create_dir(&d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
             }
+            fs::set_permissions(&d, fs::Permissions::from_mode(0o700)).map_err(|e| format!("chmod {}: {e}", d.display()))?;
+            fsync_dir(d.parent().ok_or("no parent")?)?;
         }
         Ok(Area { root: root.to_path_buf() })
     }

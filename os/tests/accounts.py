@@ -66,7 +66,8 @@ P_STEPS = [1, 2, 3, 4, 5, 6, 7, "in7"]
 P_COMMIT = 4
 
 # Events the guest reports that are information, not a failure.
-INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full", "A-password-changed-despite-error"}
+INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full", "A-password-changed-despite-error",
+               "info-freeze-failed", "info-cut-not-in-flight"}
 CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT|status=11/SEGV|"
                    r"status=7/BUS|status=4/ILL|status=8/FPE|panicked at|Worker process .*(crashed|died)")
 
@@ -269,11 +270,39 @@ def count_events(evs):
     return c
 
 
+def cut_mark(text, opid):
+    """The guest's cut mark for `opid` (exactly that one): (inflight, froze)
+    as it read them with the service frozen, or None."""
+    m = re.search(rb"OP CUT " + re.escape(opid.encode()) + rb" inflight=([01]) froze=([01])\b", text)
+    return (m.group(1) == b"1", m.group(2) == b"1") if m else None
+
+
+def cut_events(seen, text, opid):
+    """What is noted about one power cut: no mark seen (a harness error), a
+    freeze that failed, or a request not in flight (both counted, not
+    failures: such a cut is just not counted as landed)."""
+    if not seen:
+        return [{"t": time.time(), "kind": "harness-no-cut-mark", "op": opid}]
+    c = cut_mark(text, opid)
+    if c is None:
+        return [{"t": time.time(), "kind": "harness-bad-cut-mark", "op": opid}]
+    out = []
+    if not c[1]:
+        out.append({"t": time.time(), "kind": "info-freeze-failed", "op": opid})
+    elif not c[0]:
+        out.append({"t": time.time(), "kind": "info-cut-not-in-flight", "op": opid})
+    return out
+
+
 def power_landed(text, opid):
-    """A power cut counts only if the guest asked for it and no reply to the
-    request was seen before the machine died: the guest can finish the
-    request between asking for the cut and the host carrying it out."""
-    return f"OP CUT {opid}".encode() in text and f"OP END {opid} ".encode() not in text
+    """A power cut counts only if the guest asked for it with the service
+    frozen and its own log showing the request started and not ended
+    (crash re-check, finding 2), and no reply was seen before the machine
+    died."""
+    c = cut_mark(text, opid)
+    if not c or not all(c):
+        return False
+    return re.search(rb"OP END " + re.escape(opid.encode()) + rb" ", text) is None
 
 
 def verdict(evs, crashes, extra_fail=False):
@@ -535,6 +564,26 @@ def part_o():
            "each step; and whether systemd-userdbd runs",
            "recorded", json.dumps({"propagation": rr.get("propagation"), "userdbd": rr.get("userdbd")}, indent=1))
 
+    # Crash re-check, finding 4 (spec 26 section 6.1): the way out of NeedsRepair.
+    nr = b.ag("needsrepair", timeout=1800)["result"]
+    bad = lambda t: t and t[0] is False and str(t[1] or "").startswith("BadPassword:")
+    record("O23", "An account in need of repair is repaired with its recovery key",
+           "a password change held after step 2 while the old password slot is destroyed from outside, then the "
+           "service killed: the start keeps the new slot and the intent, a password change is refused with "
+           "NeedsRepair, both passwords are refused as BadPassword, the recovery key signs in; repair with a "
+           "password is refused, with the recovery key it succeeds; the new password then signs in, the change's "
+           "password does not, the recovery key still does, two slots are left, no intent; a second repair is refused",
+           nr.get("created") and nr.get("held") and (nr.get("killslot") or [1])[0] == 0
+           and nr.get("intent_kept") is True and len(nr.get("slots_after_start") or []) == 2
+           and nr.get("passwd_refused", "").startswith("NeedsRepair")
+           and bad(nr.get("old")) and bad(nr.get("new")) and (nr.get("rk") or [False])[0] is True
+           and (nr.get("repair_with_a_password") or [True])[0] is False
+           and (nr.get("repair") or [False])[0] is True and (nr.get("repaired") or [False])[0] is True
+           and nr.get("mounted") is True and bad(nr.get("new_after")) and (nr.get("rk_after") or [False])[0] is True
+           and len(nr.get("slots_after") or []) == 2 and nr.get("intent_after") is False
+           and (nr.get("repair_again") or [True])[0] is False,
+           json.dumps(nr, indent=1))
+
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran
     b.poweroff()
@@ -779,15 +828,16 @@ def part_b(kind):
             after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
             offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
             b.ag(*args, "power", f"{after:.4f}", background=True)
-            seen = watch_console(b, offset, f"OP CUT {opid}", dur.get(op, 1.0) + 120)
+            seen = watch_console(b, offset, f"OP CUT {opid} ", dur.get(op, 1.0) + 120)
             b.power_cut()
             with open(b.journal, "rb") as f:
                 f.seek(offset)
                 text = f.read()
             was_landed = seen and power_landed(text, opid)
-            if not seen:
-                b.state["events"].append({"t": time.time(), "kind": "harness-no-cut-mark", "op": opid})
+            # The state goes back to before the request (a deep copy), so
+            # what is noted about the cut is added after.
             b.state = pre_state
+            b.state["events"] += cut_events(seen, text, opid)
             b.state["pace"].setdefault(user, []).append(time.time())
             b.boot()
         else:
@@ -986,7 +1036,7 @@ def part_p(kind, name):
         if kind == "power":
             offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
             b.ag("op", opid, "passwd", user, newpw, interrupt, after, background=True)
-            seen = watch_console(b, offset, f"OP CUT {opid}", dur + 180)
+            seen = watch_console(b, offset, f"OP CUT {opid} ", dur + 180)
             b.power_cut()
             with open(b.journal, "rb") as f:
                 f.seek(offset)
@@ -994,6 +1044,7 @@ def part_p(kind, name):
             was_landed = seen and power_landed(text, opid)
             reached = text.find(f"OP REACHED {opid}".encode()) >= 0
             b.state = pre_state
+            b.state["events"] += cut_events(seen, text, opid)
             b.boot()
         else:
             r = b.ag("op", opid, "passwd", user, newpw, interrupt, after, timeout=1800)["result"]

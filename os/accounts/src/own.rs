@@ -229,13 +229,16 @@ fn op_create(req: &Value) -> R {
     }
     with_user(name, || {
         let t0 = Instant::now();
-        // A record that cannot be read has an ID nobody knows: no new
-        // account until it is dealt with, so no ID is given twice.
-        let bad = svc().area.unreadable()?;
-        if !bad.is_empty() {
-            return Err(format!("the records of {bad:?} cannot be read; no account is created until they are wiped"));
-        }
+        // A record that cannot be read: its ID from the image's signed header
+        // copy; if that does not verify either, the ID is unknown and no
+        // account is created until it is wiped, so no ID is given twice.
         let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
+        for bad in svc().area.unreadable()? {
+            match steps::header_identity(&ctx(), &bad) {
+                Some(h) => used.push(h.uid),
+                None => return Err(format!("the record of {bad:?} cannot be read and its ID is unknown; no account is created until it is wiped")),
+            }
+        }
         used.extend(sys_ids.iter().copied());
         let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
         let mut made = steps::create(&ctx(), &NewAccount {
@@ -359,7 +362,9 @@ fn op_signout_all(_req: &Value) -> R {
     let mut out = Vec::new();
     let mut failed = Vec::new();
     for r in svc().area.records()? {
-        match with_user(&r.user_name, || signout_locked(&r.user_name)) {
+        // Despite NeedsRepair: such a user may be signed in with the
+        // recovery key (crash re-check, finding 4).
+        match with_user_as(&r.user_name, true, || signout_locked(&r.user_name)) {
             Ok(v) if v["already"] == json!(true) => {}
             Ok(_) => out.push(r.user_name),
             Err(e) => failed.push(format!("{}: {e}", r.user_name)),
@@ -378,6 +383,19 @@ fn op_passwd(req: &Value) -> R {
     with_user(name, || {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.as_bytes(), new.as_bytes())?;
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name)}))
+    })
+}
+
+/// NeedsRepair's way out: the recovery key and a new password (spec 26
+/// section 6.1). Root only, like every operation but sign-in.
+fn op_repair(req: &Value) -> R {
+    let name = user_of(req)?;
+    let rk = need(req, "recovery_key")?;
+    let new = need(req, "new_password")?;
+    with_user_as(name, true, || {
+        let t0 = Instant::now();
+        steps::repair(&ctx(), name, rk.as_bytes(), new.as_bytes())?;
         Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name)}))
     })
 }
@@ -428,7 +446,15 @@ fn op_wipe(req: &Value) -> R {
             Ok(None) => {
                 record(name)?;
             }
-            Err(e) => eprintln!("{name:?}: wiping a record that cannot be read: {e}"),
+            // Its administrator flag from the signed header copy, for the
+            // same check (D131); with no header copy, it is no
+            // administrator anyone can use.
+            Err(e) => {
+                eprintln!("{name:?}: wiping a record that cannot be read: {e}");
+                if steps::header_identity(&ctx(), name).map(|h| h.admin).unwrap_or(false) && admins()?.is_empty() {
+                    return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
+                }
+            }
         }
         let t0 = Instant::now();
         if folder::is_open(name) {
@@ -516,6 +542,7 @@ fn dispatch(req: &Value) -> R {
         "signout" => op_signout(req),
         "signout-all" => op_signout_all(req),
         "passwd" => op_passwd(req),
+        "repair" => op_repair(req),
         "update" => op_update(req),
         "admin" => op_admin(req),
         "wipe" => op_wipe(req),

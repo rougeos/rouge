@@ -425,13 +425,21 @@ impl Disk {
     }
 
     fn list(&self, suffix: &str) -> Res<Vec<String>> {
-        let mut v: Vec<String> = std::fs::read_dir(&self.home)
-            .map_err(|e| format!("{}: {e}", self.home.display()))?
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-            .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(suffix)).map(String::from))
-            .filter(|n| crate::util::valid_name(n))
-            .collect();
+        // An entry that cannot be read is an error, not skipped (crash
+        // re-check, finding 5).
+        let mut v = Vec::new();
+        for e in std::fs::read_dir(&self.home).map_err(|e| format!("{}: {e}", self.home.display()))? {
+            let e = e.map_err(|e| format!("{}: {e}", self.home.display()))?;
+            let t = e.file_type().map_err(|err| format!("{}: {err}", e.path().display()))?;
+            if !t.is_file() {
+                continue;
+            }
+            if let Some(n) = e.file_name().to_str().and_then(|n| n.strip_suffix(suffix)) {
+                if crate::util::valid_name(n) {
+                    v.push(n.to_string());
+                }
+            }
+        }
         v.sort();
         Ok(v)
     }

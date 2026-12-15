@@ -269,14 +269,89 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
     // The commit point: from here the change is finished, never undone.
     ctx.area.write_intent(user, &intent(true, &fp))?;
     ctx.hook.at("passwd", user, 4)?;
-    finish_passwd(ctx, &*keys, user, m, n, &fp, "passwd", 5)
+    finish_passwd(ctx, &*keys, user, m, n, &fp, &active, "passwd", 5)
+}
+
+/// Whether the record's password slot is on the image as the record names
+/// it: listed, and with the fingerprint the record holds.
+fn password_intact(rec: &Record, keys: &dyn Keys) -> Res<bool> {
+    let m = rec.password_slot()?;
+    let fp = rec.keys.iter().find(|k| k.slot == m).map(|k| k.fp.clone()).unwrap_or_default();
+    Ok(keys.active_slots()?.contains(&m) && !fp.is_empty() && keys.fingerprint(m)? == fp)
+}
+
+/// The way out of NeedsRepair (spec 26 section 6.1, crash re-check finding
+/// 4): the record's password slot is gone or changed, so no password opens
+/// the folder; the owner gives the recovery key and a new password. The
+/// same steps and intent as a password change, with the volume key from the
+/// recovery slot: the new password slot is added and verified, the commit
+/// point written, the record names it, and every slot listed before the
+/// repair and named by no record (the old password slot, the slot of the
+/// change that was cut) is destroyed. Refused while the password slot is
+/// intact: this is not a way to reset a forgotten password (section 15, Q3).
+pub fn repair(ctx: &Ctx, user: &str, recovery_key: &[u8], new: &[u8]) -> Res<()> {
+    let rec = record_of(ctx, user)?;
+    let keys = ctx.images.open(user)?;
+    let m = rec.password_slot()?;
+    if password_intact(&rec, &*keys)? {
+        return Err(format!("{user}: the password slot is intact; nothing to repair"));
+    }
+    // The recovery key, against the recovery slots only, with the full check.
+    let active = keys.active_slots()?;
+    let mut vk = None;
+    for k in rec.keys.iter().filter(|k| k.kind == KIND_RECOVERY && active.contains(&k.slot)) {
+        match keys.volume_key(k.slot, recovery_key) {
+            Ok(v) => {
+                if !binds(&rec, &*keys, k.slot, &v)? {
+                    return Err(IMAGE_MISMATCH.to_string());
+                }
+                vk = Some(v);
+                break;
+            }
+            Err(e) if e.starts_with(BAD_PASSWORD) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    let vk = vk.ok_or_else(|| format!("{BAD_PASSWORD}: no recovery slot of {user} accepts it"))?;
+    // `before` names the password slot even when it is gone, so that the
+    // commit point is recognised by recovery as this change's.
+    let mut before = active.clone();
+    if !before.contains(&m) {
+        before.push(m);
+        before.sort();
+    }
+    let n = (0..32u32)
+        .find(|s| !before.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
+        .ok_or("no free key slot")?;
+    let uuid = keys.uuid();
+    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: before.clone(), uuid: uuid.clone(), fp: fp.to_string() };
+    // Replaces the intent of the change that was cut. Until the commit point
+    // the account stays in need of repair: recovery refuses to undo while
+    // the password slot is not intact, and the recovery key opens it.
+    ctx.area.write_intent(user, &intent(false, ""))?;
+    ctx.hook.at("repair", user, 1)?;
+    keys.add_slot(n, vk.bytes(), new, Kdf::Password)?;
+    keys.sync()?;
+    ctx.hook.at("repair", user, 2)?;
+    let check = keys.volume_key(n, new)?;
+    if check.bytes() != vk.bytes() {
+        return Err(format!("{user}: the new key slot {n} does not give the volume key"));
+    }
+    drop((vk, check));
+    let fp = keys.fingerprint(n)?;
+    ctx.hook.at("repair", user, 3)?;
+    ctx.area.write_intent(user, &intent(true, &fp))?;
+    ctx.hook.at("repair", user, 4)?;
+    finish_passwd(ctx, &*keys, user, m, n, &fp, &before, "repair", 5)
 }
 
 /// Steps 5 to 8: both copies name slot `n`, slot `m` destroyed, intent gone.
 /// Idempotent, so recovery runs the same code. Slot `m` is destroyed only
 /// while it is no longer named by the record: a slot of another kind, or
 /// one a later change made the password slot, is never touched.
-fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &str, op: &str, step: u32) -> Res<()> {
+/// Then every other slot listed in `before` that no record names (left by
+/// a change that was cut and then repaired) is destroyed too.
+fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &str, before: &[u32], op: &str, step: u32) -> Res<()> {
     let mut rec = record_of(ctx, user)?;
     if rec.password_slot()? == m {
         rec = rec.with_password_slot(m, n, fp);
@@ -290,6 +365,11 @@ fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &st
     // unable to open anything: destroyed again here, which is the same call.
     if keys.active_slots()?.contains(&m) && !rec.keys.iter().any(|k| k.slot == m) {
         keys.destroy_slot(m)?;
+    }
+    for s in before.iter().filter(|s| **s != m && **s != n) {
+        if keys.active_slots()?.contains(s) && !rec.keys.iter().any(|k| k.slot == *s) {
+            keys.destroy_slot(*s)?;
+        }
     }
     // Always, even with nothing written here: a recovery that finds the work
     // done (by a service killed before its own sync) makes it durable before
@@ -411,12 +491,38 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
 // --- wiping an account (spec 26 section 6.4) ------------------------------------
 
 /// The caller has checked D131 and signed the user out.
+/// The identity a header copy signed by the area's key gives the image at
+/// `user`'s name: LUKS UUID, volume-key check, user ID, administrator flag.
+pub struct HeaderId {
+    pub uuid: String,
+    pub vk_check: String,
+    pub uid: u32,
+    pub admin: bool,
+}
+
+pub fn header_identity(ctx: &Ctx, user: &str) -> Option<HeaderId> {
+    let k = ctx.images.open(user).ok()?;
+    let t = k.read_token().ok()??;
+    let uuid = k.uuid();
+    let (vk_check, uid, admin) = Record::token_identity(&t, &ctx.key, &uuid, user).ok()?;
+    Some(HeaderId { uuid, vk_check, uid, admin })
+}
+
 pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
+    // A record that cannot be read gives it from the image's signed header
+    // copy (crash re-check, finding 1); with neither, the intent has none.
     let (uuid, vk) = match ctx.area.read_record(user) {
         Ok(Some(r)) => (r.luks_uuid, r.vk_check),
-        _ => (String::new(), String::new()),
+        Ok(None) => (String::new(), String::new()),
+        Err(e) => match header_identity(ctx, user) {
+            Some(h) => (h.uuid, h.vk_check),
+            None => {
+                eprintln!("{user:?}: the record cannot be read ({e}) and the header copy does not verify: the image cannot be revoked");
+                (String::new(), String::new())
+            }
+        },
     };
     ctx.area.write_intent(user, &Intent::Wipe { uuid: uuid.clone(), vk_check: vk.clone() })?;
     ctx.hook.at("wipe", user, 1)?;
@@ -547,7 +653,7 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<String>> {
                 return Ok(Some(format!("{user}: stale password-change intent dropped (old {old}, new {new}, \
                                         active {active:?}, password slot {pw}); no slot touched")));
             }
-            finish_passwd(ctx, &*keys, user, old, new, &fp, "recover", 1)?;
+            finish_passwd(ctx, &*keys, user, old, new, &fp, &before, "recover", 1)?;
             format!("password change finished (slot {new} kept, slot {old} removed; it was {} at the start of recovery)",
                     if listed { "still listed" } else { "already gone" })
         }
@@ -634,12 +740,8 @@ pub fn reconcile(ctx: &Ctx, locked: &dyn Fn(&str, &mut dyn FnMut()), kernel: &dy
             Ok(Some(r)) => uids.push(r.uid),
             Ok(None) => {}
             Err(e) => {
-                let from_header = ctx.images.open(n).ok().and_then(|k| {
-                    let t = k.read_token().ok()??;
-                    Record::from_token(&t, &ctx.key, &k.uuid(), n).ok()
-                });
-                match from_header {
-                    Some(r) => uids.push(r.uid),
+                match header_identity(ctx, n) {
+                    Some(h) => uids.push(h.uid),
                     None => ids_known = false,
                 }
                 done.push(format!("{n}: the record cannot be read: {e}"));
@@ -754,6 +856,10 @@ pub mod tests {
         open_devs: RefCell<std::collections::BTreeSet<String>>,
         /// Every lookup of an image fails (an I/O error on /home).
         lookup_fails: Cell<bool>,
+        /// Names in the images folder changed since its last `fsync`: their
+        /// durable image (None: absent). The image's contents (header,
+        /// slots) are durable at once.
+        pend: RefCell<BTreeMap<String, Option<Img>>>,
     }
 
     impl Disk {
@@ -764,6 +870,17 @@ pub mod tests {
                 return Err("injected I/O error".into());
             }
             Ok(())
+        }
+        /// `user`'s name in the images folder is about to change.
+        fn changing(&self, user: &str) {
+            if crate::store::crash::ST.with(|c| c.borrow().armed) && !self.pend.borrow().contains_key(user) {
+                let durable = self.imgs.borrow().get(user).cloned();
+                self.pend.borrow_mut().insert(user.into(), durable);
+            }
+        }
+        /// The images folder was synced.
+        fn dir_synced(&self) {
+            self.pend.borrow_mut().clear();
         }
         fn with<T>(&self, user: &str, f: impl FnOnce(&mut Img) -> T) -> T {
             let mut m = self.imgs.borrow_mut();
@@ -891,10 +1008,15 @@ pub mod tests {
             }
             Ok(Box::new(K { disk: self.0.clone(), user: user.into() }))
         }
+        // The images folder's names, as in folder.rs: each change, then a
+        // point where the process can die before the folder's `fsync`.
         fn begin(&self, user: &str, _: u64) -> Res<()> {
             crate::store::crash::point()?;
             self.0.tick()?;
+            self.0.changing(user);
             self.0.imgs.borrow_mut().insert(user.into(), Img::default());
+            crate::store::crash::point()?;
+            self.0.dir_synced();
             Ok(())
         }
         fn format(&self, user: &str, vk: &[u8]) -> Res<Box<dyn Keys>> {
@@ -921,23 +1043,32 @@ pub mod tests {
         fn commit(&self, user: &str) -> Res<()> {
             crate::store::crash::point()?;
             self.0.tick()?;
+            self.0.changing(user);
             self.0.with(user, |i| {
                 assert!(i.populated);
                 i.finished = true
             });
+            crate::store::crash::point()?;
+            self.0.dir_synced();
             Ok(())
         }
         fn remove(&self, user: &str) -> Res<()> {
             crate::store::crash::point()?;
             self.0.tick()?;
+            self.0.changing(user);
             self.0.imgs.borrow_mut().remove(user);
+            crate::store::crash::point()?;
+            self.0.dir_synced();
             Ok(())
         }
         fn remove_unfinished(&self, user: &str) -> Res<bool> {
             crate::store::crash::point()?;
             let unfinished = self.0.imgs.borrow().get(user).map(|i| !i.finished).unwrap_or(false);
             if unfinished {
+                self.0.changing(user);
                 self.0.imgs.borrow_mut().remove(user);
+                crate::store::crash::point()?;
+                self.0.dir_synced();
             }
             Ok(unfinished)
         }
@@ -1581,23 +1712,31 @@ pub mod tests {
 
     #[derive(Clone)]
     struct Snap {
+        /// The area's directories (`accounts` and below) and files.
+        dirs: std::collections::BTreeSet<std::path::PathBuf>,
         files: BTreeMap<std::path::PathBuf, Vec<u8>>,
         imgs: BTreeMap<String, Img>,
         devs: std::collections::BTreeSet<String>,
         pending: BTreeMap<std::path::PathBuf, Option<Vec<u8>>>,
+        img_pending: BTreeMap<String, Option<Img>>,
     }
 
     impl Snap {
         fn key(&self) -> String {
-            format!("{:?}|{:?}|{:?}|{:?}", self.files, self.imgs, self.devs, self.pending)
+            format!("{:?}|{:?}|{:?}|{:?}|{:?}|{:?}", self.dirs, self.files, self.imgs, self.devs, self.pending, self.img_pending)
         }
     }
 
-    fn walk(dir: &std::path::Path, out: &mut BTreeMap<std::path::PathBuf, Vec<u8>>) {
+    fn walk(dir: &std::path::Path, dirs: &mut std::collections::BTreeSet<std::path::PathBuf>,
+            out: &mut BTreeMap<std::path::PathBuf, Vec<u8>>) {
+        if !dir.is_dir() {
+            return;
+        }
+        dirs.insert(dir.to_path_buf());
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
             if p.is_dir() {
-                walk(&p, out);
+                walk(&p, dirs, out);
             } else if !p.file_name().unwrap().to_string_lossy().starts_with('.') {
                 out.insert(p.clone(), std::fs::read(&p).unwrap());
             }
@@ -1605,28 +1744,33 @@ pub mod tests {
     }
 
     fn snap(b: &Bed) -> Snap {
-        let mut files = BTreeMap::new();
-        walk(&b.dir.join("accounts"), &mut files);
+        let (mut dirs, mut files) = (Default::default(), BTreeMap::new());
+        walk(&b.dir.join("accounts"), &mut dirs, &mut files);
         let pending = crate::store::crash::ST.with(|s| s.borrow().pending.clone());
         Snap {
+            dirs,
             files,
             imgs: b.disk.imgs.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
             devs: b.disk.open_devs.borrow().clone(),
             pending,
+            img_pending: b.disk.pend.borrow().clone(),
         }
     }
 
     fn restore(b: &Bed, s: &Snap) {
         let root = b.dir.join("accounts");
-        std::fs::remove_dir_all(&root).unwrap();
-        for d in ["users", "intents"] {
-            std::fs::create_dir_all(root.join(d)).unwrap();
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        for d in &s.dirs {
+            std::fs::create_dir_all(d).unwrap();
         }
         for (p, data) in &s.files {
             std::fs::write(p, data).unwrap();
         }
         *b.disk.imgs.borrow_mut() = s.imgs.clone().into_iter().collect();
         *b.disk.open_devs.borrow_mut() = s.devs.clone();
+        *b.disk.pend.borrow_mut() = s.img_pending.clone();
         crate::store::crash::ST.with(|c| {
             let mut c = c.borrow_mut();
             c.pending = s.pending.clone();
@@ -1658,8 +1802,10 @@ pub mod tests {
     /// kept as it is visible or put back as it is durable; devices closed.
     fn power_cuts(s: &Snap) -> Vec<Snap> {
         let pend: Vec<_> = s.pending.iter().collect();
+        let ipend: Vec<_> = s.img_pending.iter().collect();
+        let all = pend.len() + ipend.len();
         let mut out = Vec::new();
-        for mask in 0..(1u32 << pend.len()) {
+        for mask in 0..(1u32 << all) {
             let mut t = s.clone();
             for (j, (p, durable)) in pend.iter().enumerate() {
                 if mask & (1 << j) != 0 {
@@ -1668,12 +1814,31 @@ pub mod tests {
                             t.files.insert((*p).clone(), d.clone());
                         }
                         None => {
-                            t.files.remove(*p);
+                            // A file, or a directory and all below it.
+                            t.files.retain(|f, _| !f.starts_with(p));
+                            t.dirs.retain(|d| !d.starts_with(p));
                         }
                     }
                 }
             }
+            for (j, (u, durable)) in ipend.iter().enumerate() {
+                if mask & (1 << (pend.len() + j)) != 0 {
+                    match durable {
+                        Some(i) => {
+                            t.imgs.insert((*u).clone(), i.clone());
+                        }
+                        None => {
+                            t.imgs.remove(*u);
+                        }
+                    }
+                }
+            }
+            // A directory whose name was lost takes everything in it.
+            // (A lost directory's subdirectories went with it above.)
+            let dirs = t.dirs.clone();
+            t.files.retain(|f, _| f.parent().map(|p| dirs.contains(p)).unwrap_or(false));
             t.pending.clear();
+            t.img_pending.clear();
             t.devs.clear();
             out.push(t);
         }
@@ -1683,6 +1848,9 @@ pub mod tests {
     enum Proc {
         Startup,
         Request,
+        /// A start-up, then the same operation asked for again: a second
+        /// operation after an interrupted one.
+        Again,
     }
 
     /// Explore every state reachable from interrupting `op` and then any
@@ -1719,14 +1887,30 @@ pub mod tests {
         while let Some((s, how)) = queue.pop() {
             n += 1;
             assert!(n < 200_000, "the search does not end");
-            for proc in [Proc::Startup, Proc::Request] {
+            for proc in [Proc::Startup, Proc::Request, Proc::Again] {
+                // The operation is asked for again once on a path, not more:
+                // each run makes new random keys, so repeating it without
+                // end would never reach a fixed point.
+                if matches!(proc, Proc::Again) && how.contains("operation again") {
+                    continue;
+                }
                 let pname = match proc {
                     Proc::Startup => "start-up",
                     Proc::Request => "request",
+                    Proc::Again => "start-up and the operation again",
                 };
                 let run = |c: &Ctx| match proc {
-                    Proc::Startup => {
-                        let _ = reconcile(c, &no_lock, &no_kernel);
+                    // A start-up opens the area itself (its directories and
+                    // key), as the service does.
+                    Proc::Startup | Proc::Again => {
+                        let Ok(area) = Area::open(&b.dir.join("accounts")) else { return };
+                        let Ok(key) = area.key() else { return };
+                        let ctx = Ctx { area: &area, images: c.images, hook: c.hook, key };
+                        if reconcile(&ctx, &no_lock, &no_kernel).is_ok() {
+                            if let Proc::Again = proc {
+                                op(&ctx);
+                            }
+                        }
                     }
                     Proc::Request => {
                         let _ = recover(c, user);
@@ -1740,7 +1924,7 @@ pub mod tests {
                     } else {
                         // Ran to its end: the check after recovery, and a
                         // power cut after it (names it left unsynced).
-                        if let Proc::Startup = proc {
+                        if !matches!(proc, Proc::Request) {
                             restore(b, &t);
                             if let Err(e) = after(b) {
                                 bad.borrow_mut().push(format!("after recovery: {how}; {pname} done: {e}\n{}", dump(b, user)));
@@ -2154,5 +2338,160 @@ pub mod tests {
         assert!(!b.dir.join("accounts/users/u1.json").exists());
         assert!(b.area.read_intent("u1").unwrap().is_none());
         assert!(!b.disk.imgs.borrow().contains_key("u1"));
+    }
+
+    // Crash re-check, finding 3: the very first start (the area's
+    // directories and key made) and a first account, interrupted anywhere,
+    // then recovered in any order. An account's image never outlives what
+    // can take it back in.
+    #[test]
+    fn every_reachable_state_of_a_first_start_keeps_the_first_account() {
+        let b = Bed::new("x-first");
+        std::fs::remove_dir_all(b.dir.join("accounts")).unwrap();
+        let rk = "fixed-recovery-key".to_string();
+        FIXED_RK.with(|f| *f.borrow_mut() = rk.clone());
+        let op = |c: &Ctx| {
+            let Ok(area) = Area::open(&b.dir.join("accounts")) else { return };
+            let Ok(key) = area.key() else { return };
+            let ctx = Ctx { area: &area, images: c.images, hook: c.hook, key };
+            let _ = create(&ctx, &NewAccount { user: "u1", uid: 1000, real_name: "One", admin: true, size: 1 << 30, password: b"pw" });
+        };
+        let instant = |b: &Bed| -> Res<()> {
+            if b.dir.join("accounts/users/u1.json").exists() && b.area.read_record("u1")?.is_some()
+                && (pass(b, "u1", "pw")? != Some(true) || pass(b, "u1", &rk)? != Some(true)) {
+                return Err("an account whose password or recovery key does not pass".into());
+            }
+            Ok(())
+        };
+        let after = |b: &Bed| -> Res<()> {
+            instant(b)?;
+            let finished = b.disk.imgs.borrow().get("u1").map(|i| i.finished).unwrap_or(false);
+            let rec = b.area.read_record("u1").ok().flatten();
+            match (finished, rec) {
+                (true, None) => Err("an image whose account is gone and cannot be taken back in".into()),
+                (false, Some(_)) => Err("a record without its image".into()),
+                (true, Some(_)) => {
+                    let key = std::fs::read(b.dir.join("accounts/key")).map_err(|e| e.to_string())?;
+                    let imgs = Imgs(b.disk.clone());
+                    let k = imgs.open("u1")?;
+                    Record::from_token(&k.read_token()?.ok_or("no header copy")?, &key, &k.uuid(), "u1")
+                        .map(|_| ())
+                        .map_err(|e| format!("the header copy does not verify with the area's key: {e}"))
+                }
+                (false, None) => Ok(()),
+            }
+        };
+        let (n, bad) = explore(&b, "u1", &op, &instant, &after);
+        FIXED_RK.with(|f| f.borrow_mut().clear());
+        report("first start", n, &bad);
+    }
+
+    // Crash re-check, finding 1: a wipe of an account whose record cannot
+    // be read still revokes its image, from the signed header copy; a copy
+    // of the image put back afterwards is not taken back in.
+    #[test]
+    fn a_wipe_with_an_unreadable_record_revokes_from_the_header() {
+        let b = Bed::new("wipe-unreadable");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        b.account("u1", "pw");
+        let vk = b.area.read_record("u1").unwrap().unwrap().vk_check;
+        let copy = b.disk.imgs.borrow()["u1"].clone();
+        std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+        wipe(&c, "u1").unwrap();
+        assert!(b.area.is_revoked(&vk).unwrap(), "not revoked");
+        b.disk.imgs.borrow_mut().insert("u1".into(), copy);
+        reconcile(&c, &no_lock, &no_kernel).unwrap();
+        assert!(b.area.read_record("u1").unwrap().is_none(), "the image put back was taken back in");
+    }
+
+    /// An account in need of repair: a password change cut after its new
+    /// slot was added, then the old password slot lost (`wiped`: its
+    /// material wiped, still listed; else gone).
+    fn needing_repair(b: &Bed, wiped: bool) -> String {
+        let imgs = Imgs(b.disk.clone());
+        let rk = b.account("u1", "old-pw");
+        let _ = passwd(&b.ctx(&imgs, &At { op: "passwd", step: 2, check: None }), "u1", b"old-pw", b"new-pw");
+        let m = b.area.read_record("u1").unwrap().unwrap().password_slot().unwrap();
+        b.disk.with("u1", |i| {
+            if wiped {
+                i.slots.insert(m, Vec::new());
+            } else {
+                i.slots.remove(&m);
+                i.fps.remove(&m);
+            }
+        });
+        let r = recover(&b.ctx(&imgs, &NoHook), "u1");
+        assert!(matches!(&r, Err(e) if e.starts_with(NEEDS_REPAIR)), "{r:?}");
+        rk
+    }
+
+    // Crash re-check, finding 4: NeedsRepair is not a dead end.
+    #[test]
+    fn the_recovery_key_repairs_an_account_in_need_of_repair() {
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("repair-{wiped}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            let rk = needing_repair(&b, wiped);
+            // What the owner sees meanwhile: both passwords refused as bad
+            // passwords, the recovery key accepted.
+            for pw in ["old-pw", "new-pw"] {
+                let r = full(&b, "u1", pw);
+                assert!(matches!(&r, Err(e) if e.starts_with(BAD_PASSWORD)), "{pw}: {r:?}");
+            }
+            assert!(full(&b, "u1", &rk).is_ok());
+            let r = repair(&c, "u1", b"new-pw", b"rep-pw");
+            assert!(matches!(&r, Err(e) if e.starts_with(BAD_PASSWORD)), "{r:?}");
+            repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
+            assert!(b.area.read_intent("u1").unwrap().is_none());
+            settled(&b, "u1", "rep-pw").unwrap();
+            assert!(full(&b, "u1", &rk).is_ok());
+            assert!(!b.disk.opens("u1", b"new-pw"), "the slot of the change that was cut is left");
+            assert_eq!(recover(&c, "u1").unwrap(), None);
+            // Once repaired, it is refused: not a way to reset a password.
+            let r = repair(&c, "u1", rk.as_bytes(), b"other");
+            assert!(matches!(&r, Err(e) if e.contains("intact")), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn every_reachable_state_of_a_repair_keeps_the_recovery_key() {
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("x-repair-{wiped}"));
+            let rk = needing_repair(&b, wiped);
+            let rk2 = rk.clone();
+            let repaired = Cell::new(0usize);
+            let op = move |c: &Ctx| {
+                let _ = repair(c, "u1", rk2.as_bytes(), b"rep-pw");
+            };
+            let instant = |b: &Bed| -> Res<()> {
+                if pass(b, "u1", &rk)? != Some(true) {
+                    return Err("the recovery key does not pass".into());
+                }
+                pass(b, "u1", "rep-pw").map(|_| ())
+            };
+            let after = |b: &Bed| -> Res<()> {
+                instant(b)?;
+                let imgs = Imgs(b.disk.clone());
+                let rec = b.area.read_record("u1")?.ok_or("no record")?;
+                if password_intact(&rec, &*imgs.open("u1")?)? {
+                    if b.area.read_intent("u1")?.is_some() {
+                        return Err("repaired, with an intent left".into());
+                    }
+                    repaired.set(repaired.get() + 1);
+                    settled(b, "u1", "rep-pw")
+                } else if pass(b, "u1", "rep-pw")? == Some(true) {
+                    Err("the new password passes but the account is not repaired".into())
+                } else {
+                    // Still in need of repair: the repair can be asked again.
+                    Ok(())
+                }
+            };
+            let (n, bad) = explore(&b, "u1", &op, &instant, &after);
+            eprintln!("repair: {} recoveries ended repaired", repaired.get());
+            assert!(repaired.get() > 0, "no path ends repaired");
+            report(&format!("repair (old slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
+        }
     }
 }
