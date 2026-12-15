@@ -1,11 +1,12 @@
 # The body of an OCI image element (oci/image.bst, oci/test/image.bst):
 # prepares the root composed at /layer, writes os-release and the console
-# kernel arguments, and builds a one-layer OCI layout with build-oci.
+# kernel arguments, builds a one-layer OCI layout with build-oci, and cuts
+# it into layers with layerkeep (spec 29).
 # Adapted from gnome-build-meta oci/gnomeos/image.bst (MIT License).
 #
-# The including element sets build-depends (its filesystem at /layer and
-# its init scripts) and the variables variant-id, variant-name and
-# console-kargs.
+# The including element sets build-depends (its filesystem at /layer, its
+# init scripts, and its file owners at /owners) and the variables
+# variant-id, variant-name and console-kargs.
 
 environment:
   LD_PRELOAD: /usr/libexec/fakecap/fakecap.so
@@ -66,3 +67,12 @@ config:
   # build-oci leaves out the tar end-of-archive marker, which bootc's
   # composefs import rejects; rewrite the layer (see the script).
   - python3 %{libexecdir}/rouge/normalize-layers "%{install-root}"
+  # The one layer cut into layers by the element that installed each file
+  # (spec 29). The plan and a report go beside the layout, in layerkeep/;
+  # OCI readers ignore them.
+  - |
+    install -d "%{install-root}/layerkeep"
+    layerkeep cut --layout "%{install-root}" --owners /owners/owners.json \
+      --config "%{datadir}/rouge/layers/config.json" \
+      --plan-out "%{install-root}/layerkeep/plan.json" \
+      --report "%{install-root}/layerkeep/report.json"
