@@ -266,11 +266,11 @@ jobs:
       kernel: ${{ inputs.kernel || 'rouge' }}
 
   # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
-  # with the lab's long-lived test key (D133), on every push to this week's
-  # branch and by hand. Only lab.yml names the lab-signing environment.
+  # with the lab's long-lived test key (D133), on every push to main and to
+  # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
     needs: image
-    if: (github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read
