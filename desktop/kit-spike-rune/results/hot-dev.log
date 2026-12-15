@@ -1,0 +1,280 @@
+    Finished `dev` profile [unoptimized] target(s) in 1.96s
+  0.82s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  0.98s  WARN A new dx version is available: 0.7.12! Run dx self-update to update.
+167.42s  INFO Build completed successfully in 166.68s, launching app! 💫
+167.72s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+167.72s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+167.72s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+167.72s ERROR MESA: error: ZINK: failed to choose pdev
+167.72s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: accepted external/app/demo/src/main.rs
+295.71s  INFO Hot-patching: demo/src/main.rune-tmp took 1807ms
+rune-dev: accepted external/app/demo/src/main.rs
+517.92s  INFO Hot-patching: demo/src/main.rune-tmp took 1076ms
+rune-dev: accepted external/app/demo/src/main.rs
+531.56s  INFO Hot-patching: demo/src/main.rs took 410ms
+rune-dev: accepted external/app/demo/src/main.rs
+532.56s  INFO Hot-patching: demo/src/main.rune-tmp took 346ms
+rune-dev: accepted external/app/demo/src/main.rs
+533.64s  INFO Hot-patching: demo/src/main.rune-tmp took 356ms
+rune-dev: accepted external/app/demo/src/basics.rs
+534.72s  INFO Hot-patching: demo/src/basics.rune-tmp took 381ms
+rune-dev: accepted external/app/demo/src/basics.rs
+535.51s  INFO Hot-patching: demo/src/basics.rune-tmp took 334ms
+rune-dev: accepted external/app/demo/src/basics.rs
+536.06s  INFO Hot-patching: demo/src/basics.rune-tmp took 343ms
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.05s
+  0.45s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+ 10.38s  INFO Build completed successfully in 10.00s, launching app! 💫
+ 10.83s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.83s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+ 10.83s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.85s ERROR MESA: error: ZINK: failed to choose pdev
+ 10.85s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.02s
+  0.20s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+rune-dev: accepted external/app/demo/src/basics.rs
+  9.06s  INFO Build completed successfully in 8.90s, launching app! 💫
+  9.36s  WARN Ignoring hotpatch since there is no ASLR reference. Is the client connected?
+  9.36s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.36s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  9.36s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.36s ERROR MESA: error: ZINK: failed to choose pdev
+  9.36s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: accepted external/app/demo/src/basics.rs
+191.64s  INFO Hot-patching: demo/src/basics.rune-tmp took 1407ms
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.02s
+  0.31s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  9.78s  INFO Build completed successfully in 9.53s, launching app! 💫
+ 10.33s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.33s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+ 10.33s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.35s ERROR MESA: error: ZINK: failed to choose pdev
+ 10.35s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.02s
+  0.21s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  8.77s  INFO Build completed successfully in 8.62s, launching app! 💫
+  9.08s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.08s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  9.08s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.08s ERROR MESA: error: ZINK: failed to choose pdev
+  9.08s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.01s
+  0.21s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  8.38s  INFO Build completed successfully in 8.24s, launching app! 💫
+rune-dev: accepted external/app/demo/src/basics.rs
+  8.68s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.70s  WARN Ignoring hotpatch since there is no ASLR reference. Is the client connected?
+  8.70s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  8.70s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.70s ERROR MESA: error: ZINK: failed to choose pdev
+  8.70s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.01s
+  0.19s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  9.85s  INFO Build completed successfully in 9.71s, launching app! 💫
+ 10.16s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.16s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+ 10.16s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 10.16s ERROR MESA: error: ZINK: failed to choose pdev
+ 10.16s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.04s
+  0.21s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  7.81s  INFO Build completed successfully in 7.65s, launching app! 💫
+rune-dev: accepted external/app/demo/src/basics.rs
+  8.11s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.11s  WARN Ignoring hotpatch since there is no ASLR reference. Is the client connected?
+  8.11s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  8.11s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.11s ERROR MESA: error: ZINK: failed to choose pdev
+  8.11s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+restart needed: declaration, state schema, signature, startup code or persistent macro changed
+rune-dev: restart needed (guard): external/app/demo/src/main.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.03s
+  0.19s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  9.32s  INFO Build completed successfully in 9.18s, launching app! 💫
+  9.62s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.62s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  9.62s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  9.62s ERROR MESA: error: ZINK: failed to choose pdev
+  9.62s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.01s
+  0.19s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  8.01s  INFO Build completed successfully in 7.87s, launching app! 💫
+  8.32s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.32s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  8.32s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.32s ERROR MESA: error: ZINK: failed to choose pdev
+  8.32s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.02s
+  0.19s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  7.58s  INFO Build completed successfully in 7.43s, launching app! 💫
+  7.88s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  7.88s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  7.88s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  7.88s ERROR MESA: error: ZINK: failed to choose pdev
+  7.88s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.32s
+  0.70s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+ 20.63s  INFO Build completed successfully in 20.07s, launching app! 💫
+ 21.28s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 21.28s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+ 21.28s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 21.32s ERROR MESA: error: ZINK: failed to choose pdev
+ 21.32s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.04s
+  0.44s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+ 15.64s  INFO Build completed successfully in 15.30s, launching app! 💫
+ 16.00s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 16.00s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+ 16.00s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+ 16.02s ERROR MESA: error: ZINK: failed to choose pdev
+ 16.02s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.02s
+  0.22s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------
+  8.18s  INFO Build completed successfully in 8.01s, launching app! 💫
+  8.48s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.48s ERROR MESA-EGL: warning: MESA-LOADER: failed to retrieve device information
+  8.48s ERROR MESA-EGL: warning: failed to get driver name for fd -1
+  8.48s ERROR MESA: error: ZINK: failed to choose pdev
+  8.48s ERROR MESA-EGL: warning: egl: failed to create dri2 screen
+rune-dev: restart needed: external/app/livedb/src/lib.rs
+rune-dev: restarting with the new build
+    Finished `dev` profile [unoptimized] target(s) in 0.03s
+  0.19s  INFO -----------------------------------------------------------------
+                Serving your app: rune-demo! 🚀
+                • Press `ctrl+c` to exit the server
+                • Press `r` to rebuild the app
+                • Press `p` to toggle automatic rebuilds
+                • Press `v` to toggle verbose logging
+                • Press `/` for more commands and shortcuts
+               ----------------------------------------------------------------

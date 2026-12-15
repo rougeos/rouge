@@ -1,0 +1,8 @@
+first window: {'count': 'Count: 0', 'name': '', 'focused': None, 'fruits_scroll': None, 'frame': 4, 'pid': None, 'inc_radius': 8.0, 'extra': None}
+state set: {'count': 'Count: 0', 'name': '', 'focused': None, 'fruits_scroll': None, 'frame': 4, 'pid': None, 'inc_radius': 8.0, 'extra': None}
+{"edit": "new-state", "run": 0, "seconds": 12.03, "state_kept": true, "load": ["0.94", "1.33", "1.93"]}
+{"edit": "new-state", "run": 1, "seconds": 9.21, "state_kept": true, "load": ["1.10", "1.32", "1.90"]}
+{"edit": "new-state", "run": 2, "seconds": 8.62, "state_kept": true, "load": ["1.11", "1.29", "1.86"]}
+{"edit": "library", "run": 0, "seconds": 8.7, "state_kept": true, "load": ["1.66", "1.39", "1.87"]}
+{"edit": "library", "run": 1, "seconds": 16.96, "load": ["0.92", "0.91", "1.46"]}
+{"edit": "library", "run": 2, "seconds": 9.01, "load": ["1.03", "0.93", "1.45"]}

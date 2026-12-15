@@ -1,0 +1,36 @@
+{
+ "ready_s": 26.2,
+ "progress_tokens": [
+  "rustAnalyzer/Building CrateGraph",
+  "rustAnalyzer/Building compile-time-deps",
+  "rustAnalyzer/Fetching",
+  "rustAnalyzer/Loading proc-macros",
+  "rustAnalyzer/Roots Scanned",
+  "rustAnalyzer/cachePriming"
+ ],
+ "hover_ms": 2933,
+ "hover": "\n```rust\nrune::el::text::El\n```\n\n```rust\npub fn font(self, s: TextStyle) -> Self\n```",
+ "completion_ms": 957,
+ "completion_count": 1126,
+ "completion_has": {
+  "gap": true,
+  "padding": true,
+  "fill": true,
+  "radius": true,
+  "shadow": true,
+  "motion": true,
+  "on_press": true,
+  "key": true,
+  "child": true
+ },
+ "native_diag_ms": 0,
+ "native_diag": [
+  "Syntax Error: expected field name or number",
+  "Syntax Error: expected SEMICOLON"
+ ],
+ "check_on_save_s": 1.1,
+ "check_diag": [
+  "mismatched types\nexpected `f32`, found `&str`",
+  "arguments to this method are incorrect"
+ ]
+}

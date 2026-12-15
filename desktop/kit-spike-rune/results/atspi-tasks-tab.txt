@@ -1,0 +1,40 @@
+applications on the bus: ['rune-demo']
+application 'rune-demo'
+  frame 'Rune demo'
+    page tab list #tabs
+      page tab #tab-basics 'Basics' actions=click
+      page tab #tab-tasks 'Tasks' [selected] actions=click
+      page tab #tab-big '10,000 rows' actions=click
+      page tab #tab-text 'Text' actions=click
+      page tab #tab-visual 'Visual' [focused] actions=click
+    panel #screen-tasks
+      heading 'Tasks'
+      label #task-summary '6 open of 6 · ~/rune-spike/run/a11y/demo.db'
+      entry #new-task 'New task' [editable,multi line] actions=click
+      panel #filters 'Filter'
+        radio button #filter-all 'all' [checked] actions=click
+        radio button #filter-open 'open' actions=click
+        radio button #filter-done 'done' actions=click
+      list #task-list
+        list item #task-1 'Done: Write the Rune spike report Write the Rune spike report' actions=click
+          check box #check-1 'Done: Write the Rune spike report' actions=click
+          label 'Write the Rune spike report'
+        list item #task-2 'Done: Measure the CPU painter Measure the CPU painter' actions=click
+          check box #check-2 'Done: Measure the CPU painter' actions=click
+          label 'Measure the CPU painter'
+        list item #task-3 'Done: Check AT-SPI with the dump tool Check AT-SPI with the dump tool' actions=click
+          check box #check-3 'Done: Check AT-SPI with the dump tool' actions=click
+          label 'Check AT-SPI with the dump tool'
+        list item #task-4 'Done: Try fcitx5 pinyin input Try fcitx5 pinyin input' actions=click
+          check box #check-4 'Done: Try fcitx5 pinyin input' actions=click
+          label 'Try fcitx5 pinyin input'
+        list item #task-5 'Done: مراجعة النص العربي مراجعة النص العربي' actions=click
+          check box #check-5 'Done: مراجعة النص العربي' actions=click
+          label 'مراجعة النص العربي'
+        list item #task-6 'Done: 日本語のテキストを確認する 日本語のテキストを確認する' actions=click
+          check box #check-6 'Done: 日本語のテキストを確認する' actions=click
+          label '日本語のテキストを確認する'
+      panel #detail
+        label 'Select a task'
+    status bar
+# 38 nodes walked in 164 ms

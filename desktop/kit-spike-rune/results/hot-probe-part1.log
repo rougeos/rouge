@@ -1,0 +1,25 @@
+first window: {'count': 'Count: 3', 'name': 'ap', 'focused': 'name', 'fruits_scroll': None, 'frame': 225, 'pid': None, 'inc_radius': 8.0, 'extra': None}
+state set: {'count': 'Count: 6', 'name': 'app', 'focused': 'name', 'fruits_scroll': None, 'frame': 271, 'pid': None, 'inc_radius': 8.0, 'extra': None}
+{"edit": "style", "run": 0, "seconds": 1.24, "state_kept": true, "load": ["1.65", "1.85", "2.24"]}
+{"edit": "style", "run": 1, "seconds": 1.0, "state_kept": true, "load": ["1.68", "1.85", "2.24"]}
+{"edit": "style", "run": 2, "seconds": 1.12, "state_kept": true, "load": ["1.68", "1.85", "2.24"]}
+{"edit": "handler", "run": 0, "seconds": 0.68, "pid_same": true, "state_kept_name": true, "load": ["1.68", "1.85", "2.24"]}
+{"edit": "handler", "run": 1, "seconds": 0.66, "pid_same": true, "state_kept_name": true, "load": ["1.68", "1.85", "2.24"]}
+{"edit": "handler", "run": 2, "seconds": 0.65, "pid_same": true, "state_kept_name": true, "load": ["1.68", "1.85", "2.24"]}
+{"edit": "new-state", "run": 0, "seconds": 13.27, "state_kept": false, "load": ["1.74", "1.86", "2.23"]}
+Traceback (most recent call last):
+  File "<spike>/dev/hot_probe.py", line 164, in <module>
+    measure("new-state", run, "main", m, lambda s, run=run: s["extra"] == f"extra {run + 7}", timeout=900)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<spike>/dev/hot_probe.py", line 87, in measure
+    before = snapshot()
+  File "<spike>/dev/hot_probe.py", line 42, in snapshot
+    t = tree()["tree"]
+        ~~~~^^
+  File "<spike>/dev/hot_probe.py", line 26, in tree
+    return call(sock, "tree", {}, timeout=5)[0]["result"]
+           ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<spike>/dev/rune_inspect.py", line 13, in call
+    s.connect(path)
+    ~~~~~~~~~^^^^^^
+ConnectionRefusedError: [Errno 111] Connection refused

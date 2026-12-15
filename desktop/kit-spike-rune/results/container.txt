@@ -1,0 +1,27 @@
+--- devices visible in the container:
+core
+fd
+full
+mqueue
+null
+ptmx
+pts
+random
+shm
+stderr
+stdin
+stdout
+tty
+urandom
+zero
+ls: cannot access '/dev/dri': No such file or directory
+--- GPU/GL/Vulkan libraries in the image:
+libglib-2.0.so.0
+libglib-2.0.so.0.8800.4
+--- container log:
+rune: no GPU: no GPU adapter: No suitable graphics adapter found; noop not requested, vulkan drivers/libraries could not be loaded, metal not requested, dx12 not requested, gl not requested, webgpu not requested
+xkbcommon: ERROR: [XKB-679] No Compose file for locale "en_US.UTF-8": locale is either invalid or not installed
+xkbcommon: ERROR: [XKB-679] couldn't find a Compose file for locale "C" (mapped to "C")
+rune: no GPU: no GPU adapter: No suitable graphics adapter found; noop not requested, vulkan drivers/libraries could not be loaded, metal not requested, dx12 not requested, gl not requested, webgpu not requested
+rune: the window stays on the CPU renderer for now (try 1 of 3): no GPU gave a device
+Count: 2

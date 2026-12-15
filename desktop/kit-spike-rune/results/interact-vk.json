@@ -1,0 +1,32 @@
+{
+ "mode": "vk",
+ "load": [
+  "1.14",
+  "1.51",
+  "1.59"
+ ],
+ "count_after_3_clicks": "Count: 3",
+ "name_field": "Zoë",
+ "greeting": "Hello, Zoë! (3 characters, count × length = 9)",
+ "inspect_click_ms": 2.5,
+ "inspect_click_reply": {
+  "action": "click",
+  "dispatched": true,
+  "frame": 100,
+  "newRevision": 13,
+  "offscreen": false,
+  "presented": true,
+  "revision": 12,
+  "window": "main"
+ },
+ "count_after_inspect_click": "Count: 4",
+ "rtl_field": "«مرحبا بالعالمX",
+ "visual_running_fps": 55.5,
+ "visual_idle_frames_3s": 0,
+ "gpu_log": [
+  "rune: GPU \"llvmpipe (LLVM 22.1.8, 128 bits)\" (wgpu; Vulkan, Cpu): lowest power",
+  "rune: GPU \"llvmpipe (LLVM 22.1.8, 128 bits)\" (wgpu; Gl, Cpu): lowest power",
+  "rune: GPU \"llvmpipe (LLVM 22.1.8, 128 bits)\" (wgpu; Vulkan, Cpu): lowest power",
+  "rune: a surface draws with wgpu Vulkan on llvmpipe (LLVM 22.1.8, 128 bits)"
+ ]
+}

@@ -1,0 +1,1990 @@
+{
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      1000.0,
+      760.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          16.0,
+          16.0,
+          968.0,
+          27.0
+        ],
+        "children": [
+          {
+            "actions": [
+              "click",
+              "focus"
+            ],
+            "bounds": [
+              16.0,
+              16.0,
+              61.6,
+              27.0
+            ],
+            "key": "tab-basics",
+            "name": "Basics",
+            "role": "tab",
+            "states": [
+              "unselected"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus"
+            ],
+            "bounds": [
+              81.6,
+              16.0,
+              57.4,
+              27.0
+            ],
+            "key": "tab-tasks",
+            "name": "Tasks",
+            "role": "tab",
+            "states": [
+              "selected"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus"
+            ],
+            "bounds": [
+              143.0,
+              16.0,
+              94.0,
+              27.0
+            ],
+            "key": "tab-big",
+            "name": "10,000 rows",
+            "role": "tab",
+            "states": [
+              "unselected"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus"
+            ],
+            "bounds": [
+              241.0,
+              16.0,
+              48.7,
+              27.0
+            ],
+            "key": "tab-text",
+            "name": "Text",
+            "role": "tab",
+            "states": [
+              "unselected"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus"
+            ],
+            "bounds": [
+              293.7,
+              16.0,
+              59.1,
+              27.0
+            ],
+            "key": "tab-visual",
+            "name": "Visual",
+            "role": "tab",
+            "states": [
+              "unselected"
+            ]
+          }
+        ],
+        "key": "tabs",
+        "role": "tab-list"
+      },
+      {
+        "bounds": [
+          16.0,
+          55.0,
+          968.0,
+          689.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              16.0,
+              55.0,
+              968.0,
+              16.3
+            ],
+            "level": 1,
+            "name": "Tasks",
+            "role": "heading"
+          },
+          {
+            "bounds": [
+              16.0,
+              81.3,
+              968.0,
+              15.0
+            ],
+            "key": "task-summary",
+            "name": "6 open of 6 · h.db",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "set-value",
+              "replace-selected-text",
+              "set-text-selection"
+            ],
+            "bounds": [
+              28.0,
+              118.3,
+              436.0,
+              28.3
+            ],
+            "key": "new-task",
+            "name": "New task",
+            "placeholder": "New task, press Return",
+            "role": "multiline-text-input",
+            "value": ""
+          },
+          {
+            "bounds": [
+              28.0,
+              154.5,
+              436.0,
+              27.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  28.0,
+                  154.5,
+                  36.9,
+                  27.0
+                ],
+                "key": "filter-all",
+                "name": "all",
+                "role": "radio-button",
+                "states": [
+                  "checked"
+                ]
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  68.9,
+                  154.5,
+                  52.9,
+                  27.0
+                ],
+                "key": "filter-open",
+                "name": "open",
+                "role": "radio-button",
+                "states": [
+                  "unchecked"
+                ]
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus"
+                ],
+                "bounds": [
+                  125.8,
+                  154.5,
+                  52.9,
+                  27.0
+                ],
+                "key": "filter-done",
+                "name": "done",
+                "role": "radio-button",
+                "states": [
+                  "unchecked"
+                ]
+              }
+            ],
+            "key": "filters",
+            "name": "Filter",
+            "role": "radio-group"
+          },
+          {
+            "actions": [
+              "scroll-up",
+              "scroll-down",
+              "set-scroll-offset"
+            ],
+            "bounds": [
+              28.0,
+              189.5,
+              436.0,
+              542.5
+            ],
+            "children": [
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  189.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      197.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-1",
+                    "name": "Done: Write the Rune spike report",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      198.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "Write the Rune spike report",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-1",
+                "name": "Done: Write the Rune spike report Write the Rune spike report",
+                "role": "list-item"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  225.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      233.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-2",
+                    "name": "Done: Measure the CPU painter",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      234.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "Measure the CPU painter",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-2",
+                "name": "Done: Measure the CPU painter Measure the CPU painter",
+                "role": "list-item"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  261.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      269.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-3",
+                    "name": "Done: Check AT-SPI with the dump tool",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      270.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "Check AT-SPI with the dump tool",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-3",
+                "name": "Done: Check AT-SPI with the dump tool Check AT-SPI with the dump tool",
+                "role": "list-item"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  297.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      305.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-4",
+                    "name": "Done: Try fcitx5 pinyin input",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      306.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "Try fcitx5 pinyin input",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-4",
+                "name": "Done: Try fcitx5 pinyin input Try fcitx5 pinyin input",
+                "role": "list-item"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  333.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      341.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-5",
+                    "name": "Done: مراجعة النص العربي",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      342.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "مراجعة النص العربي",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-5",
+                "name": "Done: مراجعة النص العربي مراجعة النص العربي",
+                "role": "list-item"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  28.0,
+                  369.5,
+                  436.0,
+                  34.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus",
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      36.0,
+                      377.5,
+                      18.0,
+                      18.0
+                    ],
+                    "key": "check-6",
+                    "name": "Done: 日本語のテキストを確認する",
+                    "role": "check-box",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "scroll-into-view"
+                    ],
+                    "bounds": [
+                      64.0,
+                      378.4,
+                      392.0,
+                      16.3
+                    ],
+                    "name": "日本語のテキストを確認する",
+                    "role": "label"
+                  }
+                ],
+                "key": "task-6",
+                "name": "Done: 日本語のテキストを確認する 日本語のテキストを確認する",
+                "role": "list-item"
+              }
+            ],
+            "key": "task-list",
+            "role": "list",
+            "scroll": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "states": [
+              "clips"
+            ]
+          },
+          {
+            "bounds": [
+              492.0,
+              106.3,
+              492.0,
+              637.8
+            ],
+            "children": [
+              {
+                "bounds": [
+                  504.0,
+                  118.3,
+                  468.0,
+                  16.3
+                ],
+                "name": "Select a task",
+                "role": "label"
+              }
+            ],
+            "key": "detail",
+            "role": "group"
+          }
+        ],
+        "key": "screen-tasks",
+        "role": "group"
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Rune demo",
+    "role": "window"
+  },
+  "anim_t": 0.0,
+  "animating": false,
+  "dark_system": true,
+  "elements": [
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#121314ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0",
+      "radius": 0.0,
+      "rect": [
+        0.0,
+        0.0,
+        1000.0,
+        760.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "tabs",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs",
+      "radius": 0.0,
+      "rect": [
+        16.0,
+        16.0,
+        968.0,
+        27.0
+      ],
+      "role": "tablist",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tab-basics",
+      "label": "Basics",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-basics",
+      "radius": 8.0,
+      "rect": [
+        16.0,
+        16.0,
+        61.57,
+        27.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-basics/#0",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        22.0,
+        37.57,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Basics",
+      "textSize": [
+        37.57,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#4392f733",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tab-tasks",
+      "label": "Tasks",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-tasks",
+      "radius": 8.0,
+      "rect": [
+        81.57,
+        16.0,
+        57.41,
+        27.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-tasks/#0",
+      "radius": 0.0,
+      "rect": [
+        93.57,
+        22.0,
+        33.41,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Tasks",
+      "textSize": [
+        33.41,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tab-big",
+      "label": "10,000 rows",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-big",
+      "radius": 8.0,
+      "rect": [
+        142.98,
+        16.0,
+        94.03,
+        27.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-big/#0",
+      "radius": 0.0,
+      "rect": [
+        154.98,
+        22.0,
+        70.03,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "10,000 rows",
+      "textSize": [
+        70.03,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tab-text",
+      "label": "Text",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-text",
+      "radius": 8.0,
+      "rect": [
+        241.01,
+        16.0,
+        48.67,
+        27.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-text/#0",
+      "radius": 0.0,
+      "rect": [
+        253.01,
+        22.0,
+        24.67,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Text",
+      "textSize": [
+        24.67,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "tab-visual",
+      "label": "Visual",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-visual",
+      "radius": 8.0,
+      "rect": [
+        293.68,
+        16.0,
+        59.05,
+        27.0
+      ],
+      "role": "tab",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 33.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/tabs/tab-visual/#0",
+      "radius": 0.0,
+      "rect": [
+        305.68,
+        22.0,
+        35.05,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Visual",
+      "textSize": [
+        35.05,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 67.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "screen-tasks",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks",
+      "radius": 0.0,
+      "rect": [
+        16.0,
+        55.0,
+        968.0,
+        689.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 67.5,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "level": 1,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#0",
+      "radius": 0.0,
+      "rect": [
+        16.0,
+        55.0,
+        968.0,
+        16.25
+      ],
+      "role": "heading",
+      "scale": 1.0,
+      "text": "Tasks",
+      "textSize": [
+        36.78,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 600.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 92.75,
+      "blur": 0.0,
+      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "task-summary",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/task-summary",
+      "radius": 0.0,
+      "rect": [
+        16.0,
+        81.25,
+        968.0,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "6 open of 6 · h.db",
+      "textSize": [
+        101.18,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 136.75,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2",
+      "radius": 0.0,
+      "rect": [
+        16.0,
+        106.25,
+        968.0,
+        637.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 136.75,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0",
+      "radius": 12.0,
+      "rect": [
+        16.0,
+        106.25,
+        460.0,
+        637.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 136.75,
+      "blur": 0.0,
+      "borderColor": "#ffffff0e",
+      "color": "#eff0f2ff",
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "new-task",
+      "label": "New task",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/new-task",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        118.25,
+        436.0,
+        28.25
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "text": "",
+      "textSize": [
+        0.0,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "filters",
+      "label": "Filter",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        154.5,
+        436.0,
+        27.0
+      ],
+      "role": "radiogroup",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "fill": "#4392f740",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "filter-all",
+      "label": "all",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-all",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        154.5,
+        36.87,
+        27.0
+      ],
+      "role": "radio",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-all/#0",
+      "radius": 0.0,
+      "rect": [
+        40.0,
+        160.5,
+        12.87,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "all",
+      "textSize": [
+        12.87,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "filter-open",
+      "label": "open",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-open",
+      "radius": 8.0,
+      "rect": [
+        68.87,
+        154.5,
+        52.94,
+        27.0
+      ],
+      "role": "radio",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-open/#0",
+      "radius": 0.0,
+      "rect": [
+        80.87,
+        160.5,
+        28.94,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "open",
+      "textSize": [
+        28.94,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "filter-done",
+      "label": "done",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-done",
+      "radius": 8.0,
+      "rect": [
+        125.8,
+        154.5,
+        52.94,
+        27.0
+      ],
+      "role": "radio",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 172.0,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/filters/filter-done/#0",
+      "radius": 0.0,
+      "rect": [
+        137.8,
+        160.5,
+        28.94,
+        15.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "done",
+      "textSize": [
+        28.94,
+        15.0
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 15.0,
+        "size": 12.0,
+        "tracking": 0.0,
+        "weight": 500.0
+      }
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.5,
+      "blur": 0.0,
+      "clips": true,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "task-list",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list",
+      "radius": 0.0,
+      "rect": [
+        28.0,
+        189.5,
+        436.0,
+        542.5
+      ],
+      "role": "list",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 215.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-1",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-1",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        189.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-1",
+      "label": "Done: Write the Rune spike report",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-1/check-1",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        197.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 210.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-1/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        198.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Write the Rune spike report",
+      "textSize": [
+        167.45,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 251.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-2",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-2",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        225.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-2",
+      "label": "Done: Measure the CPU painter",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-2/check-2",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        233.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 246.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-2/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        234.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Measure the CPU painter",
+      "textSize": [
+        154.34,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 287.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-3",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-3",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        261.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-3",
+      "label": "Done: Check AT-SPI with the dump tool",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-3/check-3",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        269.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 282.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-3/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        270.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Check AT-SPI with the dump tool",
+      "textSize": [
+        202.13,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 323.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-4",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-4",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        297.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-4",
+      "label": "Done: Try fcitx5 pinyin input",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-4/check-4",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        305.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 318.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-4/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        306.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Try fcitx5 pinyin input",
+      "textSize": [
+        132.56,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 359.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-5",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-5",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        333.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-5",
+      "label": "Done: مراجعة النص العربي",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-5/check-5",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        341.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 354.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-5/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        342.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "مراجعة النص العربي",
+      "textSize": [
+        112.25,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Noto Sans Arabic",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 395.5,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "task-6",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-6",
+      "radius": 8.0,
+      "rect": [
+        28.0,
+        369.5,
+        436.0,
+        34.0
+      ],
+      "role": "listitem",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "blur": 0.0,
+      "fill": "#ffffff16",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "check-6",
+      "label": "Done: 日本語のテキストを確認する",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-6/check-6",
+      "radius": 5.0,
+      "rect": [
+        36.0,
+        377.5,
+        18.0,
+        18.0
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 390.88,
+      "blur": 0.0,
+      "color": "#eff0f2ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/#0/task-list/task-6/#1",
+      "radius": 0.0,
+      "rect": [
+        64.0,
+        378.38,
+        392.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "日本語のテキストを確認する",
+      "textSize": [
+        168.62,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Noto Sans CJK JP",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      },
+      "truncate": true
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 130.75,
+      "blur": 0.0,
+      "fill": "#1c1d20ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "detail",
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/detail",
+      "radius": 12.0,
+      "rect": [
+        492.0,
+        106.25,
+        492.0,
+        637.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 130.75,
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/detail/#0",
+      "radius": 0.0,
+      "rect": [
+        504.0,
+        118.25,
+        468.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "backdropBlur": 0.0,
+      "baseline": 130.75,
+      "blur": 0.0,
+      "color": "#a2a5aaff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "layerOpacity": 1.0,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "#0/screen-tasks/#2/detail/#0/#0",
+      "radius": 0.0,
+      "rect": [
+        504.0,
+        118.25,
+        468.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Select a task",
+      "textSize": [
+        78.55,
+        16.25
+      ],
+      "textStyle": {
+        "family": "Inter",
+        "italic": false,
+        "lineHeight": 16.25,
+        "size": 13.0,
+        "tracking": 0.0,
+        "weight": 400.0
+      }
+    }
+  ],
+  "reduced_motion": false,
+  "scale": 2.0,
+  "t": 0.0,
+  "time_scale": 1.0,
+  "title": "Rune demo",
+  "viewport": [
+    1000.0,
+    760.0
+  ],
+  "warnings": []
+}

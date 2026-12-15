@@ -1,0 +1,36 @@
+applications on the bus: ['rune-demo']
+application 'rune-demo'
+  frame 'Rune demo' [focused]
+    page tab list #tabs
+      page tab #tab-basics 'Basics' actions=click
+      page tab #tab-tasks 'Tasks' actions=click
+      page tab #tab-big '10,000 rows' actions=click
+      page tab #tab-text 'Text' [selected] actions=click
+      page tab #tab-visual 'Visual' actions=click
+    panel #screen-text
+      label 'Latin'
+      label #sample-Latin 'The quick brown fox jumps over the lazy dog.'
+      label 'Arabic'
+      label #sample-Arabic 'مرحبا بالعالم، هذا نص عربي للاختبار.'
+      label 'Hebrew'
+      label #sample-Hebrew 'שלום עולם, זהו טקסט בעברית.'
+      label 'Mixed'
+      label #sample-Mixed 'Rouge يدعم العربية and English in one line (123).'
+      label 'Chinese'
+      label #sample-Chinese '你好，世界。这是中文文本。'
+      label 'Japanese'
+      label #sample-Japanese 'こんにちは世界。日本語のテキスト。'
+      label 'Korean'
+      label #sample-Korean '안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사'
+      label 'Devanagari'
+      label #sample-Devanagari 'नमस्ते दुनिया। यह हिन्दी पाठ है।'
+      label 'Thai'
+      label #sample-Thai 'สวัสดีชาวโลก นี่คือข้อความภาษาไทย'
+      label 'Emoji'
+      label #sample-Emoji 'Emoji: 😀 👍🏽 👩\u200d👩\u200d👧 🇫🇷 ❤️'
+      label 'Right-to-left field'
+      entry #rtl-field 'Arabic text' [editable,multi line] text='مرحبا بالعالم' actions=click
+      label 'Input-method field (fcitx5)'
+      entry #ime-field 'Input method text' [editable,multi line] actions=click
+    status bar
+# 34 nodes walked in 166 ms

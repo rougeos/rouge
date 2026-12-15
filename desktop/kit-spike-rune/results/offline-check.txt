@@ -1,0 +1,8 @@
+--- vendoring
+517M
+406
+--- offline check, empty CARGO_HOME, no network
+warning: `rune` (lib) generated 4 warnings
+    Checking rune-min v0.0.1 (~/rune-spike/app/minimal)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 48.80s
+seconds: 49

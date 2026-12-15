@@ -1,0 +1,9 @@
+# Runtime image for step 10 (after the Dioxus spike's): the demo in an unprivileged container with no
+# devices and no GPU userspace at all (no Mesa, no Vulkan loader, no libGL/libEGL). Rune links only
+# libc; it dlopens libwayland-client, libxkbcommon and fontconfig, so those and some fonts are here.
+FROM registry.fedoraproject.org/fedora-minimal:44
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+      fontconfig libwayland-client libxkbcommon \
+      google-noto-sans-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts \
+      google-noto-sans-cjk-fonts google-noto-color-emoji-fonts \
+    && microdnf clean all

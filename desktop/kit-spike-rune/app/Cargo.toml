@@ -1,0 +1,61 @@
+[workspace]
+members = ["livedb", "demo", "minimal", "panel", "tshost", "vinput"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+# Rune is used from a checkout at ../rune (see ../README.md, "Reproducing"), pinned to
+# commit 2276b3dec29c5a7b4e03c38ee813e25e446d3348. The patches are Rune's own list from its root
+# Cargo.toml: Cargo does not inherit [patch] from a dependency.
+[workspace.dependencies]
+rune = { path = "../rune/crates/rune" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+inotify = "0.11"
+livedb = { path = "livedb" }
+
+[patch.crates-io]
+wgpu = { path = "../rune/vendor/wgpu" }
+wgpu-hal = { path = "../rune/vendor/wgpu-hal" }
+naga = { path = "../rune/vendor/naga" }
+winit = { path = "../rune/vendor/winit" }
+sctk-adwaita = { path = "../rune/vendor/sctk-adwaita" }
+parley_engine = { path = "../rune/vendor/parley_engine" }
+
+# Rune's own release profile (its root Cargo.toml), so binary size and speed match what it ships.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.build-override]
+opt-level = 2
+
+[profile.release.package.rune]
+codegen-units = 16
+[profile.release.package.rune-text]
+codegen-units = 8
+[profile.release.package.rune-render]
+codegen-units = 8
+[profile.release.package.rune-motion]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-taffy]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Rune's hot-reload profile (scripts/rune-hot builds with it).
+[profile.rune-hot]
+inherits = "dev"
+debug = 0
+incremental = true
