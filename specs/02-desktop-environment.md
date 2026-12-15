@@ -1277,6 +1277,49 @@ Start-up does not move: 45 to 60 ms of wall time and 70 to 100 ms of CPU to Reac
 
 **Questions this raises for the owner:** whether three to six times slower JavaScript per interaction is acceptable for default apps in exchange for pure Rune's memory and half the start-up (a two-tier design), or whether TypeScript apps always run on Node or Bun at about twice pure Rune's memory per further app; which system APIs a light tier must offer; Node or Bun for the full tier; whether to carry the Linux patch to Rune; and whether one malloc arena (or another allocator) becomes the default for all app processes.
 
+### 10.25 Native Shell on macOS, against Rune (2026-12-15)
+
+On branch `spike/macos-nsh`, in `desktop/macos-nsh-spike/`. Native Shell 0.9.0 was built natively on the same Mac and tested with the method and tools of 10.23, so the two remaining candidates can be compared on macOS accessibility (D56) and text (D53). The same limits applied: no visible window (the owner was working full screen), no input sent through the system, nothing tried by hand, no dump from outside the process.
+
+**Build and run.** It builds with the command line tools only. Our Linux demo needed one change, the same as Rune's: the SQLite module's file watcher, from inotify to kqueue. A cold build took about three minutes; the stripped executable is 18 to 19 MB (Rune's demo: 37.7 MB) and links only system frameworks.
+
+**Accessibility.** Every element is a real AppKit view that answers the method-based `NSAccessibility` protocol.
+
+| Element | Native Shell | Rune (10.23) | Plain AppKit |
+| --- | --- | --- | --- |
+| Button, checkbox, switch | Right role, label, value, press works, our id | Same | Same |
+| Tabs | Tab buttons with press and id; the current tab is marked selected, with no value | Tab buttons with a 0/1 value | – |
+| Slider | Value, minimum, maximum, increment and decrement; value not settable; no id | Increment and decrement; value not settable | Value settable |
+| Select | A combo box with no show-menu action; press opens a panel listing the options, and choosing one worked | No pop-up role | Pop-up button with show-menu |
+| Text fields | Real AppKit fields, in their place in the tree, all nine parameterised text attributes, show-menu; no id | Own fields: eight attributes, no show-menu. Hosted AppKit fields: complete, but appended at the end of the window | Nine attributes, show-menu |
+| Large list | A scroll area with only the mounted rows, no count, and no scroll action, so unmounted rows cannot be reached through accessibility | A list of mounted rows, no count; scroll-to-visible worked | A table view gives rows and count |
+| Layout wrappers | Not in the tree | Not in the tree in Rust; in our React layer every view is a group (ours to fix) | – |
+| Order | Follows the visual order | Follows the visual order, except hosted views | – |
+
+- **Other Native Shell gaps:** `testID` does not reach the element on its base input, slider and select components; no announcement was logged for a polite live region; a text value set through accessibility does not reach the app until the next keystroke.
+- **Who closes the gaps.** Native Shell's contributing rules accept bug fixes and "better input, focus and accessibility" without an issue first, so its gaps can go upstream. Rune takes no pull requests, so its gaps are requests to its owner or patches we carry.
+- **One thing only a person can settle.** Read from inside the process through the older attribute-based interface, every Native Shell view reports as unknown and ignored, while the method protocol shows the real roles. A control with plain AppKit views behaves the same way, so this is AppKit's behaviour and the method view is very probably what VoiceOver receives; it could not be confirmed from outside the process.
+
+**Text (D53).** Inputs were confirmed in the running app as real AppKit text fields (single-line, secure and multi-line), each costing about 30 KB (a field hosted in Rune: about 1.7 MB and one or two threads). Typing, Return and right-to-left input worked through the field editor. Read from code: the Services menu and dictation are available; spelling is switched on only for the multi-line field; no AutoFill content type is set; nothing mentions Writing Tools.
+
+**Scrolling.** Native Shell does not use `NSScrollView`; it keeps its own offsets and reproduces AppKit's behaviour: its own glide on AppKit's curve when momentum begins, a one-twentieth stretch past an edge under the fingers, and a short spring at the end, after which the remaining momentum events move nothing. Its source records its own measurement of `NSScrollView` (a flick into the top at 12.8 pt/ms: 114 pt past, back within a point in 0.58 to 0.63 s), and its formula gives 117 pt and 0.63 s. On the synthetic gesture used for Rune in 10.23, Native Shell's computed bounce is about 13 pt, settled in 0.5 s, where Rune's bounce mode stretched to 122 pt for the whole momentum phase. Native Shell's curve here is computed from its constants, not measured: its scrolling runs on displayed frames and the window was not visible.
+
+**Numbers** (macOS footprint, minimum; the two were not taken in the same state, so treat them as rough)
+
+| | Native Shell | Rune |
+| --- | --- | --- |
+| Minimal app | 20 MB | 49 MB |
+| Task list, 1,000 rows | 33 MB (peak 70 MB) | 67 MB |
+| The same, without window surfaces | about 20 and 27 MB | 26–29 and 44–48 MB |
+| CPU to first frame, minimal / task list | 116 / 135 ms | 64 / 73 ms |
+| Idle | 0% CPU, no wake-ups | 0% CPU, at most 0.3 wake-ups a second |
+
+The first-frame points differ: Rune's is its first encoded frame, Native Shell's the first commit with its content mounted.
+
+**What this changes.** On macOS Native Shell is ahead of Rune on the two requirements the owner has called necessary: its text fields are native without a hosting layer and sit correctly in the accessibility tree, its tree has no reading-order problem, its bounce already matches AppKit's, and its gaps can be fixed upstream. Rune is ahead on start-up CPU and has a scroll-to-visible action. Neither has been heard through VoiceOver. On Linux the position of 10.18 stands: Native Shell needs a new backend without GTK (D54), and its TypeScript runs on an embedded engine without Node's APIs, where 10.22 and 10.24 showed real React on Node, Bun or QuickJS-ng on Rune.
+
+**Left outside the project folder by the macOS runs:** Rune writes a Metal pipeline cache to a `rune` folder in the home Library's cache folder (1.9 MB); the Rune job did not report it. Everything else is under the gitignored `build/macos-nsh/` (3.5 GB) and `build/macos-rune/` (9.3 GB).
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
