@@ -334,7 +334,7 @@ Found on the way:
 
 ### 10.4 Results on the machine, stage 2
 
-Stage 2 changes only the modprobe settings: `softdep nvidia post: nvidia_drm nvidia_uvm`, `nouveau` still blacklisted, the same `nvidia_drm` options. On a machine without an Nvidia card nothing of it loads; in CI the emulator tests boot the same image.
+Stage 2 changes only the modprobe settings: `softdep nvidia post: nvidia_drm nvidia_uvm`, `nouveau` still blacklisted, the same `nvidia_drm` options. On a machine without an Nvidia card nothing of it loads. In CI, the emulator's integrity and update tests seal and boot the same TEST image, Nvidia's modules included, and passed (run 49542862931).
 
 It was not installed with `lab/update.sh`, for the reason in section 10.2. The same steps were run by hand: stage, one trial boot, stage 1 kept as the default. Then:
 
