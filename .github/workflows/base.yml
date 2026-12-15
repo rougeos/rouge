@@ -165,8 +165,10 @@ jobs:
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
           sudo chown -R "$(id -u)" fdsdk-cache
         fi
+    # Also after a failed build, so that what did build (a rebuilt kernel,
+    # an hour of work) is kept; only cached elements are exported.
     - name: Save our elements to GitHub's cache
-      if: env.OWN_CACHE_SAVE == 'true'
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true'
       run: |
         own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
@@ -186,7 +188,7 @@ jobs:
         path: own-cache
         key: ${{ env.OWN_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
