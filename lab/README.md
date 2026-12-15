@@ -66,7 +66,7 @@ Not checked: the KVM's API across a KVM firmware update (automatic updates are o
 - The mouse does not work there. Tab moves through the menu, then through the page's controls; Shift+Tab goes backwards (from the first control it reaches Exit, Apply Changes, Load Defaults). Enter selects a radio button or presses a button; Space does nothing. After Apply Changes, focus returns to the menu. Escape leaves setup at once when nothing is pending.
 - A screenshot fails with "Service Unavailable" while the machine has no video signal, for example during a restart.
 - F12 during start-up opens the one-time boot menu; ArrowDown and Enter choose an entry. Start pressing F12 (or F2) while `lab/plug.sh on` is still running: once the old system's boot loader or ours has started, it is too late.
-- Do not cut the power while the firmware is in a menu or in setup. On 2026-12-14 a cut at the F12 menu, followed by more cuts while the keyboard was offline, ended with "Invalid configuration information - please run SETUP program" and a machine that no longer started on its own when the power came back (spec 25).
+- Rule (from 2026-12-14): never cut the power while firmware is on screen (POST, the boot menu, setup, diagnostics) or while the firmware is writing settings. Cut it only while an operating system is running or the machine is off. An experiment that needs a cut at another moment is proposed to the orchestrator first. The reason: a cut at the F12 menu, followed by more cuts while the KVM's keyboard was offline, ended with "Invalid configuration information - please run SETUP program" and a machine that no longer started when the power came back (spec 25).
 
 ## Care
 
