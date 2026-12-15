@@ -30,6 +30,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 
 - **Sleep and power.** Proper sleep support on laptops is paramount, and power management is the one thing the project does not compromise on. A laptop sleeps when its lid closes, loses little battery while asleep, and wakes at once with everything working. Poor sleep is one of the main reasons people dislike Windows laptops (D119).
 - **Performance.** Take inspiration from CachyOS for performance optimization: compilation flags and scheduler tuning, to give the best possible user experience (D132). Where speed and battery or sleep pull apart, sleep and power win (D119).
+- **Telemetry and error reporting.** A system that reports errors happening on users' machines, so that they can be caught and fixed. For later; what it collects and how users consent is open (D138, Q129).
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
