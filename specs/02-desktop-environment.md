@@ -1321,6 +1321,32 @@ The first-frame points differ: Rune's is its first encoded frame, Native Shell's
 
 **Left outside the project folder by the macOS runs:** Rune writes a Metal pipeline cache to a `rune` folder in the home Library's cache folder (1.9 MB); the Rune job did not report it. Everything else is under the gitignored `build/macos-nsh/` (3.5 GB) and `build/macos-rune/` (9.3 GB).
 
+### 10.26 React on Native Shell (2026-12-15)
+
+On branch `spike/react-nsh`, in `desktop/react-nsh-spike/`. A time-boxed proof of whether unmodified React can drive Native Shell 0.9.0, asked for by the owner when neither remaining candidate met every requirement. Built in the Linux build machine on Native Shell's GTK backend; the JavaScript layer is the same on every platform.
+
+**Result: it works, and the reconciler is the easy part.** React 19.3 with `react-reconciler`, unmodified and without polyfills, runs on Native Shell's embedded QuickJS engine and drives its renderer through `nsh:rt`, the internal module its compiled JSX calls. Native Shell was not patched. The host config is about 250 lines (about 400 with two bridges).
+
+- **Verified by running** (headless and on GTK through the accessibility tree, with screenshots): a counter; a controlled text field with no character lost in 200 typed at full speed; a keyed list with add, remove, reverse, rotate and a one-row change; a tab switch; Native Shell's Tailwind `class` on every element; Native Shell's own virtualised list holding 10,000 rows rendered by React; one of its Rust base components inside the React tree.
+- **Two gaps in `nsh:rt`:** no way to remove a node and none to set a text node's text. Both were worked around (a text change then costs 6 operations where Native Shell's own code sends 1). A 41-line patch to Native Shell adds both and brings the count to 1; it is kept as a patch file and was run headless only.
+- **Cost against Native Shell's own signals** (headless trace, three interleaved rounds):
+
+| | Signals | React |
+| --- | --- | --- |
+| One-row change in 1,000 rows, JavaScript time | 0.07 to 0.10 ms | 2.4 to 2.8 ms |
+| Mounting 1,000 rows, JavaScript time | about 1.5 ms | 10 to 12 ms |
+| Native commit for that mount | about 5 ms | about 5 ms |
+| Bundle | 3 KB | 146 KB |
+| Memory (PSS), idle / 1,000 rows | 86 / 90 MB (GTK backend) | 89 / 100 MB |
+
+- **What does not come along yet:** hot update reloads but loses React state (Fast Refresh needs per-module bundling, the refresh transform and a hook, none of which exist); React children inside Native Shell's components, and so navigation and windows; error boundaries across the two systems. Animation classes pass through.
+- **The hard part is Native Shell's reactive ownership,** not the reconciler: effects belong to whichever owner is current, and apps cannot reach `createRoot` or `runWithOwner`. Two bugs in the proof came from this (a leak of about 700 nodes per mount and unmount of 1,000 rows on one route; a list that stopped updating).
+- **Dependence on internals:** `nsh:rt` is not meant for apps, but Native Shell's compatibility rule freezes every function a compiler ever emitted, since shipped bundles call them. The bridges ride on less protected behaviour.
+- **From our React-on-Rune layer,** the reconciler's structure and the hooks carry over. The patch protocol, the Rust host, the Tailwind transform and the controlled-input sequencing are not needed on Native Shell.
+- **The agent's estimate** to a React layer for app developers on Native Shell: 4 to 7 weeks for one engineer.
+
+**What it does not change.** React here still runs on the embedded engine, with no Node APIs (D44), and Native Shell still has no Linux backend without GTK (D54). It removes one objection to Native Shell (signals in place of React, D41) and shows that our React layer can sit on a second renderer, which bears on Q75.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
