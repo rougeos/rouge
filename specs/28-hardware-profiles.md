@@ -5,7 +5,7 @@
 D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
 
 - He is wary of add-ons that are not delivered and updated together with the base image, and of the extra complexity.
-- If Nvidia is the only addition large enough to justify it, a separate image, the base plus one extra layer, is justified.
+- If Nvidia is the only addition large enough to justify it, a separate image is justified. Later he added that it need not be the base image's layers plus one: the image will most likely be cut into layers by a content-based tool (chunkah, as Universal Blue's BuildStream image does), which does not guarantee shared layers between two images. What matters is that the Nvidia image is built from the same elements in the same commit, sealed and signed on its own, and always released together with the base.
 - He asked whether some hardware needs a different kernel, as Bazzite ships one.
 
 This document therefore counts the real candidates first, on two separate axes: extra files, and a different kernel build. It then designs around the result. Section 10 records the first Nvidia driver built for our image. It went into the lab's TEST image only, whatever this proposal says.
@@ -16,7 +16,7 @@ Claims about other projects carry a link. Anything not confirmed from a primary 
 
 - **Large additions: Nvidia only.** On x86_64, Nvidia's driver is the only addition too large, too proprietary or too conflicting to put in every image (section 4). Everything else realistic is in the kernel tree and linux-firmware, or is a small module or package that can sit in every image and load on detection.
 - **Kernel builds: one per architecture.** One kernel build with a broad configuration serves every realistic x86_64 machine and generic aarch64. Apple Silicon is the exception: it needs a different kernel tree and page size, so it is a separate image whatever we decide here (section 5).
-- **Images:** x86_64 gets two, the base and Nvidia (the base plus one layer). aarch64 gets one, plus an Apple image if Apple Silicon is taken on. A third x86_64 image, for older Nvidia cards on the closed 580 driver, is optional, and is worth it at most until that driver's support ends (section 6).
+- **Images:** x86_64 gets two, the base and Nvidia (the base's elements plus Nvidia's). aarch64 gets one, plus an Apple image if Apple Silicon is taken on. A third x86_64 image, for older Nvidia cards on the closed 580 driver, is optional, and is worth it at most until that driver's support ends (section 6).
 - **Every image is one signed unit.** The Nvidia image is built, sealed and published in the same run as the base, from the same commit. Its modules are built against that run's kernel and signed in the same sealing step. Driver and kernel can never be out of step (sections 7 and 8).
 - **Small differences** (module options, quirks, power tuning, udev rules, small firmware, small modules) live in every image and are switched on by detection, matched on DMI and PCI identifiers (section 8.6).
 - **What would change this:** per-processor-level kernels in the manner of CachyOS (D132) would multiply the count, the Nvidia image included (section 6).
@@ -110,7 +110,7 @@ This is Q119's to decide, not this document's.
 
 ## 6. How many images
 
-The number of images per architecture is the number of kernel builds times the number of large additions, plus one for the base. An Nvidia layer is built against one kernel, so each kernel needs its own.
+The number of images per architecture is the number of kernel builds times the number of large additions, plus one for the base. Nvidia's modules are built against one kernel, so each kernel needs its own Nvidia image.
 
 | Architecture | Kernel builds | Large additions | Images |
 | --- | --- | --- | --- |
@@ -135,12 +135,12 @@ Nvidia's modules, firmware and userspace go into the one image of each architect
 
 - **Atomic:** yes, one signed unit.
 - **Simplicity:** the simplest, with one image.
-- **Size:** every user carries about 0.35 GB for a desktop's needs, or about 1 GB with CUDA, and downloads it again whenever the Nvidia layer changes (section 8.2).
+- **Size:** every user carries about 0.35 GB for a desktop's needs, or about 1 GB with CUDA, and downloads whatever part of it changes, which is at least the modules at every kernel update.
 - **Licence:** Nvidia's proprietary files go to every user (section 9).
 
 This remains a valid choice if the owner accepts both costs.
 
-### 7.2 A separate image: the base plus one Nvidia layer
+### 7.2 A separate Nvidia image, built and released with the base
 
 **Proposed**, and detailed in section 8.
 
@@ -180,24 +180,24 @@ From one commit, in one CI run, per architecture with an Nvidia image:
 
 Both are composed from the same BuildStream artifacts. The base is built once. The Nvidia modules depend on the kernel element, so every kernel change rebuilds them in the same run.
 
-### 8.2 Layers (depends on the work on `base/layers`)
+### 8.2 What is built once, and what twice
 
-The Nvidia image should be the base image's layers plus one or two more. For that to hold, the layering work (record `29-image-layers.md`, not yet written) must give:
+BuildStream's cache means that every element the two images share is built once. What runs once per image:
 
-1. **Byte-identical base layers in both images:** same build, deterministic tar output, same order, below the Nvidia layers.
-2. **A top layer holding only what differs:** the Nvidia files, plus the kernel's module index (`modules.dep`, `modules.alias` and the others), which `depmod` regenerates. Those index files are overwritten in the top layer, a few megabytes.
-3. **Sealing that does not undo the sharing.** Today sealing signs every module in place and commits the result as one new layer, about 0.66 GB of signed modules plus the UKI. If that layer stays per image, each image carries its own copy of the signed base modules. They must instead land in a layer both images share. That is possible because sealing is deterministic for one key (spec 08 section 7.1): the signed base modules are byte-identical in both images. Only the UKI (with its digest) and the Nvidia modules differ.
-4. **Separate layers for the Nvidia userspace and the Nvidia modules.** The modules change with every kernel (tens of MB), the userspace only with the driver version (hundreds of MB).
+- **The final assembly:** the compose of the image's tree, with its integration commands (section 8.9), and the OCI export.
+- **The cut into layers**, whatever tool does it. Shared layers between the two images would save storage and download, but they are not a condition of this design: a content-based cutter such as chunkah does not guarantee them (the owner, 2026-12-15).
+- **Sealing and signing** (section 8.3): module signing over the whole module tree, the initramfs, the UKI, and the digest check.
+- **The tests** of section 8.7.
 
-With these, the registry stores the shared layers once. An Nvidia machine downloads the base's changed layers plus the Nvidia layers that changed, and composefs stores identical files once on disk.
+The Nvidia elements themselves (modules, firmware, userspace) are built once per kernel and architecture.
 
 ### 8.3 Sealing and signing
 
-Each image is sealed on its own: its own composefs digest, its own signed UKI, its own module signing. The Nvidia modules are signed by the same step with the same key as every other module. The initramfs is the same for both: neither carries Nvidia in it, and nothing of Nvidia's is needed to mount the root. Both images carry the same version number, for rollback protection (spec 21 section 5).
+Each image is sealed on its own: its own composefs digest, its own signed UKI, its own module signing. The Nvidia modules are signed by the same step with the same key as every other module. Neither initramfs carries Nvidia, and nothing of Nvidia's is needed to mount the root; the two may still differ (section 8.9). Both images carry the same version number, for rollback protection (spec 21 section 5).
 
 ### 8.4 Choosing the image at install
 
-The installer reads the PCI bus. A display controller from vendor `10de` that the open driver supports means `rouge-nvidia`; anything else means `rouge`. The list of supported device IDs ships with the driver: it is the "Supported GPUs" table in Nvidia's README, and the modules' own PCI aliases. Both images keep `nouveau`, so a machine on the wrong image still shows a picture.
+The installer reads the PCI bus. A display controller from vendor `10de` that the open driver supports means `rouge-nvidia`; anything else means `rouge`. The list of supported device IDs ships with the driver, machine-readable (`supported-gpus/supported-gpus.json` in Nvidia's package), and as the modules' own PCI aliases. Both images keep `nouveau`, so a machine on the wrong image still shows a picture.
 
 ### 8.5 When the GPU changes
 
@@ -217,7 +217,7 @@ On aarch64, device trees for laptops go into the one UKI, chosen by systemd-stub
 ### 8.7 CI: building and testing both
 
 - **Build:** the image job builds both images in one BuildStream invocation. Measured cost of the Nvidia elements on a hosted runner: section 10.4.
-- **Seal and publish:** two seals per architecture, same key, same job. Both images are published under the same version tag.
+- **Seal and publish:** two seals per architecture, same key, same job. Both images are published under the same version tag, and only together: if either fails a test, neither is released.
 - **Tests in the emulator** (integrity, update, accounts) run on the base. The Nvidia image gets the integrity suite too: its seal, its digest, and its signed Nvidia modules (tamper test T8 applies). In the emulator, with no Nvidia card, it must also boot without loading the Nvidia modules.
 - **A cross-image update test:** base to Nvidia and back with `bootc switch`, in the emulator.
 - **Hardware:** the lab's Nvidia machine (Station01) runs `rouge-nvidia` and checks that the modules load, that a display comes up through `nvidia-drm`, and that `nvidia-smi` sees the card. With the desktop: a Wayland session, sleep and resume. A lab machine with only an AMD or Intel GPU runs `rouge`.
@@ -229,6 +229,26 @@ On aarch64, device trees for laptops go into the one UKI, chosen by systemd-stub
 - **Version string:** the kernel refuses a module whose `vermagic` (release, SMP, preemption and other flags) differs ([vermagic.h](https://github.com/torvalds/linux/blob/master/include/linux/vermagic.h)). Our kernel has no `MODVERSIONS`, so there are no per-symbol checksums. The build checks `vermagic`, and resolves every symbol against the kernel's `System.map` and modules with `depmod` (section 10.1).
 - **Signed with our key:** `MODULE_SIG_FORCE` and lockdown refuse anything else.
 - **Userspace that matches the modules exactly:** Nvidia's libraries refuse a kernel module of another version. Both come from one release, pinned in one pair of elements, in one image.
+
+### 8.9 What adding Nvidia's files changes in the rest of the tree
+
+The owner asked whether adding Nvidia changes anything beyond the added files: generated indexes and caches, integration commands, conflicting files. What I found. "Seen" means observed on the lab machine or in our build; the rest is read from Nvidia's package manifest or inferred.
+
+| What | Changes? | How it is handled |
+| --- | --- | --- |
+| The kernel's module index (`modules.dep`, `modules.alias`, `modules.symbols` and their `.bin` forms) | **Yes.** These files belong to the kernel element and are regenerated by `depmod` | An integration command of `nvidia/kernel-modules.bst` reruns `depmod` in the composed tree (section 10). The kernel element's files are overwritten in the Nvidia image only |
+| Module signing at sealing | Four more modules signed, by the same step and key | Nothing to do (section 10) |
+| The initramfs | Rebuilt by dracut from the image during sealing. dracut copies the image's modprobe settings into it, so the Nvidia image's initramfs may differ from the base's even though it holds no Nvidia module (inferred; section 10 compares them) | Nothing needed for booting: no Nvidia module is in the initramfs, and nothing of Nvidia's is needed to mount the root |
+| The dynamic linker's cache (`/etc/ld.so.cache`) | **Yes.** freedesktop-sdk's `integration/ldconfig.bst` runs `ldconfig` when the image is composed; `ldconfig.service` runs it again at boot (seen active on the machine) | Nothing to do: it is generated, inside the sealed tree |
+| GL, EGL, Vulkan and GBM vendor files | **Yes, a placement question.** In freedesktop-sdk's layout, `GL/glvnd/egl_vendor.d`, `GL/vulkan/icd.d`, `GL/lib/gbm` and `GL/egl/egl_external_platform.d` (under `/usr/lib/x86_64-linux-gnu/`) are links into Mesa's own tree, `GL/default/` (seen on the machine) | Nvidia's `10_nvidia.json` (EGL vendor), `nvidia_icd.json` and `nvidia_layers.json` (Vulkan), `nvidia-drm_gbm.so` (GBM backend) and `*_nvidia_*.json` (EGL platforms) must be added inside those directories. Replacing the links with directories would overlap Mesa's element. No file name clashes with Mesa's (`50_mesa.json`, `nouveau_icd.x86_64.json` and the rest) |
+| glvnd libraries and the OpenCL loader | **Conflict.** Nvidia's package carries its own `libGL`, `libEGL`, `libGLX`, `libGLdispatch`, `libOpenGL` and `libOpenCL`. freedesktop-sdk ships libglvnd's (seen: `libEGL.so.1`, `libGLX.so.0`) | Do not install Nvidia's copies. Use freedesktop-sdk's glvnd, which loads Nvidia's vendor libraries |
+| VDPAU | `GL/vdpau` is a link to Mesa's `default/vdpau` (seen) | `libvdpau_nvidia` goes in that directory, as above |
+| Suspend and resume | Nvidia's package has systemd units and a sleep hook (`nvidia-suspend`, `nvidia-resume`, a `systemd-suspend.service` drop-in). Release 620 turns on the kernel's suspend notifiers by default (`NVreg_UseKernelSuspendNotifiers=1`, Nvidia's changelog), which may make them unnecessary | To decide with the desktop and sleep work (D119); not in the lab proof |
+| nouveau | Stays in both images. In the Nvidia image it is turned off for the cards the open driver supports. Mesa's Vulkan driver for nouveau stays installed and unused there | A modprobe rule generated from Nvidia's machine-readable list (`supported-gpus/supported-gpus.json`) |
+| Firmware | New directory `nvidia/620.85.02/`. linux-firmware's `nvidia/<chip>/gsp/` files, used by nouveau, are untouched | No clash |
+| Kernel command line, users and groups, the base's units | Unchanged | |
+| The composefs digest and the UKI | Differ by definition | Sealed separately (section 8.3) |
+| Other elements of the build | None depends on the Nvidia elements, so nothing else is rebuilt | |
 
 ## 9. Nvidia's licence terms (reported, not decided)
 
