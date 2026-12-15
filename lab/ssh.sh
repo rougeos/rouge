@@ -23,6 +23,9 @@ key="$root/build/lab/ssh/id_ed25519"
 case "${1:-}" in
   bootstrap)
     pub=$(cat "$key.pub")
+    # Release modifiers first: after the KVM's USB gadget is re-created a
+    # Shift can stay held on the machine's side and garble the typing.
+    for m in ShiftLeft ShiftRight ControlLeft AltLeft; do "$root/lab/kvm.sh" up "$m" >/dev/null; done
     "$root/lab/kvm.sh" type "mkdir -p -m 700 /root/.ssh && echo '$pub' > /root/.ssh/authorized_keys && systemctl start sshd && clear && ip -4 -br addr && systemctl is-active sshd"
     "$root/lab/kvm.sh" key Enter
     sleep 3
