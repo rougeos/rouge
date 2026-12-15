@@ -270,6 +270,8 @@ What still breaks, or must be seeded from the image:
 - **Users and passwords.** `/etc/passwd`, `shadow` and `group` come from the image. A user created at runtime is gone at reboot. Spec 04's user model must provide them.
 - **Network and host settings** written to `/etc` at runtime (host name, Wi-Fi networks) do not persist.
 
+Verified on hardware (2026-12-14, [25](25-hardware-lab.md) section 4): the machine ID derived from the TPM was the same on every boot of the lab machine, from USB, from its internal disk, and after power cuts.
+
 ### 7.3 Secure Boot with test keys
 
 `os/tools/test-keys` generates, in the CI job's temporary directory, a self-signed PK, KEK and db certificate ("Rouge THROWAWAY TEST … - DO NOT TRUST", RSA-2048, valid 30 days) and a module-signing key and certificate (RSA-4096, SHA-512, code signing). `virt-fw-vars` enrolls the Secure Boot certificates in a copy of the firmware's variable store with Secure Boot on. The workflow deletes the private keys at the end of the job, whatever the outcome. Only the certificates are uploaded, with their fingerprints, so a run's results can be matched to its keys. No key is reused between runs, no private key is in any cache or artifact, and no key exists anywhere else. The repro workflow makes one set of keys in its comparison job and seals both builds with it (section 11).
@@ -316,6 +318,11 @@ Out of scope. What the image would need: a version number in the UKI (`.osrel`, 
 | same | aarch64 | 63 min (3,766 s) | 69 min | 44.5 GB |
 
 With the kernel in GitHub's cache, an image run with `kernel=rouge` does not rebuild it.
+
+### 8.2.1 Findings from the first hardware ([25](25-hardware-lab.md) section 7), not yet acted on
+
+- **`cfg80211` is built into the kernel, and asks for `regulatory.db` while the initramfs runs,** where the file is absent. The regulatory database is then never loaded and Wi-Fi cannot be used. Either build `cfg80211` as a module or put the file in the initramfs.
+- **`CONFIG_INT340X_THERMAL` is off.** Intel's thermal framework on desktops and laptops needs it. It is not needed to run, but it matters for power and thermal tuning ([22](22-sleep-and-power.md), [24](24-performance.md)).
 
 ### 8.3 Finding: fdsdk's kernel under Secure Boot
 
@@ -442,7 +449,16 @@ Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on,
 
 Week three (`@homes` and `@machine`): U1 passes in base run 48935850271 and integrity run [48952491405](https://github.com/rougeos/rouge/actions/runs/48952491405); U2 passes in [48952491405](https://github.com/rougeos/rouge/actions/runs/48952491405), after a harness fix (section 9.2). Week two's U1 and U2 passed in runs [48780275298](https://github.com/rougeos/rouge/actions/runs/48780275298) and [48796887784](https://github.com/rougeos/rouge/actions/runs/48796887784) with `@home`.
 
-Not tested: `bootc upgrade` from a registry (no registry was used), and an update that changes the kernel. B carries the same kernel as A, but the UKI is per image anyway.
+In these two tests no registry is used, and B carries the same kernel as A (the UKI is per image anyway).
+
+**Since tested, on hardware and in QEMU (2026-12-14, [25](25-hardware-lab.md) section 6):**
+
+- **Updates from a registry.** The lab machine took three updates from a public registry with `bootc switch` and `bootc upgrade`, each followed by a restart started from the OS. Each downloaded the whole image, 2,508 MiB, in 64 to 82 s for pull, import and staging, and restarted to SSH in 55 s. The whole-image download comes from the single-layer build; cutting the image into layers is the work on it (Q107).
+- **An update that changes the kernel.** The second of those updates carried a rebuilt kernel, modules and UKI. It needed nothing special: the UKI carries the kernel and bootc installs the new UKI like any other file. All modules loaded under `MODULE_SIG_FORCE`.
+- **How bootc's composefs backend (1.17.6) handles boot entries.** It writes the new boot entry only when the staged deployment is finalized, when `bootc-finalize-staged.service` stops at shutdown, and it renames the entries then: the new image takes the name that sorts first. A tool of ours that needs a particular entry must find it by the composefs digest in its UKI, never by file name. The first version of the lab's update script pinned the old entry by name and would have fallen back to the wrong image.
+- **bootc refuses to switch to the image it holds as the rollback.** Going back goes through `bootc rollback`.
+
+Not tested: an update that boots and then fails later, and a hang in the firmware or the boot loader.
 
 ## 11. Bit for bit
 

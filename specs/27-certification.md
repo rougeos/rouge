@@ -27,6 +27,8 @@ Collected from the other specs and from the first work on real hardware. A list 
 | Area | What a test would show | Source |
 | --- | --- | --- |
 | Install | Our installer brings the machine from empty disk to first sign-in without a manual firmware step beyond the one key enrollment | [21](21-boot-integrity.md), the hardware lab work (Q124) |
+| Key enrollment | What the firmware asks of the user when our key is enrolled (for example a code typed within a countdown), and what happens if the user misses it | [25](25-hardware-lab.md) section 5.2, [21](21-boot-integrity.md) section 7.1 |
+| Unattended start | The machine starts by itself when power returns and can be woken over the network, with the firmware settings this needs named | [25](25-hardware-lab.md) section 9.3 |
 | Boot integrity | Secure Boot on with our key; a tampered boot loader, kernel or OS file is refused; the TPM is present and gives a stable machine identity | [21](21-boot-integrity.md), [08](08-base-build.md) |
 | Updates | An update, a kernel-changing update and a rollback all work on the machine | [08](08-base-build.md) section 10 |
 | Accounts under power loss | No sign-in is lost to a power cut at any moment | [04](04-state-model.md) section 14.1 |
@@ -41,11 +43,13 @@ Collected from the other specs and from the first work on real hardware. A list 
 Facts from the first machine in the lab (an Alienware desktop with an Nvidia card, 2026-12-14), kept here because each suggests a check:
 
 - The image booted and installed with no change for this machine; wired network worked at once.
-- Wi-Fi loaded its driver and firmware but could not work: the image lacks the regulatory database. A certification must test each radio, not only that a driver loads.
+- Wi-Fi loaded its driver and firmware but could not work: the kernel asks for the regulatory database before the file is reachable ([08](08-base-build.md) section 8.2.1), and the image has no tool to join a network. A certification must test each radio, not only that a driver loads.
 - The image assumed a serial port the machine does not have.
 - The machine offers only suspend-to-idle.
 - Its firmware exposes its settings to the running OS, which lets a test read and set them without the firmware's screens.
 - A setting we depend on in the lab (start when power returns) was reverted by the firmware after an abnormal start. Settings a certification relies on need checking, not assuming.
+- Three firmware settings made the machine start without a person: start when power returns, standby power kept while off, and wake over the network. The OS also has to arm the network card for wake at every start.
+- A change to the Secure Boot keys had to be confirmed by a code typed at the machine within a countdown, and was reverted when it was not. The firmware's own screens did not take keys from a remote keyboard.
 
 ## 5. Candidate machines
 

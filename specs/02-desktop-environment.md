@@ -818,6 +818,7 @@ Criteria this adds to the comparison in Q4:
 | Text on macOS (D53) | Text fields use the platform's own text controls, so dictation, Siri and similar system features find them |
 | No GTK (D54) | The framework does not depend on GTK; rendering on our platform is chosen for speed |
 | Our platform's own pieces (D55) | On our OS a candidate is not credited for inheriting GTK's controls or accessibility, nor marked down for lacking them, if it lets us build them |
+| Accessibility on macOS (D56) | Assistive technologies on macOS can find and operate the app's interface to some degree; a candidate that leaves macOS apps invisible to them is out |
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
@@ -1139,6 +1140,185 @@ One limit on this result: in the scripted setup the language server's own as-you
 Compared with TSX in a TypeScript editor, a developer loses errors while typing, the right location for a wrong prop type, readable messages, some completions, a safe prop rename, and any help with class names. Whether that passes D52 is the owner's judgement.
 
 **The Korean failure is a font problem, confirmed for Dioxus and Xilem.** With the fallback font Droid Sans Fallback excluded, by either of two methods, Korean rendered correctly in both. The mechanism: that font has all the separate Korean letters but 3 of the 11,172 syllables, the system's configuration ranks it above Noto Sans CJK, and the text engine accepts a font that covers a syllable's decomposed form. Syllables without a final consonant decompose into two letters it has, so it is chosen and draws them apart. Our platform should not ship that font, or should rank it below Noto CJK.
+
+### 10.22 React and Tailwind on Rune (2026-12-15)
+
+On branch `spike/react-rune`, in `desktop/react-rune-spike/`. The owner asked for "a PoC of a TypeScript layer … that would use actual React + Tailwind", with the Tailwind classes turned into Rune's own style properties by the compiler at build time.
+
+**It works.** Unmodified React 19 (`react-reconciler`) drives a retained tree in a Rust host built on Rune's public API. Rune itself was not patched. The layer is about 4,900 lines.
+
+**How it is built**
+
+- **One process, two threads.** A Node-API addon (40 MB, about 1,200 lines of Rust) runs Rune's event loop on the process's main thread, which is what macOS requires; the app (React, live queries) runs in a worker thread. The cost is a second JavaScript isolate that only waits.
+- **A patch protocol** between the two: nine operations (create, patch props, set text, set input value, insert or move, remove, focus, blur, scroll to) and eleven events, documented on its own so that another renderer library can target it. An unchanged subtree is reused through Rune's memoisation.
+- **One runtime-specific module** for Node and Bun; a third runtime must provide addon loading, a second thread, a synchronous SQLite, a file watcher and timers.
+- **Elements:** `<view>`, `<text>`, `<input>`, `<scroll>` and a virtual list; `testID`, `role` and `aria-*` props become Rune's key, role and label, so the accessibility tree carries stable ids.
+- **Controlled text inputs** use a sequence number so a slow JavaScript answer cannot overwrite newer typing: 200 characters typed with no delay lost none, on both runtimes.
+
+**Tailwind at build time**
+
+- Tailwind v4's own engine resolves each class to CSS declarations during the build; a table maps the declarations onto Rune properties. The transform is offered as a Vite, an esbuild and a Bun plugin. The app ships constant style objects hoisted to module level and a 1 KiB merge function; there is no CSS engine and no class parsing at run time.
+- A class Tailwind does not know is a build error with file, line and column. A class Rune cannot draw is a warning that says why. Classes assembled at run time get a warning and a lookup table built from the module's strings.
+- `hover:`, `active:` and `focus:` become Rune's own paint states, with no re-render. `dark:` and the breakpoints are resolved in Rust: switching to dark ran no React render and one Rust view pass of 0.44 ms.
+- **Coverage,** over the 23,700 classes Tailwind's editor extension completes. Mapped: flex layout, spacing, sizes, colours, gradients, radius, borders, one shadow, opacity, type size, weight and leading, `transition` and `duration-*` (as springs), translate, scale, rotate, `blur` and `backdrop-blur`, plus our own utilities for springs, enter and exit, and loops. Not mapped because Rune does not draw them: masks, blend modes, filters other than blur, SVG. Not mapped because they rely on CSS selectors: `space-*`, `divide-*`, `peer-*`; `group-hover:` works partly. Not mapped yet though Rune has them: grid, per-side borders, radial gradients, fractional insets.
+- The editor story (class completion in `className` and inside a `cn(...)` helper) was checked on paper only.
+
+**Measured** (CPU painter, aarch64 VM; "one arena" sets one malloc arena but, unlike the `single` configuration of `desktop/bench`, does not pin to one CPU, so the comparison with earlier tuned figures is approximate)
+
+| | Node 26 | Bun 1.4 | Pure-Rust Rune | React on Blitz (Node / Bun) |
+| --- | --- | --- | --- | --- |
+| Memory, one app, 800×600, default / one arena | 141 / 101 MB | 129 / 92 MB | 84 / 52 MB | 79 / 64 MB |
+| Each further app, default / one arena | 72 / 31 MB | 65 / 29 MB | 38–43 / 9–14 MB | 22 / 15–17 MB |
+| CPU to React's first frame (min) | 152 ms | 131 ms | 25 ms | 85 / 76 ms |
+| One-row change in 1,000 rows, CPU (median) | 19 ms | 38 ms | 5–17 ms | 19–27 / 22–30 ms |
+| Click to new pixels, median / worst of 30 | 3.4 / 5.3 ms | 3.6 / 6.7 ms | not measured | not measured |
+| Idle wake-ups per second | 4.4 | 95–104 | 2–4 | 0 / 100–150 |
+
+- A one-row change sends one operation of 54 bytes and re-renders one component. Of its 19 ms on Node, about 14 ms is Rune laying out and painting; React's commit is 0.2 ms and the bridge 0.07 ms.
+- An idle runtime with one worker thread is 51 MB on Node and 36 MB on Bun; the JavaScript heap of the demo is 6 MB and 3 MB. The runtime, not React, is the memory cost. As shipped, without `RUNE_CPU_FIRST=only`, Rune's unused software GPU device adds about 110 MB per app on a machine with no GPU.
+- glibc's per-thread malloc arenas add about 40 MB to each further app; `MALLOC_ARENA_MAX=1` removes most of it. This applies to every Rune app.
+- Frames never stopped during a two-second JavaScript block.
+- On Bun the JavaScript thread does about five times Node's work per interaction; the cause was not traced.
+- What ships: the 40 MB addon, a 177 KiB bundle (139 KiB of it React), and the runtime (Node 153 MB, Bun 107 MB).
+
+**Hot reload** through Vite with React Fast Refresh, host never restarted: 11 to 27 ms from save to frame for a class edit, a handler edit and a shared-component edit, all with state kept; a new `useState` remounts that component, as Fast Refresh does everywhere. The earlier React proof on Blitz had a 153 ms median.
+
+**Data.** `useLiveQuery` on SQLite in the JavaScript process (`node:sqlite`, `bun:sqlite`), on the pattern of spec 10. A write from another process reached the screen in 12 ms (Node) and 32 ms (Bun).
+
+**Code on the UI thread (Q74).** Declarative bindings were built: a scroll offset or a drag position becomes a named value in the host, and props map it through an interpolation onto opacity, scale, rotation, blur or offset each frame, in Rust. A scroll-linked header and a drag-driven spring ran with no React commit and no event to JavaScript. An interpreter on the UI thread for general worklets was not built or measured.
+
+**Not done or not verified**
+
+- An `<image>` element; rich text spans; overlays, popups and further windows; Rune's component library; variable-height virtual rows; events with React DOM semantics (bubbling, `preventDefault`).
+- The React Compiler: it is a Babel plugin and both pipelines use oxc and esbuild.
+- Nothing was run on macOS.
+- The agent's estimate from this proof to a layer for outside developers is four to six months for one engineer, of which a component library in our style is four to eight weeks.
+
+**Questions this raises for the owner:** whether 30 to 70 MB more memory per app than pure-Rust Rune is acceptable for TypeScript apps, or whether to pursue a shared runtime, a native launcher that removes the second isolate, or a lighter engine; Node or Bun as the default; and whether a Tailwind subset with build warnings is acceptable as the styling story.
+
+### 10.23 Rune on macOS: native fields, accessibility, bounce scrolling (2026-12-15)
+
+On branch `spike/macos-rune`, in `desktop/macos-rune-spike/`. Built and run natively on an Apple M5 Mac (macOS 27) at the Rune revision of 10.20, with Rust 1.99.1. Nothing in Rune was patched. This is the first time a candidate ran outside the Linux VM and on a real GPU, but it is Apple's GPU and macOS, so it does not answer Q66 for Linux.
+
+**One limit on this run.** Part-way through, every window the job opened landed on a desktop Space that was not active (the owner was working full screen). macOS draws no frames for such a window, so frame rates, CPU per interaction, the cost of many hosted fields and the accessibility tree as seen from outside the process were not measured. The job may not send input, change settings or capture the screen on the owner's machine, so nothing below was tried by hand with dictation, an input method, VoiceOver or Voice Control; by-hand checklists are in the proof's README.
+
+**Build and run**
+
+- Our Linux demo needed one change: its database file watcher used inotify and now uses kqueue. A from-scratch build took 10 min 26 s on four cores; the demo binary is 37.7 MB and links only system frameworks. It draws through Rune's own Metal backend.
+- Memory (macOS footprint, minimum / median): minimal app 49 / 52 MB; task list with 1,000 rows 67 / 71 MB; each further instance costs the full footprint again. CPU to first frame: 64 ms minimal, 73 ms task list (minimum, on a loaded machine). Idle: 0% CPU and at most 0.3 wake-ups a second.
+- **The React and Tailwind layer of 10.22 runs unchanged** on Node 26 and Bun 1.4: no change to its code, and the addon built as it was. First frame in 80 to 140 ms; a Fast Refresh edit on screen 95 ms after saving; about 250 MB footprint after visiting every tab; a write from another process on screen in about 75 ms. The window is a plain `node` process, so the Dock shows "node".
+
+**Native text fields (D53)**
+
+- `NSTextField`, `NSSecureTextField` and `NSTextView` were hosted in the Rune window through `El::native_view`, bound both ways to Rune state by about 130 lines of bridge code, and styled to Rune's theme.
+- Verified in the running app while the window was visible: typing updates state; a state change updates the field without moving the caret; selection maps both ways; Return submits; Tab and Shift-Tab move between Rune-drawn and AppKit fields in a sensible order; the field is clipped by a Rune scroll view, follows a spring frame by frame and follows a fading parent.
+- Limits found: under a transformed parent the scale is applied to the field's frame only and rotation is ignored; a Rune popover or backdrop blur passing over a field cuts it out instead of covering or blurring it; hosted views are placed only when a frame is presented, so in a covered window they cannot be focused; each field costs about 1.7 MB and one or two threads.
+- Read from code, not tried by hand: the hosted fields get password AutoFill, the Services menu, Writing Tools and AppKit's text menu, which Rune's own field lacks.
+
+**Native controls beyond text.** `NSSwitch`, `NSSlider`, `NSButton` and `NSPopUpButton` were hosted the same way, about 80 lines in all plus 10 to 15 lines of view code each. The same limits apply. The proof's README sketches a "native on macOS, drawn on our OS" component in Rust and in TSX.
+
+**Accessibility on macOS (D56).** The tree macOS would hand to assistive technology was dumped from inside the process through the `NSAccessibility` protocol, for every screen, and compared with a plain AppKit window.
+
+- **As shipped, Rune exposes a real tree**: correct roles for buttons, tabs, switches, sliders, headings, lists, scroll areas, text fields and password fields; labels and values; our stable ids as accessibility identifiers; for text fields the value, the selection and eight of the nine parameterised text attributes AppKit's own field has. Press, increment, set value, set selection, focus and scroll-to-visible worked when called in-process, and value and text-change notifications were posted.
+- **Gaps:** a hosted AppKit view's element is appended after all of Rune's elements, so it is read out of order; the virtualised list exposes only its mounted rows, with no count or position; there is no show-menu action and no pop-up role; the slider's value cannot be set; the tree is built only once an assistive client asks; no focus-change notification was seen, probably because the app was never active. Each Rune item is a small change in Rune or its AccessKit fork, which means a request to Rune's owner or a patch we carry.
+- **In our own layer:** the React host wraps every `<view>` in a group with a generated id; layout-only views should be marked as ignored.
+- The tree as seen from outside (the path VoiceOver uses) and VoiceOver itself were not checked.
+
+**Bounce scrolling.** The owner asked whether Rune can match macOS's bounce in lists, and whether to use a native scroller.
+
+- As shipped on macOS, AppKit's momentum drives the coasting but the offset is clamped: a list stops dead at both ends. Scroll bars follow the system's style.
+- With Rune's own machinery switched on (`trackpad_momentum(true)`), there is no doubled momentum, and the edge resistance follows the publicly known iOS law (coefficient 0.55, but over a fixed 300 pt, not the view's size). Fed a synthetic trace in-process, a flick into the end kept stretching for the whole momentum phase (122 pt at 0.73 s) and then sprang back in 0.49 s, where AppKit gives a short bounce and ignores the remaining momentum. A slow pull and hold should feel close. No AppKit curve was measured: an `NSScrollView` ignored synthetic events sent in-process.
+- Matching AppKit needs a few dozen lines inside Rune (momentum marked reliably, and a bounce that ends the momentum). A real `NSScrollView` as the scroll driver was analysed and not built: it would fight Rune's clamped offsets, its hit testing and its own keyboard and accessibility scrolling. Native Shell, for comparison, also keeps its own scroll offsets and bounce on macOS.
+- Launch modes `scroll-rune`, `scroll-bounce` and `scroll-appkit` let the owner compare by hand.
+
+**Kept outside the project folder: nothing.** Everything is under the gitignored `build/macos-rune/` (9.3 GB, of which 7.6 GB is build output). One slip was caught and undone by the job: an optional npm package ran `node-gyp`, which downloaded Node's headers into a cache folder in the home Library (64 MB); it was deleted and the scripts now keep that cache in `build/`.
+
+### 10.24 React on Rune: the optimisation round (2026-12-15)
+
+On branch `spike/react-rune`, in `desktop/react-rune-spike/opt/`. The owner's plan after 10.22: "see if optimization are possible through using another JS runtime, or using another React replacement lib, or using the React Compiler." Measured in the same Linux VM, CPU painter, 800×600 unless stated. The host Mac was busy, so comparisons come from interleaved rounds; single runs are comparable only within about a factor of two.
+
+**The runtime is the cost, not React.** React's own start-up work is under 10 ms and its heap 3 to 6 MB. Where the proof's start-up CPU goes on Node (about 100 ms): Rune 20 to 25 ms, Node's boot and its two isolates 40 to 50 ms, the bundle 5 to 7 ms, React's first render and commit about 4 ms, SQLite 1.5 ms. Where the memory goes: with glibc's default allocator, 45 to 61 MB of every app is per-thread malloc arenas, pure Rune included; with one arena, V8 or JavaScriptCore still hold 15 to 16 MB of private memory, against 1.2 MB for QuickJS-ng.
+
+| Variant | One app, default / one arena | Each further app, default / one arena | Wall to first frame | One-row change in 1,000, all / JavaScript | Idle wake-ups per second |
+| --- | --- | --- | --- | --- | --- |
+| Pure-Rust Rune demo | 71 / 40 MB | 44 / 12 MB | 25 ms CPU (10.20) | 5–17 ms all (10.20) | 2–4 |
+| React on Node, the proof's design | 121 / 79 MB | 79–85 / 34–37 MB | 53–73 ms | 16.5 / 4.8 ms | 4 |
+| React on Bun, the proof's design | 127 / 89 MB | 65 / 26–27 MB | 47–60 ms | 17.2 / 3.3 ms | 87 |
+| React on Bun, best found | 83 MB (arena set) | 21–22 MB | 50 ms | 20 / 3.8 ms | 6.5 |
+| React on Node, best found | 94 MB (arena set) | 25 MB | 45–48 ms | 21 / 5.7 ms | 2.6 |
+| React on QuickJS-ng embedded in the host | 79 / 40 MB | 50 / 11–13 MB | 33–37 ms | 38 / 29 ms | 2–4 |
+| JavaScriptCore embedded (LGPL) | 115 / 47 MB | 64–71 / 25–31 MB | 49 ms | 21 / 5.2 ms | 54–100 |
+| Deno, the proof's design | 147 MB | 83–86 MB | 87 ms | 25 ms | 2 |
+| libnode with a native launcher (one isolate) | 133 / 92 MB | 67 / 25 MB | 95–98 ms | 18.5 / 5.5 ms | 3 |
+
+The first figures of 10.22 (Node 141 / 101 MB) were taken in a different session of the same VM; proportional set size moves with what else is mapped at the time, so this table's own baseline rows are the ones to compare against.
+
+**Keeping real React on Node or Bun.** Three cheap changes:
+
+- **One malloc arena** (`MALLOC_ARENA_MAX=1`, or set inside the host). Most of the saving, and it applies to pure-Rust Rune apps too.
+- **Rune's event loop off the main thread, on Linux only.** A seven-line patch to Rune (winit's any-thread option, behind an environment variable) lets plain `node app.mjs` or `bun app.mjs` run with no launcher and no second JavaScript isolate; 4 to 8 MB per app. On macOS the window must stay on the main thread, so the worker design or the native launcher remains.
+- **For Bun, JavaScriptCore's garbage collector on one helper thread.** This removes Bun's idle wake-ups (87 to 6.5 a second) at no measured cost.
+
+Start-up does not move: 45 to 60 ms of wall time and 70 to 100 ms of CPU to React's first frame. V8 flags, a start-up snapshot, a code cache, Bun's `--smol` and Bun's bytecode executable gave no consistent gain; V8's lite mode doubles the JavaScript time per interaction. Bun cannot be embedded (read, not tried). The "five times Node's JavaScript work on Bun" of 10.22 was an artefact of our own probe, which read Bun's heap statistics inside each timed interaction.
+
+**A lighter engine.** QuickJS-ng 0.18 embedded in the Rust host on a second thread, one 40.6 MB binary, runs React and the app's source unchanged: the bundle is built for a different target that swaps the runtime module and compiles in small shims for the few Node modules used. With one arena it measures the same memory as the pure-Rust Rune demo, and reaches its first frame in about half Node's wall time. Its costs: three to six times V8's JavaScript time per interaction (29 against 5 ms on the one-row change, 53 against 27 ms filtering 1,000 rows; about twice the total CPU on small changes and the same on large ones, since Rune's share is unchanged); no Node standard library beyond what the host provides, no npm packages that need it, no native addons, no JIT and no debugger protocol; hot reload is not built on this host. LLRT, txiki.js and Hermes were read about, not measured.
+
+**Two tiers on one source** work already: the same app source ran on Node, Bun, Deno, QuickJS-ng and JavaScriptCore. One bundle for both tiers would need the app to import only a platform module that each tier provides.
+
+**A shared runtime** (several apps in one runtime process) was estimated at 22 to 26 MB per further React app: no better than the best per-process setup, and process isolation is lost.
+
+**React replacements and the React Compiler** (Node, the proof's design):
+
+- **The React Compiler** does not replace `memo` on list rows: without `memo`, all 1,000 row components run on a one-row change, with or without the compiler (the patch is still one operation). It adds 11 KiB, slows dev start from 335 to 856 ms and hot reload from about 20 to about 50 ms, and silently skips components with side effects during render.
+- **Preact** (compat) runs the proof's app unchanged and sends exactly React's operations, through a 52-line adapter on a 370-line DOM-shaped bridge. It saves 125 KiB of bundle, 0.6 MB of heap and the most start-up CPU of the three; hot reload keeps state. The saving is lost in a 100 MB process and matters more on QuickJS-ng.
+- **Solid** (universal renderer) is not faster here, and its hot reload loses the edited component's state.
+
+**Not checked:** anything on macOS; why the native libnode launcher starts 30 to 40 ms slower; JavaScriptCore's idle activity and its timeouts on the heavier tests; the proof's functional checks on the QuickJS-ng host.
+
+**Questions this raises for the owner:** whether three to six times slower JavaScript per interaction is acceptable for default apps in exchange for pure Rune's memory and half the start-up (a two-tier design), or whether TypeScript apps always run on Node or Bun at about twice pure Rune's memory per further app; which system APIs a light tier must offer; Node or Bun for the full tier; whether to carry the Linux patch to Rune; and whether one malloc arena (or another allocator) becomes the default for all app processes.
+
+### 10.25 Native Shell on macOS, against Rune (2026-12-15)
+
+On branch `spike/macos-nsh`, in `desktop/macos-nsh-spike/`. Native Shell 0.9.0 was built natively on the same Mac and tested with the method and tools of 10.23, so the two remaining candidates can be compared on macOS accessibility (D56) and text (D53). The same limits applied: no visible window (the owner was working full screen), no input sent through the system, nothing tried by hand, no dump from outside the process.
+
+**Build and run.** It builds with the command line tools only. Our Linux demo needed one change, the same as Rune's: the SQLite module's file watcher, from inotify to kqueue. A cold build took about three minutes; the stripped executable is 18 to 19 MB (Rune's demo: 37.7 MB) and links only system frameworks.
+
+**Accessibility.** Every element is a real AppKit view that answers the method-based `NSAccessibility` protocol.
+
+| Element | Native Shell | Rune (10.23) | Plain AppKit |
+| --- | --- | --- | --- |
+| Button, checkbox, switch | Right role, label, value, press works, our id | Same | Same |
+| Tabs | Tab buttons with press and id; the current tab is marked selected, with no value | Tab buttons with a 0/1 value | – |
+| Slider | Value, minimum, maximum, increment and decrement; value not settable; no id | Increment and decrement; value not settable | Value settable |
+| Select | A combo box with no show-menu action; press opens a panel listing the options, and choosing one worked | No pop-up role | Pop-up button with show-menu |
+| Text fields | Real AppKit fields, in their place in the tree, all nine parameterised text attributes, show-menu; no id | Own fields: eight attributes, no show-menu. Hosted AppKit fields: complete, but appended at the end of the window | Nine attributes, show-menu |
+| Large list | A scroll area with only the mounted rows, no count, and no scroll action, so unmounted rows cannot be reached through accessibility | A list of mounted rows, no count; scroll-to-visible worked | A table view gives rows and count |
+| Layout wrappers | Not in the tree | Not in the tree in Rust; in our React layer every view is a group (ours to fix) | – |
+| Order | Follows the visual order | Follows the visual order, except hosted views | – |
+
+- **Other Native Shell gaps:** `testID` does not reach the element on its base input, slider and select components; no announcement was logged for a polite live region; a text value set through accessibility does not reach the app until the next keystroke.
+- **Who closes the gaps.** Native Shell's contributing rules accept bug fixes and "better input, focus and accessibility" without an issue first, so its gaps can go upstream. Rune takes no pull requests, so its gaps are requests to its owner or patches we carry.
+- **One thing only a person can settle.** Read from inside the process through the older attribute-based interface, every Native Shell view reports as unknown and ignored, while the method protocol shows the real roles. A control with plain AppKit views behaves the same way, so this is AppKit's behaviour and the method view is very probably what VoiceOver receives; it could not be confirmed from outside the process.
+
+**Text (D53).** Inputs were confirmed in the running app as real AppKit text fields (single-line, secure and multi-line), each costing about 30 KB (a field hosted in Rune: about 1.7 MB and one or two threads). Typing, Return and right-to-left input worked through the field editor. Read from code: the Services menu and dictation are available; spelling is switched on only for the multi-line field; no AutoFill content type is set; nothing mentions Writing Tools.
+
+**Scrolling.** Native Shell does not use `NSScrollView`; it keeps its own offsets and reproduces AppKit's behaviour: its own glide on AppKit's curve when momentum begins, a one-twentieth stretch past an edge under the fingers, and a short spring at the end, after which the remaining momentum events move nothing. Its source records its own measurement of `NSScrollView` (a flick into the top at 12.8 pt/ms: 114 pt past, back within a point in 0.58 to 0.63 s), and its formula gives 117 pt and 0.63 s. On the synthetic gesture used for Rune in 10.23, Native Shell's computed bounce is about 13 pt, settled in 0.5 s, where Rune's bounce mode stretched to 122 pt for the whole momentum phase. Native Shell's curve here is computed from its constants, not measured: its scrolling runs on displayed frames and the window was not visible.
+
+**Numbers** (macOS footprint, minimum; the two were not taken in the same state, so treat them as rough)
+
+| | Native Shell | Rune |
+| --- | --- | --- |
+| Minimal app | 20 MB | 49 MB |
+| Task list, 1,000 rows | 33 MB (peak 70 MB) | 67 MB |
+| The same, without window surfaces | about 20 and 27 MB | 26–29 and 44–48 MB |
+| CPU to first frame, minimal / task list | 116 / 135 ms | 64 / 73 ms |
+| Idle | 0% CPU, no wake-ups | 0% CPU, at most 0.3 wake-ups a second |
+
+The first-frame points differ: Rune's is its first encoded frame, Native Shell's the first commit with its content mounted.
+
+**What this changes.** On macOS Native Shell is ahead of Rune on the two requirements the owner has called necessary: its text fields are native without a hosting layer and sit correctly in the accessibility tree, its tree has no reading-order problem, its bounce already matches AppKit's, and its gaps can be fixed upstream. Rune is ahead on start-up CPU and has a scroll-to-visible action. Neither has been heard through VoiceOver. On Linux the position of 10.18 stands: Native Shell needs a new backend without GTK (D54), and its TypeScript runs on an embedded engine without Node's APIs, where 10.22 and 10.24 showed real React on Node, Bun or QuickJS-ng on Rune.
+
+**Left outside the project folder by the macOS runs:** Rune writes a Metal pipeline cache to a `rune` folder in the home Library's cache folder (1.9 MB); the Rune job did not report it. Everything else is under the gitignored `build/macos-nsh/` (3.5 GB) and `build/macos-rune/` (9.3 GB).
 
 ## 11. Native dependencies
 
