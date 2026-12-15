@@ -1,0 +1,14 @@
+{
+  "name": "tailwind-rune",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./runtime": "./src/runtime.mjs",
+    "./plugins": "./src/plugins.mjs",
+    "./resolve": "./src/resolve.mjs",
+    "./transform": "./src/transform.mjs",
+    "./rune.css": "./rune.css"
+  }
+}

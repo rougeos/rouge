@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+*.node
+*.db
+*.db-wal
+*.db-shm
+.vite/
+run/
+sess/

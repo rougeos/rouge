@@ -1,0 +1,372 @@
+// A React renderer whose host tree is the retained tree in the Rune host. Each React commit
+// becomes one batch of ops (PROTOCOL.md). The host config is the only React-specific part.
+import Reconciler from "react-reconciler";
+import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
+import { createContext, type ReactNode } from "react";
+import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+
+type Props = Record<string, any>;
+type Op = unknown[];
+
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist" };
+
+export class HostNode {
+  parent: HostNode | null = null;
+  wire: Props = {};
+  /** Last text and edit number the native field reported. */
+  nativeValue: string | undefined;
+  seq = 0;
+  constructor(public id: number, public type: string, public props: Props) {}
+}
+class HostText {
+  constructor(public id: number, public text: string) {}
+}
+type Instance = HostNode | HostText;
+
+// ------------------------------------------------------------------ batching and stats
+
+let host: NativeHost;
+let ops: Op[] = [];
+let seq = 0;
+let nextId = 1;
+let notifyNext = false;
+let commitStart = 0;
+const nodes = new Map<number, HostNode>();
+
+export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
+const presentedWaiters = new Map<number, (ms: number) => void>();
+const commitListeners = new Set<(seq: number) => void>();
+
+/** Ask for a `presented` callback for the next commit (for measurements). */
+export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
+  notifyNext = true;
+  return new Promise((resolve) => {
+    const off = (s: number) => {
+      commitListeners.delete(off);
+      presentedWaiters.set(s, (ms) => resolve({ seq: s, ms }));
+    };
+    commitListeners.add(off);
+  });
+}
+
+function flush() {
+  if (ops.length === 0) return;
+  seq++;
+  const t0 = performance.now();
+  const batch = JSON.stringify({ seq, notify: notifyNext, ops });
+  notifyNext = false;
+  host.apply(batch);
+  const dt = performance.now() - t0;
+  stats.commits++;
+  stats.ops += ops.length;
+  stats.bytes += batch.length;
+  stats.bridgeMs += dt;
+  stats.lastOps = ops.length;
+  stats.lastBytes = batch.length;
+  stats.lastBridgeMs = dt;
+  if (process.env.RUNE_REACT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
+  ops = [];
+  for (const cb of [...commitListeners]) cb(seq);
+}
+
+// ------------------------------------------------------------------ props -> wire
+
+const EV: [string, number][] = [
+  ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
+  ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64],
+];
+
+function toWire(type: string, p: Props): Props {
+  const w: Props = {};
+  let ev = 0;
+  for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
+  if (ev) w.ev = ev;
+  if (p.tw) w.tw = p.tw;
+  if (p.style) w.style = p.style;
+  const id = p.testID ?? p.id;
+  if (id != null) w.id = String(id);
+  if (p.role) w.role = p.role;
+  const label = p["aria-label"] ?? p.accessibilityLabel;
+  if (label != null) w.label = String(label);
+  const checked = p["aria-checked"] ?? p.checked;
+  if (checked != null) w.checked = !!checked;
+  if (p.disabled || p["aria-disabled"]) w.disabled = true;
+  if (p.focusable != null) w.focusable = !!p.focusable;
+  if (type === "text") {
+    const c = p.children;
+    w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
+  }
+  if (type === "input") {
+    if (p.placeholder != null) w.placeholder = String(p.placeholder);
+    if (p.secure) w.secure = true;
+    if (p.multiline) w.multiline = true;
+    if (p.autoFocus) w.autofocus = true;
+  }
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure"]) if (p[k] != null) w[k] = p[k];
+  if (p.layout) w.layout = true;
+  if (p.horizontal) w.horizontal = true;
+  if (p.scrollValue) w.scroll_value = p.scrollValue;
+  return w;
+}
+
+function same(a: unknown, b: unknown) {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b); // inline style objects and bindings are small
+}
+
+function diffWire(prev: Props, next: Props): Props | null {
+  let patch: Props | null = null;
+  for (const k in prev) if (!(k in next)) (patch ??= {})[k] = null;
+  for (const k in next) if (!same(prev[k], next[k])) (patch ??= {})[k] = next[k];
+  return patch;
+}
+
+function isTextContent(c: unknown) {
+  return typeof c === "string" || typeof c === "number" || (Array.isArray(c) && c.every((x) => typeof x === "string" || typeof x === "number" || x == null || x === false));
+}
+
+// ------------------------------------------------------------------ controlled inputs
+// The classic cross-thread problem: the user types "ab" quickly; JavaScript renders value "a"
+// after the first key while the field already holds "ab", and sending "a" would eat the "b".
+// Each native edit carries a sequence number; the script echoes the number of the last edit it
+// had seen when it rendered, and the host drops any value older than the field's latest edit.
+// Rune owns the text, caret and composition, so nothing flickers while JavaScript catches up.
+
+const pendingInputs = new Set<HostNode>();
+
+function syncInput(node: HostNode, value: unknown) {
+  if (value === undefined) return;
+  const v = value == null ? "" : String(value);
+  if (v === node.nativeValue) return;
+  node.nativeValue = v;
+  ops.push(["v", node.id, v, node.seq]);
+}
+
+// ------------------------------------------------------------------ events
+
+let currentPriority: number = NoEventPriority;
+
+function dispatch(json: string) {
+  const m = JSON.parse(json);
+  if (m.t === "presented") {
+    presentedWaiters.get(m.seq)?.(m.ms);
+    presentedWaiters.delete(m.seq);
+    return;
+  }
+  if (m.t === "closed") process.exit(0);
+  if (m.t === "error") return log("[rune-react] host error:", m.message);
+  const node = nodes.get(m.id);
+  if (!node) return;
+  const p = node.props;
+  const prev = currentPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" ? ContinuousEventPriority : DiscreteEventPriority;
+  const t0 = performance.now();
+  try {
+    switch (m.t) {
+      case "press": p.onPress?.({ type: "press", target: node }); break;
+      case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
+      case "input":
+        node.nativeValue = m.v;
+        node.seq = m.seq;
+        p.onChangeText?.(m.v);
+        p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
+        if (p.value !== undefined) {
+          pendingInputs.add(node);
+          setTimeout(() => {
+            // A controlled field whose value did not follow the edit (the app rejected it) is
+            // reset to the app's value, as React DOM does.
+            for (const n of pendingInputs) syncInput(n, n.props.value);
+            pendingInputs.clear();
+            flush();
+          }, 0);
+        }
+        break;
+      case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
+      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
+      case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
+      case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
+      case "range": p.onRange?.(m.first, m.last); break;
+    }
+  } catch (e) {
+    log("[rune-react] handler error", (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+    const dt = performance.now() - t0;
+    stats.events++;
+    stats.handlerMs += dt;
+    stats.lastHandlerMs = dt;
+  }
+}
+
+// ------------------------------------------------------------------ host config
+
+function create(type: string, props: Props): HostNode {
+  const kind = KINDS[type];
+  if (!kind) throw new Error(`<${type}> is not a Rune element (use view, text, input, scroll or vlist)`);
+  const node = new HostNode(nextId++, type, props);
+  nodes.set(node.id, node);
+  node.wire = toWire(type, props);
+  ops.push(["c", node.id, kind, node.wire]);
+  if (type === "input") {
+    node.nativeValue = props.value ?? props.defaultValue ?? "";
+    if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
+  }
+  return node;
+}
+
+function forget(n: Instance) {
+  if (n instanceof HostNode) nodes.delete(n.id);
+}
+
+const hostConfig: any = {
+  rendererPackageName: "rune-react",
+  rendererVersion: "0.0.0",
+  extraDevToolsConfig: null,
+  supportsMutation: true,
+  supportsPersistence: false,
+  supportsHydration: false,
+  supportsMicrotasks: true,
+  scheduleMicrotask: queueMicrotask,
+  scheduleTimeout: setTimeout,
+  cancelTimeout: clearTimeout,
+  noTimeout: -1,
+  isPrimaryRenderer: true,
+  warnsIfNotActing: false,
+
+  createInstance: (type: string, props: Props) => create(type, props),
+  createTextInstance(text: string) {
+    const n = new HostText(nextId++, text);
+    ops.push(["c", n.id, "raw", { text }]);
+    return n;
+  },
+  appendInitialChild(parent: HostNode, child: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
+    ops.push(["a", parent.id, child.id, 0]);
+  },
+  finalizeInitialChildren: () => false,
+  commitMount: () => {},
+  shouldSetTextContent: (type: string, props: Props) => type === "text" && isTextContent(props.children),
+  getRootHostContext: () => ({}),
+  getChildHostContext: (ctx: object) => ctx,
+  getPublicInstance: (i: Instance) => i,
+  prepareForCommit: () => { commitStart = performance.now(); return null; },
+  resetAfterCommit: () => {
+    flush();
+    const dt = performance.now() - commitStart;
+    stats.commitPhaseMs += dt;
+    stats.lastCommitPhaseMs = dt;
+  },
+  preparePortalMount: () => {},
+  clearContainer: () => {},
+  appendChild(parent: HostNode, child: Instance) {
+    ops.push(["a", parent.id, child.id, 0]);
+  },
+  appendChildToContainer(_c: unknown, child: Instance) {
+    ops.push(["a", 0, child.id, 0]);
+  },
+  insertBefore(parent: HostNode, child: Instance, before: Instance) {
+    ops.push(["a", parent.id, child.id, before.id]);
+  },
+  insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    ops.push(["a", 0, child.id, before.id]);
+  },
+  removeChild(parent: HostNode, child: Instance) {
+    forget(child);
+    ops.push(["d", parent.id, child.id]);
+  },
+  removeChildFromContainer(_c: unknown, child: Instance) {
+    forget(child);
+    ops.push(["d", 0, child.id]);
+  },
+  detachDeletedInstance: () => {},
+  resetTextContent: () => {},
+  commitTextUpdate(node: HostText, _old: string, text: string) {
+    node.text = text;
+    ops.push(["t", node.id, text]);
+  },
+  commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+    const wire = toWire(type, next);
+    const patch = diffWire(node.wire, wire);
+    node.wire = wire;
+    node.props = next;
+    if (patch) ops.push(["u", node.id, patch]);
+    if (type === "input") syncInput(node, next.value);
+  },
+  hideInstance(node: HostNode) {
+    ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
+  },
+  unhideInstance(node: HostNode) {
+    ops.push(["u", node.id, { style: node.wire.style ?? null }]);
+  },
+  hideTextInstance(node: HostText) {
+    ops.push(["t", node.id, ""]);
+  },
+  unhideTextInstance(node: HostText, text: string) {
+    ops.push(["t", node.id, text]);
+  },
+  setCurrentUpdatePriority: (p: number) => { currentPriority = p; },
+  getCurrentUpdatePriority: () => currentPriority,
+  resolveUpdatePriority: () => (currentPriority !== NoEventPriority ? currentPriority : DefaultEventPriority),
+  resolveEventType: () => null,
+  resolveEventTimeStamp: () => -1.1,
+  shouldAttemptEagerTransition: () => false,
+  trackSchedulerEvent: () => {},
+  requestPostPaintCallback: () => {},
+  getInstanceFromNode: () => null,
+  beforeActiveInstanceBlur: () => {},
+  afterActiveInstanceBlur: () => {},
+  prepareScopeUpdate: () => {},
+  getInstanceFromScope: () => null,
+  maySuspendCommit: () => false,
+  maySuspendCommitOnUpdate: () => false,
+  maySuspendCommitInSyncRender: () => false,
+  preloadInstance: () => true,
+  startSuspendingCommit: () => {},
+  suspendInstance: () => {},
+  waitForCommitToBeReady: () => null,
+  getSuspendedCommitReason: () => null,
+  NotPendingTransition: null,
+  HostTransitionContext: createContext(null),
+  resetFormInstance: () => {},
+  bindToConsole: (m: string, args: unknown[]) => Function.prototype.bind.call((console as any)[m], console, ...args),
+};
+
+const reconciler = (Reconciler as any)(hostConfig);
+
+// ------------------------------------------------------------------ public API
+
+/** Render into the Rune window (from the JavaScript thread). Re-rendering reuses the root. */
+export function render(element: ReactNode) {
+  const g = globalThis as any;
+  host = loadHost();
+  if (!g.__runeReactRoot) {
+    useSyncConsole();
+    host.connect(dispatch);
+    // Report when React's first tree is on screen (launch time comes from the launcher).
+    const launched = Number(process.env.RR_LAUNCHED_AT ?? 0);
+    notifyOnNextCommit().then(({ ms }) => {
+      const cpu = process.cpuUsage();
+      log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
+    });
+    reconciler.injectIntoDevTools();
+    const container = { id: 0 };
+    g.__runeReactRoot = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "",
+      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
+  }
+  reconciler.updateContainer(element, g.__runeReactRoot, null, null);
+}
+
+export function request<T = unknown>(req: object): T {
+  return JSON.parse(loadHost().request(JSON.stringify(req)));
+}
+
+/** Synchronous reads published by the main thread (no round trip through the event queue). */
+export const native = {
+  stats: () => request<Record<string, number>>({ op: "stats" }),
+  rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
+  scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
+  value: (name: string) => request<number | null>({ op: "value", name }),
+  focus: (n: HostNode) => { ops.push(["f", n.id]); flush(); },
+  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); flush(); },
+};

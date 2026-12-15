@@ -1,0 +1,115 @@
+import { twm as __twm, twreg as __twreg } from "tailwind-rune/runtime";
+import { memo, useEffect, useState } from "react";
+import { useLiveQuery } from "live-query";
+import { addTask, deleteTask, saveTask, toggleTask, type Task } from "./db";
+import { Button, Card, Field } from "./ui";
+import { cn } from "./cn";
+const __tw0 = {"dir":"row","items":"center","gap":10,"h":36,"pl":8,"pr":8,"radius":8,"enter":"slide-up","exit":"fade"};
+const __tw1 = {"fill":{"l":"#e6e2ffff","d":"#3a3366ff"}};
+const __tw2 = {"hover":{"fill":{"l":"#eef0f4ff","d":"#2c2e36ff"}}};
+const __tw3 = {"dir":"row","items":"center","justify":"center","w":18,"h":18,"radius":6,"bw":1,"motion":{"d":0.2,"b":0}};
+const __tw4 = {"fill":"#6b5cf2ff","bc":"#6b5cf2ff"};
+const __tw5 = {"bc":{"l":"#e3e5eaff","d":"#353740ff"},"fill":{"l":"#ffffffff","d":"#23242bff"}};
+const __tw6 = {"size":11,"weight":700,"color":"#ffffffff"};
+const __tw7 = {"size":14,"lhr":1.429,"grow":1,"clip":true,"truncate":true};
+const __tw8 = {"color":{"l":"#6b6f7bff","d":"#9a9eabff"}};
+const __tw9 = {"color":{"l":"#1c1d22ff","d":"#f2f3f5ff"}};
+const __tw10 = {"w":320};
+const __tw11 = {"min_h":112,"pl":12,"pr":12,"pt":8,"pb":8,"radius":8,"fill":{"l":"#f4f5f8ff","d":"#16171bff"},"bw":1,"bc":{"l":"#e3e5eaff","d":"#353740ff"},"size":14,"lhr":1.429,"color":{"l":"#1c1d22ff","d":"#f2f3f5ff"}};
+const __tw12 = {"dir":"row","gap":8};
+const __tw13 = {"dir":"row","gap":16,"grow":1,"min_h":0};
+const __tw14 = {"w":384,"min_h":0};
+const __tw15 = {"grow":1};
+const __tw16 = {"dir":"row","gap":4,"items":"center"};
+const __tw17 = {"pl":10,"pr":10,"pt":4,"pb":4,"radius":6};
+const __tw18 = {"fill":{"l":"#eef0f4ff","d":"#2c2e36ff"}};
+const __tw19 = {"size":12,"lhr":1.333,"color":{"l":"#1c1d22ff","d":"#f2f3f5ff"}};
+const __tw20 = {"size":12,"lhr":1.333,"color":{"l":"#6b6f7bff","d":"#9a9eabff"},"ml":8};
+const __tw21 = {"grow":1,"min_h":0};
+const __tw22 = {"size":14,"lhr":1.429,"color":{"l":"#6b6f7bff","d":"#9a9eabff"}};
+
+
+const FILTERS = { all: "", open: "WHERE done = 0", done: "WHERE done = 1" } as const;
+
+// Rows keep their identity while unchanged (live-query), so memo skips all but the changed row.
+const TaskRow = memo(function TaskRow({ task, selected, onSelect }: { task: Task; selected: boolean; onSelect: (id: number) => void }) {
+  (globalThis as any).__taskRowRenders = ((globalThis as any).__taskRowRenders ?? 0) + 1;
+  return (
+    <view
+      testID={`task-${task.id}`}
+      role="listitem"
+      aria-label={task.title}
+      onPress={() => onSelect(task.id)}
+      layout
+      tw={__twm(__tw0, (selected ? __tw1 : __tw2))}
+    >
+      <view
+        testID={`check-${task.id}`}
+        role="checkbox"
+        aria-label={`Done: ${task.title}`}
+        aria-checked={!!task.done}
+        onPress={() => toggleTask(task)}
+        tw={__twm(__tw3, (task.done ? __tw4 : __tw5))}
+      >
+        {task.done ? <text tw={__tw6}>✓</text> : null}
+      </view>
+      <text tw={__twm(__tw7, (task.done ? __tw8 : __tw9))}>{task.title}</text>
+    </view>
+  );
+});
+
+function Detail({ task }: { task: Task }) {
+  const [title, setTitle] = useState(task.title);
+  const [notes, setNotes] = useState(task.notes);
+  useEffect(() => { setTitle(task.title); setNotes(task.notes); }, [task.id]);
+  const save = () => saveTask(task.id, title, notes);
+  return (
+    <Card title="EDIT" className={__tw10}>
+      <Field testID="draft-title" label="Title" value={title} onChangeText={setTitle} onSubmit={save} />
+      <input testID="draft-notes" aria-label="Notes" multiline value={notes} onChangeText={setNotes} placeholder="Notes"
+        tw={__tw11} />
+      <view tw={__tw12}>
+        <Button testID="save" label="Save" variant="primary" onPress={save} />
+        <Button testID="delete" label="Delete" variant="danger" onPress={() => deleteTask(task.id)} />
+      </view>
+    </Card>
+  );
+}
+
+export function Tasks() {
+  const [filter, setFilter] = useState<keyof typeof FILTERS>("all");
+  const [draft, setDraft] = useState("");
+  const [selected, setSelected] = useState<number | null>(null);
+  const tasks = useLiveQuery<Task>(`SELECT id, title, notes, done FROM tasks ${FILTERS[filter]} ORDER BY id`, [], ["tasks"]);
+  const [{ open }] = useLiveQuery<{ open: number }>("SELECT count(*) AS open FROM tasks WHERE done = 0", [], ["tasks"]);
+  const add = () => {
+    if (draft.trim()) addTask(draft.trim());
+    setDraft("");
+  };
+  const sel = tasks.find((t) => t.id === selected);
+  return (
+    <view tw={__tw13}>
+      <Card className={__tw14}>
+        <view tw={__tw12}>
+          <Field testID="task-new" label="New task" placeholder="New task, Enter to add" value={draft} onChangeText={setDraft} onSubmit={add} className={__tw15} />
+          <Button testID="task-add" label="Add" variant="primary" onPress={add} />
+        </view>
+        <view tw={__tw16}>
+          {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((f) => (
+            <view key={f} testID={`filter-${f}`} role="tab" aria-checked={filter === f} onPress={() => setFilter(f)}
+              tw={__twm(__tw17, (filter === f ? __tw18 : __tw2))}>
+              <text tw={__tw19}>{f}</text>
+            </view>
+          ))}
+          <text testID="open-count" role="status" tw={__tw20}>{`${open} open`}</text>
+        </view>
+        <scroll role="list" testID="task-list" tw={__tw21}>
+          {tasks.map((t) => <TaskRow key={t.id} task={t} selected={t.id === selected} onSelect={setSelected} />)}
+        </scroll>
+      </Card>
+      {sel ? <Detail key={sel.id} task={sel} /> : <text tw={__tw22}>Select a task to edit it.</text>}
+    </view>
+  );
+}
+
+// transform: 29.6 ms (first file pays the design system's warm-up)

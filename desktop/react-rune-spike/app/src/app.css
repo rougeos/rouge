@@ -1,0 +1,18 @@
+/* The app's Tailwind entry. tailwind-rune loads it with Tailwind's own engine at build time;
+   the Tailwind editor extension reads it for completions. Nothing here reaches the app at run time. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "tailwind-rune/rune.css";
+
+/* Semantic tokens with a light and a dark value: CSS light-dark(), resolved in Rust from the
+   system appearance, so switching the theme re-renders nothing in JavaScript. */
+@theme inline {
+  --color-canvas: light-dark(#f4f5f8, #16171b);
+  --color-surface: light-dark(#ffffff, #23242b);
+  --color-raised: light-dark(#eef0f4, #2c2e36);
+  --color-ink: light-dark(#1c1d22, #f2f3f5);
+  --color-muted: light-dark(#6b6f7b, #9a9eab);
+  --color-line: light-dark(#e3e5ea, #353740);
+  --color-accent: #6b5cf2;
+  --color-accent-soft: light-dark(#e6e2ff, #3a3366);
+}

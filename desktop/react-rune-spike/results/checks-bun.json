@@ -1,0 +1,60 @@
+{
+ "runtime": "bun",
+ "load": [
+  "0.32",
+  "0.31",
+  "0.82"
+ ],
+ "external_write": {
+  "writer_process_ms": 73,
+  "commit_to_tree_ms": 31.8,
+  "db_stats": {
+   "publishes": 2,
+   "queryRuns": 4,
+   "rowsKept": 5,
+   "rowsReplaced": 6,
+   "external": 1
+  }
+ },
+ "pointer_toggle": {
+  "before": [
+   "unchecked"
+  ],
+  "after": [
+   "focused",
+   "checked"
+  ]
+ },
+ "pointer_click_to_frame_ms": {
+  "n": 30,
+  "min": 2.4,
+  "median": 3.55,
+  "max": 6.7,
+  "note": "includes the vinput fifo write, the compositor and 'click' = down, 50 ms, up in vinput"
+ },
+ "count_after_clicks": "Count: 30",
+ "virtual_list": {
+  "rows_in_tree_at_start": 40,
+  "rows_in_tree_after_scroll": 62,
+  "first_last_after_scroll": [
+   1,
+   62
+  ],
+  "react_commits_during_scroll": 2,
+  "events_during_scroll": 43,
+  "ops_during_scroll": 176,
+  "after_fling_first_last": [
+   321,
+   385
+  ]
+ },
+ "scroll_linked": {
+  "feed_value": 120
+ },
+ "drag": {
+  "value_mid_drag": -120,
+  "value_after_release": 0,
+  "react_commits_during_scroll_and_drag": 0,
+  "events_to_js_during_scroll_and_drag": 0
+ }
+}

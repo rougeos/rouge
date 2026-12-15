@@ -1,0 +1,8 @@
+react-reconciler               126.9 KiB
+app                             24.6 KiB
+packages/rune-react              9.8 KiB
+react                            8.2 KiB
+scheduler                        3.6 KiB
+packages/live-query              2.7 KiB
+packages/tailwind-rune           1.0 KiB
+total                          176.8 KiB

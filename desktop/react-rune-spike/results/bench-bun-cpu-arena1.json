@@ -1,0 +1,67 @@
+{
+ "runtime": "bun",
+ "bundle": "dist/app.mjs",
+ "painter": "cpu",
+ "load_before": [
+  "0.39",
+  "0.58",
+  "0.76"
+ ],
+ "memory": {
+  "800x600": {
+   "pss_kb_1": 93956,
+   "marginal_kb_2": 29794,
+   "marginal_kb_3": 29295,
+   "js_heap_bytes": 2970339,
+   "rss_bytes_1": 100925440
+  },
+  "1920x1080": {
+   "pss_kb_1": 107086,
+   "marginal_kb_2": 42805,
+   "marginal_kb_3": 43750,
+   "js_heap_bytes": 2969044,
+   "rss_bytes_1": 113385472
+  }
+ },
+ "startup": {
+  "runs": [
+   {
+    "wall_ms": 169.0,
+    "process_cpu_ms": 275
+   },
+   {
+    "wall_ms": 157.1,
+    "process_cpu_ms": 252
+   },
+   {
+    "wall_ms": 108.2,
+    "process_cpu_ms": 181
+   },
+   {
+    "wall_ms": 163.5,
+    "process_cpu_ms": 282
+   },
+   {
+    "wall_ms": 102.4,
+    "process_cpu_ms": 177
+   }
+  ],
+  "wall_ms": {
+   "n": 5,
+   "min": 102.4,
+   "median": 157.1,
+   "max": 169.0
+  },
+  "cpu_ms": {
+   "n": 5,
+   "min": 177,
+   "median": 252,
+   "max": 282
+  }
+ },
+ "load_after": [
+  "0.32",
+  "0.55",
+  "0.74"
+ ]
+}

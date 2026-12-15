@@ -1,0 +1,32 @@
+/* Utilities for motion Tailwind lacks, mapped onto Rune's motion by tailwind-rune.
+   Declared with @utility so Tailwind IntelliSense completes them like built-in classes. */
+
+/* Springs for layout and paint changes (Rune `.motion(Spring::new(duration, bounce))`). */
+@utility spring { --rune-spring: 0.5 0.25; }
+@utility spring-smooth { --rune-spring: 0.5 0; }
+@utility spring-snappy { --rune-spring: 0.3 0.1; }
+@utility spring-bouncy { --rune-spring: 0.55 0.45; }
+@utility spring-slow { --rune-spring: 0.9 0.2; }
+
+/* Enter and exit transitions (Rune `.transition(..)`): played when the element mounts or unmounts. */
+@utility enter-fade { --rune-enter: fade; }
+@utility enter-scale { --rune-enter: scale; }
+@utility enter-slide-up { --rune-enter: slide-up; }
+@utility enter-slide-down { --rune-enter: slide-down; }
+@utility enter-slide-left { --rune-enter: slide-left; }
+@utility enter-push { --rune-enter: push; }
+@utility enter-blur { --rune-enter: blur; }
+@utility exit-fade { --rune-exit: fade; }
+@utility exit-scale { --rune-exit: scale; }
+@utility exit-slide-up { --rune-exit: slide-up; }
+@utility exit-slide-down { --rune-exit: slide-down; }
+@utility exit-push { --rune-exit: push; }
+@utility exit-blur { --rune-exit: blur; }
+
+/* Renderer-owned loops beyond animate-spin/pulse/ping/bounce: slide by x y fractions of the
+   element's own size every N s (Rune's LoopSpec::slide units). */
+@utility loop-drift { --rune-loop: slide 4 1.2 0.25; }
+@utility loop-sway { --rune-loop: slide 3 0.2 0; }
+
+/* A hover group (Tailwind's `group`, which has no CSS of its own). */
+@utility hover-group { --rune-group: 1; }

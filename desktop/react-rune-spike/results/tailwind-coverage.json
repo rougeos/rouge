@@ -1,0 +1,2386 @@
+{
+ "classes": 23715,
+ "families": {
+  "backgrounds and gradients": {
+   "full": 1290,
+   "partly": 0,
+   "not": 73,
+   "notExamples": [
+    "background-image: background images",
+    "background-size: CSS property \"background-size\" has no Rune equivalent",
+    "background-blend-mode: CSS property \"background-blend-mode\" has no Rune equivalent",
+    "background-position: CSS property \"background-position\" has no Rune equivalent",
+    "background-clip: CSS property \"background-clip\" has no Rune equivalent",
+    "background-color: currentColor is not tracked in Rune",
+    "background-attachment: CSS property \"background-attachment\" has no Rune equivalent",
+    "background-repeat: CSS property \"background-repeat\" has no Rune equivalent",
+    "background-origin: CSS property \"background-origin\" has no Rune equivalent",
+    "background-image: radial gradients are not mapped (Rune has radial_gradient)"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [
+     "--tw-gradient-from-position",
+     "--tw-gradient-from",
+     "--tw-gradient-to-position",
+     "--tw-gradient-to",
+     "--tw-gradient-via-position",
+     "--tw-gradient-via",
+     "--tw-gradient-via-stops"
+    ],
+    "partly": [
+     "background-image",
+     "background-color"
+    ],
+    "not": [
+     "background-size",
+     "background-blend-mode",
+     "background-position",
+     "background-clip",
+     "background-attachment",
+     "background-repeat",
+     "background-origin"
+    ]
+   }
+  },
+  "layout": {
+   "full": 519,
+   "partly": 9,
+   "not": 1006,
+   "notExamples": [
+    "bottom: right/bottom insets: Rune places absolute children from the top-left",
+    "inset-inline-end: right/bottom insets: Rune places absolute children from the top-left",
+    "inset: inset calc(calc(1 / 2 * 100%) * -1)",
+    "inset: inset calc(calc(1 / 3 * 100%) * -1)",
+    "inset: inset calc(calc(1 / 4 * 100%) * -1)",
+    "inset: inset calc(calc(1 / 5 * 100%) * -1)",
+    "inset: inset calc(calc(1 / 6 * 100%) * -1)",
+    "inset: inset calc(calc(1 / 12 * 100%) * -1)",
+    "inset: inset calc(calc(2 / 3 * 100%) * -1)",
+    "inset: inset calc(calc(2 / 4 * 100%) * -1)",
+    "inset: inset calc(calc(2 / 5 * 100%) * -1)",
+    "inset: inset calc(calc(2 / 6 * 100%) * -1)"
+   ],
+   "partlyExamples": [
+    "overflow-wrap: partly: wraps at the element width",
+    "display: partly: inline layout is not supported",
+    "display: partly: inline-flex is a flex row",
+    "visibility: partly: drawn transparent, still hit-tested",
+    "overflow-x: partly: clips both axes",
+    "overflow-y: partly: clips both axes"
+   ],
+   "props": {
+    "full": [
+     "box-sizing",
+     "isolation"
+    ],
+    "partly": [
+     "inset",
+     "inset-block-start",
+     "inset-inline-start",
+     "inset-inline",
+     "inset-block",
+     "left",
+     "top",
+     "position",
+     "aspect-ratio",
+     "display",
+     "overflow-wrap",
+     "visibility",
+     "overflow",
+     "overflow-x",
+     "overflow-y"
+    ],
+    "not": [
+     "bottom",
+     "inset-inline-end",
+     "inset-block-end",
+     "right",
+     "z-index",
+     "break-after",
+     "break-before",
+     "break-inside",
+     "clear",
+     "columns",
+     "float",
+     "object-position",
+     "object-fit"
+    ]
+   }
+  },
+  "flexbox and grid": {
+   "full": 76,
+   "partly": 71,
+   "not": 366,
+   "notExamples": [
+    "grid-column-end: CSS property \"grid-column-end\" has no Rune equivalent",
+    "grid-column-start: CSS property \"grid-column-start\" has no Rune equivalent",
+    "order: order (reorder the children instead)",
+    "grid-row-end: CSS property \"grid-row-end\" has no Rune equivalent",
+    "grid-row-start: CSS property \"grid-row-start\" has no Rune equivalent",
+    "grid-auto-columns: CSS property \"grid-auto-columns\" has no Rune equivalent",
+    "grid-auto-rows: CSS property \"grid-auto-rows\" has no Rune equivalent",
+    "flex-basis: flex-basis is not exposed by Rune's builders",
+    "grid-column: CSS property \"grid-column\" has no Rune equivalent",
+    "align-content: CSS property \"align-content\" has no Rune equivalent",
+    "flex: flex calc(1/2 * 100%)",
+    "flex: flex calc(1/3 * 100%)"
+   ],
+   "partlyExamples": [
+    "column-gap: partly: Rune has one gap for both axes",
+    "row-gap: partly: Rune has one gap for both axes",
+    "align-items: partly: first baseline"
+   ],
+   "props": {
+    "full": [
+     "gap",
+     "flex-grow",
+     "flex-shrink"
+    ],
+    "partly": [
+     "flex",
+     "flex-direction",
+     "flex-wrap",
+     "column-gap",
+     "row-gap",
+     "align-items",
+     "justify-content",
+     "align-self"
+    ],
+    "not": [
+     "grid-column-end",
+     "grid-column-start",
+     "order",
+     "grid-row-end",
+     "grid-row-start",
+     "grid-auto-columns",
+     "grid-auto-rows",
+     "flex-basis",
+     "grid-column",
+     "align-content",
+     "grid-template-columns",
+     "grid-auto-flow",
+     "grid-template-rows",
+     "justify-items",
+     "justify-self",
+     "place-content",
+     "place-items",
+     "place-self",
+     "grid-row"
+    ]
+   }
+  },
+  "typography": {
+   "full": 387,
+   "partly": 6,
+   "not": 464,
+   "notExamples": [
+    "text-indent: CSS property \"text-indent\" has no Rune equivalent",
+    "text-underline-offset: CSS property \"text-underline-offset\" has no Rune equivalent",
+    "vertical-align: CSS property \"vertical-align\" has no Rune equivalent",
+    "text-transform: text-transform (transform the string in JavaScript)",
+    "content: CSS property \"content\" has no Rune equivalent",
+    "text-decoration-thickness: CSS property \"text-decoration-thickness\" has no Rune equivalent",
+    "text-decoration-color: CSS property \"text-decoration-color\" has no Rune equivalent",
+    "text-decoration-style: CSS property \"text-decoration-style\" has no Rune equivalent",
+    "font-variant-numeric: numeric font variants",
+    "font-family: font families other than sans and mono",
+    "font-stretch: CSS property \"font-stretch\" has no Rune equivalent",
+    "text-decoration-line: underline and strike-through on whole text (Rune has byte-range strikes)"
+   ],
+   "partlyExamples": [
+    "word-break: partly: wraps at the element width",
+    "white-space: partly: white-space break-spaces",
+    "white-space: partly: white-space pre",
+    "white-space: partly: white-space pre-line",
+    "white-space: partly: white-space pre-wrap"
+   ],
+   "props": {
+    "full": [
+     "letter-spacing",
+     "-webkit-font-smoothing",
+     "font-weight",
+     "font-style",
+     "line-height",
+     "font-size",
+     "text-overflow"
+    ],
+    "partly": [
+     "word-break",
+     "font-family",
+     "color",
+     "text-align",
+     "white-space"
+    ],
+    "not": [
+     "text-indent",
+     "text-underline-offset",
+     "vertical-align",
+     "text-transform",
+     "content",
+     "text-decoration-thickness",
+     "text-decoration-color",
+     "text-decoration-style",
+     "font-variant-numeric",
+     "font-stretch",
+     "text-decoration-line",
+     "list-style-type",
+     "list-style-image",
+     "list-style-position",
+     "color-scheme",
+     "tab-size",
+     "text-wrap",
+     "text-shadow"
+    ]
+   }
+  },
+  "spacing": {
+   "full": 1155,
+   "partly": 0,
+   "not": 83,
+   "notExamples": [
+    "margin: auto margins are not supported by Rune's builders",
+    "margin-bottom: auto margins are not supported by Rune's builders",
+    "margin-block-end: auto margins are not supported by Rune's builders",
+    "margin-block-start: auto margins are not supported by Rune's builders",
+    "margin-inline-end: auto margins are not supported by Rune's builders",
+    "margin-left: auto margins are not supported by Rune's builders",
+    "margin-right: auto margins are not supported by Rune's builders",
+    "margin-inline-start: auto margins are not supported by Rune's builders",
+    "margin-top: auto margins are not supported by Rune's builders",
+    "margin-inline: auto margins are not supported by Rune's builders",
+    "margin-block: auto margins are not supported by Rune's builders",
+    "selector: it styles children or siblings (a CSS selector Rune has no equivalent of)"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [
+     "padding",
+     "padding-bottom",
+     "padding-block-end",
+     "padding-block-start",
+     "padding-inline-end",
+     "padding-left",
+     "padding-right",
+     "padding-inline-start",
+     "padding-top",
+     "padding-inline",
+     "padding-block"
+    ],
+    "partly": [
+     "margin",
+     "margin-bottom",
+     "margin-block-end",
+     "margin-block-start",
+     "margin-inline-end",
+     "margin-left",
+     "margin-right",
+     "margin-inline-start",
+     "margin-top",
+     "margin-inline",
+     "margin-block"
+    ],
+    "not": []
+   }
+  },
+  "effects and shadows": {
+   "full": 343,
+   "partly": 3,
+   "not": 7083,
+   "notExamples": [
+    "mask-image: CSS property \"mask-image\" has no Rune equivalent",
+    "--tw-inset-shadow-color: its variable feeds a property Rune does not draw (--tw-inset-shadow-color)",
+    "mask-composite: CSS property \"mask-composite\" has no Rune equivalent",
+    "mask-mode: CSS property \"mask-mode\" has no Rune equivalent",
+    "mask-size: CSS property \"mask-size\" has no Rune equivalent",
+    "mask-position: CSS property \"mask-position\" has no Rune equivalent",
+    "--tw-mask-radial-shape: its variable feeds a property Rune does not draw (--tw-mask-radial-shape)",
+    "mask-clip: CSS property \"mask-clip\" has no Rune equivalent",
+    "mask-repeat: CSS property \"mask-repeat\" has no Rune equivalent",
+    "mask-origin: CSS property \"mask-origin\" has no Rune equivalent",
+    "--tw-mask-radial-position: its variable feeds a property Rune does not draw (--tw-mask-radial-position)",
+    "--tw-mask-radial-size: its variable feeds a property Rune does not draw (--tw-mask-radial-size)"
+   ],
+   "partlyExamples": [
+    "box-shadow: partly: inset shadows are not drawn"
+   ],
+   "props": {
+    "full": [
+     "opacity",
+     "--tw-shadow-color"
+    ],
+    "partly": [
+     "box-shadow"
+    ],
+    "not": [
+     "mask-image",
+     "--tw-inset-shadow-color",
+     "mask-composite",
+     "mask-mode",
+     "mask-size",
+     "mask-position",
+     "--tw-mask-radial-shape",
+     "mask-clip",
+     "mask-repeat",
+     "mask-origin",
+     "--tw-mask-radial-position",
+     "--tw-mask-radial-size",
+     "mask-type",
+     "mix-blend-mode",
+     "--tw-text-shadow-color"
+    ]
+   }
+  },
+  "borders and radius": {
+   "full": 1063,
+   "partly": 315,
+   "not": 3769,
+   "notExamples": [
+    "border-bottom-style: CSS property \"border-bottom-style\" has no Rune equivalent",
+    "border-bottom-color: CSS property \"border-bottom-color\" has no Rune equivalent",
+    "border-block-end-style: CSS property \"border-block-end-style\" has no Rune equivalent",
+    "border-block-end-color: CSS property \"border-block-end-color\" has no Rune equivalent",
+    "border-block-start-style: CSS property \"border-block-start-style\" has no Rune equivalent",
+    "border-block-start-color: CSS property \"border-block-start-color\" has no Rune equivalent",
+    "border-collapse: CSS property \"border-collapse\" has no Rune equivalent",
+    "border-color: currentColor is not tracked in Rune",
+    "border-style: border-style dashed (Rune has border_dash; not mapped)",
+    "border-style: border-style dotted (Rune has border_dash; not mapped)",
+    "border-style: border-style double (Rune has border_dash; not mapped)",
+    "border-inline-end-style: CSS property \"border-inline-end-style\" has no Rune equivalent"
+   ],
+   "partlyExamples": [
+    "outline-offset: partly: outline offset",
+    "outline-style: partly: outline width",
+    "outline-color: partly: outline colour"
+   ],
+   "props": {
+    "full": [
+     "--tw-ring-color",
+     "--tw-ring-inset",
+     "--tw-ring-offset-width",
+     "--tw-ring-offset-color",
+     "border-radius",
+     "border-bottom-right-radius",
+     "border-bottom-left-radius",
+     "border-start-end-radius",
+     "border-end-end-radius",
+     "border-end-start-radius",
+     "border-top-left-radius",
+     "border-top-right-radius",
+     "border-start-start-radius"
+    ],
+    "partly": [
+     "outline-offset",
+     "border-style",
+     "border-color",
+     "outline-style",
+     "outline-color"
+    ],
+    "not": [
+     "border-bottom-style",
+     "border-bottom-color",
+     "border-block-end-style",
+     "border-block-end-color",
+     "border-block-start-style",
+     "border-block-start-color",
+     "border-collapse",
+     "border-inline-end-style",
+     "border-inline-end-color",
+     "border-left-style",
+     "border-left-color",
+     "border-right-style",
+     "border-right-color",
+     "border-inline-start-style",
+     "border-inline-start-color",
+     "border-spacing",
+     "border-top-style",
+     "border-top-color",
+     "border-inline-style",
+     "border-inline-color",
+     "border-block-style",
+     "border-block-color",
+     "--tw-inset-ring-color"
+    ]
+   }
+  },
+  "transforms": {
+   "full": 347,
+   "partly": 42,
+   "not": 291,
+   "notExamples": [
+    "transform: transform functions (use translate/scale/rotate)",
+    "translate: percentage translations",
+    "backface-visibility: CSS property \"backface-visibility\" has no Rune equivalent",
+    "transform-origin: CSS property \"transform-origin\" has no Rune equivalent",
+    "perspective: CSS property \"perspective\" has no Rune equivalent",
+    "perspective-origin: CSS property \"perspective-origin\" has no Rune equivalent",
+    "rotate: rotate none",
+    "scale: scale none",
+    "transform-style: CSS property \"transform-style\" has no Rune equivalent",
+    "transform-box: CSS property \"transform-box\" has no Rune equivalent"
+   ],
+   "partlyExamples": [
+    "scale: partly: non-uniform scale: x used"
+   ],
+   "props": {
+    "full": [],
+    "partly": [
+     "rotate",
+     "transform",
+     "scale",
+     "translate"
+    ],
+    "not": [
+     "backface-visibility",
+     "transform-origin",
+     "perspective",
+     "perspective-origin",
+     "transform-style",
+     "transform-box"
+    ]
+   }
+  },
+  "interactivity": {
+   "full": 6,
+   "partly": 36,
+   "not": 2390,
+   "notExamples": [
+    "scroll-margin: CSS property \"scroll-margin\" has no Rune equivalent",
+    "scroll-margin-bottom: CSS property \"scroll-margin-bottom\" has no Rune equivalent",
+    "scroll-margin-block-end: CSS property \"scroll-margin-block-end\" has no Rune equivalent",
+    "scroll-margin-block-start: CSS property \"scroll-margin-block-start\" has no Rune equivalent",
+    "scroll-margin-inline-end: CSS property \"scroll-margin-inline-end\" has no Rune equivalent",
+    "scroll-margin-left: CSS property \"scroll-margin-left\" has no Rune equivalent",
+    "scroll-margin-right: CSS property \"scroll-margin-right\" has no Rune equivalent",
+    "scroll-margin-inline-start: CSS property \"scroll-margin-inline-start\" has no Rune equivalent",
+    "scroll-margin-top: CSS property \"scroll-margin-top\" has no Rune equivalent",
+    "scroll-margin-inline: CSS property \"scroll-margin-inline\" has no Rune equivalent",
+    "scroll-margin-block: CSS property \"scroll-margin-block\" has no Rune equivalent",
+    "accent-color: CSS property \"accent-color\" has no Rune equivalent"
+   ],
+   "partlyExamples": [
+    "cursor: partly: cursor is set by Rune per role"
+   ],
+   "props": {
+    "full": [
+     "appearance",
+     "will-change"
+    ],
+    "partly": [
+     "cursor"
+    ],
+    "not": [
+     "scroll-margin",
+     "scroll-margin-bottom",
+     "scroll-margin-block-end",
+     "scroll-margin-block-start",
+     "scroll-margin-inline-end",
+     "scroll-margin-left",
+     "scroll-margin-right",
+     "scroll-margin-inline-start",
+     "scroll-margin-top",
+     "scroll-margin-inline",
+     "scroll-margin-block",
+     "accent-color",
+     "caret-color",
+     "field-sizing",
+     "pointer-events",
+     "resize",
+     "scroll-behavior",
+     "scroll-padding",
+     "scroll-padding-bottom",
+     "scroll-padding-block-end",
+     "scroll-padding-block-start",
+     "scroll-padding-inline-end",
+     "scroll-padding-left",
+     "scroll-padding-right",
+     "scroll-padding-inline-start",
+     "scroll-padding-top",
+     "scroll-padding-inline",
+     "scroll-padding-block",
+     "scrollbar-width",
+     "scrollbar-gutter",
+     "scrollbar-color",
+     "scroll-snap-align",
+     "scroll-snap-stop",
+     "scroll-snap-type",
+     "--tw-scroll-snap-strictness",
+     "touch-action"
+    ]
+   }
+  },
+  "other": {
+   "full": 4,
+   "partly": 0,
+   "not": 407,
+   "notExamples": [
+    "selector: it styles children or siblings (a CSS selector Rune has no equivalent of)",
+    "container-type: CSS property \"container-type\" has no Rune equivalent",
+    "-webkit-box-decoration-break: CSS property \"-webkit-box-decoration-break\" has no Rune equivalent",
+    "caption-side: CSS property \"caption-side\" has no Rune equivalent",
+    "contain: CSS property \"contain\" has no Rune equivalent",
+    "-webkit-hyphens: CSS property \"-webkit-hyphens\" has no Rune equivalent",
+    "overscroll-behavior: CSS property \"overscroll-behavior\" has no Rune equivalent",
+    "overscroll-behavior-x: CSS property \"overscroll-behavior-x\" has no Rune equivalent",
+    "overscroll-behavior-y: CSS property \"overscroll-behavior-y\" has no Rune equivalent",
+    "selector: pseudo-elements (::before, ::placeholder ...)",
+    "table-layout: CSS property \"table-layout\" has no Rune equivalent",
+    "zoom: CSS property \"zoom\" has no Rune equivalent"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [
+     "-webkit-user-select"
+    ],
+    "partly": [],
+    "not": [
+     "selector",
+     "container-type",
+     "-webkit-box-decoration-break",
+     "caption-side",
+     "contain",
+     "-webkit-hyphens",
+     "overscroll-behavior",
+     "overscroll-behavior-x",
+     "overscroll-behavior-y",
+     "table-layout",
+     "zoom"
+    ]
+   }
+  },
+  "transitions and animation": {
+   "full": 23,
+   "partly": 5,
+   "not": 8,
+   "notExamples": [
+    "transition-delay: transition delays"
+   ],
+   "partlyExamples": [
+    "animation: partly: approximated with a renderer-owned loop",
+    "transition-timing-function: partly: easing cubic-bezier(0.4, 0, 1, 1) becomes a spring with no bounce",
+    "transition-timing-function: partly: easing linear becomes a spring with no bounce"
+   ],
+   "props": {
+    "full": [
+     "transition-duration",
+     "--tw-duration",
+     "--tw-ease",
+     "transition-property",
+     "transition-behavior"
+    ],
+    "partly": [
+     "animation",
+     "transition-timing-function"
+    ],
+    "not": [
+     "transition-delay"
+    ]
+   }
+  },
+  "filters": {
+   "full": 17,
+   "partly": 0,
+   "not": 416,
+   "notExamples": [
+    "-webkit-backdrop-filter: backdrop-filter brightness(0%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(50%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(75%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(90%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(95%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(100%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(105%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(110%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(125%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(150%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter brightness(200%) (only blur)",
+    "-webkit-backdrop-filter: backdrop-filter contrast(0%) (only blur)"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [],
+    "partly": [
+     "-webkit-backdrop-filter",
+     "filter"
+    ],
+    "not": [
+     "--tw-drop-shadow-color"
+    ]
+   }
+  },
+  "sizing": {
+   "full": 705,
+   "partly": 0,
+   "not": 310,
+   "notExamples": [
+    "block-size: size 1lh",
+    "block-size: size 100lvh",
+    "height: size 100dvw",
+    "height: size 1lh",
+    "height: size 100lvh",
+    "height: size 100lvw",
+    "height: size 100svw",
+    "inline-size: size 100dvw",
+    "inline-size: size 100lvw",
+    "inline-size: size 100svw",
+    "max-block-size: only point max_h lengths are supported",
+    "max-block-size: size 1lh"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [],
+    "partly": [
+     "block-size",
+     "width",
+     "height",
+     "inline-size",
+     "max-block-size",
+     "max-height",
+     "max-inline-size",
+     "max-width",
+     "min-block-size",
+     "min-height",
+     "min-inline-size",
+     "min-width"
+    ],
+    "not": []
+   }
+  },
+  "ours (rune.css)": {
+   "full": 21,
+   "partly": 0,
+   "not": 0,
+   "notExamples": [],
+   "partlyExamples": [],
+   "props": {
+    "full": [
+     "--rune-enter",
+     "--rune-exit",
+     "--rune-group",
+     "--rune-loop",
+     "--rune-spring"
+    ],
+    "partly": [],
+    "not": []
+   }
+  },
+  "svg": {
+   "full": 0,
+   "partly": 0,
+   "not": 604,
+   "notExamples": [
+    "fill: SVG fill",
+    "stroke-width: SVG stroke",
+    "stroke: SVG stroke"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [],
+    "partly": [],
+    "not": [
+     "fill",
+     "stroke-width",
+     "stroke"
+    ]
+   }
+  },
+  "accessibility": {
+   "full": 0,
+   "partly": 0,
+   "not": 2,
+   "notExamples": [
+    "forced-color-adjust: CSS property \"forced-color-adjust\" has no Rune equivalent"
+   ],
+   "partlyExamples": [],
+   "props": {
+    "full": [],
+    "partly": [],
+    "not": [
+     "forced-color-adjust"
+    ]
+   }
+  }
+ },
+ "properties": {
+  "background-image": {
+   "family": "backgrounds and gradients",
+   "full": 32,
+   "partly": 0,
+   "not": 27
+  },
+  "bottom": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 125
+  },
+  "grid-column-end": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 27
+  },
+  "grid-column-start": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 27
+  },
+  "inset-inline-end": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 130
+  },
+  "text-indent": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "inset": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "inset-block-end": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 125
+  },
+  "inset-block-start": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "inset-inline-start": {
+   "family": "layout",
+   "full": 72,
+   "partly": 0,
+   "not": 58
+  },
+  "inset-inline": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "inset-block": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "left": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "margin": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "mask-image": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 6409
+  },
+  "margin-bottom": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-block-end": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-block-start": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-inline-end": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-left": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-right": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-inline-start": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-top": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-inline": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "margin-block": {
+   "family": "spacing",
+   "full": 70,
+   "partly": 0,
+   "not": 1
+  },
+  "order": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 26
+  },
+  "outline-offset": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 10,
+   "not": 0
+  },
+  "right": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 125
+  },
+  "rotate": {
+   "family": "transforms",
+   "full": 18,
+   "partly": 0,
+   "not": 1
+  },
+  "transform": {
+   "family": "transforms",
+   "full": 1,
+   "partly": 0,
+   "not": 93
+  },
+  "grid-row-end": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 27
+  },
+  "grid-row-start": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 27
+  },
+  "scale": {
+   "family": "transforms",
+   "full": 47,
+   "partly": 42,
+   "not": 1
+  },
+  "scroll-margin": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-bottom": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-block-end": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-block-start": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-inline-end": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-left": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-right": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-inline-start": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-top": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-inline": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "scroll-margin-block": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 70
+  },
+  "selector": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 757
+  },
+  "top": {
+   "family": "layout",
+   "full": 70,
+   "partly": 0,
+   "not": 55
+  },
+  "letter-spacing": {
+   "family": "typography",
+   "full": 12,
+   "partly": 0,
+   "not": 0
+  },
+  "translate": {
+   "family": "transforms",
+   "full": 281,
+   "partly": 0,
+   "not": 163
+  },
+  "text-underline-offset": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 11
+  },
+  "z-index": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 13
+  },
+  "container-type": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "position": {
+   "family": "layout",
+   "full": 3,
+   "partly": 0,
+   "not": 4
+  },
+  "accent-color": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 300
+  },
+  "vertical-align": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 8
+  },
+  "animation": {
+   "family": "transitions and animation",
+   "full": 2,
+   "partly": 3,
+   "not": 0
+  },
+  "-webkit-font-smoothing": {
+   "family": "typography",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "appearance": {
+   "family": "interactivity",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "aspect-ratio": {
+   "family": "layout",
+   "full": 2,
+   "partly": 0,
+   "not": 1
+  },
+  "grid-auto-columns": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "grid-auto-rows": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "-webkit-backdrop-filter": {
+   "family": "filters",
+   "full": 8,
+   "partly": 0,
+   "not": 66
+  },
+  "backface-visibility": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "flex-basis": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 76
+  },
+  "background-color": {
+   "family": "backgrounds and gradients",
+   "full": 297,
+   "partly": 0,
+   "not": 2
+  },
+  "background-size": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "background-blend-mode": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 16
+  },
+  "background-position": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "background-clip": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "background-attachment": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "background-repeat": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "background-origin": {
+   "family": "backgrounds and gradients",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "display": {
+   "family": "layout",
+   "full": 5,
+   "partly": 2,
+   "not": 14
+  },
+  "block-size": {
+   "family": "sizing",
+   "full": 69,
+   "partly": 0,
+   "not": 2
+  },
+  "filter": {
+   "family": "filters",
+   "full": 9,
+   "partly": 0,
+   "not": 51
+  },
+  "border-style": {
+   "family": "borders and radius",
+   "full": 7,
+   "partly": 0,
+   "not": 4
+  },
+  "border-color": {
+   "family": "borders and radius",
+   "full": 297,
+   "partly": 0,
+   "not": 2
+  },
+  "border-bottom-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-bottom-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-block-end-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-block-end-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-block-start-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-block-start-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-collapse": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "border-inline-end-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-inline-end-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-left-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-left-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-right-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-right-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-inline-start-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-inline-start-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-spacing": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 105
+  },
+  "border-top-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-top-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-inline-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-inline-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "border-block-style": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "border-block-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "box-sizing": {
+   "family": "layout",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "-webkit-box-decoration-break": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "break-after": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 8
+  },
+  "word-break": {
+   "family": "typography",
+   "full": 0,
+   "partly": 2,
+   "not": 0
+  },
+  "break-before": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 8
+  },
+  "break-inside": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "overflow-wrap": {
+   "family": "layout",
+   "full": 0,
+   "partly": 4,
+   "not": 0
+  },
+  "text-transform": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "caption-side": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "caret-color": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "clear": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "grid-column": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 14
+  },
+  "visibility": {
+   "family": "layout",
+   "full": 2,
+   "partly": 1,
+   "not": 0
+  },
+  "columns": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 26
+  },
+  "contain": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 8
+  },
+  "width": {
+   "family": "sizing",
+   "full": 151,
+   "partly": 0,
+   "not": 8
+  },
+  "align-content": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 11
+  },
+  "content": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 1
+  },
+  "cursor": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 36,
+   "not": 0
+  },
+  "text-decoration-thickness": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "text-decoration-color": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "text-decoration-style": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "transition-delay": {
+   "family": "transitions and animation",
+   "full": 0,
+   "partly": 0,
+   "not": 8
+  },
+  "font-variant-numeric": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "--tw-drop-shadow-color": {
+   "family": "filters",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "transition-duration": {
+   "family": "transitions and animation",
+   "full": 8,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-duration": {
+   "family": "transitions and animation",
+   "full": 1,
+   "partly": 0,
+   "not": 0
+  },
+  "transition-timing-function": {
+   "family": "transitions and animation",
+   "full": 2,
+   "partly": 2,
+   "not": 0
+  },
+  "--tw-ease": {
+   "family": "transitions and animation",
+   "full": 1,
+   "partly": 0,
+   "not": 0
+  },
+  "--rune-enter": {
+   "family": "ours (rune.css)",
+   "full": 7,
+   "partly": 0,
+   "not": 0
+  },
+  "--rune-exit": {
+   "family": "ours (rune.css)",
+   "full": 6,
+   "partly": 0,
+   "not": 0
+  },
+  "field-sizing": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "fill": {
+   "family": "svg",
+   "full": 0,
+   "partly": 0,
+   "not": 300
+  },
+  "flex": {
+   "family": "flexbox and grid",
+   "full": 15,
+   "partly": 0,
+   "not": 26
+  },
+  "flex-direction": {
+   "family": "flexbox and grid",
+   "full": 2,
+   "partly": 0,
+   "not": 2
+  },
+  "flex-wrap": {
+   "family": "flexbox and grid",
+   "full": 2,
+   "partly": 0,
+   "not": 1
+  },
+  "float": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "font-weight": {
+   "family": "typography",
+   "full": 9,
+   "partly": 0,
+   "not": 0
+  },
+  "font-family": {
+   "family": "typography",
+   "full": 2,
+   "partly": 0,
+   "not": 1
+  },
+  "font-stretch": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 19
+  },
+  "forced-color-adjust": {
+   "family": "accessibility",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "--tw-gradient-from-position": {
+   "family": "backgrounds and gradients",
+   "full": 21,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-gradient-from": {
+   "family": "backgrounds and gradients",
+   "full": 299,
+   "partly": 0,
+   "not": 0
+  },
+  "gap": {
+   "family": "flexbox and grid",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "column-gap": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 35,
+   "not": 0
+  },
+  "row-gap": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 35,
+   "not": 0
+  },
+  "grid-template-columns": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 14
+  },
+  "grid-auto-flow": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "grid-template-rows": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 14
+  },
+  "flex-grow": {
+   "family": "flexbox and grid",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "height": {
+   "family": "sizing",
+   "full": 69,
+   "partly": 0,
+   "not": 5
+  },
+  "--rune-group": {
+   "family": "ours (rune.css)",
+   "full": 1,
+   "partly": 0,
+   "not": 0
+  },
+  "-webkit-hyphens": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "inline-size": {
+   "family": "sizing",
+   "full": 80,
+   "partly": 0,
+   "not": 3
+  },
+  "box-shadow": {
+   "family": "effects and shadows",
+   "full": 22,
+   "partly": 3,
+   "not": 1
+  },
+  "--tw-inset-ring-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 0,
+   "not": 299
+  },
+  "--tw-inset-shadow-color": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 300
+  },
+  "isolation": {
+   "family": "layout",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "font-style": {
+   "family": "typography",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "align-items": {
+   "family": "flexbox and grid",
+   "full": 5,
+   "partly": 1,
+   "not": 2
+  },
+  "justify-content": {
+   "family": "flexbox and grid",
+   "full": 7,
+   "partly": 0,
+   "not": 4
+  },
+  "justify-items": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 7
+  },
+  "justify-self": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 7
+  },
+  "line-height": {
+   "family": "typography",
+   "full": 41,
+   "partly": 0,
+   "not": 0
+  },
+  "overflow": {
+   "family": "layout",
+   "full": 11,
+   "partly": 0,
+   "not": 2
+  },
+  "text-decoration-line": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "list-style-type": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "list-style-image": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 1
+  },
+  "list-style-position": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "--rune-loop": {
+   "family": "ours (rune.css)",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "mask-composite": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "mask-mode": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "mask-size": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "mask-position": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "--tw-mask-radial-shape": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "mask-clip": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 7
+  },
+  "mask-repeat": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "mask-origin": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "--tw-mask-radial-position": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "--tw-mask-radial-size": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "mask-type": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "max-block-size": {
+   "family": "sizing",
+   "full": 35,
+   "partly": 0,
+   "not": 36
+  },
+  "max-height": {
+   "family": "sizing",
+   "full": 35,
+   "partly": 0,
+   "not": 39
+  },
+  "max-inline-size": {
+   "family": "sizing",
+   "full": 48,
+   "partly": 0,
+   "not": 35
+  },
+  "max-width": {
+   "family": "sizing",
+   "full": 48,
+   "partly": 0,
+   "not": 38
+  },
+  "min-block-size": {
+   "family": "sizing",
+   "full": 36,
+   "partly": 0,
+   "not": 35
+  },
+  "min-height": {
+   "family": "sizing",
+   "full": 36,
+   "partly": 0,
+   "not": 38
+  },
+  "min-inline-size": {
+   "family": "sizing",
+   "full": 49,
+   "partly": 0,
+   "not": 34
+  },
+  "min-width": {
+   "family": "sizing",
+   "full": 49,
+   "partly": 0,
+   "not": 37
+  },
+  "mix-blend-mode": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 18
+  },
+  "object-position": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "object-fit": {
+   "family": "layout",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "opacity": {
+   "family": "effects and shadows",
+   "full": 21,
+   "partly": 0,
+   "not": 0
+  },
+  "transform-origin": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "outline-style": {
+   "family": "borders and radius",
+   "full": 5,
+   "partly": 6,
+   "not": 1
+  },
+  "outline-color": {
+   "family": "borders and radius",
+   "full": 0,
+   "partly": 299,
+   "not": 0
+  },
+  "overflow-x": {
+   "family": "layout",
+   "full": 0,
+   "partly": 1,
+   "not": 4
+  },
+  "overflow-y": {
+   "family": "layout",
+   "full": 0,
+   "partly": 1,
+   "not": 4
+  },
+  "overscroll-behavior": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "overscroll-behavior-x": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "overscroll-behavior-y": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "padding": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-bottom": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-block-end": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-block-start": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-inline-end": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "perspective": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "perspective-origin": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 9
+  },
+  "padding-left": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "place-content": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 10
+  },
+  "place-items": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 7
+  },
+  "place-self": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 7
+  },
+  "pointer-events": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "padding-right": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-inline-start": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-top": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-inline": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "padding-block": {
+   "family": "spacing",
+   "full": 35,
+   "partly": 0,
+   "not": 0
+  },
+  "resize": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "--tw-ring-color": {
+   "family": "borders and radius",
+   "full": 299,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-ring-inset": {
+   "family": "borders and radius",
+   "full": 1,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-ring-offset-width": {
+   "family": "borders and radius",
+   "full": 5,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-ring-offset-color": {
+   "family": "borders and radius",
+   "full": 299,
+   "partly": 0,
+   "not": 0
+  },
+  "border-radius": {
+   "family": "borders and radius",
+   "full": 10,
+   "partly": 0,
+   "not": 0
+  },
+  "border-bottom-right-radius": {
+   "family": "borders and radius",
+   "full": 20,
+   "partly": 0,
+   "not": 0
+  },
+  "border-bottom-left-radius": {
+   "family": "borders and radius",
+   "full": 10,
+   "partly": 0,
+   "not": 0
+  },
+  "border-start-end-radius": {
+   "family": "borders and radius",
+   "full": 20,
+   "partly": 0,
+   "not": 0
+  },
+  "border-end-end-radius": {
+   "family": "borders and radius",
+   "full": 10,
+   "partly": 0,
+   "not": 0
+  },
+  "border-end-start-radius": {
+   "family": "borders and radius",
+   "full": 10,
+   "partly": 0,
+   "not": 0
+  },
+  "border-top-left-radius": {
+   "family": "borders and radius",
+   "full": 30,
+   "partly": 0,
+   "not": 0
+  },
+  "border-top-right-radius": {
+   "family": "borders and radius",
+   "full": 20,
+   "partly": 0,
+   "not": 0
+  },
+  "border-start-start-radius": {
+   "family": "borders and radius",
+   "full": 20,
+   "partly": 0,
+   "not": 0
+  },
+  "grid-row": {
+   "family": "flexbox and grid",
+   "full": 0,
+   "partly": 0,
+   "not": 14
+  },
+  "color-scheme": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "scroll-behavior": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "scroll-padding": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-bottom": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-block-end": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-block-start": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-inline-end": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-left": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-right": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-inline-start": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-top": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-inline": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scroll-padding-block": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 35
+  },
+  "scrollbar-width": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "scrollbar-gutter": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "scrollbar-color": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 598
+  },
+  "-webkit-user-select": {
+   "family": "other",
+   "full": 4,
+   "partly": 0,
+   "not": 0
+  },
+  "align-self": {
+   "family": "flexbox and grid",
+   "full": 6,
+   "partly": 0,
+   "not": 3
+  },
+  "--tw-shadow-color": {
+   "family": "effects and shadows",
+   "full": 300,
+   "partly": 0,
+   "not": 0
+  },
+  "flex-shrink": {
+   "family": "flexbox and grid",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "scroll-snap-align": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "scroll-snap-stop": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "scroll-snap-type": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "--tw-scroll-snap-strictness": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "--rune-spring": {
+   "family": "ours (rune.css)",
+   "full": 5,
+   "partly": 0,
+   "not": 0
+  },
+  "stroke-width": {
+   "family": "svg",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "stroke": {
+   "family": "svg",
+   "full": 0,
+   "partly": 0,
+   "not": 300
+  },
+  "tab-size": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 3
+  },
+  "table-layout": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "font-size": {
+   "family": "typography",
+   "full": 13,
+   "partly": 0,
+   "not": 0
+  },
+  "color": {
+   "family": "typography",
+   "full": 297,
+   "partly": 0,
+   "not": 2
+  },
+  "text-wrap": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 4
+  },
+  "text-align": {
+   "family": "typography",
+   "full": 5,
+   "partly": 0,
+   "not": 1
+  },
+  "text-overflow": {
+   "family": "typography",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "text-shadow": {
+   "family": "typography",
+   "full": 0,
+   "partly": 0,
+   "not": 6
+  },
+  "--tw-text-shadow-color": {
+   "family": "effects and shadows",
+   "full": 0,
+   "partly": 0,
+   "not": 300
+  },
+  "--tw-gradient-to-position": {
+   "family": "backgrounds and gradients",
+   "full": 21,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-gradient-to": {
+   "family": "backgrounds and gradients",
+   "full": 299,
+   "partly": 0,
+   "not": 0
+  },
+  "touch-action": {
+   "family": "interactivity",
+   "full": 0,
+   "partly": 0,
+   "not": 10
+  },
+  "transform-style": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 2
+  },
+  "transform-box": {
+   "family": "transforms",
+   "full": 0,
+   "partly": 0,
+   "not": 5
+  },
+  "transition-property": {
+   "family": "transitions and animation",
+   "full": 7,
+   "partly": 0,
+   "not": 0
+  },
+  "transition-behavior": {
+   "family": "transitions and animation",
+   "full": 2,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-gradient-via-position": {
+   "family": "backgrounds and gradients",
+   "full": 21,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-gradient-via": {
+   "family": "backgrounds and gradients",
+   "full": 299,
+   "partly": 0,
+   "not": 0
+  },
+  "--tw-gradient-via-stops": {
+   "family": "backgrounds and gradients",
+   "full": 1,
+   "partly": 0,
+   "not": 0
+  },
+  "white-space": {
+   "family": "typography",
+   "full": 2,
+   "partly": 4,
+   "not": 0
+  },
+  "will-change": {
+   "family": "interactivity",
+   "full": 4,
+   "partly": 0,
+   "not": 0
+  },
+  "zoom": {
+   "family": "other",
+   "full": 0,
+   "partly": 0,
+   "not": 10
+  }
+ }
+}

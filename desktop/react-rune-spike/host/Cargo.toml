@@ -1,0 +1,62 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+# The Rune host for React: a Node-API addon (napi-rs) that runs Rune on the process's main
+# thread and takes patches from JavaScript running in a worker thread.
+#
+# Rune is used from the checkout the earlier proof left in the machine (`~/rune-spike/rune`,
+# commit 2276b3dec29c5a7b4e03c38ee813e25e446d3348), through the relative path below: this crate
+# is synced to `~/rr-spike/host`. The patches are Rune's own list from its root Cargo.toml.
+[package]
+name = "rune_react_host"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rune = { path = "../../rune-spike/rune/crates/rune", features = ["tooling"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
+napi-derive = "=3.8.0"
+
+[build-dependencies]
+napi-build = "=2.7.0"
+
+[patch.crates-io]
+wgpu = { path = "../../rune-spike/rune/vendor/wgpu" }
+wgpu-hal = { path = "../../rune-spike/rune/vendor/wgpu-hal" }
+naga = { path = "../../rune-spike/rune/vendor/naga" }
+winit = { path = "../../rune-spike/rune/vendor/winit" }
+sctk-adwaita = { path = "../../rune-spike/rune/vendor/sctk-adwaita" }
+parley_engine = { path = "../../rune-spike/rune/vendor/parley_engine" }
+
+# Rune's own release profile, as the earlier proof used, so sizes and speed match what it ships.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.build-override]
+opt-level = 2
+
+[profile.release.package.rune]
+codegen-units = 16
+[profile.release.package.rune-text]
+codegen-units = 8
+[profile.release.package.rune-render]
+codegen-units = 8
+[profile.release.package.rune-motion]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-taffy]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
