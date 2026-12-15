@@ -178,3 +178,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D53](D053-native-text-controls-on-macos.md) | On macOS, text handling uses the platform's native controls | decided | 2026-12-14 |
 | [D54](D054-no-gtk-dependency-optimise-for-speed.md) | The framework does not depend on GTK and is optimised for speed | decided | 2026-12-14 |
 | [D55](D055-linux-platform-pieces-are-ours.md) | On our platform, controls and accessibility are built by us, not inherited | decided | 2026-12-14 |
+| [D56](D056-accessibility-on-macos-is-required.md) | Accessibility on macOS is required of the framework | decided | 2026-12-15 |
