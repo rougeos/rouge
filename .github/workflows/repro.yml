@@ -57,7 +57,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner (no cache of our own elements)
       run: |
-        [ "$KERNEL" = rouge ] && echo "ELEMENTS=kernel/linux.bst kernel/relink-kit.bst $ELEMENTS" >> "$GITHUB_ENV"
+        e="$ELEMENTS"
+        [ "$KERNEL" = rouge ] && e="kernel/linux.bst kernel/relink-kit.bst $e"
+        # Nvidia's driver, in the x86_64 TEST image with our kernel (spec 28).
+        [ "$KERNEL" = rouge ] && [ "$ARCH" = x86_64 ] && e="$e nvidia/kernel-modules.bst nvidia/userspace.bst test/nvidia-lab.bst"
+        echo "ELEMENTS=$e" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         mkdir -p out/elements
         { echo "copy=${{ matrix.copy }} runner=$(hostname) kernel=$(uname -r) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"; } | tee out/host.txt

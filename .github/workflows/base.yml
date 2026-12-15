@@ -276,7 +276,7 @@ jobs:
   # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
     needs: image
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || github.ref == 'refs/heads/base/nvidia' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read

@@ -106,8 +106,16 @@ config:
     # BuildStream's default compiler and linker flags are for user space;
     # Nvidia's makefiles pass LDFLAGS straight to ld, which refuses
     # "-Wl,-z,relro,-z,now". The modules get only their own flags.
+    # Bit for bit (D10): Nvidia's makefiles (utils.mk) write the build
+    # user, host and time into each module's identification string
+    # ("Release Build (user@host) <date>"). They get the same fixed values
+    # as the kernel (KBUILD_BUILD_USER, KBUILD_BUILD_TIMESTAMP).
     env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
-      make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux"
+      make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux" \
+        NV_BUILD_USER="${KBUILD_BUILD_USER}" NV_BUILD_HOST=rouge \
+        DATE="echo ${KBUILD_BUILD_TIMESTAMP}"
+    # The identification string as built, for the record.
+    strings nvidia/kernel-open/nvidia.ko | grep 'nvidia id:' || echo 'no identification string found'
 
     dest="%{install-root}${kmods}/extra"
     install -d "${dest}"
