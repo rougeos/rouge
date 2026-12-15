@@ -1,6 +1,6 @@
 # 28 — Hardware differences: which need their own image, and the first Nvidia proof
 
-**Status: proposal, 2026-12-15. Nothing here is decided.** A delegated agent wrote this on branch `base/nvidia`, for Q128.
+**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Open: Nvidia's files in what we publish, and an image for older cards on the closed 580 driver (Q135). The Nvidia image itself is not built yet.
 
 D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
 
@@ -8,15 +8,15 @@ D137 set the direction: one image, with a profile per machine. The owner has sin
 - If Nvidia is the only addition large enough to justify it, a separate image is justified. Later he added that it need not be the base image's layers plus one: the image will most likely be cut into layers by a content-based tool (chunkah, as Universal Blue's BuildStream image does), which does not guarantee shared layers between two images. What matters is that the Nvidia image is built from the same elements in the same commit, sealed and signed on its own, and always released together with the base.
 - He asked whether some hardware needs a different kernel, as Bazzite ships one.
 
-This document therefore counts the real candidates first, on two separate axes: extra files, and a different kernel build. It then designs around the result. Section 10 records the first Nvidia driver built for our image. It went into the lab's TEST image only, whatever this proposal says.
+This document therefore counts the real candidates first, on two separate axes: extra files, and a different kernel build. It then designs around the result. Section 10 records the first Nvidia driver built for our image. It went into the lab's TEST image only.
 
 Claims about other projects carry a link. Anything not confirmed from a primary source (the kernel, the project's own repository or documentation, the vendor) is marked **(unverified)**.
 
-## 1. Summary of the proposal (the owner decides)
+## 1. What was decided (D142)
 
 - **Large additions: Nvidia only.** On x86_64, Nvidia's driver is the only addition too large, too proprietary or too conflicting to put in every image (section 4). Everything else realistic is in the kernel tree and linux-firmware, or is a small module or package that can sit in every image and load on detection.
 - **Kernel builds: one per architecture.** One kernel build with a broad configuration serves every realistic x86_64 machine and generic aarch64. Apple Silicon is the exception: it needs a different kernel tree and page size, so it is a separate image whatever we decide here (section 5).
-- **Images:** x86_64 gets two, the base and Nvidia (the base's elements plus Nvidia's). aarch64 gets one, plus an Apple image if Apple Silicon is taken on. A third x86_64 image, for older Nvidia cards on the closed 580 driver, is optional, and is worth it at most until that driver's support ends (section 6).
+- **Images:** x86_64 gets two, the base and Nvidia (the base's elements plus Nvidia's). The Nvidia image need not be the base's layers plus one: shared layers are welcome, not required (D141). aarch64 gets one, plus an Apple image if Apple Silicon is taken on. A third x86_64 image, for older Nvidia cards on the closed 580 driver, is undecided (Q135); it would be worth it at most until that driver's support ends (section 6).
 - **Every image is one signed unit.** The Nvidia image is built, sealed and published in the same run as the base, from the same commit. Its modules are built against that run's kernel and signed in the same sealing step. Driver and kernel can never be out of step (sections 7 and 8).
 - **Small differences** (module options, quirks, power tuning, udev rules, small firmware, small modules) live in every image and are switched on by detection, matched on DMI and PCI identifiers (section 8.6).
 - **What would change this:** per-processor-level kernels in the manner of CachyOS (D132) would multiply the count, the Nvidia image included (section 6).
@@ -142,7 +142,7 @@ This remains a valid choice if the owner accepts both costs.
 
 ### 7.2 A separate Nvidia image, built and released with the base
 
-**Proposed**, and detailed in section 8.
+**Chosen** (D142), and detailed in section 8.
 
 - **Atomic:** yes.
 - **Simplicity:** costs one more seal, test pass and published image per architecture, and a switch offered when the GPU changes.
@@ -157,7 +157,7 @@ The Nvidia files as a `systemd-sysext` image with a signed dm-verity root hash, 
 - **Integrity:** possible. The kernel can check a signed root hash (`DM_VERITY_VERIFY_ROOTHASH_SIG`, [kernel docs](https://docs.kernel.org/admin-guide/device-mapper/verity.html)). Our image masks sysext today (spec 21 section 2.7).
 - **Timing:** extensions merge after udev has started, so a re-trigger is needed. An extension's own `modules.dep` would hide the kernel's (unverified).
 - **Size:** the one advantage: only Nvidia machines carry it.
-- **Not proposed.**
+- **Not chosen.**
 
 ### 7.4 Other mechanisms
 
@@ -169,7 +169,7 @@ Both are option 7.3 with a purpose-built updater.
 - **UKI add-ons** are too small for a driver. They could carry a machine profile's kernel options, but cannot be revoked and sit outside bootc's updates (spec 21 section 2.7).
 - **Building on the machine** (akmods, DKMS: [RPM Fusion](https://rpmfusion.org/Howto/NVIDIA)) signs modules with a key on the machine. That breaks D102. Rejected.
 
-## 8. The proposed design: a base image and an Nvidia image
+## 8. The design: a base image and an Nvidia image
 
 ### 8.1 What is built
 
@@ -263,18 +263,18 @@ The userspace files and GSP firmware are covered by the "NVIDIA Driver License A
 
 The kernel modules are built from Nvidia's open-source repository, dual-licensed MIT and GPL-2.0 ([open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)). They carry none of these terms.
 
-**What the lab proof does.** The public lab package `ghcr.io/rougeos/rouge-lab`, at the commits of `base/nvidia`, contains `nvidia-smi`, `libnvidia-ml` and the GSP firmware:
+**What the lab proof did.** Two tags of the public lab package `ghcr.io/rougeos/rouge-lab`, built from `base/nvidia` (`05c0bb6…` and `3ce772d…`), contain `nvidia-smi`, `libnvidia-ml` and the GSP firmware:
 
 - unmodified, each checked against Nvidia's package at build time;
 - with the agreement at `/usr/share/licenses/nvidia-driver/LICENSE`.
 
-That follows 1.1(d) as I read it, but it is the first time Nvidia's files appear in something we publish. **The owner should confirm this, or those tags should be deleted.**
+That follows 1.1(d) as I read it, but it is the first time Nvidia's files appear in something we publish. Whether those tags stay, and whether the lab image built from `main` may carry Nvidia's files, is the owner's question (Q135). Until it is answered, pushes to `base/nvidia` build and test but publish no image.
 
 Whether the product ships Nvidia's files to everyone (7.1) or to Nvidia users only (7.2) is the owner's question.
 
 ## 10. The lab proof: Nvidia's driver on Station01
 
-For this first proof the driver went into the lab's TEST image only (x86_64, our kernel), whatever sections 1 to 9 propose. The product image is unchanged.
+For this first proof the driver went into the lab's TEST image only (x86_64, our kernel). The product image is unchanged.
 
 ### 10.1 What was built
 
