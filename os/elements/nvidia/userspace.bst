@@ -37,7 +37,7 @@ config:
     skip=$(head -n 20 nvidia.run | sed -n 's/^skip=//p')
     [ -n "${skip}" ]
     mkdir nv
-    tail -n +"${skip}" nvidia.run | zstd -d | tar -xf - -C nv
+    tail -n +"${skip}" nvidia.run | zstd -d | tar --no-same-owner -xf - -C nv
     fw="%{install-root}%{indep-libdir}/firmware/nvidia/%{nv-version}"
     install -d "${fw}"
     for f in gsp_ga10x.bin gsp_tu10x.bin ucodes_ga10x.bin ucodes_tu10x.bin; do
