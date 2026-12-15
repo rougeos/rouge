@@ -133,6 +133,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | decided | 2026-12-14 |
 | [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
 | [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
+| [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
 
 ### Agents and safety
 
