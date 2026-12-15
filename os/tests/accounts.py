@@ -469,7 +469,7 @@ def part_o():
     h = b.ag("hostile", timeout=1800)["result"]
     record("O13", "A link planted where a folder's mount point was does not get the folder bound elsewhere",
            "with a link to /run/ag-target at the user's name on the users' partition, the sign-in does not bind "
-           "anything on /run/ag-target", h["a"].get("bound_over_target") is False, json.dumps(h, indent=1))
+           "anything on /run/ag-target", h["a"].get("created") and h["a"].get("bound_over_target") is False, json.dumps(h, indent=1))
     record("O14", "Creating an account does not follow a link planted at its name",
            "with a link to /run/ag-chmod (mode 0755) at the new user's name, creating the account leaves its mode 0755",
            h["b"].get("created") is True and h["b"].get("target_mode") == "0o755", json.dumps(h["b"]))

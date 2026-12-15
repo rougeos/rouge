@@ -725,24 +725,25 @@ def cmd_hostile():
     res = {"images": IMAGES}
     # (a) A link where a folder's mount point would be, to a directory of
     # the system: signing in must not bind the folder there.
+    # A throwaway account: the part's own users may have been wiped by now.
     target = "/run/ag-target"
     os.makedirs(target, exist_ok=True)
-    link = f"{IMAGES}/u2"
+    pw4 = _account("u4")
+    link = f"{IMAGES}/u4"
     if os.path.isdir(link) and not os.path.islink(link):
         os.rmdir(link)
     if not os.path.lexists(link):
         os.symlink(target, link)
-    if is_open("u2"):
-        signout("u2")
-    ok, reply, _ = fe("signin", "u2", env={"PASSWORD": S["users"]["u2"]["pw"]})
+    ok, reply, _ = fe("signin", "u4", env={"PASSWORD": pw4 or ""})
     bound = _mounted(target)
-    res["a"] = {"signin_ok": ok, "error": reply.get("error"), "bound_over_target": bound}
+    res["a"] = {"created": pw4 is not None, "signin_ok": ok, "error": reply.get("error"), "bound_over_target": bound}
     if bound:
         subprocess.run(["umount", "-R", "-l", target], check=False)
-    fe("signout", "u2")
+    fe("signout", "u4")
     os.unlink(link)
     if IMAGES == "/home":
         os.mkdir(link, 0o700)
+    _drop("u4")
     # (b) A link at the name of an account about to be made, to a directory
     # of the system: creating the account must not change its mode.
     target = "/run/ag-chmod"
