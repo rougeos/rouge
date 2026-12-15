@@ -132,6 +132,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
 | [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | decided | 2026-12-14 |
 | [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
+| [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
 
 ### Agents and safety
 

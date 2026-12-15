@@ -41,7 +41,7 @@ None yet. The requirement was stated without alternatives, and the choices that 
 ## What it costs
 
 - A service to receive reports, and the duty to look after what it receives.
-- A trust cost: the product is planned as open source, installed by others, and built around the user's data staying in the user's folder. Reporting that is not plainly limited and visible would work against that. This is the orchestrator's note, not something the owner said.
+- A trust cost: the product is planned as open source, installed by others, and built around the user's data staying in the user's folder. Reporting that is not plainly limited and visible would work against that. This is the orchestrator's note. The owner's answer to it is [D139](D139-open-source-product-standard.md): the OS is open source, the standard is a commercial product's, and the services might not be open.
 
 ## Related
 
