@@ -20,7 +20,7 @@ use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -34,8 +34,7 @@ const AREA: &str = "/var/lib/rouge/area/accounts";
 const PAUSE: &str = "/run/rouge/accounts/test-pause";
 #[cfg(feature = "test-hook")]
 const PAUSED: &str = "/run/rouge/accounts/test-paused";
-const UID_MIN: u32 = 1000;
-const UID_MAX: u32 = 59999;
+use crate::record::{UID_MAX, UID_MIN};
 
 type R = Result<Value, String>;
 
@@ -140,9 +139,19 @@ fn recover(name: &str) -> Res<()> {
 /// Run `f` with the user's lock held, after recovering the user, and
 /// recover again if it fails (spec 26 section 8).
 fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
+    with_user_as(name, false, f)
+}
+
+/// With `despite_repair`, a request still runs when the user's intent is
+/// one recovery will not act on by itself (spec 26 section 6.1): sign-in
+/// (the recovery key passes the full check), sign-out and wipe.
+fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
     let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
-    recover(name)?;
+    match recover(name) {
+        Err(e) if despite_repair && e.starts_with(steps::NEEDS_REPAIR) => eprintln!("{name:?}: {e}"),
+        r => r?,
+    }
     let r = f();
     if r.is_err() {
         if let Err(e) = recover(name) {
@@ -155,24 +164,6 @@ fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
 
 fn admins() -> Result<Vec<String>, String> {
     Ok(svc().area.records()?.into_iter().filter(|r| r.admin).map(|r| r.user_name).collect())
-}
-
-/// Names and IDs the image's own /etc/passwd and /etc/group use.
-fn system_names_and_ids() -> (Vec<String>, Vec<u32>) {
-    let mut names = Vec::new();
-    let mut ids = Vec::new();
-    for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
-        for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
-            let p: Vec<&str> = line.split(':').collect();
-            if p.len() >= 3 {
-                names.push(p[0].to_string());
-                if let Ok(n) = p[2].parse() {
-                    ids.push(n);
-                }
-            }
-        }
-    }
-    (names, ids)
 }
 
 fn parse_size(t: &str) -> Result<u64, String> {
@@ -222,7 +213,7 @@ fn op_create(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = need(req, "password")?;
     let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let (sys_names, sys_ids) = system_names_and_ids();
+    let (sys_names, sys_ids) = crate::record::system_names_and_ids();
     if sys_names.iter().any(|n| n == name) {
         return Err(format!("{name} is a name the system uses"));
     }
@@ -239,9 +230,9 @@ fn op_create(req: &Value) -> R {
     with_user(name, || {
         let t0 = Instant::now();
         let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
-        used.extend(sys_ids);
+        used.extend(sys_ids.iter().copied());
         let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
-        let made = steps::create(&ctx(), &NewAccount {
+        let mut made = steps::create(&ctx(), &NewAccount {
             user: name,
             uid,
             real_name: s(req, "real_name").unwrap_or(name),
@@ -249,15 +240,17 @@ fn op_create(req: &Value) -> R {
             size,
             password: pw.as_bytes(),
         })?;
-        Ok(json!({"user": name, "uid": uid, "root": made.root, "recovery_key": made.recovery_key,
-                  "size": size, "seconds": t0.elapsed().as_secs_f64()}))
+        let mut v = json!({"user": name, "uid": uid, "root": made.root, "size": size, "seconds": t0.elapsed().as_secs_f64()});
+        // Moved, not copied: the answer is zeroed once sent.
+        v["recovery_key"] = Value::String(std::mem::take(&mut made.recovery_key));
+        Ok(v)
     })
 }
 
 fn op_signin(req: &Value) -> R {
     let name = user_of(req)?;
     let pw = need(req, "password")?;
-    with_user(name, || {
+    with_user_as(name, true, || {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
@@ -353,7 +346,7 @@ fn signout_locked(name: &str) -> R {
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
-    with_user(name, || signout_locked(name))
+    with_user_as(name, true, || signout_locked(name))
 }
 
 fn op_signout_all(_req: &Value) -> R {
@@ -417,7 +410,7 @@ fn op_admin(req: &Value) -> R {
 fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
     let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
-    with_user(name, || {
+    with_user_as(name, true, || {
         let rec = record(name)?;
         if rec.admin && admins()?.len() <= 1 {
             return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
@@ -519,19 +512,46 @@ fn dispatch(req: &Value) -> R {
     }
 }
 
-fn serve_one(stream: UnixStream) {
-    let mut line = String::new();
-    let mut reader = BufReader::new(match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
-    });
-    if reader.read_line(&mut line).is_err() {
+/// The longest request read (a real one is a few hundred bytes).
+const REQUEST_MAX: usize = 64 << 10;
+
+/// One request line, read straight into a buffer sized up front and zeroed
+/// by the caller: no reader's buffer keeps a copy of the password
+/// (security re-review finding 9).
+fn read_request(s: &mut UnixStream, line: &mut Vec<u8>) -> bool {
+    use std::io::Read;
+    let mut b = [0u8; 4096];
+    let ok = loop {
+        let n = match s.read(&mut b) {
+            Ok(n) => n,
+            Err(_) => break false,
+        };
+        if n == 0 {
+            break !line.is_empty();
+        }
+        if line.len() + n > REQUEST_MAX {
+            break false;
+        }
+        line.extend_from_slice(&b[..n]);
+        if b[..n].contains(&b'\n') {
+            break true;
+        }
+    };
+    util::zero_bytes(&mut b);
+    ok
+}
+
+fn serve_one(mut stream: UnixStream) {
+    let mut line = Vec::with_capacity(REQUEST_MAX);
+    if !read_request(&mut stream, &mut line) {
+        util::zero_bytes(&mut line);
         return;
     }
     let t0 = Instant::now();
     let started = util::now_ns();
-    let parsed = serde_json::from_str::<Value>(line.trim());
-    util::zero(&mut line);
+    let end = line.iter().position(|&c| c == b'\n').unwrap_or(line.len());
+    let parsed = serde_json::from_slice::<Value>(&line[..end]);
+    util::zero_bytes(&mut line);
     let (mut resp, op, user) = match parsed {
         Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
@@ -553,7 +573,8 @@ fn serve_one(stream: UnixStream) {
                          "user": user, "ok": resp["ok"], "seconds": t0.elapsed().as_secs_f64()});
     if let Some(e) = resp.get("error") {
         log["error"] = e.clone();
-        eprintln!("{op} {user}: {e}");
+        // Quoted: a name typed at a sign-in prompt cannot forge a line.
+        eprintln!("{op:?} {user:?}: {e}");
     }
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;

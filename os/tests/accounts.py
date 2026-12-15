@@ -269,6 +269,13 @@ def count_events(evs):
     return c
 
 
+def power_landed(text, opid):
+    """A power cut counts only if the guest asked for it and no reply to the
+    request was seen before the machine died: the guest can finish the
+    request between asking for the cut and the host carrying it out."""
+    return f"OP CUT {opid}".encode() in text and f"OP END {opid} ".encode() not in text
+
+
 def verdict(evs, crashes, extra_fail=False):
     bad = [e for e in evs if e["kind"] not in INFO_EVENTS]
     if any(e["kind"].startswith("harness") for e in bad):
@@ -475,8 +482,11 @@ def part_o():
            "with a link to /run/ag-chmod (mode 0755) at the new user's name, creating the account leaves its mode 0755",
            h["b"].get("created") is True and h["b"].get("target_mode") == "0o755", json.dumps(h["b"]))
     record("O15", "Wiping an account whose image was replaced by a link destroys nothing else",
-           "with u7.home replaced by a link to u8.home, wiping u7 leaves u8 signing in with its password",
-           h["c"].get("created") is True and h["c"].get("other_still_opens") is True, json.dumps(h["c"]))
+           "with u7.home replaced by a symbolic link to u8.home, and again by a hard link to it, wiping u7 "
+           "leaves u8 signing in with its password",
+           h["c"].get("created") is True and h["c"].get("other_still_opens") is True
+           and h["c2"].get("created") is True and h["c2"].get("other_still_opens") is True,
+           json.dumps({"symbolic": h["c"], "hard": h["c2"]}))
 
     # Security review findings 2 and 6 (spec 26 section 18): a secret is
     # accepted only for the account's own image and slots.
@@ -496,7 +506,33 @@ def part_o():
     record("O19", "A wiped account's image put back is not taken back in",
            "after a wipe, the image put back and the service restarted: no account, and its password is refused "
            "(the already-open case does not apply: a wiped account is signed out)",
-           rf.get("wiped_not_taken_back") and rf.get("wiped_closed"), note)
+           (bd.get("wipe") or [False])[0] is True and bd.get("restarted") is True
+           and rf.get("wiped_not_taken_back") and rf.get("wiped_closed"), note)
+
+    # Security re-review (spec 26 section 19, third table).
+    rr = b.ag("rereview", timeout=3600)["result"]
+    u0 = rr.get("uid0", {})
+    ctl, bad = u0.get("control", {}), u0.get("uid0", {})
+    record("O20", "A record naming UID 0, planted in the machine area, gives no session",
+           "control: the same record with the account's own ID signs in; with UID 0 (and GID 0) userdb does not "
+           "serve the name, the sign-in and pam_authenticate are refused, nothing is mounted, and getent passwd 0 "
+           "is still root alone",
+           ctl.get("signin") is True and bad.get("getent") == "" and bad.get("signin") is False
+           and bad.get("mounted") is False and bad.get("pam", {}).get("authenticate", 0) != 0
+           and u0.get("getent_0", "").startswith("root:") and "\n" not in u0.get("getent_0", ""),
+           json.dumps(u0, indent=1))
+    sg = rr.get("segment", {})
+    record("O21", "An image whose data segment was changed is refused at sign-in",
+           "segment 0 set to cipher_null-ecb at another offset, both header copies' checksums fixed: the sign-in "
+           "with the account's own password is refused with ImageMismatch and no device is mapped (what "
+           "libcryptsetup does with that header and the volume key is recorded)",
+           sg.get("signin") is False and "ImageMismatch" in (sg.get("error") or "") and sg.get("mapped") is False,
+           json.dumps(sg, indent=1))
+    record("O22", "Another user's namespaces and a folder's mounts (recorded)",
+           "recorded, not judged: u13 keeps two user and mount namespaces (made before and after u12 signs in); "
+           "u12 signs out, in and out, then is wiped; the device-mapper list and the namespaces' mounts after "
+           "each step; and whether systemd-userdbd runs",
+           "recorded", json.dumps({"propagation": rr.get("propagation"), "userdbd": rr.get("userdbd")}, indent=1))
 
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran
@@ -747,9 +783,7 @@ def part_b(kind):
             with open(b.journal, "rb") as f:
                 f.seek(offset)
                 text = f.read()
-            cut_at = text.find(f"OP CUT {opid}".encode())
-            end_at = text.find(f"OP END {opid} ".encode())
-            was_landed = seen and cut_at >= 0 and (end_at < 0 or end_at > cut_at)
+            was_landed = seen and power_landed(text, opid)
             if not seen:
                 b.state["events"].append({"t": time.time(), "kind": "harness-no-cut-mark", "op": opid})
             b.state = pre_state
@@ -956,9 +990,7 @@ def part_p(kind, name):
             with open(b.journal, "rb") as f:
                 f.seek(offset)
                 text = f.read()
-            cut_at = text.find(f"OP CUT {opid}".encode())
-            end_at = text.find(f"OP END {opid} ".encode())
-            was_landed = seen and cut_at >= 0 and (end_at < 0 or end_at > cut_at)
+            was_landed = seen and power_landed(text, opid)
             reached = text.find(f"OP REACHED {opid}".encode()) >= 0
             b.state = pre_state
             b.boot()

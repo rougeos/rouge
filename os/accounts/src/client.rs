@@ -156,22 +156,37 @@ fn send(req: &Value) -> (bool, String) {
 /// pam_exec's side: exit 0 to let PAM go on, 1 to refuse.
 fn pam() -> i32 {
     use std::io::Read;
+    // This process holds the password: no core dump, no ptrace by others
+    // (security re-review finding 9).
+    // SAFETY: prctl with integer arguments.
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     let (Some(user), Some(ty)) = (env("PAM_USER"), env("PAM_TYPE")) else {
         eprintln!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
         return 1;
     };
     let mut req = match ty.as_str() {
         "auth" => {
-            let mut buf = Vec::new();
-            if std::io::stdin().read_to_end(&mut buf).is_err() {
+            let mut buf = Vec::with_capacity(4096);
+            if std::io::stdin().take(4096).read_to_end(&mut buf).is_err() {
+                crate::util::zero_bytes(&mut buf);
                 return 1;
             }
             // pam_exec ends the password with a NUL byte.
             while buf.last() == Some(&0) {
                 buf.pop();
             }
-            let Ok(pw) = String::from_utf8(buf) else { return 1 };
-            json!({"op": "signin", "user": user, "password": pw})
+            let pw = match String::from_utf8(buf) {
+                Ok(pw) => pw,
+                Err(e) => {
+                    crate::util::zero_bytes(&mut e.into_bytes());
+                    return 1;
+                }
+            };
+            // Moved into the request, not copied; the request is zeroed
+            // once sent.
+            let mut req = json!({"op": "signin", "user": user});
+            req["password"] = Value::String(pw);
+            req
         }
         "account" => json!({"op": "status", "user": user}),
         "open_session" | "close_session" => return 0,

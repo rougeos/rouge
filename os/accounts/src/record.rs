@@ -106,6 +106,51 @@ fn digest_field(v: &Value, k: &str, required: bool) -> Res<String> {
     }
 }
 
+/// The user and group IDs an account may have (spec 26 section 3).
+pub const UID_MIN: u32 = 1000;
+pub const UID_MAX: u32 = 59999;
+
+/// The names and IDs the image's own users and groups have, read once.
+pub fn system_names_and_ids() -> &'static (Vec<String>, Vec<u32>) {
+    static S: std::sync::OnceLock<(Vec<String>, Vec<u32>)> = std::sync::OnceLock::new();
+    S.get_or_init(|| {
+        let mut names = Vec::new();
+        let mut ids = Vec::new();
+        for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
+            for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
+                let p: Vec<&str> = line.split(':').collect();
+                if p.len() >= 3 {
+                    names.push(p[0].to_string());
+                    if let Ok(n) = p[2].parse() {
+                        ids.push(n);
+                    }
+                }
+            }
+        }
+        (names, ids)
+    })
+}
+
+/// A record names an ordinary account, whatever wrote it (security
+/// re-review finding 1: the machine area is not proof against another
+/// system booted on the machine): IDs in the accounts' range, and no name
+/// or ID of the image's own users and groups.
+pub fn check_identity(name: &str, uid: u32, gid: u32) -> Res<()> {
+    for (k, id) in [("uid", uid), ("gid", gid)] {
+        if !(UID_MIN..=UID_MAX).contains(&id) {
+            return Err(format!("record: {k} {id} is outside {UID_MIN}..={UID_MAX}"));
+        }
+    }
+    let (names, ids) = system_names_and_ids();
+    if names.iter().any(|n| n == name) {
+        return Err(format!("record: {name:?} is a name the system uses"));
+    }
+    if ids.contains(&uid) || ids.contains(&gid) {
+        return Err("record: an ID the system uses".into());
+    }
+    Ok(())
+}
+
 fn id32(v: &Value, k: &str) -> Res<u32> {
     u32::try_from(num(v, k)?).map_err(|_| format!("record: {k} out of range"))
 }
@@ -145,6 +190,7 @@ impl Record {
         if num(v, "version")? != 1 {
             return Err("record: unknown version".into());
         }
+        check_identity(&user_name(v)?, id32(v, "uid")?, id32(v, "gid")?)?;
         Ok(Record {
             user_name: user_name(v)?,
             uid: id32(v, "uid")?,
@@ -215,6 +261,7 @@ impl Record {
         if user_name != name {
             return Err(format!("token: names {user_name:?}, image is {name:?}"));
         }
+        check_identity(&user_name, id32(id, "uid")?, id32(id, "gid")?)?;
         Ok(Record {
             real_name: user_name.clone(),
             user_name,
@@ -371,5 +418,33 @@ mod tests {
             let r = std::panic::catch_unwind(|| Record::from_json(j));
             assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
         }
+    }
+
+    // Security re-review finding 1: a record or header copy written by
+    // someone else (another system booted on the machine) cannot name a
+    // system account or an ID outside the accounts' range.
+    #[test]
+    fn a_record_cannot_name_a_system_account() {
+        let key = [7u8; 32];
+        let mut cases = Vec::new();
+        for (k, v) in [("uid", json!(0)), ("gid", json!(0)), ("uid", json!(999)), ("uid", json!(60000)),
+                       ("gid", json!(65534)), ("uid", json!(4294967294u64))] {
+            let mut j = sample("u1").to_json();
+            j[k] = v;
+            cases.push(("u1", j));
+        }
+        let mut j = sample("root").to_json();
+        j["userName"] = json!("root");
+        cases.push(("root", j));
+        for (name, j) in &cases {
+            assert!(Record::from_json(j).is_err(), "record {j}");
+            // The same as a signed header copy.
+            let mut r = sample(name);
+            r.uid = j["uid"].as_u64().unwrap() as u32;
+            r.gid = j["gid"].as_u64().unwrap() as u32;
+            let t = r.token_json(&key).unwrap();
+            assert!(Record::from_token(&t, &key, &r.luks_uuid, name).is_err(), "token {j}");
+        }
+        assert!(Record::from_json(&sample("u1").to_json()).is_ok());
     }
 }

@@ -63,9 +63,12 @@ struct Slot {
 impl Slot {
     fn take(held: &Held, uid: u32) -> Option<Slot> {
         let mut m = held.lock().unwrap_or_else(|e| e.into_inner());
-        let total: usize = m.values().sum();
+        // Root has its own cap and is not counted against the others': users
+        // holding every other connection never lock out logind or a
+        // sign-in (security re-review finding 6).
+        let others: usize = m.iter().filter(|(u, _)| **u != 0).map(|(_, n)| n).sum();
         let mine = m.get(&uid).copied().unwrap_or(0);
-        if total >= TOTAL_MAX || mine >= cap(uid) {
+        if (uid != 0 && others >= TOTAL_MAX) || mine >= cap(uid) {
             return None;
         }
         m.insert(uid, mine + 1);
@@ -130,6 +133,11 @@ fn err(name: &str) -> Value {
 
 /// The replies to one call (each a full message), or an error.
 pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
+    // Never serve a record that names a system account or an ID outside the
+    // accounts' range, however it got here (security re-review finding 1).
+    let served: Vec<Record> =
+        records.iter().filter(|r| crate::record::check_identity(&r.user_name, r.uid, r.gid).is_ok()).cloned().collect();
+    let records = &served[..];
     let method = call.get("method").and_then(Value::as_str).unwrap_or("");
     let empty = Map::new();
     let p = call.get("parameters").and_then(Value::as_object).unwrap_or(&empty);
@@ -347,5 +355,38 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert_eq!(lookup(&path).unwrap()["parameters"]["record"]["userName"], "u1");
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    // Security re-review finding 1: a record naming UID 0 is not served,
+    // even if one got past the parser.
+    #[test]
+    fn a_system_id_is_never_served() {
+        let mut r = crate::record::sample("eve");
+        r.uid = 0;
+        let recs = vec![r];
+        for call in [json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "eve"}}),
+                     json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"uid": 0}}),
+                     json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {}, "more": true})] {
+            let a = answer(&call, &recs);
+            assert!(a.iter().all(|v| v.get("parameters").and_then(|p| p.get("record")).is_none()), "{call}: {a:?}");
+        }
+    }
+
+    // Security re-review finding 6: sixteen users holding every connection
+    // they may still leave root its own.
+    #[test]
+    fn users_at_every_cap_do_not_lock_out_root() {
+        let held: Held = Default::default();
+        let mut slots = Vec::new();
+        for uid in 1000..1000 + (TOTAL_MAX / PER_UID_MAX) as u32 {
+            for _ in 0..PER_UID_MAX {
+                slots.push(Slot::take(&held, uid).expect("under the caps"));
+            }
+        }
+        assert!(Slot::take(&held, 2000).is_none(), "a seventeenth user over the total");
+        for _ in 0..ROOT_MAX {
+            slots.push(Slot::take(&held, 0).expect("root locked out"));
+        }
+        assert!(Slot::take(&held, 0).is_none(), "root over its own cap");
     }
 }

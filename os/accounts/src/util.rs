@@ -35,7 +35,7 @@ pub fn run(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -
 /// waiting for an answer that never comes (homectl asks there after an authentication
 /// error, whatever --no-ask-password says).
 pub fn run_opts(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
-    let mut cmd = Command::new(prog);
+    let mut cmd = Command::new(program(prog)?);
     if no_prompt {
         let _ = std::fs::create_dir_all(ASK_DIR);
         // SAFETY: only async-signal-safe system calls between fork and exec.
@@ -153,6 +153,27 @@ pub fn valid_name(name: &str) -> bool {
 
 /// Overwrite a string's bytes with zeros (a secret, once used). The
 /// optimizer may not drop these writes: they go through volatile stores.
+/// Zero a buffer that held a secret.
+pub fn zero_bytes(b: &mut [u8]) {
+    for x in b.iter_mut() {
+        // SAFETY: a valid, aligned byte of the buffer.
+        unsafe { std::ptr::write_volatile(x, 0) };
+    }
+}
+
+/// Programs the service runs, found only in the image's own directories,
+/// never through PATH (security re-review finding 12).
+fn program(prog: &str) -> Result<String, String> {
+    if prog.starts_with('/') {
+        return Ok(prog.to_string());
+    }
+    ["/usr/bin", "/usr/sbin"]
+        .iter()
+        .map(|d| format!("{d}/{prog}"))
+        .find(|p| std::path::Path::new(p).is_file())
+        .ok_or_else(|| format!("{prog}: not found in /usr/bin or /usr/sbin"))
+}
+
 pub fn zero(s: &mut String) {
     // SAFETY: zero bytes are valid UTF-8.
     for b in unsafe { s.as_bytes_mut() } {

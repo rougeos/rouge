@@ -21,6 +21,26 @@ TimeoutStopSec=5min
 LimitCORE=0
 # userdb allows at most 256 connections (two descriptors each).
 LimitNOFILE=4096
+# Hardening that needs no mount namespace (spec 26 section 9: the
+# service's mounts must land in the host's, so ProtectSystem, PrivateTmp,
+# ProtectHome, ReadOnlyPaths and the like are out).
+NoNewPrivileges=yes
+# Mounts, loop and device-mapper devices (SYS_ADMIN, MKNOD); the users'
+# folders and processes (CHOWN, FOWNER, FSETID, DAC_*, KILL, SYS_PTRACE to
+# read their /proc entries); libcryptsetup's locked memory (IPC_LOCK,
+# SYS_RESOURCE).
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_MKNOD CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_IPC_LOCK CAP_SYS_RESOURCE
+# Its own sockets, device-mapper's uevents, the kernel's crypto interface.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_ALG
+SystemCallArchitectures=native
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+# userdb's 320 connection threads, the requests and their children.
+TasksMax=1024
+# Each password derivation takes up to 512 MiB (argon2id, spec 26 section
+# 4); the cap leaves room for several at once and bounds a runaway.
+MemoryMax=75%
 
 [Install]
 WantedBy=multi-user.target

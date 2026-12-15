@@ -140,14 +140,44 @@ def fe(*args, env=None, timeout=900):
     except subprocess.TimeoutExpired:
         out, code = '{"ok": false, "error": "client timed out"}', -1
     secs = time.time() - t0
-    try:
-        reply = json.loads(out.splitlines()[-1]) if out else {}
-    except (ValueError, IndexError):
-        reply = {"ok": False, "error": f"unparsable reply: {out[-300:]}"}
-    if not out:
-        reply = {"ok": False, "error": f"no reply (exit {code}): {r.stderr[-300:] if code != -1 else ''}"}
+    reply = parse_reply(out, code, r.stderr if code != -1 else "")
     ok = code == 0 and reply.get("ok") is True
     return ok, reply, secs
+
+
+def parse_reply(out, code, stderr=""):
+    """The service's answer as the client printed it. `parsed` is set only
+    for a whole JSON object with a boolean `ok` (and a text `error` when ok
+    is false): anything else is not an answer, whatever it contains."""
+    if not out:
+        return {"ok": False, "error": f"no reply (exit {code}): {stderr[-300:]}"}
+    try:
+        reply = json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"ok": False, "error": f"unparsable reply: {out[-300:]}"}
+    if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool) \
+            or (reply["ok"] is False and not isinstance(reply.get("error"), str)):
+        return {"ok": False, "error": f"not an answer: {out[-300:]}"}
+    reply["parsed"] = True
+    return reply
+
+
+def wrong_password(reply):
+    """The service said the password is wrong, and nothing else: a parsed
+    answer whose error is classified BadPassword."""
+    return bool(reply.get("parsed")) and reply.get("ok") is False and reply.get("error", "").startswith("BadPassword:")
+
+
+def landed(interrupt, t_start, t_end, kill, ok):
+    """Whether an interruption counts (spec 26 section 12): carried out (the
+    kill command succeeded), asked for after the request started and before
+    it ended; for a kill, the request also did not succeed. A restart is a
+    clean stop that waits for the request, which then usually succeeds."""
+    if "done_ns" not in kill or not kill.get("delivered") or "ns" not in kill:
+        return False
+    if not (t_start <= kill["ns"] < t_end):
+        return False
+    return True if interrupt == "restart" else not ok
 
 
 def signin(user, passwords):
@@ -599,11 +629,23 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             time.sleep(float(after))
         kill["ns"] = time.time_ns()
         if interrupt == "power":
+            # The service is frozen first, so it makes no progress between
+            # the chosen moment and the cut: the host takes 5 to 60 ms to
+            # carry it out, longer than a whole record change or sign-out.
+            # What the kernel already holds still reaches the disk or not, as
+            # in a cut at any later moment (spec 26 section 12).
+            if cgroup:
+                try:
+                    with open(f"/sys/fs/cgroup{cgroup}/cgroup.freeze", "w") as f:
+                        f.write("1")
+                except OSError as e:
+                    kill["freeze_error"] = str(e)
             # The host watches the second console and kills the machine as
             # soon as this line appears (within a few milliseconds).
             mark(f"OP CUT {opid}")
             time.sleep(3600)
         mark(f"OP KILL {opid} {interrupt}")
+        delivered = False
         if interrupt == "kill" and pid:
             # Part P: SIGKILL straight to the service's main process, so the
             # kill lands within microseconds of the chosen moment (systemctl
@@ -611,12 +653,20 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             # systemctl, as before, for anything else in its cgroup.
             try:
                 os.kill(pid, signal.SIGKILL)
+                delivered = True
             except ProcessLookupError:
                 pass
-        subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
+        r = subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
+        # Carried out: the signal reached the process, or the command
+        # succeeded.
+        kill["delivered"] = delivered or r.returncode == 0
         kill["done_ns"] = time.time_ns()
 
-    pid = 0
+    pid, cgroup = 0, ""
+    if interrupt == "power":
+        r = subprocess.run(["systemctl", "show", "-p", "ControlGroup", "--value", "rouge-accounts.service"],
+                           capture_output=True, text=True)
+        cgroup = r.stdout.strip()
     if interrupt == "kill":
         r = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", "rouge-accounts.service"],
                            capture_output=True, text=True)
@@ -653,14 +703,7 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
         # succeed. (The time of the kill is taken before the kill command
         # runs, so comparing it with the request's end would count a kill
         # that arrived after a finished request.)
-        if interrupt == "restart":
-            # A restart is a clean stop: ExecStop signs everyone out, which
-            # waits for the request in flight, so the request ends (usually
-            # with success) and then the service stops. It lands if it was
-            # asked for while the request was running.
-            out["landed"] = "done_ns" in kill and t_start <= kill["ns"] < t_end
-        else:
-            out["landed"] = "done_ns" in kill and t_start <= kill["ns"] and not ok
+        out["landed"] = landed(interrupt, t_start, t_end, kill, ok)
         out["kill_after_s"] = (kill["ns"] - t_start) / 1e9 if "ns" in kill else None
         out["step"] = step
         out["reached"] = "reached_ns" in kill
@@ -686,7 +729,7 @@ def cmd_pwcheck(user, old, new, expect):
             ok2, reply2, _ = signout(user)
             if not ok2:
                 event("pwcheck-signout-failed", user=user, reply=reply2)
-        elif "BadPassword" not in reply.get("error", ""):
+        elif not wrong_password(reply):
             errors[label] = reply.get("error", "")[:300]
     ctx = f"pwcheck-{expect}"
     for label, e in errors.items():
@@ -801,6 +844,193 @@ def cmd_hostile():
         os.unlink(f"{IMAGES}/u7.aside")
         fe("wipe", "u7")
     _drop("u8")
+    # (c2) Security re-review finding 7: the same with a hard link, the
+    # other account's image itself at the first one's name. Wiping the
+    # first must leave the second signing in.
+    pw7, pw8 = _account("u7"), _account("u8")
+    res["c2"] = {"created": bool(pw7 and pw8)}
+    if pw7 and pw8:
+        fe("signout", "u7")
+        fe("signout", "u8")
+        img7 = f"{IMAGES}/u7.home"
+        os.rename(img7, f"{IMAGES}/u7.aside")
+        os.link(f"{IMAGES}/u8.home", img7)
+        ok, reply, _ = fe("wipe", "u7")
+        res["c2"]["wipe_ok"] = ok
+        res["c2"]["wipe_error"] = reply.get("error")
+        res["c2"]["link_left"] = os.path.lexists(img7)
+        ok8, reply8, _ = fe("signin", "u8", env={"PASSWORD": pw8})
+        res["c2"]["other_still_opens"] = ok8
+        res["c2"]["other_error"] = reply8.get("error")
+        fe("signout", "u8")
+        if os.path.lexists(img7):
+            os.unlink(img7)
+        os.unlink(f"{IMAGES}/u7.aside")
+        fe("wipe", "u7")
+    _drop("u8")
+    return res
+
+
+def _restart_service():
+    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=False)
+    for _ in range(150):
+        if fe("ping", timeout=30)[0]:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _luks2_edit(img, change):
+    """Change an image's LUKS2 JSON in both header copies and fix their
+    checksums, as someone with the disk can."""
+    with open(img, "r+b") as f:
+        size = int.from_bytes(f.read(16)[8:16], "big")
+        for off in (0, size):
+            f.seek(off)
+            h = bytearray(f.read(size))
+            if h[0:6] not in (b"LUKS\xba\xbe", b"SKUL\xba\xbe"):
+                raise ValueError(f"no LUKS2 header at {off}")
+            d = json.loads(bytes(h[4096:size]).rstrip(b"\0"))
+            change(d)
+            j = json.dumps(d, separators=(",", ":")).encode()
+            h[4096:size] = j + b"\0" * (size - 4096 - len(j))
+            h[448:512] = b"\0" * 64
+            h[448:480] = hashlib.sha256(h).digest()
+            f.seek(off)
+            f.write(h)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def cmd_rereview():
+    """The security re-review's VM checks: a record naming UID 0 (finding
+    1), an image whose data segment was changed (finding 3), another user's
+    namespaces holding a folder's mounts (finding 5, recorded only), and
+    whether systemd-userdbd runs (finding 6, recorded)."""
+    res = {}
+    # (1) A record naming UID 0, planted in the area with an image that
+    # otherwise passes every check. Control: the same record with the
+    # account's own ID signs in.
+    pw = _account("u10")
+    res["uid0"] = {"created": pw is not None}
+    if pw:
+        fe("signout", "u10")
+        with open(f"{AREA}/users/u10.json") as f:
+            rec = json.load(f)
+        os.rename(f"{IMAGES}/u10.home", f"{IMAGES}/eve.home")
+        os.unlink(f"{AREA}/users/u10.json")
+
+        def plant(uid):
+            r = dict(rec, userName="eve", uid=uid, gid=uid)
+            with open(f"{AREA}/users/eve.json.tmp", "w") as f:
+                json.dump(r, f)
+            os.rename(f"{AREA}/users/eve.json.tmp", f"{AREA}/users/eve.json")
+            up = _restart_service()
+            g = subprocess.run(["getent", "passwd", "eve"], capture_output=True, text=True).stdout.strip()
+            ok, err = _try("eve", pw)
+            mounted = _mounted("/home/eve")
+            fe("signout", "eve")
+            p = cmd_pam("eve", pw)
+            fe("signout", "eve")
+            return {"service_up": up, "getent": g, "signin": ok, "error": err, "mounted": mounted, "pam": p}
+
+        res["uid0"]["control"] = plant(rec["uid"])
+        res["uid0"]["uid0"] = plant(0)
+        root = subprocess.run(["getent", "passwd", "0"], capture_output=True, text=True).stdout.strip()
+        res["uid0"]["getent_0"] = root
+        plant(rec["uid"])
+        _drop("eve")
+    # (3) The data segment changed to a null cipher at another offset, both
+    # header copies rewritten with good checksums. Measured too: whether
+    # libcryptsetup itself would activate it with the volume key.
+    pw = _account("u11")
+    res["segment"] = {"created": pw is not None}
+    if pw:
+        fe("signout", "u11")
+        img = f"{IMAGES}/u11.home"
+        with open("/run/ag-pw", "w") as f:
+            f.write(pw)
+        r = subprocess.run(["cryptsetup", "luksDump", "--dump-volume-key", "--volume-key-file", "/run/ag-vk",
+                            "--batch-mode", "--key-file", "/run/ag-pw", img], capture_output=True, text=True)
+        os.unlink("/run/ag-pw")
+        res["segment"]["vk_dump"] = [r.returncode, r.stderr[-300:]]
+
+        def null(d):
+            d["segments"]["0"]["encryption"] = "cipher_null-ecb"
+            d["segments"]["0"]["offset"] = str(32 << 20)
+        _luks2_edit(img, null)
+        r = subprocess.run(["cryptsetup", "luksDump", img], capture_output=True, text=True)
+        res["segment"]["dump_after_edit"] = [l.strip() for l in r.stdout.splitlines() if "cipher" in l or "offset" in l][:6]
+        r = subprocess.run(["cryptsetup", "open", "--type", "luks2", "--volume-key-file", "/run/ag-vk", img, "ag-null"],
+                           capture_output=True, text=True)
+        t = subprocess.run(["dmsetup", "table", "ag-null"], capture_output=True, text=True)
+        # The key itself is not in the table for a null cipher.
+        res["segment"]["libcryptsetup_activates"] = {"code": r.returncode, "stderr": r.stderr[-300:],
+                                                     "table": re.sub(r"[0-9a-f]{64,}", "<key>", t.stdout.strip())}
+        subprocess.run(["cryptsetup", "close", "ag-null"], capture_output=True)
+        if os.path.exists("/run/ag-vk"):
+            os.unlink("/run/ag-vk")
+        ok, reply, _ = fe("signin", "u11", env={"PASSWORD": pw})
+        res["segment"]["signin"] = ok
+        res["segment"]["error"] = reply.get("error")
+        res["segment"]["mapped"] = os.path.exists("/dev/mapper/home-u11")
+        fe("signout", "u11")
+        ok, reply, _ = fe("wipe", "u11")
+        res["segment"]["wipe"] = [ok, reply.get("error")]
+    # (5) Recorded, not judged: another user's namespaces, one made before
+    # u12 signs in and one after, hold copies of u12's mounts.
+    pw1, pw2 = _account("u12"), _account("u13")
+    prop = {"created": bool(pw1 and pw2)}
+    res["propagation"] = prop
+    if pw1 and pw2:
+        fe("signout", "u12")
+        uid2 = int(subprocess.run(["getent", "passwd", "u13"], capture_output=True, text=True).stdout.split(":")[2])
+
+        def ns():
+            p = subprocess.Popen(["setpriv", f"--reuid={uid2}", f"--regid={uid2}", "--clear-groups",
+                                  "unshare", "-Urm", "sleep", "infinity"], stderr=subprocess.PIPE, text=True)
+            time.sleep(1)
+            return p
+
+        def look(label):
+            dm = subprocess.run(["dmsetup", "ls"], capture_output=True, text=True).stdout.split()
+            seen = {"dm": [x for x in dm if x.startswith("home-")]}
+            for name, p in sleepers.items():
+                try:
+                    with open(f"/proc/{p.pid}/mountinfo") as f:
+                        seen[f"{name}_mounts"] = [l.split()[4] for l in f if "u12" in l]
+                except OSError as e:
+                    seen[f"{name}_mounts"] = str(e)
+            prop[label] = seen
+
+        sleepers = {"before": ns()}
+        if sleepers["before"].poll() is not None:
+            prop["unshare_error"] = sleepers["before"].stderr.read()[-300:]
+        prop["signin1"] = _try("u12", pw1)
+        sleepers["after"] = ns()
+        look("signed_in")
+        ok, reply, _ = fe("signout", "u12")
+        prop["signout1"] = [ok, reply.get("error")]
+        look("after_signout")
+        prop["signin2"] = _try("u12", pw1)
+        ok, reply, _ = fe("signout", "u12")
+        prop["signout2"] = [ok, reply.get("error")]
+        ok, reply, _ = fe("wipe", "u12")
+        prop["wipe"] = [ok, reply.get("error")]
+        look("after_wipe")
+        for p in sleepers.values():
+            p.kill()
+            p.wait()
+        time.sleep(1)
+        look("sleepers_gone")
+        _drop("u12")
+        _drop("u13")
+    # (6) Recorded: whether nss-systemd reaches us through systemd-userdbd.
+    q = lambda *a: subprocess.run(["systemctl", *a], capture_output=True, text=True).stdout.strip()
+    res["userdbd"] = {"socket_enabled": q("is-enabled", "systemd-userdbd.socket"),
+                      "socket_active": q("is-active", "systemd-userdbd.socket"),
+                      "service_active": q("is-active", "systemd-userdbd.service"),
+                      "userdb_dir": sorted(os.listdir("/run/systemd/userdb")) if os.path.isdir("/run/systemd/userdb") else None}
     return res
 
 
@@ -899,11 +1129,7 @@ def cmd_binding():
     ok, reply, _ = fe("wipe", "u5")
     res["wipe"] = [ok, reply.get("error")]
     os.rename(f"{IMAGES}/u5.copy", i5)
-    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=False)
-    for _ in range(150):
-        if fe("ping", timeout=30)[0]:
-            break
-        time.sleep(0.2)
+    res["restarted"] = _restart_service()
     ok, reply, _ = fe("status", "u5")
     res["wiped_taken_back"] = ok
     res["wiped_closed"] = _try("u5", pa)
@@ -1578,6 +1804,8 @@ def main():
         res = cmd_binding()
     elif cmd == "hostile":
         res = cmd_hostile()
+    elif cmd == "rereview":
+        res = cmd_rereview()
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":

@@ -5,7 +5,7 @@
 //!
 //! Secrets are passed in memory, never on a command line or in a file.
 
-use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD};
+use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
 
@@ -67,6 +67,45 @@ struct Lib {
     keyslot_area: unsafe extern "C" fn(Cd, c_int, *mut u64, *mut u64) -> c_int,
 }
 
+/// Where the data starts in our images: libcryptsetup's default LUKS2
+/// header and key-slot area, 16 MiB.
+const DATA_OFFSET: &str = "16777216";
+
+/// The data segment an image of ours has, and nothing else (security
+/// re-review finding 3): the slot checks bind the volume key, but the
+/// segment says how that key is used, so a segment changed offline (a null
+/// cipher, another offset) would mount data the account never wrote.
+pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
+    use serde_json::Value;
+    let bad = |what: &str| Err(format!("{IMAGE_MISMATCH} (the data segment: {what})"));
+    let Some(segs) = hdr.get("segments").and_then(Value::as_object) else { return bad("none") };
+    if segs.len() != 1 {
+        return bad("not exactly one");
+    }
+    let Some(seg) = segs.get("0").and_then(Value::as_object) else { return bad("not segment 0") };
+    let want = [("type", "crypt"), ("offset", DATA_OFFSET), ("size", "dynamic"), ("iv_tweak", "0"), ("encryption", "aes-xts-plain64")];
+    for (k, v) in want {
+        if seg.get(k).and_then(Value::as_str) != Some(v) {
+            return bad(k);
+        }
+    }
+    if seg.get("sector_size").and_then(Value::as_u64) != Some(4096) {
+        return bad("sector_size");
+    }
+    let allowed = ["type", "offset", "size", "iv_tweak", "encryption", "sector_size", "flags"];
+    if let Some(k) = seg.keys().find(|k| !allowed.contains(&k.as_str())) {
+        return bad(k);
+    }
+    if seg.get("flags").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false) {
+        return bad("flags");
+    }
+    let req = hdr.get("config").and_then(|c| c.get("requirements"));
+    if req.and_then(|r| r.get("mandatory")).and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false) {
+        return bad("requirements");
+    }
+    Ok(())
+}
+
 fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
     let c = CString::new(name).expect("symbol name");
     // SAFETY: dlsym on a handle from dlopen; the pointer is turned into the
@@ -105,6 +144,15 @@ fn load_lib() -> Res<Lib> {
         activate_by_volume_key: sym(h, "crypt_activate_by_volume_key")?,
         dump_json: sym(h, "crypt_dump_json")?,
         keyslot_area: sym(h, "crypt_keyslot_area")?,
+    })
+    .map(|lib| {
+        // No token plugin is ever loaded: a planted header's tokens are
+        // parsed by libcryptsetup alone (security re-review finding 8).
+        // SAFETY: a function of the library just loaded, with no arguments.
+        if let Ok(f) = sym::<unsafe extern "C" fn()>(h, "crypt_token_external_disable") {
+            unsafe { f() };
+        }
+        lib
     })
 }
 
@@ -199,7 +247,22 @@ impl Device {
         if r < 0 {
             return Err(err(&format!("crypt_load {path}"), r));
         }
+        check_segment(&d.header()?)?;
         Ok(d)
+    }
+
+    /// The header's JSON as libcryptsetup read it.
+    fn header(&self) -> Res<serde_json::Value> {
+        let l = lib()?;
+        let mut j: *const c_char = std::ptr::null();
+        // SAFETY: valid cd; j receives a string owned by cd.
+        let r = unsafe { (l.dump_json)(self.cd, &mut j, 0) };
+        if r < 0 || j.is_null() {
+            return Err(err("read the header", r));
+        }
+        // SAFETY: a NUL-terminated string owned by cd, copied at once.
+        let text = unsafe { CStr::from_ptr(j) }.to_string_lossy().into_owned();
+        serde_json::from_str(&text).map_err(|e| format!("header JSON: {e}"))
     }
 
     /// Format `path` (an existing file) as LUKS2 with the given volume key:
@@ -368,14 +431,7 @@ impl Keys for Device {
         use std::os::unix::fs::FileExt;
         use serde_json::{json, Value};
         let l = lib()?;
-        let mut j: *const c_char = std::ptr::null();
-        // SAFETY: valid cd; j receives a string owned by cd.
-        let r = unsafe { (l.dump_json)(self.cd, &mut j, 0) };
-        if r < 0 || j.is_null() {
-            return Err(err("read the header", r));
-        }
-        let text = unsafe { CStr::from_ptr(j) }.to_string_lossy().into_owned();
-        let hdr: Value = serde_json::from_str(&text).map_err(|e| format!("header JSON: {e}"))?;
+        let hdr = self.header()?;
         let ks = &hdr["keyslots"][slot.to_string()];
         if !ks.is_object() {
             return Err(format!("key slot {slot}: not in the header"));
@@ -531,6 +587,7 @@ mod tests {
         let path = p.to_str().unwrap();
         let vk = crate::store::random(64).unwrap();
         let dev = Device::format_path(path, &vk, "u1").unwrap();
+        check_segment(&dev.header().unwrap()).unwrap();
         dev.add_slot(0, &vk, b"pw-one", Kdf::Fast).unwrap();
         dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
         assert_eq!(dev.active_slots().unwrap(), vec![0, 1]);
@@ -560,6 +617,88 @@ mod tests {
         assert_eq!(dev.opens(Some(2), b"pw-two").unwrap(), Some(2));
         let uuid = dev.uuid();
         assert_eq!(uuid.len(), 36);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The header of a fresh image of ours, as libcryptsetup 2.8 writes it.
+    fn ours() -> serde_json::Value {
+        serde_json::json!({"segments": {"0": {"type": "crypt", "offset": "16777216", "size": "dynamic",
+                                             "iv_tweak": "0", "encryption": "aes-xts-plain64", "sector_size": 4096}},
+                           "config": {"json_size": "12288", "keyslots_size": "16744448"}})
+    }
+
+    // Security re-review finding 3: a segment changed offline is refused.
+    #[test]
+    fn only_our_data_segment_is_accepted() {
+        check_segment(&ours()).unwrap();
+        let cases: Vec<(&str, serde_json::Value)> = vec![
+            ("/segments/0/encryption", "cipher_null-ecb".into()),
+            ("/segments/0/offset", "33554432".into()),
+            ("/segments/0/iv_tweak", "1".into()),
+            ("/segments/0/sector_size", 512.into()),
+            ("/segments/0/size", "1048576".into()),
+            ("/segments/0/type", "linear".into()),
+            ("/segments/0/integrity", serde_json::json!({"type": "hmac(sha256)"})),
+            ("/segments/0/flags", serde_json::json!(["backup-x"])),
+            ("/segments/1", serde_json::json!({"type": "linear", "offset": "0", "size": "dynamic"})),
+            ("/config/requirements", serde_json::json!({"mandatory": ["online-reencrypt-v2"]})),
+        ];
+        for (at, v) in cases {
+            let mut h = ours();
+            let (parent, key) = at.rsplit_once('/').unwrap();
+            h.pointer_mut(parent).unwrap().as_object_mut().unwrap().insert(key.into(), v);
+            let r = check_segment(&h);
+            assert!(matches!(&r, Err(e) if e.starts_with("ImageMismatch")), "{at}: {r:?}");
+        }
+        let mut h = ours();
+        h["segments"] = serde_json::json!({});
+        assert!(check_segment(&h).is_err());
+    }
+
+    /// Change an image's LUKS2 JSON in both header copies and fix their
+    /// checksums, as someone with the disk can.
+    fn edit_header(path: &str, change: impl Fn(&mut serde_json::Value)) {
+        use sha2::{Digest, Sha256};
+        let mut f = std::fs::read(path).unwrap();
+        let size = u64::from_be_bytes(f[8..16].try_into().unwrap()) as usize;
+        for off in [0, size] {
+            let h = &mut f[off..off + size];
+            let end = h[4096..].iter().position(|&b| b == 0).unwrap() + 4096;
+            let mut j: serde_json::Value = serde_json::from_slice(&h[4096..end]).unwrap();
+            change(&mut j);
+            let t = j.to_string().into_bytes();
+            h[4096..].fill(0);
+            h[4096..4096 + t.len()].copy_from_slice(&t);
+            h[448..512].fill(0);
+            let d = Sha256::digest(&*h);
+            h[448..480].copy_from_slice(&d);
+        }
+        std::fs::write(path, f).unwrap();
+    }
+
+    // Security re-review finding 3, on a real header: the segment set to a
+    // null cipher at another offset, both copies' checksums fixed, so
+    // libcryptsetup loads it; the service refuses the image.
+    #[test]
+    fn a_real_header_with_a_changed_segment_is_refused() {
+        if !have_lib() {
+            return;
+        }
+        let d = crate::store::temp_dir("luks-seg");
+        let p = d.join("x.home");
+        std::fs::File::create(&p).unwrap().set_len(48 << 20).unwrap();
+        let path = p.to_str().unwrap();
+        let vk = crate::store::random(64).unwrap();
+        let dev = Device::format_path(path, &vk, "u1").unwrap();
+        dev.add_slot(0, &vk, b"pw", Kdf::Fast).unwrap();
+        drop(dev);
+        assert!(Device::open_path(path).is_ok(), "an untouched image");
+        edit_header(path, |j| {
+            j["segments"]["0"]["encryption"] = "cipher_null-ecb".into();
+            j["segments"]["0"]["offset"] = (32u64 << 20).to_string().into();
+        });
+        let r = Device::open_path(path).map(|_| ());
+        assert!(matches!(&r, Err(e) if e.starts_with("ImageMismatch")), "{r:?}");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

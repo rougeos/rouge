@@ -91,7 +91,27 @@ create() {
     sync
 }
 
+# The folder holding the area's image is the @machine subvolume's root, its
+# mode whatever the disk says: made root's alone before the image is used,
+# so that no local user can replace the image or put back an older copy
+# while the system runs (account service security re-review, finding 2).
+# A link there, or an image that is not a regular file, is refused.
+secure_dir() {
+    dir="${image%/*}"
+    if [ -L "${dir}" ] || [ ! -d "${dir}" ]; then
+        log "${dir} is not a directory; the machine area is not opened"
+        exit 1
+    fi
+    chown root:root "${dir}"
+    chmod 0700 "${dir}"
+    if [ -L "${image}" ] || { [ -e "${image}" ] && [ ! -f "${image}" ]; }; then
+        log "${image} is not a regular file; the machine area is not opened"
+        exit 1
+    fi
+}
+
 start() {
+    secure_dir
     derive_key
     trap 'rm -f "${key}" "${key}.tmp"' EXIT
     [ -e "${image}" ] || create

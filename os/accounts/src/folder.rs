@@ -395,6 +395,12 @@ impl Disk {
         if !sys::is_reg(&st) {
             return Err(format!("{NOT_AN_IMAGE}: {name} is not a regular file"));
         }
+        // A second name for the same file (a hard link made offline, maybe
+        // to another account's image) is refused (security re-review
+        // finding 7).
+        if st.st_nlink != 1 {
+            return Err(format!("{NOT_AN_IMAGE}: {name} has {} names", st.st_nlink));
+        }
         Ok(f)
     }
 
@@ -470,7 +476,8 @@ impl Images for Disk {
         let d = self.dir()?;
         let n = format!("{user}.home");
         match sys::stat_at(d.as_raw_fd(), &n) {
-            Ok(st) if sys::is_reg(&st) => Ok(true),
+            Ok(st) if sys::is_reg(&st) && st.st_nlink == 1 => Ok(true),
+            Ok(st) if sys::is_reg(&st) => Err(format!("{NOT_AN_IMAGE}: {n} has {} names", st.st_nlink)),
             Ok(_) => Err(format!("{NOT_AN_IMAGE}: {n} is not a regular file")),
             Err(e) if e.raw_os_error() == Some(libc::ENOENT) => Ok(false),
             Err(e) => Err(io(&n, e)),
@@ -610,11 +617,30 @@ mod tests {
         let d = crate::store::temp_dir("exists");
         let f = d.join("not-a-dir");
         std::fs::write(&f, b"").unwrap();
-        assert_ne!(format!("{:?}", Disk { home: f }.exists("u")), "false", "a lookup that failed read as absent");
+        let r = Disk { home: f }.exists("u");
+        assert!(r.is_err(), "a lookup that failed read as {r:?}");
         let disk = Disk { home: d.clone() };
         assert_eq!(format!("{:?}", disk.exists("u")), "Ok(false)");
         std::fs::write(d.join("u.home"), b"").unwrap();
         assert_eq!(format!("{:?}", disk.exists("u")), "Ok(true)");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    // Security re-review finding 7: an image with a second name is not an
+    // image of this account; a wipe only removes the name.
+    #[test]
+    fn a_hard_linked_image_is_not_an_image() {
+        let d = crate::store::temp_dir("nlink");
+        std::fs::write(d.join("bob.home"), b"x").unwrap();
+        std::fs::hard_link(d.join("bob.home"), d.join("alice.home")).unwrap();
+        let disk = Disk { home: d.clone() };
+        for u in ["alice", "bob"] {
+            let r = disk.exists(u);
+            assert!(matches!(&r, Err(e) if e.starts_with(NOT_AN_IMAGE)), "{u}: {r:?}");
+            assert!(matches!(disk.open_image(&format!("{u}.home")), Err(e) if e.starts_with(NOT_AN_IMAGE)), "{u}");
+        }
+        std::fs::remove_file(d.join("alice.home")).unwrap();
+        assert_eq!(format!("{:?}", disk.exists("bob")), "Ok(true)");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
