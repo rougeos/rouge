@@ -241,7 +241,8 @@ fn start_at(path: &str, snap: Snapshot) -> Result<(), String> {
                 let snap = snap.clone();
                 // A thread that cannot be made costs this connection only;
                 // the listener goes on.
-                let _ = std::thread::Builder::new().spawn(move || {
+                // A small stack: the caps above bound the threads, this bounds their memory.
+                let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(move || {
                     let _slot = slot;
                     serve_conn(s, snap)
                 });

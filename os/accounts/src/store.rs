@@ -90,7 +90,8 @@ pub enum Intent {
     /// active slots and `uuid` the image's LUKS UUID when the intent was
     /// written, so that recovery never touches a slot this change did not add
     /// or replace, nor another image of the same name.
-    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String },
+    /// `fp` is the new slot's fingerprint, known from the commit point on.
+    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String },
     /// A record change: the new record.
     Update { record: Record },
     /// An account being created, with its ID.
@@ -102,9 +103,9 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { old, new, verified, before, uuid } => serde_json::json!({
+            Intent::Passwd { old, new, verified, before, uuid, fp } => serde_json::json!({
                 "op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
-                "before": before, "luksUuid": uuid}),
+                "before": before, "luksUuid": uuid, "fp": fp}),
             Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
             Intent::Create { uid } => serde_json::json!({"op": "create", "uid": uid}),
             Intent::Wipe => serde_json::json!({"op": "wipe"}),
@@ -130,6 +131,7 @@ impl Intent {
                     .map(|x| x.as_u64().map(|n| n as u32).ok_or("intent: bad slot in before"))
                     .collect::<Result<_, _>>()?,
                 uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
+                fp: v.get("fp").and_then(Value::as_str).unwrap_or("").to_string(),
             }),
             Some("update") => Ok(Intent::Update { record: Record::from_json(v.get("record").ok_or("intent: no record")?)? }),
             Some("create") => Ok(Intent::Create { uid: num("uid")? }),
@@ -224,6 +226,30 @@ impl Area {
         remove_durable(&self.intent_path(name))
     }
 
+    /// Revoke a wiped account's image (spec 26 section 18.1): its UUID and
+    /// volume-key check go into `revoked`, kept for good. Idempotent.
+    pub fn revoke(&self, uuid: &str, vk_check: &str) -> Res<()> {
+        if self.is_revoked(vk_check)? {
+            return Ok(());
+        }
+        let p = self.root.join("revoked");
+        let mut list = match read_json(&p)? {
+            Some(Value::Array(a)) => a,
+            Some(_) => return Err(format!("{}: not a list", p.display())),
+            None => Vec::new(),
+        };
+        list.push(serde_json::json!({"luksUuid": uuid, "vkCheck": vk_check}));
+        write_atomic(&p, &serde_json::to_vec(&Value::Array(list)).map_err(|e| e.to_string())?, 0o600)
+    }
+
+    pub fn is_revoked(&self, vk_check: &str) -> Res<bool> {
+        match read_json(&self.root.join("revoked"))? {
+            Some(Value::Array(a)) => Ok(a.iter().any(|e| e.get("vkCheck").and_then(Value::as_str) == Some(vk_check))),
+            Some(_) => Err("revoked: not a list".into()),
+            None => Ok(false),
+        }
+    }
+
     /// The users that have an intent.
     pub fn intents(&self) -> Res<Vec<String>> {
         self.names("intents")
@@ -280,7 +306,7 @@ mod tests {
     fn intents_round_trip() {
         let d = temp_dir("intents");
         let a = Area::open(&d).unwrap();
-        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into() }, Intent::Create { uid: 1000 }, Intent::Wipe] {
+        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into() }, Intent::Create { uid: 1000 }, Intent::Wipe] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));
         }

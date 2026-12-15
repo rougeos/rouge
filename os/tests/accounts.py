@@ -477,6 +477,26 @@ def part_o():
            "with u7.home replaced by a link to u8.home, wiping u7 leaves u8 signing in with its password",
            h["c"].get("created") is True and h["c"].get("other_still_opens") is True, json.dumps(h["c"]))
 
+    # Security review findings 2 and 6 (spec 26 section 18): a secret is
+    # accepted only for the account's own image and slots.
+    bd = b.ag("binding", timeout=3600)["result"]
+    rf, ct = bd.get("refused", {}), bd.get("controls", {})
+    controls = all(ct.get(k) for k in ("own_password", "new_password", "slot_added", "slot_replaced"))
+    note = json.dumps(bd, indent=1)
+    record("O16", "Another image under an account's name does not sign in, with its own passphrase",
+           "u5's image put at u6's name: u6 with u5's password is refused, closed and already open; u6's own image "
+           "still opens with u6's password", controls and rf.get("swapped_closed") and rf.get("swapped_open"), note)
+    record("O17", "An earlier copy of the image, restored after a password change, does not open with the old password",
+           "closed and already open", controls and rf.get("restored_closed") and rf.get("restored_open"), note)
+    record("O18", "A key slot added with the right volume key does not sign in",
+           "a slot added with cryptsetup luksAddKey at a free number, then one put at the recovery slot's number: "
+           "each passphrase is refused, closed and already open",
+           controls and all(rf.get(k) for k in ("forged_closed", "forged_open", "forged1_closed", "forged1_open")), note)
+    record("O19", "A wiped account's image put back is not taken back in",
+           "after a wipe, the image put back and the service restarted: no account, and its password is refused "
+           "(the already-open case does not apply: a wiped account is signed out)",
+           rf.get("wiped_not_taken_back") and rf.get("wiped_closed"), note)
+
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran
     b.poweroff()
@@ -959,7 +979,8 @@ def part_p(kind, name):
     counts = {"landed": f"{landed}/{n}", "attempts": attempts,
               "at_step": "/".join(str(by_step[str(s)]) for s in P_STEPS), "random": by_step["random"],
               "old_opens": outcome["old"], "new_opens": outcome["new"], "both_open": outcome["both"],
-              "neither": outcome["neither"], "inconclusive": outcome["inconclusive"], "failX": fails(evs, "failX"),
+              "neither": outcome["neither"], "inconclusive": outcome["inconclusive"],
+              "image_mismatch": fails(evs, "failX-image-mismatch"), "failX": fails(evs, "failX"),
               "recovery_key_opens": f"{rk_ok}/{landed}", "boots": b.boots, "seconds": round(time.time() - t0)}
     # One line per step for spec 26 section 13: landed, then which opened.
     counts["by_step"] = ";".join(f"{k}:{by_step[k]}:{t['old']}/{t['new']}/{t['both']}/{t['neither']}/{t['inconclusive']}"

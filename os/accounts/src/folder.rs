@@ -411,10 +411,11 @@ impl Disk {
         Ok(true)
     }
 
-    /// Open the image's device and check the secret by opening it.
-    pub fn activate(&self, user: &str, secret: &[u8]) -> Res<u32> {
+    /// The image's LUKS2 header, opened from the image file (spec 26
+    /// section 18.1 checks a secret on it before it is opened).
+    pub fn device(&self, user: &str) -> Res<Device> {
         let n = format!("{user}.home");
-        Device::open(self.open_image(&n)?, &n)?.activate(&dm_name(user), secret)
+        Device::open(self.open_image(&n)?, &n)
     }
 
     fn list(&self, suffix: &str) -> Res<Vec<String>> {

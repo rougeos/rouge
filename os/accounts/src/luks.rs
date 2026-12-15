@@ -5,7 +5,7 @@
 //!
 //! Secrets are passed in memory, never on a command line or in a file.
 
-use crate::steps::{Kdf, Keys, Res, BAD_PASSWORD};
+use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
 
@@ -62,6 +62,9 @@ struct Lib {
     token_json_set: unsafe extern "C" fn(Cd, c_int, *const c_char) -> c_int,
     get_uuid: unsafe extern "C" fn(Cd) -> *const c_char,
     status: unsafe extern "C" fn(Cd, *const c_char) -> c_int,
+    activate_by_volume_key: unsafe extern "C" fn(Cd, *const c_char, *const c_char, usize, u32) -> c_int,
+    dump_json: unsafe extern "C" fn(Cd, *mut *const c_char, u32) -> c_int,
+    keyslot_area: unsafe extern "C" fn(Cd, c_int, *mut u64, *mut u64) -> c_int,
 }
 
 fn sym<T>(h: *mut c_void, name: &str) -> Res<T> {
@@ -99,6 +102,9 @@ fn load_lib() -> Res<Lib> {
         token_json_set: sym(h, "crypt_token_json_set")?,
         get_uuid: sym(h, "crypt_get_uuid")?,
         status: sym(h, "crypt_status")?,
+        activate_by_volume_key: sym(h, "crypt_activate_by_volume_key")?,
+        dump_json: sym(h, "crypt_dump_json")?,
+        keyslot_area: sym(h, "crypt_keyslot_area")?,
     })
 }
 
@@ -259,6 +265,20 @@ impl Device {
         Ok(r as u32)
     }
 
+    /// Open the volume as /dev/mapper/`name` with its volume key, which the
+    /// caller got from a key slot and checked (spec 26 section 18.1).
+    pub fn activate_with_key(&self, name: &str, vk: &VolumeKey) -> Res<()> {
+        let l = lib()?;
+        let n = cstr(name)?;
+        let k = vk.bytes();
+        // SAFETY: valid cd, name and key buffer.
+        let r = unsafe { (l.activate_by_volume_key)(self.cd, n.as_ptr(), k.as_ptr().cast(), k.len(), CRYPT_ACTIVATE_ALLOW_DISCARDS) };
+        if r < 0 {
+            return Err(err(&format!("open {}", self.path), r));
+        }
+        Ok(())
+    }
+
     fn set_kdf(&self, kdf: Kdf) -> Res<()> {
         let l = lib()?;
         let (argon, pbkdf2, sha) = (cstr("argon2id")?, cstr("pbkdf2")?, cstr("sha256")?);
@@ -319,20 +339,79 @@ impl Keys for Device {
             .collect())
     }
 
-    fn volume_key(&self, slot: u32, secret: &[u8]) -> Res<Vec<u8>> {
+    fn volume_key(&self, slot: u32, secret: &[u8]) -> Res<VolumeKey> {
         let l = lib()?;
-        let mut buf = vec![0u8; 128];
-        let mut size = buf.len();
+        // Zeroed when dropped, on every path.
+        let mut buf = VolumeKey::new(vec![0u8; 128]);
+        let mut size = 128usize;
         // SAFETY: buf holds `size` bytes; the secret buffer is valid.
         let r = unsafe {
-            (l.volume_key_get)(self.cd, slot as c_int, buf.as_mut_ptr().cast(), &mut size, secret.as_ptr().cast(), secret.len())
+            (l.volume_key_get)(self.cd, slot as c_int, buf.bytes_mut().as_mut_ptr().cast(), &mut size, secret.as_ptr().cast(), secret.len())
         };
         if r < 0 {
-            buf.iter_mut().for_each(|b| *b = 0);
             return Err(pass_err(&format!("slot {slot}"), r));
         }
-        buf.truncate(size);
+        buf.truncate(size.min(128));
         Ok(buf)
+    }
+
+    /// Spec 26 section 18.1. The bytes hashed, in order: the text
+    /// "rouge-account slot v1\n"; the slot's JSON reduced to the fields
+    /// libcryptsetup never rewrites for an existing slot (its type and
+    /// key_size; af: type, stripes, hash; area: type, encryption, key_size,
+    /// size; kdf: type and salt, with hash and iterations for PBKDF2 or time,
+    /// memory and cpus for Argon2 — the fields luks2_keyslot_repair keeps),
+    /// as compact JSON with sorted keys; "\n"; then the slot's whole binary
+    /// area (crypt_keyslot_area), read from the image.
+    fn fingerprint(&self, slot: u32) -> Res<String> {
+        use sha2::{Digest, Sha256};
+        use std::os::unix::fs::FileExt;
+        use serde_json::{json, Value};
+        let l = lib()?;
+        let mut j: *const c_char = std::ptr::null();
+        // SAFETY: valid cd; j receives a string owned by cd.
+        let r = unsafe { (l.dump_json)(self.cd, &mut j, 0) };
+        if r < 0 || j.is_null() {
+            return Err(err("read the header", r));
+        }
+        let text = unsafe { CStr::from_ptr(j) }.to_string_lossy().into_owned();
+        let hdr: Value = serde_json::from_str(&text).map_err(|e| format!("header JSON: {e}"))?;
+        let ks = &hdr["keyslots"][slot.to_string()];
+        if !ks.is_object() {
+            return Err(format!("key slot {slot}: not in the header"));
+        }
+        let pick = |o: &Value, keys: &[&str]| -> Value {
+            Value::Object(keys.iter().filter_map(|k| o.get(*k).map(|v| (k.to_string(), v.clone()))).collect())
+        };
+        let kdf = &ks["kdf"];
+        let kdf_keys: &[&str] = match kdf["type"].as_str() {
+            Some("pbkdf2") => &["type", "salt", "hash", "iterations"],
+            Some("argon2i") | Some("argon2id") => &["type", "salt", "time", "memory", "cpus"],
+            _ => return Err(format!("key slot {slot}: unknown key derivation")),
+        };
+        let reduced = json!({
+            "type": ks["type"], "key_size": ks["key_size"],
+            "af": pick(&ks["af"], &["type", "stripes", "hash"]),
+            "area": pick(&ks["area"], &["type", "encryption", "key_size", "size"]),
+            "kdf": pick(kdf, kdf_keys),
+        });
+        let (mut off, mut len) = (0u64, 0u64);
+        // SAFETY: valid cd; two output integers.
+        let r = unsafe { (l.keyslot_area)(self.cd, slot as c_int, &mut off, &mut len) };
+        if r < 0 {
+            return Err(err(&format!("key slot {slot} area"), r));
+        }
+        if len == 0 || len > (16 << 20) {
+            return Err(format!("key slot {slot}: area of {len} bytes"));
+        }
+        let mut area = vec![0u8; len as usize];
+        self.image.read_exact_at(&mut area, off).map_err(|e| format!("read key slot {slot}: {e}"))?;
+        let mut h = Sha256::new();
+        h.update(b"rouge-account slot v1\n");
+        h.update(reduced.to_string().as_bytes());
+        h.update(b"\n");
+        h.update(&area);
+        Ok(crate::record::hex(&h.finalize()))
     }
 
     fn add_slot(&self, slot: u32, volume_key: &[u8], secret: &[u8], kdf: Kdf) -> Res<()> {
@@ -455,7 +534,9 @@ mod tests {
         dev.add_slot(0, &vk, b"pw-one", Kdf::Fast).unwrap();
         dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
         assert_eq!(dev.active_slots().unwrap(), vec![0, 1]);
-        assert_eq!(dev.volume_key(0, b"pw-one").unwrap(), vk);
+        assert_eq!(dev.volume_key(0, b"pw-one").unwrap().bytes(), vk.as_slice());
+        let (fp0, fp1) = (dev.fingerprint(0).unwrap(), dev.fingerprint(1).unwrap());
+        assert_ne!(fp0, fp1);
         assert!(dev.volume_key(0, b"wrong").unwrap_err().starts_with(BAD_PASSWORD));
         assert!(dev.volume_key(0, b"recovery").is_err(), "slot 0 only");
         assert_eq!(dev.opens(None, b"recovery").unwrap(), Some(1));
@@ -465,10 +546,15 @@ mod tests {
         drop(dev);
         // Read back from disk.
         let dev = Device::open_path(path).unwrap();
+        assert_eq!(dev.fingerprint(0).unwrap(), fp0, "a fingerprint changed across a token write and a reload");
         assert!(dev.read_token().unwrap().unwrap().contains("\"n\":2"));
         assert_eq!(dev.token_id().unwrap(), Some(0), "replaced in place, not added");
         dev.add_slot(2, &vk, b"pw-two", Kdf::Fast).unwrap();
+        dev.add_slot(3, &vk, b"pw-one", Kdf::Fast).unwrap();
+        assert_ne!(dev.fingerprint(3).unwrap(), fp0, "the same password in another slot has another fingerprint");
+        dev.destroy_slot(3).unwrap();
         dev.destroy_slot(0).unwrap();
+        assert_eq!(dev.fingerprint(1).unwrap(), fp1, "a fingerprint changed when other slots were added and destroyed");
         assert_eq!(dev.active_slots().unwrap(), vec![1, 2]);
         assert_eq!(dev.opens(None, b"pw-one").unwrap(), None);
         assert_eq!(dev.opens(Some(2), b"pw-two").unwrap(), Some(2));

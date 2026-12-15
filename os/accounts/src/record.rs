@@ -25,6 +25,10 @@ pub struct Key {
     /// "password", "recovery", or a kind added later: operations change
     /// only the slots of their own kind and keep every other one as it is.
     pub kind: String,
+    /// The slot's fingerprint (spec 26 section 18.1): SHA-256 over its KDF
+    /// parameters, salt and encrypted key material, hex. A secret is
+    /// accepted only through a slot whose fingerprint the record holds.
+    pub fp: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +39,10 @@ pub struct Record {
     pub real_name: String,
     pub admin: bool,
     pub luks_uuid: String,
+    /// SHA-256 of the image's volume key (spec 26 section 18.1), hex: the
+    /// image a secret opens must be this account's. Empty in a record made
+    /// before the check existed, which is then refused.
+    pub vk_check: String,
     pub keys: Vec<Key>,
     /// Incremented by every change; the header copy carries it too.
     pub generation: u64,
@@ -44,7 +52,7 @@ pub struct Record {
 }
 
 fn keys_json(keys: &[Key]) -> Value {
-    Value::Array(keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect())
+    Value::Array(keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind, "fp": k.fp})).collect())
 }
 
 // Records and header copies come from places a disk holder or a folder's
@@ -71,13 +79,31 @@ fn keys_from(v: Option<&Value>) -> Res<Vec<Key>> {
             if kind.is_empty() || kind.len() > KIND_MAX || !kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
                 return Err("record: bad key kind".to_string());
             }
-            Ok(Key { slot: slot as u32, kind: kind.to_string() })
+            let fp = k.get("fp").and_then(Value::as_str).unwrap_or("");
+            if !is_digest(fp) && !fp.is_empty() {
+                return Err("record: bad key fingerprint".to_string());
+            }
+            Ok(Key { slot: slot as u32, kind: kind.to_string(), fp: fp.to_string() })
         })
         .collect()
 }
 
 fn num(v: &Value, k: &str) -> Res<u64> {
     v.get(k).and_then(Value::as_u64).ok_or_else(|| format!("record: no {k}"))
+}
+
+/// 64 lowercase hex digits (a SHA-256).
+pub fn is_digest(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn digest_field(v: &Value, k: &str, required: bool) -> Res<String> {
+    let d = v.get(k).and_then(Value::as_str).unwrap_or("");
+    if is_digest(d) || (d.is_empty() && !required) {
+        Ok(d.to_string())
+    } else {
+        Err(format!("record: bad {k}"))
+    }
 }
 
 fn id32(v: &Value, k: &str) -> Res<u32> {
@@ -112,7 +138,7 @@ impl Record {
     pub fn to_json(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
                "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
-               "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
+               "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
     }
 
     pub fn from_json(v: &Value) -> Res<Record> {
@@ -126,6 +152,7 @@ impl Record {
             real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
             luks_uuid: text(v, "luksUuid")?,
+            vk_check: digest_field(v, "vkCheck", false)?,
             keys: keys_from(v.get("keys"))?,
             generation: num(v, "generation")?,
             provisional: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
@@ -141,13 +168,14 @@ impl Record {
         self.slot(KIND_PASSWORD).ok_or_else(|| format!("{}: the record has no password slot", self.user_name))
     }
 
-    /// The same record with the password in slot `new` instead of `old`,
-    /// one generation on.
-    pub fn with_password_slot(&self, old: u32, new: u32) -> Record {
+    /// The same record with the password in slot `new` (fingerprint `fp`)
+    /// instead of `old`, one generation on.
+    pub fn with_password_slot(&self, old: u32, new: u32, fp: &str) -> Record {
         let mut r = self.clone();
         for k in r.keys.iter_mut() {
             if k.kind == KIND_PASSWORD && k.slot == old {
                 k.slot = new;
+                k.fp = fp.to_string();
             }
         }
         r.generation += 1;
@@ -158,7 +186,8 @@ impl Record {
     /// it unreadable offline).
     fn identity(&self) -> Value {
         json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
-               "admin": self.admin, "keys": keys_json(&self.keys), "generation": self.generation})
+               "admin": self.admin, "vkCheck": self.vk_check, "keys": keys_json(&self.keys),
+               "generation": self.generation})
     }
 
     /// The LUKS2 token: the identity and its HMAC.
@@ -193,7 +222,14 @@ impl Record {
             gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             luks_uuid: luks_uuid.to_string(),
-            keys: keys_from(id.get("keys"))?,
+            vk_check: digest_field(id, "vkCheck", true)?,
+            keys: {
+                let k = keys_from(id.get("keys"))?;
+                if k.iter().any(|k| k.fp.is_empty()) {
+                    return Err("token: a key without a fingerprint".into());
+                }
+                k
+            },
             generation: num(id, "generation")?,
             provisional: true,
         })
@@ -255,7 +291,9 @@ pub fn sample(name: &str) -> Record {
         real_name: format!("{name} Example"),
         admin: true,
         luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
-        keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into() }, Key { slot: 1, kind: KIND_RECOVERY.into() }],
+        vk_check: "a".repeat(64),
+        keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: "b".repeat(64) },
+                   Key { slot: 1, kind: KIND_RECOVERY.into(), fp: "c".repeat(64) }],
         generation: 1,
         provisional: false,
     }

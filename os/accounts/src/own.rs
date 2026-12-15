@@ -14,7 +14,7 @@ use crate::procs;
 use crate::record::Record;
 #[cfg(feature = "test-hook")]
 use crate::steps::Hook;
-use crate::steps::{self, Ctx, Images, NewAccount, Res, BAD_PASSWORD};
+use crate::steps::{self, Ctx, Images, NewAccount, Res};
 use crate::store::Area;
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
@@ -262,16 +262,22 @@ fn op_signin(req: &Value) -> R {
         let rec = record(name)?;
         let home = folder::home_of(name);
         if mounts::is_mounted(&home) {
-            // Already open: check the password without opening anything.
+            // Already open: the full check (spec 26 section 18.1) on the
+            // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
-            if keys.opens(None, pw.as_bytes())?.is_none() {
-                return Err(format!("{BAD_PASSWORD}: no key slot of {name} accepts it"));
-            }
+            drop(steps::authenticate(&rec, &*keys, pw.as_bytes())?);
             folder::ensure_locked(&home)?;
             return Ok(json!({"already": true, "seconds": t0.elapsed().as_secs_f64()}));
         }
         let cleared = folder::clear_stale(name)?;
-        let slot = svc().disk.activate(name, pw.as_bytes()).map_err(maybe_full)?;
+        // The full check before anything is opened, mounted or any user ID
+        // used; then the volume is opened with the key it gave.
+        let slot = {
+            let dev = svc().disk.device(name)?;
+            let (slot, vk) = steps::authenticate(&rec, &dev, pw.as_bytes())?;
+            dev.activate_with_key(&folder::dm_name(name), &vk).map_err(maybe_full)?;
+            slot
+        };
         let activated = t0.elapsed().as_secs_f64();
         let r = (|| -> Res<Option<String>> {
             let top = folder::mount_top(name).map_err(maybe_full)?;

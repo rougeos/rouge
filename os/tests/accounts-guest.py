@@ -668,6 +668,11 @@ def cmd_pwcheck(user, old, new, expect):
         elif "BadPassword" not in reply.get("error", ""):
             errors[label] = reply.get("error", "")[:300]
     ctx = f"pwcheck-{expect}"
+    for label, e in errors.items():
+        if "ImageMismatch" in e:
+            # The image-binding check (spec 26 section 18.1) refused a
+            # password after an interruption: never allowed.
+            event("failX-image-mismatch", user=user, ctx=ctx, which=label, error=e)
     if errors:
         # A sign-in that failed for any reason other than the password being
         # refused says nothing about that password: the check is
@@ -684,6 +689,8 @@ def cmd_pwcheck(user, old, new, expect):
         fe("signout", user)
         if not rk_ok:
             event("fail1-recovery-key-does-not-open", user=user, ctx=ctx, reply=reply)
+            if "ImageMismatch" in reply.get("error", ""):
+                event("failX-image-mismatch", user=user, ctx=ctx, which="recovery key", error=reply.get("error"))
     if opens["new"] and not opens["old"]:
         u["pw"], u["alt"] = new, []
     elif opens["old"] and not opens["new"]:
@@ -772,6 +779,124 @@ def cmd_hostile():
         os.unlink(f"{IMAGES}/u7.aside")
         fe("wipe", "u7")
     _drop("u8")
+    return res
+
+
+def _try(user, pw):
+    """A sign-in: (ok, error)."""
+    ok, reply, _ = fe("signin", user, env={"PASSWORD": pw})
+    return ok, reply.get("error")
+
+
+def _add_slot(img, cur, new, slot=None):
+    """A key slot added with the right volume key (cryptsetup, knowing a
+    current secret): what a former holder of a secret can do offline. With
+    `slot`, that slot is destroyed first and the new one put at its number."""
+    with open("/run/ag-k1", "w") as f:
+        f.write(cur)
+    with open("/run/ag-k2", "w") as f:
+        f.write(new)
+    at = []
+    if slot is not None:
+        subprocess.run(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file", "/run/ag-k1", img, str(slot)],
+                       capture_output=True, text=True)
+        at = ["--key-slot", str(slot)]
+    r = subprocess.run(["cryptsetup", "luksAddKey", "--batch-mode", "--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000",
+                        *at, "--key-file", "/run/ag-k1", img, "/run/ag-k2"], capture_output=True, text=True)
+    os.unlink("/run/ag-k1")
+    os.unlink("/run/ag-k2")
+    return r.returncode == 0, r.stderr[-300:]
+
+
+def _cp(a, b):
+    subprocess.run(["cp", "--sparse=always", a, b], check=True)
+
+
+def cmd_binding():
+    """Security review findings 2 and 6 (spec 26 section 18): a secret is
+    accepted only for the account's own image and slots. Each case is tried
+    on the closed folder and, where it applies, on the folder already open.
+    A case passes when the sign-in is refused."""
+    res = {}
+    pa, pv = _account("u5"), _account("u6")
+    if not (pa and pv):
+        return {"setup": "could not make u5 and u6"}
+    i5, i6 = f"{IMAGES}/u5.home", f"{IMAGES}/u6.home"
+    fe("signout", "u5")
+    fe("signout", "u6")
+    # (1) Another image under the name, opening with its own passphrase.
+    os.rename(i6, f"{IMAGES}/u6.aside")
+    os.rename(i5, i6)
+    res["swapped_closed"] = _try("u6", pa)
+    fe("signout", "u6")
+    os.rename(i6, i5)
+    os.rename(f"{IMAGES}/u6.aside", i6)
+    res["swapped_own_password_still_opens"] = _try("u6", pv)
+    os.rename(i6, f"{IMAGES}/u6.aside")
+    os.rename(i5, i6)
+    res["swapped_open"] = _try("u6", pa)
+    os.rename(i6, i5)
+    os.rename(f"{IMAGES}/u6.aside", i6)
+    fe("signout", "u6")
+    # (2) An earlier copy of the same image, restored after a password change.
+    _cp(i6, f"{IMAGES}/u6.old")
+    pv2 = pv + "-2"
+    ok, reply, _ = fe("passwd", "u6", env={"PASSWORD": pv, "NEWPASSWORD": pv2})
+    res["passwd"] = [ok, reply.get("error")]
+    os.rename(i6, f"{IMAGES}/u6.cur")
+    os.rename(f"{IMAGES}/u6.old", i6)
+    res["restored_closed"] = _try("u6", pv)
+    fe("signout", "u6")
+    os.rename(i6, f"{IMAGES}/u6.old")
+    os.rename(f"{IMAGES}/u6.cur", i6)
+    res["new_password_opens"] = _try("u6", pv2)
+    os.rename(i6, f"{IMAGES}/u6.cur")
+    os.rename(f"{IMAGES}/u6.old", i6)
+    res["restored_open"] = _try("u6", pv)
+    os.rename(i6, f"{IMAGES}/u6.old")
+    os.rename(f"{IMAGES}/u6.cur", i6)
+    os.unlink(f"{IMAGES}/u6.old")
+    fe("signout", "u6")
+    # (3) A slot added with the right volume key.
+    res["forge"] = _add_slot(i6, pv2, "forged-secret")
+    res["forged_closed"] = _try("u6", "forged-secret")
+    fe("signout", "u6")
+    _try("u6", pv2)
+    res["forged_open"] = _try("u6", "forged-secret")
+    fe("signout", "u6")
+    # (3b) The same, put at the number of the record's recovery slot (that
+    # slot destroyed first): tried, and refused by its fingerprint.
+    res["forge_at_1"] = _add_slot(i6, pv2, "forged-at-one", slot=1)
+    res["forged1_closed"] = _try("u6", "forged-at-one")
+    fe("signout", "u6")
+    _try("u6", pv2)
+    res["forged1_open"] = _try("u6", "forged-at-one")
+    fe("signout", "u6")
+    # (4) A wiped account's image put back, and the service restarted.
+    _cp(i5, f"{IMAGES}/u5.copy")
+    ok, reply, _ = fe("wipe", "u5")
+    res["wipe"] = [ok, reply.get("error")]
+    os.rename(f"{IMAGES}/u5.copy", i5)
+    subprocess.run(["systemctl", "restart", "rouge-accounts.service"], check=False)
+    for _ in range(150):
+        if fe("ping", timeout=30)[0]:
+            break
+        time.sleep(0.2)
+    ok, reply, _ = fe("status", "u5")
+    res["wiped_taken_back"] = ok
+    res["wiped_closed"] = _try("u5", pa)
+    fe("signout", "u5")
+    fe("wipe", "u5")
+    if os.path.lexists(i5):
+        os.unlink(i5)
+    _drop("u6")
+    res["refused"] = {k: res[k][0] is False for k in
+                      ("swapped_closed", "swapped_open", "restored_closed", "restored_open", "forged_closed", "forged_open",
+                       "forged1_closed", "forged1_open", "wiped_closed")}
+    res["refused"]["wiped_not_taken_back"] = res["wiped_taken_back"] is False
+    res["controls"] = {"own_password": res["swapped_own_password_still_opens"][0] is True,
+                       "new_password": res["new_password_opens"][0] is True, "slot_added": res["forge"][0] is True,
+                       "slot_replaced": res["forge_at_1"][0] is True}
     return res
 
 PAM_HELPER = r'''
@@ -1427,6 +1552,8 @@ def main():
         res = cmd_pwcheck(*args)
     elif cmd == "pam":
         res = cmd_pam(*args)
+    elif cmd == "binding":
+        res = cmd_binding()
     elif cmd == "hostile":
         res = cmd_hostile()
     elif cmd == "diskuse":
