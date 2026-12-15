@@ -23,6 +23,7 @@ One file per area. Each spec separates decisions from open questions.
 | [proofs/file-plan.md](proofs/file-plan.md) | Proof experiment for the file plan (04) and snapshots (09), run in a VM; scripts in `tools/proof/file-plan/` | Run on a stock Fedora test bed, on a heavily loaded machine: most steps pass or pass in part; two fail without a patch or a helper (a read-only root of the user folder, Flatpak under it); several steps not yet run |
 | [10-reactive-data.md](10-reactive-data.md) | How a SQLite database drives app UI reactively | Requirement recorded; design not started |
 | [11-ui-framework-survey.md](11-ui-framework-survey.md) | Survey of UI frameworks missed by the earlier search, against the widened goals (D49 to D51) | Desk research, 2026-12-14; nothing built or decided |
+| [12-text-input-on-other-platforms.md](12-text-input-on-other-platforms.md) | What macOS (and Windows) need from a text field, and how each candidate framework handles text there (D53) | Desk research, 2026-12-14; nothing run on a Mac, nothing decided |
 
 Planned, not yet written:
 

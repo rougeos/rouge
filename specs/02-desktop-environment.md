@@ -1019,6 +1019,8 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 | Exact (spec 11) | In, proof running | Per-platform hosts with no GTK on Linux; marked down for its UI language (D52) |
 | FerroUI, GPUIX (spec 11) | Not yet tested | |
 
+**Text on macOS (D53), from [12-text-input-on-other-platforms.md](12-text-input-on-other-platforms.md), desk research:** Native Shell and Exact use real native text controls there. Rune, Dioxus Native and Xilem draw their own fields; Rune's implementation of the system's text-input interface is partial, and the other two rely on placeholder code in the windowing library. A self-drawing framework can meet D53 by placing a real native field inside its surface. Rune already has a mechanism for hosting native views; Dioxus Native and Xilem have none.
+
 Every measurement so far used CPU rendering in a virtual machine. With speed now the thing to optimise (D54), the remaining candidates need measuring on a real GPU (Q66) before the choice.
 
 ## 11. Native dependencies
