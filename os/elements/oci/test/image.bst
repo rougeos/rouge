@@ -12,6 +12,10 @@ build-depends:
 - freedesktop-sdk.bst:components/oci-builder.bst
 - freedesktop-sdk.bst:vm/prepare-image.bst
 - rouge/oci-tools.bst
+- rouge/layerkeep.bst
+- filename: oci/test/owners.bst
+  config:
+    location: /owners
 - oci/test/init-scripts.bst
 - filename: oci/test/filesystem.bst
   config:

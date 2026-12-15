@@ -1,4 +1,5 @@
-# The product image: a bootc OCI layout with one layer. No login of any kind.
+# The product image: a bootc OCI layout, cut into layers by file owner
+# (spec 29). No login of any kind.
 kind: script
 
 (@):
@@ -9,6 +10,10 @@ build-depends:
 - freedesktop-sdk.bst:components/oci-builder.bst
 - freedesktop-sdk.bst:vm/prepare-image.bst
 - rouge/oci-tools.bst
+- rouge/layerkeep.bst
+- filename: oci/owners.bst
+  config:
+    location: /owners
 - oci/init-scripts.bst
 - filename: oci/filesystem.bst
   config:
