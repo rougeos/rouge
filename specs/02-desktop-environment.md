@@ -795,6 +795,351 @@ The performance study, [24-performance.md](24-performance.md) section 4, then fo
 
 The minimum processor level itself is the owner's choice (O1 in that spec).
 
+### 10.12 Widened goals (D49 to D51, 2026-12-14) and what they change
+
+The owner widened the goal while the framework was being chosen:
+
+- **We are the vendor (D49).** The platform has its own UI style, for the desktop and every app we ship. "Native" on this platform means our style.
+- **The framework is a product (D50).** We ship it for others to build apps with, ideally from one codebase that also targets macOS and Windows.
+- **State of the art (D51).** Agent control through easy visibility into apps, accessibility, and rich animations and transitions. Building here should not feel like a downgrade from macOS.
+
+Criteria this adds to the comparison in Q4:
+
+| Criterion | What is asked of a candidate |
+| --- | --- |
+| Our style at platform level | We can define the look once and every app follows, without per-app work |
+| Reach | The same app code runs on macOS and Windows; how finished those targets are. The web is not required, so a candidate gains nothing for having a web target and loses nothing for lacking one |
+| Look on other platforms | Ours everywhere, or each platform's own (Q72) |
+| Fit for outside developers | A familiar model, documentation, stable APIs, tooling |
+| Animation | A real animation and transition system, with layers and blur |
+| Agent access by default | Every app exposes a readable, drivable structure with no work by its developer |
+| Accessibility by default | Complete, including text fields |
+| UI language (D52) | TSX, or Rust. A Rust UI macro counts only if autocomplete and type checking work inside it. A separate UI language counts against a candidate |
+| Text on macOS (D53) | Text fields use the platform's own text controls, so dictation, Siri and similar system features find them |
+| No GTK (D54) | The framework does not depend on GTK; rendering on our platform is chosen for speed |
+| Our platform's own pieces (D55) | On our OS a candidate is not credited for inheriting GTK's controls or accessibility, nor marked down for lacking them, if it lets us build them |
+
+The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
+
+### 10.13 React in TypeScript on GTK 4 (2026-12-14)
+
+A proof on branch `spike/react-gtk`, in `desktop/react-gtk-spike/`. It uses GTKX, the only live React renderer for GTK 4 on Node: a React reconciler over TypeScript bindings generated from GTK's interface files, with a Rust addon that calls GTK one function at a time. GTKX is MPL-2.0, has one author, and made twelve releases in five weeks.
+
+**What worked,** with real pointer and keyboard input:
+
+- a counter, a filtered list, the SQLite task list (only the touched row re-renders) and a 1,000-row list on GTK's virtualised list;
+- our own look from a clean slate: rounded corners, layered soft shadows, gradients, transitions and keyframes, with no Adwaita styling;
+- hot reload with state kept: median 100 ms for a style or handler edit, 104 ms for a new hook (that component remounts, as React's rule says);
+- right-to-left editing and a Pinyin input method;
+- the accessibility tree with no work by the developer. Stable ids needed a ten-line helper of ours;
+- a layer-shell panel, with a preloaded library and a thirty-line helper;
+- the same bundle on Bun.
+
+**Measured** with the `desktop/bench` method, single-CPU configuration:
+
+| | GTKX on Node | GTKX on Bun | React on Blitz, Node | GTK 4 in C |
+| --- | --- | --- | --- | --- |
+| Memory, task list, 800x600 | 130 MB | 129 MB | 79 MB | 29 MB |
+| Memory, task list, 1920x1080 | 139 MB | 134 MB | 101 MB | 35 MB |
+| Each further app, 1920x1080 | 74 to 76 MB | 69 MB | 38 to 43 MB | 24 MB |
+| CPU to first frame, task list | 248 ms | not measured | 85 ms | |
+| One-row change in 1,000 rows | 6 to 18 ms | | 19 to 27 ms | |
+
+Most of the memory is the JavaScript engine plus the generated bindings for all of GTK, which are private to each process. A lighter engine cannot host GTKX without porting its native layer.
+
+**The main weakness: one thread.** GTK runs on the JavaScript thread. During a two-second busy loop in JavaScript, a running CSS animation drew no frames, typing and scrolling froze on screen, and an accessibility query from another process waited 1.8 seconds. In the Blitz design, with the UI on its own thread, only React updates were delayed.
+
+**Styling.** Layout is widget properties, not CSS: GTK's CSS has no flexbox, grid, gap or width. Paint is good: custom properties, `calc()`, modern colour functions, shadows, transforms, transitions and keyframes. Tailwind's output does not load. A generator for paint-only utility classes is feasible and would be ours to write.
+
+**Against the widened goals (10.12):**
+
+- **Our style at platform level (tested):** a stylesheet installed as the GTK theme restyled an app that has no CSS of its own. It also restyles plain GTK apps, but not apps built on libadwaita.
+- **Reach (desk check):** GTKX is Linux only, with no stated plan for macOS or Windows.
+- **Animation:** CSS transitions and keyframes, revealers, stack transitions and libadwaita's springs are reachable. All stop while JavaScript is busy. There is no layer tree, backdrop blur or matched-geometry transition.
+- **Agents and accessibility:** GTK's tree, the most complete on Linux, with no developer work. A virtualised list exposes only the rows that exist as widgets.
+
+**Not tested:** the GPU renderer (everything ran on GTK's CPU renderer), a screen reader speaking, libadwaita's animations, and GTK on macOS or Windows.
+
+**Reading:** a complete and pleasant React stack for apps on our OS only, at about 1.6 times the memory of React on Blitz. The shared thread and the Linux-only reach count against it under D50 and D51.
+
+### 10.14 Day (2026-12-14)
+
+A proof on branch `spike/kit-day`, in `desktop/kit-spike-day/`. Day (github.com/daybrite/day, MPL-2.0, version 0.8) is a Rust framework with a SwiftUI-like reactive API that renders with each platform's own toolkit; on Linux, GTK 4 with libadwaita.
+
+**What worked** on GTK 4: every step except two. The window at scale 1 and 1.5 on both GTK renderers, the basics, the SQLite task list (a write from another process shows in 63 to 115 ms), a virtualised 10,000-row list, text in every script tested, a layer-shell panel through an escape hatch, the CPU renderer in a rootless container, and rounded corners, soft shadows, gradients, springs and layout animation through Day's own API. The input method was not tested.
+
+**What did not:**
+
+- **No hot reload, by design.** Rebuild and restart took 3.1 to 3.3 s from save to a new window, and the app's state is lost. There is no TypeScript path in the framework itself.
+- **libadwaita is required** and cannot be removed; the GTK backend uses it throughout.
+- **Stable ids do not reach the accessibility tree on GTK.** Day's own automation channel has stable ids and is fast (1 to 8 ms a step), but it is off unless the app is started for it, and it covers only controls the developer gave an id.
+
+**Our own look, as platform vendor (D49):** one GTK stylesheet restyled every Day screen with no app change. The hazard showed too: the theme outranked an app's own styles and made text on a white card unreadable. Day neither models nor tests styling from underneath. A backend of our own in place of a theme would be 10,000 to 30,000 lines, judging by the existing ones, against an interface that is unstable and unpublished.
+
+**Measured** with the `desktop/bench` method, GTK's CPU renderer:
+
+| | GTK 4 in C, minimal | Day, minimal | Day, task list |
+| --- | --- | --- | --- |
+| Memory, 800x600, single CPU | 28 MB | 39 MB | 43 MB |
+| Memory, 1920x1080, single CPU | 35 MB | 41 MB | 43 MB |
+| Each further app, 800x600, single CPU | 11 MB | 15 MB | 14 to 16 MB |
+| CPU to first frame, minimum | 36 ms | 72 ms | 56 ms |
+| Stripped binary | 68 KB | 5.3 MB | 5.9 MB |
+
+Idle is 0% CPU with no wake-ups. A continuous animation took 64% of a core on GTK's CPU renderer. A change in the task list re-runs every visible row's bindings: 4 ms at 800x600, 16 ms at 1920x1080.
+
+**Ownership:** five months old; one person wrote 1,363 of 1,446 commits; about thirty releases since late October; contributions by invitation, with copyright assigned to the project; its CI tests Linux on X11 only.
+
+**Animation next to macOS (D51):** springs, layout animation and continuous animation exist. Missing: shared-element transitions, enter and exit transitions for conditional content, and any blur or material API on Linux. Backdrop blur did work through GTK 4.22's CSS from an escape hatch, on both renderers, for content inside the window.
+
+**Reading:** the most finished and best documented candidate so far, and light. Not a fit: no hot reload, a goal opposite to ours (matching another vendor's look), mandatory libadwaita, and one maintainer who does not take outside contributions.
+
+**A correction to 10.4 and 10.6: the Korean failure is probably a font problem on the test machines, not a bug in the text engine.** Day, which uses GTK's mature text stack, showed the same separated Korean letters. The cause was a fallback font (Droid Sans Fallback) that wins selection for Korean but lacks most syllables; with it excluded, Korean rendered correctly (`results/drive/fonts-nodroid.png`). Both have since been re-run with it excluded, and Korean is correct in both (10.21). The Korean failure in 10.4 and 10.6 is therefore not a defect of those frameworks.
+
+### 10.15 Projects the first search missed (2026-12-14)
+
+A desk survey against the widened goals is in [11-ui-framework-survey.md](11-ui-framework-survey.md). It shortlists four projects for hands-on proofs: Rune, Exact, GPUIX and FerroUI. Three were first published in October or November 2026. Nothing in it was built or run. A proof of Rune is running. Exact stays a candidate, marked down for its UI language (D52).
+
+### 10.16 GTK 4 from Rust with Relm4 (2026-12-14)
+
+A proof on branch `spike/kit-gtk`, in `desktop/kit-spike-gtk/`: GTK 4 through gtk4-rs and Relm4 (an Elm-style layer), with our own theme and no libadwaita in the app.
+
+**What worked:** one binary on GTK's CPU (Cairo), GL and Vulkan renderers at scale 1.5; the basics; SQLite live queries with writes from another process; a 10,000-row virtualised list; every script tested, with right-to-left editing; a layer-shell panel with an exclusive zone; the CPU renderer in a rootless container, where GTK falls back to it on its own; and our look, including live backdrop blur inside a window in about 60 lines.
+
+**Caveats:**
+
+- **Accessibility and agents.** The tree is there by default. Stable ids needed a ten-line workaround that relies on a GTK internal. Check boxes expose no action, focusing a control from outside failed, and reported positions are offset by CSS padding.
+- **Text.** Right-to-left fields stay left-aligned. The input method did not work in the test session and the cause was not found, so it is not verified here. (It did work in the React on GTK 4 proof, 10.13.)
+- **Developer experience.** Relm4 is an Elm architecture over a widget tree that is built once and then patched: reactive, but not "UI as a function of data" as React is. Lists need GObject row types and factories. No mature React-like layer exists for Rust on GTK.
+- **Hot reload.** CSS reloads live in 3 to 9 ms with state kept. Any Rust change, markup included, means rebuild and restart: about 1.3 s, with in-memory state lost and what is in SQLite coming back.
+
+**Measured** with the `desktop/bench` method, CPU renderer:
+
+| | Rust task list | Rust minimal | GTK 4 in C, minimal |
+| --- | --- | --- | --- |
+| Memory, 800x600, single CPU | 44 MB | 30 MB | 29 MB |
+| Memory, 1920x1080, single CPU | 51 MB | 35 MB | 36 MB |
+| Each further app, 1920x1080, single CPU | 30 MB | 16 MB | 25 MB |
+| CPU to first frame, minimum | 51 ms | 28 ms | 41 ms |
+| One-row change in 1,000 rows | 3.6 to 8.6 ms | | |
+| Stripped binary | 3.3 MB | 0.66 MB | |
+
+Idle is 0% CPU with no wake-ups, after one fix: an endless CSS animation on a hidden page kept GTK drawing about 50 times a second until it was limited to the visible page.
+
+**Three things to know when running GTK on our OS:**
+
+- Without a GPU, GTK picks its Vulkan renderer on the software driver, at about 208 to 300 MB per app. CPU-only desktops must set `GSK_RENDERER=cairo`.
+- On the CPU renderer every frame redraws the whole window; on Vulkan a blinking caret damaged 1 by 20 pixels.
+- GTK waits up to 50 s at start when the portal service is installed with no backend.
+
+**Against the widened goals (10.12):**
+
+- **Our style on every GTK app (D49).** Plain GTK 4 apps take our theme completely. libadwaita apps ignore the theme setting; forcing a theme in made GNOME Calculator a hybrid of two looks, with its accent lost and drop-down arrows gone. Only colours and the accent reach libadwaita apps cleanly. Flathub apps bring GNOME's runtime, not ours. So a GTK theme gives third-party GNOME apps our colours, not our look.
+- **Reach (D50, desk check).** GTK runs on macOS and Windows but looks foreign there, has no screen-reader support on them, and must ship 40 to 60 libraries by hand. It would be the weakest candidate on those platforms.
+- **Animation (D51).** CSS transitions and keyframes, stack transitions, a frame clock, and a scene graph with 3D transforms and blur. Missing next to macOS: automatic animation of layout and state changes, interruptible springs (those are in libadwaita), shared-element transitions, and animation that runs in the compositor.
+
+**Not tested:** a real GPU, a screen reader speaking, hot-patching Rust code, and whether GTK 4.22 needs newer libraries than our base provides.
+
+**Reading:** the most complete and cheapest candidate at run time, and low risk for the shell and our own apps on Linux. Weakest on developer experience and hot reload among the candidates that work, and a poor fit as the cross-platform framework of D50.
+
+**Fonts.** This proof also found Korean broken by the fallback font, confirming 10.14. Our font configuration should prefer Noto CJK over Droid Sans Fallback, or not ship the latter.
+
+### 10.17 Native Shell (2026-12-14)
+
+A proof on branch `spike/kit-nsh`, in `desktop/kit-spike-nsh/`. Native Shell (NSH, github.com/longbridge/nsh, Apache-2.0, version 0.9) runs apps written in TSX with Tailwind classes and signals on an embedded JavaScript interpreter, extended with Rust modules. On Linux it draws its own controls inside GTK 4, and uses real GTK widgets for text inputs.
+
+**What worked** on its GTK 4 backend: the window at scale 1.5 on both GTK renderers; the basics; a SQLite task list through a Rust module we wrote (about 180 lines; NSH has no SQLite), where only the changed row is rebuilt and a write from another process shows within 113 ms; a 10,000-row list; every script tested with right-to-left editing; an NSH view inside our own layer-shell window as a top panel, in about 40 lines of Rust; the CPU renderer in a rootless container; rounded corners, soft shadows, transitions and continuous animation.
+
+**Developer experience.** Components run once and read signals, as in Solid, with React Native style props (`testID`, `accessibilityLabel`) and Tailwind `class` strings. Of everything tested it is the closest to the React-like experience D41 asks for.
+
+**Hot updates.** A saved edit is ready in about 50 ms and on screen 21 to 41 ms after a keypress or a click on its "Update ready" button; it does not apply by itself in the desktop dev host. State at module level survives. State inside the edited component, typed text included, resets. A Rust module change is a rebuild: 2.7 s incremental for a small crate, and 1 m 40 s to 2 m 7 s to re-link the packaged runner.
+
+**Measured** with the `desktop/bench` method on packaged release apps, GTK's CPU renderer, single-CPU configuration:
+
+| | Task list | Minimal app, prebuilt full runner |
+| --- | --- | --- |
+| Memory, 800x600 | 47 MB | 69 MB |
+| Memory, 1920x1080 | 61 MB | 82 MB |
+| Each further app, 800x600 | 15 MB | 19 to 21 MB |
+| CPU to first frame, minimum | 38 to 47 ms | 43 to 53 ms |
+| One-row change in 1,000 rows | 3 to 9 ms (virtualised), 22 to 30 ms (all rows) | |
+| What ships | 20 MB runner | 59 MB runner, which links WebKitGTK |
+
+Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GPU costs about 300 MB per app, so CPU-only desktops must force the CPU renderer.
+
+**What a TSX app cannot do without Rust:** SQLite or any embedded database, D-Bus and portals, Node built-ins and native addons, file watching, and work on other threads. It can use files, network, child processes, crypto, compression and a small key-value store, each behind a declared permission. npm packages work only if they need neither Node built-ins nor the DOM. The JavaScript engine is an interpreter with no JIT.
+
+**Gaps and bugs:**
+
+- Control ids do not reach the accessibility tree on GTK (they do on its GPUI backend). Acting on controls from outside worked by role and label.
+- Blur behind translucent panels is not drawn on Linux.
+- The input method was not verified either way.
+- After a build error the dev host showed a blank window over the app that swallowed clicks.
+- A TSX-only app on aarch64 gets a prebuilt runner that links WebKitGTK.
+- Its GPUI backend runs but is not usable for us: it cannot be packaged, text was wrong in two scripts, and one spinning square used about four CPUs on software rendering.
+
+**Against the widened goals (10.12):**
+
+- **Our style at platform level (D49).** It cannot come from the OS: NSH draws its own controls and clears GTK styling from the few GTK widgets it uses. What works is a design system: our theme tokens and a styled component library on NSH's unstyled components, injected by our own app runner. An app that hard-codes colours would not follow it. A platform backend of our own is not realistic: the existing ones are 60,000 to 109,000 lines each against an interface that changes every release.
+- **Reach (D50, desk check).** The macOS and Windows backends are larger and better tested than the Linux one. An app carries its own design everywhere.
+- **Animation (D51).** Close to SwiftUI in scope, declarative, and run without JavaScript on each frame: spring entrances, animated reordering, a card opening into its detail, a spring sheet and a blur filter were built on Linux, with CPU back at zero afterwards.
+- **Agents and accessibility (D51).** A drivable tree for every app with no developer effort; stable ids missing on GTK.
+
+**Maturity:** two months old, about a hundred commits a day, funded by one company for its own apps, core design notes private, every minor release from 0.5 to 0.9 broke something, no aarch64 CI. It welcomes pull requests written by coding agents. No telemetry.
+
+**Not tested:** a real GPU, a screen reader speaking, what stalls when JavaScript is busy, macOS and Windows, and building NSH itself from source.
+
+**Reading:** the closest match to the developer experience asked for, with animation to match, at a memory cost between Dioxus and React on Bun. The risks are its age and pace, the lack of SQLite and system access from TSX without Rust, and that our look would be a design system and not something the OS imposes.
+
+**A Linux backend without GTK (desk work on the 0.9.0 source, after D54).** Feasible, and large.
+
+- **What a backend implements:** four interfaces. The engine sends batches of 44 kinds of mount item and 68 commands; the backend supplies a text engine and sends input back. The reactive engine, layout, Tailwind, animation timing, scroll physics, list virtualisation, the text-editing model and the JavaScript host are platform-neutral, about 700,000 lines.
+- **No shared drawing layer.** Each backend maps nodes onto its own toolkit. The Windows and GPUI backends keep a retained tree of plain structs and paint the whole tree, with Direct2D and with GPUI. That pattern is what a self-drawn backend on Wayland needs; only the painter changes.
+- **Starting point:** the GPUI backend, not the GTK one. It already has the retained tree, its own text engine and editor, accessibility through AccessKit, and input logic largely shared with the Windows backend. About 85% of the GTK backend is GTK-specific.
+- **Size:** an estimated 45,000 to 65,000 lines including tests: tree, input and scrolling 15,000 to 20,000; a painter on Vello with a CPU path 10,000 to 14,000; text engine, editor and input methods 8,000 to 10,000; Wayland windowing 6,000 to 9,000; popups, menus and portals 4,000 to 6,000; accessibility 2,000 to 3,000; dev host and tests 2,000 to 3,000. Blur behind panels and blend modes would be extra work of ours.
+- **Effort:** an estimated two to three months for three or four coding agents with review, to reach what our own apps use, without web views or video. This is an estimate from reading code, not from building anything.
+- **Keeping up:** the named interfaces barely changed between 0.7.0 and 0.9.0, two weeks apart, but what flows through them did: the Linux backend grew from 47,000 to 61,500 lines in that time. NSH's own advice is to pin a version and re-release a platform for every NSH release. That is a permanent cost.
+- **Upstream:** out-of-tree platforms are the supported route, as a separate program its command-line tool calls. A new platform in its own repository is unlikely to be accepted. The core's design record is in a private repository.
+- **Why its GPUI backend misbehaved in our test:** it cannot be packaged by upstream policy (it is for embedding only); the right-to-left field bug is in NSH's own editor; the CPU use is GPUI on software rendering, which has no CPU renderer.
+
+**Text on macOS (D53), read in the source:** text inputs are real AppKit controls, `NSTextField` for one line and `NSTextView` for several, with NSH drawing only the decoration around them. Plain labels are drawn text.
+
+### 10.18 Where the candidates stand after D52 to D55 (2026-12-14)
+
+| Candidate | Status | Why |
+| --- | --- | --- |
+| GTK 4 from Rust (10.16) | Out | Depends on GTK (D54) |
+| React on GTK 4 (10.13) | Out | Depends on GTK (D54) |
+| Day (10.14) | Out | Depends on GTK and libadwaita (D54); no hot reload |
+| GPUI (10.3) | Out | Cost without a GPU; weakest hot reload and text |
+| Native Shell (10.17) | In, conditionally | Only with a Linux backend we write (D54): an estimated 45,000 to 65,000 lines, then a permanent cost to follow upstream. Meets D53: real native text controls on macOS |
+| Dioxus Native on Blitz (10.6) | In, behind Rune | Draws everything itself. `rsx!` meets D52 only partly (10.21); farthest from D53 on macOS, with no way to host a native field; no blur; real-GPU speed unknown |
+| Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
+| Rune (10.20) | In; strongest on Linux | Everything in the demo worked, no GTK, richest motion, a TypeScript-driven prototype works. Risks: eight weeks old, 3.1 million lines, takes no pull requests. Open: real-GPU speed, a native text field on macOS |
+| Exact (10.19) | Out as a framework; kept as a design reference | Views can only be written in its own language (D52), and TypeScript runs only on an embedded engine. Fastest start-up measured; meets D53 |
+| FerroUI, GPUIX (spec 11) | Not yet tested | |
+
+**Text on macOS (D53), from [12-text-input-on-other-platforms.md](12-text-input-on-other-platforms.md), desk research:** Native Shell and Exact use real native text controls there. Rune, Dioxus Native and Xilem draw their own fields; Rune's implementation of the system's text-input interface is partial, and the other two rely on placeholder code in the windowing library. A self-drawing framework can meet D53 by placing a real native field inside its surface. Rune already has a mechanism for hosting native views; Dioxus Native and Xilem have none.
+
+Every measurement so far used CPU rendering in a virtual machine. With speed now the thing to optimise (D54), the remaining candidates need measuring on a real GPU (Q66) before the choice.
+
+### 10.19 Exact (2026-12-14)
+
+A proof on branch `spike/kit-exact`, in `desktop/kit-spike-exact/`. Exact (github.com/expo/exact, MIT) compiles views written in its own language, Contract, to a plan run by a Rust VM, with logic in TypeScript on an embedded Hermes engine or in Rust. Each platform has its own host: real AppKit controls on macOS, and on Linux a painted host on winit, Vello, tiny-skia, Parley and AccessKit, with no GTK anywhere.
+
+**What worked on Linux:** more than its README's "a window, painting, basic input" suggests. Every step of the demo except the layer-shell panel: the window at scale 1.5 on its GPU and CPU painters; the basics; a SQLite task list and a virtualised 10,000-row list; every script, right-to-left editing and a Pinyin input method; rounded corners, shadows, gradients, transitions, a spring, a layout transition, keyframes and backdrop blur; the CPU painter in a rootless container.
+
+**Measured** with the `desktop/bench` method, CPU painter (a development build at full optimisation without link-time optimisation):
+
+| | Minimal app | Task list |
+| --- | --- | --- |
+| Memory, 800x600, default / single CPU | 63 / 42 MB | 90 / 52 MB |
+| Memory, 1920x1080, default / single CPU | 67 / 47 MB | 99 / 57 MB |
+| Each further app, 800x600, single CPU | 10 to 12 MB | 15 to 17 MB |
+| CPU to first frame | 22 ms | 19 ms |
+
+- **Start-up is the fastest of any candidate.**
+- **It ships an 80 MB binary** that links only the C and C++ runtime libraries.
+- **No partial repaint on Linux:** every change redraws the whole window. An animation frame costs 13 to 17 ms on the CPU painter; scrolling costs 3 ms of CPU per frame.
+- **Its GPU path on software rendering is costly** (about 410 MB, 73 to 175 ms per animation frame) and reads every frame back from the GPU to hand it to the compositor through shared memory. Not measured on a real GPU.
+- **Idle:** no frames and about no CPU for the minimal app.
+
+**Hot reload** of a Contract edit: 0.6 to 0.8 s from save to new pixels, with state kept in nine of nine runs. The host's own reload is about 4 ms; the rest is the compiler process. Hot reload of TypeScript logic was not tested.
+
+**Agents and accessibility.** The accessibility tree on the live window was the best seen in any proof: our ids, correct roles and names, text-field contents, and click, set-text and focus all working from outside. Its own agent driver ran all ten operations, but only against a headless copy of the app with its own data, not the user's window; its `verify` and `check` commands are not supported on Linux.
+
+**What rules it out as our framework:**
+
+- **Views must be written in Contract.** There is no TSX or React path, and the project's stated policy is against one. A TSX front end compiling to Exact's plan format is possible in principle, against a format that changes daily and whose design documents are private.
+- **TypeScript runs only on embedded Hermes,** with asynchronous calls and no Node or Bun APIs.
+- **No live queries:** the SQLite demo polls a version row every half second.
+- **No layer-shell surfaces:** its windowing library has none, so a shell panel would need a windowing backend of ours.
+- **It ignores the system's font selection rules,** so a platform cannot steer fonts through them.
+
+**Worth borrowing as designs:** the agent driver's vocabulary (tree, screenshot, tap, type, state, layout, logs, clock, prefer, perf), real native controls on macOS inside an otherwise self-drawn design (the pattern D53 asks for), data shapes checked at compile time across views and logic, and reloading a compiled plan with state kept.
+
+**Reading:** a strong engineering reference and the fastest starter, but not adoptable under D52: there is no way to write its views in TSX or Rust.
+
+### 10.20 Rune (2026-12-14)
+
+A proof on branch `spike/kit-rune`, in `desktop/kit-spike-rune/`. Rune (github.com/anomalyco/rune, MIT) is a Rust framework that draws everything itself: one state struct, a pure `view` function built from builder methods, its own GPU renderer with a CPU painter, and its own text, layout and animation.
+
+**What worked on Linux:** every step, including the places where earlier candidates broke.
+
+- Window, input and scale 1.5 on both painters; the basics; SQLite live queries with only the changed row rebuilt; a virtualised 10,000-row list.
+- **Text:** every script, Korean included; right-to-left editing with the field aligned right; a Pinyin input method with its candidate window under the caret.
+- **Shell panel:** a layer-shell panel with an exclusive zone and a popup, with no windowing code of ours.
+- **Motion:** springs, layout animation, a transition between screens, continuous loops, and backdrop blur over its own content, which also works on the CPU painter. Its model (springs, enter and exit transitions, shared-element transitions, materials) is the closest of any candidate to SwiftUI's. Blur of what is behind the window needs a compositor protocol and was not tested.
+- **Accessibility and agents:** roles, names, text-field contents, actions and setting a field's text all worked from outside. Its own tools give headless screenshots, a tree dump and an inspection socket with a semantic tree and actions: the shape we planned to build. One bug: an action on an overlay window failed through that socket.
+- **No GPU:** in a rootless container with no devices it fell back to the CPU painter by itself.
+- **No GTK:** none in its 295-crate dependency graph; the binary links only the C runtime (D54).
+
+**Measured** with the `desktop/bench` method:
+
+| | Minimal app | Task list |
+| --- | --- | --- |
+| Memory, CPU painter only, 800x600, default / single CPU | 64 / 34 MB | 84 / 52 MB |
+| Memory, as shipped on a machine with no GPU | 168 / 113 MB | 191 / 130 MB |
+| Memory, GPU path on software rendering | 256 / 188 MB | 285 / 204 MB |
+| Each further app, CPU painter only, 800x600, single CPU | 9 MB | 10 to 14 MB |
+| CPU to first frame, CPU painter | 10 ms | 25 ms |
+| One-row change in 1,000 rows | | 5 to 17 ms |
+
+- **As shipped it loads a software GPU device it never uses** on a machine with no GPU, costing about 100 MB. A setting (`RUNE_CPU_FIRST=only`) avoids it; our platform would set that for GPU-less desktops.
+- **Idle** is 0% CPU with 2 to 4 wake-ups a second. The CPU painter repaints only changed regions.
+- **Continuous animation** ran at about 30 fps on the CPU painter (the cause of the cap was not traced) and about 55 fps on software Vulkan. **No real GPU was available,** so nothing here says how it performs on one.
+- **It ships** a 37 to 39 MB binary with default features.
+
+**Hot reload** (through the Dioxus command-line tool's hot-patching): a style edit 1.0 to 1.2 s, a handler edit about 0.65 s, both patched in place with state kept. A new state field or a change in a library crate forces a restart: 9 to 17 s, with state lost unless the app implements an opt-in save and restore.
+
+**Developer experience in Rust.** Builder methods, not a macro, so the editor's completion and type checking work (D52). There is one global state struct and no component-local state; memoisation is added by hand. The editor's language server took 26 s to be ready and about 6.5 GB of memory, because it indexes all of Rune.
+
+**Driving Rune from TypeScript (the owner's question): yes, and a prototype works.** A TypeScript `view(state)` in an ordinary Node or Bun process sends its tree to a Rune host and receives events (`ts/app.ts`, 90 lines; `app/tshost`, 148 lines).
+
+- Tree on screen in 64 ms from Node and 24 ms from Bun. The script process adds 79 MB (Node) or 35 MB (Bun).
+- **Animation kept running at the same rate while JavaScript was blocked for two seconds,** because springs and loops live in the Rust host.
+- What survives the indirection without JavaScript on each frame: springs, enter and exit transitions, loops, shadows, gradients, blur, text editing and input methods, scrolling, accessibility ids, shared-element transitions. What needs design on the Rust side: virtualised lists, gesture-driven animation and custom painting.
+- A product layer is estimated at two to three months for one engineer: a native addon running Rune on the main thread and the JavaScript engine on another, a React reconciler or a signals runtime, Tailwind-style classes mapped to Rune's builders, generated types, and hot reload. This is an estimate.
+- Rune also has its own sandboxed JavaScript interpreter with a JSX transform and about 80 props, richer in Rune features than its embedding protocol, but with no npm or Node APIs.
+
+**Text on macOS (D53, read in the source, nothing built):** fields are self-drawn, with spell check, text replacement and dictation wired to the system's services. A native text control can be hosted inside a Rune window through its native-view mechanism, which its own tests exercise with a native text field. We did not try it.
+
+**Our style (D49):** themes are JSON tokens plus a component library; our look would be a theme crate and a component crate every app depends on. Nothing makes every Rune app follow a system theme by itself.
+
+**Offline build:** following its documented path, 406 crates vendored (517 MB) and a check passed with no network. A full release build and a BuildStream element were not tried.
+
+**Maturity and risk, which is where the cost lies:**
+
+- Eight weeks old; about 3.1 million lines of Rust, written almost entirely by coding agents under two people; about 450 commits in 36 hours; no releases.
+- **It takes no pull requests.** A fix is a request by issue. Issues from outside were closed within about an hour on the day sampled, but nothing obliges that.
+- It carries patched forks of the windowing library (about 11,900 changed lines), the GPU layer, the text engine and the accessibility library.
+- Adopting it means pinning a revision and keeping our own fork on a fast-moving base.
+- Quality where we touched it was high: the APIs worked as documented.
+
+**Not tested:** a real GPU; macOS and Windows; scrolling and resize frame times; where CPU time goes; whether scroll position and running springs survive a hot patch; a screen reader speaking.
+
+**Reading:** the most complete candidate on Linux and the richest graphically, with no GTK, a first-class CPU path and agent tooling already in the shape we want. It is also the riskiest dependency: very young, very large, machine-written, and closed to outside patches.
+
+### 10.21 Editor support inside `rsx!`, and the Korean failure settled (2026-12-14)
+
+On branch `spike/editor-support`, in `desktop/editor-support-check/`.
+
+**Does Dioxus's `rsx!` macro meet D52's bar (autocomplete and type checking inside it)? Partly.** The Rust language server (rust-analyzer 1.100.1) was driven by script over the Dioxus proof's code, with a builder-style view with no macro as the baseline.
+
+- **Completion works** for element names, attributes filtered per element, event handlers, component names, props, and ordinary Rust inside the macro. It fails in two places: a new child element under an element that already has attributes, and variables inside format strings.
+- **Hover and go-to-definition** work for elements, components and Rust expressions, and are noisy or imprecise for attributes, events and props.
+- **Type checking catches every mistake, but only on save.** Misspelt attributes, elements and props, type errors and syntax errors were all reported at the exact token, 0.4 to 3.6 s after saving. Nothing inside the macro was flagged while typing, syntax errors included. A wrong prop type was reported on the whole forty-line block, with misleading extra errors.
+- **Rename:** a component renames safely. Renaming a prop from its use inside `rsx!` missed a use and left code that did not compile.
+- **Formatting:** the standard Rust formatter does not format `rsx!` contents; Dioxus's own formatter does.
+- **Cost:** 3.5 to 3.8 GB of memory for the language server on the Dioxus workspace, and about four minutes for its first start on a cold cache.
+- **Class names** in the `tw!` macro of 10.10 get no completion; an unknown class is reported on save.
+
+One limit on this result: in the scripted setup the language server's own as-you-type type errors stayed silent in plain Rust too, baseline included, and the cause was not found. So "nothing while typing" may partly be the test client. A real editor session was not run.
+
+Compared with TSX in a TypeScript editor, a developer loses errors while typing, the right location for a wrong prop type, readable messages, some completions, a safe prop rename, and any help with class names. Whether that passes D52 is the owner's judgement.
+
+**The Korean failure is a font problem, confirmed for Dioxus and Xilem.** With the fallback font Droid Sans Fallback excluded, by either of two methods, Korean rendered correctly in both. The mechanism: that font has all the separate Korean letters but 3 of the 11,172 syllables, the system's configuration ranks it above Noto Sans CJK, and the text engine accepts a font that covers a syllable's decomposed form. Syllables without a final consonant decompose into two letters it has, so it is chosen and draws them apart. Our platform should not ship that font, or should rank it below Noto CJK.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.

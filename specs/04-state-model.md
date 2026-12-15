@@ -366,7 +366,9 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 ## 8. Implementation routes (verified December 2026)
 
-### 8.1 Accounts and unlock: systemd-homed or our own (decided: D114)
+### 8.1 Accounts and unlock: systemd-homed or our own (D114, superseded by D134)
+
+> **Changed on 2026-12-14 (D134).** homed failed the stress test of section 14.1, and the owner decided that we own the account service end to end. homed is replaced by our own service on LUKS2, logind and systemd's user database interface. What follows in this section, and every mention of homed in sections 1.1, 3.6 and 8, describes the homed wrapper that is in the image until the new service passes the same test; the two homed exceptions to D25 go away with it.
 
 - **homed today.** systemd 262 is current and 263 is in development ([homectl v262](https://www.freedesktop.org/software/systemd/man/latest/homectl.html); [devel](https://www.freedesktop.org/software/systemd/man/devel/systemd-homed-firstboot.service.html)).
   - Backends: `luks`, `fscrypt`, `directory`, `subvolume`, `cifs`.
