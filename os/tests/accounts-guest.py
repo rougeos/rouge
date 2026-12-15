@@ -639,7 +639,14 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
         # succeed. (The time of the kill is taken before the kill command
         # runs, so comparing it with the request's end would count a kill
         # that arrived after a finished request.)
-        out["landed"] = "done_ns" in kill and t_start <= kill["ns"] and not ok
+        if interrupt == "restart":
+            # A restart is a clean stop: ExecStop signs everyone out, which
+            # waits for the request in flight, so the request ends (usually
+            # with success) and then the service stops. It lands if it was
+            # asked for while the request was running.
+            out["landed"] = "done_ns" in kill and t_start <= kill["ns"] < t_end
+        else:
+            out["landed"] = "done_ns" in kill and t_start <= kill["ns"] and not ok
         out["kill_after_s"] = (kill["ns"] - t_start) / 1e9 if "ns" in kill else None
         out["step"] = step
         out["reached"] = "reached_ns" in kill
@@ -1238,7 +1245,7 @@ def part_c():
             where = f"/home/{user}/user/ag-fill"
         else:
             filled = fill(f"{IMAGES}/.ag-fill")
-            where = "/home/.ag-fill"
+            where = f"{IMAGES}/.ag-fill"
         res = {"fill": filled}
         old = u["pw"]
         new = new_password(user)
@@ -1283,12 +1290,12 @@ def part_c():
             ok2, reply2, _ = change_password(user, new)
             res["passwd_again"] = "ok" if ok2 else reply2.get("error", "")[:300]
             if not ok2:
-                event("fail7-same-request-still-fails", kind="passwd", user=user, ctx=ctx, reply=reply2)
+                event("fail7-same-request-still-fails", op="passwd", user=user, ctx=ctx, reply=reply2)
         if not ok_u:
             ok2, reply2, _ = fe("update", user, "--real-name", f"{user} full {case}")
             res["update_again"] = "ok" if ok2 else reply2.get("error", "")[:300]
             if not ok2:
-                event("fail7-same-request-still-fails", kind="update", user=user, ctx=ctx, reply=reply2)
+                event("fail7-same-request-still-fails", op="update", user=user, ctx=ctx, reply=reply2)
         signout(user)
         check_closed(user, ctx)
         res["check"] = check_user(user, ctx, rk=True)
@@ -1349,7 +1356,7 @@ def part_d(pairs):
                     continue
                 ok, reply, _ = run_op(op[0], user)
                 if not ok:
-                    event("fail7-same-request-still-fails", kind=op[0], user=user, ctx=ctx, reply=reply)
+                    event("fail7-same-request-still-fails", op=op[0], user=user, ctx=ctx, reply=reply)
         if (i + 1) % 10 == 0:
             check_user(user, ctx)
             log(f"D: pair {i + 1}/{pairs}")
