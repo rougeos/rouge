@@ -58,7 +58,8 @@ B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
 # Where a password change (spec 26 section 6.1) is interrupted: after each
 # step 1 to 7, and "in7", inside step 7 (the old slot's destruction): the
 # service is held after step 6 and let go, and the interruption follows a
-# random 0 to 30 ms later. Which password must open the folder afterwards:
+# random 0 to 10 ms later (if the change has ended by then, the attempt did
+# not land and is tried again). Which password must open the folder afterwards:
 # the old one before the commit at step 4, the new one from it.
 P_STEPS = [1, 2, 3, 4, 5, 6, 7, "in7"]
 P_COMMIT = 4
@@ -222,7 +223,8 @@ class Box:
         try:
             return last_json(out)
         except (ValueError, IndexError):
-            raise RuntimeError(f"driver gave no result for {args}: {out[-2000:]}")
+            _, err = self.run("tail -c 3000 /run/ag/driver.err", timeout=120)
+            raise RuntimeError(f"driver gave no result for {args}: {out[-2000:]}\ndriver.err:\n{err}")
 
     def crashscan(self, since):
         try:
@@ -883,7 +885,7 @@ def part_p(kind, name):
         if how != "step":
             after = f"{random.uniform(0.0, 0.95) * max(dur, 0.02):.4f}"
         elif step == "in7":
-            after = f"step:6+{random.uniform(0.0, 0.03):.4f}"
+            after = f"step:6+{random.uniform(0.0, 0.01):.4f}"
         else:
             after = f"step:{step}"
         interrupt = "power" if kind == "power" else "kill"
@@ -899,16 +901,20 @@ def part_p(kind, name):
             cut_at = text.find(f"OP CUT {opid}".encode())
             end_at = text.find(f"OP END {opid} ".encode())
             was_landed = seen and cut_at >= 0 and (end_at < 0 or end_at > cut_at)
+            reached = text.find(f"OP REACHED {opid}".encode()) >= 0
             b.state = pre_state
             b.boot()
         else:
             r = b.ag("op", opid, "passwd", user, newpw, interrupt, after, timeout=1800)["result"]
             was_landed = bool(r.get("landed"))
+            reached = bool(r.get("reached"))
         expect = "either"
         if how == "step":
             expect = "new" if step == "in7" or step >= P_COMMIT else "old"
-            if not was_landed:
+            if not reached:
                 # The service never reached the step: a harness or service fault.
+                # (Reached, but the change ended before the interruption: not
+                # landed, tried again, like any other.)
                 b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
                                           "step": step})
                 b.guest_fresh = False

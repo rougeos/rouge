@@ -583,6 +583,8 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             while not os.path.exists(PAUSED):
                 if done.wait(0.002):
                     return
+            kill["reached_ns"] = time.time_ns()
+            mark(f"OP REACHED {opid}")
             if resume_after is not None:
                 os.unlink(PAUSED)  # the service goes on at once
                 time.sleep(resume_after)
@@ -629,6 +631,7 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
         out["landed"] = "ns" in kill and t_start <= kill["ns"] <= t_end
         out["kill_after_s"] = (kill["ns"] - t_start) / 1e9 if "ns" in kill else None
         out["step"] = step
+        out["reached"] = "reached_ns" in kill
     return out
 
 

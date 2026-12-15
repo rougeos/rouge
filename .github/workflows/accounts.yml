@@ -37,6 +37,10 @@ on:
         description: Random seed (empty = a new one; it is printed in the results)
         type: string
         default: ''
+      parts:
+        description: 'Full mode only: the parts to run, as a JSON list (empty = all), for example ["P-kill"]'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -58,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.mode == 'full' && '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill"]' || '["O","short"]') }}
+        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill"]') || '["O","short"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -157,6 +161,10 @@ jobs:
         } | tee out/stress-results.txt
         want="A B-power B-restart B-frontend C D E F P-power P-kill"
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill"
+        # Only some parts asked for: those (CDE reports as C, D and E).
+        if [ -n '${{ inputs.parts }}' ]; then
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//')
+        fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
         for f in reports/report-accounts-*/results/results.json; do

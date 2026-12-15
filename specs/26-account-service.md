@@ -208,6 +208,9 @@ Not run yet.
 9. Recovery of a create always undoes it.
 10. A test hook in the service, compiled only into the test image's binary (section 6.8).
 11. The userdb service name `io.rouge.Accounts` and the PAM service name `rouge-signin`.
+12. A trim (`FITRIM`) of the folder at every sign-out, so freed space returns at once.
+13. Administrators are the members of `wheel`, through userdb memberships (as with homed's `--member-of=wheel`).
+14. The pace the tests keep under homed's old rate limit is kept, for comparable counts.
 
 ## 15. Questions for the owner
 
@@ -218,4 +221,33 @@ Not run yet.
 
 ## 16. Proposed edits to other specs and the tracker
 
-To be completed with the results.
+The orchestrator makes these. Nothing below has been edited.
+
+- **Spec 04 section 1.1.** The folder's root is owned by root (group the user, 0750) and always mounted read-only. homed's two exceptions to D25 (`.identity`, `.identity-blob`) and the write windows are gone.
+- **Spec 04 section 3.6.** The machine area holds `accounts/` (records, intents, the signing key) instead of homed's `cards/`.
+- **Spec 04 section 8.** The account service owns the folders directly (LUKS2 through libcryptsetup), not through homed. Users reach the system through userdb and the PAM service `rouge-signin`.
+- **Spec 04 section 14.1.**
+  - Part B "homed killed" becomes "service restarted".
+  - Add Part P (interrupted password changes, by power cut and by kill, at each step and at random moments) and fail condition X (after an interrupted password change, both passwords open, or the wrong one does).
+  - Name the counts of section 12.
+- **Spec 23.** Point to this spec for the service as built after D134. Section 2.2 (the homed wrapper) becomes history. Questions 1 (the recovery key needed for a password change) and 3 (full-size images) are answered by sections 4 and 10 here.
+- **Tracker.**
+  - Q121: proposed answer, sparse images with discard and a trim at sign-out, with the measurements of section 13. The reserve question is section 15, question 1.
+  - D134: link this spec and its results.
+  - New questions: section 15, questions 1 to 4.
+- **Files outside this spec's own list, edited because the build needed them** (for review):
+  - `os/project.conf` (the `accounts` option);
+  - `os/elements/oci/test/stack.bst` (the test-hook element, own variant only);
+  - `os/files/machine-area/` (the cards binding made conditional; the homed drop-ins moved to `os/accounts/homed/`);
+  - `os/elements/rouge/system.bst` and `machine-area.bst`.
+
+## 17. What can be deleted once this is accepted
+
+- `os/accounts/src/server.rs`, `homed.rs` and `dbus.rs`, and the `homed` cargo feature with its `cfg` gates in `main.rs`, `mounts.rs` and `util.rs`. The functions gated there (`lock`, `release`, `open_root`, `kill_root_writers`, `points_of_source`, `window`) go too.
+- `os/accounts/rouge-accounts.service` (the wrapper's unit) and `os/accounts/homed/`.
+- `os/elements/rouge/accounts-homed.bst`, the `accounts` option in `os/project.conf`, the conditionals in `system.bst` and `oci/test/stack.bst`, and the `accounts-service` input of `base.yml`.
+- The `ROUGE_AREA_HOMED_CARDS` branch of `os/files/machine-area/rouge-machine-area`, and `Before=systemd-homed.service` in its unit.
+- In the harness:
+  - the windows log reading (`windows()`), kept only so fail condition 5 still counts any probe write;
+  - the pacing under homed's rate limit;
+  - mentions of homed in comments.
