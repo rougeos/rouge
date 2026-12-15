@@ -1016,12 +1016,49 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 | Dioxus Native on Blitz (10.6) | In | Draws everything itself. Open: editor support in `rsx!` (D52), text on macOS (D53), real-GPU speed |
 | Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
 | Rune (spec 11) | In, proof running | Draws everything itself; built for speed by its own account |
-| Exact (spec 11) | In, proof running | Per-platform hosts with no GTK on Linux; marked down for its UI language (D52) |
+| Exact (10.19) | Out as a framework; kept as a design reference | Views can only be written in its own language (D52), and TypeScript runs only on an embedded engine. Fastest start-up measured; meets D53 |
 | FerroUI, GPUIX (spec 11) | Not yet tested | |
 
 **Text on macOS (D53), from [12-text-input-on-other-platforms.md](12-text-input-on-other-platforms.md), desk research:** Native Shell and Exact use real native text controls there. Rune, Dioxus Native and Xilem draw their own fields; Rune's implementation of the system's text-input interface is partial, and the other two rely on placeholder code in the windowing library. A self-drawing framework can meet D53 by placing a real native field inside its surface. Rune already has a mechanism for hosting native views; Dioxus Native and Xilem have none.
 
 Every measurement so far used CPU rendering in a virtual machine. With speed now the thing to optimise (D54), the remaining candidates need measuring on a real GPU (Q66) before the choice.
+
+### 10.19 Exact (2026-12-14)
+
+A proof on branch `spike/kit-exact`, in `desktop/kit-spike-exact/`. Exact (github.com/expo/exact, MIT) compiles views written in its own language, Contract, to a plan run by a Rust VM, with logic in TypeScript on an embedded Hermes engine or in Rust. Each platform has its own host: real AppKit controls on macOS, and on Linux a painted host on winit, Vello, tiny-skia, Parley and AccessKit, with no GTK anywhere.
+
+**What worked on Linux:** more than its README's "a window, painting, basic input" suggests. Every step of the demo except the layer-shell panel: the window at scale 1.5 on its GPU and CPU painters; the basics; a SQLite task list and a virtualised 10,000-row list; every script, right-to-left editing and a Pinyin input method; rounded corners, shadows, gradients, transitions, a spring, a layout transition, keyframes and backdrop blur; the CPU painter in a rootless container.
+
+**Measured** with the `desktop/bench` method, CPU painter (a development build at full optimisation without link-time optimisation):
+
+| | Minimal app | Task list |
+| --- | --- | --- |
+| Memory, 800x600, default / single CPU | 63 / 42 MB | 90 / 52 MB |
+| Memory, 1920x1080, default / single CPU | 67 / 47 MB | 99 / 57 MB |
+| Each further app, 800x600, single CPU | 10 to 12 MB | 15 to 17 MB |
+| CPU to first frame | 22 ms | 19 ms |
+
+- **Start-up is the fastest of any candidate.**
+- **It ships an 80 MB binary** that links only the C and C++ runtime libraries.
+- **No partial repaint on Linux:** every change redraws the whole window. An animation frame costs 13 to 17 ms on the CPU painter; scrolling costs 3 ms of CPU per frame.
+- **Its GPU path on software rendering is costly** (about 410 MB, 73 to 175 ms per animation frame) and reads every frame back from the GPU to hand it to the compositor through shared memory. Not measured on a real GPU.
+- **Idle:** no frames and about no CPU for the minimal app.
+
+**Hot reload** of a Contract edit: 0.6 to 0.8 s from save to new pixels, with state kept in nine of nine runs. The host's own reload is about 4 ms; the rest is the compiler process. Hot reload of TypeScript logic was not tested.
+
+**Agents and accessibility.** The accessibility tree on the live window was the best seen in any proof: our ids, correct roles and names, text-field contents, and click, set-text and focus all working from outside. Its own agent driver ran all ten operations, but only against a headless copy of the app with its own data, not the user's window; its `verify` and `check` commands are not supported on Linux.
+
+**What rules it out as our framework:**
+
+- **Views must be written in Contract.** There is no TSX or React path, and the project's stated policy is against one. A TSX front end compiling to Exact's plan format is possible in principle, against a format that changes daily and whose design documents are private.
+- **TypeScript runs only on embedded Hermes,** with asynchronous calls and no Node or Bun APIs.
+- **No live queries:** the SQLite demo polls a version row every half second.
+- **No layer-shell surfaces:** its windowing library has none, so a shell panel would need a windowing backend of ours.
+- **It ignores the system's font selection rules,** so a platform cannot steer fonts through them.
+
+**Worth borrowing as designs:** the agent driver's vocabulary (tree, screenshot, tap, type, state, layout, logs, clock, prefer, perf), real native controls on macOS inside an otherwise self-drawn design (the pattern D53 asks for), data shapes checked at compile time across views and logic, and reloading a compiled plan with state kept.
+
+**Reading:** a strong engineering reference and the fastest starter, but not adoptable under D52: there is no way to write its views in TSX or Rust.
 
 ## 11. Native dependencies
 
