@@ -819,6 +819,7 @@ Criteria this adds to the comparison in Q4:
 | No GTK (D54) | The framework does not depend on GTK; rendering on our platform is chosen for speed |
 | Our platform's own pieces (D55) | On our OS a candidate is not credited for inheriting GTK's controls or accessibility, nor marked down for lacking them, if it lets us build them |
 | Accessibility on macOS (D56) | Assistive technologies on macOS can find and operate the app's interface to some degree; a candidate that leaves macOS apps invisible to them is out |
+| Styling (D57) | Styled components declared once with Tailwind classes and typed variants, in the manner of Tiwi, in TypeScript and in Rust; autocomplete and checking work inside the class strings |
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
