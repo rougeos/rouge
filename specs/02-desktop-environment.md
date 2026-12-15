@@ -894,7 +894,7 @@ Idle is 0% CPU with no wake-ups. A continuous animation took 64% of a core on GT
 
 **Reading:** the most finished and best documented candidate so far, and light. Not a fit: no hot reload, a goal opposite to ours (matching another vendor's look), mandatory libadwaita, and one maintainer who does not take outside contributions.
 
-**A correction to 10.4 and 10.6: the Korean failure is probably a font problem on the test machines, not a bug in the text engine.** Day, which uses GTK's mature text stack, showed the same separated Korean letters. The cause was a fallback font (Droid Sans Fallback) that wins selection for Korean but lacks most syllables; with it excluded, Korean rendered correctly (`results/drive/fonts-nodroid.png`). The machines used for the Xilem and Dioxus proofs have the same font installed. Those two have not been re-run with it excluded.
+**A correction to 10.4 and 10.6: the Korean failure is probably a font problem on the test machines, not a bug in the text engine.** Day, which uses GTK's mature text stack, showed the same separated Korean letters. The cause was a fallback font (Droid Sans Fallback) that wins selection for Korean but lacks most syllables; with it excluded, Korean rendered correctly (`results/drive/fonts-nodroid.png`). Both have since been re-run with it excluded, and Korean is correct in both (10.21). The Korean failure in 10.4 and 10.6 is therefore not a defect of those frameworks.
 
 ### 10.15 Projects the first search missed (2026-12-14)
 
@@ -1013,7 +1013,7 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 | Day (10.14) | Out | Depends on GTK and libadwaita (D54); no hot reload |
 | GPUI (10.3) | Out | Cost without a GPU; weakest hot reload and text |
 | Native Shell (10.17) | In, conditionally | Only with a Linux backend we write (D54): an estimated 45,000 to 65,000 lines, then a permanent cost to follow upstream. Meets D53: real native text controls on macOS |
-| Dioxus Native on Blitz (10.6) | In | Draws everything itself. Open: editor support in `rsx!` (D52), text on macOS (D53), real-GPU speed |
+| Dioxus Native on Blitz (10.6) | In, behind Rune | Draws everything itself. `rsx!` meets D52 only partly (10.21); farthest from D53 on macOS, with no way to host a native field; no blur; real-GPU speed unknown |
 | Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
 | Rune (10.20) | In; strongest on Linux | Everything in the demo worked, no GTK, richest motion, a TypeScript-driven prototype works. Risks: eight weeks old, 3.1 million lines, takes no pull requests. Open: real-GPU speed, a native text field on macOS |
 | Exact (10.19) | Out as a framework; kept as a design reference | Views can only be written in its own language (D52), and TypeScript runs only on an embedded engine. Fastest start-up measured; meets D53 |
@@ -1119,6 +1119,26 @@ A proof on branch `spike/kit-rune`, in `desktop/kit-spike-rune/`. Rune (github.c
 **Not tested:** a real GPU; macOS and Windows; scrolling and resize frame times; where CPU time goes; whether scroll position and running springs survive a hot patch; a screen reader speaking.
 
 **Reading:** the most complete candidate on Linux and the richest graphically, with no GTK, a first-class CPU path and agent tooling already in the shape we want. It is also the riskiest dependency: very young, very large, machine-written, and closed to outside patches.
+
+### 10.21 Editor support inside `rsx!`, and the Korean failure settled (2026-12-14)
+
+On branch `spike/editor-support`, in `desktop/editor-support-check/`.
+
+**Does Dioxus's `rsx!` macro meet D52's bar (autocomplete and type checking inside it)? Partly.** The Rust language server (rust-analyzer 1.100.1) was driven by script over the Dioxus proof's code, with a builder-style view with no macro as the baseline.
+
+- **Completion works** for element names, attributes filtered per element, event handlers, component names, props, and ordinary Rust inside the macro. It fails in two places: a new child element under an element that already has attributes, and variables inside format strings.
+- **Hover and go-to-definition** work for elements, components and Rust expressions, and are noisy or imprecise for attributes, events and props.
+- **Type checking catches every mistake, but only on save.** Misspelt attributes, elements and props, type errors and syntax errors were all reported at the exact token, 0.4 to 3.6 s after saving. Nothing inside the macro was flagged while typing, syntax errors included. A wrong prop type was reported on the whole forty-line block, with misleading extra errors.
+- **Rename:** a component renames safely. Renaming a prop from its use inside `rsx!` missed a use and left code that did not compile.
+- **Formatting:** the standard Rust formatter does not format `rsx!` contents; Dioxus's own formatter does.
+- **Cost:** 3.5 to 3.8 GB of memory for the language server on the Dioxus workspace, and about four minutes for its first start on a cold cache.
+- **Class names** in the `tw!` macro of 10.10 get no completion; an unknown class is reported on save.
+
+One limit on this result: in the scripted setup the language server's own as-you-type type errors stayed silent in plain Rust too, baseline included, and the cause was not found. So "nothing while typing" may partly be the test client. A real editor session was not run.
+
+Compared with TSX in a TypeScript editor, a developer loses errors while typing, the right location for a wrong prop type, readable messages, some completions, a safe prop rename, and any help with class names. Whether that passes D52 is the owner's judgement.
+
+**The Korean failure is a font problem, confirmed for Dioxus and Xilem.** With the fallback font Droid Sans Fallback excluded, by either of two methods, Korean rendered correctly in both. The mechanism: that font has all the separate Korean letters but 3 of the 11,172 syllables, the system's configuration ranks it above Noto Sans CJK, and the text engine accepts a font that covers a syllable's decomposed form. Syllables without a final consonant decompose into two letters it has, so it is chosen and draws them apart. Our platform should not ship that font, or should rank it below Noto CJK.
 
 ## 11. Native dependencies
 
