@@ -1,0 +1,257 @@
+# 28 — Hardware differences: which need their own image, and the first Nvidia proof
+
+**Status: proposal, 2026-12-15. Nothing here is decided.** A delegated agent wrote this on branch `base/nvidia`, for Q128.
+
+D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
+
+- He is wary of add-ons that are not delivered and updated together with the base image, and of the extra complexity.
+- If Nvidia is the only addition large enough to justify it, a separate image, the base plus one extra layer, is justified.
+- He asked whether some hardware needs a different kernel, as Bazzite ships one.
+
+This document therefore counts the real candidates first, on two separate axes: extra files, and a different kernel build. It then designs around the result. Section 10 records the first Nvidia driver built for our image. It went into the lab's TEST image only, whatever this proposal says.
+
+Claims about other projects carry a link. Anything not confirmed from a primary source (the kernel, the project's own repository or documentation, the vendor) is marked **(unverified)**.
+
+## 1. Summary of the proposal (the owner decides)
+
+- **Large additions: Nvidia only.** On x86_64, Nvidia's driver is the only addition too large, too proprietary or too conflicting to put in every image (section 4). Everything else realistic is in the kernel tree and linux-firmware, or is a small module or package that can sit in every image and load on detection.
+- **Kernel builds: one per architecture.** One kernel build with a broad configuration serves every realistic x86_64 machine and generic aarch64. Apple Silicon is the exception: it needs a different kernel tree and page size, so it is a separate image whatever we decide here (section 5).
+- **Images:** x86_64 gets two, the base and Nvidia (the base plus one layer). aarch64 gets one, plus an Apple image if Apple Silicon is taken on. A third x86_64 image, for older Nvidia cards on the closed 580 driver, is optional, and is worth it at most until that driver's support ends (section 6).
+- **Every image is one signed unit.** The Nvidia image is built, sealed and published in the same run as the base, from the same commit. Its modules are built against that run's kernel and signed in the same sealing step. Driver and kernel can never be out of step (sections 7 and 8).
+- **Small differences** (module options, quirks, power tuning, udev rules, small firmware, small modules) live in every image and are switched on by detection, matched on DMI and PCI identifiers (section 8.6).
+- **What would change this:** per-processor-level kernels in the manner of CachyOS (D132) would multiply the count, the Nvidia image included (section 6).
+
+## 2. What has to be delivered for Nvidia
+
+Measured on driver 620.85.02 (x86_64, the package Nvidia publishes, 64-bit files only):
+
+| Part | Size, uncompressed | Needed for |
+| --- | --- | --- |
+| GSP firmware (`gsp_*.bin`, `ucodes_*.bin`) | 99 MB | Any use of the card with the open modules |
+| Open kernel modules (4 `.ko`, built here) | see section 10 | Any use |
+| `nvidia-smi` and `libnvidia-ml` | 4.4 MB | Monitoring; the lab proof |
+| The libraries a Wayland desktop would use (EGL, GLX, GLES, Vulkan through the GLX library, GBM and Wayland glue, shader compiler, ray-tracing core) | 245 MB | A desktop. The list is my estimate of the desktop's needs; nothing was run |
+| All 64-bit userspace libraries and tools | 871 MB | The above plus CUDA, OpenCL, OptiX, NGX, video encode and decode, the X driver, settings tools |
+
+For scale, the image today is 5.3 GB uncompressed. Firmware is 1.0 GB of that and kernel modules 0.66 GB (Q107).
+
+## 3. The criteria, in order
+
+1. **Updated atomically with the base, in one signed unit.** The kernel, its modules, the firmware and the userspace that talks to the modules must be what one release shipped. They are signed once, switched together and rolled back together. An option where the driver can ever be out of step with the kernel or the OS version needs a very strong reason (the owner, 2026-12-15).
+2. **Inside the integrity guarantee** (D102, D103): every file verified on read, every module signed with our key.
+3. **Simplicity:** how many images, signatures, tests and moving parts.
+4. **Size** on disk and in every update, for users with and without the hardware.
+5. **What happens when detection is wrong**, or the hardware changes.
+
+## 4. The candidates: hardware that needs more than the base
+
+Every hardware-specific addition with a real case found, sorted by class. "Verified" means confirmed from a primary source; "partly" means some points are; "unverified" means press, forums or memory only.
+
+**Classes:**
+
+- **Variant:** needs its own image.
+- **Detect:** sits in every image and is switched on by detection.
+- **In-tree:** nothing to add beyond the kernel and linux-firmware.
+- **Out:** out of scope, or cannot be shipped.
+
+### 4.1 x86_64
+
+| Addition | What it needs | Size | Conflicts with the base? | Different kernel? | Class | Sources, status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nvidia, Turing and newer (RTX 20 to 50) | Open modules built outside the tree, GSP firmware, proprietary userspace | ~0.35 GB for a desktop, ~1 GB with CUDA (section 2) | Takes the card from `nouveau` | No | **Variant** | Verified (sections 2 and 10; [open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)) |
+| Nvidia, Maxwell to Volta (GTX 900, 1000, Titan V) | Closed modules of the 580 branch, the last one for these cards ([Nvidia forum](https://forums.developer.nvidia.com/t/unix-graphics-feature-deprecation-schedule/60588/13)) | Similar to the above | Yes: same module names as the open driver (`nvidia.ko` and the rest), so the two cannot share an image. Universal Blue builds them as separate groups ([ublue-os/akmods](https://github.com/ublue-os/akmods)) | No | **Variant**, optional | Partly. Security updates until October 2028: unverified, press only ([Tom's Hardware](https://www.tomshardware.com/pc-components/gpu-drivers/nvidia-to-axe-maxwell-pascal-and-volta-gpus-with-end-of-driver-support-580-series-drivers-will-be-the-last-to-support-gtx-900-and-1000-cards)) |
+| Nvidia, Kepler and older (470, 390) | Dead branches; 470's last update was in June 2024 ([Ubuntu](https://discourse.ubuntu.com/t/action-required-ubuntu-to-retire-legacy-nvidia-graphics-drivers-470/77725)) | | | | **Out** (`nouveau`) | Partly |
+| Nvidia's in-tree `nova` driver | Mainline, but "not yet ready for end users" as of October 2026 | | | | Not yet a replacement | Unverified ([Phoronix](https://www.phoronix.com/news/Nova-Driver-LPC-2026)); kernel docs: [nova](https://docs.kernel.org/gpu/nova/index.html) |
+| AMD and Intel GPUs | In-tree drivers, firmware in linux-firmware | Already in the image (AMD's firmware is about 26 MB in Arch's split package, [Arch](https://archlinux.org/packages/core/any/linux-firmware-amdgpu/)) | | No | **In-tree** | Verified |
+| Broadcom BCM4352 and BCM4360 Wi-Fi | Closed `wl` module; b43 and brcmfmac do not cover these chips ([kernel docs](https://wireless.docs.kernel.org/en/latest/en/users/drivers/b43.html)) | Small | No | No | **Detect**, if wanted: an old, unmaintained closed module, so the owner may prefer **Out** | Verified |
+| Intel IPU6 and IPU7 webcams | IPU6 is in mainline; IPU7 is in staging (unverified); the open path is libcamera's software ISP ([kernel docs](https://www.kernel.org/doc./html/next/driver-api/media/drivers/ipu6.html), [FOSDEM 2026](https://fosdem.org/2026/events/attachments/TKSK3G-libcamera-softisp/slides/263009/libcamera_r0fvfbu.pdf)). Intel's own stack needs an out-of-tree module and closed binaries ([intel/ipu6-camera-hal](https://github.com/intel/ipu6-camera-hal)) | Small (libcamera) | No | No | **Detect** (open path) | Partly |
+| Fingerprint readers | Upstream libfprint covers many ([NEWS](https://bazaar.launchpad.net/~registry/libfprint/master/view/1498/NEWS)); some Goodix readers need closed "TOD" binaries and a forked libfprint | Small | The fork replaces libfprint | No | **In-tree / upstream** for supported readers; TOD **Out** | Partly; TOD unverified |
+| DisplayLink docks | Out-of-tree `evdi` module plus Synaptics' closed DisplayLinkManager ([Synaptics release notes](https://www.synaptics.com/sites/default/files/release_notes/2026-06/DisplayLink%20USB%20Graphics%20Software%20for%20Ubuntu6.3-Release%20Notes.txt), [evdi](https://github.com/DisplayLink/evdi)) | A small module plus tens of MB (unverified) | No | No | **Detect**, if the owner wants closed userspace in every image; else **Out** | Verified |
+| MediaTek MT7927 Wi-Fi | Patches still in review in April 2026 ([LKML](https://lkml.iu.edu/2603.3/07309.html)) | Small | No | No | **In-tree** once merged | Unverified that it merged |
+| Small out-of-tree modules Universal Blue ships: xone, xpadneo, v4l2loopback, openrazer, nct6687d, zenergy, system76 and others ([ublue-os/akmods](https://github.com/ublue-os/akmods)) | Built against our kernel, signed in our step | Small each | No | No | **Detect**, chosen one by one | Verified (list) |
+| Handhelds (Steam Deck, Legion Go, ROG Ally) | Mostly upstream by 7.1 ([Phoronix](https://phoronix.com/news/lenovo-go-s-hid-linux-7.1)); the ROG Ally lags (unverified) | Small | No | Mostly no (section 5) | **In-tree / Detect** | Partly |
+| Microsoft Surface (touch) | linux-surface patches, not upstream ([linux-surface](https://github.com/linux-surface/linux-surface/wiki/Home)) | | | Yes: kernel patches | **Out** for now | Unverified |
+| Intel Macs with T2 | apple-bce driver not merged; Wi-Fi firmware taken from macOS ([t2linux](https://wiki.t2linux.org/state)) | | | Yes | **Out** | Partly |
+| ZFS | Not hardware; licence | | | | **Out** | Not checked |
+
+### 4.2 aarch64
+
+| Addition | What it needs | Different kernel? | Class | Sources, status |
+| --- | --- | --- | --- | --- |
+| Apple Silicon | Asahi's kernel tree: GPU, display (DCP) and cpuidle drivers still outside mainline; 16K pages; m1n1 and U-Boot to boot; firmware from the macOS install ([Asahi, 7.2 report](https://asahilinux.org/2026/08/progress-report-7-2/), [Asahi docs](https://asahilinux.org/docs/sw/broken-software/)) | **Yes**: another tree and a conflicting page size | **Own image**, if taken on | Verified, except the boot chain and firmware (unverified in this pass) |
+| Snapdragon X laptops | Mainline drivers and device trees. One signed UKI can carry many device trees: systemd-stub picks one by the firmware's `compatible` string or by SMBIOS identifiers (`.dtbauto`, `.hwids`; [systemd-stub](https://www.freedesktop.org/software/systemd/man/latest/systemd-stub.html)). Some firmware is in linux-firmware for some laptops; others need firmware copied from Windows ([aarch64-laptops](https://aarch64-laptops.github.io/laptop/thinkpad-t14s), [qcom-firmware-extract](https://dyn.manpages.debian.org/testing/qcom-firmware-extract/qcom-firmware-extract.8)) | No | **Detect** (device trees in the UKI); laptops whose firmware we cannot ship are **Out** | Partly |
+| Nvidia on Arm (GB10-class desktops) | The open modules build for aarch64, but the machines run Nvidia's patched kernel with 64K pages today ([community repo](https://github.com/RageLtd/linux-dgx-spark), [Red Hat](https://developers.redhat.com/articles/2026/06/23/building-custom-red-hat-enterprise-linux-kernel-nvidia-dgx-spark)) | Yes, today | **Out** until mainline runs them; then an aarch64 Nvidia image | Unverified |
+| Raspberry Pi, Rockchip boards, MediaTek Chromebooks | Boards and non-UEFI firmware paths | | **Out**: not desktop targets | Partly |
+
+### 4.3 The answer
+
+On x86_64, **Nvidia with the open modules is the only candidate that needs its own image.** The closed 580 driver for older cards would be a second one, optional and time-limited. On aarch64, nothing needs its own image today: the Apple Silicon image comes from its kernel, not from an addition. A few small closed parts (Broadcom `wl`, DisplayLink) are borderline. They are small, so their question is licence and maintenance, not image count; the owner may prefer to leave them out.
+
+## 5. Kernel builds
+
+| Target | One kernel with a broad configuration? | Why | Status |
+| --- | --- | --- | --- |
+| Ordinary x86_64 laptops and desktops, the Framework 13 (Intel, AMD) and the lab's Alienware included | Yes | Everything in tree; quirks, module options and firmware handle the rest | Alienware verified on our 7.3.8 kernel (spec 25 section 7); Framework not checked (unverified) |
+| Nvidia machines | Yes | Nvidia is added modules, not a kernel change (section 10) | Verified in the lab, section 10 |
+| Handhelds | Mostly | Most fixes are upstream by 7.1. Bazzite carries the remaining patches in a shared gaming kernel ("OGC", on 7.2) whose rule is that every patch is on its way upstream or deliberately temporary ([PCGH](https://www.pcgameshardware.de/Linux-Software-26761/News/Bazzite-44-HDMI-2-1-VRAM-Overcommit-Kernel-7-2-1551846/), [It's FOSS](https://itsfoss.com/news/open-gaming-collective-launch/)) | Unverified, press only |
+| Generic aarch64 (Snapdragon X, Arm servers) | Yes, with 4K pages and device trees in the UKI | | Partly |
+| Apple Silicon | **No** | Asahi tree, 16K pages (section 4.2) | Verified |
+
+**Why Bazzite has its own kernel and Bluefin and Aurora do not.** Bazzite targets handhelds and gaming. Its kernel used to add handheld patches and the BORE scheduler on top of Fedora's ([COPR](https://copr.fedorainfracloud.org/coprs/it-kenzy/Bazzite-Kernel)). Since August 2026 it uses the shared gaming kernel above (unverified, press). Bluefin and Aurora follow Fedora CoreOS's kernel for stability (unverified: [forum](https://universal-blue.discourse.group/t/question-about-kernel-versions-new-aurora-user/6141), no official statement found). For us, a handheld patch would be a change to our one kernel, upstream-bound, rather than a second kernel, unless a patch conflicts with other hardware.
+
+**The Macs the owner named.** The MacBook Air M5 exists ([Apple, March 2026](https://www.apple.com/newsroom/2026/03/apple-introduces-the-new-macbook-air-with-m5/)). Asahi's M5 support is early bring-up only, not in its installer. The M3 is supported since September 2026, and the M4 and M5 Pro or Max boot only to a text console ([Asahi, 7.2 report](https://asahilinux.org/2026/08/progress-report-7-2/), [Asahi, 7.3 report](https://asahilinux.org/2026/11/progress-report-7-3/)). The Mac mini M6 exists ([Apple, August 2026](https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/)), and Asahi has not mentioned the M6 at all. Neither machine can run Linux usefully today.
+
+**Performance tuning (D132).** CachyOS ships several kernels: by scheduler (BORE, EEVDF, BMQ and others), and by processor level (generic, x86-64-v3, x86-64-v4, Zen 4). Only its default kernel is built with Clang ThinLTO and profiles ([CachyOS wiki](https://wiki.cachyos.org/features/kernel/); spec 24 sections 1 and 2). For us:
+
+- **One tuned kernel for everyone** (scheduler settings, tick rate, preemption, sched-ext at run time) adds no image. A scheduler loaded at run time through sched-ext needs no second kernel.
+- **Per-level builds** (x86-64-v3 and v4) would be a kernel variant each, and so an image each, multiplied by Nvidia. Spec 24 records that the independent evidence for per-level gains is small: about 1% for most packages on Ubuntu ([Ubuntu](https://discourse.ubuntu.com/t/introducing-architecture-variants-amd64v3-now-available-in-ubuntu-25-10/71312)).
+
+This is Q119's to decide, not this document's.
+
+## 6. How many images
+
+The number of images per architecture is the number of kernel builds times the number of large additions, plus one for the base. An Nvidia layer is built against one kernel, so each kernel needs its own.
+
+| Architecture | Kernel builds | Large additions | Images |
+| --- | --- | --- | --- |
+| x86_64 | 1 | Nvidia (open) | **2**: base, Nvidia |
+| x86_64, if older Nvidia cards are supported | 1 | Nvidia open, Nvidia 580 | **3**, until the 580 branch ends |
+| aarch64 | 1 (4K pages) | none | **1** |
+| aarch64 with Apple Silicon | 2 (generic, Asahi 16K) | none | **2** |
+| x86_64 with per-level kernels (generic, v3, v4) | 3 | Nvidia | **6** |
+
+What would make the count grow:
+
+- processor-level kernels;
+- a second kernel for handhelds, if a needed patch cannot go into the one kernel;
+- Nvidia on Arm once it runs on mainline (+1 on aarch64);
+- a second large closed stack, which I did not find.
+
+## 7. The options compared
+
+### 7.1 Everything in every image, switched on by detection
+
+Nvidia's modules, firmware and userspace go into the one image of each architecture. The kernel loads `nvidia` through its PCI aliases only on a machine with a supported card.
+
+- **Atomic:** yes, one signed unit.
+- **Simplicity:** the simplest, with one image.
+- **Size:** every user carries about 0.35 GB for a desktop's needs, or about 1 GB with CUDA, and downloads it again whenever the Nvidia layer changes (section 8.2).
+- **Licence:** Nvidia's proprietary files go to every user (section 9).
+
+This remains a valid choice if the owner accepts both costs.
+
+### 7.2 A separate image: the base plus one Nvidia layer
+
+**Proposed**, and detailed in section 8.
+
+- **Atomic:** yes.
+- **Simplicity:** costs one more seal, test pass and published image per architecture, and a switch offered when the GPU changes.
+- **Size:** nothing for users without the card.
+- **Prior art:** Universal Blue publishes separate Nvidia images (`bazzite-nvidia` and others). Their modules are built centrally and signed with its own key, which users enroll as a MOK at first boot ([ublue-os/akmods](https://github.com/ublue-os/akmods), [Bluefin docs](https://docs.projectbluefin.io/installation), [ublue-os/bazzite](https://github.com/ublue-os/bazzite)). ChromeOS builds one image per board ([Chromium OS developer guide](https://www.chromium.org/chromium-os/developer-library/guides/development/developer-guide/)).
+
+### 7.3 Signed system extensions, selected at boot
+
+The Nvidia files as a `systemd-sysext` image with a signed dm-verity root hash, merged over `/usr` when the card is detected.
+
+- **Atomic: no.** The extension is a separate file that bootc does not manage, tied to an OS release only by its `extension-release` file ([systemd-sysext](https://www.freedesktop.org/software/systemd/man/latest/systemd-sysext.html)). Flatcar ships Nvidia this way, and an extension for one release is not loaded after an update until the matching one is fetched ([Flatcar](https://www.flatcar.org/docs/latest/sys-ext/), [Flatcar Nvidia](https://www.flatcar.org/docs/latest/os-config/host-config/using-nvidia/)). We would need our own updater to fetch it before the restart. Until then the driver can be out of step: the case the owner does not want.
+- **Integrity:** possible. The kernel can check a signed root hash (`DM_VERITY_VERIFY_ROOTHASH_SIG`, [kernel docs](https://docs.kernel.org/admin-guide/device-mapper/verity.html)). Our image masks sysext today (spec 21 section 2.7).
+- **Timing:** extensions merge after udev has started, so a re-trigger is needed. An extension's own `modules.dep` would hide the kernel's (unverified).
+- **Size:** the one advantage: only Nvidia machines carry it.
+- **Not proposed.**
+
+### 7.4 Other mechanisms
+
+- **ChromeOS's DLC** keeps only the hash in the verified root and downloads the payload ([dlcservice](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/dlcservice/docs/developer.md)).
+- **Ubuntu Core's kernel components** tie Nvidia's modules one to one to a kernel snap revision ([Ubuntu Core](https://documentation.ubuntu.com/core/how-to-guides/cuda-workloads/), [kernel-team list](https://lists.snapcraft.io/archives/kernel-team/2025-January/156217.html)).
+
+Both are option 7.3 with a purpose-built updater.
+
+- **UKI add-ons** are too small for a driver. They could carry a machine profile's kernel options, but cannot be revoked and sit outside bootc's updates (spec 21 section 2.7).
+- **Building on the machine** (akmods, DKMS: [RPM Fusion](https://rpmfusion.org/Howto/NVIDIA)) signs modules with a key on the machine. That breaks D102. Rejected.
+
+## 8. The proposed design: a base image and an Nvidia image
+
+### 8.1 What is built
+
+From one commit, in one CI run, per architecture with an Nvidia image:
+
+- `rouge`: the base, as today.
+- `rouge-nvidia`: the same elements plus `nvidia/kernel-modules.bst` and Nvidia's userspace and firmware. These are the elements of section 10, with the desktop's libraries added.
+
+Both are composed from the same BuildStream artifacts. The base is built once. The Nvidia modules depend on the kernel element, so every kernel change rebuilds them in the same run.
+
+### 8.2 Layers (depends on the work on `base/layers`)
+
+The Nvidia image should be the base image's layers plus one or two more. For that to hold, the layering work (record `29-image-layers.md`, not yet written) must give:
+
+1. **Byte-identical base layers in both images:** same build, deterministic tar output, same order, below the Nvidia layers.
+2. **A top layer holding only what differs:** the Nvidia files, plus the kernel's module index (`modules.dep`, `modules.alias` and the others), which `depmod` regenerates. Those index files are overwritten in the top layer, a few megabytes.
+3. **Sealing that does not undo the sharing.** Today sealing signs every module in place and commits the result as one new layer, about 0.66 GB of signed modules plus the UKI. If that layer stays per image, each image carries its own copy of the signed base modules. They must instead land in a layer both images share. That is possible because sealing is deterministic for one key (spec 08 section 7.1): the signed base modules are byte-identical in both images. Only the UKI (with its digest) and the Nvidia modules differ.
+4. **Separate layers for the Nvidia userspace and the Nvidia modules.** The modules change with every kernel (tens of MB), the userspace only with the driver version (hundreds of MB).
+
+With these, the registry stores the shared layers once. An Nvidia machine downloads the base's changed layers plus the Nvidia layers that changed, and composefs stores identical files once on disk.
+
+### 8.3 Sealing and signing
+
+Each image is sealed on its own: its own composefs digest, its own signed UKI, its own module signing. The Nvidia modules are signed by the same step with the same key as every other module. The initramfs is the same for both: neither carries Nvidia in it, and nothing of Nvidia's is needed to mount the root. Both images carry the same version number, for rollback protection (spec 21 section 5).
+
+### 8.4 Choosing the image at install
+
+The installer reads the PCI bus. A display controller from vendor `10de` that the open driver supports means `rouge-nvidia`; anything else means `rouge`. The list of supported device IDs ships with the driver: it is the "Supported GPUs" table in Nvidia's README, and the modules' own PCI aliases. Both images keep `nouveau`, so a machine on the wrong image still shows a picture.
+
+### 8.5 When the GPU changes
+
+- **An Nvidia card added to a base machine** runs on `nouveau`, slower but working. The system notices the card at boot and offers to switch: one `bootc switch` to `rouge-nvidia` and one restart, atomic, with the old image kept as the rollback.
+- **The card removed from an Nvidia machine:** the modules no longer load and the system runs on the other GPU. The system offers to switch back, to save space and keep proprietary files off the machine.
+- **A card that only the closed driver supports** (Maxwell to Volta) runs on `nouveau` unless the 580 image exists.
+- **Choosing between `nvidia` and `nouveau`:** in `rouge-nvidia`, `nouveau` is turned off for the cards the open driver supports, by a modprobe rule generated from the driver's own device list. In `rouge`, nothing changes.
+
+### 8.6 Small differences: in every image, by detection
+
+Module options, quirks, power and sleep tuning, udev rules, mixer settings and small firmware all ship in every image, as signed files in the verified tree. They are applied when the machine's DMI and PCI identifiers match. Profiles (D137) are that data, layered between the image and the user's settings (Q133).
+
+Kernel command-line options are avoided per machine: the command line is signed into the UKI and is the same for every machine running an image. Where a module option or a sysfs setting does the same job, it is used instead. If a machine ever needs an early boot option that cannot be set otherwise, the choices are a signed UKI add-on or a change for everyone. That is an open question.
+
+On aarch64, device trees for laptops go into the one UKI, chosen by systemd-stub (`.dtbauto`).
+
+### 8.7 CI: building and testing both
+
+- **Build:** the image job builds both images in one BuildStream invocation. Measured cost of the Nvidia elements on a hosted runner: section 10.4.
+- **Seal and publish:** two seals per architecture, same key, same job. Both images are published under the same version tag.
+- **Tests in the emulator** (integrity, update, accounts) run on the base. The Nvidia image gets the integrity suite too: its seal, its digest, and its signed Nvidia modules (tamper test T8 applies). In the emulator, with no Nvidia card, it must also boot without loading the Nvidia modules.
+- **A cross-image update test:** base to Nvidia and back with `bootc switch`, in the emulator.
+- **Hardware:** the lab's Nvidia machine (Station01) runs `rouge-nvidia` and checks that the modules load, that a display comes up through `nvidia-drm`, and that `nvidia-smi` sees the card. With the desktop: a Wayland session, sleep and resume. A lab machine with only an AMD or Intel GPU runs `rouge`.
+- **CI time:** roughly twice the post-build stages per architecture with an Nvidia image. The build itself grows only by the Nvidia elements.
+
+### 8.8 Kernel modules and the exact kernel
+
+- **Built against it:** the module element depends on the kernel element.
+- **Version string:** the kernel refuses a module whose `vermagic` (release, SMP, preemption and other flags) differs ([vermagic.h](https://github.com/torvalds/linux/blob/master/include/linux/vermagic.h)). Our kernel has no `MODVERSIONS`, so there are no per-symbol checksums. The build checks `vermagic`, and resolves every symbol against the kernel's `System.map` and modules with `depmod` (section 10.1).
+- **Signed with our key:** `MODULE_SIG_FORCE` and lockdown refuse anything else.
+- **Userspace that matches the modules exactly:** Nvidia's libraries refuse a kernel module of another version. Both come from one release, pinned in one pair of elements, in one image.
+
+## 9. Nvidia's licence terms (reported, not decided)
+
+The userspace files and GSP firmware are covered by the "NVIDIA Driver License Agreement", shipped in the package as `LICENSE`. It is identical to `license.txt` on Nvidia's download server for 620.85.02 ([license.txt](https://download.nvidia.com/XFree86/Linux-x86_64/620.85.02/license.txt)). The terms that bear on us:
+
+- **1.1(d):** distribution is allowed "for use with operating system kernels distributed under the terms of an OSI-approved open source license", provided "(i) the binary files thereof are not modified in any way (except for uncompressing of compressed files) and (ii) this Agreement is provided to each SOFTWARE recipient."
+- **2.1:** use only with Nvidia hardware, and firmware only in Nvidia platforms.
+- **2.3, 2.4:** no modified binaries, and no distribution of modified header files. For us: no stripping or patching of Nvidia's binaries.
+- **2.7:** no selling, renting or sublicensing beyond what the agreement grants.
+- **2.8:** GeForce software is licensed for GeForce hardware the user owns, and "not licensed for datacenter deployment".
+- **7:** the licence ends automatically on breach. Distributions made before then are not affected.
+
+The kernel modules are built from Nvidia's open-source repository, dual-licensed MIT and GPL-2.0 ([open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules)). They carry none of these terms.
+
+**What the lab proof does.** The public lab package `ghcr.io/rougeos/rouge-lab`, at the commits of `base/nvidia`, contains `nvidia-smi`, `libnvidia-ml` and the GSP firmware:
+
+- unmodified, each checked against Nvidia's package at build time;
+- with the agreement at `/usr/share/licenses/nvidia-driver/LICENSE`.
+
+That follows 1.1(d) as I read it, but it is the first time Nvidia's files appear in something we publish. **The owner should confirm this, or those tags should be deleted.**
+
+Whether the product ships Nvidia's files to everyone (7.1) or to Nvidia users only (7.2) is the owner's question.
+
+## 10. The lab proof: Nvidia's driver on Station01
+
+(Filled in below as the work proceeds.)
