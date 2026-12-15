@@ -330,3 +330,27 @@ Found on the way:
 - **Build cost.** On a hosted runner, `nvidia/kernel-modules.bst` takes 4 minutes, `nvidia/userspace.bst` 7 seconds. The kernel itself was rebuilt once, for `Module.symvers`.
 - **Signing count.** The lab seal signed 2179 modules, against 2175 in `main`'s lab image.
 
+- **The initramfs's bytes.** Its hash differs between `main`'s lab image, stage 1 and stage 2, although its files are the same, and sealing the same image twice gives the same bytes. Something in how the archive is packed depends on the rest of the image. Not investigated; it does not affect booting, but it matters for comparing images across builds.
+
+### 10.4 Results on the machine, stage 2
+
+Stage 2 changes only the modprobe settings: `softdep nvidia post: nvidia_drm nvidia_uvm`, `nouveau` still blacklisted, the same `nvidia_drm` options. On a machine without an Nvidia card nothing of it loads; in CI the emulator tests boot the same image.
+
+It was not installed with `lab/update.sh`, for the reason in section 10.2. The same steps were run by hand: stage, one trial boot, stage 1 kept as the default. Then:
+
+| Check | Result |
+| --- | --- |
+| Boot | Up and answering over SSH 54 s after the restart command; 21 s from firmware to `graphical.target` |
+| Loading at boot | udev loaded `nvidia` for the card 3 s after the kernel started, and with it `nvidia-modeset`, `nvidia-drm` and `nvidia-uvm`. `nouveau` did not load |
+| Console | `simpledrm` first, then `fbcon` on `nvidia-drmdrmfb`. The console stayed usable: the lab's SSH key was typed in through the KVM, as after every boot |
+| The card, DRM, `nvidia-smi` | As in stage 1 |
+| Over 11 minutes | `running`, no driver errors, 28 °C, 14 W, P8. Then stage 2 was made the default |
+
+### 10.5 Not tested
+
+- Anything that needs a desktop: Wayland on the Nvidia GPU (the GBM, EGL and Vulkan libraries are not in the lab image), rendering, video decoding, CUDA.
+- Sleep and resume, and hibernation.
+- A second monitor, DisplayPort, and hot-plugging.
+- Unloading the modules, and moving the GPU between drivers.
+- Secure Boot enforcing on the machine (it is off on Station01); in the emulator, CI's integrity tests cover signed modules generally, not Nvidia's.
+- aarch64: Nvidia's open modules exist for it, but nothing was built.
