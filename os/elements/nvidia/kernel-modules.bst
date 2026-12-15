@@ -121,15 +121,16 @@ config:
 
     # Every symbol the modules need must exist in the kernel or in a module
     # of the image, checked once more as the image will load them.
+    # (depmod -b looks under BASE/lib/modules.)
     t=$(mktemp -d)
-    mkdir -p "${t}/usr/lib/modules"
-    cp -a "${kmods}" "${t}/usr/lib/modules/"
-    cp -a "${dest}" "${t}${kmods}/"
+    mkdir -p "${t}/lib/modules"
+    cp -a "${kmods}" "${t}/lib/modules/"
+    cp -a "${dest}" "${t}/lib/modules/${rel}/"
     depmod -b "${t}" -e -F "${kit}/tree/System.map" -n "${rel}" > /dev/null 2> depmod.log || { cat depmod.log; exit 1; }
     cat depmod.log
     if grep -qi 'unknown symbol' depmod.log; then echo "a module needs a symbol the kernel does not export" >&2; exit 1; fi
     depmod -b "${t}" "${rel}"
-    grep -E '^extra/nvidia' "${t}${kmods}/modules.dep"
+    grep -E '^extra/nvidia' "${t}/lib/modules/${rel}/modules.dep"
     rm -rf "${t}"
     ls -la "${dest}"
     install -Dm644 nvidia/COPYING "%{install-root}%{datadir}/licenses/nvidia-open-gpu-kernel-modules/COPYING"

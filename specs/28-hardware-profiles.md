@@ -274,4 +274,35 @@ Whether the product ships Nvidia's files to everyone (7.1) or to Nvidia users on
 
 ## 10. The lab proof: Nvidia's driver on Station01
 
-(Filled in below as the work proceeds.)
+For this first proof the driver went into the lab's TEST image only (x86_64, our kernel), whatever sections 1 to 9 propose. The product image is unchanged.
+
+### 10.1 What was built
+
+| Element | What it does |
+| --- | --- |
+| `nvidia/kernel-modules.bst` | Builds Nvidia's open kernel modules, release 620.85.02 (2026-12-02, the newest non-beta release on Nvidia's server that day), from Nvidia's source repository at the release tag. It runs against our kernel's own source, configuration and `Module.symvers`. It installs `nvidia`, `nvidia-modeset`, `nvidia-drm` and `nvidia-uvm` unsigned under `/usr/lib/modules/<version>/extra/`, debug information stripped as the kernel's own modules are. The build stops if any of these is true: re-applying the kernel's configuration changes it (toolchain drift); the kernel release differs; a module's `vermagic` differs from the kernel's modules'; or `depmod` finds a symbol neither the kernel nor a module of the image exports. An integration command reruns `depmod` in the composed image |
+| `nvidia/userspace.bst` | From Nvidia's package for the same release: the GSP firmware (`/usr/lib/firmware/nvidia/620.85.02/`), `nvidia-smi`, `libnvidia-ml`, and the licence. Nothing is stripped or changed; each file is compared with the package's |
+| `test/nvidia-lab.bst` | Pulls in the two above and installs `/usr/lib/modprobe.d/50-rouge-lab-nvidia.conf` |
+| `kernel/linux.bst` (changed) | Also installs `Module.symvers` beside the relink kit, outside the image. Nvidia's build refuses to run without it, and its configuration tests read it to learn which symbols the kernel exports |
+
+**Release 620.85.02 and the RTX 5080.** Nvidia's README for this release lists the GeForce RTX 5080 (device `2C02`) among supported GPUs, and says that Blackwell and later are supported by the open kernel modules only.
+
+**Signing.** Nothing new: the sealing step (`os/tools/seal-image`) signs every `.ko` under the kernel's module directory, and the Nvidia modules are among them. The lab job seals with the lab module key (D133), like every other lab image.
+
+**Two-stage modprobe setting.**
+
+- **Stage 1**, the first image put on the machine: `nouveau` and all four Nvidia modules are blacklisted. Nothing Nvidia loads at boot, so a bad module cannot stop the machine from starting, and the console stays on the firmware framebuffer (`simpledrm`). A blacklist stops only automatic loading; `modprobe` by name still works. `nvidia_drm` gets `modeset=1 fbdev=1`.
+- **Stage 2**, after hand-loading works: the Nvidia modules load automatically, and `nouveau` stays off.
+
+### 10.2 The way back on the machine
+
+The rules of the brief and of `lab/README.md` were followed.
+
+- Before each restart, the three firmware settings `AcPwrRcvry`, `DeepSleepCtrl` and `WakeOnLan` were read from the running OS.
+- The power was never cut automatically. `lab/update.sh` was run with `LAB_POWER_CYCLE` pointing to a command that takes a screenshot and stops, so that a screenshot is looked at before any decision to cut the power.
+
+The way back at each step:
+
+- **Hand-loading in stage 1.** If the machine hangs after `modprobe`: take a screenshot. If it shows a hung OS, not a firmware screen, cycle the plug. The firmware starts the default entry, the same stage-1 image, where nothing Nvidia loads at boot. That cycle is the only remote action; nothing about it depends on Nvidia's modules.
+- **Updating to a new image** (stage 1, then stage 2). `lab/update.sh` keeps the running image as systemd-boot's default and gives the new one a single one-shot boot. If the new image hangs during boot, a plug cycle (after a screenshot) starts the previous entry. The script's failure path is being tested in QEMU by another agent, and was not relied on beyond that.
+
