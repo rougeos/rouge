@@ -128,6 +128,8 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
 | [D133](D133-lab-test-keys.md) | Lab machines trust one long-lived test key; the real keys wait for the signing job | decided | 2026-12-14 |
 | [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
+| [D135](D135-sleep-choices.md) | Sleep and power: targets accepted, key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
+| [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
 
 ### Agents and safety
 
