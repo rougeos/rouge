@@ -317,7 +317,7 @@ What fixed unattended start-up afterwards was three firmware settings, set from 
 
 The lab image now also turns on wake on the wired card at every start (section 6.4).
 
-The KVM's keyboard has stayed up across every restart that our OS started. Across restarts the firmware started, after a power cut or after saving setup, it has mostly not been seen. Not investigated.
+The KVM's keyboard has stayed up across every restart that our OS started. Across restarts the firmware started, after a power cut or after saving setup, it has mostly not been seen. Not investigated. Later the orchestrator found a known defect of the KVM: it announced its USB device with class 0xEF/02/01. It now announces 0/0/0, through a workaround script on the KVM ([lab/README.md](../lab/README.md)). Whether this fixes the Security Manager screens has not been retested.
 
 ## 10. Choices made on the owner's behalf
 
