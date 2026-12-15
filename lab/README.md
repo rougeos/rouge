@@ -68,6 +68,23 @@ The machine was left unable to start twice in one day, and the owner had to pres
 - **On that screen the firmware detects the KVM's keyboard but does not read keys from it** (the KVM's log says "HID-keyboard is busy/unplugged"). Re-creating the KVM's USB device and restarting the KVM do not change this.
 - **Power was cut twice while a firmware screen was showing.** Each time the machine afterwards started for a few seconds on power return and switched itself off, as if "power on after a power cut" were Off, until the power button was pressed. Wake on LAN was disabled and did nothing.
 
+How it ended: the owner pressed F2 on a keyboard plugged into the machine, which the "Press F2" screen did read. Setup then showed Secure Boot already off; nothing was changed there, and our OS started from its disk. So that screen reads an ordinary keyboard and not the KVM's, for a reason not found.
+
+## Starting the machine without a person (set and tested 2026-12-14)
+
+Three firmware settings, all set from the running OS through `/sys/class/firmware-attributes/dell-wmi-sysman/attributes/<name>/current_value`, and all in effect after one restart from the OS:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `AcPwrRcvry` | `On` | The machine starts when power returns, so the plug can start it. |
+| `DeepSleepCtrl` | `Disabled` | It was `S4AndS5`, which removes standby power when the machine is off (0 W at the plug) and so makes Wake on LAN impossible. |
+| `WakeOnLan` | `LanOnly` | A magic packet starts the machine from shutdown. |
+
+- The network card must also be told to wake on a magic packet each time the OS starts: the card comes up with wake off, the image has no `ethtool`, and a `.link` file written under `/etc` on the machine is gone after a restart. Until the lab image carries a `.link` file with `WakeOnLan=magic`, Wake on LAN only works if wake was switched on by hand before the shutdown, so the plug is the way that can be relied on.
+- Tested on 2026-12-14 from a shutdown started in the OS: a magic packet (wake switched on by hand first) had the OS answering in 51 s; a plug cycle of 20 s had it answering in 46 s, with all three settings unchanged afterwards.
+- Order to try when the machine is off: Wake on LAN, then a plug cycle. Check these three settings after any event that went through a firmware screen; the firmware set `AcPwrRcvry` back to `Off` twice on 2026-12-14 after power was cut during firmware screens.
+- Read all three before any planned shutdown. If `AcPwrRcvry` is not `On`, do not shut down.
+
 KVM facts found on the way:
 
 - The KVM can be restarted over SSH (`root`, the same password as its web interface, `reboot`); it is back in under a minute. Its USB state is in `/sys/class/udc/*/state` and its log in `/var/log/kvmd.log`.
