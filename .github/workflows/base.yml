@@ -9,16 +9,16 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from; base/week4 is this week's work.
+  # that every branch can restore from; base/week5 is this week's work.
   push:
-    branches: [main, base/week3, base/week4]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
+    branches: [main, base/week3, base/week4, base/week5]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -43,6 +43,10 @@ on:
         type: choice
         options: [short, full]
         default: short
+      lab-disk:
+        description: Seal the TEST image with the lab key (D133) and publish it installed on a disk, for the hardware lab
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -260,6 +264,23 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+
+  # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
+  # with the lab's long-lived test key (D133), on every push to this week's
+  # branch and by hand. Only lab.yml names the lab-signing environment.
+  lab:
+    needs: image
+    if: (github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/lab.yml
+    # The lab-signing environment's secrets reach a called workflow only
+    # when the caller passes secrets on (they arrived empty without this).
+    secrets: inherit
+    with:
+      run-id: ${{ github.run_id }}
 
   accounts:
     needs: image

@@ -1,4 +1,6 @@
-# TEST IMAGE ONLY: root is logged in automatically on the serial console.
+# TEST IMAGE ONLY: root is logged in automatically on the serial console
+# and on the virtual consoles (the screen), and the lab desktop's wired card
+# wakes on a magic packet.
 kind: manual
 
 sources:
@@ -14,3 +16,5 @@ variables:
 config:
   install-commands:
   - install -Dm644 autologin.conf "%{install-root}%{indep-libdir}/systemd/system/serial-getty@.service.d/50-rouge-test-autologin.conf"
+  - install -Dm644 autologin-vt.conf "%{install-root}%{indep-libdir}/systemd/system/getty@.service.d/50-rouge-test-autologin.conf"
+  - install -Dm644 wake-on-lan.link "%{install-root}%{indep-libdir}/systemd/network/50-rouge-test-wake-on-lan.link"
