@@ -478,7 +478,7 @@ Security review:
 
 ### The second reviews, at cd6a0d5
 
-A second crash-consistency review and a security re-review of cd6a0d5. Commit: COMMIT2. Every test named below was run on the code of cd6a0d5 (the test copied onto it) and failed there, unless marked "passed before"; all pass after. "Search" is the exhaustive search of section 6.1.
+A second crash-consistency review and a security re-review of cd6a0d5. Commit: 599309d. Every test named below was run on the code of cd6a0d5 (the test copied onto it) and failed there, unless marked "passed before"; all pass after. "Search" is the exhaustive search of section 6.1.
 
 Second crash-consistency review:
 
