@@ -1,0 +1,11 @@
+node_modules/
+package-lock.json
+app/gen/
+app/.nsh/
+baseline/.nsh/
+pkg/
+kit/
+session/
+session.env
+nsh-patched/
+*.log

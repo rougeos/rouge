@@ -1,0 +1,491 @@
+✓ bundled App.tsx (214484 B in 13.8 ms)
+perf commit: 155 ops, 206µs (list js 0µs), 151 mount items, 33 nodes
+perf first frame: eval 1741µs, total 2236µs
+── open(App.tsx): 151 items
+perf event Press on view 14
+perf event js: 303µs
+perf commit: 151 ops, 81µs (list js 0µs), 140 mount items, 44 nodes
+perf turn: 86µs (timers and tasks 3µs)
+── press(Tab List): 140 items
+perf event Press on view 96
+perf event js: 414µs
+perf commit: 28 ops, 29µs (list js 0µs), 28 mount items, 43 nodes
+perf turn: 31µs (timers and tasks 0µs)
+── press(Add): 28 items
+perf event Press on view 8
+perf event js: 263µs
+perf commit: 118 ops, 65µs (list js 0µs), 115 mount items, 52 nodes
+perf turn: 69µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 257µs
+perf commit: 151 ops, 58µs (list js 0µs), 140 mount items, 63 nodes
+perf turn: 62µs (timers and tasks 3µs)
+── press(Tab List): 140 items
+perf event Press on view 234
+perf event js: 216µs
+perf commit: 21 ops, 15µs (list js 0µs), 23 mount items, 67 nodes
+perf turn: 17µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 252µs
+perf commit: 118 ops, 61µs (list js 0µs), 115 mount items, 76 nodes
+perf turn: 65µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 255µs
+perf commit: 151 ops, 51µs (list js 0µs), 140 mount items, 87 nodes
+perf turn: 55µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 372
+perf event js: 207µs
+perf commit: 21 ops, 15µs (list js 0µs), 23 mount items, 91 nodes
+perf turn: 17µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 273µs
+perf commit: 118 ops, 57µs (list js 0µs), 115 mount items, 100 nodes
+perf turn: 62µs (timers and tasks 3µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 242µs
+perf commit: 151 ops, 49µs (list js 0µs), 140 mount items, 111 nodes
+perf turn: 53µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 510
+perf event js: 204µs
+perf commit: 21 ops, 13µs (list js 0µs), 23 mount items, 115 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 244µs
+perf commit: 118 ops, 50µs (list js 0µs), 115 mount items, 124 nodes
+perf turn: 55µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 247µs
+perf commit: 151 ops, 51µs (list js 0µs), 140 mount items, 135 nodes
+perf turn: 55µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 648
+perf event js: 200µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 139 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 243µs
+perf commit: 118 ops, 52µs (list js 0µs), 115 mount items, 148 nodes
+perf turn: 56µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 241µs
+perf commit: 151 ops, 47µs (list js 0µs), 140 mount items, 159 nodes
+perf turn: 50µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 786
+perf event js: 248µs
+perf commit: 21 ops, 28µs (list js 0µs), 23 mount items, 163 nodes
+perf turn: 31µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 243µs
+perf commit: 118 ops, 49µs (list js 0µs), 115 mount items, 172 nodes
+perf turn: 53µs (timers and tasks 3µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 265µs
+perf commit: 151 ops, 61µs (list js 0µs), 140 mount items, 183 nodes
+perf turn: 66µs (timers and tasks 3µs)
+── press(Tab List): 140 items
+perf event Press on view 924
+perf event js: 212µs
+perf commit: 21 ops, 16µs (list js 0µs), 23 mount items, 187 nodes
+perf turn: 17µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 237µs
+perf commit: 118 ops, 47µs (list js 0µs), 115 mount items, 196 nodes
+perf turn: 50µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 253µs
+perf commit: 151 ops, 49µs (list js 0µs), 140 mount items, 207 nodes
+perf turn: 53µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1062
+perf event js: 211µs
+perf commit: 21 ops, 14µs (list js 0µs), 23 mount items, 211 nodes
+perf turn: 15µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 241µs
+perf commit: 118 ops, 46µs (list js 0µs), 115 mount items, 220 nodes
+perf turn: 50µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 242µs
+perf commit: 151 ops, 47µs (list js 0µs), 140 mount items, 231 nodes
+perf turn: 50µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1200
+perf event js: 200µs
+perf commit: 21 ops, 11µs (list js 0µs), 23 mount items, 235 nodes
+perf turn: 13µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 235µs
+perf commit: 118 ops, 43µs (list js 0µs), 115 mount items, 244 nodes
+perf turn: 47µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 236µs
+perf commit: 151 ops, 59µs (list js 0µs), 140 mount items, 255 nodes
+perf turn: 63µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1338
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 259 nodes
+perf turn: 12µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 233µs
+perf commit: 118 ops, 42µs (list js 0µs), 115 mount items, 268 nodes
+perf turn: 45µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 235µs
+perf commit: 151 ops, 46µs (list js 0µs), 140 mount items, 279 nodes
+perf turn: 49µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1476
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 283 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 234µs
+perf commit: 118 ops, 44µs (list js 0µs), 115 mount items, 292 nodes
+perf turn: 48µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 235µs
+perf commit: 151 ops, 42µs (list js 0µs), 140 mount items, 303 nodes
+perf turn: 45µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1614
+perf event js: 210µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 307 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 233µs
+perf commit: 118 ops, 39µs (list js 0µs), 115 mount items, 316 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 244µs
+perf commit: 151 ops, 42µs (list js 0µs), 140 mount items, 327 nodes
+perf turn: 45µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1752
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 331 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 239µs
+perf commit: 118 ops, 44µs (list js 0µs), 115 mount items, 340 nodes
+perf turn: 48µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 236µs
+perf commit: 151 ops, 41µs (list js 0µs), 140 mount items, 351 nodes
+perf turn: 44µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 1890
+perf event js: 203µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 355 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 233µs
+perf commit: 118 ops, 39µs (list js 0µs), 115 mount items, 364 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 247µs
+perf commit: 151 ops, 43µs (list js 0µs), 140 mount items, 375 nodes
+perf turn: 47µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2028
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 379 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 244µs
+perf commit: 118 ops, 39µs (list js 0µs), 115 mount items, 388 nodes
+perf turn: 42µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 237µs
+perf commit: 151 ops, 41µs (list js 0µs), 140 mount items, 399 nodes
+perf turn: 44µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2166
+perf event js: 206µs
+perf commit: 21 ops, 14µs (list js 0µs), 23 mount items, 403 nodes
+perf turn: 15µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 250µs
+perf commit: 118 ops, 48µs (list js 0µs), 115 mount items, 412 nodes
+perf turn: 52µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 252µs
+perf commit: 151 ops, 47µs (list js 0µs), 140 mount items, 423 nodes
+perf turn: 51µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2304
+perf event js: 206µs
+perf commit: 21 ops, 13µs (list js 0µs), 23 mount items, 427 nodes
+perf turn: 15µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 240µs
+perf commit: 118 ops, 47µs (list js 0µs), 115 mount items, 436 nodes
+perf turn: 51µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 244µs
+perf commit: 151 ops, 46µs (list js 0µs), 140 mount items, 447 nodes
+perf turn: 49µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2442
+perf event js: 203µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 451 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 243µs
+perf commit: 118 ops, 52µs (list js 0µs), 115 mount items, 460 nodes
+perf turn: 56µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 243µs
+perf commit: 151 ops, 50µs (list js 0µs), 140 mount items, 471 nodes
+perf turn: 54µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2580
+perf event js: 211µs
+perf commit: 21 ops, 14µs (list js 0µs), 23 mount items, 475 nodes
+perf turn: 15µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 241µs
+perf commit: 118 ops, 45µs (list js 0µs), 115 mount items, 484 nodes
+perf turn: 49µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 258µs
+perf commit: 151 ops, 52µs (list js 0µs), 140 mount items, 495 nodes
+perf turn: 55µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2718
+perf event js: 206µs
+perf commit: 21 ops, 13µs (list js 0µs), 23 mount items, 499 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 249µs
+perf commit: 118 ops, 58µs (list js 0µs), 115 mount items, 508 nodes
+perf turn: 62µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 241µs
+perf commit: 151 ops, 44µs (list js 0µs), 140 mount items, 519 nodes
+perf turn: 48µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2856
+perf event js: 202µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 523 nodes
+perf turn: 13µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 237µs
+perf commit: 118 ops, 42µs (list js 0µs), 115 mount items, 532 nodes
+perf turn: 46µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 244µs
+perf commit: 151 ops, 43µs (list js 0µs), 140 mount items, 543 nodes
+perf turn: 46µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 2994
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 547 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 247µs
+perf commit: 118 ops, 44µs (list js 0µs), 115 mount items, 556 nodes
+perf turn: 47µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 237µs
+perf commit: 151 ops, 42µs (list js 0µs), 140 mount items, 567 nodes
+perf turn: 46µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3132
+perf event js: 199µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 571 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 238µs
+perf commit: 118 ops, 40µs (list js 0µs), 115 mount items, 580 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 244µs
+perf commit: 151 ops, 43µs (list js 0µs), 140 mount items, 591 nodes
+perf turn: 47µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3270
+perf event js: 203µs
+perf commit: 21 ops, 13µs (list js 0µs), 23 mount items, 595 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 247µs
+perf commit: 118 ops, 47µs (list js 0µs), 115 mount items, 604 nodes
+perf turn: 51µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 241µs
+perf commit: 151 ops, 47µs (list js 0µs), 140 mount items, 615 nodes
+perf turn: 50µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3408
+perf event js: 202µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 619 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 241µs
+perf commit: 118 ops, 44µs (list js 0µs), 115 mount items, 628 nodes
+perf turn: 48µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 255µs
+perf commit: 151 ops, 43µs (list js 0µs), 140 mount items, 639 nodes
+perf turn: 46µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3546
+perf event js: 203µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 643 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 238µs
+perf commit: 118 ops, 44µs (list js 0µs), 115 mount items, 652 nodes
+perf turn: 48µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 247µs
+perf commit: 151 ops, 51µs (list js 0µs), 140 mount items, 663 nodes
+perf turn: 55µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3684
+perf event js: 201µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 667 nodes
+perf turn: 13µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 260µs
+perf commit: 118 ops, 63µs (list js 0µs), 115 mount items, 676 nodes
+perf turn: 67µs (timers and tasks 3µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 241µs
+perf commit: 151 ops, 48µs (list js 0µs), 140 mount items, 687 nodes
+perf turn: 51µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3822
+perf event js: 213µs
+perf commit: 21 ops, 12µs (list js 0µs), 23 mount items, 691 nodes
+perf turn: 14µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 241µs
+perf commit: 118 ops, 49µs (list js 0µs), 115 mount items, 700 nodes
+perf turn: 53µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 250µs
+perf commit: 151 ops, 39µs (list js 0µs), 140 mount items, 711 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 3960
+perf event js: 200µs
+perf commit: 21 ops, 10µs (list js 0µs), 23 mount items, 715 nodes
+perf turn: 12µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 243µs
+perf commit: 118 ops, 40µs (list js 0µs), 115 mount items, 724 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 14
+perf event js: 239µs
+perf commit: 151 ops, 44µs (list js 0µs), 140 mount items, 735 nodes
+perf turn: 47µs (timers and tasks 2µs)
+── press(Tab List): 140 items
+perf event Press on view 4098
+perf event js: 201µs
+perf commit: 21 ops, 11µs (list js 0µs), 23 mount items, 739 nodes
+perf turn: 13µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 8
+perf event js: 234µs
+perf commit: 118 ops, 40µs (list js 0µs), 115 mount items, 748 nodes
+perf turn: 43µs (timers and tasks 2µs)
+── press(Tab Basics): 115 items
+perf event Press on view 4190
+perf event js: 96µs
+perf commit: 2 ops, 3µs (list js 0µs), 2 mount items, 748 nodes
+perf turn: 4µs (timers and tasks 0µs)
+── press(Increment): 2 items
+perf event Press on view 4190
+perf event js: 83µs
+perf commit: 2 ops, 2µs (list js 0µs), 2 mount items, 748 nodes
+perf turn: 4µs (timers and tasks 0µs)
+── press(Increment): 2 items
+perf event Press on view 20
+perf event js: 10608µs
+perf commit: 7970 ops, 2191µs (list js 17µs), 7666 mount items, 2115 nodes
+perf turn: 2196µs (timers and tasks 2µs)
+── press(Tab Big): 7666 items
+perf event Press on view 8
+perf event js: 2041µs
+perf commit: 3104 ops, 495µs (list js 59µs), 2106 mount items, 133 nodes
+perf turn: 500µs (timers and tasks 2µs)
+── press(Tab Basics): 2106 items
+perf event Press on view 20
+perf event js: 9286µs
+perf commit: 7047 ops, 1859µs (list js 0µs), 7041 mount items, 2125 nodes
+perf turn: 1864µs (timers and tasks 2µs)
+── press(Tab Big): 7041 items
+perf event Press on view 8
+perf event js: 1950µs
+perf commit: 3104 ops, 446µs (list js 28µs), 2106 mount items, 143 nodes
+perf turn: 451µs (timers and tasks 2µs)
+── press(Tab Basics): 2106 items
+perf event Press on view 16326
+perf event js: 99µs
+perf commit: 2 ops, 4µs (list js 0µs), 2 mount items, 143 nodes
+perf turn: 5µs (timers and tasks 0µs)
+── press(Increment): 2 items
+✓ Churn.test.tsx › tab churn keeps texts live and releases nodes (115ms)
+✓ 1 test: 1 passed, 0 failed (118ms)

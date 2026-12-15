@@ -1,0 +1,81 @@
+✓ bundled App.tsx (214484 B in 13.7 ms)
+perf commit: 155 ops, 207µs (list js 0µs), 151 mount items, 33 nodes
+perf first frame: eval 1787µs, total 2284µs
+── open(App.tsx): 151 items
+perf event Press on view 48
+perf event js: 128µs
+perf commit: 2 ops, 7µs (list js 0µs), 2 mount items, 33 nodes
+perf turn: 8µs (timers and tasks 0µs)
+── press(Increment): 2 items
+perf event Press on view 48
+perf event js: 98µs
+perf commit: 2 ops, 4µs (list js 0µs), 2 mount items, 33 nodes
+perf turn: 6µs (timers and tasks 0µs)
+── press(Increment): 2 items
+perf event Press on view 38
+perf event js: 105µs
+perf commit: 2 ops, 4µs (list js 0µs), 2 mount items, 33 nodes
+perf turn: 6µs (timers and tasks 0µs)
+── press(Decrement): 2 items
+perf event Press on view 74
+perf commit: 2 ops, 97µs (list js 76µs), 5 mount items, 33 nodes
+perf turn: 99µs (timers and tasks 0µs)
+── press(Wi-Fi): 5 items
+perf event Press on view 74
+perf commit: 2 ops, 88µs (list js 66µs), 5 mount items, 33 nodes
+perf turn: 90µs (timers and tasks 0µs)
+── press(Wi-Fi): 5 items
+perf event ChangeText on view 62
+perf event js: 70µs
+perf event ChangeText on view 62
+perf event js: 54µs
+perf event ChangeText on view 62
+perf event js: 53µs
+perf event ChangeText on view 62
+perf event js: 50µs
+perf event ChangeText on view 62
+perf event js: 58µs
+perf commit: 10 ops, 10µs (list js 0µs), 2 mount items, 33 nodes
+perf turn: 11µs (timers and tasks 0µs)
+── type(Name, "héllo"): 2 items
+perf event Press on view 14
+perf event js: 441µs
+perf commit: 151 ops, 65µs (list js 0µs), 141 mount items, 44 nodes
+perf turn: 70µs (timers and tasks 3µs)
+── press(Tab List): 141 items
+list: ["Basics","List","Big","Virtual","Keyed list","Add","Reverse","Rotate","Change first","Item 1","Remove 1","Item 2","Remove 2","Item 3","Remove 3"]
+perf event Press on view 96
+perf event js: 206µs
+perf commit: 21 ops, 15µs (list js 0µs), 23 mount items, 48 nodes
+perf turn: 16µs (timers and tasks 0µs)
+── press(Add): 23 items
+perf event Press on view 138
+perf event js: 183µs
+perf commit: 4 ops, 7µs (list js 0µs), 7 mount items, 46 nodes
+perf turn: 11µs (timers and tasks 3µs)
+── press(Remove 2): 7 items
+perf event Press on view 102
+perf event js: 167µs
+perf commit: 2 ops, 7µs (list js 0µs), 4 mount items, 46 nodes
+perf turn: 8µs (timers and tasks 0µs)
+── press(Reverse): 4 items
+perf event Press on view 114
+perf event js: 180µs
+perf commit: 1 ops, 14µs (list js 0µs), 2 mount items, 46 nodes
+perf turn: 16µs (timers and tasks 0µs)
+── press(Change first): 2 items
+list after add/remove/reverse/change: ["Item 4!","Item 3","Item 1"]
+perf event Press on view 108
+perf event js: 157µs
+perf commit: 1 ops, 5µs (list js 0µs), 4 mount items, 46 nodes
+perf turn: 6µs (timers and tasks 0µs)
+── press(Rotate): 4 items
+list after rotate: ["Item 3","Item 1","Item 4!"]
+perf event Press on view 8
+perf event js: 285µs
+perf commit: 115 ops, 75µs (list js 0µs), 113 mount items, 57 nodes
+perf turn: 80µs (timers and tasks 3µs)
+── press(Tab Basics): 113 items
+basics again: ["Basics","List","Big","Virtual","Counter","Decrement","0","Increment","double: 0, even","Controlled text field","Upper:  (0 characters)","Native Shell base components","Wi-Fi off"]
+✓ App.test.tsx › counter, controlled field, keyed list, tabs (28ms)
+✓ 1 test: 1 passed, 0 failed (31ms)

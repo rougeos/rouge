@@ -1,0 +1,61 @@
+✓ bundled App.tsx (214483 B in 13.9 ms)
+perf commit: 155 ops, 219µs (list js 0µs), 151 mount items, 33 nodes
+perf first frame: eval 1721µs, total 2232µs
+── open(App.tsx): 151 items
+perf event Press on view 20
+perf event js: 11892µs
+perf commit: 7035 ops, 2432µs (list js 0µs), 7034 mount items, 2032 nodes
+perf turn: 2440µs (timers and tasks 3µs)
+── press(Tab Big): 7034 items
+perf event Press on view 92
+perf event js: 4405µs
+perf commit: 4 ops, 209µs (list js 0µs), 5 mount items, 2029 nodes
+perf turn: 211µs (timers and tasks 0µs)
+── press(Change row 500): 5 items
+perf event Press on view 92
+perf event js: 2751µs
+perf commit: 1 ops, 124µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 126µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2746µs
+perf commit: 1 ops, 121µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 123µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2757µs
+perf commit: 1 ops, 122µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 125µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2744µs
+perf commit: 1 ops, 116µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 118µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2779µs
+perf commit: 1 ops, 121µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 123µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2756µs
+perf commit: 1 ops, 114µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 116µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2768µs
+perf commit: 1 ops, 113µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 115µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2762µs
+perf commit: 1 ops, 114µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 116µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+perf event Press on view 92
+perf event js: 2741µs
+perf commit: 1 ops, 114µs (list js 0µs), 2 mount items, 2029 nodes
+perf turn: 116µs (timers and tasks 0µs)
+── press(Change row 500): 2 items
+✓ Big.test.tsx › one-row change in 1,000 rows (87ms)
+✓ 1 test: 1 passed, 0 failed (90ms)

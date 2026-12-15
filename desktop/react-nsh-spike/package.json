@@ -1,0 +1,19 @@
+{
+  "name": "react-nsh-spike",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node dev/build.mjs",
+    "watch": "node dev/build.mjs --watch"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-reconciler": "0.34.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "esbuild": "0.28.2"
+  }
+}

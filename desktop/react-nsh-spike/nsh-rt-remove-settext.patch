@@ -1,0 +1,50 @@
+--- a/crates/nsh-js/src/dom.rs	2026-12-15 14:09:56
++++ b/crates/nsh-js/src/dom.rs	2026-12-15 14:10:05
+@@ -5749,7 +5749,47 @@
+         Export::Function(crate::env::set_target, 1),
+         Ts::Internal,
+     ),
++    // For renderers that keep their own tree (a React reconciler): what
++    // compiled JSX does inside its bindings, as calls.
++    ("remove", Export::Function(remove, 2), Ts::Internal),
++    ("setText", Export::Function(set_text, 2), Ts::Internal),
+ ];
++
++/// `remove(parent, child)`: takes `child` out of `parent` (nothing when it
++/// is not its child); a node nothing else holds is then released.
++unsafe extern "C" fn remove(
++    cx: *mut JsContext,
++    _this: JsValue,
++    argc: c_int,
++    argv: *mut JsValue,
++) -> JsValue {
++    remove_child(cx, arg(argc, argv, 0), arg(argc, argv, 1))
++        .err()
++        .unwrap_or(UNDEFINED)
++}
++
++/// `setText(node, value)`: the text a text node shows.
++unsafe extern "C" fn set_text(
++    cx: *mut JsContext,
++    _this: JsValue,
++    argc: c_int,
++    argv: *mut JsValue,
++) -> JsValue {
++    let node = arg(argc, argv, 0);
++    let p = node_ptr(cx, node);
++    // SAFETY: live node data, read briefly.
++    if p.is_null() || !unsafe { (*p).text } {
++        return throw_type(cx, "nsh: setText takes a text node");
++    }
++    let Some(text) = to_string(cx, arg(argc, argv, 1)) else {
++        return qjs::JS_EXCEPTION;
++    };
++    let id = unsafe { (*p).id };
++    dom(cx)
++        .push(cx, Op::SetText { id, text })
++        .err()
++        .unwrap_or(UNDEFINED)
++}
+ 
+ /// `metaUrl(path)`: what `import.meta.url` of the app's module `path`
+ /// (relative to the app's directory) compiles to. The app's directory

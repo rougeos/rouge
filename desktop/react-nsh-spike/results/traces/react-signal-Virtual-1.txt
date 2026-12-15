@@ -1,0 +1,38 @@
+✓ bundled App.tsx (214483 B in 14.4 ms)
+perf commit: 155 ops, 225µs (list js 1µs), 151 mount items, 33 nodes
+perf first frame: eval 1715µs, total 2248µs
+── open(App.tsx): 151 items
+perf event Press on view 26
+perf event js: 2268µs
+perf commit: 1183 ops, 4323µs (list js 3839µs), 1270 mount items, 380 nodes
+perf turn: 4330µs (timers and tasks 3µs)
+── press(Tab Virtual): 1270 items
+virtual: ["Virtual row 0","Virtual row 1","Virtual row 2","Virtual row 3","Virtual row 4","Virtual row 5","Virtual row 6","Virtual row 7"]
+perf event Press on view 92
+perf event js: 540µs
+perf commit: 2 ops, 26µs (list js 0µs), 2 mount items, 380 nodes
+perf turn: 28µs (timers and tasks 0µs)
+── press(Change row 5): 2 items
+perf event Press on view 92
+perf event js: 545µs
+perf commit: 2 ops, 16µs (list js 0µs), 2 mount items, 380 nodes
+perf turn: 18µs (timers and tasks 0µs)
+── press(Change row 5): 2 items
+perf event Press on view 92
+perf event js: 547µs
+perf commit: 2 ops, 27µs (list js 0µs), 2 mount items, 380 nodes
+perf turn: 29µs (timers and tasks 0µs)
+── press(Change row 5): 2 items
+perf event Press on view 92
+perf event js: 536µs
+perf commit: 2 ops, 19µs (list js 0µs), 2 mount items, 380 nodes
+perf turn: 20µs (timers and tasks 0µs)
+── press(Change row 5): 2 items
+perf event Press on view 92
+perf event js: 528µs
+perf commit: 2 ops, 14µs (list js 0µs), 2 mount items, 380 nodes
+perf turn: 17µs (timers and tasks 0µs)
+── press(Change row 5): 2 items
+after: ["Virtual row 0","Virtual row 1","Virtual row 2","Virtual row 3","Virtual row 4","Virtual row 5*****","Virtual row 6","Virtual row 7"]
+✓ Virtual.test.tsx › 10,000 rows in the native list, rows rendered by React (37ms)
+✓ 1 test: 1 passed, 0 failed (41ms)
