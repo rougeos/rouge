@@ -7,9 +7,13 @@
 #
 #   lab/install-nvme.sh /dev/nvme0n1 --wipe
 #
-# ERASES the whole target disk. Afterwards detach the virtual drive
-# (lab/msd.sh detach) and restart; the firmware finds systemd-boot on the
-# internal disk through the fallback path EFI/BOOT/BOOTX64.EFI.
+# ERASES the whole target disk. Afterwards restart into the internal disk
+# (F12, the KIOXIA entry: while the virtual drive is attached, a plain
+# restart may start the virtual drive again), check over SSH that /sysroot
+# is on the internal disk, and only then detach the virtual drive
+# (lab/msd.sh detach): detaching the disk the system runs from pulls its
+# root away. The firmware finds systemd-boot on the internal disk through
+# the fallback path EFI/BOOT/BOOTX64.EFI.
 #
 # The copy gets new partition-table and partition identifiers and a new
 # btrfs filesystem identifier, so it never clashes with the virtual drive it
@@ -61,5 +65,5 @@ btrfs filesystem usage -b "$mnt" | sed -n 's/^ *Device size: *//p' | sed 's/^/bt
 umount "$mnt"; rmdir "$mnt"
 sync
 sfdisk --dump "$dst" | sed -E 's/(label-id: |uuid=)[^,]*/\1…/g'
-echo "done: detach the virtual drive and restart"
+echo "done: restart into the internal disk (F12), check /sysroot, then detach the virtual drive"
 REMOTE
