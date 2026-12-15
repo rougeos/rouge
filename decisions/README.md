@@ -130,6 +130,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
 | [D135](D135-sleep-choices.md) | Sleep and power: targets accepted, key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
 | [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
+| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | decided | 2026-12-14 |
 
 ### Agents and safety
 

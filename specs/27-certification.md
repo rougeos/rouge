@@ -18,7 +18,7 @@ Each is a question for the owner when the protocol is written (tracked as Q127):
 4. How long a certification holds: per OS release, per kernel, per firmware version?
 5. What a machine without certification gets: the same image with a warning, or nothing promised?
 6. How results are published, and whether raw measurements are.
-7. How certification relates to the way hardware support is organised in the image (Q126).
+7. Decided since (D137): hardware differences live in a profile per machine inside a common image. The natural unit to certify is then a machine together with its profile; how that works in practice follows the profile design (Q128).
 
 ## 3. Candidate criteria
 

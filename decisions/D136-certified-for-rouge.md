@@ -42,4 +42,4 @@ Not known until the protocol exists: test equipment, time per machine and per OS
 
 - [27-certification.md](../specs/27-certification.md): the tracking document.
 - [D119](D119-sleep-and-power.md), [D135](D135-sleep-choices.md), [D117](D117-first-hardware.md).
-- Q126 (how hardware support is organised) and Q127 (the criteria and protocol) in [open-questions.md](../specs/open-questions.md).
+- [D137](D137-hardware-profiles.md) (a profile per machine) and Q127 (the criteria and protocol) in [open-questions.md](../specs/open-questions.md).
