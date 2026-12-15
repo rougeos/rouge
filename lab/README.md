@@ -60,6 +60,20 @@ Nobody is next to the machine. Every step must have a way back that needs no per
 - **Restart from the OS.** Use the plug only for a hung OS or a test that needs a power cut.
 - If a step could leave the machine unable to boot our OS (Secure Boot state, boot order, the boot partition), say what brings it back without a person before doing it. If nothing does, it waits for a site visit.
 
+## What went wrong on 2026-12-14, and what it taught
+
+The machine was left unable to start twice in one day, and the owner had to press its power button each time. The owner's rule since: agents must not need that.
+
+- **A change to the Secure Boot key lists was started with nobody at the machine.** Dell's firmware then asks for a code typed within a countdown, and when it does not get one it reverts Secure Boot to factory settings and stops at a "Dell Security Manager" screen that waits for F2 on every start.
+- **On that screen the firmware detects the KVM's keyboard but does not read keys from it** (the KVM's log says "HID-keyboard is busy/unplugged"). Re-creating the KVM's USB device and restarting the KVM do not change this.
+- **Power was cut twice while a firmware screen was showing.** Each time the machine afterwards started for a few seconds on power return and switched itself off, as if "power on after a power cut" were Off, until the power button was pressed. Wake on LAN was disabled and did nothing.
+
+KVM facts found on the way:
+
+- The KVM can be restarted over SSH (`root`, the same password as its web interface, `reboot`); it is back in under a minute. Its USB state is in `/sys/class/udc/*/state` and its log in `/var/log/kvmd.log`.
+- After a restart the KVM gives no picture until a client holds its stream open (`/api/ws?stream=1`); screenshots return "Service Unavailable" until then.
+- `GET /api/atx` exists but reports `enabled: false`: no power-button control is attached.
+
 ## Care
 
 - **Never cut power while firmware is on screen** (start-up, the boot menu, setup, diagnostics) or while it is saving settings. Cut power only while an operating system is running or the machine is off. On 2026-12-14 a cut at the firmware's boot menu left the machine reporting "Invalid configuration information" and then refusing to stay on after power returned; it needed someone at the machine. An experiment that needs a cut at any other moment is proposed to the orchestrator first.
