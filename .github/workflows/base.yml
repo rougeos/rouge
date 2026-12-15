@@ -11,7 +11,7 @@ on:
   # main gets its own runs, so that it has a tested head and a warm cache
   # that every branch can restore from; base/week5 is this week's work.
   push:
-    branches: [main, base/week3, base/week4, base/week5]
+    branches: [main, base/week3, base/week4, base/week5, base/nvidia]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -170,6 +170,10 @@ jobs:
       run: |
         own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
+        # The lab's Nvidia proof (spec 28) is in the x86_64 TEST image only.
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
+          own+=(nvidia/kernel-modules.bst nvidia/userspace.bst test/nvidia-lab.bst)
+        fi
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
@@ -270,7 +274,7 @@ jobs:
   # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
     needs: image
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || github.ref == 'refs/heads/base/nvidia' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
       actions: read

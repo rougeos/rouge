@@ -5,3 +5,11 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+
+# The lab's Nvidia proof (spec 28): x86_64, our kernel only (the modules are
+# built for it and signed with its key).
+(?):
+- arch == "x86_64" and kernel == "rouge":
+    depends:
+      (>):
+      - test/nvidia-lab.bst
