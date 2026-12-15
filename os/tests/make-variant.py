@@ -5,7 +5,7 @@ only the layer that holds the changed file is rewritten; every other layer
 keeps its bytes, so its digest is unchanged.
 
     make-variant.py SRC_LAYOUT DST_LAYOUT [--append PATH TEXT]...
-                    [--add PATH MODE FILE]...
+                    [--add PATH MODE FILE]... [--label KEY=VALUE]...
 
 --append  appends TEXT to an existing regular file, in the topmost layer that
           holds it (its size changes; owner, mode and time stay).
@@ -14,6 +14,11 @@ keeps its bytes, so its digest is unchanged.
           the directories above it copied into that layer if it lacks them.
           Missing parent directories are not created: they must exist in the
           image.
+--label   adds a label to the image config. With no file changes, every
+          layer keeps its bytes and only the config and manifest differ: an
+          image with the same files, and so the same composefs digest, as
+          its source, the way a rebuild that changes nothing in the system
+          looks. Layers are not read then, so they may be compressed.
 
 Directory entries are not changed, so directory times stay as built. The
 manifest, config and index are rewritten for the new layer digest; the
@@ -51,6 +56,7 @@ def main():
     ap.add_argument("dst")
     ap.add_argument("--append", nargs=2, action="append", default=[], metavar=("PATH", "TEXT"))
     ap.add_argument("--add", nargs=3, action="append", default=[], metavar=("PATH", "MODE", "FILE"))
+    ap.add_argument("--label", action="append", default=[], metavar="KEY=VALUE")
     a = ap.parse_args()
 
     shutil.rmtree(a.dst, ignore_errors=True)
@@ -73,7 +79,7 @@ def main():
 
     # Which layer holds each path (the topmost one wins).
     where, dirs = {}, {}
-    for i, l in enumerate(layers):
+    for i, l in enumerate(layers if a.append or a.add else []):
         with tarfile.open(blob(a.src, l["digest"]), "r:") as t:
             for m in t:
                 where[norm(m.name)] = i
@@ -150,6 +156,12 @@ def main():
         if all(l["digest"] != old for l in layers):
             os.unlink(blob(a.dst, old))
         print(f"layer {i}: {old} -> {d}")
+
+    for kv in a.label:
+        k, v = kv.split("=", 1)
+        c = config["config"] = config.get("config") or {}
+        c["Labels"] = dict(c.get("Labels") or {}, **{k: v})
+        print(f"label {k}={v}")
 
     cd, cs = put_blob(a.dst, json.dumps(config).encode())
     manifest["config"] = dict(manifest["config"], digest=cd, size=cs)
