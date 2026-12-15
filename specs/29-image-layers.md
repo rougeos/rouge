@@ -373,3 +373,65 @@ What happened next:
 - A hang in the firmware or boot loader before the one-shot entry is consumed.
 - Real hardware. The KVM, plug and firmware of Station01 behave differently from QEMU.
 
+## 15. Verified, inferred, not done
+
+**Verified**
+
+- **How bootc 1.17.6 fetches** (section 2). Read in the source at the pinned versions, and confirmed by measurement: an update fetched only the layers whose digests were new, each one whole (section 13.4).
+- **Cutting keeps the composefs digest.**
+  - The same digest was obtained for the one-layer image and for the image cut by layerkeep, on aarch64 in the OrbStack machine. Both a cut with no owners and one with ownership by path gave `31a6aaee…`.
+  - On every build, sealing checks that the digest signed into the UKI equals the digest of the layered image as bootc imports it. Every sealing in base runs 49507858291 and 49515742064 passed, in the integrity, accounts and updates jobs.
+- **Determinism.**
+  - Two cuts of one image gave identical layers.
+  - Two sealings of one image with one set of keys gave the same `seal-summary.txt`, which now lists all 93 layer digests. This holds locally on aarch64 and in integrity run 49515742064 (`seal-determinism.txt`: "sealing is deterministic").
+  - Images A and B of the update test U1 (B adds a stamp file) differ in the top layer only.
+- **The integrity suite passes on layered images.** Integrity job of base run [49515742064](https://github.com/rougeos/rouge/actions/runs/49515742064) (commit 3558019): B0, P0, P1, E1, T1 to T8, U1 and U2 all pass; V1 and T10 are recorded. The accounts tests pass as well.
+- **A machine installed with `bootc install` already holds the image's layers.** The first update after installation fetched only the new ones (section 13.4).
+- **Update sizes in QEMU** (section 13.4), and **the failure path of `lab/update.sh`**, on both the one-layer and the layered image (section 14).
+
+**Inferred, not shown**
+
+- A real kernel update fetches about the kernel's layer plus the UKI and the small generated layers. This is inferred from the module-key test and the layer contents; section 13.5 measures it from real builds.
+- bootc's garbage collection keeps the layers of the booted and rollback images, so an update after an update still fetches only what changed. Read in the source; not measured (each update test starts from a fresh install).
+- The image still runs under Docker (101 layers, below overlay2's 128). Not tried.
+
+**Not done**
+
+- Nothing on real hardware: the lab machine belongs to another agent. The orchestrator measures it there.
+- No previous-plan input (D141).
+- No deltas (section 5 E).
+- No smaller UKI.
+- No aarch64 update test: the update tests run on x86_64 only, as integrity does.
+- The product image's update size is not measured separately. It is cut the same way as the TEST image.
+
+## 16. Proposed edits to other specs and the tracker (for the orchestrator)
+
+I have not made these edits. `specs/open-questions.md` and `decisions/` are untouched.
+
+**Spec 08 (base build)**
+- **Section 2.1.** The export is no longer one layer. After `build-oci` and `normalize-layers.py`, `layerkeep cut` cuts the layer by file owner, reading `oci/owners.bst` and `oci/test/owners.bst` (the `file-owners` plugin in `os/plugins`). Add `os/layerkeep`, `os/plugins/file-owners.py`, `rouge/layerkeep.bst`, `os/files/oci/layers/config.json` and the test tools of section 13.1 to the table of tools.
+- **Section 5.** Layers: 92 from the cut, 93 sealed (was 1 and 2).
+- **Section 6.1.** The end-of-archive workaround still runs. Every layer layerkeep writes ends with the marker.
+- **Section 7.1.** Replace step 5's `podman commit` with section 12's steps. Add that `seal-summary.txt` lists the layer digests.
+- **Section 11.** Layers are now covered by the determinism checks.
+- **Section 4.** The cache key `FDSDK_KEY` leaves our local plugin declaration out of `project.conf`'s hash. Note that `base.yml` and `layers-series.yml` compute it that way.
+
+**Spec 25 (hardware lab), section 6**
+- `lab/update.sh` was exercised against images that do not boot, in QEMU, and left the machine on the previous image both times (section 14). It needs no change.
+- On the lab machine, an update that changes our own elements should now fetch about 65 MB instead of 2,508 MiB. The orchestrator measures this.
+
+**`specs/open-questions.md`**
+- **Q107.** Record the measured update sizes (section 13) and D141 as built.
+- **New questions for the owner:**
+  - Shrink the UKI, the floor of every update (66 MB, two thirds of it the initramfs)?
+  - Add a previous-plan input later (section 11.6), and where the plan would live?
+  - Add oci-delta (section 5 E), and when?
+  - Are the parameters right? 100 layers; 16 MiB for a component to get its own layer; 256 MiB to cut a component by directory; bins per class.
+- **D141.** Its record says the tool "does not exist yet and nothing has been measured". Refine it with "built; measured in section 13".
+
+**`specs/README.md`**
+- I updated the index line for spec 29 on this branch.
+
+**AGENTS.md pointers (optional)**
+- Pushing to a branch whose `base` run is in progress cancels that run, tests included. Wait for the run to finish before pushing changes under `os/`. This happened once here.
+
