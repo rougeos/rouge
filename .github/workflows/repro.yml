@@ -73,9 +73,12 @@ jobs:
     - name: Cache keys and file manifests
       run: |
         sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL show --deps all --format '%{full-key} %{name}' oci/image.bst oci/test/image.bst | grep -E '^[0-9a-f]{64} ' | sort -k2 > out/keys.txt
+        # Each artifact as built: without --no-integrate, checkout runs the
+        # element's own integration commands (nvidia/kernel-modules.bst's
+        # depmod), with no shell staged.
         for e in $ELEMENTS; do
           n=$(echo "$e" | sed 's,/,-,g; s,\.bst$,,')
-          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --directory /src/.co-$n "$e"
+          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --no-integrate --directory /src/.co-$n "$e"
           case "$e" in
             oci/*) sudo python3 os/tools/repro-manifest.py --oci os/.co-$n > out/elements/$n.manifest ;;
             *) sudo python3 os/tools/repro-manifest.py os/.co-$n > out/elements/$n.manifest ;;
