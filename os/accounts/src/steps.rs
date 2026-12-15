@@ -18,6 +18,10 @@ pub type Res<T> = Result<T, String>;
 /// Errors that mean "this secret opens nothing" start with this.
 pub const BAD_PASSWORD: &str = "BadPassword";
 
+/// Errors about an entry where an image should be that is not a regular
+/// file start with this.
+pub const NOT_AN_IMAGE: &str = "NotAnImage";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kdf {
     /// argon2id, about a second.
@@ -284,7 +288,13 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
 
 fn finish_wipe(ctx: &Ctx, user: &str, op: &str) -> Res<usize> {
     let mut erased = 0;
-    if ctx.images.exists(user)? {
+    // An entry that is not a regular file (a link put there offline, for
+    // example to another account's image) is removed, never opened.
+    let image = match ctx.images.exists(user) {
+        Err(e) if e.starts_with(NOT_AN_IMAGE) => false,
+        r => r?,
+    };
+    if image {
         let keys = ctx.images.open(user)?;
         for s in keys.active_slots()? {
             keys.destroy_slot(s)?;

@@ -47,20 +47,61 @@ fn keys_json(keys: &[Key]) -> Value {
     Value::Array(keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect())
 }
 
+// Records and header copies come from places a disk holder or a folder's
+// owner may have written: every field is checked, nothing is truncated, and
+// nothing can make the parse panic.
+
+/// LUKS2 has 32 key slots.
+const SLOTS: u64 = 32;
+const KIND_MAX: usize = 32;
+const KEYS_MAX: usize = 32;
+/// A display name: at most this many characters, no control character and
+/// no colon (it becomes the GECOS field of the passwd entry).
+const REAL_NAME_MAX: usize = 256;
+
 fn keys_from(v: Option<&Value>) -> Res<Vec<Key>> {
     let a = v.and_then(Value::as_array).ok_or("record: no keys")?;
+    if a.len() > KEYS_MAX {
+        return Err("record: too many keys".into());
+    }
     a.iter()
         .map(|k| {
-            Ok(Key {
-                slot: k.get("slot").and_then(Value::as_u64).ok_or("record: key without slot")? as u32,
-                kind: k.get("kind").and_then(Value::as_str).ok_or("record: key without kind")?.to_string(),
-            })
+            let slot = k.get("slot").and_then(Value::as_u64).filter(|s| *s < SLOTS).ok_or("record: key without a valid slot")?;
+            let kind = k.get("kind").and_then(Value::as_str).ok_or("record: key without kind")?;
+            if kind.is_empty() || kind.len() > KIND_MAX || !kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                return Err("record: bad key kind".to_string());
+            }
+            Ok(Key { slot: slot as u32, kind: kind.to_string() })
         })
         .collect()
 }
 
 fn num(v: &Value, k: &str) -> Res<u64> {
     v.get(k).and_then(Value::as_u64).ok_or_else(|| format!("record: no {k}"))
+}
+
+fn id32(v: &Value, k: &str) -> Res<u32> {
+    u32::try_from(num(v, k)?).map_err(|_| format!("record: {k} out of range"))
+}
+
+fn user_name(v: &Value) -> Res<String> {
+    let n = text(v, "userName")?;
+    if !crate::util::valid_name(&n) {
+        return Err("record: bad userName".into());
+    }
+    Ok(n)
+}
+
+pub fn valid_real_name(s: &str) -> bool {
+    s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
+}
+
+fn real_name(v: &Value) -> Res<String> {
+    let n = text(v, "realName")?;
+    if !valid_real_name(&n) {
+        return Err("record: bad realName".into());
+    }
+    Ok(n)
 }
 
 fn text(v: &Value, k: &str) -> Res<String> {
@@ -79,10 +120,10 @@ impl Record {
             return Err("record: unknown version".into());
         }
         Ok(Record {
-            user_name: text(v, "userName")?,
-            uid: num(v, "uid")? as u32,
-            gid: num(v, "gid")? as u32,
-            real_name: text(v, "realName")?,
+            user_name: user_name(v)?,
+            uid: id32(v, "uid")?,
+            gid: id32(v, "gid")?,
+            real_name: real_name(v)?,
             admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
             luks_uuid: text(v, "luksUuid")?,
             keys: keys_from(v.get("keys"))?,
@@ -141,15 +182,15 @@ impl Record {
         if num(id, "version")? != 1 {
             return Err("token: unknown version".into());
         }
-        let user_name = text(id, "userName")?;
+        let user_name = user_name(id)?;
         if user_name != name {
             return Err(format!("token: names {user_name:?}, image is {name:?}"));
         }
         Ok(Record {
             real_name: user_name.clone(),
             user_name,
-            uid: num(id, "uid")? as u32,
-            gid: num(id, "gid")? as u32,
+            uid: id32(id, "uid")?,
+            gid: id32(id, "gid")?,
             admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
             luks_uuid: luks_uuid.to_string(),
             keys: keys_from(id.get("keys"))?,
@@ -194,14 +235,15 @@ pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Hex to bytes, on bytes (never slicing the string, which panics at a
+/// character boundary).
 fn unhex(s: &str) -> Res<Vec<u8>> {
-    if !s.len().is_multiple_of(2) {
+    let d = |c: u8| (c as char).to_digit(16).map(|x| x as u8);
+    let b = s.as_bytes();
+    if b.len() % 2 != 0 || b.len() > 128 {
         return Err("bad hex".into());
     }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|_| "bad hex".to_string()))
-        .collect()
+    b.chunks(2).map(|p| Ok(d(p[0]).ok_or("bad hex")? << 4 | d(p[1]).ok_or("bad hex")?)).collect()
 }
 
 #[cfg(test)]
@@ -252,5 +294,44 @@ mod tests {
         let mut m = <HmacSha256 as KeyInit>::new_from_slice(b"Jefe").unwrap();
         m.update(b"what do ya want for nothing?");
         assert_eq!(hex(&m.finalize().into_bytes()), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    }
+
+    // Security review finding 4: header copies and records come from a disk
+    // anyone may have written; no input makes the parse panic.
+    #[test]
+    fn hostile_tokens_and_records_are_errors_not_panics() {
+        let key = [7u8; 32];
+        let good = sample("u1");
+        let tok = good.token_json(&key).unwrap();
+        let mut cases: Vec<String> = vec![
+            "".into(), "{".into(), "null".into(), "[]".into(), "\"x\"".into(),
+            r#"{"type":"rouge-account"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"aéb"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"éé"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"zz"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":5}"#.into(),
+            r#"{"type":"rouge-account","record":[],"mac":""}"#.into(),
+        ];
+        for (k, v) in [("mac", "\"aéb\""), ("mac", "\"0\""), ("record", "7")] {
+            let mut j: Value = serde_json::from_str(&tok).unwrap();
+            j[k] = serde_json::from_str(v).unwrap();
+            cases.push(j.to_string());
+        }
+        for c in &cases {
+            let r = std::panic::catch_unwind(|| Record::from_token(c, &key, &good.luks_uuid, "u1"));
+            assert!(matches!(r, Ok(Err(_))), "token {c:?}: {r:?}");
+        }
+        let mut recs: Vec<Value> = Vec::new();
+        for (k, v) in [("uid", json!(4294967296u64)), ("uid", json!(-1)), ("gid", json!(1u64 << 40)), ("keys", json!([{"slot": 1u64 << 33, "kind": "password"}])),
+                       ("keys", json!("x")), ("realName", json!("a:b")), ("realName", json!("a\nb")), ("userName", json!("../x")),
+                       ("realName", json!("x".repeat(10000)))] {
+            let mut j = good.to_json();
+            j[k] = v;
+            recs.push(j);
+        }
+        for j in &recs {
+            let r = std::panic::catch_unwind(|| Record::from_json(j));
+            assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
+        }
     }
 }

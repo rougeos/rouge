@@ -27,13 +27,28 @@ pub fn pids_of(uid: u32) -> Vec<i32> {
         .unwrap_or_default()
 }
 
-fn signal(pids: &[i32], sig: i32) {
+// pidfd_open and pidfd_send_signal: the same number on every architecture.
+const SYS_PIDFD_SEND_SIGNAL: libc::c_long = 424;
+const SYS_PIDFD_OPEN: libc::c_long = 434;
+
+/// Signal each process of `uid` through a pidfd: the pidfd is taken first,
+/// then the process is checked to still be the user's, then signalled
+/// through the pidfd. A pid that was reused in between belongs to another
+/// process, which the check skips; if the pidfd's own process has gone, the
+/// signal goes nowhere (ESRCH).
+fn signal(uid: u32, pids: &[i32], sig: i32) {
     for p in pids {
-        // SAFETY: kill(2) with a pid read from /proc; a pid that has gone
-        // away gives ESRCH, which is ignored.
-        unsafe {
-            libc::kill(*p, sig);
+        // SAFETY: pidfd_open with no flags.
+        let fd = unsafe { libc::syscall(SYS_PIDFD_OPEN, *p, 0) };
+        if fd < 0 {
+            continue;
         }
+        if uids_of(&p.to_string()).map(|u| u.contains(&uid)).unwrap_or(false) {
+            // SAFETY: a pidfd we own, no siginfo.
+            unsafe { libc::syscall(SYS_PIDFD_SEND_SIGNAL, fd as libc::c_int, sig, std::ptr::null::<libc::siginfo_t>(), 0) };
+        }
+        // SAFETY: closing the descriptor opened above.
+        unsafe { libc::close(fd as libc::c_int) };
     }
 }
 
@@ -50,7 +65,7 @@ pub fn end_programs(uid: u32) -> Result<usize, String> {
     let start = Instant::now();
     let first = pids_of(uid);
     systemctl(&["kill", "--kill-whom=all", "--signal=SIGTERM", &slice]);
-    signal(&first, libc::SIGTERM);
+    signal(uid, &first, libc::SIGTERM);
     let mut killed = false;
     loop {
         let pids = pids_of(uid);
@@ -59,10 +74,10 @@ pub fn end_programs(uid: u32) -> Result<usize, String> {
         }
         if !killed && start.elapsed() > Duration::from_secs(5) {
             systemctl(&["kill", "--kill-whom=all", "--signal=SIGKILL", &slice]);
-            signal(&pids, libc::SIGKILL);
+            signal(uid, &pids, libc::SIGKILL);
             killed = true;
         } else if killed {
-            signal(&pids, libc::SIGKILL);
+            signal(uid, &pids, libc::SIGKILL);
         }
         if start.elapsed() > Duration::from_secs(15) {
             return Err(format!("processes of uid {uid} still running after 15 s: {pids:?}"));

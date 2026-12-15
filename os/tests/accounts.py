@@ -322,11 +322,12 @@ def part_o():
     res = b.ag("setup", "u1:admin", "u2")["result"]
     allowed = ["apps", "config", "user"]
     ok = all(r.get("root") == allowed for r in res.values())
-    rc, out = b.run("for u in u1 u2; do echo \"$u: $(ls -la /home/$u.home | awk '{print $1, $5}') "
-                    "$(du -B1 /home/$u.home | cut -f1) $(lsattr /home/$u.home 2>/dev/null | cut -c1-22)\"; done; "
+    rc, out = b.run("d=/var/lib/rouge/homes; [ -d $d ] || d=/home; "
+                    "for u in u1 u2; do echo \"$u: $(ls -la $d/$u.home | awk '{print $1, $5}') "
+                    "$(du -B1 $d/$u.home | cut -f1) $(lsattr $d/$u.home 2>/dev/null | cut -c1-22)\"; done; "
                     "getent passwd u1 u2; getent group u1 u2; id u1; id u2; id -Gn u1; id -Gn u2; "
                     "getent shadow u1 || echo 'u1: no shadow entry'; "
-                    "cryptsetup luksDump /home/u1.home | grep -E '^Version|^Label|^Subsystem|^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Memory|Threads' ; "
+                    "cryptsetup luksDump $d/u1.home | grep -E '^Version|^Label|^Subsystem|^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Memory|Threads' ; "
                     "rouge-accounts list")
     users_ok = re.search(r"^u1:[^:]*:\d+:\d+:[^:]*:/home/u1:", out, re.M) and \
         re.search(r"^u2:[^:]*:\d+:\d+:[^:]*:/home/u2:", out, re.M)
@@ -462,6 +463,19 @@ def part_o():
            "writing 256 MiB in the folder takes at least 200 MiB more on the partition; deleting it gives at "
            "least 200 MiB back by the time the user is signed out (discard, and a trim at sign-out)",
            ok, json.dumps(du, indent=1))
+
+    # Security review finding 1: what a disk holder plants on the users'
+    # partition does not reach the running system.
+    h = b.ag("hostile", timeout=1800)["result"]
+    record("O13", "A link planted where a folder's mount point was does not get the folder bound elsewhere",
+           "with a link to /run/ag-target at the user's name on the users' partition, the sign-in does not bind "
+           "anything on /run/ag-target", h["a"].get("bound_over_target") is False, json.dumps(h, indent=1))
+    record("O14", "Creating an account does not follow a link planted at its name",
+           "with a link to /run/ag-chmod (mode 0755) at the new user's name, creating the account leaves its mode 0755",
+           h["b"].get("created") is True and h["b"].get("target_mode") == "0o755", json.dumps(h["b"]))
+    record("O15", "Wiping an account whose image was replaced by a link destroys nothing else",
+           "with u7.home replaced by a link to u8.home, wiping u7 leaves u8 signing in with its password",
+           h["c"].get("created") is True and h["c"].get("other_still_opens") is True, json.dumps(h["c"]))
 
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran

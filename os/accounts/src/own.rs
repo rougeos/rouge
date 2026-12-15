@@ -191,7 +191,7 @@ fn parse_size(t: &str) -> Result<u64, String> {
 /// The size of the partition holding /home: by default a folder may grow to
 /// all of it (spec 26 section 10).
 fn partition_size() -> u64 {
-    statvfs("/home").map(|(size, _)| size).unwrap_or(0) & !((1 << 20) - 1)
+    statvfs(folder::IMAGES).map(|(size, _)| size).unwrap_or(0) & !((1 << 20) - 1)
 }
 
 /// (size, free) in bytes.
@@ -208,9 +208,9 @@ fn statvfs(path: &str) -> Option<(u64, u64)> {
 /// An error from opening a folder while the partition is (nearly) full is
 /// reported as such: the stress test's limit 7 allows refusing then.
 fn maybe_full(e: String) -> String {
-    let free = statvfs("/home").map(|(_, f)| f).unwrap_or(u64::MAX);
+    let free = statvfs(folder::IMAGES).map(|(_, f)| f).unwrap_or(u64::MAX);
     if free < (64 << 20) || e.contains("No space left") {
-        format!("NoDiskSpace: {e} (/home has {} MiB free)", free >> 20)
+        format!("NoDiskSpace: {e} (the partition has {} MiB free)", free >> 20)
     } else {
         e
     }
@@ -225,6 +225,9 @@ fn op_create(req: &Value) -> R {
     let (sys_names, sys_ids) = system_names_and_ids();
     if sys_names.iter().any(|n| n == name) {
         return Err(format!("{name} is a name the system uses"));
+    }
+    if !crate::record::valid_real_name(s(req, "real_name").unwrap_or(name)) {
+        return Err("a display name is at most 256 characters, with no control character and no colon".into());
     }
     let size = match s(req, "size") {
         Some(t) => parse_size(t)?,
@@ -377,8 +380,8 @@ fn op_passwd(req: &Value) -> R {
 fn op_update(req: &Value) -> R {
     let name = user_of(req)?;
     let real = need(req, "real_name")?.to_string();
-    if real.contains(['\n', ':']) {
-        return Err("a display name cannot hold a newline or a colon".into());
+    if !crate::record::valid_real_name(&real) {
+        return Err("a display name is at most 256 characters, with no control character and no colon".into());
     }
     with_user(name, || {
         let t0 = Instant::now();
@@ -418,11 +421,13 @@ fn op_wipe(req: &Value) -> R {
             signout_locked(name)?;
         }
         let erased = steps::wipe(&ctx(), name)?;
-        let image = svc().disk.image_path(name);
-        let left: Vec<String> = [image, format!("{AREA}/users/{name}.json"), format!("/dev/mapper/{}", folder::dm_name(name))]
+        let mut left: Vec<String> = [format!("{AREA}/users/{name}.json"), format!("/dev/mapper/{}", folder::dm_name(name))]
             .into_iter()
             .filter(|p| Path::new(p).exists())
             .collect();
+        if !matches!(svc().disk.exists(name), Ok(false)) {
+            left.push(format!("{}/{name}.home", folder::IMAGES));
+        }
         if !left.is_empty() {
             return Err(format!("{name}: still present after removal: {left:?}"));
         }
@@ -447,7 +452,7 @@ fn op_status(req: &Value) -> R {
     let mounted = mounts::is_mounted(&home);
     Ok(json!({"user": name, "state": state(name), "uid": rec.uid, "admin": rec.admin, "real_name": rec.real_name,
               "provisional": rec.provisional, "mounted": mounted, "locked": mounts::locked(&home),
-              "dm_open": crate::luks::is_active(&folder::dm_name(name)), "image": svc().disk.image_path(name),
+              "dm_open": crate::luks::is_active(&folder::dm_name(name)), "image": format!("{}/{name}.home", folder::IMAGES),
               "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
               "generation": rec.generation,
               "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))
@@ -519,8 +524,10 @@ fn serve_one(stream: UnixStream) {
     }
     let t0 = Instant::now();
     let started = util::now_ns();
-    let (resp, op, user) = match serde_json::from_str::<Value>(line.trim()) {
-        Ok(req) => {
+    let parsed = serde_json::from_str::<Value>(line.trim());
+    util::zero(&mut line);
+    let (mut resp, op, user) = match parsed {
+        Ok(mut req) => {
             let op = s(&req, "op").unwrap_or("").to_string();
             let user = s(&req, "user").unwrap_or("").to_string();
             util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
@@ -531,6 +538,7 @@ fn serve_one(stream: UnixStream) {
                 }
                 Err(e) => json!({"ok": false, "error": e}),
             };
+            util::scrub(&mut req);
             (r, op, user)
         }
         Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
@@ -543,10 +551,17 @@ fn serve_one(stream: UnixStream) {
     }
     util::log_line("ops.log", &log.to_string());
     let mut w = stream;
-    let _ = writeln!(w, "{resp}");
+    let mut text = format!("{resp}\n");
+    let _ = w.write_all(text.as_bytes());
+    util::zero(&mut text);
+    util::scrub(&mut resp);
 }
 
 pub fn run() {
+    // No core dump and no ptrace by other users' processes: this process
+    // holds passwords and volume keys (LimitCORE=0 in the unit too).
+    // SAFETY: prctl with integer arguments.
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
     std::fs::create_dir_all(RUN_DIR).expect("run directory");
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
@@ -556,7 +571,11 @@ pub fn run() {
     let area = Area::open(&PathBuf::from(AREA)).expect("the machine area's accounts folder");
     let key = area.key().expect("the machine area's key");
     let snap: Snapshot = Arc::new(RwLock::new(Vec::new()));
-    let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from("/home") }, key, snap: snap.clone() });
+    let disk = Disk { home: PathBuf::from(folder::IMAGES) };
+    if let Err(e) = disk.prepare() {
+        eprintln!("images directory: {e}");
+    }
+    let _ = SVC.set(Svc { area, disk, key, snap: snap.clone() });
     // Recover and reconcile before answering anything, so no request (and
     // no name lookup) sees a half-made change.
     match reconcile() {
@@ -572,7 +591,15 @@ pub fn run() {
     let listener = UnixListener::bind(SOCKET).expect("bind socket");
     std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
     eprintln!("listening on {SOCKET}");
-    for stream in listener.incoming().flatten() {
-        std::thread::spawn(move || serve_one(stream));
+    for stream in listener.incoming() {
+        match stream {
+            Ok(s) => {
+                // Only root reaches this socket; a thread that cannot be made
+                // costs that request only.
+                let _ = std::thread::Builder::new().spawn(move || serve_one(s));
+            }
+            // Out of descriptors or memory: wait instead of spinning.
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
     }
 }

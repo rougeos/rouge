@@ -1,0 +1,223 @@
+//! System calls the service uses so that it never follows a name it did not
+//! make (security review of 2026-12-15, spec 26 section 2): opening beneath a
+//! directory without symbolic links (openat2), mounting from and onto
+//! descriptors (open_tree, move_mount, mount_setattr), a loop device made
+//! from an open file. Calls numbered from 424 up
+//! have the same number on every architecture.
+
+use std::ffi::CString;
+use std::fs::File;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+
+pub type Res<T> = Result<T, String>;
+
+const SYS_OPEN_TREE: libc::c_long = 428;
+const SYS_MOVE_MOUNT: libc::c_long = 429;
+const SYS_OPENAT2: libc::c_long = 437;
+const SYS_MOUNT_SETATTR: libc::c_long = 442;
+
+const OPEN_TREE_CLONE: libc::c_uint = 1;
+const MOVE_MOUNT_F_EMPTY_PATH: libc::c_uint = 0x04;
+const MOVE_MOUNT_T_EMPTY_PATH: libc::c_uint = 0x40;
+pub const MOUNT_ATTR_RDONLY: u64 = 0x01;
+pub const MOUNT_ATTR_NOSUID: u64 = 0x02;
+pub const MOUNT_ATTR_NODEV: u64 = 0x04;
+
+const RESOLVE_NO_XDEV: u64 = 0x01;
+const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+const RESOLVE_NO_SYMLINKS: u64 = 0x04;
+const RESOLVE_BENEATH: u64 = 0x08;
+
+#[repr(C)]
+struct OpenHow {
+    flags: u64,
+    mode: u64,
+    resolve: u64,
+}
+
+#[repr(C)]
+struct MountAttr {
+    attr_set: u64,
+    attr_clr: u64,
+    propagation: u64,
+    userns_fd: u64,
+}
+
+fn c(s: &str) -> Res<CString> {
+    CString::new(s).map_err(|_| format!("{s:?}: NUL in name"))
+}
+
+fn last_err() -> std::io::Error {
+    std::io::Error::last_os_error()
+}
+
+/// How a name beneath a directory may be resolved.
+#[derive(Clone, Copy)]
+pub enum Beneath {
+    /// No symbolic link anywhere, never above the directory, never into
+    /// another mount: for the inside of a folder before it is attached.
+    SameMount,
+    /// The same, but crossing into mounts beneath is allowed: for folders
+    /// already bound onto themselves.
+    AnyMount,
+}
+
+/// openat2 beneath `dir`: no symbolic link followed, nothing outside `dir`.
+pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) -> std::io::Result<OwnedFd> {
+    let n = CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let mut resolve = RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_BENEATH;
+    if let Beneath::SameMount = how {
+        resolve |= RESOLVE_NO_XDEV;
+    }
+    let h = OpenHow { flags: (flags | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve };
+    // SAFETY: openat2 with a valid path and an open_how of the size given.
+    let r = unsafe { libc::syscall(SYS_OPENAT2, dir, n.as_ptr(), &h as *const OpenHow, std::mem::size_of::<OpenHow>()) };
+    if r < 0 {
+        return Err(last_err());
+    }
+    // SAFETY: a new descriptor that nothing else owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
+}
+
+/// Open an absolute path the OS made (not one on the users' partition),
+/// refusing a symbolic link as its last part.
+pub fn open_dir(path: &str) -> Res<OwnedFd> {
+    let p = c(path)?;
+    // SAFETY: a valid path.
+    let r = unsafe { libc::open(p.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if r < 0 {
+        return Err(format!("open {path}: {}", last_err()));
+    }
+    // SAFETY: a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(r) })
+}
+
+pub fn fstat(fd: RawFd) -> std::io::Result<libc::stat> {
+    // SAFETY: fstat fills the struct.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd, &mut st) } != 0 {
+        return Err(last_err());
+    }
+    Ok(st)
+}
+
+/// lstat of `name` in `dir`.
+pub fn stat_at(dir: RawFd, name: &str) -> std::io::Result<libc::stat> {
+    let n = CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    // SAFETY: fstatat fills the struct; AT_SYMLINK_NOFOLLOW never follows.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstatat(dir, n.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) } != 0 {
+        return Err(last_err());
+    }
+    Ok(st)
+}
+
+pub fn is_reg(st: &libc::stat) -> bool {
+    st.st_mode & libc::S_IFMT == libc::S_IFREG
+}
+
+/// A detached copy of the mount at `fd` (a bind, not yet attached).
+pub fn clone_tree(fd: RawFd) -> Res<OwnedFd> {
+    let e = c("")?;
+    // SAFETY: open_tree on a descriptor with an empty path.
+    let r = unsafe { libc::syscall(SYS_OPEN_TREE, fd, e.as_ptr(), OPEN_TREE_CLONE | libc::O_CLOEXEC as libc::c_uint | libc::AT_EMPTY_PATH as libc::c_uint) };
+    if r < 0 {
+        return Err(format!("open_tree: {}", last_err()));
+    }
+    // SAFETY: a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
+}
+
+/// Set and clear mount attributes of the mount at `fd` (not recursive).
+pub fn set_attr(fd: RawFd, set: u64, clear: u64) -> Res<()> {
+    let e = c("")?;
+    let a = MountAttr { attr_set: set, attr_clr: clear, propagation: 0, userns_fd: 0 };
+    // SAFETY: mount_setattr on a descriptor with an empty path.
+    let r = unsafe {
+        libc::syscall(SYS_MOUNT_SETATTR, fd, e.as_ptr(), libc::AT_EMPTY_PATH as libc::c_uint, &a as *const MountAttr,
+                      std::mem::size_of::<MountAttr>())
+    };
+    if r < 0 {
+        return Err(format!("mount_setattr: {}", last_err()));
+    }
+    Ok(())
+}
+
+/// Attach the detached mount `tree` onto the directory `onto`.
+pub fn attach_onto(tree: RawFd, onto: RawFd) -> Res<()> {
+    let e = c("")?;
+    // SAFETY: move_mount between two descriptors, empty paths.
+    let r = unsafe { libc::syscall(SYS_MOVE_MOUNT, tree, e.as_ptr(), onto, e.as_ptr(), MOVE_MOUNT_F_EMPTY_PATH | MOVE_MOUNT_T_EMPTY_PATH) };
+    if r < 0 {
+        return Err(format!("move_mount: {}", last_err()));
+    }
+    Ok(())
+}
+
+// --- loop devices ---------------------------------------------------------------
+
+const LOOP_CTL_GET_FREE: libc::c_ulong = 0x4C82;
+const LOOP_CONFIGURE: libc::c_ulong = 0x4C0A;
+const LO_FLAGS_AUTOCLEAR: u32 = 4;
+
+#[repr(C)]
+struct LoopInfo64 {
+    lo_device: u64,
+    lo_inode: u64,
+    lo_rdevice: u64,
+    lo_offset: u64,
+    lo_sizelimit: u64,
+    lo_number: u32,
+    lo_encrypt_type: u32,
+    lo_encrypt_key_size: u32,
+    lo_flags: u32,
+    lo_file_name: [u8; 64],
+    lo_crypt_name: [u8; 64],
+    lo_encrypt_key: [u8; 32],
+    lo_init: [u64; 2],
+}
+
+#[repr(C)]
+struct LoopConfig {
+    fd: u32,
+    block_size: u32,
+    info: LoopInfo64,
+    reserved: [u64; 8],
+}
+
+/// A loop device backed by the open file `image` (never by a name), which
+/// goes away by itself once nothing holds it open. Returns the open device
+/// and its path under /dev.
+pub fn loop_from(image: &File, label: &str) -> Res<(File, String)> {
+    let ctl = std::fs::OpenOptions::new().read(true).write(true).open("/dev/loop-control")
+        .map_err(|e| format!("/dev/loop-control: {e}"))?;
+    for _ in 0..16 {
+        // SAFETY: LOOP_CTL_GET_FREE takes no argument.
+        let n = unsafe { libc::ioctl(ctl.as_raw_fd(), LOOP_CTL_GET_FREE) };
+        if n < 0 {
+            return Err(format!("no free loop device: {}", last_err()));
+        }
+        let path = format!("/dev/loop{n}");
+        let dev = match std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        // SAFETY: an all-zero loop_config is valid; fields set below.
+        let mut cfg: LoopConfig = unsafe { std::mem::zeroed() };
+        cfg.fd = image.as_raw_fd() as u32;
+        cfg.info.lo_flags = LO_FLAGS_AUTOCLEAR;
+        for (i, b) in label.bytes().take(63).enumerate() {
+            cfg.info.lo_file_name[i] = b;
+        }
+        // SAFETY: LOOP_CONFIGURE reads one loop_config.
+        if unsafe { libc::ioctl(dev.as_raw_fd(), LOOP_CONFIGURE, &cfg as *const LoopConfig) } == 0 {
+            return Ok((dev, path));
+        }
+        let e = last_err();
+        if e.raw_os_error() != Some(libc::EBUSY) {
+            return Err(format!("loop device for {label}: {e}"));
+        }
+        // Taken by someone else between the two calls: try the next one.
+    }
+    Err(format!("loop device for {label}: every free one was taken"))
+}

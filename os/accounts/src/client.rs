@@ -96,15 +96,28 @@ pub fn run(args: &[String]) -> i32 {
     if args.first().map(String::as_str) == Some("pam") {
         return pam();
     }
-    let req = match build(args) {
+    let mut req = match build(args) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
-    let (ok, line) = send(&req);
+    let (ok, mut line) = send(&req);
+    crate::util::scrub(&mut req);
+    if crate::util::stdout_is_journal() {
+        // A recovery key is never printed where it would be kept in the log.
+        if let Ok(mut v) = serde_json::from_str::<Value>(line.trim()) {
+            if v.get("recovery_key").is_some_and(|k| !k.is_null()) {
+                crate::util::scrub(&mut v);
+                v["recovery_key"] = json!("(not printed: standard output is the journal)");
+                crate::util::zero(&mut line);
+                line = format!("{v}\n");
+            }
+        }
+    }
     print!("{line}");
+    crate::util::zero(&mut line);
     if ok { 0 } else { 1 }
 }
 
@@ -126,7 +139,10 @@ fn send(req: &Value) -> (bool, String) {
             }
         }
     };
-    if writeln!(stream, "{req}").is_err() {
+    let mut text = format!("{req}\n");
+    let sent = stream.write_all(text.as_bytes());
+    crate::util::zero(&mut text);
+    if sent.is_err() {
         return (false, format!("{}\n", json!({"ok": false, "error": "cannot send the request"})));
     }
     let mut line = String::new();
@@ -144,7 +160,7 @@ fn pam() -> i32 {
         eprintln!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
         return 1;
     };
-    let req = match ty.as_str() {
+    let mut req = match ty.as_str() {
         "auth" => {
             let mut buf = Vec::new();
             if std::io::stdin().read_to_end(&mut buf).is_err() {
@@ -162,6 +178,7 @@ fn pam() -> i32 {
         _ => return 1,
     };
     let (ok, line) = send(&req);
+    crate::util::scrub(&mut req);
     if !ok {
         let err = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from));
         eprintln!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());

@@ -150,3 +150,35 @@ pub fn valid_name(name: &str) -> bool {
         && (b[0].is_ascii_lowercase() || b[0] == b'_')
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
 }
+
+/// Overwrite a string's bytes with zeros (a secret, once used). The
+/// optimizer may not drop these writes: they go through volatile stores.
+pub fn zero(s: &mut String) {
+    // SAFETY: zero bytes are valid UTF-8.
+    for b in unsafe { s.as_bytes_mut() } {
+        // SAFETY: a valid, aligned byte of the string.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+}
+
+/// Zero every secret a request or an answer carries.
+pub fn scrub(v: &mut serde_json::Value) {
+    for k in ["password", "new_password", "recovery_key"] {
+        if let Some(serde_json::Value::String(s)) = v.get_mut(k) {
+            zero(s);
+        }
+    }
+}
+
+/// Whether standard output goes to the journal (systemd sets JOURNAL_STREAM
+/// to its device and inode), so that a secret is not printed there.
+pub fn stdout_is_journal() -> bool {
+    let Ok(js) = std::env::var("JOURNAL_STREAM") else { return false };
+    let Some((dev, ino)) = js.split_once(':') else { return false };
+    // SAFETY: fstat fills the struct.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(1, &mut st) } != 0 {
+        return false;
+    }
+    dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
+}

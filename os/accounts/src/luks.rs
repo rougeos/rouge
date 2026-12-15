@@ -124,10 +124,17 @@ fn pass_err(what: &str, r: c_int) -> String {
     }
 }
 
-/// One LUKS2 image file, its header loaded.
+/// One LUKS2 image, its header loaded. The image is the open file the
+/// caller found (never a name looked up again): libcryptsetup sees it only
+/// through a loop device made from that file.
 pub struct Device {
     cd: Cd,
+    /// The image's name, for messages.
     path: String,
+    image: std::fs::File,
+    /// Held until the context is freed; the loop device goes away by itself
+    /// once nothing holds it (the opened volume holds it while open).
+    _loop: Option<std::fs::File>,
 }
 
 // SAFETY: a crypt_device is used by one thread at a time (the service holds
@@ -143,6 +150,12 @@ impl Drop for Device {
     }
 }
 
+/// The loop device for `image`, and the path libcryptsetup is given.
+fn backing(image: &std::fs::File, name: &str) -> Res<(Option<std::fs::File>, String)> {
+    let (dev, path) = crate::sys::loop_from(image, name)?;
+    Ok((Some(dev), path))
+}
+
 fn init(path: &str) -> Res<(Cd, &'static Lib)> {
     let l = lib()?;
     let p = cstr(path)?;
@@ -156,10 +169,24 @@ fn init(path: &str) -> Res<(Cd, &'static Lib)> {
 }
 
 impl Device {
-    /// An existing LUKS2 image.
-    pub fn open(path: &str) -> Res<Device> {
-        let (cd, l) = init(path)?;
-        let d = Device { cd, path: path.to_string() };
+    /// An existing LUKS2 image, opened by the caller (see folder.rs).
+    pub fn open(image: std::fs::File, name: &str) -> Res<Device> {
+        let (lp, dev) = backing(&image, name)?;
+        Device::load(image, lp, &dev, name)
+    }
+
+    /// The same on a file by name, for the unit tests (no loop device, so no
+    /// privileges needed).
+    #[cfg(test)]
+    pub fn open_path(path: &str) -> Res<Device> {
+        let image = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        Device::load(image, None, path, path)
+    }
+
+    fn load(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str) -> Res<Device> {
+        let (cd, l) = init(dev)?;
+        let d = Device { cd, path: name.to_string(), image, _loop: lp };
+        let path = name;
         let t = cstr("LUKS2")?;
         // SAFETY: cd is valid; no type-specific parameters.
         let r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
@@ -171,9 +198,21 @@ impl Device {
 
     /// Format `path` (an existing file) as LUKS2 with the given volume key:
     /// AES-XTS, 512-bit key, 4096-byte sectors, the label the user name.
-    pub fn format(path: &str, volume_key: &[u8], label: &str) -> Res<Device> {
-        let (cd, l) = init(path)?;
-        let d = Device { cd, path: path.to_string() };
+    pub fn format(image: std::fs::File, name: &str, volume_key: &[u8], label: &str) -> Res<Device> {
+        let (lp, dev) = backing(&image, name)?;
+        Device::format_on(image, lp, &dev, name, volume_key, label)
+    }
+
+    #[cfg(test)]
+    pub fn format_path(path: &str, volume_key: &[u8], label: &str) -> Res<Device> {
+        let image = std::fs::OpenOptions::new().read(true).write(true).open(path).map_err(|e| e.to_string())?;
+        Device::format_on(image, None, path, path, volume_key, label)
+    }
+
+    fn format_on(image: std::fs::File, lp: Option<std::fs::File>, dev: &str, name: &str, volume_key: &[u8], label: &str) -> Res<Device> {
+        let (cd, l) = init(dev)?;
+        let d = Device { cd, path: name.to_string(), image, _loop: lp };
+        let path = name;
         let (t, c, m) = (cstr("LUKS2")?, cstr("aes")?, cstr("xts-plain64")?);
         let (lab, sub) = (cstr(label)?, cstr("rouge-home")?);
         let mut params = ParamsLuks2 {
@@ -360,9 +399,7 @@ impl Keys for Device {
     }
 
     fn sync(&self) -> Res<()> {
-        std::fs::File::open(&self.path)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| format!("fsync {}: {e}", self.path))
+        self.image.sync_all().map_err(|e| format!("fsync {}: {e}", self.path))
     }
 }
 
@@ -414,7 +451,7 @@ mod tests {
         drop(f);
         let path = p.to_str().unwrap();
         let vk = crate::store::random(64).unwrap();
-        let dev = Device::format(path, &vk, "u1").unwrap();
+        let dev = Device::format_path(path, &vk, "u1").unwrap();
         dev.add_slot(0, &vk, b"pw-one", Kdf::Fast).unwrap();
         dev.add_slot(1, &vk, b"recovery", Kdf::Recovery).unwrap();
         assert_eq!(dev.active_slots().unwrap(), vec![0, 1]);
@@ -427,7 +464,7 @@ mod tests {
         dev.write_token(r#"{"type":"rouge-account","keyslots":[],"n":2}"#).unwrap();
         drop(dev);
         // Read back from disk.
-        let dev = Device::open(path).unwrap();
+        let dev = Device::open_path(path).unwrap();
         assert!(dev.read_token().unwrap().unwrap().contains("\"n\":2"));
         assert_eq!(dev.token_id().unwrap(), Some(0), "replaced in place, not added");
         dev.add_slot(2, &vk, b"pw-two", Kdf::Fast).unwrap();

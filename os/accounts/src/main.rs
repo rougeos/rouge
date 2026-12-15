@@ -35,6 +35,8 @@ mod steps;
 #[cfg(not(feature = "homed"))]
 mod store;
 #[cfg(not(feature = "homed"))]
+mod sys;
+#[cfg(not(feature = "homed"))]
 mod userdb;
 
 fn main() {

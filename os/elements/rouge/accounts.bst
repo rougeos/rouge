@@ -31,6 +31,9 @@ config:
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-accounts.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-accounts.service"
   - install -Dm644 own/rouge-signin "%{install-root}%{sysconfdir}/pam.d/rouge-signin"
+  # Tells the mount generator (os/files/bootc/rouge-data-mounts) to keep the
+  # images off /home and mount /home in memory (spec 26 section 2).
+  - install -Dm644 /dev/null "%{install-root}%{indep-libdir}/rouge/accounts-own"
   - |
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"

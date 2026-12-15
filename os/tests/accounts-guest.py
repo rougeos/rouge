@@ -47,6 +47,9 @@ WINDOWS = "/run/rouge/accounts/windows.log"
 PAUSE = "/run/rouge/accounts/test-pause"
 PAUSED = "/run/rouge/accounts/test-paused"
 AREA = "/var/lib/rouge/area/accounts"
+# The users' partition: where the images are. Spec 26 section 2 moved them
+# off /home (now in memory); an image built before that has them in /home.
+IMAGES = "/var/lib/rouge/homes" if os.path.isdir("/var/lib/rouge/homes") else "/home"
 FOLDERS = ("apps", "config", "user")
 # homed refused more than 30 authenticating requests (sign-in, password
 # check, password change, record change) per user per minute
@@ -691,6 +694,86 @@ def cmd_pwcheck(user, old, new, expect):
     return {"opens": opens, "errors": errors, "recovery_key_opens": rk_ok, "expect": expect}
 
 
+
+def _mounted(path):
+    return any(p == path for p, _ in mountinfo())
+
+
+def _account(user):
+    """A throwaway non-administrator account; returns its password."""
+    pw = f"{user}-{random.getrandbits(32):08x}"
+    ok, reply, _ = fe("create", user, "--size", "256M", env={"NEWPASSWORD": pw})
+    return pw if ok else None
+
+
+def _drop(user):
+    fe("signout", user)
+    fe("wipe", user)
+
+
+def cmd_hostile():
+    """Security review finding 1: what someone with the disk in hand can
+    plant on the users' partition (the images directory) does not reach
+    the running system. Three cases; each returns what was seen."""
+    res = {"images": IMAGES}
+    # (a) A link where a folder's mount point would be, to a directory of
+    # the system: signing in must not bind the folder there.
+    target = "/run/ag-target"
+    os.makedirs(target, exist_ok=True)
+    link = f"{IMAGES}/u2"
+    if os.path.isdir(link) and not os.path.islink(link):
+        os.rmdir(link)
+    if not os.path.lexists(link):
+        os.symlink(target, link)
+    if is_open("u2"):
+        signout("u2")
+    ok, reply, _ = fe("signin", "u2", env={"PASSWORD": S["users"]["u2"]["pw"]})
+    bound = _mounted(target)
+    res["a"] = {"signin_ok": ok, "error": reply.get("error"), "bound_over_target": bound}
+    if bound:
+        subprocess.run(["umount", "-R", "-l", target], check=False)
+    fe("signout", "u2")
+    os.unlink(link)
+    if IMAGES == "/home":
+        os.mkdir(link, 0o700)
+    # (b) A link at the name of an account about to be made, to a directory
+    # of the system: creating the account must not change its mode.
+    target = "/run/ag-chmod"
+    os.makedirs(target, exist_ok=True)
+    os.chmod(target, 0o755)
+    link = f"{IMAGES}/u9"
+    if not os.path.lexists(link):
+        os.symlink(target, link)
+    pw = _account("u9")
+    res["b"] = {"created": pw is not None, "target_mode": oct(os.stat(target).st_mode & 0o7777)}
+    _drop("u9")
+    if os.path.lexists(link):
+        if os.path.islink(link):
+            os.unlink(link)
+        else:
+            os.rmdir(link)
+    # (c) One account's image replaced by a link to another's: wiping the
+    # first must leave the second's key slots alone.
+    pw7, pw8 = _account("u7"), _account("u8")
+    res["c"] = {"created": bool(pw7 and pw8)}
+    if pw7 and pw8:
+        img7 = f"{IMAGES}/u7.home"
+        os.rename(img7, f"{IMAGES}/u7.aside")
+        os.symlink(f"{IMAGES}/u8.home", img7)
+        ok, reply, _ = fe("wipe", "u7")
+        res["c"]["wipe_ok"] = ok
+        res["c"]["wipe_error"] = reply.get("error")
+        ok8, reply8, _ = fe("signin", "u8", env={"PASSWORD": pw8})
+        res["c"]["other_still_opens"] = ok8
+        res["c"]["other_error"] = reply8.get("error")
+        fe("signout", "u8")
+        if os.path.lexists(img7):
+            os.unlink(img7)
+        os.unlink(f"{IMAGES}/u7.aside")
+        fe("wipe", "u7")
+    _drop("u8")
+    return res
+
 PAM_HELPER = r'''
 import ctypes, ctypes.util, sys
 service, user, pw = sys.argv[1], sys.argv[2], sys.argv[3].encode()
@@ -753,7 +836,7 @@ def cmd_diskuse(user):
     deleted; the image's allocated size is read after each step, and after
     sign-out (which trims the folder)."""
     u = S["users"][user]
-    img = f"/home/{user}.home"
+    img = f"{IMAGES}/{user}.home"
     res = {"image_apparent": os.stat(img).st_size, "allocated_signed_out": allocated(img)}
     p = cmd_prep(user, "in")
     if not is_open(user):
@@ -778,7 +861,7 @@ def cmd_diskuse(user):
     ok, reply, _ = signout(user)
     res["signout"] = {k: reply.get(k) for k in ("ok", "trimmed_bytes", "error")}
     res["allocated_after_signout"] = allocated(img)
-    st = os.statvfs("/home")
+    st = os.statvfs(IMAGES)
     res["home_free"] = st.f_bavail * st.f_frsize
     res["home_size"] = st.f_blocks * st.f_frsize
     res["grew_mib"] = (res["allocated_after_write"] - res["allocated_signed_in"]) >> 20
@@ -1028,7 +1111,7 @@ def part_c():
             filled = fill(f"/home/{user}/user/ag-fill", user=user)
             where = f"/home/{user}/user/ag-fill"
         else:
-            filled = fill("/home/.ag-fill")
+            filled = fill(f"{IMAGES}/.ag-fill")
             where = "/home/.ag-fill"
         res = {"fill": filled}
         old = u["pw"]
@@ -1274,21 +1357,22 @@ CRASH = re.compile(r"dumped core|code=dumped|Assertion '.*' failed|status=6/ABRT
 
 
 def space():
-    """Where the space on the partition holding /home goes: free space, each
-    entry of /home with its allocated and apparent size, and btrfs's view."""
-    st = os.statvfs("/home")
+    """Where the space on the users' partition goes: free space, each entry
+    of the images directory with its allocated and apparent size, and
+    btrfs's view."""
+    st = os.statvfs(IMAGES)
     res = {"free": st.f_bavail * st.f_frsize, "size": st.f_blocks * st.f_frsize, "entries": {}}
-    for e in sorted(os.listdir("/home")):
-        p = f"/home/{e}"
+    for e in sorted(os.listdir(IMAGES)):
+        p = f"{IMAGES}/{e}"
         try:
             l = os.lstat(p)
             res["entries"][e] = {"allocated": l.st_blocks * 512, "apparent": l.st_size,
                                  "dir": stat.S_ISDIR(l.st_mode)}
         except OSError as x:
             res["entries"][e] = str(x)
-    r = subprocess.run(["btrfs", "filesystem", "usage", "-b", "/home"], capture_output=True, text=True)
+    r = subprocess.run(["btrfs", "filesystem", "usage", "-b", IMAGES], capture_output=True, text=True)
     res["btrfs"] = (r.stdout or r.stderr)[:1500]
-    r = subprocess.run(["sh", "-c", "du -sxb /home 2>/dev/null | cut -f1; ls /dev/mapper; losetup -l -n -O NAME,BACK-FILE"],
+    r = subprocess.run(["sh", "-c", f"du -sxb {IMAGES} 2>/dev/null | cut -f1; ls /dev/mapper; losetup -l -n -O NAME,BACK-FILE"],
                        capture_output=True, text=True)
     res["other"] = r.stdout[:1500]
     return res
@@ -1343,6 +1427,8 @@ def main():
         res = cmd_pwcheck(*args)
     elif cmd == "pam":
         res = cmd_pam(*args)
+    elif cmd == "hostile":
+        res = cmd_hostile()
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":

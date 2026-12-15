@@ -21,3 +21,6 @@ sha2 = "0.11"
 [profile.release]
 debug = false
 strip = false
+# A panic anywhere ends the process, so systemd restarts it whole (no thread
+# left dead, such as the userdb listener, while the rest runs on).
+panic = "abort"
