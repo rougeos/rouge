@@ -123,7 +123,7 @@ jobs:
         seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a
         seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
         seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
-        if [ "${{ inputs.fail != false }}" = true ]; then
+        if [ "${{ github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true' }}" = true ]; then
           seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
         fi
@@ -150,7 +150,7 @@ jobs:
     - name: Update tests
       run: |
         fail=""
-        [ "${{ inputs.fail != false }}" = true ] && fail="--fail hang,noroot"
+        [ "${{ github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true' }}" = true ] && fail="--fail hang,noroot"
         sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
           --layout /var/tmp/registry --out out/results --measure ours,kernel $fail 2>&1 | tee out/updates.log && rc=0 || rc=$?
         cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
