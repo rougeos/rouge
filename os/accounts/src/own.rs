@@ -12,7 +12,9 @@ use crate::folder::{self, Disk};
 use crate::mounts;
 use crate::procs;
 use crate::record::Record;
-use crate::steps::{self, Ctx, Hook, Images, NewAccount, Res, BAD_PASSWORD};
+#[cfg(feature = "test-hook")]
+use crate::steps::Hook;
+use crate::steps::{self, Ctx, Images, NewAccount, Res, BAD_PASSWORD};
 use crate::store::Area;
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
@@ -23,10 +25,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::{Duration, Instant};
+#[cfg(feature = "test-hook")]
+use std::time::Duration;
+use std::time::Instant;
 
 const AREA: &str = "/var/lib/rouge/area/accounts";
+#[cfg(feature = "test-hook")]
 const PAUSE: &str = "/run/rouge/accounts/test-pause";
+#[cfg(feature = "test-hook")]
 const PAUSED: &str = "/run/rouge/accounts/test-paused";
 const UID_MIN: u32 = 1000;
 const UID_MAX: u32 = 59999;
@@ -46,10 +52,15 @@ fn svc() -> &'static Svc {
     SVC.get().expect("service state")
 }
 
-/// The test hook of spec 26 section 6.8: when /run/rouge/accounts/test-pause
-/// names this operation, user and step, stop here until killed or cut.
+/// The test hook of spec 26 section 6.8, built only with the cargo feature
+/// `test-hook` (the test image's binary, never the product's): when
+/// /run/rouge/accounts/test-pause names this operation, user and step, stop
+/// here, say so in /run/rouge/accounts/test-paused, and go on only once that
+/// file is removed (or never: the test kills the service or cuts the power).
+#[cfg(feature = "test-hook")]
 struct TestHook;
 
+#[cfg(feature = "test-hook")]
 impl Hook for TestHook {
     fn at(&self, op: &str, user: &str, step: u32) -> Res<()> {
         let Ok(want) = std::fs::read_to_string(PAUSE) else { return Ok(()) };
@@ -58,14 +69,18 @@ impl Hook for TestHook {
         }
         let _ = std::fs::remove_file(PAUSE);
         let _ = std::fs::write(PAUSED, format!("{op} {user} {step}\n"));
-        eprintln!("rouge-accounts: test-pause {op} {user} {step}: stopped here until killed");
-        loop {
-            std::thread::sleep(Duration::from_secs(3600));
+        eprintln!("rouge-accounts: test-pause {op} {user} {step}: stopped until {PAUSED} is removed");
+        while Path::new(PAUSED).exists() {
+            std::thread::sleep(Duration::from_millis(1));
         }
+        Ok(())
     }
 }
 
+#[cfg(feature = "test-hook")]
 static HOOK: TestHook = TestHook;
+#[cfg(not(feature = "test-hook"))]
+static HOOK: steps::NoHook = steps::NoHook;
 
 fn ctx() -> Ctx<'static> {
     let s = svc();
@@ -571,6 +586,7 @@ pub fn run() {
     let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
     let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
     let _ = std::fs::remove_file(SOCKET);
+    #[cfg(feature = "test-hook")]
     let _ = std::fs::remove_file(PAUSED);
     let area = Area::open(&PathBuf::from(AREA)).expect("the machine area's accounts folder");
     let key = area.key().expect("the machine area's key");

@@ -558,12 +558,17 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     host to cut), the service (killed or restarted) is interrupted from here,
     so the moment is exact: `after` seconds into the request, or, with
     `after` = "step:N", when the service reaches step N of the operation
-    (its test hook, spec 26 section 6.8); whether it landed during the
-    request is measured."""
+    (its test hook, spec 26 section 6.8), or with "step:N+D", D seconds
+    after the service is let go on from step N (to land inside step N+1);
+    whether it landed during the request is measured."""
     newpw = newpw or None
     kill = {}
     done = threading.Event()
     step = after[5:] if after and after.startswith("step:") else None
+    resume_after = None
+    if step and "+" in step:
+        step, d = step.split("+", 1)
+        resume_after = float(d)
     if step:
         for p in (PAUSE, PAUSED):
             if os.path.exists(p):
@@ -578,6 +583,9 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             while not os.path.exists(PAUSED):
                 if done.wait(0.002):
                     return
+            if resume_after is not None:
+                os.unlink(PAUSED)  # the service goes on at once
+                time.sleep(resume_after)
         else:
             time.sleep(float(after))
         kill["ns"] = time.time_ns()

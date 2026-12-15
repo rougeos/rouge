@@ -55,9 +55,12 @@ GUEST = os.path.join(HERE, "accounts-guest.py")
 FULL = {"A": 1000, "B": 100, "C": 1, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 100, "P_kill": 350}
 SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2, "P_power": 14, "P_kill": 14}
 B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
-# The steps of a password change (spec 26 section 6.1) after which it is
-# interrupted, and which password must open the folder afterwards.
-P_STEPS = list(range(1, 8))
+# Where a password change (spec 26 section 6.1) is interrupted: after each
+# step 1 to 7, and "in7", inside step 7 (the old slot's destruction): the
+# service is held after step 6 and let go, and the interruption follows a
+# random 0 to 30 ms later. Which password must open the folder afterwards:
+# the old one before the commit at step 4, the new one from it.
+P_STEPS = [1, 2, 3, 4, 5, 6, 7, "in7"]
 P_COMMIT = 4
 
 # Events the guest reports that are information, not a failure.
@@ -322,7 +325,8 @@ def part_o():
                     "getent shadow u1 || echo 'u1: no shadow entry'; "
                     "cryptsetup luksDump /home/u1.home | grep -E '^Version|^Label|^Subsystem|^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Memory|Threads' ; "
                     "rouge-accounts list")
-    users_ok = re.search(r"^u1:x:\d+:\d+:", out, re.M) and re.search(r"^u2:x:\d+:\d+:", out, re.M)
+    users_ok = re.search(r"^u1:[^:]*:\d+:\d+:[^:]*:/home/u1:", out, re.M) and \
+        re.search(r"^u2:[^:]*:\d+:\d+:[^:]*:/home/u2:", out, re.M)
     groups = [l for l in out.splitlines() if re.fullmatch(r"[\w ]+", l.strip() or "-")]
     wheel_ok = any("wheel" in l.split() and l.split()[0] == "u1" for l in groups) and not any(
         "wheel" in l.split() and l.split()[0] == "u2" for l in groups)
@@ -858,6 +862,7 @@ def part_p(kind, name):
     landed, attempts = 0, 0
     by_step = {str(s): 0 for s in P_STEPS}
     by_step["random"] = 0
+    table = {k: {"old": 0, "new": 0, "both": 0, "neither": 0} for k in by_step}
     outcome = {"old": 0, "new": 0, "both": 0, "neither": 0}
     rk_ok = 0
     left = []
@@ -874,7 +879,12 @@ def part_p(kind, name):
         newpw = f"{user}-{random.getrandbits(48):012x}"
         u["alt"] = [newpw]
         b.guest_fresh = False
-        after = f"step:{step}" if how == "step" else f"{random.uniform(0.0, 0.95) * max(dur, 0.02):.4f}"
+        if how != "step":
+            after = f"{random.uniform(0.0, 0.95) * max(dur, 0.02):.4f}"
+        elif step == "in7":
+            after = f"step:6+{random.uniform(0.0, 0.03):.4f}"
+        else:
+            after = f"step:{step}"
         interrupt = "power" if kind == "power" else "kill"
         pre_state = json.loads(json.dumps(b.state))
         if kind == "power":
@@ -895,7 +905,7 @@ def part_p(kind, name):
             was_landed = bool(r.get("landed"))
         expect = "either"
         if how == "step":
-            expect = "old" if step < P_COMMIT else "new"
+            expect = "new" if step == "in7" or step >= P_COMMIT else "old"
             if not was_landed:
                 # The service never reached the step: a harness or service fault.
                 b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
@@ -908,7 +918,9 @@ def part_p(kind, name):
         key = "both" if o["old"] and o["new"] else ("old" if o["old"] else ("new" if o["new"] else "neither"))
         if was_landed:
             landed += 1
-            by_step[str(step) if how == "step" else "random"] += 1
+            label = str(step) if how == "step" else "random"
+            by_step[label] += 1
+            table[label][key] += 1
             outcome[key] += 1
             rk_ok += bool(pc.get("recovery_key_opens"))
             left.append(f"{how}:{step or after}:{key}")
@@ -924,7 +936,11 @@ def part_p(kind, name):
               "old_opens": outcome["old"], "new_opens": outcome["new"], "both_open": outcome["both"],
               "neither": outcome["neither"], "failX": fails(evs, "failX"),
               "recovery_key_opens": f"{rk_ok}/{landed}", "boots": b.boots, "seconds": round(time.time() - t0)}
-    note = (f"calibrated passwd seconds: {cal['passwd']}\neach interruption (how:step or moment:which opened "
+    # One line per step for spec 26 section 13: landed, then which opened.
+    counts["by_step"] = ";".join(f"{k}:{by_step[k]}:{t['old']}/{t['new']}/{t['both']}/{t['neither']}"
+                                 for k, t in table.items())
+    note = (f"by step (landed:old/new/both/neither): {counts['by_step']}\n"
+            f"calibrated passwd seconds: {cal['passwd']}\neach interruption (how:step or moment:which opened "
             f"afterwards):\n" + " ".join(left))
     finish(b, name, counts, extra_fail=landed < n or rk_ok != landed or outcome["both"] or outcome["neither"], note=note)
 

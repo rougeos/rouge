@@ -170,8 +170,8 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
-        acc=rouge/accounts.bst; [ "${ACCOUNTS_SERVICE}" = homed ] && acc=rouge/accounts-homed.bst
-        own=(rouge/bootc.bst rouge/bootc-config.bst "$acc" rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
+        acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
+        own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then

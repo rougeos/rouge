@@ -66,8 +66,11 @@ fn read_json(path: &Path) -> Res<Option<Value>> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
     /// A password change: `old` is the slot being replaced, `new` the slot
-    /// being added; `verified` is the commit point.
-    Passwd { old: u32, new: u32, verified: bool },
+    /// being added; `verified` is the commit point. `before` is the list of
+    /// active slots and `uuid` the image's LUKS UUID when the intent was
+    /// written, so that recovery never touches a slot this change did not add
+    /// or replace, nor another image of the same name.
+    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String },
     /// A record change: the new record.
     Update { record: Record },
     /// An account being created, with its ID.
@@ -79,9 +82,9 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { old, new, verified } => {
-                serde_json::json!({"op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" }})
-            }
+            Intent::Passwd { old, new, verified, before, uuid } => serde_json::json!({
+                "op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
+                "before": before, "luksUuid": uuid}),
             Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
             Intent::Create { uid } => serde_json::json!({"op": "create", "uid": uid}),
             Intent::Wipe => serde_json::json!({"op": "wipe"}),
@@ -99,6 +102,14 @@ impl Intent {
                     Some("adding") => false,
                     p => return Err(format!("intent: bad phase {p:?}")),
                 },
+                before: v
+                    .get("before")
+                    .and_then(Value::as_array)
+                    .ok_or("intent: no before")?
+                    .iter()
+                    .map(|x| x.as_u64().map(|n| n as u32).ok_or("intent: bad slot in before"))
+                    .collect::<Result<_, _>>()?,
+                uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
             }),
             Some("update") => Ok(Intent::Update { record: Record::from_json(v.get("record").ok_or("intent: no record")?)? }),
             Some("create") => Ok(Intent::Create { uid: num("uid")? }),
@@ -245,7 +256,7 @@ mod tests {
     fn intents_round_trip() {
         let d = temp_dir("intents");
         let a = Area::open(&d).unwrap();
-        for i in [Intent::Passwd { old: 0, new: 2, verified: true }, Intent::Create { uid: 1000 }, Intent::Wipe] {
+        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into() }, Intent::Create { uid: 1000 }, Intent::Wipe] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));
         }

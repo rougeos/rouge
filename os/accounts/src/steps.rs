@@ -127,8 +127,10 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
     let n = (0..32u32)
         .find(|s| !active.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
         .ok_or("no free key slot")?;
+    let uuid = keys.uuid();
+    let intent = |verified| Intent::Passwd { old: m, new: n, verified, before: active.clone(), uuid: uuid.clone() };
     let r = (|| -> Res<()> {
-        ctx.area.write_intent(user, &Intent::Passwd { old: m, new: n, verified: false })?;
+        ctx.area.write_intent(user, &intent(false))?;
         ctx.hook.at("passwd", user, 1)?;
         keys.add_slot(n, &vk, new, Kdf::Password)?;
         keys.sync()?;
@@ -138,7 +140,7 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
         }
         ctx.hook.at("passwd", user, 3)?;
         // The commit point: from here the change is finished, never undone.
-        ctx.area.write_intent(user, &Intent::Passwd { old: m, new: n, verified: true })?;
+        ctx.area.write_intent(user, &intent(true))?;
         ctx.hook.at("passwd", user, 4)?;
         finish_passwd(ctx, &*keys, user, m, n, "passwd", 5)
     })();
@@ -147,13 +149,19 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
 }
 
 /// Steps 5 to 8: both copies name slot `n`, slot `m` destroyed, intent gone.
-/// Idempotent, so recovery runs the same code.
+/// Idempotent, so recovery runs the same code. Slot `m` is destroyed only
+/// while it is no longer named by the record: a slot of another kind, or
+/// one a later change made the password slot, is never touched.
 fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, op: &str, step: u32) -> Res<()> {
-    let rec = record_of(ctx, user)?;
+    let mut rec = record_of(ctx, user)?;
     if rec.password_slot()? == m {
-        write_copies(ctx, keys, &rec.with_password_slot(m, n), op, step)?;
+        rec = rec.with_password_slot(m, n);
+        write_copies(ctx, keys, &rec, op, step)?;
     }
-    if keys.active_slots()?.contains(&m) {
+    // A cut inside the destruction of slot m (libcryptsetup wipes its key
+    // material, then writes the header without it) leaves m listed but
+    // unable to open anything: destroyed again here, which is the same call.
+    if keys.active_slots()?.contains(&m) && !rec.keys.iter().any(|k| k.slot == m) {
         keys.destroy_slot(m)?;
         keys.sync()?;
     }
@@ -291,22 +299,46 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str) -> Res<usize> {
 pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<String>> {
     let Some(intent) = ctx.area.read_intent(user)? else { return Ok(None) };
     let done = match intent {
-        Intent::Passwd { old, new, verified: false } => {
-            if ctx.images.exists(user) {
-                let keys = ctx.images.open(user)?;
-                if keys.active_slots()?.contains(&new) {
-                    keys.destroy_slot(new)?;
-                    keys.sync()?;
-                }
+        Intent::Passwd { uuid, .. } if !ctx.images.exists(user) || ctx.images.open(user)?.uuid() != uuid => {
+            // The image this change was about is gone or was replaced: there
+            // is nothing of it to finish or undo.
+            ctx.area.remove_intent(user)?;
+            "password change about another image dropped".to_string()
+        }
+        Intent::Passwd { old, new, verified: false, before, .. } => {
+            let keys = ctx.images.open(user)?;
+            let rec = record_of(ctx, user)?;
+            // Only the slot this change added: active now, free before it
+            // began, and named by no record.
+            let ours = keys.active_slots()?.contains(&new) && !before.contains(&new) && !rec.keys.iter().any(|k| k.slot == new);
+            if ours {
+                keys.destroy_slot(new)?;
+                keys.sync()?;
             }
             ctx.hook.at("recover", user, 1)?;
             ctx.area.remove_intent(user)?;
-            format!("password change undone (slot {new} removed, slot {old} kept)")
+            if ours {
+                format!("password change undone (slot {new} removed, slot {old} kept)")
+            } else {
+                format!("password change undone (slot {new} was not added; slot {old} kept)")
+            }
         }
-        Intent::Passwd { old, new, verified: true } => {
+        Intent::Passwd { old, new, verified: true, before, .. } => {
             let keys = ctx.images.open(user)?;
+            let listed = keys.active_slots()?.contains(&old);
+            let active = keys.active_slots()?;
+            let pw = record_of(ctx, user)?.password_slot()?;
+            // The commit point is written only once `new` is on disk and opens
+            // with the new password; an intent for which that does not hold
+            // (or whose record has moved on) is stale and changes nothing.
+            if !before.contains(&old) || !active.contains(&new) || before.contains(&new) || (pw != old && pw != new) {
+                ctx.area.remove_intent(user)?;
+                return Ok(Some(format!("{user}: stale password-change intent dropped (old {old}, new {new}, \
+                                        active {active:?}, password slot {pw}); no slot touched")));
+            }
             finish_passwd(ctx, &*keys, user, old, new, "recover", 1)?;
-            format!("password change finished (slot {new} kept, slot {old} removed)")
+            format!("password change finished (slot {new} kept, slot {old} removed; it was {} at the start of recovery)",
+                    if listed { "still listed" } else { "already gone" })
         }
         Intent::Update { record } => {
             let keys = ctx.images.open(user)?;
@@ -388,6 +420,9 @@ pub mod tests {
         imgs: RefCell<HashMap<String, Img>>,
         calls: Cell<usize>,
         fail_at: Cell<Option<usize>>,
+        /// A failing slot destruction stops half-way, as a cut inside
+        /// libcryptsetup's would: key material wiped, header still listing it.
+        half: Cell<bool>,
     }
 
     impl Disk {
@@ -446,7 +481,12 @@ pub mod tests {
             }))
         }
         fn destroy_slot(&self, slot: u32) -> Res<()> {
-            self.disk.tick()?;
+            if let Err(e) = self.disk.tick() {
+                if self.disk.half.get() {
+                    self.disk.with(&self.user, |i| i.slots.insert(slot, Vec::new()));
+                }
+                return Err(e);
+            }
             self.disk.with(&self.user, |i| i.slots.remove(&slot));
             Ok(())
         }
@@ -663,6 +703,68 @@ pub mod tests {
             assert!(b.disk.opens("u1", rk.as_bytes()));
             consistent(&b, "u1", if new { "new-pw" } else { "old-pw" });
         }
+    }
+
+    #[test]
+    fn password_change_cut_inside_slot_destruction() {
+        // Every write fails in turn; a failing destruction is left half-done
+        // (the old slot's key material wiped, the header still listing it).
+        let mut hit = 0;
+        for fail in 1..=8usize {
+            let b = Bed::new(&format!("pwh{fail}"));
+            let rk = b.account("u1", "old-pw");
+            let imgs = Imgs(b.disk.clone());
+            b.disk.calls.set(0);
+            b.disk.fail_at.set(Some(fail));
+            b.disk.half.set(true);
+            let r = passwd(&b.ctx(&imgs, &NoHook), "u1", b"old-pw", b"new-pw");
+            b.disk.fail_at.set(None);
+            let half_done = b.disk.imgs.borrow()["u1"].slots.values().any(|s| s.is_empty());
+            hit += half_done as u32;
+            assert!(b.disk.opens("u1", b"old-pw") || b.disk.opens("u1", b"new-pw"), "fail {fail}: neither opens");
+            recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
+            if half_done {
+                assert!(r.is_err());
+                assert!(b.disk.opens("u1", b"new-pw") && !b.disk.opens("u1", b"old-pw"), "fail {fail}");
+            }
+            assert!(b.disk.opens("u1", rk.as_bytes()));
+            assert!(!b.disk.imgs.borrow()["u1"].slots.values().any(|s| s.is_empty()), "fail {fail}: a wiped slot is still listed");
+            let new = b.disk.opens("u1", b"new-pw");
+            consistent(&b, "u1", if new { "new-pw" } else { "old-pw" });
+        }
+        assert_eq!(hit, 1, "exactly one write is the old slot's destruction");
+    }
+
+    #[test]
+    fn recovery_never_destroys_a_slot_the_change_did_not_add() {
+        let b = Bed::new("stale");
+        let rk = b.account("u1", "pw1");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        let uuid = imgs.open("u1").unwrap().uuid();
+        // An intent naming the recovery slot as the new one (as if slot 1
+        // had been free when the change began): slot 1 must survive.
+        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: 1, verified: false, before: vec![0], uuid: uuid.clone() }).unwrap();
+        recover(&c, "u1").unwrap();
+        assert!(b.disk.opens("u1", rk.as_bytes()) && b.disk.opens("u1", b"pw1"));
+        // A stale intent from an earlier change whose new slot a later,
+        // finished change now uses as the password slot.
+        passwd(&c, "u1", b"pw1", b"pw2").unwrap();
+        let n = b.area.read_record("u1").unwrap().unwrap().password_slot().unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: n, verified: false, before: vec![0, 1], uuid: uuid.clone() }).unwrap();
+        recover(&c, "u1").unwrap();
+        assert!(b.disk.opens("u1", b"pw2"), "the current password's slot was destroyed");
+        // The same, committed: the slot it would destroy is the password slot.
+        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 0, verified: true, before: vec![0, 1, n], uuid: uuid.clone() }).unwrap();
+        let _ = recover(&c, "u1");
+        assert!(b.disk.opens("u1", b"pw2") || b.disk.opens("u1", b"pw1"));
+        assert!(b.disk.opens("u1", rk.as_bytes()));
+        // An intent about another image of the same name: dropped untouched.
+        let slots = b.disk.imgs.borrow()["u1"].slots.clone();
+        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 1, verified: false, before: vec![n], uuid: "other".into() }).unwrap();
+        recover(&c, "u1").unwrap();
+        assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots);
+        assert_eq!(b.area.read_intent("u1").unwrap(), None);
     }
 
     #[test]

@@ -9,6 +9,8 @@ publish = false
 [features]
 # The earlier front end over systemd-homed (spec 23), kept buildable.
 homed = []
+# The test hook of spec 26 section 6.8: the test image's service only.
+test-hook = []
 
 [dependencies]
 hmac = "0.13"

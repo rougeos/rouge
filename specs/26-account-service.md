@@ -82,16 +82,20 @@ Precondition: the current password opens the password slot `M` (`crypt_volume_ke
 
 | # | Step (each durable) | A cut after it leaves | The next start |
 | --- | --- | --- | --- |
-| 1 | Intent `{passwd, old M, new N, phase: adding}` | old opens | undo: nothing to remove |
+| 1 | Intent `{passwd, old M, new N, phase: adding, before: active slots, luksUuid}` | old opens | undo: nothing to remove |
 | 2 | Add slot `N` with the new password from the volume key; `fsync` | old and new open | undo: destroy `N`; old opens |
 | 3 | Check that the new password opens `N` | old and new open | undo: destroy `N` |
 | 4 | **Commit:** intent phase `verified` | old and new open | finish: steps 5 to 8; new opens |
 | 5 | Header copy of the record: password slot `N`, generation + 1 | old and new open | finish |
 | 6 | Area copy, the same | old and new open | finish |
-| 7 | Destroy slot `M`; `fsync` | new opens | finish |
+| 7 | Destroy slot `M`; `fsync` | new opens; cut inside it: see below | finish |
 | 8 | Delete the intent | new opens | nothing |
 
 At every instant at least one of the two opens the folder: `M` is untouched until step 7, and `N` is verified and on disk before the commit at step 4. After recovery exactly one does: the old one if the cut came before step 4, the new one after. The recovery slot is never touched. The folder may be open or closed; nothing in it is written.
+
+**A cut inside step 7.** libcryptsetup destroys a slot by wiping its key material (and syncing), then writing the header without it (`LUKS2_keyslot_wipe`). A cut in between leaves `M` listed in the header with its material wiped, so it opens nothing; the reverse order (header written, material still there) does not occur, and would leave unreachable material that also opens nothing. Either way the old password no longer opens the folder and the new one does. Recovery is at the commit point's side, so it finishes: it sees `M` still listed and destroys it again, which is the same call. A unit test leaves the destruction half-done in the model; Part P aims real interruptions inside step 7 (section 12).
+
+**Recovery never touches a slot this change did not add or replace.** The intent records the active slots when it was written (`before`) and the image's LUKS UUID. Before the commit, undo destroys `N` only if `N` is active now, was not active in `before`, and no record names it. After the commit, finish destroys `M` only if the record no longer names it. A committed intent for which `N` is not active, `N` was already active in `before`, `M` was not, or the record's password slot is neither `M` nor `N`, is stale: it is dropped and nothing is touched. An intent whose UUID is not the image's (the account was wiped and made again) is dropped. Requests for a user are served one at a time and recovery runs before each, so a stale intent should never exist; these checks make sure it cannot do harm if it does. Unit tests cover each case.
 
 ### 6.2 Record change (`update`, `admin`)
 
@@ -123,7 +127,7 @@ In order, before the socket accepts anything: create the area's `accounts/` fold
 
 ### 6.8 Test hook
 
-The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/test-pause` (root-only, in memory) names an operation, a user and a step, the service removes the file at that step, writes `/run/rouge/accounts/test-paused`, logs a line and stops there until it is killed or the power is cut. Nothing creates the file outside the tests.
+The test image needs cuts at exact steps (section 12). If `/run/rouge/accounts/test-pause` (root-only, in memory) names an operation, a user and a step, the service removes the file at that step, writes `/run/rouge/accounts/test-paused`, logs a line and waits until that file is removed (or it is killed, or the power is cut). **The hook is not in the product binary.** It is compiled only with the cargo feature `test-hook`. The test image alone gets a second build, `test/accounts-test-hook.bst`: the binary at `/usr/libexec/rouge/rouge-accounts-test-hook` and a drop-in that makes `rouge-accounts.service` run it. The product image's service has no hook (checked: the path is not in its binary).
 
 ## 7. Taking a folder back after a crash
 
@@ -156,7 +160,9 @@ A step that fails with an error (a full disk, an I/O error) stops the operation,
 | Allocated in full (the homed wrapper's) | No: every folder holds its whole size from the day it is made | Against D101 |
 | Allocated in full at sign-in, given back at sign-out (homed's default) | Partly | Lost about 256 MiB of partition per sign-in on btrfs (spec 23 section 6.7) |
 | Sparse plus a reserve the service keeps free | Mostly | A reserve file or quota to manage; not built |
-| One btrfs subvolume per user with fscrypt | Fully, with no image | Not in a released kernel: `fs/btrfs/inode.c` has no fscrypt code at the v7.3 tag (our kernel is 7.3.8) and has it on the master branch (7.4-rc7), checked 2026-12-14. When it ships it removes the image file and the loop device; it would be a new storage backend behind the same record and slots |
+| One btrfs subvolume per user with fscrypt | Fully, with no image | Not in a released kernel, nor in mainline: see below. When it ships it removes the image file and the loop device; it would be a new storage backend behind the same record and slots |
+
+**btrfs and fscrypt, checked 2026-12-15.** At the [v7.3 tag](https://github.com/torvalds/linux/tree/v7.3/fs/btrfs) (our kernel is 7.3.8) and on mainline at [741be8d](https://github.com/torvalds/linux/tree/741be8d29b7ed4f9410ff8e70589e93b816f150a/fs/btrfs) (7.4-rc7), `fs/btrfs` has no `fscrypt.c`. Its `super.c`, `ioctl.c` and `Kconfig` have no `fscrypt_operations`, no `s_cop`, no `FS_ENCRYPTION` and no encryption-policy ioctl. `inode.c` uses `struct fscrypt_str` and `fscrypt_name` 47 times at both refs: those are name-handling helpers btrfs has used for years, not encryption. A first check on 2026-12-14 read those 47 uses as encryption support on mainline; that was wrong. The conclusion stands either way: no kernel we can ship encrypts btrfs with fscrypt.
 
 Measurements: section 13.
 
@@ -166,7 +172,7 @@ Measurements: section 13.
 - Resetting a forgotten password with the recovery key (signing in with it works; replacing the password with it is a user-facing flow for the owner to decide).
 - Making a new recovery key, renaming an account, resizing a folder, pictures (homed's blob directories).
 - Taking in a folder made on another machine, or after the machine area was lost (section 7).
-- A rate limit on wrong passwords (homed had 30 a minute per user); argon2id makes each guess cost about a second.
+- A rate limit or back-off on wrong passwords (homed had 30 a minute per user). Requests for one user are served one at a time, and a wrong password costs one argon2id run (about 1 s, up to 512 MiB and 4 threads) plus one minimal PBKDF2 run. So the online guess rate is about one per second per user. Guesses against different users run in parallel, each with its own argon2id run, limited by the processor and memory. Only root can ask (the socket is 0600), so the guesser is whatever root program takes passwords, such as the future sign-in screen. Offline, against a stolen disk, each guess costs the same argon2id run. Section 15, question 4.
 - Per-user key slots on the machine area (spec 04 section 3.6), unchanged from spec 23.
 - Signing out when the last PAM session ends.
 
@@ -176,7 +182,7 @@ Measurements: section 13.
 - **Unit tests** (`cargo test`, no VM): the password change, record change, create and wipe against an in-memory model of a LUKS2 header with atomic writes, with a crash injected after each step and an error injected at each step; after each, recovery runs and the test checks that at least one password opened the folder throughout, that exactly the intended one does afterwards, and that the recovery key still does. The same LUKS2 calls against real libcryptsetup 2.8.9 on an image file, where the machine allows it.
 - **The harness** (os/tests/accounts.py, accounts-guest.py) runs against this service. Changes, none loosening a fail condition or lowering a count:
   - Part B "homed killed" becomes **B-restart**: the service restarted with `systemctl restart` at a random moment of a request (its stop signs everyone out while a request is in flight). "Service killed" (SIGKILL) stays as B-frontend. Same counts.
-  - Two parts added for password changes: **P-power**, power cuts during a password change, every second one at a step boundary of section 6.1 (steps 1 to 7 in turn, by the test hook, section 6.8) and the others at random moments into the request; **P-kill**, the same with the service killed (SIGKILL) instead. Full counts: 300 power cuts (three jobs of 100, P-power-1 to -3) and 350 kills; short: 14 of each. An interruption that comes after the request ended is not counted and is tried again, as in Part B. After each, both passwords are tried on the closed folder: one must open it (fail condition 1), never both, and after a step boundary the one section 6.1 says (old before the commit at step 4, new from it): new fail condition X. The recovery key must still open it. Then the usual check of every user. With B-power's 34 password changes, a full run interrupts 334 password changes by power cuts and 350 by kills, against homed's 1 lockout in 34.
+  - Two parts added for password changes: **P-power**, power cuts during a password change, every second one at an exact point of section 6.1 by the test hook (section 6.8): after step 1, 2, … 7 in turn, and an eighth point inside step 7 (the service held after step 6, let go, and interrupted a random 0 to 30 ms later, aimed at the old slot's destruction; whether a given one landed inside it is not observable from outside, and the recovery log line says whether slot M was still listed). The others come at random moments into the request; **P-kill**, the same with the service killed (SIGKILL) instead. Full counts: 300 power cuts (three jobs of 100, P-power-1 to -3) and 350 kills; short: 14 of each. An interruption that comes after the request ended is not counted and is tried again, as in Part B. After each, both passwords are tried on the closed folder: one must open it (fail condition 1), never both, and after a step boundary the one section 6.1 says (old before the commit at step 4, new from it): new fail condition X. The recovery key must still open it. Then the usual check of every user. The results give, per point, the interruptions landed and which password opened afterwards (old, new, both, neither). With B-power's 34 password changes, a full run interrupts 334 password changes by power cuts and 350 by kills, against homed's 1 lockout in 34.
   - Fail condition 5's probe still runs; with no window, any file it gets into the root fails the part.
   - O2 expects exactly `apps`, `config`, `user`, and checks the user through NSS (`getent passwd`, `id -Gn` with `wheel` for an administrator and not for the other, a locked or absent shadow entry). O1, O5, O6 and O8 look at the area's `accounts/` (and its signing key) instead of homed's directories and key pair, and no longer expect homed to be active. O10 also fails if homed, homework or homectl ran at all: checked at every boot of every part (a run fails the part like a crash). New: O11, sign-in through PAM (`rouge-signin`, by `pam_authenticate` and `pam_acct_mgmt` through libpam), with a wrong and a right password; O12, disk use (section 10): 256 MiB written in a folder must take at least 200 MiB on the partition and give at least 200 MiB back by sign-out.
   - The pace the tests keep (25 authenticating requests per user per minute, under homed's limit) is kept, so counts and timings stay comparable; our service has no such limit.
@@ -200,12 +206,15 @@ Not run yet.
 7. IDs from 1000 to 59999; user's group with the same ID.
 8. Sign-in accepts the recovery key; a password change does not.
 9. Recovery of a create always undoes it.
-10. A test hook in the service, active only through a root-only file in memory.
+10. A test hook in the service, compiled only into the test image's binary (section 6.8).
 11. The userdb service name `io.rouge.Accounts` and the PAM service name `rouge-signin`.
 
 ## 15. Questions for the owner
 
-To be completed with the results.
+1. **Shared free space, no reserve.** All accounts share the disk's free space; no account has a fixed share. The cost: one user, or one runaway app, can fill the disk. Then saving fails in every other signed-in user's folder too, until space is freed. Nobody is locked out and nothing already saved is lost, but unsaved work can be. Do we want a reserve? Each user could keep some space nobody else can take, or the system could keep a reserve that only sign-in and the account service may use.
+2. **An account whose recovery key was never shown.** If the power is cut, or the service stops, after an account is created but before the screen shows its recovery key, the account exists and nobody has seen its key. Should the service notice this, from a mark it keeps until the key has been shown, and offer a new recovery key at the user's first sign-in?
+3. **Forgotten password.** Signing in with the recovery key works today, but a user who forgot their password cannot set a new one with it: a password change asks for the current password. Should "I forgot my password", with the recovery key, set a new password?
+4. **Wrong passwords.** There is no limit on how many wrong passwords can be tried. Each try takes about a second, so about 3,600 tries an hour per account (section 11). Should the service slow down or pause after, say, 5 or 10 wrong passwords in a row? If so, what should the sign-in screen show: "Wait 30 seconds before trying again", a growing wait, or a lock until an administrator unlocks it?
 
 ## 16. Proposed edits to other specs and the tracker
 
