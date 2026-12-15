@@ -282,3 +282,62 @@ chunkah is MIT OR Apache-2.0; ours is MIT (D122). No code was taken. Ideas taken
 
 The signed modules are deterministic for one kernel and one key (spec 08 section 11), so the kernel's layer is the same from build to build until the kernel or the key changes. The UKI (about 66 MB on x86_64, already compressed) is the floor of every update.
 
+## 13. Measurements
+
+### 13.1 The tools
+
+- `os/tests/oci-registry.py`: a read-only registry serving one OCI layout. It logs the bytes of every blob it sends.
+- `os/tests/make-variant.py`: makes a test image by rewriting only the layer that holds a changed file. A rebuild with that change gives the same result when the build is deterministic.
+- `os/tests/updates.py` and `.github/workflows/updates.yml` (called by `base.yml` after every build on this branch, or run by hand against an earlier base run):
+  - They boot the installed TEST image under QEMU with Secure Boot (test keys) and swtpm.
+  - **M tests:** one `bootc switch` through the registry. They record bytes received by the VM's network card, bytes per blob from the registry, the time, and then a restart into the new image.
+  - **F tests:** run `lab/update.sh` against the VM with its rehearsal hooks: SSH through a forwarded port, the console through `LAB_TYPE`, and a power cut through `LAB_POWER_CYCLE`, which kills QEMU and starts it again on the same disk, firmware variables and TPM.
+- `os/tests/layer-series.py` and `.github/workflows/layers-series.yml` measure consecutive states:
+  1. The workflow builds the TEST image, still one layer, at a series of commits of `main`, with the file-owners plugin added to each.
+  2. It cuts each image with layerkeep and, as a baseline, with stock chunkah v0.7.1 given the same ownership as `user.component` attributes, which is Dakota's way.
+  3. For each step it reports the layers and gzip bytes a machine holding the previous image would fetch. It compares this with the changed files alone: every entry whose content or metadata differs, or that is new, in one tar, gzip.
+
+### 13.2 Before layering (baseline)
+
+Updates run [49499230800](https://github.com/rougeos/rouge/actions/runs/49499230800) and [49504235570](https://github.com/rougeos/rouge/actions/runs/49504235570), on the image of main's base run 49465714619: one layer of 2,265 MiB plus the seal layer of 129 MiB, both gzip.
+
+| Update | Fetched (registry) | Received by the VM | Time of `bootc switch` |
+| --- | --- | --- | --- |
+| One small file of one of our elements | 2,394 MiB (the whole image) | 2,484 MiB | 43 s |
+| Module key changed (as after a kernel update) | 129 MiB (the seal layer only) | 134 MiB | 9 s |
+
+The second row is lower than a real kernel update today: here only sealing changed, and sealing puts every signed module and the UKI into its own layer. A real kernel update also changes the unsigned modules and the kernel in the one big layer, so it fetches the whole image: 2,508 MiB on the lab machine (spec 25 section 6.4).
+
+### 13.3 With layerkeep
+
+(Results of base run 49507858291 and series run 49508145261 follow.)
+
+## 14. The failure path of `lab/update.sh` (verified in QEMU)
+
+Updates run [49504235570](https://github.com/rougeos/rouge/actions/runs/49504235570), x86_64, Secure Boot on (test keys), TPM by swtpm. Two images that do not boot were made from the installed image A by adding one file each (`make-variant.py`), then sealed:
+
+- **hang:** `init=` points at a script that prints a line and sleeps forever. The machine never answers.
+- **noroot:** a kernel option asks for a btrfs subvolume that does not exist (`rootflags=subvol=@missing`). The initrd cannot mount the root.
+
+In both cases `lab/update.sh` ran against the VM with nobody involved. The steps were the same each time:
+
+1. It pulled and staged the image (2,484 MiB in 33 to 34 s).
+2. It pinned A's entry as the default and set the new entry as a one-shot.
+3. It restarted the machine.
+
+What happened next:
+
+| | hang | noroot |
+| --- | --- | --- |
+| What the serial console shows | The new UKI boots; "update test: this image hangs on purpose" | The new UKI boots (its command line ends in `rootflags=subvol=@missing`); "Failed to mount Root Partition"; `rd.emergency=reboot` restarts the machine |
+| What `update.sh` did | No answer for 300 s: power cut through the plug hook; back after 396 s | Back after 37 s; no power cut |
+| Booted after | A: the same composefs digest (`fd6efca8…`), entry `bootc_rouge-0.1-0.conf` (default), nothing staged, Secure Boot on | A, the same |
+| `update.sh` result | `== UPDATE FAILED: the machine runs the previous image again; the previous entry stays pinned as default`, exit 1, after 448 s | The same, exit 1, after 87 s |
+
+**Verified:** an update to an image that never boots, or whose initrd fails, leaves the machine on the previous image after one restart or one power cut. The one-shot entry is used once and the pinned default takes over.
+
+**Not covered:**
+- An image that boots but fails later. It answers SSH, so `update.sh` reports success.
+- A hang in the firmware or boot loader before the one-shot entry is consumed.
+- Real hardware. The KVM, plug and firmware of Station01 behave differently from QEMU.
+

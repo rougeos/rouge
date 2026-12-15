@@ -10,8 +10,10 @@ keeps its bytes, so its digest is unchanged.
 --append  appends TEXT to an existing regular file, in the topmost layer that
           holds it (its size changes; owner, mode and time stay).
 --add     adds a new regular file (MODE in octal), in the top layer, with
-          its time taken from the file's parent directory. Missing parent
-          directories are not created: they must exist in the image.
+          its time taken from the file's parent directory, and the entries of
+          the directories above it copied into that layer if it lacks them.
+          Missing parent directories are not created: they must exist in the
+          image.
 
 Directory entries are not changed, so directory times stay as built. The
 manifest, config and index are rewritten for the new layer digest; the
@@ -98,8 +100,10 @@ def main():
         done = set()
         with tarfile.open(src, "r:") as tin, open(tmp, "wb") as fout:
             tout = tarfile.open(fileobj=fout, mode="w:", format=tarfile.PAX_FORMAT)
+            present = set()
             for m in tin:
                 p = norm(m.name)
+                present.add(p)
                 if m.isreg() and p in changes and changes[p][0] == "append":
                     data = tin.extractfile(m).read() + changes[p][1]
                     m.size = len(data)
@@ -114,6 +118,17 @@ def main():
                 if ch[0] != "add":
                     continue
                 parent = dirs[os.path.dirname(p)]
+                # Every directory above it, as the image has it, if this
+                # layer does not hold it: otherwise container storage makes
+                # the directory with the current time when it unpacks the
+                # layer, and the mounted root differs from what bootc
+                # imports (updates run in base run 49507858291).
+                parts = p.split("/")
+                for k in range(1, len(parts)):
+                    d = "/".join(parts[:k])
+                    if d not in present:
+                        tout.addfile(dirs[d])
+                        present.add(d)
                 ti = tarfile.TarInfo(p)
                 ti.mode, ti.uid, ti.gid, ti.mtime = ch[1], 0, 0, int(parent.mtime)
                 ti.size = len(ch[2])
