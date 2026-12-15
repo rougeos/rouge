@@ -193,8 +193,52 @@ Measurements: section 13.
 
 ## 13. Results
 
-Not run yet.
+All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys, image from base run 49452993304.
 
+**Ordinary path** (O, in base run 49452993304 and again in run 49464475666): O1 to O12 pass.
+- O2: `getent`, `id` and `id -Gn` know both users through userdb, `u1` is in `wheel` and `u2` is not, and the shadow entry is `!*`. The header shows argon2id (512 MiB, 4 threads) for the password slot, PBKDF2 for the recovery slot, and the `rouge-account` token.
+- O10: no crash, and homed did not run at any boot.
+- O11: PAM refuses a wrong password (`pam_authenticate` 4) and opens the folder with the right one.
+
+**Disk use (O12, Q121).** A new 1 GiB folder takes 16.5 MiB on the partition (the allocated header region plus btrfs's own metadata). Writing 256 MiB of random data in it grew the image by 256 MiB. Deleting it gave all 256 MiB back within 30 s, before sign-out (asynchronous discard). The trim at sign-out reported 952 MiB (the free part of the folder) and left the image at 16.5 MiB. Part C (partition full) is below. Not measured: performance of the loop and dm-crypt path against a full-size image, and space over many weeks of use.
+
+**Stress test, full counts** (run 49464475666):
+
+| Part | Verdict | Counts |
+| --- | --- | --- |
+| A | pass | 1000/1000 rounds, 3200 requests, 0 failed; probe 880,127 attempts, 0 writes in the root; median password change 6.8 s, sign-in 1.5 s, sign-out 0.13 s |
+| B-power | pass | 100/100 landed in 107 attempts (34 password changes, 22 sign-ins, 22 record changes, 22 sign-outs), 108 boots; recovery key opened 107/107 |
+| B-restart | pass | 100/100 landed in 106 attempts, same split; recovery key 106/106 |
+| B-frontend | pass | 100/100 landed in 100 attempts, same split; recovery key 100/100 |
+| C | pass | 2 cases. Folder full: password change, record change, sign-out and sign-in all succeeded. Partition full: password change and record change succeeded; sign-in refused with `NoDiskSpace` (btrfs could not mount), then succeeded with the new password once space was freed; recovery key 2/2 |
+| D | pass | 200/200 concurrent pairs, 0 refused or failed |
+| E | pass | 100/100 sign-outs with files open, a bwrap sandbox and a podman container running in every one; device closed in at most 0.02 s; programs ended in at most 5.14 s |
+| F | pass | 100/100 restarts (50 with the area's records emptied, 10 power cuts); 50/50 taken back in from the header copy with the administrator flag right at once (0 needed a sign-in first) |
+
+Fail conditions 1 to 5 counted 0 in every part.
+
+**Part P, interrupted password changes.** In run 49464475666 every part met its count with every fail count 0, but each was marked as a harness error. At the point inside step 7, the change often ended before the interruption came, and the harness wrongly reported that as the step not being reached (section 12). Those attempts were retried, as intended. Numbers from that run (landed: old opens / new opens / both / neither):
+
+| Point | P-kill | P-power-1 | P-power-2 | P-power-3 |
+| --- | --- | --- | --- | --- |
+| after step 1 | 22: 22/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 |
+| after step 2 | 22: 22/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 |
+| after step 3 | 22: 22/0/0/0 | 6: 6/0/0/0 | 6: 6/0/0/0 | 6: 6/0/0/0 |
+| after step 4 (commit) | 22: 0/22/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| after step 5 | 22: 0/22/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| after step 6 | 22: 0/22/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| after step 7 | 22: 0/22/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| inside step 7 (aimed) | 21: 0/21/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| random moment | 175: 175/0/0/0 | 50: 50/0/0/0 | 50: 50/0/0/0 | 50: 50/0/0/0 |
+| total | 350 (429 attempts) | 100 (118) | 100 (131) | 100 (116) |
+
+The recovery key opened the folder after every one (350/350, 100/100 ×3). Interrupted password changes in this run: 300 by power cut in Part P plus 34 in B-power, 350 by SIGKILL in Part P plus 34 in B-frontend, and 34 by restart in B-restart. None left both passwords opening, none left neither, and none at an exact point left the wrong one.
+
+Random moments all landed before the commit. A change takes about 6.8 s, most of it argon2id work: checking the old password, libcryptsetup's benchmark and derivation for the new slot, and checking the new slot (inferred from the steps, not timed one by one). The commit comes after all of it. So the random half exercised mostly steps 1 to 3. The exact points cover the rest.
+
+Whether an "inside step 7" interruption fell inside the slot's destruction, rather than just before or after it, cannot be seen from outside. Each did fall between step 6 and the reply.
+
+The rerun with the harness fixed: run 49505739820 (Part P only), section 13.1.
 ## 14. Choices made on the owner's behalf
 
 1. The record holds no password hash; LUKS2 is the only password check.
@@ -251,3 +295,50 @@ The orchestrator makes these. Nothing below has been edited.
   - the windows log reading (`windows()`), kept only so fail condition 5 still counts any probe write;
   - the pacing under homed's rate limit;
   - mentions of homed in comments.
+
+## 18. Proposal, not built: binding an image to its account, replay, and who is asking
+
+Written in answer to the security review of 2026-12-15 (findings 2 and 6, and "who may call what"). Nothing in this section is implemented yet; it is for review first.
+
+**The problem.** The partition that holds the images is neither encrypted nor verified. Today a password is right if it opens *any* key slot of *whatever file* is at the image's name. Someone with the disk in hand can put there an image they made, with their own passphrase, under an administrator's name, and sign in as that account (finding 2). They can also copy a signed header copy today and plant it after the account is wiped, to have it taken back in as an administrator (finding 6). Comparing the LUKS UUID does not help: the UUID and the header copy are plaintext and can be copied into a forged image.
+
+**What the disk holder cannot copy** is the volume key of a real image (it is only ever in a key slot, encrypted under a password or the recovery key) and anything in the machine area (TPM-encrypted). The binding rests on those two.
+
+### 18.1 The binding
+
+- **Volume-key check.** At creation the record gets `vkCheck` = SHA-256("rouge-account vk v1" ‖ LUKS UUID ‖ volume key). The volume key is 512 random bits, so the hash reveals nothing usable.
+- **Slot fingerprints.** Each entry of the record's `keys` gets `fp` = SHA-256 over that key slot's KDF parameters, salt and encrypted key material, as read from the header (`crypt_dump_json` for the slot's JSON, then the slot's area read from the image). A slot that opens with a secret has exactly one fingerprint, and the fingerprint cannot be matched by a slot made for another secret, even by someone who knows the volume key: matching the encrypted key material under the same salt means knowing the secret.
+- **The check at every sign-in and every password check** (including the "already open" path and a password change's check of the current password): `crypt_volume_key_get` with the secret on any slot gives the volume key and the slot that opened. It is accepted only if (1) the volume key's check equals the record's `vkCheck`, and (2) that slot is in the record, with a password or recovery kind, and its fingerprint equals the record's. Then the device is opened with `crypt_activate_by_volume_key`, so the KDF still runs once. Nothing is mounted and no user ID is used before the check passes. A failure is reported as `ImageMismatch`, distinct from `BadPassword`, and logged.
+- **Where the check lives.** In the area record (authoritative) and in the header copy, inside the HMAC-signed identity. The header copy must carry it so that taking a folder back in (the records lost, the area's key kept) restores a record that binds. A disk holder who reads it learns nothing they can use (as above).
+- **Password change.** Step 2 adds slot N, then its fingerprint is computed. The intent records it, and steps 5 and 6 write it in both copies with the key list. Nothing else in section 6.1 changes. In particular the commit point and what a cut leaves are the same. After the change the old password's slot is gone *and* its fingerprint is gone from the record. A restored old image (an earlier copy of the file, with the old slot in it) is therefore refused for the old password, even though its volume key is the same.
+- **Wipe.** The record goes, and the image's `vkCheck` goes into a revocation list in the area (`accounts/revoked`, one line per wiped account: UUID and `vkCheck`). Taking back in refuses any image on that list.
+
+### 18.2 Consequences
+
+- **Taking a folder back in after the records are lost** works as today, and the restored record binds. If the area's key is lost too (TPM cleared, another machine), nothing is taken back automatically, as today (section 7).
+- **The recovery key** is a slot like the password: fingerprinted, accepted by the same check. Nothing changes for the user.
+- **An account moved to another machine** needs an import flow (not built, section 11). The importing machine would verify the secret, re-sign the header copy with its own key, and write a fresh record with the same `vkCheck` and fingerprints. A copied image is never trusted on its own.
+- **Records made before this change** have no `vkCheck`. Only test machines have them. The proposal is to refuse them (accounts are made again) rather than trust the first sign-in after the update. The owner may prefer the latter.
+
+### 18.3 What someone with the disk in hand can still do
+
+Stated as limits, not solved:
+
+- **Deny service.** Delete, truncate or corrupt an image or its header, or fill the partition. The account cannot sign in, and its data may be gone. The check makes this a refusal, never a sign-in to something else.
+- **Roll back the folder's contents.** dm-crypt gives no integrity. Data blocks from an earlier copy of the image, under the current header, open with the current password and show old contents, undetected. Detecting it would need dm-integrity or an authenticated mode, which costs space and write speed; not proposed now.
+- **Read metadata.** User names (file names, header label), UIDs and the administrator flag (header copy), the folders' sizes and when they changed. No display name, no file names inside.
+- **Someone who once held a secret** (an old password, or the recovery key from before) knows the volume key, and so can read any copy of the image they get, before or after a password change. LUKS does not re-key on a password change. Signing in with that old secret is refused (above), but the data is readable to them offline. Re-keying is not proposed.
+- **Replay by a former owner** of a wiped account, with that account's own old secret, is refused while the revocation list exists. If the area keeps its key but loses `revoked`, such a replay is taken back in.
+
+### 18.4 Who is asking (caller identity)
+
+Today only root reaches the service, so "a user wipes only their own account unless an administrator" is enforced nowhere (security review, item 1). The proposal, not to build yet:
+
+- **A second socket**, `/run/rouge/accounts/user.socket` (0666), for programs that run as a user (the settings app). The service reads the caller's UID and PID with `SO_PEERCRED` and acts for that UID. The root socket stays for the sign-in screen and the system.
+- **On the user socket**, a user may:
+  - change their own password (the current password is needed, as today);
+  - change their own display name;
+  - wipe their own account, with their password.
+- **Administrator requests** on the user socket (create, wipe another account, administrator on or off) need a caller in `wheel` and the caller's own password in the same request, checked as in section 18.1. Being in `wheel` is not enough on its own, so a session left open is not enough either. polkit is not used: the image does not need it for anything else yet, and the check above is the same rule without it.
+- **Sandboxed callers.** A caller whose cgroup is an app sandbox's (Flatpak's `app-flatpak-*`, our container apps' scopes) is refused on the user socket. Only the system's own settings app, outside any sandbox, may ask.
+- **The PAM helper** stays on the root socket. Callers are limited per UID, as for userdb (section 9).
