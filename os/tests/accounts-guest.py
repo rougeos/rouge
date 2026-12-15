@@ -927,12 +927,15 @@ def cmd_rereview():
             os.rename(f"{AREA}/users/eve.json.tmp", f"{AREA}/users/eve.json")
             up = _restart_service()
             g = subprocess.run(["getent", "passwd", "eve"], capture_output=True, text=True).stdout.strip()
+            # Another account stays known while this record is refused.
+            others = subprocess.run(["getent", "passwd", "u1"], capture_output=True, text=True).stdout.strip()
             ok, err = _try("eve", pw)
             mounted = _mounted("/home/eve")
             fe("signout", "eve")
             p = cmd_pam("eve", pw)
             fe("signout", "eve")
-            return {"service_up": up, "getent": g, "signin": ok, "error": err, "mounted": mounted, "pam": p}
+            return {"service_up": up, "getent": g, "others_listed": others.startswith("u1:"), "signin": ok, "error": err,
+                    "mounted": mounted, "pam": p}
 
         res["uid0"]["control"] = plant(rec["uid"])
         res["uid0"]["uid0"] = plant(0)

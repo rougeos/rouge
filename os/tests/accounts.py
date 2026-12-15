@@ -515,9 +515,10 @@ def part_o():
     ctl, bad = u0.get("control", {}), u0.get("uid0", {})
     record("O20", "A record naming UID 0, planted in the machine area, gives no session",
            "control: the same record with the account's own ID signs in; with UID 0 (and GID 0) userdb does not "
-           "serve the name, the sign-in and pam_authenticate are refused, nothing is mounted, and getent passwd 0 "
-           "is still root alone",
-           ctl.get("signin") is True and bad.get("getent") == "" and bad.get("signin") is False
+           "serve the name, u1 is still listed, the sign-in and pam_authenticate are refused, nothing is mounted, and "
+           "getent passwd 0 is still root alone",
+           ctl.get("signin") is True and bad.get("getent") == "" and bad.get("others_listed") is True
+           and bad.get("signin") is False
            and bad.get("mounted") is False and bad.get("pam", {}).get("authenticate", 0) != 0
            and u0.get("getent_0", "").startswith("root:") and "\n" not in u0.get("getent_0", ""),
            json.dumps(u0, indent=1))

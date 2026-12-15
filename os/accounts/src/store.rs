@@ -321,16 +321,25 @@ impl Area {
         self.names("users")
     }
 
-    /// Every record, sorted by name. A record that does not parse is an
-    /// error for the caller to report, not skipped silently.
+    /// Every record that can be read, sorted by name. One that cannot is
+    /// not an account (it cannot sign in) and costs only itself: it is
+    /// logged and left out, so the other users stay known to the system
+    /// (spec 26 section 6.7). `unreadable` names them.
     pub fn records(&self) -> Res<Vec<Record>> {
         let mut out = Vec::new();
         for name in self.names("users")? {
-            if let Some(r) = self.read_record(&name)? {
-                out.push(r);
+            match self.read_record(&name) {
+                Ok(Some(r)) => out.push(r),
+                Ok(None) => {}
+                Err(e) => eprintln!("record {name:?}: {e}"),
             }
         }
         Ok(out)
+    }
+
+    /// The names whose record cannot be read.
+    pub fn unreadable(&self) -> Res<Vec<String>> {
+        Ok(self.names("users")?.into_iter().filter(|n| self.read_record(n).is_err()).collect())
     }
 
     pub fn read_intent(&self, name: &str) -> Res<Option<Intent>> {
@@ -484,6 +493,20 @@ mod tests {
             assert!(a.is_revoked(&good).is_err(), "{bad}");
             assert!(a.revoke("v", &"b".repeat(64)).is_err(), "{bad}");
         }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    // One record that cannot be read (torn, or naming a system ID) does
+    // not hide the others from the system.
+    #[test]
+    fn one_unreadable_record_does_not_hide_the_others() {
+        let d = temp_dir("records");
+        let a = Area::open(&d).unwrap();
+        a.write_record(&crate::record::sample("u1")).unwrap();
+        std::fs::write(d.join("users/u0.json"), b"{\"version\": 1, \"userN").unwrap();
+        let names: Vec<String> = a.records().unwrap().into_iter().map(|r| r.user_name).collect();
+        assert_eq!(names, vec!["u1".to_string()]);
+        assert_eq!(a.unreadable().unwrap(), vec!["u0".to_string()]);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

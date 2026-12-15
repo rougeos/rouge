@@ -229,6 +229,12 @@ fn op_create(req: &Value) -> R {
     }
     with_user(name, || {
         let t0 = Instant::now();
+        // A record that cannot be read has an ID nobody knows: no new
+        // account until it is dealt with, so no ID is given twice.
+        let bad = svc().area.unreadable()?;
+        if !bad.is_empty() {
+            return Err(format!("the records of {bad:?} cannot be read; no account is created until they are wiped"));
+        }
         let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
         used.extend(sys_ids.iter().copied());
         let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
@@ -411,9 +417,18 @@ fn op_wipe(req: &Value) -> R {
     let name = user_of(req)?;
     let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
     with_user_as(name, true, || {
-        let rec = record(name)?;
-        if rec.admin && admins()?.len() <= 1 {
-            return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
+        // A record that cannot be read is no account (nothing signs in with
+        // it): it is wiped as it is.
+        match svc().area.read_record(name) {
+            Ok(Some(rec)) => {
+                if rec.admin && admins()?.len() <= 1 {
+                    return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
+                }
+            }
+            Ok(None) => {
+                record(name)?;
+            }
+            Err(e) => eprintln!("{name:?}: wiping a record that cannot be read: {e}"),
         }
         let t0 = Instant::now();
         if folder::is_open(name) {

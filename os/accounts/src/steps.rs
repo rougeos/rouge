@@ -414,9 +414,9 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
 pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
-    let (uuid, vk) = match ctx.area.read_record(user)? {
-        Some(r) => (r.luks_uuid, r.vk_check),
-        None => (String::new(), String::new()),
+    let (uuid, vk) = match ctx.area.read_record(user) {
+        Ok(Some(r)) => (r.luks_uuid, r.vk_check),
+        _ => (String::new(), String::new()),
     };
     ctx.area.write_intent(user, &Intent::Wipe { uuid: uuid.clone(), vk_check: vk.clone() })?;
     ctx.hook.at("wipe", user, 1)?;
@@ -427,7 +427,9 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     // Revoked before anything is destroyed (spec 26 section 18.1): this
     // image, put back later, is never taken back in. From the intent; for an
     // intent written before it held the identity, from the record.
-    let rec = ctx.area.read_record(user)?;
+    // A record that cannot be read is wiped as it is.
+    let read = ctx.area.read_record(user);
+    let rec = read.as_ref().ok().cloned().flatten();
     let (uuid, vk) = match (uuid.is_empty(), &rec) {
         (false, _) => (uuid.to_string(), vk.to_string()),
         (true, Some(r)) => (r.luks_uuid.clone(), r.vk_check.clone()),
@@ -468,8 +470,13 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     ctx.images.close(user)?;
     ctx.images.remove(user)?;
     ctx.hook.at(op, user, 3)?;
-    // The record goes only if it is the wiped account's.
-    if rec.as_ref().map(|r| uuid.is_empty() || r.luks_uuid == uuid).unwrap_or(false) {
+    // The record goes only if it is the wiped account's, or cannot be read.
+    let ours = match &read {
+        Ok(Some(r)) => uuid.is_empty() || r.luks_uuid == uuid,
+        Ok(None) => false,
+        Err(_) => true,
+    };
+    if ours {
         ctx.area.remove_record(user)?;
     }
     ctx.hook.at(op, user, 4)?;
@@ -2134,5 +2141,18 @@ pub mod tests {
             assert!(b.area.read_intent("u1").unwrap().is_some(), "the intent was dropped");
             assert!(full(&b, "u1", &rk).is_ok(), "the recovery key does not sign in");
         }
+    }
+
+    // A record that cannot be read is wiped like any other.
+    #[test]
+    fn an_unreadable_record_is_wiped() {
+        let b = Bed::new("wipe-bad");
+        let imgs = Imgs(b.disk.clone());
+        b.account("u1", "pw");
+        std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+        wipe(&b.ctx(&imgs, &NoHook), "u1").unwrap();
+        assert!(!b.dir.join("accounts/users/u1.json").exists());
+        assert!(b.area.read_intent("u1").unwrap().is_none());
+        assert!(!b.disk.imgs.borrow().contains_key("u1"));
     }
 }
