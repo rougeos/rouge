@@ -50,6 +50,16 @@ Not checked: virtual media; screenshots with no web console open; the KVM's API 
 - The mouse does not work there. Tab moves through the menu, then through the page's controls; Shift+Tab goes backwards (from the first control it reaches Exit, Apply Changes, Load Defaults). Enter selects a radio button or presses a button; Space does nothing. After Apply Changes, focus returns to the menu. Escape leaves setup at once when nothing is pending.
 - A screenshot fails with "Service Unavailable" while the machine has no video signal, for example during a restart.
 
+## Working unattended
+
+Nobody is next to the machine. Every step must have a way back that needs no person.
+
+- **Change firmware settings from the running OS**, through the firmware-attributes interface (`dell-wmi-sysman` on the Dell), not through the firmware's screens.
+- **The KVM's keyboard is not reliable in firmware.** On 2026-12-14 the firmware stopped seeing it after most restarts that went through firmware. Do not start anything that will need a key press at a firmware screen (setup, a boot menu, a confirmation prompt) unless the keyboard has just been shown to work across two restarts into setup and out again.
+- **Changes to the Secure Boot key lists need a person at the machine.** The firmware asks for a code typed at the keyboard within a countdown, and reverts Secure Boot to factory settings if it does not get it. This is by design and will be true of other makers' machines in some form. Do it once, when a machine is set up, with someone on site.
+- **Restart from the OS.** Use the plug only for a hung OS or a test that needs a power cut.
+- If a step could leave the machine unable to boot our OS (Secure Boot state, boot order, the boot partition), say what brings it back without a person before doing it. If nothing does, it waits for a site visit.
+
 ## Care
 
 - **Never cut power while firmware is on screen** (start-up, the boot menu, setup, diagnostics) or while it is saving settings. Cut power only while an operating system is running or the machine is off. On 2026-12-14 a cut at the firmware's boot menu left the machine reporting "Invalid configuration information" and then refusing to stay on after power returned; it needed someone at the machine. An experiment that needs a cut at any other moment is proposed to the orchestrator first.
