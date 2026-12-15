@@ -1015,7 +1015,7 @@ Idle is 0% CPU. As with every GTK candidate, GTK's default renderer without a GP
 | Native Shell (10.17) | In, conditionally | Only with a Linux backend we write (D54): an estimated 45,000 to 65,000 lines, then a permanent cost to follow upstream. Meets D53: real native text controls on macOS |
 | Dioxus Native on Blitz (10.6) | In | Draws everything itself. Open: editor support in `rsx!` (D52), text on macOS (D53), real-GPU speed |
 | Xilem on Masonry (10.4) | In | Draws everything itself; lightest. No hot reload, no animation system |
-| Rune (spec 11) | In, proof running | Draws everything itself; built for speed by its own account |
+| Rune (10.20) | In; strongest on Linux | Everything in the demo worked, no GTK, richest motion, a TypeScript-driven prototype works. Risks: eight weeks old, 3.1 million lines, takes no pull requests. Open: real-GPU speed, a native text field on macOS |
 | Exact (10.19) | Out as a framework; kept as a design reference | Views can only be written in its own language (D52), and TypeScript runs only on an embedded engine. Fastest start-up measured; meets D53 |
 | FerroUI, GPUIX (spec 11) | Not yet tested | |
 
@@ -1059,6 +1059,66 @@ A proof on branch `spike/kit-exact`, in `desktop/kit-spike-exact/`. Exact (githu
 **Worth borrowing as designs:** the agent driver's vocabulary (tree, screenshot, tap, type, state, layout, logs, clock, prefer, perf), real native controls on macOS inside an otherwise self-drawn design (the pattern D53 asks for), data shapes checked at compile time across views and logic, and reloading a compiled plan with state kept.
 
 **Reading:** a strong engineering reference and the fastest starter, but not adoptable under D52: there is no way to write its views in TSX or Rust.
+
+### 10.20 Rune (2026-12-14)
+
+A proof on branch `spike/kit-rune`, in `desktop/kit-spike-rune/`. Rune (github.com/anomalyco/rune, MIT) is a Rust framework that draws everything itself: one state struct, a pure `view` function built from builder methods, its own GPU renderer with a CPU painter, and its own text, layout and animation.
+
+**What worked on Linux:** every step, including the places where earlier candidates broke.
+
+- Window, input and scale 1.5 on both painters; the basics; SQLite live queries with only the changed row rebuilt; a virtualised 10,000-row list.
+- **Text:** every script, Korean included; right-to-left editing with the field aligned right; a Pinyin input method with its candidate window under the caret.
+- **Shell panel:** a layer-shell panel with an exclusive zone and a popup, with no windowing code of ours.
+- **Motion:** springs, layout animation, a transition between screens, continuous loops, and backdrop blur over its own content, which also works on the CPU painter. Its model (springs, enter and exit transitions, shared-element transitions, materials) is the closest of any candidate to SwiftUI's. Blur of what is behind the window needs a compositor protocol and was not tested.
+- **Accessibility and agents:** roles, names, text-field contents, actions and setting a field's text all worked from outside. Its own tools give headless screenshots, a tree dump and an inspection socket with a semantic tree and actions: the shape we planned to build. One bug: an action on an overlay window failed through that socket.
+- **No GPU:** in a rootless container with no devices it fell back to the CPU painter by itself.
+- **No GTK:** none in its 295-crate dependency graph; the binary links only the C runtime (D54).
+
+**Measured** with the `desktop/bench` method:
+
+| | Minimal app | Task list |
+| --- | --- | --- |
+| Memory, CPU painter only, 800x600, default / single CPU | 64 / 34 MB | 84 / 52 MB |
+| Memory, as shipped on a machine with no GPU | 168 / 113 MB | 191 / 130 MB |
+| Memory, GPU path on software rendering | 256 / 188 MB | 285 / 204 MB |
+| Each further app, CPU painter only, 800x600, single CPU | 9 MB | 10 to 14 MB |
+| CPU to first frame, CPU painter | 10 ms | 25 ms |
+| One-row change in 1,000 rows | | 5 to 17 ms |
+
+- **As shipped it loads a software GPU device it never uses** on a machine with no GPU, costing about 100 MB. A setting (`RUNE_CPU_FIRST=only`) avoids it; our platform would set that for GPU-less desktops.
+- **Idle** is 0% CPU with 2 to 4 wake-ups a second. The CPU painter repaints only changed regions.
+- **Continuous animation** ran at about 30 fps on the CPU painter (the cause of the cap was not traced) and about 55 fps on software Vulkan. **No real GPU was available,** so nothing here says how it performs on one.
+- **It ships** a 37 to 39 MB binary with default features.
+
+**Hot reload** (through the Dioxus command-line tool's hot-patching): a style edit 1.0 to 1.2 s, a handler edit about 0.65 s, both patched in place with state kept. A new state field or a change in a library crate forces a restart: 9 to 17 s, with state lost unless the app implements an opt-in save and restore.
+
+**Developer experience in Rust.** Builder methods, not a macro, so the editor's completion and type checking work (D52). There is one global state struct and no component-local state; memoisation is added by hand. The editor's language server took 26 s to be ready and about 6.5 GB of memory, because it indexes all of Rune.
+
+**Driving Rune from TypeScript (the owner's question): yes, and a prototype works.** A TypeScript `view(state)` in an ordinary Node or Bun process sends its tree to a Rune host and receives events (`ts/app.ts`, 90 lines; `app/tshost`, 148 lines).
+
+- Tree on screen in 64 ms from Node and 24 ms from Bun. The script process adds 79 MB (Node) or 35 MB (Bun).
+- **Animation kept running at the same rate while JavaScript was blocked for two seconds,** because springs and loops live in the Rust host.
+- What survives the indirection without JavaScript on each frame: springs, enter and exit transitions, loops, shadows, gradients, blur, text editing and input methods, scrolling, accessibility ids, shared-element transitions. What needs design on the Rust side: virtualised lists, gesture-driven animation and custom painting.
+- A product layer is estimated at two to three months for one engineer: a native addon running Rune on the main thread and the JavaScript engine on another, a React reconciler or a signals runtime, Tailwind-style classes mapped to Rune's builders, generated types, and hot reload. This is an estimate.
+- Rune also has its own sandboxed JavaScript interpreter with a JSX transform and about 80 props, richer in Rune features than its embedding protocol, but with no npm or Node APIs.
+
+**Text on macOS (D53, read in the source, nothing built):** fields are self-drawn, with spell check, text replacement and dictation wired to the system's services. A native text control can be hosted inside a Rune window through its native-view mechanism, which its own tests exercise with a native text field. We did not try it.
+
+**Our style (D49):** themes are JSON tokens plus a component library; our look would be a theme crate and a component crate every app depends on. Nothing makes every Rune app follow a system theme by itself.
+
+**Offline build:** following its documented path, 406 crates vendored (517 MB) and a check passed with no network. A full release build and a BuildStream element were not tried.
+
+**Maturity and risk, which is where the cost lies:**
+
+- Eight weeks old; about 3.1 million lines of Rust, written almost entirely by coding agents under two people; about 450 commits in 36 hours; no releases.
+- **It takes no pull requests.** A fix is a request by issue. Issues from outside were closed within about an hour on the day sampled, but nothing obliges that.
+- It carries patched forks of the windowing library (about 11,900 changed lines), the GPU layer, the text engine and the accessibility library.
+- Adopting it means pinning a revision and keeping our own fork on a fast-moving base.
+- Quality where we touched it was high: the APIs worked as documented.
+
+**Not tested:** a real GPU; macOS and Windows; scrolling and resize frame times; where CPU time goes; whether scroll position and running springs survive a hot patch; a screen reader speaking.
+
+**Reading:** the most complete candidate on Linux and the richest graphically, with no GTK, a first-class CPU path and agent tooling already in the shape we want. It is also the riskiest dependency: very young, very large, machine-written, and closed to outside patches.
 
 ## 11. Native dependencies
 
