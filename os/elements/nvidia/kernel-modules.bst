@@ -37,6 +37,11 @@ build-depends:
 - freedesktop-sdk.bst:components/openssl.bst
 - freedesktop-sdk.bst:components/findutils.bst
 
+# depmod, for the integration command below, wherever these modules are
+# staged.
+runtime-depends:
+- freedesktop-sdk.bst:components/kmod.bst
+
 sources:
 # The same kernel source as kernel/linux.bst (same alias and ref, so the
 # same source key).
