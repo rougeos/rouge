@@ -95,7 +95,11 @@ config:
     # Nvidia's modules. No Module.symvers exists for this tree, so modpost
     # cannot resolve the kernel's symbols and only warns; depmod checks them
     # below instead.
-    make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux" KBUILD_MODPOST_WARN=1
+    # BuildStream's default compiler and linker flags are for user space;
+    # Nvidia's makefiles pass LDFLAGS straight to ld, which refuses
+    # "-Wl,-z,relro,-z,now". The modules get only their own flags.
+    env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
+      make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux" KBUILD_MODPOST_WARN=1
 
     dest="%{install-root}${kmods}/extra"
     install -d "${dest}"
