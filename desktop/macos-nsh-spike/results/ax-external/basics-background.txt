@@ -1,0 +1,5 @@
+windows: 1 (AXWindows: 1)
+AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1
+  AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1
+    AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1
+      AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1

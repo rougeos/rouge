@@ -1,0 +1,49 @@
+======================================================================
+nshdemo [61714]: 64-bit    Footprint: 33 MB (16384 bytes per page)
+======================================================================
+
+  Dirty      Clean  Reclaimable    Regions    Category
+    ---        ---          ---        ---    ---
+  18 MB        0 B          0 B         14    Malloc Small
+6480 KB        0 B        33 MB        115    IOSurface
+1782 KB        0 B          0 B        997    __DATA_DIRTY
+1485 KB        0 B          0 B       1014    __DATA
+1040 KB        0 B          0 B         12    Malloc Metadata
+ 673 KB        0 B          0 B          1    page table
+ 624 KB        0 B        64 KB         26    Stack
+ 608 KB        0 B          0 B         38    CoreAnimation
+ 560 KB        0 B          0 B         35    Untagged
+ 557 KB        0 B          0 B        532    __AUTH
+ 304 KB        0 B          0 B          1    Malloc Tiny
+ 272 KB      19 MB          0 B         30    mapped file
+ 272 KB        0 B          0 B          2    CoreUI Image Data
+ 172 KB        0 B          0 B       2688    unused dyld shared cache area
+ 128 KB        0 B          0 B          1    Accelerate Framework
+ 112 KB        0 B          0 B          4    __TPRO_CONST
+  64 KB        0 B          0 B          2    IOAccelerator
+  48 KB        0 B          0 B          4    CoreGraphics
+  48 KB        0 B          0 B          6    IOKit
+  36 KB        0 B          0 B          1    __OBJC_RW
+  32 KB        0 B          0 B          1    Activity Tracing
+  32 KB        0 B          0 B          1    Malloc Nano
+  16 KB     400 KB          0 B       1058    __DATA_CONST
+  16 KB        0 B          0 B          1    Deferred Reclaim
+  16 KB        0 B          0 B          1    OS Alloc Once
+  16 KB        0 B          0 B          1    IOAccelerator (graphics)
+  16 KB        0 B          0 B          1    Foundation
+  16 KB        0 B          0 B          1    ColorSync
+    0 B        0 B        48 KB          1    SQLite Page Cache
+    0 B    9392 KB          0 B       1145    __TEXT
+    0 B      64 KB          0 B          4    __LINKEDIT
+    0 B        0 B          0 B          1    __OBJC_RO
+    0 B        0 B          0 B          1    __FONT_DATA
+    0 B        0 B          0 B          1    CoreServices
+    0 B        0 B          0 B          1    __CTF
+    0 B        0 B          0 B       1051    __AUTH_CONST
+    ---        ---          ---        ---    ---
+  33 MB      28 MB        33 MB       8795    TOTAL
+
+Auxiliary data:
+    phys_footprint: 33 MB
+    phys_footprint_peak: 70 MB
+

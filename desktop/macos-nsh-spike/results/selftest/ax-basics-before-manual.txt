@@ -1,0 +1,8 @@
+AXApplication title="nshdemo" desc="nshdemo" settable=[Frontmost,Hidden,EnhancedUserInterface]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_NshWindow>
+    AXTextField desc="Name" actions=[ShowMenu] settable=[Value,Focused] params=9  <NshFieldCell>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>
+    AXStaticText value="NSH demo" params=10  <NSAccessibilityReparentingCellProxy>

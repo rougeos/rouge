@@ -1,0 +1,29 @@
+AXApplication title="nshdemo" desc="nshdemo"  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise]  <NSKVONotifying_NshWindow>
+    AXTabGroup  <NshView>
+      AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press]  <NshView>
+    AXButton id="m-add" desc="Add (spring layout)" actions=[Press]  <NshView>
+    AXButton id="m-shuffle" desc="Shuffle" actions=[Press]  <NshView>
+    AXButton id="m-remove" desc="Remove" actions=[Press]  <NshView>
+    AXButton id="m-sheet" desc="Sheet" actions=[Press]  <NshView>
+    AXButton id="m-blur" desc="Blur filter" actions=[Press]  <NshView>
+    AXButton id="chip-1" desc="1" actions=[Press]  <NshView>
+    AXButton id="chip-2" desc="2" actions=[Press]  <NshView>
+    AXButton id="chip-3" desc="3" actions=[Press]  <NshView>
+    AXButton id="chip-4" desc="4" actions=[Press]  <NshView>
+    AXButton id="chip-5" desc="5" actions=[Press]  <NshView>
+    AXButton id="chip-6" desc="6" actions=[Press]  <NshView>
+    AXStaticText value="Filter blur transition"  <NshView>
+    AXStaticText value="A spring sheet"  <NshView>
+    AXStaticText value="createMotion with a spring: interruptible, keeps i…"  <NshView>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

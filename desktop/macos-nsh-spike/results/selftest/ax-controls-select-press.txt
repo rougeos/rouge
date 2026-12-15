@@ -1,0 +1,11 @@
+AXApplication title="nshdemo" desc="nshdemo" settable=[Frontmost,Hidden,EnhancedUserInterface]  <NSKVONotifying_NSApplication>
+  AXWindow/AXSystemDialog actions=[Raise] settable=[Position,Sections]  <NshPopupPanel>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_NshWindow>
+    AXTextField/AXSecureTextField desc="Password" value="\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}" actions=[ShowMenu] settable=[Value,Focused] params=1  <NshSecureFieldCell>
+    AXScrollArea actions=[ScrollLeftByPage,ScrollRightByPage,ScrollUpByPage,ScrollDownByPage] settable=[Focused,MakeScreenRectVisible] params=1  <NSScrollView>
+      AXTextArea desc="Notes" value="Notes set\nthrough AX typed" actions=[ShowMenu] settable=[Focused,Value,SelectedText,SelectedTextRange,SelectedTextRanges,VisibleCharacterRange] params=10  <NshTextView>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>
+    AXStaticText value="NSH demo" params=10  <NSAccessibilityReparentingCellProxy>

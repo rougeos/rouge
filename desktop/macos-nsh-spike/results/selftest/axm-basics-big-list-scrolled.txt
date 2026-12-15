@@ -1,0 +1,109 @@
+AXApplication title="nshdemo" desc="nshdemo"  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise]  <NSKVONotifying_NshWindow>
+    AXTabGroup  <NshView>
+      AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press]  <NshView>
+    AXStaticText value="Counter"  <NshView>
+    AXButton id="dec" desc="Decrement" actions=[Press]  <NshView>
+    AXStaticText id="count" value="2"  <NshView>
+    AXButton id="inc" desc="Increment" actions=[Press]  <NshView>
+    AXButton id="local-inc" desc="Local increment" actions=[Press]  <NshView>
+    AXStaticText value="double: 4, parity: even"  <NshView>
+    AXStaticText value="Text field and derived state"  <NshView>
+    AXTextField desc="Name" value=" typed" actions=[ShowMenu,Confirm] params=9  <NshFieldCell>
+    AXStaticText id="upper" value="Upper:  TYPED (6 characters)"  <NshView>
+    AXStaticText value="Async load"  <NshView>
+    AXStaticText id="async" value="loaded for count 2 at 4:03:08 AM"  <NshView>
+    AXStaticText value="List"  <NshView>
+    AXButton id="list-add" desc="Add item" actions=[Press]  <NshView>
+    AXStaticText value="• first"  <NshView>
+    AXStaticText value="• second"  <NshView>
+    AXStaticText value="10,000 rows (virtualised List)"  <NshView>
+    AXScrollArea id="big-list"  <NshView>
+      AXStaticText value="Row 1"  <NshView>
+      AXStaticText value="Row 2"  <NshView>
+      AXStaticText value="Row 3"  <NshView>
+      AXStaticText value="Row 4"  <NshView>
+      AXStaticText value="Row 5"  <NshView>
+      AXStaticText value="Row 6"  <NshView>
+      AXStaticText value="Row 7"  <NshView>
+      AXStaticText value="Row 8"  <NshView>
+      AXStaticText value="Row 9"  <NshView>
+      AXStaticText value="Row 10"  <NshView>
+      AXStaticText value="Row 11"  <NshView>
+      AXStaticText value="Row 12"  <NshView>
+      AXStaticText value="Row 13"  <NshView>
+      AXStaticText value="Row 14"  <NshView>
+      AXStaticText value="Row 15"  <NshView>
+      AXStaticText value="Row 16"  <NshView>
+      AXStaticText value="Row 17"  <NshView>
+      AXStaticText value="Row 18"  <NshView>
+      AXStaticText value="Row 19"  <NshView>
+      AXStaticText value="Row 20"  <NshView>
+      AXStaticText value="Row 21"  <NshView>
+      AXStaticText value="Row 22"  <NshView>
+      AXStaticText value="Row 23"  <NshView>
+      AXStaticText value="Row 24"  <NshView>
+      AXStaticText value="Row 25"  <NshView>
+      AXStaticText value="Row 26"  <NshView>
+      AXStaticText value="Row 27"  <NshView>
+      AXStaticText value="Row 28"  <NshView>
+      AXStaticText value="Row 29"  <NshView>
+      AXStaticText value="Row 30"  <NshView>
+      AXStaticText value="Row 31"  <NshView>
+      AXStaticText value="Row 32"  <NshView>
+      AXStaticText value="Row 33"  <NshView>
+      AXStaticText value="Row 34"  <NshView>
+      AXStaticText value="Row 35"  <NshView>
+      AXStaticText value="Row 36"  <NshView>
+      AXStaticText value="Row 37"  <NshView>
+      AXStaticText value="Row 38"  <NshView>
+      AXStaticText value="Row 39"  <NshView>
+      AXStaticText value="Row 40"  <NshView>
+      AXStaticText value="Row 41"  <NshView>
+      AXStaticText value="Row 42"  <NshView>
+      AXStaticText value="Row 43"  <NshView>
+      AXStaticText value="Row 44"  <NshView>
+      AXStaticText value="Row 45"  <NshView>
+      AXStaticText value="Row 46"  <NshView>
+      AXStaticText value="Row 47"  <NshView>
+      AXStaticText value="Row 48"  <NshView>
+      AXStaticText value="Row 49"  <NshView>
+      AXStaticText value="Row 50"  <NshView>
+      AXStaticText value="Row 51"  <NshView>
+      AXStaticText value="Row 52"  <NshView>
+      AXStaticText value="Row 53"  <NshView>
+      AXStaticText value="Row 54"  <NshView>
+      AXStaticText value="Row 55"  <NshView>
+      AXStaticText value="Row 56"  <NshView>
+      AXStaticText value="Row 57"  <NshView>
+      AXStaticText value="Row 58"  <NshView>
+      AXStaticText value="Row 59"  <NshView>
+      AXStaticText value="Row 60"  <NshView>
+      AXStaticText value="Row 61"  <NshView>
+      AXStaticText value="Row 62"  <NshView>
+      AXStaticText value="Row 63"  <NshView>
+      AXStaticText value="Row 64"  <NshView>
+      AXStaticText value="Row 65"  <NshView>
+      AXStaticText value="Row 66"  <NshView>
+      AXStaticText value="Row 67"  <NshView>
+      AXStaticText value="Row 68"  <NshView>
+      AXStaticText value="Row 69"  <NshView>
+      AXStaticText value="Row 70"  <NshView>
+      AXStaticText value="Row 71"  <NshView>
+      AXStaticText value="Row 72"  <NshView>
+      AXStaticText value="Row 73"  <NshView>
+      AXStaticText value="Row 74"  <NshView>
+      AXStaticText value="Row 75"  <NshView>
+      AXStaticText value="Row 76"  <NshView>
+      AXScrollBar value="0" actions=[Press,Increment,Decrement,ShowMenu]  <NshAccessibilityScrollBar>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

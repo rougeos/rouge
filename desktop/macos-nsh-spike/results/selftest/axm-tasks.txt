@@ -1,0 +1,36 @@
+AXApplication title="nshdemo" desc="nshdemo"  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise]  <NSKVONotifying_NshWindow>
+    AXTabGroup  <NshView>
+      AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press]  <NshView>
+    AXTextField desc="New task" actions=[ShowMenu] params=9  <NshFieldCell>
+    AXButton id="task-add" desc="Add" actions=[Press]  <NshView>
+    AXButton id="task-add-10k" desc="+10,000" actions=[Press]  <NshView>
+    AXStaticText id="task-summary" value="5 tasks, 5 open · reruns 0 · rows made 0"  <NshView>
+    AXScrollArea id="task-list"  <NshView>
+      AXCheckBox id="task-1-done" desc="Done: Read the vision" value="0" actions=[Press]  <NshView>
+      AXStaticText value="Read the vision"  <NshView>
+      AXButton id="task-1-delete" desc="Delete Read the vision" actions=[Press]  <NshView>
+      AXCheckBox id="task-2-done" desc="Done: Try NSH on GTK 4" value="0" actions=[Press]  <NshView>
+      AXStaticText value="Try NSH on GTK 4"  <NshView>
+      AXButton id="task-2-delete" desc="Delete Try NSH on GTK 4" actions=[Press]  <NshView>
+      AXCheckBox id="task-3-done" desc="Done: Measure memory" value="0" actions=[Press]  <NshView>
+      AXStaticText value="Measure memory"  <NshView>
+      AXButton id="task-3-delete" desc="Delete Measure memory" actions=[Press]  <NshView>
+      AXCheckBox id="task-4-done" desc="Done: Test hot reload" value="0" actions=[Press]  <NshView>
+      AXStaticText value="Test hot reload"  <NshView>
+      AXButton id="task-4-delete" desc="Delete Test hot reload" actions=[Press]  <NshView>
+      AXCheckBox id="task-5-done" desc="Done: Write the verdict" value="0" actions=[Press]  <NshView>
+      AXStaticText value="Write the verdict"  <NshView>
+      AXButton id="task-5-delete" desc="Delete Write the verdict" actions=[Press]  <NshView>
+      AXScrollBar value="0" actions=[Press,Increment,Decrement,ShowMenu]  <NshAccessibilityScrollBar>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

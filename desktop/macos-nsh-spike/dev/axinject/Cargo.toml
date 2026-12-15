@@ -1,0 +1,23 @@
+[package]
+name = "axinject"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# An inserted library (DYLD_INSERT_LIBRARIES) for the packaged NSH demo, which is not ours to link
+# into: it runs the Rune job's in-process accessibility walker inside the app, calls actions and
+# writes the same dump format. See src/lib.rs.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+objc2 = { version = "0.6.3", features = ["exception"] }
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSString", "NSValue", "NSGeometry", "NSRange", "NSAttributedString", "NSObject"] }
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSWindow", "NSView", "NSText", "NSTextView", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSRunningApplication"] }
+
+[profile.release]
+opt-level = 1

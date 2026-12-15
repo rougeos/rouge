@@ -1,0 +1,126 @@
+window NSKVONotifying_NshWindow visible=false on_active_space=true occlusion_visible=false frame=[2695,-77 1200x832]
+  NSKVONotifying_NSThemeFrame [0,0 1200x832] role=AXUnknown
+    NSVisualEffectView [0,0 1200x832] role=AXUnknown
+    _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView [0,0 0x0] role=AXUnknown
+    NSView [0,0 1200x800] role=AXUnknown
+      NshView [0,0 1200x800] role=AXUnknown
+        NshView [0,0 1200x0] role=AXUnknown
+        NshView [0,0 1200x800] role=AXUnknown
+    NSKVONotifying_NSTitlebarContainerView [0,800 1200x32] role=AXUnknown
+      NSTitlebarBackgroundView [0,0 1200x32] role=AXUnknown
+        NSKVONotifying_NSScrollPocket [0,0 1200x32] role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask [0,0 0x0] hidden role=AXUnknown
+            NSView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] hidden role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur [0,0 0x0] hidden role=AXUnknown
+            _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView [0,0 0x0] role=AXUnknown
+          NSHardPocketView [0,0 0x0] hidden role=AXUnknown
+            _TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView [0,0 0x1] role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment [0,0 0x0] hidden role=AXUnknown
+            NSView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] role=AXUnknown
+                _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView [0,0 0x0] hidden role=AXUnknown
+                _NSScrollViewContentBackgroundView [0,0 0x0] role=AXUnknown
+                  NSVisualEffectView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] role=AXUnknown
+                NSView [0,0 0x0] role=AXUnknown
+                NSView [0,0 0x0] role=AXUnknown
+            _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView [0,0 0x0] role=AXUnknown
+      NSKVONotifying_NSTitlebarView [0,0 1200x32] role=AXUnknown
+        NSView [0,0 1200x32] role=AXUnknown
+        NSKVONotifying_NSTextField [82,8 64x16] role=AXUnknown
+          _TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel [0,0 64x16] role=AXUnknown
+        NSKVONotifying__NSThemeCloseWidget [9,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+        NSKVONotifying__NSThemeZoomWidget [55,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+        NSKVONotifying__NSThemeWidget [32,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+      NSKVONotifying__NSTitlebarDecorationView [0,0 1200x32] role=AXUnknown
+window NSKVONotifying_NshWindow visible=true on_active_space=true occlusion_visible=false frame=[2695,-37 1000x792]
+  NSKVONotifying_NSThemeFrame [0,0 1000x792] role=AXUnknown
+    _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView [0,0 0x0] role=AXUnknown
+    NSView [0,0 1000x760] role=AXUnknown
+      NshView [0,0 1000x760] role=AXUnknown
+        NshView [0,0 1000x760] role=AXUnknown
+          NshView [0,0 1000x46] ax-element role=AXUnknown
+            NshView [12,8 74x29] ax-element role=AXUnknown id="tab-basics"
+            NshView [90,8 68x29] ax-element role=AXUnknown id="tab-tasks"
+            NshView [162,8 60x29] ax-element role=AXUnknown id="tab-text"
+            NshView [226,8 78x29] ax-element role=AXUnknown id="tab-visuals"
+            NshView [308,8 77x29] ax-element role=AXUnknown id="tab-motion"
+            NshView [389,8 87x29] ax-element role=AXUnknown id="tab-controls"
+            NshView [480,8 68x29] ax-element role=AXUnknown id="tab-scroll"
+            NshView [552,8 70x29] ax-element role=AXUnknown id="tab-fields"
+          NshView [0,46 1000x714] role=AXUnknown
+            NshView [16,16 968x35] role=AXUnknown
+              NshView [0,0 817x35] role=AXUnknown id="task-input"
+                NshInputPad [0,0 817x35] role=AXUnknown
+                  NshTextField [11,9 795x17] role=AXUnknown
+                    _TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel [0,0 795x17] role=AXUnknown
+              NshView [825,1 58x33] ax-element role=AXUnknown id="task-add"
+              NshView [891,1 77x33] ax-element role=AXUnknown id="task-add-10k"
+            NshView [16,63 968x20] ax-element role=AXUnknown id="task-summary"
+            NshView [16,95 968x603] ax-element role=AXUnknown id="task-list"
+              NshContainer [0,0 968x603] role=AXUnknown
+                NshView [0,0 968x42] role=AXUnknown
+                  NshView [0,0 968x42] role=AXUnknown id="task-1"
+                    NshView [12,10 20x20] ax-element role=AXUnknown id="task-1-done"
+                    NshView [44,8 842x24] ax-element role=AXUnknown
+                    NshView [898,8 58x25] ax-element role=AXUnknown id="task-1-delete"
+                NshView [0,42 968x42] role=AXUnknown
+                  NshView [0,0 968x42] role=AXUnknown id="task-2"
+                    NshView [12,10 20x20] ax-element role=AXUnknown id="task-2-done"
+                    NshView [44,8 842x24] ax-element role=AXUnknown
+                    NshView [898,8 58x25] ax-element role=AXUnknown id="task-2-delete"
+                NshView [0,84 968x42] role=AXUnknown
+                  NshView [0,0 968x42] role=AXUnknown id="task-3"
+                    NshView [12,10 20x20] ax-element role=AXUnknown id="task-3-done"
+                    NshView [44,8 842x24] ax-element role=AXUnknown
+                    NshView [898,8 58x25] ax-element role=AXUnknown id="task-3-delete"
+                NshView [0,126 968x42] role=AXUnknown
+                  NshView [0,0 968x42] role=AXUnknown id="task-4"
+                    NshView [12,10 20x20] ax-element role=AXUnknown id="task-4-done"
+                    NshView [44,8 842x24] ax-element role=AXUnknown
+                    NshView [898,8 58x25] ax-element role=AXUnknown id="task-4-delete"
+                NshView [0,168 968x42] role=AXUnknown
+                  NshView [0,0 968x42] role=AXUnknown id="task-5"
+                    NshView [12,10 20x20] ax-element role=AXUnknown id="task-5-done"
+                    NshView [44,8 842x24] ax-element role=AXUnknown
+                    NshView [898,8 58x25] ax-element role=AXUnknown id="task-5-delete"
+    NSKVONotifying_NSTitlebarContainerView [0,760 1000x32] role=AXUnknown
+      NSTitlebarBackgroundView [0,0 1000x32] role=AXUnknown
+        NSKVONotifying_NSScrollPocket [0,0 1000x32] role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask [0,0 0x0] hidden role=AXUnknown
+            NSView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] hidden role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur [0,0 0x0] hidden role=AXUnknown
+            _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView [0,0 0x0] role=AXUnknown
+          NSHardPocketView [0,0 0x0] hidden role=AXUnknown
+            _TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView [0,0 0x1] role=AXUnknown
+          _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment [0,0 0x0] hidden role=AXUnknown
+            NSView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] role=AXUnknown
+                _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView [0,0 0x0] hidden role=AXUnknown
+                _NSScrollViewContentBackgroundView [0,0 0x0] role=AXUnknown
+                  NSVisualEffectView [0,0 0x0] role=AXUnknown
+              NSView [0,0 0x0] role=AXUnknown
+                NSView [0,0 0x0] role=AXUnknown
+                NSView [0,0 0x0] role=AXUnknown
+            _TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView [0,0 0x0] role=AXUnknown
+      NSKVONotifying_NSTitlebarView [0,0 1000x32] role=AXUnknown
+        NSView [0,0 1000x32] role=AXUnknown
+        NSKVONotifying_NSTextField [82,8 73x16] role=AXUnknown
+          _TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel [0,0 73x16] role=AXUnknown
+        NSKVONotifying__NSThemeCloseWidget [9,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+        NSKVONotifying__NSThemeZoomWidget [55,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+          NSThemeWidgetZoomMenuRemoteView [0,0 14x14] ax-element role=AXGroup
+            NSKVONotifying_NSRemoteView [0,0 14x14] role=AXUnknown
+        NSKVONotifying__NSThemeWidget [32,9 14x14] role=AXUnknown
+          _TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_ [0,0 14x14] role=AXUnknown
+      NSKVONotifying__NSTitlebarDecorationView [0,0 1000x32] role=AXUnknown
+window TUINSWindow visible=false on_active_space=true occlusion_visible=false frame=[0,0 500x500]
+  NSNextStepFrame [0,0 500x500] role=AXUnknown
+    NSView [0,0 500x500] role=AXUnknown

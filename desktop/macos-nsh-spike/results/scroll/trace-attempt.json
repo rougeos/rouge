@@ -1,0 +1,9 @@
+[
+  {
+    "result": {
+      "error": "the list did not move with the fingers (moved 0 pt): root NshView list NshView content NshContainer bounds y 0 at 179,1101"
+    },
+    "step": "scroll-trace",
+    "t": 3.197
+  }
+]

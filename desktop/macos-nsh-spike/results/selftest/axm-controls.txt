@@ -1,0 +1,61 @@
+AXApplication title="nshdemo" desc="nshdemo"  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="NSH demo" desc="NSH demo" actions=[Raise]  <NSKVONotifying_NshWindow>
+    AXTabGroup  <NshView>
+      AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press]  <NshView>
+      AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press]  <NshView>
+    AXHeading id="heading" value="Controls"  <NshView>
+    AXCheckBox/AXSwitch id="switch" desc="Wi-Fi" value="0" actions=[Press]  <NshView>
+    AXCheckBox id="checkbox" desc="Remember me" value="0" actions=[Press]  <NshView>
+    AXSlider desc="Volume" value="40" actions=[Press,Increment,Decrement]  <NshView>
+    AXStaticText value="40"  <NshView>
+    AXComboBox desc="Size" value="Medium" actions=[Press]  <NshView>
+      AXStaticText value="Medium"  <NshView>
+      AXStaticText value="▾"  <NshView>
+    AXButton id="press-me" desc="Press me" actions=[Press]  <NshView>
+    AXTextField/AXSecureTextField desc="Password" value="\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}\u{f79a}" actions=[ShowMenu] params=1  <NshSecureFieldCell>
+    AXScrollArea actions=[ScrollLeftByPage,ScrollRightByPage,ScrollUpByPage,ScrollDownByPage] params=1  <NSScrollView>
+      AXTextArea desc="Notes" value="First line\nSecond line" actions=[ShowMenu] params=10  <NshTextView>
+    AXStaticText id="status" value="switch off · checkbox off · volume 40 · size mediu…"  <NshView>
+    AXStaticText value="Scroll view, 30 rows"  <NshView>
+    AXScrollArea id="scroll"  <NshView>
+      AXStaticText value="Scroll row 1"  <NshView>
+      AXStaticText value="Scroll row 2"  <NshView>
+      AXStaticText value="Scroll row 3"  <NshView>
+      AXStaticText value="Scroll row 4"  <NshView>
+      AXStaticText value="Scroll row 5"  <NshView>
+      AXStaticText value="Scroll row 6"  <NshView>
+      AXStaticText value="Scroll row 7"  <NshView>
+      AXStaticText value="Scroll row 8"  <NshView>
+      AXStaticText value="Scroll row 9"  <NshView>
+      AXStaticText value="Scroll row 10"  <NshView>
+      AXStaticText value="Scroll row 11"  <NshView>
+      AXStaticText value="Scroll row 12"  <NshView>
+      AXStaticText value="Scroll row 13"  <NshView>
+      AXStaticText value="Scroll row 14"  <NshView>
+      AXStaticText value="Scroll row 15"  <NshView>
+      AXStaticText value="Scroll row 16"  <NshView>
+      AXStaticText value="Scroll row 17"  <NshView>
+      AXStaticText value="Scroll row 18"  <NshView>
+      AXStaticText value="Scroll row 19"  <NshView>
+      AXStaticText value="Scroll row 20"  <NshView>
+      AXStaticText value="Scroll row 21"  <NshView>
+      AXStaticText value="Scroll row 22"  <NshView>
+      AXStaticText value="Scroll row 23"  <NshView>
+      AXStaticText value="Scroll row 24"  <NshView>
+      AXStaticText value="Scroll row 25"  <NshView>
+      AXStaticText value="Scroll row 26"  <NshView>
+      AXStaticText value="Scroll row 27"  <NshView>
+      AXStaticText value="Scroll row 28"  <NshView>
+      AXStaticText value="Scroll row 29"  <NshView>
+      AXStaticText value="Scroll row 30"  <NshView>
+      AXScrollBar value="0" actions=[Press,Increment,Decrement,ShowMenu]  <NshAccessibilityScrollBar>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

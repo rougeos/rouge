@@ -1,0 +1,1532 @@
+[
+  {
+    "result": [
+      {
+        "attr_children": 76,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "big-list",
+        "is_element": true,
+        "method_children": 77,
+        "method_label": null,
+        "method_role": "AXScrollArea",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "list-add",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "Add item",
+        "method_role": "AXButton",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "async",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": null,
+        "method_role": "AXStaticText",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "upper",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": null,
+        "method_role": "AXStaticText",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 1,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "name",
+        "is_element": false,
+        "method_children": 1,
+        "method_label": "Name",
+        "method_role": null,
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "local-inc",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "Local increment",
+        "method_role": "AXButton",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "inc",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "Increment",
+        "method_role": "AXButton",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "count",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": null,
+        "method_role": "AXStaticText",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "dec",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "Decrement",
+        "method_role": "AXButton",
+        "parent": "NSKVONotifying_NshWindow"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-fields",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "fields",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-scroll",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "scroll",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-controls",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "controls",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-motion",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "motion",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-visuals",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "visuals",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-text",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "text",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-tasks",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "tasks",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      },
+      {
+        "attr_children": 0,
+        "attr_ignored": true,
+        "attr_role": "AXUnknown",
+        "class": "NshView",
+        "id": "tab-basics",
+        "is_element": true,
+        "method_children": 0,
+        "method_label": "basics",
+        "method_role": "AXRadioButton",
+        "parent": "NshView"
+      }
+    ],
+    "step": "probe-views",
+    "t": 3.199
+  },
+  {
+    "result": {
+      "dump": "basics-before-manual",
+      "lines": 8,
+      "method_lines": 109,
+      "method_ms": 10.5,
+      "ms": 43.0
+    },
+    "step": "basics-before-manual",
+    "t": 3.309
+  },
+  {
+    "result": {
+      "first_responder": "NshView"
+    },
+    "step": "manual-accessibility",
+    "t": 3.58
+  },
+  {
+    "result": {
+      "dump": "basics",
+      "lines": 8,
+      "method_lines": 109,
+      "method_ms": 15.5,
+      "ms": 18.2,
+      "views": {
+        "classes": {
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshContainer": 1,
+          "NshInputPad": 1,
+          "NshTextField": 1,
+          "NshView": 202,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 3,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 282,
+        "views": "basics"
+      }
+    },
+    "step": "dump-basics",
+    "t": 4.092
+  },
+  {
+    "result": {
+      "async": "methods:identifier",
+      "big-list": "methods:identifier",
+      "count": "methods:identifier",
+      "dec": "methods:identifier",
+      "inc": "methods:identifier",
+      "list-add": "methods:identifier",
+      "local-inc": "methods:identifier",
+      "name": "label",
+      "tab-basics": "methods:identifier",
+      "tab-tasks": "methods:identifier",
+      "upper": "methods:identifier"
+    },
+    "step": "ids",
+    "t": 4.241
+  },
+  {
+    "result": {
+      "before": "0",
+      "press": {
+        "action": "AXPress",
+        "found": "methods:identifier",
+        "offered": true,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Increment",
+          "id": "inc",
+          "role": "AXButton",
+          "subrole": null,
+          "title": null,
+          "value": null
+        }
+      }
+    },
+    "step": "press-inc",
+    "t": 4.392
+  },
+  {
+    "result": {},
+    "step": "press-inc-again",
+    "t": 4.717
+  },
+  {
+    "result": {
+      "count": "2",
+      "inc": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Increment",
+        "id": "inc",
+        "role": "AXButton",
+        "subrole": null,
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "count-after",
+    "t": 5.149
+  },
+  {
+    "result": {
+      "attr": "AXValue",
+      "found": "label",
+      "settable": true
+    },
+    "step": "set-name-value",
+    "t": 5.259
+  },
+  {
+    "result": {
+      "name": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshFieldCell",
+        "desc": "Name",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": null,
+        "title": null,
+        "value": "Set through AX"
+      },
+      "upper": "Upper:  (0 characters)"
+    },
+    "step": "name-after-set",
+    "t": 5.696
+  },
+  {
+    "result": {
+      "attr": "AXFocused",
+      "found": "label",
+      "settable": true
+    },
+    "step": "focus-name",
+    "t": 5.826
+  },
+  {
+    "result": {
+      "ax_focused": {
+        "attribute_api_role": "AXWindow",
+        "class": "NSKVONotifying_NshWindow",
+        "desc": "NSH demo",
+        "id": null,
+        "role": "AXWindow",
+        "subrole": "AXStandardWindow",
+        "title": "NSH demo",
+        "value": null
+      },
+      "first_responder": "NshView"
+    },
+    "step": "focus-after",
+    "t": 6.259
+  },
+  {
+    "result": {
+      "found": "label",
+      "made_first_responder": true,
+      "responder": "NshFieldEditor",
+      "view": "NshTextField"
+    },
+    "step": "type-name",
+    "t": 6.372
+  },
+  {
+    "result": {
+      "name": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshFieldCell",
+        "desc": "Name",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": null,
+        "title": null,
+        "value": " typed"
+      },
+      "upper": "Upper:  TYPED (6 characters)"
+    },
+    "step": "name-after-typing",
+    "t": 6.829
+  },
+  {
+    "result": {
+      "attr": "AXSelectedTextRange",
+      "found": "label",
+      "settable": true
+    },
+    "step": "select-range",
+    "t": 6.942
+  },
+  {
+    "result": {
+      "selected_range": "NSRange: {2, 3}",
+      "selected_text": "ype"
+    },
+    "step": "range-after",
+    "t": 7.288
+  },
+  {
+    "result": {
+      "children": 77,
+      "first": "Row 1",
+      "last": "0",
+      "role": "AXScrollArea",
+      "row_count": null,
+      "rows_attr": null,
+      "texts": 77
+    },
+    "step": "big-list-before",
+    "t": 7.409
+  },
+  {
+    "result": {
+      "actions_offered": [
+        "AXPress",
+        "AXIncrement",
+        "AXDecrement",
+        "AXShowMenu",
+        "AXConfirm",
+        "AXCancel",
+        "AXPick",
+        "AXRaise"
+      ],
+      "path": [
+        "AXScrollBar"
+      ],
+      "target": {
+        "attribute_api_role": "AXScrollBar",
+        "class": "NshAccessibilityScrollBar",
+        "desc": null,
+        "id": null,
+        "role": "AXScrollBar",
+        "subrole": null,
+        "title": null,
+        "value": "0"
+      }
+    },
+    "step": "big-list-scroll-to-last",
+    "t": 7.523
+  },
+  {
+    "result": {
+      "children": 77,
+      "first": "Row 1",
+      "last": "0",
+      "role": "AXScrollArea",
+      "row_count": null,
+      "rows_attr": null,
+      "texts": 77
+    },
+    "step": "big-list-after",
+    "t": 8.375
+  },
+  {
+    "result": {
+      "action": "AXScrollDownByPage",
+      "found": "methods:identifier",
+      "offered": false,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": null,
+        "id": "big-list",
+        "role": "AXScrollArea",
+        "subrole": null,
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "big-list-page-down",
+    "t": 8.492
+  },
+  {
+    "result": {
+      "children": 77,
+      "first": "Row 1",
+      "last": "0",
+      "role": "AXScrollArea",
+      "row_count": null,
+      "rows_attr": null,
+      "texts": 77
+    },
+    "step": "big-list-after-page",
+    "t": 9.35
+  },
+  {
+    "result": {
+      "after": "0",
+      "before": "0",
+      "settable_value": false
+    },
+    "step": "big-list-scrollbar-increment",
+    "t": 9.459
+  },
+  {
+    "result": {
+      "children": 77,
+      "first": "Row 1",
+      "last": "0",
+      "role": "AXScrollArea",
+      "row_count": null,
+      "rows_attr": null,
+      "texts": 77
+    },
+    "step": "big-list-after-increment",
+    "t": 10.107
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "tasks",
+        "id": "tab-tasks",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-tasks",
+    "t": 10.259
+  },
+  {
+    "result": {
+      "dump": "tasks",
+      "lines": 8,
+      "method_lines": 36,
+      "method_ms": 7.8,
+      "ms": 14.6,
+      "views": {
+        "classes": {
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshContainer": 1,
+          "NshInputPad": 1,
+          "NshTextField": 1,
+          "NshView": 46,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 3,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 126,
+        "views": "tasks"
+      }
+    },
+    "step": "dump-tasks",
+    "t": 11.325
+  },
+  {
+    "result": {
+      "task-1": "missing",
+      "task-1-delete": "methods:identifier",
+      "task-1-done": "methods:identifier",
+      "task-add": "methods:identifier",
+      "task-add-10k": "methods:identifier",
+      "task-input": "label",
+      "task-list": "methods:identifier",
+      "task-summary": "methods:identifier"
+    },
+    "step": "task-ids",
+    "t": 11.459
+  },
+  {
+    "result": {
+      "before": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Done: Read the vision",
+        "id": "task-1-done",
+        "role": "AXCheckBox",
+        "subrole": null,
+        "title": null,
+        "value": "0"
+      },
+      "press": {
+        "action": "AXPress",
+        "found": "methods:identifier",
+        "offered": true,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Done: Read the vision",
+          "id": "task-1-done",
+          "role": "AXCheckBox",
+          "subrole": null,
+          "title": null,
+          "value": "0"
+        }
+      }
+    },
+    "step": "press-task-1-done",
+    "t": 11.592
+  },
+  {
+    "result": {
+      "done": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Done: Read the vision",
+        "id": "task-1-done",
+        "role": "AXCheckBox",
+        "subrole": null,
+        "title": null,
+        "value": "1"
+      },
+      "summary": "5 tasks, 4 open · reruns 2 · rows made 5"
+    },
+    "step": "task-1-after",
+    "t": 12.225
+  },
+  {
+    "result": {
+      "attr": "AXValue",
+      "found": "label",
+      "settable": true
+    },
+    "step": "set-task-input",
+    "t": 12.342
+  },
+  {
+    "result": {
+      "action": "AXConfirm",
+      "found": "label",
+      "offered": false,
+      "target": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshFieldCell",
+        "desc": "New task",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": null,
+        "title": null,
+        "value": "Added through AX"
+      }
+    },
+    "step": "confirm-task-input",
+    "t": 12.675
+  },
+  {
+    "result": {
+      "input": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshFieldCell",
+        "desc": "New task",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": null,
+        "title": null,
+        "value": "Added through AX"
+      },
+      "summary": "5 tasks, 4 open · reruns 2 · rows made 5"
+    },
+    "step": "tasks-after-confirm",
+    "t": 13.325
+  },
+  {
+    "result": {
+      "found": "label",
+      "made_first_responder": true,
+      "responder": "NshFieldEditor",
+      "view": "NshTextField"
+    },
+    "step": "type-task",
+    "t": 13.442
+  },
+  {
+    "result": {
+      "responder": "NshFieldEditor"
+    },
+    "step": "submit-typed-task",
+    "t": 13.762
+  },
+  {
+    "result": {
+      "rows": {
+        "children": 19,
+        "first": "1",
+        "last": "0",
+        "role": "AXScrollArea",
+        "row_count": null,
+        "rows_attr": null,
+        "texts": 13
+      },
+      "summary": "6 tasks, 5 open · reruns 4 · rows made 5"
+    },
+    "step": "tasks-after-typing",
+    "t": 14.409
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "text",
+        "id": "tab-text",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-text",
+    "t": 14.546
+  },
+  {
+    "result": {
+      "dump": "text",
+      "lines": 9,
+      "method_lines": 36,
+      "method_ms": 7.2,
+      "ms": 19.0,
+      "views": {
+        "classes": {
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshInputPad": 2,
+          "NshTextField": 2,
+          "NshView": 46,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 4,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 128,
+        "views": "text"
+      }
+    },
+    "step": "dump-text",
+    "t": 15.592
+  },
+  {
+    "result": {
+      "found": "label",
+      "made_first_responder": true,
+      "responder": "NshFieldEditor",
+      "view": "NshTextField"
+    },
+    "step": "type-rtl",
+    "t": 15.729
+  },
+  {
+    "result": {
+      "echo": "RTL value:  עוד | LTR value: Hello",
+      "rtl": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshFieldCell",
+        "desc": "Right-to-left field",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": null,
+        "title": null,
+        "value": " עוד"
+      }
+    },
+    "step": "text-after",
+    "t": 16.158
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "controls",
+        "id": "tab-controls",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-controls",
+    "t": 16.275
+  },
+  {
+    "result": {
+      "dump": "controls",
+      "lines": 10,
+      "method_lines": 61,
+      "method_ms": 8.8,
+      "ms": 26.0,
+      "views": {
+        "classes": {
+          "NSClipView": 1,
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSScrollView": 1,
+          "NSScroller": 1,
+          "NSTextField": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshContainer": 1,
+          "NshInputPad": 2,
+          "NshSecureTextField": 1,
+          "NshTextView": 1,
+          "NshView": 42,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_NSTextContentView": 1,
+          "_NSTextRenderingSurfacesGroupView": 1,
+          "_NSTextSelectionView": 1,
+          "_NSTextViewportElementView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 4,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 134,
+        "views": "controls"
+      }
+    },
+    "step": "dump-controls",
+    "t": 17.292
+  },
+  {
+    "result": {
+      "checkbox": "methods:identifier",
+      "heading": "methods:identifier",
+      "notes": "label",
+      "password": "label",
+      "press-me": "methods:identifier",
+      "scroll": "methods:identifier",
+      "select": "label",
+      "slider": "label",
+      "status": "methods:identifier",
+      "switch": "methods:identifier"
+    },
+    "step": "control-ids",
+    "t": 17.431
+  },
+  {
+    "result": {
+      "before": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Wi-Fi",
+        "id": "switch",
+        "role": "AXCheckBox",
+        "subrole": "AXSwitch",
+        "title": null,
+        "value": "0"
+      },
+      "press": {
+        "action": "AXPress",
+        "found": "methods:identifier",
+        "offered": true,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Wi-Fi",
+          "id": "switch",
+          "role": "AXCheckBox",
+          "subrole": "AXSwitch",
+          "title": null,
+          "value": "0"
+        }
+      }
+    },
+    "step": "press-switch",
+    "t": 17.554
+  },
+  {
+    "result": {
+      "before": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Remember me",
+        "id": "checkbox",
+        "role": "AXCheckBox",
+        "subrole": null,
+        "title": null,
+        "value": "0"
+      },
+      "press": {
+        "action": "AXPress",
+        "found": "methods:identifier",
+        "offered": true,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Remember me",
+          "id": "checkbox",
+          "role": "AXCheckBox",
+          "subrole": null,
+          "title": null,
+          "value": "0"
+        }
+      }
+    },
+    "step": "press-checkbox",
+    "t": 17.979
+  },
+  {
+    "result": {
+      "before": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Volume",
+        "id": null,
+        "role": "AXSlider",
+        "subrole": null,
+        "title": null,
+        "value": "40"
+      },
+      "inc": {
+        "action": "AXIncrement",
+        "found": "label",
+        "offered": true,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Volume",
+          "id": null,
+          "role": "AXSlider",
+          "subrole": null,
+          "title": null,
+          "value": "40"
+        }
+      }
+    },
+    "step": "increment-slider",
+    "t": 18.393
+  },
+  {
+    "result": {
+      "after_inc": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Volume",
+        "id": null,
+        "role": "AXSlider",
+        "subrole": null,
+        "title": null,
+        "value": "41"
+      },
+      "set": {
+        "attr": "AXValue",
+        "found": "label",
+        "settable": false
+      }
+    },
+    "step": "set-slider",
+    "t": 18.825
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Press me",
+        "id": "press-me",
+        "role": "AXButton",
+        "subrole": null,
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "press-button",
+    "t": 19.275
+  },
+  {
+    "result": {
+      "press-me": {
+        "accessibilityPerformScrollToVisible": false,
+        "setAccessibilityFocused:": true,
+        "setAccessibilityValue:": false
+      },
+      "scroll": {
+        "accessibilityPerformScrollToVisible": false,
+        "setAccessibilityFocused:": false,
+        "setAccessibilityValue:": false
+      },
+      "select": {
+        "accessibilityPerformScrollToVisible": false,
+        "setAccessibilityFocused:": true,
+        "setAccessibilityValue:": false
+      },
+      "slider": {
+        "accessibilityPerformScrollToVisible": false,
+        "setAccessibilityFocused:": true,
+        "setAccessibilityValue:": false
+      },
+      "switch": {
+        "accessibilityPerformScrollToVisible": false,
+        "setAccessibilityFocused:": true,
+        "setAccessibilityValue:": false
+      }
+    },
+    "step": "settable-methods",
+    "t": 19.692
+  },
+  {
+    "result": {
+      "ax_value_after": "75"
+    },
+    "step": "set-slider-through-method",
+    "t": 19.819
+  },
+  {
+    "result": {
+      "status": "switch on · checkbox on · volume 41 · size medium · presses 1 · password 7 chars · notes 22 chars"
+    },
+    "step": "slider-status-after-set",
+    "t": 20.262
+  },
+  {
+    "result": {
+      "ax_focused_after": "1",
+      "first_responder": "NshView"
+    },
+    "step": "focus-button-through-method",
+    "t": 20.375
+  },
+  {
+    "result": {
+      "attr": "AXValue",
+      "found": "label",
+      "settable": true
+    },
+    "step": "set-password",
+    "t": 20.692
+  },
+  {
+    "result": {
+      "attr": "AXValue",
+      "found": "label",
+      "settable": true
+    },
+    "step": "set-notes",
+    "t": 21.025
+  },
+  {
+    "result": {
+      "checkbox": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Remember me",
+        "id": "checkbox",
+        "role": "AXCheckBox",
+        "subrole": null,
+        "title": null,
+        "value": "1"
+      },
+      "notes": {
+        "attribute_api_role": "AXTextArea",
+        "class": "NshTextView",
+        "desc": "Notes",
+        "id": null,
+        "role": "AXTextArea",
+        "subrole": null,
+        "title": null,
+        "value": "Notes set\nthrough AX"
+      },
+      "password": {
+        "attribute_api_role": "AXTextField",
+        "class": "NshSecureFieldCell",
+        "desc": "Password",
+        "id": null,
+        "role": "AXTextField",
+        "subrole": "AXSecureTextField",
+        "title": null,
+        "value": ""
+      },
+      "slider": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Volume",
+        "id": null,
+        "role": "AXSlider",
+        "subrole": null,
+        "title": null,
+        "value": "75"
+      },
+      "status": "switch on · checkbox on · volume 41 · size medium · presses 1 · password 7 chars · notes 20 chars",
+      "switch": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Wi-Fi",
+        "id": "switch",
+        "role": "AXCheckBox",
+        "subrole": "AXSwitch",
+        "title": null,
+        "value": "1"
+      }
+    },
+    "step": "status-after",
+    "t": 21.358
+  },
+  {
+    "result": {
+      "found": "label",
+      "made_first_responder": true,
+      "responder": "NshTextView",
+      "view": "NshTextView"
+    },
+    "step": "type-notes",
+    "t": 21.503
+  },
+  {
+    "result": {
+      "notes": {
+        "attribute_api_role": "AXTextArea",
+        "class": "NshTextView",
+        "desc": "Notes",
+        "id": null,
+        "role": "AXTextArea",
+        "subrole": null,
+        "title": null,
+        "value": "Notes set\nthrough AX typed"
+      },
+      "status": "switch on · checkbox on · volume 41 · size medium · presses 1 · password 7 chars · notes 26 chars"
+    },
+    "step": "notes-after-typing",
+    "t": 21.95
+  },
+  {
+    "result": {
+      "before": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Size",
+        "id": null,
+        "role": "AXComboBox",
+        "subrole": null,
+        "title": null,
+        "value": "Medium"
+      },
+      "show_menu": {
+        "action": "AXShowMenu",
+        "found": "label",
+        "offered": false,
+        "target": {
+          "attribute_api_role": "AXUnknown",
+          "class": "NshView",
+          "desc": "Size",
+          "id": null,
+          "role": "AXComboBox",
+          "subrole": null,
+          "title": null,
+          "value": "Medium"
+        }
+      }
+    },
+    "step": "select-show-menu",
+    "t": 22.075
+  },
+  {
+    "result": {
+      "dump": {
+        "dump": "controls-select-open",
+        "lines": 10,
+        "method_lines": 61,
+        "method_ms": 9.9,
+        "ms": 17.1
+      },
+      "windows": {
+        "classes": {
+          "NSClipView": 1,
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSScrollView": 1,
+          "NSScroller": 1,
+          "NSTextField": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshContainer": 1,
+          "NshInputPad": 2,
+          "NshSecureTextField": 1,
+          "NshTextView": 1,
+          "NshView": 42,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_NSTextContentView": 1,
+          "_NSTextRenderingSurfacesGroupView": 1,
+          "_NSTextSelectionView": 1,
+          "_NSTextViewportElementView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 4,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 134,
+        "views": "controls-select-open"
+      }
+    },
+    "step": "select-open",
+    "t": 22.912
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "label",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Size",
+        "id": null,
+        "role": "AXComboBox",
+        "subrole": null,
+        "title": null,
+        "value": "Medium"
+      }
+    },
+    "step": "select-press",
+    "t": 23.045
+  },
+  {
+    "result": {
+      "dump": "controls-select-press",
+      "lines": 11,
+      "method_lines": 66,
+      "method_ms": 10.8,
+      "ms": 18.0
+    },
+    "step": "select-open-after-press",
+    "t": 23.891
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "label",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": null,
+        "id": null,
+        "role": "AXStaticText",
+        "subrole": null,
+        "title": null,
+        "value": "Large"
+      }
+    },
+    "step": "select-pick-large",
+    "t": 24.029
+  },
+  {
+    "result": {
+      "select": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "Size",
+        "id": null,
+        "role": "AXComboBox",
+        "subrole": null,
+        "title": null,
+        "value": "Large"
+      },
+      "status": "switch on · checkbox on · volume 41 · size large · presses 1 · password 7 chars · notes 26 chars"
+    },
+    "step": "controls-after",
+    "t": 24.891
+  },
+  {
+    "result": {
+      "action": "AXScrollDownByPage",
+      "found": "methods:identifier",
+      "offered": false,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": null,
+        "id": "scroll",
+        "role": "AXScrollArea",
+        "subrole": null,
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "scroll-view-page-down",
+    "t": 25.025
+  },
+  {
+    "result": {
+      "children": 31,
+      "first": "Scroll row 1",
+      "last": "0",
+      "role": "AXScrollArea",
+      "row_count": null,
+      "rows_attr": null,
+      "texts": 31
+    },
+    "step": "scroll-view-after",
+    "t": 25.641
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "visuals",
+        "id": "tab-visuals",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-visuals",
+    "t": 25.75
+  },
+  {
+    "result": {
+      "dump": "visuals",
+      "lines": 7,
+      "method_lines": 19,
+      "method_ms": 4.7,
+      "ms": 11.8
+    },
+    "step": "dump-visuals",
+    "t": 26.814
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "motion",
+        "id": "tab-motion",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-motion",
+    "t": 26.941
+  },
+  {
+    "result": {
+      "dump": "motion",
+      "lines": 7,
+      "method_lines": 29,
+      "method_ms": 6.2,
+      "ms": 11.2
+    },
+    "step": "dump-motion",
+    "t": 28.474
+  },
+  {
+    "result": {
+      "action": "AXPress",
+      "found": "methods:identifier",
+      "offered": true,
+      "target": {
+        "attribute_api_role": "AXUnknown",
+        "class": "NshView",
+        "desc": "scroll",
+        "id": "tab-scroll",
+        "role": "AXRadioButton",
+        "subrole": "AXTabButton",
+        "title": null,
+        "value": null
+      }
+    },
+    "step": "tab-scroll",
+    "t": 28.595
+  },
+  {
+    "result": {
+      "dump": "scroll",
+      "lines": 7,
+      "method_lines": 144,
+      "method_ms": 21.1,
+      "ms": 16.9,
+      "views": {
+        "classes": {
+          "NSHardPocketView": 2,
+          "NSKVONotifying_NSRemoteView": 1,
+          "NSKVONotifying_NSScrollPocket": 2,
+          "NSKVONotifying_NSTextField": 2,
+          "NSKVONotifying_NSThemeFrame": 2,
+          "NSKVONotifying_NSTitlebarContainerView": 2,
+          "NSKVONotifying_NSTitlebarView": 2,
+          "NSKVONotifying__NSThemeCloseWidget": 2,
+          "NSKVONotifying__NSThemeWidget": 2,
+          "NSKVONotifying__NSThemeZoomWidget": 2,
+          "NSKVONotifying__NSTitlebarDecorationView": 2,
+          "NSNextStepFrame": 1,
+          "NSThemeWidgetZoomMenuRemoteView": 1,
+          "NSTitlebarBackgroundView": 2,
+          "NSView": 19,
+          "NSVisualEffectView": 3,
+          "NshContainer": 3,
+          "NshView": 168,
+          "_NSScrollViewContentBackgroundView": 2,
+          "_TtC6AppKitP33_72EBFCF981BE77E1C6F26FD717D0893922NSTextFieldSimpleLabel": 2,
+          "_TtC6AppKitP33_EC3F85FAB7755D56E669206D2B17725B26_NSLayerBasedFillColorView": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketBlur": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PocketMask": 2,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B10PortalView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B12BackdropView": 4,
+          "_TtCC6AppKit14NSScrollPocketP33_EC3F85FAB7755D56E669206D2B17725B19LuminanceAdjustment": 2,
+          "_TtGC6AppKit18_NSCoreHostingViewVS_15ThemeWidgetView_": 6
+        },
+        "lines": 247,
+        "views": "scroll"
+      }
+    },
+    "step": "dump-scroll",
+    "t": 29.608
+  },
+  {
+    "result": {
+      "first_responder": "NshView"
+    },
+    "step": "focus-at-end",
+    "t": 29.758
+  }
+]

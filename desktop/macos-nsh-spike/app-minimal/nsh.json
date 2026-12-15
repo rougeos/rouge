@@ -1,0 +1,8 @@
+{
+  "name": "nshmin",
+  "id": "dev.example.nshmin",
+  "version": "0.1.0",
+  "build": 1,
+  "dataDir": "${homeDir}/nshmin-data",
+  "logDir": "${homeDir}/nshmin-logs"
+}

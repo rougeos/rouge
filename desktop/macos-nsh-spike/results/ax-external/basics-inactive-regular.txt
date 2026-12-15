@@ -1,0 +1,2 @@
+windows: 0 (AXWindows: 0)
+focused: AXApplication id=

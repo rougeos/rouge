@@ -1,0 +1,5 @@
+# screen — through the accessibility server (AXUIElementCreateApplication of this process), trusted=1
+# AXWindows: 0
+# AXFocusedUIElement: AXApplication
+AXApplication title="plainwindow" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1 frame=
+# 2 elements in 2 ms

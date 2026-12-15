@@ -1,0 +1,7 @@
+# screen — through the accessibility server (AXUIElementCreateApplication of this process), trusted=1
+# AXWindows: 1
+AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1 frame=
+  AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1 frame=
+    AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1 frame=
+      AXApplication title="nshdemo" settable=[Frontmost,EnhancedUserInterface,Hidden] params=1 frame=
+# ... the same AXApplication line repeats to the depth limit

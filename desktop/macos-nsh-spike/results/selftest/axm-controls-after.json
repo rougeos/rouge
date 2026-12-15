@@ -1,0 +1,1653 @@
+{
+  "actions": [],
+  "attributes": {
+    "AXChildren": {
+      "count": 2
+    },
+    "AXDescription": "nshdemo",
+    "AXEnabled": 0,
+    "AXExpanded": 0,
+    "AXFocused": 0,
+    "AXFrame": "NSRect: {{0, 0}, {0, 0}}",
+    "AXIndex": 0,
+    "AXInsertionPointLineNumber": 0,
+    "AXNumberOfCharacters": 0,
+    "AXRequired": 0,
+    "AXRole": "AXApplication",
+    "AXRoleDescription": "application",
+    "AXSelected": 0,
+    "AXSelectedTextRange": "NSRange: {0, 0}",
+    "AXTitle": "nshdemo",
+    "AXVisibleCharacterRange": "NSRange: {0, 0}"
+  },
+  "children": [
+    {
+      "actions": [
+        "AXRaise"
+      ],
+      "attributes": {
+        "AXChildren": {
+          "count": 17
+        },
+        "AXDescription": "NSH demo",
+        "AXEnabled": 0,
+        "AXExpanded": 0,
+        "AXFocused": 0,
+        "AXFrame": "NSRect: {{2695, -37}, {1000, 792}}",
+        "AXIndex": 0,
+        "AXInsertionPointLineNumber": 0,
+        "AXNumberOfCharacters": 0,
+        "AXRequired": 0,
+        "AXRole": "AXWindow",
+        "AXRoleDescription": "standard window",
+        "AXSelected": 0,
+        "AXSelectedTextRange": "NSRange: {0, 0}",
+        "AXSubrole": "AXStandardWindow",
+        "AXTitle": "NSH demo",
+        "AXVisibleCharacterRange": "NSRange: {0, 0}"
+      },
+      "children": [
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 8
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2695, 677}, {1000, 46}}",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXTabGroup",
+            "AXRoleDescription": "tab group",
+            "AXSelected": 0,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "basics",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2707, 686}, {74, 29}}",
+                "AXIdentifier": "tab-basics",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "tasks",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2785, 686}, {68.5, 29}}",
+                "AXIdentifier": "tab-tasks",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "text",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2857.5, 686}, {59.5, 29}}",
+                "AXIdentifier": "tab-text",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "visuals",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2921, 686}, {78, 29}}",
+                "AXIdentifier": "tab-visuals",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "motion",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3003, 686}, {77, 29}}",
+                "AXIdentifier": "tab-motion",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "controls",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3084, 686}, {87, 29}}",
+                "AXIdentifier": "tab-controls",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 1,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "scroll",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3175, 686}, {68.5, 29}}",
+                "AXIdentifier": "tab-scroll",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "fields",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3247.5, 686}, {70.5, 29}}",
+                "AXIdentifier": "tab-fields",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXRadioButton",
+                "AXRoleDescription": "tab",
+                "AXSelected": 0,
+                "AXSubrole": "AXTabButton",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2711, 629}, {468, 32}}",
+            "AXIdentifier": "heading",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXHeading",
+            "AXRoleDescription": "heading",
+            "AXSelected": 0,
+            "AXValue": "Controls",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Wi-Fi",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2711, 593}, {468, 24}}",
+            "AXIdentifier": "switch",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXCheckBox",
+            "AXRoleDescription": "switch",
+            "AXSelected": 0,
+            "AXSubrole": "AXSwitch",
+            "AXValue": 1,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Remember me",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2711, 561}, {468, 20}}",
+            "AXIdentifier": "checkbox",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXCheckBox",
+            "AXRoleDescription": "checkbox",
+            "AXSelected": 0,
+            "AXValue": 1,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress",
+            "AXIncrement",
+            "AXDecrement"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Volume",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2876.5, 532.5}, {16, 16}}",
+            "AXInsertionPointLineNumber": 0,
+            "AXMaxValue": 100,
+            "AXMinValue": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXSlider",
+            "AXRoleDescription": "slider",
+            "AXSelected": 0,
+            "AXValue": 75,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{3139, 532}, {40, 17}}",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXStaticText",
+            "AXRoleDescription": "text",
+            "AXSelected": 0,
+            "AXValue": "41",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 2
+            },
+            "AXDescription": "Size",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 1,
+            "AXFrame": "NSRect: {{2711, 484}, {192, 36}}",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXComboBox",
+            "AXRoleDescription": "combo box",
+            "AXSelected": 0,
+            "AXValue": "Large",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2724, 493.5}, {37, 17}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Large",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2883.5, 493.5}, {6.5, 17}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "▾",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Press me",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2711, 439}, {91.5, 33}}",
+            "AXIdentifier": "press-me",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "button",
+            "AXSelected": 0,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXShowMenu"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Password",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2723, 400}, {444, 19}}",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXPlaceholderValue": "Password",
+            "AXRequired": 0,
+            "AXRole": "AXTextField",
+            "AXRoleDescription": "secure text field",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSubrole": "AXSecureTextField",
+            "AXValue": "",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshSecureFieldCell",
+          "element": true,
+          "parameterized": [
+            "AXBoundsForRange"
+          ],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXScrollLeftByPage",
+            "AXScrollRightByPage",
+            "AXScrollUpByPage",
+            "AXScrollDownByPage"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 1
+            },
+            "AXEnabled": 0,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2724, 293}, {442, 78}}",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXScrollArea",
+            "AXRoleDescription": "scroll area",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [
+            {
+              "actions": [
+                "AXShowMenu"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXDescription": "Notes",
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2724, 293}, {442, 78}}",
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 1,
+                "AXNumberOfCharacters": 26,
+                "AXRequired": 0,
+                "AXRole": "AXTextArea",
+                "AXRoleDescription": "text entry area",
+                "AXSelected": 0,
+                "AXSelectedText": "",
+                "AXSelectedTextRange": "NSRange: {26, 0}",
+                "AXValue": "Notes set\nthrough AX typed",
+                "AXVisibleCharacterRange": "NSRange: {0, 26}"
+              },
+              "children": [],
+              "class": "NshTextView",
+              "element": true,
+              "parameterized": [
+                "AXLineForIndex",
+                "AXRangeForLine",
+                "AXStringForRange",
+                "AXRangeForPosition",
+                "AXRangeForIndex",
+                "AXBoundsForRange",
+                "AXRTFForRange",
+                "AXStyleRangeForIndex",
+                "AXAttributedStringForRange",
+                "AXSharedTextElementForIndex"
+              ],
+              "settable": []
+            }
+          ],
+          "class": "NSScrollView",
+          "element": true,
+          "parameterized": [
+            "AXScrollToShowDescendant"
+          ],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2711, 238}, {468, 34}}",
+            "AXIdentifier": "status",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXStaticText",
+            "AXRoleDescription": "text",
+            "AXSelected": 0,
+            "AXValue": "switch on · checkbox on · volume 41 · size large · presses 1 · password 7 chars · notes 26 chars",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{3203, 617}, {468, 36}}",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXStaticText",
+            "AXRoleDescription": "text",
+            "AXSelected": 0,
+            "AXValue": "Scroll view, 30 rows",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 31
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{3203, -13}, {468, 630}}",
+            "AXIdentifier": "scroll",
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXScrollArea",
+            "AXRoleDescription": "scroll area",
+            "AXSelected": 0,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 584}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 1",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 555}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 2",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 526}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 3",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 497}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 4",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 468}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 5",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 439}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 6",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 410}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 7",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 381}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 8",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 352}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 9",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 323}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 10",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 294}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 11",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 265}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 12",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 236}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 13",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 207}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 14",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 178}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 15",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 149}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 16",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 120}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 17",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 91}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 18",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 62}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 19",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 33}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 20",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, 4}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 21",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -25}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 22",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -54}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 23",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -83}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 24",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -112}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 25",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -141}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 26",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -170}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 27",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -199}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 28",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -228}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 29",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3211, -257}, {452, 25}}",
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXStaticText",
+                "AXRoleDescription": "text",
+                "AXSelected": 0,
+                "AXValue": "Scroll row 30",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [
+                "AXPress",
+                "AXIncrement",
+                "AXDecrement",
+                "AXShowMenu"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{3661, -13}, {10, 630}}",
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXScrollBar",
+                "AXRoleDescription": "scroll bar",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXValue": 0,
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NshAccessibilityScrollBar",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "NshView",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2703, 731}, {16, 16}}",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "close button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSubrole": "AXCloseButton",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "_NSThemeCloseWidgetCell",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress",
+            "AXZoomWindow",
+            "AXShowMenu"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 1
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2749, 731}, {16, 16}}",
+            "AXHelp": "this button also has an action to zoom the window",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "full screen button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSubrole": "AXFullScreenButton",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{2750, 732}, {14, 14}}",
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXRequired": 0,
+                "AXRole": "AXGroup",
+                "AXRoleDescription": "group",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXVisibleCharacterRange": "NSRange: {0, 0}"
+              },
+              "children": [],
+              "class": "NSThemeWidgetZoomMenuRemoteView",
+              "element": true,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "_NSThemeZoomWidgetCell",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{2726, 731}, {16, 16}}",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "minimize button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSubrole": "AXMinimizeButton",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}"
+          },
+          "children": [],
+          "class": "_NSThemeWidgetCell",
+          "element": true,
+          "parameterized": [],
+          "settable": []
+        }
+      ],
+      "class": "NSKVONotifying_NshWindow",
+      "element": true,
+      "parameterized": [],
+      "settable": []
+    }
+  ],
+  "class": "NSKVONotifying_NSApplication",
+  "element": true,
+  "parameterized": [],
+  "settable": []
+}

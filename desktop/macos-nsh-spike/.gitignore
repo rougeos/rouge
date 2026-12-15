@@ -1,0 +1,5 @@
+# Build output, caches and runs live in the main checkout's build/macos-nsh/ (dev/env.sh).
+# NSH's generated project folders and our scripts' caches:
+.nsh/
+__pycache__/
+dev/axinject/target/
