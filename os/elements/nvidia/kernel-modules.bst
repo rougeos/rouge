@@ -10,12 +10,14 @@
 # stages the same kernel source, takes the configuration the kernel was
 # built with (/usr/lib/modules/<version>/config), checks that the same
 # toolchain gives the same configuration back, and runs `make
-# modules_prepare`. The kernel has no MODVERSIONS, so a module carries no
-# symbol checksums; what ties the modules to the exact kernel is the
-# version string (vermagic), checked here against the kernel's own
-# modules, and the symbols, checked with depmod against the kernel's
-# System.map (from the relink kit) and its modules. A kernel update
-# rebuilds this element, because it depends on the kernel.
+# modules_prepare`, with the kernel's own Module.symvers (installed beside
+# the relink kit, never in the image). The kernel has no MODVERSIONS, so a
+# module carries no symbol checksums; what ties the modules to the exact
+# kernel is the version string (vermagic), checked here against the
+# kernel's own modules, and the symbols, checked by modpost against
+# Module.symvers and again with depmod against the kernel's System.map and
+# its modules. A kernel update rebuilds this element, because it depends
+# on the kernel.
 kind: manual
 
 build-depends:
@@ -90,16 +92,17 @@ config:
     cmp .config "${kmods}/config" || { diff "${kmods}/config" .config | head -40; echo "the configuration differs from the kernel's" >&2; exit 1; }
     [ "$(make -s kernelrelease)" = "${rel}" ] || { echo "kernel release $(make -s kernelrelease), image has ${rel}" >&2; exit 1; }
     make -j"${MAXJOBS}" modules_prepare
+    # Nvidia's build refuses to run without it, and its configuration tests
+    # read it to learn which symbols the kernel exports.
+    cp "${kit}/Module.symvers" Module.symvers
     cd ..
 
-    # Nvidia's modules. No Module.symvers exists for this tree, so modpost
-    # cannot resolve the kernel's symbols and only warns; depmod checks them
-    # below instead.
+    # Nvidia's modules.
     # BuildStream's default compiler and linker flags are for user space;
     # Nvidia's makefiles pass LDFLAGS straight to ld, which refuses
     # "-Wl,-z,relro,-z,now". The modules get only their own flags.
     env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS \
-      make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux" KBUILD_MODPOST_WARN=1
+      make -C nvidia -j"${MAXJOBS}" modules SYSSRC="$(pwd)/linux"
 
     dest="%{install-root}${kmods}/extra"
     install -d "${dest}"
@@ -117,7 +120,7 @@ config:
     done
 
     # Every symbol the modules need must exist in the kernel or in a module
-    # of the image (what modpost would have checked with Module.symvers).
+    # of the image, checked once more as the image will load them.
     t=$(mktemp -d)
     mkdir -p "${t}/usr/lib/modules"
     cp -a "${kmods}" "${t}/usr/lib/modules/"

@@ -148,6 +148,11 @@ config:
     python3 .rouge/relink-kit record "${image}" "${kit}"
     python3 .rouge/relink-kit check "${image}" "${kit}"
     install -m755 .rouge/relink-kit "${kit}/relink-kit"
+    # The kernel's table of exported symbols, for modules built outside the
+    # tree against this kernel (Nvidia's, nvidia/kernel-modules.bst): their
+    # build checks symbols against it, and Nvidia's configuration tests read
+    # it to see which symbols the kernel exports. Never in the image.
+    install -m644 Module.symvers "${kit}/Module.symvers"
     du -sh "${kit}"
 
 public:
