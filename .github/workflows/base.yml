@@ -274,7 +274,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: write
     uses: ./.github/workflows/lab.yml
+    # The lab-signing environment's secrets reach a called workflow only
+    # when the caller passes secrets on (they arrived empty without this).
+    secrets: inherit
     with:
       run-id: ${{ github.run_id }}
 

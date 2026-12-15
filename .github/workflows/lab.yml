@@ -9,6 +9,11 @@
 # product machine may trust the lab certificates. The integrity and repro
 # jobs keep their own per-run throwaway keys and never name this
 # environment.
+#
+# The same sealed image is also pushed to the registry as its own package,
+# ghcr.io/rougeos/rouge-lab (tagged by commit, plus the moving tag `lab`),
+# so an installed lab machine updates through bootc instead of a reinstall
+# (lab/update.sh). Never under the product name.
 name: lab
 
 on:
@@ -30,6 +35,10 @@ jobs:
     runs-on: ubuntu-24.04
     environment: lab-signing
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      packages: write
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -58,6 +67,9 @@ jobs:
         LAB_MODULE_KEY: ${{ secrets.LAB_MODULE_KEY }}
       run: |
         k="$RUNNER_TEMP/lab-keys"
+        if [ -z "$LAB_DB_KEY" ] || [ -z "$LAB_MODULE_KEY" ]; then
+          echo "the lab-signing secrets are empty here (the caller must pass secrets: inherit)"; exit 1
+        fi
         install -d -m 700 "$k"
         cp lab/keys/db.crt lab/keys/db-trust-next.crt lab/keys/module.crt lab/keys/module.der lab/keys/module-trust-next.der lab/keys/guid "$k/"
         ( umask 077
@@ -85,11 +97,27 @@ jobs:
         else
           echo "sealing twice with the lab key gave DIFFERENT results" | tee out/seal-determinism.txt
         fi
+    - name: The sealed image holds no lab private key
+      run: |
+        # The image is published (ghcr.io/rougeos/rouge-lab). Search its
+        # files for a line of each private key (file names are printed,
+        # never the key), and list any file holding a private key at all.
+        k="$RUNNER_TEMP/lab-keys"
+        m=$(sudo podman image mount localhost/rouge-test:lab)
+        hits=$(sudo grep -rlF -e "$(sudo sed -n 2p "$k/db.key")" -e "$(sudo sed -n 2p "$k/module.key")" "$m" 2>/dev/null || true)
+        sudo grep -rl -E -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' "$m" 2>/dev/null | sed "s|^$m||" > out/image-private-key-files.txt || true
+        sudo podman image unmount localhost/rouge-test:lab >/dev/null
+        echo "files holding any private key (expected: none of ours): $(wc -l < out/image-private-key-files.txt)"
+        cat out/image-private-key-files.txt
+        if [ -n "$hits" ]; then echo "a lab private key is inside the image"; exit 1; fi
+        echo "no lab private key in the image"
     - name: Delete the private keys
       if: always()
       run: |
         sudo rm -f "$RUNNER_TEMP/lab-keys/db.key" "$RUNNER_TEMP/lab-keys/module.key"
-        ls "$RUNNER_TEMP/lab-keys" 2>/dev/null | grep -c '\.key$' | sed 's/^/private keys left: /'
+        left=$(find "$RUNNER_TEMP/lab-keys" -name '*.key' 2>/dev/null | wc -l)
+        echo "private keys left: $left"
+        [ "$left" -eq 0 ]
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:lab out/lab.raw 12G 1G 2>&1 | tee out/install-lab.log
@@ -127,3 +155,14 @@ jobs:
         retention-days: 14
     - name: Sealing must be deterministic
       run: grep -q '^sealing with the lab key is deterministic' out/seal-determinism.txt
+    - name: Publish the sealed image as ghcr.io/rougeos/rouge-lab
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        ref=ghcr.io/rougeos/rouge-lab
+        printf '%s\n' "$GH_TOKEN" | sudo skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+        sudo skopeo copy --digestfile out/rouge-lab.digest containers-storage:localhost/rouge-test:lab "docker://$ref:${{ github.sha }}"
+        sudo skopeo copy "docker://$ref:${{ github.sha }}" "docker://$ref:lab"
+        sudo skopeo logout ghcr.io
+        echo "$ref:${{ github.sha }} @ $(cat out/rouge-lab.digest)" | tee -a "$GITHUB_STEP_SUMMARY"
+        sudo skopeo inspect --raw "docker://$ref:lab" | jq -r '.layers[] | "layer \(.digest) \(.size) bytes"' | tee -a "$GITHUB_STEP_SUMMARY" || true
