@@ -130,11 +130,12 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
 | [D135](D135-sleep-choices.md) | Sleep and power: targets accepted, key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
 | [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
-| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | decided | 2026-12-14 |
+| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | refined by D142 | 2026-12-14 |
 | [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
 | [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
 | [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
 | [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | refined | 2026-12-15 |
+| [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
 
 ### Agents and safety
 

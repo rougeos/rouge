@@ -1,12 +1,12 @@
 ---
 id: D137
 title: One image, with a profile per machine, instead of an image per hardware configuration
-status: decided
+status: refined
 date: 2026-12-14
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D142]
 specs:
   - specs/27-certification.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 Hardware differences are handled by per-machine profiles inside a common image, chosen by detecting the machine, and not by building a separate image for each hardware configuration.
 
-**Status:** decided on 2026-12-14 by the owner, as a direction. How profiles are built, signed and selected is not designed, and none of it has been tried on our image.
+**Status:** refined on 2026-12-15 by [D142](D142-base-and-nvidia-images.md): Nvidia's driver is delivered as a second image built and released with the base, not as an addition to a common image; profiles remain for small differences. Originally decided on 2026-12-14 by the owner, as a direction. How profiles are built, signed and selected is not designed, and none of it has been tried on our image.
 
 ## Context
 
