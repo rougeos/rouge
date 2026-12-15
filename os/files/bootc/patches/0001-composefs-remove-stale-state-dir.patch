@@ -1,0 +1,58 @@
+composefs: remove a dropped deployment's state directory before reusing its digest
+
+When a deployment is dropped (it is neither booted, staged, rollback nor
+pinned any more), its boot entry and UKI are removed by the GC that runs
+when the next staged deployment is finalized, but that GC runs without
+pruning and leaves /sysroot/state/deploy/<digest>. A later update to an
+image with the same composefs digest, pulled under another manifest, goes
+straight to do_upgrade() and fails in write_composefs_state():
+
+  Writing composefs state: Failed to create symlink for /var: File exists
+
+validate_update() already removes such a directory when the image is
+still in the repository; do the same in do_upgrade() just before the
+state is written, once no live deployment has the digest.
+
+Carried on bootc 1.17.6 until upstream has a fix (spec 08 section 10.1).
+---
+diff --git a/crates/lib/src/bootc_composefs/update.rs b/crates/lib/src/bootc_composefs/update.rs
+index f673592e..c60dd4b4 100644
+--- a/crates/lib/src/bootc_composefs/update.rs
++++ b/crates/lib/src/bootc_composefs/update.rs
+@@ -480,6 +480,36 @@ pub(crate) async fn do_upgrade(
+     drop(mounted_fs);
+     drop(repo);
+ 
++    // A deployment that was dropped (no longer booted, staged, rollback or
++    // pinned) can leave its state directory behind: the GC run when the
++    // staged deployment is finalized does not prune state directories, and
++    // the next one with pruning only runs after write_composefs_state()
++    // below. If the new deployment has the same digest as that leftover
++    // (an update back to an image this machine ran before, pulled under a
++    // different manifest), write_composefs_state() fails with EEXIST on the
++    // /var symlink. No live deployment has this digest (checked above, and
++    // again here for the final ID), so the directory is stale: remove it,
++    // as validate_update() does for an image that is already pulled.
++    {
++        let deploy_hex = deploy_id.to_hex();
++        anyhow::ensure!(
++            !all_deployments
++                .iter()
++                .any(|d| d.deployment.verity == deploy_hex),
++            "Target image has the same fs-verity digest as an existing deployment"
++        );
++        let state_dir = storage
++            .physical_root
++            .open_dir(STATE_DIR_RELATIVE)
++            .context("Opening state dir")?;
++        if state_dir.exists(&deploy_hex) {
++            tracing::info!("Removing stale state directory for {deploy_hex}");
++            state_dir
++                .remove_dir_all(&deploy_hex)
++                .context("Removing stale state directory")?;
++        }
++    }
++
+     let staged_state = StagedDeployment {
+         depl_id: deploy_id.to_hex(),
+         finalization_locked: opts.download_only,
