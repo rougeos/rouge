@@ -303,13 +303,14 @@ def part_o():
                     "cryptsetup status rouge-machine-area | grep -E 'type|cipher|size|loop|device'; "
                     "stat -c '%s %n' /var/lib/rouge/machine/machine.area; "
                     "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/area; "
-                    "ls -A /var/lib/rouge/area; ls -lA /var/lib/rouge/area/accounts; "
+                    "echo \"area: $(ls -A /var/lib/rouge/area | tr '\\n' ' ')\"; ls -lA /var/lib/rouge/area/accounts; "
                     "stat -c '%a %U %n' /var/lib/rouge/area/accounts/key; "
                     "ls -l /run/systemd/userdb/; "
                     "cryptsetup luksDump /var/lib/rouge/machine/machine.area | grep -E '^Keyslots|^  [0-9]+: luks2|^Tokens' ; "
                     "journalctl -b -o cat -u rouge-machine-area --no-pager | tail -5")
     ok = (out.count("active") >= 2 and "btrfs" in out and "accounts" in out and "shared" in out
-          and "LUKS2" in out and "600 root" in out and "io.rouge.Accounts" in out and "cards" not in out)
+          and "LUKS2" in out and "600 root" in out and "io.rouge.Accounts" in out
+          and re.search(r"^area: accounts shared *$", out, re.M) is not None)
     size_ok = re.search(r"^134217728 ", out, re.M) is not None
     record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and accounts/",
            "rouge-machine-area and rouge-accounts active; a 128 MiB LUKS2 image with btrfs inside, mounted; "

@@ -88,6 +88,10 @@ pub fn mount_top(user: &str) -> Res<PathBuf> {
         let dev = format!("/dev/mapper/{}", dm_name(user));
         mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
     }
+    // Private: /run is a shared mount, so without this /home/<user> (bound
+    // from here) would join this mount's peer group, the folders' own binds
+    // would propagate back under it, and it could not be unmounted.
+    mount(None, &st, None, libc::MS_PRIVATE, None)?;
     Ok(PathBuf::from(st))
 }
 

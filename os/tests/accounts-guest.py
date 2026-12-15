@@ -739,7 +739,10 @@ def cmd_diskuse(user):
     u = S["users"][user]
     img = f"/home/{user}.home"
     res = {"image_apparent": os.stat(img).st_size, "allocated_signed_out": allocated(img)}
-    cmd_prep(user, "in")
+    p = cmd_prep(user, "in")
+    if not is_open(user):
+        event("harness-diskuse-signin-failed", user=user, reply=p.get("reply"))
+        return res
     res["allocated_signed_in"] = allocated(img)
     path = f"/home/{user}/user/ag-diskuse"
     with open(path, "wb") as f:
