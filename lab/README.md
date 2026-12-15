@@ -111,7 +111,7 @@ Three firmware settings, all set from the running OS through `/sys/class/firmwar
 KVM facts found on the way:
 
 - The KVM can be restarted over SSH (`root`, the same password as its web interface, `reboot`); it is back in under a minute. Its USB state is in `/sys/class/udc/*/state` and its log in `/var/log/kvmd.log`.
-- After a restart the KVM gives no picture until a client holds its stream open (`/api/ws?stream=1`); screenshots return "Service Unavailable" until then.
+- The KVM gives no picture unless a client holds its stream open (`/api/ws?stream=1`); screenshots return "Service Unavailable" otherwise. `kvm.sh shot` handles this: when a snapshot is not an image it starts `lab/kvm-view.py`, which watches the stream for 15 minutes, and tries again.
 - `GET /api/atx` exists but reports `enabled: false`: no power-button control is attached.
 
 ## Care
