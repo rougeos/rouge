@@ -308,9 +308,15 @@ The orchestrator makes these. Nothing below has been edited.
   - Q121: proposed answer, sparse images with discard and a trim at sign-out, with the measurements of section 13. The reserve question is section 15, question 1.
   - D134: link this spec and its results.
   - New questions: section 15, questions 1 to 4.
-- **Spec 04 sections 1.1 and 3.**
-  - The users' partition is mounted at `/var/lib/rouge/homes`, not `/home`.
-  - `/home` is a tmpfs made at boot that holds only mount points.
+- **Spec 04, for the move of the images to `/var/lib/rouge/homes`** (section 2; security finding 1):
+  - Section 1.3, the layout diagram: `@homes → /var/lib/rouge/homes` (nodev, nosuid, noexec; root-only), and a new line `/home → tmpfs` holding only the mount points `/home/<user>`, made by the service at sign-in. The `cards/` lines go (section 3.6).
+  - Section 1.3, "Today's build": the users' subvolume is mounted at `/var/lib/rouge/homes`, and `/home` is in memory.
+  - Section 1.5 (boot to desktop), step 1: `@homes` is mounted at `/var/lib/rouge/homes`; `/home` is a tmpfs; homed's signing key is no longer derived (the area's `accounts/key` replaces it).
+  - Section 1.1: `/home/alice` is a mount point on an in-memory `/home`, not a directory on the partition, so nothing on the disk can stand in for it. Nothing changes for what the user sees.
+  - The account list (the table in section 5 and H4 in section 6): accounts come from the service's records, not from discovering `/home/*.home`. The images are in `/var/lib/rouge/homes/*.home`, read by the service only.
+  - Section 10 (wiping an account), step 2: the service destroys the key slots and removes `/var/lib/rouge/homes/<user>.home`; there is no `homectl remove`.
+  - The factory reset (section 10) is unchanged: it recreates `@homes` whatever it is mounted on.
+  - Agent containers and Flatpak sandboxes (section 9) keep `HOME=/home/<user>`; nothing there names the partition.
 - **The homed variant's known exposure** (section 19), to note where spec 23 describes the wrapper.
 - **Files outside this spec's own list, edited because the build needed them** (for review):
   - `os/project.conf` (the `accounts` option);
@@ -385,6 +391,38 @@ Today only root reaches the service, so "a user wipes only their own account unl
 ## 19. The reviews of 2026-12-15
 
 Two reviews of this branch, a crash-consistency review and a security review, found defects that were fixed with a test that failed before each fix (unit tests, the root-only folder tests, or guest tests O13 to O19). The finding-by-finding account, with runs, is in the report to the coordinator; this section keeps what the spec must say.
+
+**Finding by finding.** Commits: 9f72a1a (crash review), e8a82ec (security part A), 4276ca4 (security findings 2 and 6, section 18.1), 419db8d (a harness fix). "Unit" tests run with `cargo test`; "root" ones in a private mount namespace as root; O-tests in the VM. Each listed test was run on the code before its fix and failed there (O5 and O13 to O19 in run 49513187482, on the image of base run 49452993304), and passes after it.
+
+Crash-consistency review:
+
+| # | Finding | Status | Commit | Test |
+| --- | --- | --- | --- | --- |
+| 1 | Missing records can block recovery for good | Fixed: start-up takes an image back in before recovering a password or record change that has no record | 9f72a1a | unit `lost_records_during_a_password_change_are_taken_back_then_recovered` |
+| 2 | Image existence checks drop storage errors | Fixed: a failed lookup is an error, and no intent is dropped on it | 9f72a1a | unit `a_failed_image_lookup_drops_no_intent`, `a_failed_image_lookup_is_an_error_not_absent` |
+| 3 | An account can be committed without its recovery key reaching anyone | Fixed in part: every account gets a recovery key, with no way to leave it out. The window from step 6 to the reply stays and is stated (section 6.3); closing it is question 2 | 9f72a1a | unit `every_account_gets_a_recovery_key`; O5 and the harness's set-up (a creation without a recovery key fails) |
+| 4 | Recovery can take a visible rename for a durable one | Fixed: recovery `fsync`s the image on every path before it drops the intent, and the intent is removed only after an `fsync` of the records' directory | 9f72a1a | unit `recovery_makes_what_it_found_durable_before_dropping_the_intent` |
+| 5 | Reconciliation can write an obsolete record into the header | Fixed: the header is rewritten only under the user's lock, from the record read under it | 9f72a1a | unit `reconcile_never_writes_an_older_record_to_the_header` |
+| 6 | An interrupted creation can leave a device open | Fixed: undoing a creation closes its device first | 9f72a1a | unit `a_creation_cut_with_its_device_open_leaves_no_device` |
+| 7 | Repairing the lock is not repeatable | Fixed: every folder mount is made writable, whether it was just made or already there, before the root is made read-only | 9f72a1a, e8a82ec | root `lock_repair_makes_a_read_only_folder_writable` |
+| 8 | Part P can accept an inconclusive check | Fixed in the harness: any refusal other than a wrong password is its own outcome and fails the part; `ImageMismatch` too | 9f72a1a, 4276ca4 | **No test of the harness itself.** The Part P runs after the fix show the outcome counted (section 13) |
+| 9 | The model does not establish real storage durability | Accepted as a limit, stated above. The recovery test now checks which steps each recovery reached; a kill counts only if it came before the reply | 9f72a1a | **No test for torn writes, failed `fsync` or reordering** |
+
+Security review:
+
+| # | Finding | Status | Commit | Test |
+| --- | --- | --- | --- | --- |
+| 1 | Links on the users' partition followed as root (bind over a system path, chmod, wipe of another account) | Fixed: the partition moved off `/home`; images opened without links and used by descriptor; mount points on a tmpfs (section 2) | e8a82ec | O13, O14, O15 |
+| 2 | An image is not bound to its account | Fixed (section 18.1) | 4276ca4 | unit `only_the_accounts_own_image_and_slots_pass`, `the_full_check_holds_at_every_interruption_of_a_password_change`, `…_of_a_creation`; O16, O17, O18 |
+| 3 | Anyone can stall sign-in through the userdb socket | Fixed: request size and time, connection caps per UID and in all, small thread stacks, `LimitNOFILE`, abort on panic (section 9) | e8a82ec, 4276ca4 | unit `an_endless_request_is_cut_off`, `one_user_holds_a_bounded_number_of_connections`. **No test** of a flood against the running service in the VM, nor of a panic ending the process |
+| 4 | A crafted header copy panics the service at every start | Fixed: every parse returns an error; a bad image costs only its account | e8a82ec | unit `hostile_tokens_and_records_are_errors_not_panics` (a table of bad tokens and records). **No VM test** with a crafted header on the partition |
+| 5 | The inside of a folder is trusted by root code | Fixed: descriptors only, `openat2` beneath without links, file types checked, no waits on user files (section 2) | e8a82ec | root `a_folder_that_is_a_link_is_refused_and_binds_nothing`, `a_fifo_in_place_of_a_folder_is_refused_without_waiting`, `the_folder_copy_never_follows_a_link`. **No VM test** with a folder changed offline |
+| 6 | Header copies can be replayed; nothing revokes a wiped account | Fixed: `revoked` in the area. Limit: if the area loses `revoked` but keeps its key, a replay is taken in (section 18.3) | 4276ca4 | unit `a_wiped_accounts_image_is_not_taken_back`; O19 |
+| 7 | Display name from the folder unchecked | Fixed: checked on every parse and every request (no control character, no `:`, at most 256 characters) | e8a82ec | unit `hostile_tokens_and_records_are_errors_not_panics` (its `realName` rows) |
+| 8 | Secrets in memory and output | Fixed: passwords and recovery keys zeroed in requests, replies and the client; volume key zeroed on drop; no core dumps; the client keeps a recovery key out of the journal | e8a82ec, 4276ca4 | **No test.** Read in code only |
+| 9 | Sign-out signals PIDs that may be reused | Fixed: signals go through a pidfd, after the owner is checked again | e8a82ec | **No test** |
+| — | Who may call what (item 1) | Not built: proposal in section 18.4 | — | — |
+| — | The unit has no hardening (item 5) | In part: `LimitCORE=0`, `LimitNOFILE=4096`. No `ProtectSystem`, capability bounding or `TasksMax`; not proposed here | e8a82ec | — |
 
 **What the tests establish about real storage** (crash review, finding 9). The unit tests model each durable write as atomic and each `fsync` as reaching the disk: they show that the order of steps is right under those assumptions, at every cut point, and at every cut point of a recovery. They do not show what a torn write, a lost `fsync` or a disk that reorders writes does; the atomicity of each write rests on `rename` and on libcryptsetup's two header copies (section 5), read in source, not tested. Part P's power cuts are real, on a virtual disk (QEMU, cache mode of the harness) that may not reorder or tear writes the way a real drive would. An "inside step 7" cut can be aimed but not proved to land inside the slot's destruction (section 12).
 
