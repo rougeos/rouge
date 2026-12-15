@@ -1,0 +1,28 @@
+{
+ "runtime": "bun",
+ "version": "1.4.5",
+ "load": [
+  11.83,
+  8.77,
+  8.56
+ ],
+ "tree_on_screen_wall_ms": 780.7,
+ "click_roundtrip_ms": 29.5,
+ "click_reply": {
+  "action": "click",
+  "dispatched": true,
+  "frame": 6,
+  "newRevision": 2,
+  "offscreen": false,
+  "presented": true,
+  "revision": 1,
+  "window": "main"
+ },
+ "count_1_seen": true,
+ "footprint_mb": {
+  "script": 8.2666015625,
+  "host": 97.0
+ },
+ "frames_during_busy": 48,
+ "busy_window_s": 1.6
+}

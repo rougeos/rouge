@@ -1,0 +1,1927 @@
+{
+  "actions": [],
+  "attributes": {
+    "AXChildren": {
+      "count": 1
+    },
+    "AXChildrenInNavigationOrder": {
+      "count": 1
+    },
+    "AXDescription": "rune-demo",
+    "AXEnabled": 0,
+    "AXEnhancedUserInterface": 0,
+    "AXExpanded": 0,
+    "AXExtrasMenuBar": null,
+    "AXFocused": 0,
+    "AXFocusedUIElement": null,
+    "AXFocusedWindow": null,
+    "AXFrame": "NSRect: {{0, 0}, {0, 0}}",
+    "AXFrontmost": 0,
+    "AXFunctionRowTopLevelElements": [],
+    "AXHidden": 0,
+    "AXIndex": 0,
+    "AXInsertionPointLineNumber": 0,
+    "AXMainWindow": null,
+    "AXManualAccessibility": 0,
+    "AXMenuBar": {
+      "id": null,
+      "ref": "NSMenu",
+      "role": "AXMenuBar"
+    },
+    "AXNumberOfCharacters": 0,
+    "AXPreferredLanguage": "en",
+    "AXRequired": 0,
+    "AXRole": "AXApplication",
+    "AXRoleDescription": "application",
+    "AXSelected": 0,
+    "AXSelectedTextRange": "NSRange: {0, 0}",
+    "AXTitle": "rune-demo",
+    "AXVisibleCharacterRange": "NSRange: {0, 0}",
+    "AXWindows": {
+      "count": 0
+    }
+  },
+  "children": [
+    {
+      "actions": [
+        "AXRaise"
+      ],
+      "attributes": {
+        "AXActivationPoint": "NSPoint: {810, 1231}",
+        "AXCancelButton": null,
+        "AXChildren": {
+          "count": 4
+        },
+        "AXChildrenInNavigationOrder": {
+          "count": 4
+        },
+        "AXCloseButton": {
+          "id": null,
+          "ref": "_NSThemeCloseWidgetCell",
+          "role": "AXButton"
+        },
+        "AXDefaultButton": null,
+        "AXDescription": "Rune demo",
+        "AXDocument": null,
+        "AXEnabled": 0,
+        "AXExpanded": 0,
+        "AXFocused": 0,
+        "AXFrame": "NSRect: {{780, 487}, {1000, 760}}",
+        "AXFullScreen": 0,
+        "AXFullScreenButton": {
+          "id": null,
+          "ref": "_NSThemeZoomWidgetCell",
+          "role": "AXButton"
+        },
+        "AXGrowArea": null,
+        "AXIndex": 0,
+        "AXInsertionPointLineNumber": 0,
+        "AXMain": 0,
+        "AXMinimizeButton": {
+          "id": null,
+          "ref": "_NSThemeWidgetCell",
+          "role": "AXButton"
+        },
+        "AXMinimized": 0,
+        "AXModal": 0,
+        "AXNumberOfCharacters": 0,
+        "AXParent": {
+          "id": null,
+          "ref": "NSKVONotifying_NSApplication",
+          "role": "AXApplication"
+        },
+        "AXPosition": "NSPoint: {780, 487}",
+        "AXProxy": null,
+        "AXRequired": 0,
+        "AXRole": "AXWindow",
+        "AXRoleDescription": "standard window",
+        "AXSections": [
+          "<__NSDictionaryI> {\n    SectionDescription = Content;\n    SectionObject = \"<WinitWindow: 0x78b2fe6d00>\";\n    SectionUniqueID = AXContent;\n}",
+          "<__NSDictionaryI> {\n    SectionObject = \"<AccessKitNode: 0x78b25f03c0>\";\n    SectionUniqueID = AXContainer;\n}"
+        ],
+        "AXSelected": 0,
+        "AXSelectedTextRange": "NSRange: {0, 0}",
+        "AXSize": "NSSize: {1000, 760}",
+        "AXSubrole": "AXStandardWindow",
+        "AXTitle": "Rune demo",
+        "AXTitleUIElement": null,
+        "AXToolbarButton": null,
+        "AXVisibleCharacterRange": "NSRange: {0, 0}",
+        "AXZoomButton": {
+          "id": null,
+          "ref": "_NSThemeZoomWidgetCell",
+          "role": "AXButton"
+        }
+      },
+      "children": [
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 3
+            },
+            "AXEnabled": 1,
+            "AXFocused": 0,
+            "AXFrame": "NSRect: {{780, 487}, {1000, 760}}",
+            "AXParent": null,
+            "AXRequired": 0,
+            "AXRole": "AXGroup",
+            "AXRoleDescription": "group",
+            "AXTopLevelUIElement": null,
+            "AXWindow": null
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 8
+                },
+                "AXEnabled": 1,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{796, 1204}, {968, 27}}",
+                "AXIdentifier": "tabs",
+                "AXParent": null,
+                "AXRequired": 0,
+                "AXRole": "AXTabGroup",
+                "AXRoleDescription": "tab group",
+                "AXTopLevelUIElement": null,
+                "AXWindow": null
+              },
+              "children": [
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1204}, {61.5625, 27}}",
+                    "AXIdentifier": "tab-basics",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Basics",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{861.5625, 1204}, {57.40625, 27}}",
+                    "AXIdentifier": "tab-tasks",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Tasks",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{922.96875, 1204}, {94.03125, 27}}",
+                    "AXIdentifier": "tab-big",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "10,000 rows",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1021, 1204}, {48.6875, 27}}",
+                    "AXIdentifier": "tab-text",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 1,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1073.6875, 1204}, {59.0625, 27}}",
+                    "AXIdentifier": "tab-visual",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Visual",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1136.75, 1204}, {72.5, 27}}",
+                    "AXIdentifier": "tab-controls",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Controls",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1213.25, 1204}, {90.46875, 27}}",
+                    "AXIdentifier": "tab-many",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Many fields",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1307.71875, 1204}, {56.40625, 27}}",
+                    "AXIdentifier": "tab-scroll",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXRadioButton",
+                    "AXRoleDescription": "tab",
+                    "AXSubrole": "AXTabButton",
+                    "AXTitle": "Scroll",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 0,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXFocused"
+                  ]
+                }
+              ],
+              "class": "AccessKitNode",
+              "ignored": false,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 41
+                },
+                "AXEnabled": 1,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{796, 503}, {968, 689}}",
+                "AXIdentifier": "screen-text",
+                "AXParent": null,
+                "AXRequired": 0,
+                "AXRole": "AXScrollArea",
+                "AXRoleDescription": "scroll area",
+                "AXTopLevelUIElement": null,
+                "AXWindow": null
+              },
+              "children": [
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1176.375}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Latin",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1175.75}, {279.84375, 16.25}}",
+                    "AXIdentifier": "sample-Latin",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "The quick brown fox jumps over the lazy dog.",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1154.125}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Arabic",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1153.5}, {185.65625, 16.25}}",
+                    "AXIdentifier": "sample-Arabic",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "مرحبا بالعالم، هذا نص عربي للاختبار.",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1131.875}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Hebrew",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1131.25}, {171.8125, 16.25}}",
+                    "AXIdentifier": "sample-Hebrew",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "שלום עולם, זהו טקסט בעברית.",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1109.625}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Mixed",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1109}, {285.4375, 16.25}}",
+                    "AXIdentifier": "sample-Mixed",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Rouge يدعم العربية and English in one line (123).",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1087.375}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Chinese",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1086.75}, {169, 16.25}}",
+                    "AXIdentifier": "sample-Chinese",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "你好，世界。这是中文文本。",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1065.125}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Japanese",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1064.5}, {220.34375, 16.25}}",
+                    "AXIdentifier": "sample-Japanese",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "こんにちは世界。日本語のテキスト。",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1042.875}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Korean",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1042.25}, {280.75, 16.25}}",
+                    "AXIdentifier": "sample-Korean",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 1020.625}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Devanagari",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 1020}, {158.15625, 16.25}}",
+                    "AXIdentifier": "sample-Devanagari",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "नमस्ते दुनिया। यह हिन्दी पाठ है।",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 998.375}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Thai",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 997.75}, {198.09375, 16.25}}",
+                    "AXIdentifier": "sample-Thai",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "สวัสดีชาวโลก นี่คือข้อความภาษาไทย",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 976.125}, {100, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Emoji",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{908, 975.5}, {120.3125, 16.25}}",
+                    "AXIdentifier": "sample-Emoji",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 946.5}, {968, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Right-to-left field",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible",
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 904.25}, {460, 28.25}}",
+                    "AXIdentifier": "rtl-field",
+                    "AXInsertionPointLineNumber": 0,
+                    "AXNumberOfCharacters": 13,
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXTextArea",
+                    "AXRoleDescription": "text entry area",
+                    "AXSelectedText": "",
+                    "AXSelectedTextRange": "NSRange: {13, 0}",
+                    "AXTitle": "Arabic text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "مرحبا بالعالم",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [
+                    "AXStringForRange",
+                    "AXAttributedStringForRange",
+                    "AXBoundsForRange",
+                    "AXLineForIndex",
+                    "AXRangeForLine",
+                    "AXRangeForPosition",
+                    "AXRangeForIndex",
+                    "AXStyleRangeForIndex"
+                  ],
+                  "settable": [
+                    "AXValue",
+                    "AXFocused",
+                    "AXSelectedTextRange"
+                  ],
+                  "text_samples": {
+                    "AXAttributedStringForRange": {
+                      "attributed": "مرحبا"
+                    },
+                    "AXBoundsForRange": "NSRect: {{1239.44921875, 910}, {6.55078125, 16.5}}",
+                    "AXLineForIndex": 0,
+                    "AXRangeForIndex": "NSRange: {0, 1}",
+                    "AXRangeForLine": "NSRange: {0, 13}",
+                    "AXRangeForPosition": "NSRange: {0, 1}",
+                    "AXStringForRange": "مرحبا",
+                    "AXStyleRangeForIndex": "NSRange: {0, 13}"
+                  }
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 875.25}, {968, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Input-method field",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible",
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 833}, {460, 28.25}}",
+                    "AXIdentifier": "ime-field",
+                    "AXParent": null,
+                    "AXPlaceholderValue": "Type with an input method",
+                    "AXRequired": 0,
+                    "AXRole": "AXTextArea",
+                    "AXRoleDescription": "text entry area",
+                    "AXTitle": "Input method text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXValue",
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 804}, {968, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXHeading",
+                    "AXRoleDescription": "heading",
+                    "AXTitle": "Rune-drawn and AppKit fields on the same state",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": 2,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 775}, {968, 15}}",
+                    "AXIdentifier": "pair-status",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Same state, two fields. Return pressed 0 times. Focus: None",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 734.875}, {90, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Single line",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 750}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Rune",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible",
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 719.75}, {427, 28.25}}",
+                    "AXIdentifier": "rune-single",
+                    "AXInsertionPointLineNumber": 0,
+                    "AXNumberOfCharacters": 31,
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXTextField",
+                    "AXRoleDescription": "text field",
+                    "AXSelectedText": "",
+                    "AXSelectedTextRange": "NSRange: {31, 0}",
+                    "AXTitle": "Rune single-line",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Native and Rune share this text",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [
+                    "AXStringForRange",
+                    "AXAttributedStringForRange",
+                    "AXBoundsForRange",
+                    "AXLineForIndex",
+                    "AXRangeForLine",
+                    "AXRangeForPosition",
+                    "AXRangeForIndex",
+                    "AXStyleRangeForIndex"
+                  ],
+                  "settable": [
+                    "AXValue",
+                    "AXFocused",
+                    "AXSelectedTextRange"
+                  ],
+                  "text_samples": {
+                    "AXAttributedStringForRange": {
+                      "attributed": "Nativ"
+                    },
+                    "AXBoundsForRange": "NSRect: {{908, 725.5}, {9.79443359375, 16.5}}",
+                    "AXLineForIndex": 0,
+                    "AXRangeForIndex": "NSRange: {0, 1}",
+                    "AXRangeForLine": "NSRange: {0, 31}",
+                    "AXRangeForPosition": "NSRange: {0, 1}",
+                    "AXStringForRange": "Nativ",
+                    "AXStyleRangeForIndex": "NSRange: {0, 31}"
+                  }
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 749.875}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "AppKit",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 1
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 719.875}, {427, 28}}",
+                    "AXIdentifier": "native-single",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXGroup",
+                    "AXRoleDescription": "group",
+                    "AXSubrole": "AXApplicationGroup",
+                    "AXTopLevelUIElement": null,
+                    "AXWindow": null
+                  },
+                  "children": [
+                    {
+                      "actions": [
+                        "AXScrollToVisible"
+                      ],
+                      "attributes": {
+                        "AXChildren": {
+                          "count": 0
+                        },
+                        "AXEnabled": 1,
+                        "AXFocused": 0,
+                        "AXFrame": "NSRect: {{1347, 725.875}, {407, 16}}",
+                        "AXIdentifier": "native-single-host",
+                        "AXParent": null,
+                        "AXRequired": 0,
+                        "AXRole": "AXGroup",
+                        "AXRoleDescription": "group",
+                        "AXSubrole": "AXApplicationGroup",
+                        "AXTopLevelUIElement": null,
+                        "AXWindow": null
+                      },
+                      "children": [],
+                      "class": "AccessKitNode",
+                      "ignored": false,
+                      "parameterized": [],
+                      "settable": [
+                        "AXFocused"
+                      ]
+                    }
+                  ],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 679.625}, {90, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Password",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 694.75}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Rune",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible",
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 664.5}, {427, 28.25}}",
+                    "AXIdentifier": "rune-secure",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXTextField",
+                    "AXRoleDescription": "secure text field",
+                    "AXSubrole": "AXSecureTextField",
+                    "AXTitle": "Rune password",
+                    "AXTopLevelUIElement": null,
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": [
+                    "AXValue",
+                    "AXFocused"
+                  ]
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 694.625}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "AppKit",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 1
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 664.625}, {427, 28}}",
+                    "AXIdentifier": "native-secure",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXGroup",
+                    "AXRoleDescription": "group",
+                    "AXSubrole": "AXApplicationGroup",
+                    "AXTopLevelUIElement": null,
+                    "AXWindow": null
+                  },
+                  "children": [
+                    {
+                      "actions": [
+                        "AXScrollToVisible"
+                      ],
+                      "attributes": {
+                        "AXChildren": {
+                          "count": 0
+                        },
+                        "AXEnabled": 1,
+                        "AXFocused": 0,
+                        "AXFrame": "NSRect: {{1347, 670.625}, {407, 16}}",
+                        "AXIdentifier": "native-secure-host",
+                        "AXParent": null,
+                        "AXRequired": 0,
+                        "AXRole": "AXGroup",
+                        "AXRoleDescription": "group",
+                        "AXSubrole": "AXApplicationGroup",
+                        "AXTopLevelUIElement": null,
+                        "AXWindow": null
+                      },
+                      "children": [],
+                      "class": "AccessKitNode",
+                      "ignored": false,
+                      "parameterized": [],
+                      "settable": [
+                        "AXFocused"
+                      ]
+                    }
+                  ],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{796, 603.5}, {90, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Multi-line",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 639.5}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "Rune",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible",
+                    "AXPress"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{898, 567.5}, {427, 70}}",
+                    "AXIdentifier": "rune-multi",
+                    "AXInsertionPointLineNumber": 1,
+                    "AXNumberOfCharacters": 32,
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXTextArea",
+                    "AXRoleDescription": "text entry area",
+                    "AXSelectedText": "",
+                    "AXSelectedTextRange": "NSRange: {32, 0}",
+                    "AXTitle": "Rune multi-line",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "A multi-line field.\nSecond line.",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [
+                    "AXStringForRange",
+                    "AXAttributedStringForRange",
+                    "AXBoundsForRange",
+                    "AXLineForIndex",
+                    "AXRangeForLine",
+                    "AXRangeForPosition",
+                    "AXRangeForIndex",
+                    "AXStyleRangeForIndex"
+                  ],
+                  "settable": [
+                    "AXValue",
+                    "AXFocused",
+                    "AXSelectedTextRange"
+                  ],
+                  "text_samples": {
+                    "AXAttributedStringForRange": {
+                      "attributed": "A mul"
+                    },
+                    "AXBoundsForRange": "NSRect: {{908, 615}, {8.96923828125, 16.5}}",
+                    "AXLineForIndex": 0,
+                    "AXRangeForIndex": "NSRange: {0, 1}",
+                    "AXRangeForLine": "NSRange: {0, 20}",
+                    "AXRangeForPosition": "NSRange: {0, 1}",
+                    "AXStringForRange": "A mul",
+                    "AXStyleRangeForIndex": "NSRange: {0, 32}"
+                  }
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 0
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 639.5}, {427, 15}}",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXStaticText",
+                    "AXRoleDescription": "text",
+                    "AXTopLevelUIElement": null,
+                    "AXValue": "AppKit",
+                    "AXWindow": null
+                  },
+                  "children": [],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                },
+                {
+                  "actions": [
+                    "AXScrollToVisible"
+                  ],
+                  "attributes": {
+                    "AXChildren": {
+                      "count": 1
+                    },
+                    "AXEnabled": 1,
+                    "AXFocused": 0,
+                    "AXFrame": "NSRect: {{1337, 567.5}, {427, 70}}",
+                    "AXIdentifier": "native-multi",
+                    "AXParent": null,
+                    "AXRequired": 0,
+                    "AXRole": "AXGroup",
+                    "AXRoleDescription": "group",
+                    "AXSubrole": "AXApplicationGroup",
+                    "AXTopLevelUIElement": null,
+                    "AXWindow": null
+                  },
+                  "children": [
+                    {
+                      "actions": [
+                        "AXScrollToVisible"
+                      ],
+                      "attributes": {
+                        "AXChildren": {
+                          "count": 0
+                        },
+                        "AXEnabled": 1,
+                        "AXFocused": 0,
+                        "AXFrame": "NSRect: {{1347, 573.5}, {407, 58}}",
+                        "AXIdentifier": "native-multi-host",
+                        "AXParent": null,
+                        "AXRequired": 0,
+                        "AXRole": "AXGroup",
+                        "AXRoleDescription": "group",
+                        "AXSubrole": "AXApplicationGroup",
+                        "AXTopLevelUIElement": null,
+                        "AXWindow": null
+                      },
+                      "children": [],
+                      "class": "AccessKitNode",
+                      "ignored": false,
+                      "parameterized": [],
+                      "settable": [
+                        "AXFocused"
+                      ]
+                    }
+                  ],
+                  "class": "AccessKitNode",
+                  "ignored": false,
+                  "parameterized": [],
+                  "settable": []
+                }
+              ],
+              "class": "AccessKitNode",
+              "ignored": false,
+              "parameterized": [],
+              "settable": []
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 1,
+                "AXFocused": 0,
+                "AXFrame": "NSRect: {{780, 1246}, {1, 1}}",
+                "AXParent": null,
+                "AXRequired": 0,
+                "AXRole": "AXGroup",
+                "AXRoleDescription": "group",
+                "AXSubrole": "AXApplicationStatus",
+                "AXTopLevelUIElement": null,
+                "AXWindow": null
+              },
+              "children": [],
+              "class": "AccessKitNode",
+              "ignored": false,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "AccessKitNode",
+          "ignored": false,
+          "parameterized": [],
+          "settable": [
+            "AXFocused"
+          ]
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEdited": 0,
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeCloseWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{788, 1223}, {16, 16}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {788, 1223}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "close button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXCloseButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "_NSThemeCloseWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress",
+            "AXZoomWindow",
+            "AXShowMenu"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 1
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeZoomWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{834, 1223}, {16, 16}}",
+            "AXHelp": "this button also has an action to zoom the window",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {834, 1223}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "full screen button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXFullScreenButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXChildrenInNavigationOrder": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFocusedUIElement": {
+                  "id": null,
+                  "ref": "NSThemeWidgetZoomMenuRemoteView",
+                  "role": "AXGroup"
+                },
+                "AXFrame": "NSRect: {{835, 1224}, {14, 14}}",
+                "AXHelp": null,
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXParent": {
+                  "id": null,
+                  "ref": "_NSThemeZoomWidgetCell",
+                  "role": "AXButton"
+                },
+                "AXPosition": "NSPoint: {835, 1224}",
+                "AXRequired": 0,
+                "AXRole": "AXGroup",
+                "AXRoleDescription": "group",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXSize": "NSSize: {14, 14}",
+                "AXTopLevelUIElement": {
+                  "id": null,
+                  "ref": "NSKVONotifying_WinitWindow",
+                  "role": "AXWindow"
+                },
+                "AXVisibleCharacterRange": "NSRange: {0, 0}",
+                "AXWindow": {
+                  "id": null,
+                  "ref": "NSKVONotifying_WinitWindow",
+                  "role": "AXWindow"
+                }
+              },
+              "children": [],
+              "class": "NSThemeWidgetZoomMenuRemoteView",
+              "ignored": false,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "_NSThemeZoomWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{811, 1223}, {16, 16}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {811, 1223}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "minimize button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXMinimizeButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_WinitWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "_NSThemeWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        }
+      ],
+      "class": "NSKVONotifying_WinitWindow",
+      "ignored": false,
+      "parameterized": [],
+      "settable": [
+        "AXPosition",
+        "AXSize",
+        "AXMain",
+        "AXMinimized",
+        "AXFullScreen",
+        "AXSections"
+      ]
+    }
+  ],
+  "class": "NSKVONotifying_NSApplication",
+  "ignored": false,
+  "parameterized": [],
+  "settable": [
+    "AXFrontmost",
+    "AXHidden",
+    "AXEnhancedUserInterface",
+    "AXManualAccessibility"
+  ]
+}

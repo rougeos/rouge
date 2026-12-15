@@ -1,0 +1,18 @@
+AXApplication title="axref" desc="axref" settable=[Frontmost,Hidden,EnhancedUserInterface]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="AppKit reference" desc="AppKit reference" actions=[Raise] settable=[Position,Main,Sections]  <NSKVONotifying_NSWindow>
+    AXStaticText value="Name" params=9  <NSTextFieldCell>
+    AXTextField value="Native and Rune share this text" actions=[ShowMenu,Confirm] settable=[Value,Focused,SelectedText,SelectedTextRange,VisibleCharacterRange] params=9  <NSTextFieldCell>
+    AXTextField/AXSecureTextField actions=[ShowMenu,Confirm] settable=[Value,Focused] params=1  <NSSecureTextFieldCell>
+    AXScrollArea actions=[ScrollLeftByPage,ScrollRightByPage,ScrollUpByPage,ScrollDownByPage] settable=[Focused,MakeScreenRectVisible] params=1  <NSScrollView>
+      AXTextArea id="ref-multi" value="A multi-line field.\nSecond line." actions=[ShowMenu] settable=[Focused,Value,SelectedText,SelectedTextRange,SelectedTextRanges,VisibleCharacterRange] params=10  <NSTextView>
+      AXScrollBar value="0" settable=[Value,Hidden]  <NSScroller>
+    AXButton/AXSwitch id="ref-switch" desc="Native switch" value="1" actions=[Press] settable=[Focused]  <NSKVONotifying_NSSwitch>
+    AXSlider value="40" actions=[Increment,Decrement] settable=[Focused,Value]  <NSSliderCell>
+      AXValueIndicator value="40" actions=[Press,Increment,Decrement,ShowMenu,Confirm,Cancel,Pick,Raise] settable=[Value] params=9  <NSAccessibilitySliderValueIndicator>
+    AXButton title="Native button" desc="Native button" actions=[Press] settable=[Focused]  <NSButtonCell>
+    AXPopUpButton value="Medium" actions=[ShowMenu,Press] settable=[Focused]  <NSPopUpButtonCell>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXZoomButton actions=[Press,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>
+    AXStaticText value="AppKit reference" params=10  <NSAccessibilityReparentingCellProxy>

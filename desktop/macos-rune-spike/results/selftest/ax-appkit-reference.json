@@ -1,0 +1,1217 @@
+{
+  "actions": [],
+  "attributes": {
+    "AXChildren": {
+      "count": 1
+    },
+    "AXChildrenInNavigationOrder": {
+      "count": 1
+    },
+    "AXDescription": "axref",
+    "AXEnabled": 0,
+    "AXEnhancedUserInterface": 0,
+    "AXExpanded": 0,
+    "AXExtrasMenuBar": null,
+    "AXFocused": 0,
+    "AXFocusedUIElement": {
+      "id": null,
+      "ref": "NSTextFieldCell",
+      "role": "AXTextField"
+    },
+    "AXFocusedWindow": {
+      "id": null,
+      "ref": "NSKVONotifying_NSWindow",
+      "role": "AXWindow"
+    },
+    "AXFrame": "NSRect: {{0, 0}, {0, 0}}",
+    "AXFrontmost": 0,
+    "AXFunctionRowTopLevelElements": [],
+    "AXHidden": 0,
+    "AXIndex": 0,
+    "AXInsertionPointLineNumber": 0,
+    "AXMainWindow": {
+      "id": null,
+      "ref": "NSKVONotifying_NSWindow",
+      "role": "AXWindow"
+    },
+    "AXMenuBar": null,
+    "AXNumberOfCharacters": 0,
+    "AXPreferredLanguage": "en",
+    "AXRequired": 0,
+    "AXRole": "AXApplication",
+    "AXRoleDescription": "application",
+    "AXSelected": 0,
+    "AXSelectedTextRange": "NSRange: {0, 0}",
+    "AXTitle": "axref",
+    "AXVisibleCharacterRange": "NSRange: {0, 0}",
+    "AXWindows": {
+      "count": 1
+    }
+  },
+  "children": [
+    {
+      "actions": [
+        "AXRaise"
+      ],
+      "attributes": {
+        "AXActivationPoint": "NSPoint: {90, 406}",
+        "AXCancelButton": null,
+        "AXChildren": {
+          "count": 12
+        },
+        "AXChildrenInNavigationOrder": {
+          "count": 12
+        },
+        "AXCloseButton": {
+          "id": null,
+          "ref": "_NSThemeCloseWidgetCell",
+          "role": "AXButton"
+        },
+        "AXDefaultButton": null,
+        "AXDescription": "AppKit reference",
+        "AXDocument": null,
+        "AXEnabled": 0,
+        "AXExpanded": 0,
+        "AXFocused": 0,
+        "AXFocusedUIElement": {
+          "id": null,
+          "ref": "NSTextFieldCell",
+          "role": "AXTextField"
+        },
+        "AXFrame": "NSRect: {{60, 60}, {420, 362}}",
+        "AXFullScreen": 0,
+        "AXFullScreenButton": null,
+        "AXGrowArea": null,
+        "AXIndex": 0,
+        "AXInsertionPointLineNumber": 0,
+        "AXMain": 1,
+        "AXMinimizeButton": {
+          "id": null,
+          "ref": "_NSThemeWidgetCell",
+          "role": "AXButton"
+        },
+        "AXMinimized": 0,
+        "AXModal": 0,
+        "AXNumberOfCharacters": 0,
+        "AXParent": {
+          "id": null,
+          "ref": "NSKVONotifying_NSApplication",
+          "role": "AXApplication"
+        },
+        "AXPosition": "NSPoint: {60, 60}",
+        "AXProxy": null,
+        "AXRequired": 0,
+        "AXRole": "AXWindow",
+        "AXRoleDescription": "standard window",
+        "AXSections": [
+          "<__NSDictionaryI> {\n    SectionDescription = Content;\n    SectionObject = \"<NSTextView: 0x7cff560000>\\n    Frame = {{0.00, 0.00}, {280.00, 70.00}}, Bounds = {{0.00, 0.00}, {280.00, 70.00}}\\n    Horizontally resizable: NO, Vertically resizable: YES\\n    MinSize = {280.00, 70.00}, MaxSize = {280.00, 10000000.00}\\n\";\n    SectionUniqueID = AXContent;\n}"
+        ],
+        "AXSelected": 0,
+        "AXSelectedTextRange": "NSRange: {0, 0}",
+        "AXSize": "NSSize: {420, 362}",
+        "AXSubrole": "AXStandardWindow",
+        "AXTitle": "AppKit reference",
+        "AXTitleUIElement": {
+          "id": null,
+          "ref": "NSAccessibilityReparentingCellProxy",
+          "role": "AXStaticText"
+        },
+        "AXToolbarButton": null,
+        "AXVisibleCharacterRange": "NSRange: {0, 0}",
+        "AXZoomButton": {
+          "id": null,
+          "ref": "_NSThemeZoomWidgetCell",
+          "role": "AXButton"
+        }
+      },
+      "children": [
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSTextFieldCell",
+              "role": "AXStaticText"
+            },
+            "AXFrame": "NSRect: {{81, 349}, {78, 22}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 4,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPlaceholderValue": null,
+            "AXPosition": "NSPoint: {81, 349}",
+            "AXRequired": 0,
+            "AXRole": "AXStaticText",
+            "AXRoleDescription": "text",
+            "AXSelected": 0,
+            "AXSelectedText": null,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {78, 22}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": "Name",
+            "AXVisibleCharacterRange": "NSRange: {0, 4}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSTextFieldCell",
+          "ignored": false,
+          "parameterized": [
+            "AXLineForIndex",
+            "AXRangeForLine",
+            "AXStringForRange",
+            "AXRangeForPosition",
+            "AXRangeForIndex",
+            "AXBoundsForRange",
+            "AXRTFForRange",
+            "AXStyleRangeForIndex",
+            "AXAttributedStringForRange"
+          ],
+          "settable": [],
+          "text_samples": {
+            "AXAttributedStringForRange": {
+              "attributed": "Name"
+            },
+            "AXBoundsForRange": "NSRect: {{81, 355}, {9.572265625, 16}}",
+            "AXLineForIndex": 0,
+            "AXRTFForRange": "<NSConcreteMutableData> {length = 377, bytes = 0x7b5c7274 66315c61 6e73695c 616e7369 ... 6632204e 616d657d }",
+            "AXRangeForIndex": "NSRange: {0, 1}",
+            "AXRangeForLine": "NSRange: {0, 4}",
+            "AXRangeForPosition": "NSRange: {0, 0}",
+            "AXStringForRange": "Name",
+            "AXStyleRangeForIndex": "NSRange: {0, 4}"
+          }
+        },
+        {
+          "actions": [
+            "AXShowMenu",
+            "AXConfirm"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 1,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSTextFieldCell",
+              "role": "AXTextField"
+            },
+            "AXFrame": "NSRect: {{159, 347}, {282, 26}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 31,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPlaceholderValue": "Type here",
+            "AXPosition": "NSPoint: {159, 347}",
+            "AXRequired": 0,
+            "AXRole": "AXTextField",
+            "AXRoleDescription": "text field",
+            "AXSelected": 0,
+            "AXSelectedText": "Native and Rune share this text",
+            "AXSelectedTextRange": "NSRange: {0, 31}",
+            "AXSize": "NSSize: {282, 26}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": "Native and Rune share this text",
+            "AXVisibleCharacterRange": "NSRange: {0, 31}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSTextFieldCell",
+          "ignored": false,
+          "parameterized": [
+            "AXLineForIndex",
+            "AXRangeForLine",
+            "AXStringForRange",
+            "AXRangeForPosition",
+            "AXRangeForIndex",
+            "AXBoundsForRange",
+            "AXRTFForRange",
+            "AXStyleRangeForIndex",
+            "AXAttributedStringForRange"
+          ],
+          "settable": [
+            "AXValue",
+            "AXFocused",
+            "AXSelectedText",
+            "AXSelectedTextRange",
+            "AXVisibleCharacterRange"
+          ],
+          "text_samples": {
+            "AXAttributedStringForRange": {
+              "attributed": "Nativ"
+            },
+            "AXBoundsForRange": "NSRect: {{166, 352}, {9.572265625, 16}}",
+            "AXLineForIndex": 0,
+            "AXRTFForRange": "<NSConcreteMutableData> {length = 384, bytes = 0x7b5c7274 66315c61 6e73695c 616e7369 ... 32204e61 7469767d }",
+            "AXRangeForIndex": "NSRange: {0, 1}",
+            "AXRangeForLine": "NSRange: {0, 31}",
+            "AXRangeForPosition": "NSRange: {0, 0}",
+            "AXStringForRange": "Nativ",
+            "AXStyleRangeForIndex": "NSRange: {0, 31}"
+          }
+        },
+        {
+          "actions": [
+            "AXShowMenu",
+            "AXConfirm"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSSecureTextFieldCell",
+              "role": "AXTextField"
+            },
+            "AXFrame": "NSRect: {{159, 313}, {282, 26}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPlaceholderValue": "Password",
+            "AXPosition": "NSPoint: {159, 313}",
+            "AXRequired": 0,
+            "AXRole": "AXTextField",
+            "AXRoleDescription": "secure text field",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {282, 26}",
+            "AXSubrole": "AXSecureTextField",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": "",
+            "AXValueDescription": "",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSSecureTextFieldCell",
+          "ignored": false,
+          "parameterized": [
+            "AXBoundsForRange"
+          ],
+          "settable": [
+            "AXValue",
+            "AXFocused"
+          ],
+          "text_samples": {
+            "AXBoundsForRange": "NSRect: {{0, 0}, {0, 0}}"
+          }
+        },
+        {
+          "actions": [
+            "AXScrollLeftByPage",
+            "AXScrollRightByPage",
+            "AXScrollUpByPage",
+            "AXScrollDownByPage"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 2
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 2
+            },
+            "AXContentSize": "NSSize: {280, 70}",
+            "AXContents": {
+              "count": 1
+            },
+            "AXEnabled": 0,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSScrollView",
+              "role": "AXScrollArea"
+            },
+            "AXFrame": "NSRect: {{160, 230}, {280, 70}}",
+            "AXHelp": null,
+            "AXHorizontalScrollBar": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXMakeScreenRectVisible": null,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {160, 230}",
+            "AXRequired": 0,
+            "AXRole": "AXScrollArea",
+            "AXRoleDescription": "scroll area",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {280, 70}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXVerticalScrollBar": {
+              "id": null,
+              "ref": "NSScroller",
+              "role": "AXScrollBar"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [
+            {
+              "actions": [
+                "AXShowMenu"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXChildrenInNavigationOrder": {
+                  "count": 0
+                },
+                "AXDescription": null,
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFocusedUIElement": {
+                  "id": "ref-multi",
+                  "ref": "NSTextView",
+                  "role": "AXTextArea"
+                },
+                "AXFrame": "NSRect: {{160, 230}, {280, 70}}",
+                "AXHelp": null,
+                "AXIdentifier": "ref-multi",
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 1,
+                "AXNumberOfCharacters": 32,
+                "AXParent": {
+                  "id": null,
+                  "ref": "NSScrollView",
+                  "role": "AXScrollArea"
+                },
+                "AXPosition": "NSPoint: {160, 230}",
+                "AXRequired": 0,
+                "AXRole": "AXTextArea",
+                "AXRoleDescription": "text entry area",
+                "AXSelected": 0,
+                "AXSelectedText": "",
+                "AXSelectedTextRange": "NSRange: {32, 0}",
+                "AXSelectedTextRanges": [
+                  "NSRange: {32, 0}"
+                ],
+                "AXSharedCharacterRange": "NSRange: {0, 32}",
+                "AXSharedTextUIElements": {
+                  "count": 1
+                },
+                "AXSize": "NSSize: {280, 70}",
+                "AXTextInputMarkedRange": "NSRange: {32, 0}",
+                "AXTopLevelUIElement": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                },
+                "AXValue": "A multi-line field.\nSecond line.",
+                "AXVisibleCharacterRange": "NSRange: {0, 32}",
+                "AXWindow": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                }
+              },
+              "children": [],
+              "class": "NSTextView",
+              "ignored": false,
+              "parameterized": [
+                "AXLineForIndex",
+                "AXRangeForLine",
+                "AXStringForRange",
+                "AXRangeForPosition",
+                "AXRangeForIndex",
+                "AXBoundsForRange",
+                "AXRTFForRange",
+                "AXStyleRangeForIndex",
+                "AXAttributedStringForRange",
+                "AXSharedTextElementForIndex"
+              ],
+              "settable": [
+                "AXFocused",
+                "AXValue",
+                "AXSelectedText",
+                "AXSelectedTextRange",
+                "AXSelectedTextRanges",
+                "AXVisibleCharacterRange"
+              ],
+              "text_samples": {
+                "AXAttributedStringForRange": {
+                  "attributed": "A mul"
+                },
+                "AXBoundsForRange": "NSRect: {{165, 286}, {7.34765625, 14}}",
+                "AXLineForIndex": 0,
+                "AXRTFForRange": "<NSConcreteMutableData> {length = 368, bytes = 0x7b5c7274 66315c61 6e73695c 616e7369 ... 32204120 6d756c7d }",
+                "AXRangeForIndex": "NSRange: {0, 1}",
+                "AXRangeForLine": "NSRange: {0, 20}",
+                "AXRangeForPosition": "NSRange: {0, 0}",
+                "AXSharedTextElementForIndex": "(not sampled)",
+                "AXStringForRange": "A mul",
+                "AXStyleRangeForIndex": "NSRange: {0, 32}"
+              }
+            },
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXChildrenInNavigationOrder": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFocusedUIElement": {
+                  "id": null,
+                  "ref": "NSScroller",
+                  "role": "AXScrollBar"
+                },
+                "AXFrame": "NSRect: {{422, 229}, {19, 72}}",
+                "AXHelp": null,
+                "AXHidden": 1,
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXOrientation": "AXVerticalOrientation",
+                "AXParent": {
+                  "id": null,
+                  "ref": "NSScrollView",
+                  "role": "AXScrollArea"
+                },
+                "AXPosition": "NSPoint: {423, 230}",
+                "AXRequired": 0,
+                "AXRole": "AXScrollBar",
+                "AXRoleDescription": "scroll bar",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXSize": "NSSize: {17, 70}",
+                "AXTopLevelUIElement": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                },
+                "AXValue": 0,
+                "AXVisibleCharacterRange": "NSRange: {0, 0}",
+                "AXWindow": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                }
+              },
+              "children": [],
+              "class": "NSScroller",
+              "ignored": false,
+              "parameterized": [],
+              "settable": [
+                "AXValue",
+                "AXHidden"
+              ]
+            }
+          ],
+          "class": "NSScrollView",
+          "ignored": false,
+          "parameterized": [
+            "AXScrollToShowDescendant"
+          ],
+          "settable": [
+            "AXFocused",
+            "AXMakeScreenRectVisible"
+          ],
+          "text_samples": {
+            "AXScrollToShowDescendant": "(not sampled)"
+          }
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 0
+            },
+            "AXDescription": "Native switch",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": "ref-switch",
+              "ref": "NSKVONotifying_NSSwitch",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{159, 189}, {52, 28}}",
+            "AXHelp": null,
+            "AXIdentifier": "ref-switch",
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {160, 190}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "switch",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {50, 26}",
+            "AXSubrole": "AXSwitch",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": 1,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSKVONotifying_NSSwitch",
+          "ignored": false,
+          "parameterized": [],
+          "settable": [
+            "AXFocused"
+          ]
+        },
+        {
+          "actions": [
+            "AXIncrement",
+            "AXDecrement"
+          ],
+          "attributes": {
+            "AXActivationPoint": "NSPoint: {242, 172}",
+            "AXAllowedValues": null,
+            "AXChildren": {
+              "count": 1
+            },
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSSliderCell",
+              "role": "AXSlider"
+            },
+            "AXFrame": "NSRect: {{159, 159}, {202, 26}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXMaxValue": 100,
+            "AXMinValue": 0,
+            "AXNumberOfCharacters": 0,
+            "AXOrientation": "AXHorizontalOrientation",
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {159, 159}",
+            "AXRequired": 0,
+            "AXRole": "AXSlider",
+            "AXRoleDescription": "slider",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {202, 26}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": 40,
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [
+            {
+              "actions": [
+                "AXPress",
+                "AXIncrement",
+                "AXDecrement",
+                "AXShowMenu",
+                "AXConfirm",
+                "AXCancel",
+                "AXPick",
+                "AXRaise"
+              ],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFocusedUIElement": {
+                  "id": null,
+                  "ref": "NSAccessibilitySliderValueIndicator",
+                  "role": "AXValueIndicator"
+                },
+                "AXFrame": "NSRect: {{232, 164}, {20, 16}}",
+                "AXHelp": null,
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXParent": {
+                  "id": null,
+                  "ref": "NSSliderCell",
+                  "role": "AXSlider"
+                },
+                "AXPosition": "NSPoint: {232, 164}",
+                "AXRequired": 0,
+                "AXRole": "AXValueIndicator",
+                "AXRoleDescription": "value indicator",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXSize": "NSSize: {20, 16}",
+                "AXTopLevelUIElement": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                },
+                "AXValue": 40,
+                "AXVisibleCharacterRange": "NSRange: {0, 0}",
+                "AXWindow": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                }
+              },
+              "children": [],
+              "class": "NSAccessibilitySliderValueIndicator",
+              "ignored": false,
+              "parameterized": [
+                "AXStringForRange",
+                "AXAttributedStringForRange",
+                "AXBoundsForRange",
+                "AXLineForIndex",
+                "AXRangeForLine",
+                "AXRangeForPosition",
+                "AXRangeForIndex",
+                "AXStyleRangeForIndex",
+                "AXRTFForRange"
+              ],
+              "settable": [
+                "AXValue"
+              ],
+              "text_samples": {
+                "AXAttributedStringForRange": null,
+                "AXBoundsForRange": "NSRect: {{0, 0}, {0, 0}}",
+                "AXLineForIndex": 0,
+                "AXRTFForRange": null,
+                "AXRangeForIndex": "NSRange: {0, 0}",
+                "AXRangeForLine": "NSRange: {0, 0}",
+                "AXRangeForPosition": "NSRange: {0, 0}",
+                "AXStringForRange": null,
+                "AXStyleRangeForIndex": "NSRange: {0, 0}"
+              }
+            }
+          ],
+          "class": "NSSliderCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": [
+            "AXFocused",
+            "AXValue"
+          ]
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "Native button",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSButtonCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{159, 119}, {142, 32}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {159, 119}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {142, 32}",
+            "AXTitle": "Native button",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSButtonCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": [
+            "AXFocused"
+          ]
+        },
+        {
+          "actions": [
+            "AXShowMenu",
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXDescription": "",
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSPopUpButtonCell",
+              "role": "AXPopUpButton"
+            },
+            "AXFrame": "NSRect: {{159, 79}, {142, 28}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {159, 79}",
+            "AXRequired": 0,
+            "AXRole": "AXPopUpButton",
+            "AXRoleDescription": "pop up button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {142, 28}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": "Medium",
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSPopUpButtonCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": [
+            "AXFocused"
+          ]
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEdited": 0,
+            "AXEnabled": 1,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeCloseWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{68, 398}, {16, 16}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {68, 398}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "close button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXCloseButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "_NSThemeCloseWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress",
+            "AXShowMenu"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 1
+            },
+            "AXEnabled": 0,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeZoomWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{114, 398}, {16, 16}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {114, 398}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "zoom button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXZoomButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [
+            {
+              "actions": [],
+              "attributes": {
+                "AXChildren": {
+                  "count": 0
+                },
+                "AXChildrenInNavigationOrder": {
+                  "count": 0
+                },
+                "AXEnabled": 0,
+                "AXExpanded": 0,
+                "AXFocused": 0,
+                "AXFocusedUIElement": {
+                  "id": null,
+                  "ref": "NSThemeWidgetZoomMenuRemoteView",
+                  "role": "AXGroup"
+                },
+                "AXFrame": "NSRect: {{115, 399}, {14, 14}}",
+                "AXHelp": null,
+                "AXIndex": 0,
+                "AXInsertionPointLineNumber": 0,
+                "AXNumberOfCharacters": 0,
+                "AXParent": {
+                  "id": null,
+                  "ref": "_NSThemeZoomWidgetCell",
+                  "role": "AXButton"
+                },
+                "AXPosition": "NSPoint: {115, 399}",
+                "AXRequired": 0,
+                "AXRole": "AXGroup",
+                "AXRoleDescription": "group",
+                "AXSelected": 0,
+                "AXSelectedTextRange": "NSRange: {0, 0}",
+                "AXSize": "NSSize: {14, 14}",
+                "AXTopLevelUIElement": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                },
+                "AXVisibleCharacterRange": "NSRange: {0, 0}",
+                "AXWindow": {
+                  "id": null,
+                  "ref": "NSKVONotifying_NSWindow",
+                  "role": "AXWindow"
+                }
+              },
+              "children": [],
+              "class": "NSThemeWidgetZoomMenuRemoteView",
+              "ignored": false,
+              "parameterized": [],
+              "settable": []
+            }
+          ],
+          "class": "_NSThemeZoomWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [
+            "AXPress"
+          ],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXEnabled": 0,
+            "AXExpanded": 0,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "_NSThemeWidgetCell",
+              "role": "AXButton"
+            },
+            "AXFrame": "NSRect: {{91, 398}, {16, 16}}",
+            "AXHelp": null,
+            "AXIndex": 0,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 0,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPosition": "NSPoint: {91, 398}",
+            "AXRequired": 0,
+            "AXRole": "AXButton",
+            "AXRoleDescription": "minimize button",
+            "AXSelected": 0,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {16, 16}",
+            "AXSubrole": "AXMinimizeButton",
+            "AXTitle": null,
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXVisibleCharacterRange": "NSRange: {0, 0}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "_NSThemeWidgetCell",
+          "ignored": false,
+          "parameterized": [],
+          "settable": []
+        },
+        {
+          "actions": [],
+          "attributes": {
+            "AXChildren": {
+              "count": 0
+            },
+            "AXChildrenInNavigationOrder": {
+              "count": 0
+            },
+            "AXEnabled": 1,
+            "AXFocused": 0,
+            "AXFocusedUIElement": {
+              "id": null,
+              "ref": "NSAccessibilityReparentingCellProxy",
+              "role": "AXStaticText"
+            },
+            "AXFrame": "NSRect: {{0, 0}, {0, 0}}",
+            "AXHelp": null,
+            "AXInsertionPointLineNumber": 0,
+            "AXNumberOfCharacters": 16,
+            "AXParent": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXPlaceholderValue": null,
+            "AXPosition": "NSPoint: {142, 398}",
+            "AXRole": "AXStaticText",
+            "AXRoleDescription": "text",
+            "AXSelectedText": null,
+            "AXSelectedTextRange": "NSRange: {0, 0}",
+            "AXSize": "NSSize: {114, 16}",
+            "AXTopLevelUIElement": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            },
+            "AXValue": "AppKit reference",
+            "AXVisibleCharacterRange": "NSRange: {0, 16}",
+            "AXWindow": {
+              "id": null,
+              "ref": "NSKVONotifying_NSWindow",
+              "role": "AXWindow"
+            }
+          },
+          "children": [],
+          "class": "NSAccessibilityReparentingCellProxy",
+          "ignored": false,
+          "parameterized": [
+            "AXLineForIndex",
+            "AXRangeForLine",
+            "AXBoundsForRange",
+            "AXStringForRange",
+            "AXAttributedStringForRange",
+            "AXRangeForPosition",
+            "AXRangeForIndex",
+            "AXStyleRangeForIndex",
+            "AXReplaceRangeWithText",
+            "AXRTFForRange"
+          ],
+          "settable": [],
+          "text_samples": {
+            "AXAttributedStringForRange": {
+              "attributed": "AppKi"
+            },
+            "AXBoundsForRange": "NSRect: {{142, 398}, {9.4453125, 16}}",
+            "AXLineForIndex": 0,
+            "AXRTFForRange": "<NSConcreteMutableData> {length = 316, bytes = 0x7b5c7274 66315c61 6e73695c 616e7369 ... 30204170 704b697d }",
+            "AXRangeForIndex": "NSRange: {0, 1}",
+            "AXRangeForLine": "NSRange: {0, 16}",
+            "AXRangeForPosition": "NSRange: {0, 1}",
+            "AXReplaceRangeWithText": "(not sampled)",
+            "AXStringForRange": "AppKi",
+            "AXStyleRangeForIndex": "NSRange: {0, 16}"
+          }
+        }
+      ],
+      "class": "NSKVONotifying_NSWindow",
+      "ignored": false,
+      "parameterized": [],
+      "settable": [
+        "AXPosition",
+        "AXMain",
+        "AXSections"
+      ]
+    }
+  ],
+  "class": "NSKVONotifying_NSApplication",
+  "ignored": false,
+  "parameterized": [],
+  "settable": [
+    "AXFrontmost",
+    "AXHidden",
+    "AXEnhancedUserInterface"
+  ]
+}

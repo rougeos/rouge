@@ -1,0 +1,13 @@
+[package]
+name = "axdump"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, features = ["exception"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSValue", "NSGeometry", "NSRange", "NSAttributedString", "NSObject"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSResponder", "NSWindow", "NSView", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols"] }

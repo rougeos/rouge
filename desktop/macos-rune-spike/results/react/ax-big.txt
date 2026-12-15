@@ -1,0 +1,122 @@
+# AXManualAccessibility set on the app 0.5 s before this walk
+AXWindow/AXStandardWindow title="React on Rune" desc="React on Rune" actions=[AXRaise]  <WinitWindow>
+  AXGroup  <AccessKitNode>
+    AXGroup/AXApplicationGroup id="rr-root"  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="n178"  <AccessKitNode>
+        AXTabGroup id="n13"  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="1" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="screen-big"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="n176"  <AccessKitNode>
+            AXStaticText id="n14" value="10000 rows from SQLite; click a row to bump its va…"  <AccessKitNode>
+            AXScrollArea id="big-list" actions=[AXScrollUpByPage,AXScrollDownByPage]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r18" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-1" title="Item 1 919" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n15" value="Item 1" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n16" value="919" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r22" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-2" title="Item 2 838" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n19" value="Item 2" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n20" value="838" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r26" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-3" title="Item 3 757" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n23" value="Item 3" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n24" value="757" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r30" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-4" title="Item 4 676" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n27" value="Item 4" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n28" value="676" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r34" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-5" title="Item 5 595" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n31" value="Item 5" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n32" value="595" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r38" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-6" title="Item 6 514" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n35" value="Item 6" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n36" value="514" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r42" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-7" title="Item 7 433" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n39" value="Item 7" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n40" value="433" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r46" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-8" title="Item 8 352" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n43" value="Item 8" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n44" value="352" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r50" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-9" title="Item 9 271" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n47" value="Item 9" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n48" value="271" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r54" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-10" title="Item 10 190" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n51" value="Item 10" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n52" value="190" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r58" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-11" title="Item 11 109" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n55" value="Item 11" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n56" value="109" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r62" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-12" title="Item 12 28" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n59" value="Item 12" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n60" value="28" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r66" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-13" title="Item 13 947" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n63" value="Item 13" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n64" value="947" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r70" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-14" title="Item 14 866" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n67" value="Item 14" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n68" value="866" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r74" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-15" title="Item 15 785" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n71" value="Item 15" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n72" value="785" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r78" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-16" title="Item 16 704" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n75" value="Item 16" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n76" value="704" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r82" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-17" title="Item 17 623" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n79" value="Item 17" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n80" value="623" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r86" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-18" title="Item 18 542" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n83" value="Item 18" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n84" value="542" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r90" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-19" title="Item 19 461" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n87" value="Item 19" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n88" value="461" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r94" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-20" title="Item 20 380" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n91" value="Item 20" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n92" value="380" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r98" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-21" title="Item 21 299" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n95" value="Item 21" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n96" value="299" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r102" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-22" title="Item 22 218" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n99" value="Item 22" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n100" value="218" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r106" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-23" title="Item 23 137" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n103" value="Item 23" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n104" value="137" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r110" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-24" title="Item 24 56" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n107" value="Item 24" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n108" value="56" actions=[AXScrollToVisible]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="r114" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="item-25" title="Item 25 975" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n111" value="Item 25" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n112" value="975" actions=[AXScrollToVisible]  <AccessKitNode>
+    AXGroup/AXApplicationStatus  <AccessKitNode>
+  AXButton/AXCloseButton actions=[AXPress]  <_NSThemeCloseWidgetCell>
+  AXButton/AXFullScreenButton actions=[AXPress,AXZoomWindow,AXShowMenu]  <_NSThemeZoomWidgetCell>
+    AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+  AXButton/AXMinimizeButton actions=[AXPress]  <_NSThemeWidgetCell>
+# 120 elements in 15.3 ms

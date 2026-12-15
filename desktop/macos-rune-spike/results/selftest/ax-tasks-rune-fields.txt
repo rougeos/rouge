@@ -1,0 +1,52 @@
+AXApplication title="rune-demo" desc="rune-demo" settable=[Frontmost,Hidden,EnhancedUserInterface,ManualAccessibility]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="Rune demo" desc="Rune demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_WinitWindow>
+    AXGroup settable=[Focused]  <AccessKitNode>
+      AXTabGroup id="tabs"  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="screen-tasks"  <AccessKitNode>
+        AXHeading title="Tasks" value="1"  <AccessKitNode>
+        AXCheckBox/AXSwitch id="native-fields" title="Fields: Rune" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXStaticText id="task-summary" value="6 open of 6 · selftest.db"  <AccessKitNode>
+        AXTextField id="new-task" title="New task" actions=[Press] settable=[Value,Focused]  <AccessKitNode>
+        AXRadioGroup id="filters" title="Filter"  <AccessKitNode>
+          AXRadioButton id="filter-all" title="all" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+          AXRadioButton id="filter-open" title="open" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+          AXRadioButton id="filter-done" title="done" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXList id="task-list"  <AccessKitNode>
+          AXGroup id="task-1" title="Done: Write the Rune spike report Write the Rune s…" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-1" title="Done: Write the Rune spike report" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="Write the Rune spike report" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup id="task-2" title="Done: Measure the CPU painter Measure the CPU pain…" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-2" title="Done: Measure the CPU painter" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="Measure the CPU painter" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup id="task-3" title="Done: Check AT-SPI with the dump tool Check AT-SPI…" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-3" title="Done: Check AT-SPI with the dump tool" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="Check AT-SPI with the dump tool" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup id="task-4" title="Done: Try fcitx5 pinyin input Try fcitx5 pinyin in…" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-4" title="Done: Try fcitx5 pinyin input" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="Try fcitx5 pinyin input" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup id="task-5" title="Done: مراجعة النص العربي مراجعة النص العربي" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-5" title="Done: مراجعة النص العربي" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="مراجعة النص العربي" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup id="task-6" title="Done: 日本語のテキストを確認する 日本語のテキストを確認する" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXCheckBox id="check-6" title="Done: 日本語のテキストを確認する" value="0" actions=[ScrollToVisible,Press] settable=[Focused]  <AccessKitNode>
+            AXStaticText value="日本語のテキストを確認する" actions=[ScrollToVisible]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="detail"  <AccessKitNode>
+          AXStaticText value="Title"  <AccessKitNode>
+          AXTextField id="draft-title" title="Title" value="Write the Rune spike report" actions=[Press] settable=[Value,Focused,SelectedTextRange] params=8  <AccessKitNode>
+          AXStaticText value="Notes"  <AccessKitNode>
+          AXTextArea id="draft-notes" title="Notes" actions=[Press] settable=[Value,Focused]  <AccessKitNode>
+          AXButton id="save" title="Save" actions=[Press] settable=[Focused]  <AccessKitNode>
+          AXButton id="delete" title="Delete" actions=[Press] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationStatus  <AccessKitNode>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

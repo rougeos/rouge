@@ -1,0 +1,19 @@
+{
+ "runtime": "node",
+ "first_screen_ms": 431,
+ "marker": "Type a name",
+ "hot_update_seen": true,
+ "edit_to_tree_ms": 189,
+ "log": [
+  "  File: <react-rune-spike>/app/src/Motion.tsx:31:127",
+  "  29 |              <view className=\"flex gap-2\">",
+  "  30 |                {order.map((n) => (",
+  "  31 |  ...={cn(\"flex items-center justify-center size-11 rounded-xl\", CHIP[n - 1])}>",
+  "     |                                                                 ^",
+  "  32 |                    <text className=\"text-lg font-semibold text-white\">{String(n)}</text>",
+  "  33 |                  </view>",
+  "{\"event\":\"first-frame\",\"ms\":1797332037988,\"sinceLaunchMs\":309,\"processCpuMs\":452}",
+  "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}",
+  "{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":95,\"notifyToFrameMs\":66}"
+ ]
+}

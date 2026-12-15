@@ -1,0 +1,54 @@
+# AXManualAccessibility set on the app 0.5 s before this walk
+AXWindow/AXStandardWindow title="React on Rune" desc="React on Rune" actions=[AXRaise]  <WinitWindow>
+  AXGroup  <AccessKitNode>
+    AXGroup/AXApplicationGroup id="rr-root"  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="n50"  <AccessKitNode>
+        AXTabGroup id="n13"  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="1" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="screen-text"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="n48"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n16"  <AccessKitNode>
+              AXStaticText id="n14" value="Latin"  <AccessKitNode>
+              AXStaticText id="sample-Latin" value="The quick brown fox jumps over the lazy dog."  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n19"  <AccessKitNode>
+              AXStaticText id="n17" value="Arabic"  <AccessKitNode>
+              AXStaticText id="sample-Arabic" value="مرحبا بالعالم، هذا نص عربي للاختبار."  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n22"  <AccessKitNode>
+              AXStaticText id="n20" value="Hebrew"  <AccessKitNode>
+              AXStaticText id="sample-Hebrew" value="שלום עולם, זהו טקסט בעברית."  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n25"  <AccessKitNode>
+              AXStaticText id="n23" value="Mixed"  <AccessKitNode>
+              AXStaticText id="sample-Mixed" value="Rouge يدعم العربية and English in one line (123)."  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n28"  <AccessKitNode>
+              AXStaticText id="n26" value="Chinese"  <AccessKitNode>
+              AXStaticText id="sample-Chinese" value="你好，世界。这是中文文本。"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n31"  <AccessKitNode>
+              AXStaticText id="n29" value="Japanese"  <AccessKitNode>
+              AXStaticText id="sample-Japanese" value="こんにちは世界。日本語のテキスト。"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n34"  <AccessKitNode>
+              AXStaticText id="n32" value="Korean"  <AccessKitNode>
+              AXStaticText id="sample-Korean" value="안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n37"  <AccessKitNode>
+              AXStaticText id="n35" value="Devanagari"  <AccessKitNode>
+              AXStaticText id="sample-Devanagari" value="नमस्ते दुनिया। यह हिन्दी पाठ है।"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n40"  <AccessKitNode>
+              AXStaticText id="n38" value="Thai"  <AccessKitNode>
+              AXStaticText id="sample-Thai" value="สวัสดีชาวโลก นี่คือข้อความภาษาไทย"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n43"  <AccessKitNode>
+              AXStaticText id="n41" value="Emoji"  <AccessKitNode>
+              AXStaticText id="sample-Emoji" value="Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️"  <AccessKitNode>
+            AXStaticText id="n44" value="Right-to-left field"  <AccessKitNode>
+            AXTextField id="rtl-field" title="Arabic text" value="مرحبا بالعالم" actions=[Press]  <AccessKitNode>
+            AXStaticText id="n46" value="Input-method field"  <AccessKitNode>
+            AXTextField id="ime-field" title="Input method text" actions=[Press]  <AccessKitNode>
+    AXGroup/AXApplicationStatus  <AccessKitNode>
+  AXButton/AXCloseButton actions=[AXPress]  <_NSThemeCloseWidgetCell>
+  AXButton/AXFullScreenButton actions=[AXPress,AXZoomWindow,AXShowMenu]  <_NSThemeZoomWidgetCell>
+    AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+  AXButton/AXMinimizeButton actions=[AXPress]  <_NSThemeWidgetCell>
+# 52 elements in 5.7 ms

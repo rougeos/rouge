@@ -1,0 +1,237 @@
+AXApplication title="rune-demo" desc="rune-demo" settable=[Frontmost,Hidden,EnhancedUserInterface,ManualAccessibility]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="Rune demo" desc="Rune demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_WinitWindow>
+    AXGroup settable=[Focused]  <AccessKitNode>
+      AXTabGroup id="tabs"  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="screen-big"  <AccessKitNode>
+        AXStaticText value="10000 rows from SQLite; click a row to bump its va…"  <AccessKitNode>
+        AXScrollArea id="big-scroll" actions=[ScrollUpByPage,ScrollDownByPage]  <AccessKitNode>
+          AXList id="big-list" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-1" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00000" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="0" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-2" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00001" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="7" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-3" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00002" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="14" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-4" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00003" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="21" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-5" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00004" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="28" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-6" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00005" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="35" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-7" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00006" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="42" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-8" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00007" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="49" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-9" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00008" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="56" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-10" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00009" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="63" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-11" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00010" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="70" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-12" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00011" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="77" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-13" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00012" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="84" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-14" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00013" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="91" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-15" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00014" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="98" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-16" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00015" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="105" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-17" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00016" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="112" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-18" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00017" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="119" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-19" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00018" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="126" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-20" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00019" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="133" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-21" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00020" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="140" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-22" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00021" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="147" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-23" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00022" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="154" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-24" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00023" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="161" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-25" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00024" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="168" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-26" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00025" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="175" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-27" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00026" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="182" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-28" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00027" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="189" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-29" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00028" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="196" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-30" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00029" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="203" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-31" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00030" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="210" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-32" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00031" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="217" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-33" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00032" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="224" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-34" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00033" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="231" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-35" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00034" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="238" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-36" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00035" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="245" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-37" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00036" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="252" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-38" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00037" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="259" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-39" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00038" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="266" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-40" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00039" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="273" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-41" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00040" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="280" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-42" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00041" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="287" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-43" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00042" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="294" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-44" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00043" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="301" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-45" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00044" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="308" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-46" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00045" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="315" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-47" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00046" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="322" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-48" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00047" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="329" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-49" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00048" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="336" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-50" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00049" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="343" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-51" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00050" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="350" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-52" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00051" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="357" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-53" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00052" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="364" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-54" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00053" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="371" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-55" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00054" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="378" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-56" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00055" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="385" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-57" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00056" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="392" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-58" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00057" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="399" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-59" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00058" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="406" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-60" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00059" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="413" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-61" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00060" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="420" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-62" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00061" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="427" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-63" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00062" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="434" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-64" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00063" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="441" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-65" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00064" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="448" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-66" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00065" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="455" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-67" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00066" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="462" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-68" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00067" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="469" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-69" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00068" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="476" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-70" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00069" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="483" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-71" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00070" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="490" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup id="item-72" actions=[ScrollToVisible,Press]  <AccessKitNode>
+              AXStaticText value="Row 00071" actions=[ScrollToVisible]  <AccessKitNode>
+              AXStaticText value="497" actions=[ScrollToVisible]  <AccessKitNode>
+      AXGroup/AXApplicationStatus  <AccessKitNode>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

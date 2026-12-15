@@ -1,0 +1,1064 @@
+[
+  {
+    "result": {
+      "app_active": false,
+      "ok": true,
+      "windows": [
+        {
+          "occlusion_before": 8192,
+          "on_active_space": false,
+          "screen": true
+        }
+      ]
+    },
+    "step": "start",
+    "t": 0.078647209
+  },
+  {
+    "result": {
+      "windows": [
+        {
+          "level": 0,
+          "occlusion": 8192
+        }
+      ]
+    },
+    "step": "occlusion",
+    "t": 1.587765584
+  },
+  {
+    "result": {
+      "content_view": "AccessKitSubclassOfRuneDrops_WinitView",
+      "first_grandkids": [],
+      "kids": [
+        {
+          "class": "AccessKitNode",
+          "new_children": 0,
+          "new_role": "AXGroup",
+          "old_attrs": 5,
+          "old_children": 0,
+          "old_role": "AXGroup"
+        }
+      ]
+    },
+    "step": "debug-ak-1",
+    "t": 1.894286084
+  },
+  {
+    "result": {
+      "content_view": "AccessKitSubclassOfRuneDrops_WinitView",
+      "first_grandkids": [
+        {
+          "class": "AccessKitNode",
+          "new_children": 8,
+          "new_role": "AXTabGroup",
+          "old_attrs": 5,
+          "old_children": 8,
+          "old_role": "AXTabGroup"
+        },
+        {
+          "class": "AccessKitNode",
+          "new_children": 8,
+          "new_role": "AXGroup",
+          "old_attrs": 5,
+          "old_children": 8,
+          "old_role": "AXGroup"
+        },
+        {
+          "class": "AccessKitNode",
+          "new_children": 0,
+          "new_role": "AXGroup",
+          "old_attrs": 5,
+          "old_children": 0,
+          "old_role": "AXGroup"
+        }
+      ],
+      "kids": [
+        {
+          "class": "AccessKitNode",
+          "new_children": 3,
+          "new_role": "AXGroup",
+          "old_attrs": 5,
+          "old_children": 3,
+          "old_role": "AXGroup"
+        }
+      ]
+    },
+    "step": "debug-ak-2",
+    "t": 2.397987625
+  },
+  {
+    "result": {},
+    "step": "tab-basics",
+    "t": 2.904524209
+  },
+  {
+    "result": {
+      "dump": "basics",
+      "lines": 27,
+      "ms": 22.156499999999998,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        }
+      ]
+    },
+    "step": "dump-basics",
+    "t": 3.708833792
+  },
+  {
+    "result": {},
+    "step": "tab-tasks",
+    "t": 3.911106084
+  },
+  {
+    "result": {
+      "dump": "tasks-rune-fields",
+      "lines": 52,
+      "ms": 16.88375,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        }
+      ]
+    },
+    "step": "dump-tasks-rune",
+    "t": 4.71455525
+  },
+  {
+    "result": {},
+    "step": "tasks-native",
+    "t": 4.915711667
+  },
+  {
+    "result": {
+      "dump": "tasks-native-fields",
+      "lines": 55,
+      "ms": 21.659666,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        }
+      ]
+    },
+    "step": "dump-tasks-native",
+    "t": 5.725539625
+  },
+  {
+    "result": {},
+    "step": "tab-big",
+    "t": 5.927445292
+  },
+  {
+    "result": {
+      "dump": "big-list",
+      "lines": 237,
+      "ms": 67.31445799999999,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        }
+      ]
+    },
+    "step": "dump-big",
+    "t": 6.731135167
+  },
+  {
+    "result": {},
+    "step": "tab-visual",
+    "t": 6.940538042
+  },
+  {
+    "result": {
+      "dump": "visual",
+      "lines": 48,
+      "ms": 15.492875,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        }
+      ]
+    },
+    "step": "dump-visual",
+    "t": 7.744044
+  },
+  {
+    "result": {},
+    "step": "tab-text",
+    "t": 7.947747667
+  },
+  {
+    "result": {
+      "dump": "text",
+      "lines": 62,
+      "ms": 21.463958,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        },
+        {
+          "ax_role": "AXWindow",
+          "class": "TUINSWindow",
+          "title": "",
+          "visible": false
+        }
+      ]
+    },
+    "step": "dump-text",
+    "t": 8.756959959
+  },
+  {
+    "result": {},
+    "step": "tab-controls",
+    "t": 8.960655584
+  },
+  {
+    "result": {
+      "dump": "controls",
+      "lines": 53,
+      "ms": 22.274625,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        },
+        {
+          "ax_role": "AXWindow",
+          "class": "TUINSWindow",
+          "title": "",
+          "visible": false
+        }
+      ]
+    },
+    "step": "dump-controls",
+    "t": 9.764391667
+  },
+  {
+    "result": {},
+    "step": "text-again",
+    "t": 9.974463084
+  },
+  {
+    "result": {
+      "made_first_responder": false
+    },
+    "step": "focus-native-single",
+    "t": 10.777248834
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": null,
+      "rune_focused": null
+    },
+    "step": "check-focus",
+    "t": 11.08097425
+  },
+  {
+    "result": {},
+    "step": "type-native",
+    "t": 11.1829155
+  },
+  {
+    "result": {
+      "pass": false,
+      "state_sel": [
+        31,
+        31
+      ],
+      "state_text": "Native and Rune share this text"
+    },
+    "step": "check-type",
+    "t": 11.483331334
+  },
+  {
+    "result": {},
+    "step": "select-native",
+    "t": 11.59168
+  },
+  {
+    "result": {
+      "pass": false,
+      "state_sel": [
+        31,
+        31
+      ]
+    },
+    "step": "check-select",
+    "t": 11.893856459
+  },
+  {
+    "result": {},
+    "step": "state-change",
+    "t": 11.997599584
+  },
+  {
+    "result": {
+      "native_sel_utf16": null,
+      "native_text": "Hello world",
+      "pass": false
+    },
+    "step": "check-state-change",
+    "t": 12.307671542
+  },
+  {
+    "result": {},
+    "step": "return-native",
+    "t": 12.410514459
+  },
+  {
+    "result": {
+      "pass": false,
+      "submits": 0
+    },
+    "step": "check-return",
+    "t": 12.714239334
+  },
+  {
+    "result": {
+      "sent": true
+    },
+    "step": "tab-out-native",
+    "t": 12.816419959
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": null,
+      "rune_focused": "rtl-field"
+    },
+    "step": "check-tab-out",
+    "t": 13.21739225
+  },
+  {
+    "result": {
+      "sent": true
+    },
+    "step": "shift-tab-back",
+    "t": 13.327139292
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": 2,
+      "rune_focused": "native-multi-host"
+    },
+    "step": "check-shift-tab",
+    "t": 13.730866167
+  },
+  {
+    "result": {
+      "sent": true
+    },
+    "step": "shift-tab-again",
+    "t": 13.833260959
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": null,
+      "rune_focused": "rune-multi"
+    },
+    "step": "check-shift-tab-2",
+    "t": 14.235780709
+  },
+  {
+    "result": {},
+    "step": "rune-focus-single",
+    "t": 14.34379625
+  },
+  {
+    "result": {
+      "sent": true
+    },
+    "step": "tab-from-rune",
+    "t": 14.647594417
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": 1,
+      "pass": true,
+      "rune_focused": "native-single-host"
+    },
+    "step": "check-tab-into-native",
+    "t": 15.057679042
+  },
+  {
+    "result": {},
+    "step": "multi-focus-type",
+    "t": 15.160396417
+  },
+  {
+    "result": {
+      "pass": true,
+      "state_text": "line one\nline two"
+    },
+    "step": "check-multi",
+    "t": 15.464140792
+  },
+  {
+    "result": {
+      "sent": true
+    },
+    "step": "multi-tab-out",
+    "t": 15.565567792
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "multi_text_unchanged": true,
+      "ns_focus": null,
+      "rune_focused": "rune-secure"
+    },
+    "step": "check-multi-tab",
+    "t": 15.967861
+  },
+  {
+    "result": {},
+    "step": "secure-type",
+    "t": 16.077032042
+  },
+  {
+    "result": {
+      "pass": false,
+      "state_len": 0
+    },
+    "step": "check-secure",
+    "t": 16.384770709
+  },
+  {
+    "result": {
+      "dump": "text-after-typing",
+      "lines": 62,
+      "ms": 10.885499999999999,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        },
+        {
+          "ax_role": "AXWindow",
+          "class": "TUINSWindow",
+          "title": "",
+          "visible": false
+        }
+      ]
+    },
+    "step": "dump-text-after",
+    "t": 16.493692584
+  },
+  {
+    "result": {},
+    "step": "ax-actions-controls",
+    "t": 16.699343209
+  },
+  {
+    "result": {
+      "found": false
+    },
+    "step": "ax-press-native-switch",
+    "t": 17.509360042
+  },
+  {
+    "result": {
+      "pass": false,
+      "switch_on": true
+    },
+    "step": "check-native-switch",
+    "t": 17.810309542
+  },
+  {
+    "result": {
+      "found": true
+    },
+    "step": "ax-press-rune-switch",
+    "t": 17.916451709
+  },
+  {
+    "result": {
+      "pass": true,
+      "switch_on": false
+    },
+    "step": "check-rune-switch",
+    "t": 18.222618167
+  },
+  {
+    "result": {},
+    "step": "ax-inc-native-slider",
+    "t": 18.326987459
+  },
+  {
+    "result": {
+      "pass": false,
+      "slider": 40.0
+    },
+    "step": "check-native-slider",
+    "t": 18.636012542
+  },
+  {
+    "result": {},
+    "step": "ax-inc-rune-slider",
+    "t": 18.743598292
+  },
+  {
+    "result": {
+      "pass": true,
+      "slider": 45.0
+    },
+    "step": "check-rune-slider",
+    "t": 19.047347834
+  },
+  {
+    "result": {},
+    "step": "ax-press-native-button",
+    "t": 19.157433
+  },
+  {
+    "result": {
+      "pass": false,
+      "presses": 0
+    },
+    "step": "check-native-button",
+    "t": 19.467709334
+  },
+  {
+    "result": {},
+    "step": "ax-press-rune-button",
+    "t": 19.576926959
+  },
+  {
+    "result": {
+      "pass": true,
+      "presses": 1
+    },
+    "step": "check-rune-button",
+    "t": 19.882044209
+  },
+  {
+    "result": {},
+    "step": "ax-actions-text",
+    "t": 19.985140709
+  },
+  {
+    "result": {
+      "found": true
+    },
+    "step": "ax-setvalue-rune-field",
+    "t": 20.793544709
+  },
+  {
+    "result": {
+      "pass": true,
+      "state_text": "Set through AX on Rune"
+    },
+    "step": "check-setvalue-rune",
+    "t": 21.097221959
+  },
+  {
+    "result": {
+      "found": false
+    },
+    "step": "ax-setvalue-native-field",
+    "t": 21.205168292
+  },
+  {
+    "result": {
+      "native_text": "Set through AX on Rune",
+      "state_followed": false,
+      "state_text": "Set through AX on Rune"
+    },
+    "step": "check-setvalue-native",
+    "t": 21.513875667
+  },
+  {
+    "result": {},
+    "step": "ax-setsel-rune-field",
+    "t": 21.623724542
+  },
+  {
+    "result": {
+      "rune_focused": "rune-single",
+      "state_sel": [
+        2,
+        5
+      ]
+    },
+    "step": "check-setsel-rune",
+    "t": 21.935824542
+  },
+  {
+    "result": {},
+    "step": "ax-focus-rune-field",
+    "t": 22.043517917
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "pass": true,
+      "rune_focused": "rune-multi"
+    },
+    "step": "check-focus-rune",
+    "t": 22.347226834
+  },
+  {
+    "result": {},
+    "step": "ax-focus-native-field",
+    "t": 22.450828917
+  },
+  {
+    "result": {
+      "ax_focused": null,
+      "ns_focus": null,
+      "pass": false,
+      "rune_focused": "rune-multi"
+    },
+    "step": "check-focus-native",
+    "t": 22.760129374999998
+  },
+  {
+    "result": {},
+    "step": "big-tab",
+    "t": 22.863824167
+  },
+  {
+    "result": {
+      "last_row_actions": [
+        "AXScrollToVisible"
+      ],
+      "mounted_rows": 72
+    },
+    "step": "ax-scroll-to-visible",
+    "t": 23.671211542
+  },
+  {
+    "result": {
+      "first_row": null,
+      "mounted_rows": 120
+    },
+    "step": "check-scroll",
+    "t": 24.173013417
+  },
+  {
+    "result": {},
+    "step": "geo-controls",
+    "t": 24.280473167
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "rune_box": {
+        "frame": "NSRect: {{802, 894}, {208, 28}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-rest",
+    "t": 25.0933435
+  },
+  {
+    "result": {},
+    "step": "geo-spring-start",
+    "t": 25.197089542
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "rune_box": {
+        "frame": "NSRect: {{802, 894}, {408, 28}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-spring-mid",
+    "t": 25.326665084
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "rune_box": {
+        "frame": "NSRect: {{802, 894}, {408, 28}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-spring-end",
+    "t": 25.833386
+  },
+  {
+    "result": {},
+    "step": "geo-fade",
+    "t": 25.944941459
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ]
+    },
+    "step": "geo-fade-check",
+    "t": 26.547059084
+  },
+  {
+    "result": {},
+    "step": "geo-transform",
+    "t": 26.647929959
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "rune_box": {
+        "frame": "NSRect: {{845.02709197998047, 872.2001953125}, {326.71875, 61.3125}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-transform-check",
+    "t": 27.252088834
+  },
+  {
+    "result": {},
+    "step": "geo-popover",
+    "t": 27.359957667
+  },
+  {
+    "result": {
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "popover": {
+        "frame": "NSRect: {{1066.09375, 942}, {71.6875, 27}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-popover-check",
+    "t": 27.963672709
+  },
+  {
+    "result": {},
+    "step": "geo-glass",
+    "t": 28.073056584
+  },
+  {
+    "result": {
+      "glass": {
+        "frame": "NSRect: {{836, 858}, {160, 60}}",
+        "pos": null,
+        "size": null
+      },
+      "host": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ]
+    },
+    "step": "geo-glass-check",
+    "t": 28.676533167
+  },
+  {
+    "result": {},
+    "step": "geo-scroll",
+    "t": 28.780273917
+  },
+  {
+    "result": {
+      "field0": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "field2": [
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewContainer",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": false,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        },
+        {
+          "alpha": 1.0,
+          "class": "RuneNativeViewClip",
+          "frame_in_window": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hidden": true,
+          "layer_mask": false,
+          "layer_opacity": 1.0
+        }
+      ],
+      "scroller": {
+        "frame": "NSRect: {{796, 704}, {420, 120}}",
+        "pos": null,
+        "size": null
+      }
+    },
+    "step": "geo-scroll-check",
+    "t": 29.39002925
+  },
+  {
+    "result": {
+      "dump": "controls-after",
+      "lines": 55,
+      "ms": 19.596833,
+      "windows": [
+        {
+          "ax_role": "AXWindow",
+          "class": "NSKVONotifying_WinitWindow",
+          "title": "Rune demo",
+          "visible": true
+        },
+        {
+          "ax_role": "AXWindow",
+          "class": "TUINSWindow",
+          "title": "",
+          "visible": false
+        }
+      ]
+    },
+    "step": "dump-controls-after",
+    "t": 29.493176459
+  },
+  {
+    "result": {
+      "done": true
+    },
+    "step": "done",
+    "t": 29.696896042
+  }
+]

@@ -1,0 +1,80 @@
+{
+ "runtime": "node",
+ "version": "v26.15.0",
+ "load": [
+  4.98,
+  4.02,
+  5.43
+ ],
+ "checks": {
+  "tasks_rendered": true,
+  "external_write_seen": true,
+  "action_click_check": {
+   "reply": {
+    "action": "click",
+    "dispatched": true,
+    "frame": 5,
+    "newRevision": 3,
+    "offscreen": true,
+    "presented": true,
+    "revision": 3,
+    "window": "main"
+   },
+   "ms": 0.6,
+   "tree_changed": true
+  },
+  "tab_basics": {
+   "ms": 0.5,
+   "mounted": true,
+   "reply": "dispatched"
+  },
+  "tab_big": {
+   "ms": 0.6,
+   "mounted": true,
+   "reply": "dispatched"
+  },
+  "tab_text": {
+   "ms": 6.0,
+   "mounted": true,
+   "reply": "dispatched"
+  },
+  "tab_motion": {
+   "ms": 0.4,
+   "mounted": true,
+   "reply": "dispatched"
+  },
+  "tab_bench": {
+   "ms": 1.1,
+   "mounted": true,
+   "reply": "dispatched"
+  },
+  "tab_tasks": {
+   "ms": 0.6,
+   "mounted": true,
+   "reply": "dispatched"
+  }
+ },
+ "tree_with_tasks_wall_ms": 227.0,
+ "external_write_ms": 75.9,
+ "external_write_wait_reply": null,
+ "frame_after_write": 4,
+ "snap": {
+  "reply": {
+   "bytes": 79651,
+   "frame": 21,
+   "height": 1400,
+   "path": "react-node.png",
+   "scale": 2.0,
+   "width": 1800,
+   "window": "main"
+  },
+  "ms": 42.1
+ },
+ "footprint": "251 MB",
+ "rss_kb": 312512,
+ "child_processes": 0,
+ "exit_code": null,
+ "log_tail": [
+  "{\"event\":\"first-frame\",\"ms\":1797331968718,\"sinceLaunchMs\":125,\"processCpuMs\":189}"
+ ]
+}

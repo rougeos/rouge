@@ -1,0 +1,8 @@
+# Link to the unpacked Rune sources (dev/env.sh creates it).
+/rune
+/app/target/
+*.db
+*.db-wal
+*.db-shm
+/results/tmp/
+__pycache__/

@@ -1,0 +1,62 @@
+AXApplication title="rune-demo" desc="rune-demo" settable=[Frontmost,Hidden,EnhancedUserInterface,ManualAccessibility]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="Rune demo" desc="Rune demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_WinitWindow>
+    AXGroup  <AccessKitNode>
+      AXTabGroup id="tabs"  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-text" title="Text" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+      AXScrollArea id="screen-text"  <AccessKitNode>
+        AXStaticText value="Latin" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Latin" value="The quick brown fox jumps over the lazy dog." actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Arabic" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Arabic" value="مرحبا بالعالم، هذا نص عربي للاختبار." actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Hebrew" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Hebrew" value="שלום עולם, זהו טקסט בעברית." actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Mixed" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Mixed" value="Rouge يدعم العربية and English in one line (123)." actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Chinese" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Chinese" value="你好，世界。这是中文文本。" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Japanese" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Japanese" value="こんにちは世界。日本語のテキスト。" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Korean" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Korean" value="안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Devanagari" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Devanagari" value="नमस\u{94d}त\u{947} द\u{941}निया। यह हिन\u{94d}दी पाठ ह\u{948}।" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Thai" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Thai" value="สว\u{e31}สด\u{e35}ชาวโลก น\u{e35}\u{e48}ค\u{e37}อข\u{e49}อความภาษาไทย" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Emoji" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="sample-Emoji" value="Emoji: 😀 👍🏽 👩\u{200d}👩\u{200d}👧 🇫🇷 ❤\u{fe0f}" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Right-to-left field" actions=[ScrollToVisible]  <AccessKitNode>
+        AXTextArea id="rtl-field" title="Arabic text" value="مرحبا بالعالم" actions=[ScrollToVisible,Press] settable=[Value,Focused,SelectedTextRange] params=8  <AccessKitNode>
+        AXStaticText value="Input-method field" actions=[ScrollToVisible]  <AccessKitNode>
+        AXTextArea id="ime-field" title="Input method text" actions=[ScrollToVisible,Press] settable=[Value,Focused]  <AccessKitNode>
+        AXHeading title="Rune-drawn and AppKit fields on the same state" value="2" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText id="pair-status" value="Same state, two fields. Return pressed 0 times. Fo…" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Single line" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Rune" actions=[ScrollToVisible]  <AccessKitNode>
+        AXTextField id="rune-single" title="Rune single-line" value="Hello world" actions=[ScrollToVisible,Press] settable=[Value,Focused,SelectedTextRange] params=8  <AccessKitNode>
+        AXStaticText value="AppKit" actions=[ScrollToVisible]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-single" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="native-single-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+        AXStaticText value="Password" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Rune" actions=[ScrollToVisible]  <AccessKitNode>
+        AXTextField/AXSecureTextField id="rune-secure" title="Rune password" actions=[ScrollToVisible,Press] settable=[Value,Focused]  <AccessKitNode>
+        AXStaticText value="AppKit" actions=[ScrollToVisible]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-secure" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="native-secure-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+        AXStaticText value="Multi-line" actions=[ScrollToVisible]  <AccessKitNode>
+        AXStaticText value="Rune" actions=[ScrollToVisible]  <AccessKitNode>
+        AXTextArea id="rune-multi" title="Rune multi-line" value="line one\nline two" actions=[ScrollToVisible,Press] settable=[Value,Focused,SelectedTextRange] params=8  <AccessKitNode>
+        AXStaticText value="AppKit" actions=[ScrollToVisible]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-multi" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="native-multi-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationStatus  <AccessKitNode>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

@@ -1,0 +1,46 @@
+# AXManualAccessibility set on the app 0.5 s before this walk
+AXWindow/AXStandardWindow title="React on Rune" desc="React on Rune" actions=[AXRaise]  <WinitWindow>
+  AXGroup  <AccessKitNode>
+    AXGroup/AXApplicationGroup id="rr-root"  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="n37"  <AccessKitNode>
+        AXTabGroup id="n13"  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="1" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="screen-basics"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="n35"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n22"  <AccessKitNode>
+              AXStaticText id="n14" value="COUNTER"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n21"  <AccessKitNode>
+                AXButton id="dec" title="−" actions=[Press]  <AccessKitNode>
+                AXGroup/AXApplicationStatus id="count" title="Count: 0"  <AccessKitNode>
+                AXButton id="inc" title="+" actions=[Press]  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n20"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n34"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n26"  <AccessKitNode>
+                AXStaticText id="n23" value="TEXT FIELD AND DERIVED STATE"  <AccessKitNode>
+                AXTextField id="name" title="Name" actions=[Press]  <AccessKitNode>
+                AXStaticText id="greeting" value="Type a name"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n33"  <AccessKitNode>
+                AXStaticText id="n27" value="ASYNC LOAD"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n31"  <AccessKitNode>
+                  AXButton id="load" title="Reload" actions=[Press]  <AccessKitNode>
+                  AXTextField id="filter" title="Filter" actions=[Press]  <AccessKitNode>
+                AXList id="fruits" actions=[AXScrollUpByPage,AXScrollDownByPage]  <AccessKitNode>
+                  AXGroup id="n39" title="apple" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n40" title="apricot" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n41" title="banana" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n42" title="cherry" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n43" title="grape" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n44" title="kiwi" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n45" title="lemon" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup id="n46" title="mango" actions=[AXScrollToVisible]  <AccessKitNode>
+    AXGroup/AXApplicationStatus  <AccessKitNode>
+  AXButton/AXCloseButton actions=[AXPress]  <_NSThemeCloseWidgetCell>
+  AXButton/AXFullScreenButton actions=[AXPress,AXZoomWindow,AXShowMenu]  <_NSThemeZoomWidgetCell>
+    AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+  AXButton/AXMinimizeButton actions=[AXPress]  <_NSThemeWidgetCell>
+# 44 elements in 14.7 ms

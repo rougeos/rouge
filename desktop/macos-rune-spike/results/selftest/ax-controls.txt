@@ -1,0 +1,53 @@
+AXApplication title="rune-demo" desc="rune-demo" settable=[Frontmost,Hidden,EnhancedUserInterface,ManualAccessibility]  <NSKVONotifying_NSApplication>
+  AXWindow/AXStandardWindow title="Rune demo" desc="Rune demo" actions=[Raise] settable=[Position,Size,Main,Minimized,FullScreen,Sections]  <NSKVONotifying_WinitWindow>
+    AXGroup settable=[Focused]  <AccessKitNode>
+      AXTabGroup id="tabs"  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="screen-controls"  <AccessKitNode>
+        AXStaticText value="Rune-drawn"  <AccessKitNode>
+        AXStaticText value="AppKit, hosted"  <AccessKitNode>
+        AXStaticText value="Switch"  <AccessKitNode>
+        AXCheckBox/AXSwitch id="rune-switch" title="Rune switch" value="1" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-switch-host" settable=[Focused]  <AccessKitNode>
+        AXStaticText value="Slider"  <AccessKitNode>
+        AXSlider id="rune-slider" title="Rune slider" value="40" actions=[Increment,Decrement] settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-slider-host" settable=[Focused]  <AccessKitNode>
+        AXStaticText value="Button"  <AccessKitNode>
+        AXButton id="rune-button" title="Rune button" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-button-host" settable=[Focused]  <AccessKitNode>
+        AXStaticText value="Pop-up"  <AccessKitNode>
+        AXButton id="rune-popup" title="Size: Medium ▾" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="native-popup-host" settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationStatus id="controls-status" title="switch=true slider=40 presses=0 size=Medium"  <AccessKitNode>
+        AXStaticText value="A hosted field under motion, fade, transform, an o…"  <AccessKitNode>
+        AXButton id="probe-wide" title="Spring width" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXButton id="probe-fade" title="Fade" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXButton id="probe-transform" title="Scale+rotate" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXButton id="probe-popover" title="Popover" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXButton id="probe-glass" title="Blur over" actions=[Press] settable=[Focused]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="probe-stage"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="probe-holder"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="native-probe"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="native-probe-host" settable=[Focused]  <AccessKitNode>
+        AXScrollArea id="scroll-probe" actions=[ScrollUpByPage,ScrollDownByPage]  <AccessKitNode>
+          AXStaticText value="Row above field 0" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="many-0" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="many-0-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+          AXStaticText value="Row above field 1" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="many-1" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="many-1-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+          AXStaticText value="Row above field 2" actions=[ScrollToVisible]  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="many-2" actions=[ScrollToVisible]  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="many-2-host" actions=[ScrollToVisible] settable=[Focused]  <AccessKitNode>
+      AXGroup/AXApplicationStatus  <AccessKitNode>
+    AXButton/AXCloseButton actions=[Press]  <_NSThemeCloseWidgetCell>
+    AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu]  <_NSThemeZoomWidgetCell>
+      AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+    AXButton/AXMinimizeButton actions=[Press]  <_NSThemeWidgetCell>

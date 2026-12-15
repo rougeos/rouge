@@ -1,0 +1,86 @@
+# AXManualAccessibility set on the app 0.5 s before this walk
+AXWindow/AXStandardWindow title="React on Rune" desc="React on Rune" actions=[AXRaise]  <WinitWindow>
+  AXGroup  <AccessKitNode>
+    AXGroup/AXApplicationGroup id="rr-root"  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="n112"  <AccessKitNode>
+        AXTabGroup id="n13"  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="1" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="screen-motion"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="n110"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n55"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n33"  <AccessKitNode>
+                AXStaticText id="n14" value="SPRING AND LAYOUT"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n18"  <AccessKitNode>
+                  AXButton id="toggle-spring" title="Spring" actions=[Press]  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="pill"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n32"  <AccessKitNode>
+                  AXButton id="shuffle" title="Shuffle" actions=[Press]  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n31"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="chip-1"  <AccessKitNode>
+                      AXStaticText id="n21" value="1"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="chip-2"  <AccessKitNode>
+                      AXStaticText id="n23" value="2"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="chip-3"  <AccessKitNode>
+                      AXStaticText id="n25" value="3"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="chip-4"  <AccessKitNode>
+                      AXStaticText id="n27" value="4"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="chip-5"  <AccessKitNode>
+                      AXStaticText id="n29" value="5"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n41"  <AccessKitNode>
+                AXStaticText id="n34" value="ENTER AND EXIT"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n39"  <AccessKitNode>
+                  AXButton id="toast-add" title="Add" actions=[Press]  <AccessKitNode>
+                  AXButton id="toast-remove" title="Remove" actions=[Press]  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n40"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n54"  <AccessKitNode>
+                AXStaticText id="n42" value="SCREENS AND SHARED ELEMENT"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n49"  <AccessKitNode>
+                  AXButton id="next" title="Next" actions=[Press]  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n48"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="screen-a"  <AccessKitNode>
+                      AXStaticText id="n45" value="Screen A"  <AccessKitNode>
+                      AXStaticText id="n46" value="Press Next to push screen B"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n53"  <AccessKitNode>
+                  AXButton id="expand" title="Expand" actions=[Press]  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="hero-small"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n109"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n67"  <AccessKitNode>
+                AXStaticText id="n56" value="LOOPS AND BACKDROP BLUR"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n60"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="spinner"  <AccessKitNode>
+                  AXButton id="block-js" title="Block JS 2 s" actions=[Press]  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n66"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n61"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n62"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n63"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="glass"  <AccessKitNode>
+                    AXStaticText id="n64" value="Backdrop blur"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n108"  <AccessKitNode>
+                AXStaticText id="n68" value="ON THE UI THREAD (Q74): SCROLL-LINKED AND DRAG"  <AccessKitNode>
+                AXGroup/AXApplicationGroup id="n107"  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n102"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="feed-header"  <AccessKitNode>
+                      AXStaticText id="n69" value="Scroll me"  <AccessKitNode>
+                    AXScrollArea id="feed" actions=[AXScrollUpByPage,AXScrollDownByPage]  <AccessKitNode>
+                      AXStaticText id="n71" value="Feed line 1" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n72" value="Feed line 2" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n73" value="Feed line 3" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n74" value="Feed line 4" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n75" value="Feed line 5" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n76" value="Feed line 6" actions=[AXScrollToVisible]  <AccessKitNode>
+                      AXStaticText id="n77" value="Feed line 7" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXGroup/AXApplicationGroup id="n106"  <AccessKitNode>
+                    AXGroup/AXApplicationGroup id="drag-card"  <AccessKitNode>
+                      AXStaticText id="n103" value="Drag me"  <AccessKitNode>
+                    AXStaticText id="drag-label" value="Left: revealed"  <AccessKitNode>
+    AXGroup/AXApplicationStatus  <AccessKitNode>
+  AXButton/AXCloseButton actions=[AXPress]  <_NSThemeCloseWidgetCell>
+  AXButton/AXFullScreenButton actions=[AXPress,AXZoomWindow,AXShowMenu]  <_NSThemeZoomWidgetCell>
+    AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+  AXButton/AXMinimizeButton actions=[AXPress]  <_NSThemeWidgetCell>
+# 84 elements in 7.3 ms

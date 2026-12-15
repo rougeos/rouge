@@ -1,0 +1,48 @@
+======================================================================
+rune-demo [51324]: 64-bit    Footprint: 72 MB (16384 bytes per page)
+======================================================================
+
+  Dirty      Clean  Reclaimable    Regions    Category
+    ---        ---          ---        ---    ---
+  31 MB        0 B          0 B         18    Malloc Small
+  23 MB        0 B          0 B          3    IOSurface
+5024 KB        0 B        24 MB         25    Owned physical footprint (unmapped) (graphics)
+3072 KB        0 B          0 B          6    Owned physical footprint (unmapped)
+1776 KB        0 B      2288 KB         28    IOAccelerator (graphics)
+1675 KB        0 B          0 B        999    __DATA_DIRTY
+1533 KB        0 B          0 B       1016    __DATA
+ 960 KB        0 B          0 B         11    Malloc Metadata
+ 896 KB        0 B          0 B       1060    __DATA_CONST
+ 721 KB        0 B          0 B          1    page table
+ 704 KB        0 B        80 KB         27    Stack
+ 557 KB        0 B          0 B        534    __AUTH
+ 400 KB        0 B          0 B         29    Untagged
+ 352 KB        0 B          0 B          1    Malloc Tiny
+ 272 KB        0 B          0 B          2    CoreUI Image Data
+ 167 KB        0 B          0 B       2694    unused dyld shared cache area
+ 112 KB        0 B          0 B          4    __TPRO_CONST
+  80 KB        0 B          0 B          8    CoreAnimation
+  64 KB        0 B          0 B          2    IOAccelerator
+  64 KB        0 B          0 B          6    IOKit
+  48 KB        0 B          0 B          3    CoreGraphics
+  36 KB        0 B          0 B          1    __OBJC_RW
+  32 KB        0 B          0 B          1    Activity Tracing
+  32 KB        0 B          0 B          1    Malloc Nano
+  16 KB        0 B          0 B          1    Deferred Reclaim
+  16 KB        0 B          0 B          1    OS Alloc Once
+  16 KB        0 B          0 B          1    Foundation
+  16 KB        0 B          0 B          1    ColorSync
+    0 B      18 MB          0 B       1147    __TEXT
+    0 B      15 MB          0 B         45    mapped file
+    0 B      96 KB          0 B          4    __LINKEDIT
+    0 B        0 B          0 B          1    __OBJC_RO
+    0 B        0 B          0 B          1    __FONT_DATA
+    0 B        0 B          0 B          1    __CTF
+    0 B        0 B          0 B       1053    __AUTH_CONST
+    ---        ---          ---        ---    ---
+  72 MB      34 MB        26 MB       8738    TOTAL
+
+Auxiliary data:
+    phys_footprint: 72 MB
+    phys_footprint_peak: 113 MB
+

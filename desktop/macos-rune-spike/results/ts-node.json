@@ -1,0 +1,28 @@
+{
+ "runtime": "node",
+ "version": "v26.15.0",
+ "load": [
+  7.28,
+  7.84,
+  8.24
+ ],
+ "tree_on_screen_wall_ms": 1032.5,
+ "click_roundtrip_ms": 36.2,
+ "click_reply": {
+  "action": "click",
+  "dispatched": true,
+  "frame": 5,
+  "newRevision": 2,
+  "offscreen": false,
+  "presented": true,
+  "revision": 1,
+  "window": "main"
+ },
+ "count_1_seen": true,
+ "footprint_mb": {
+  "script": 35.0,
+  "host": 97.0
+ },
+ "frames_during_busy": 17,
+ "busy_window_s": 1.6
+}

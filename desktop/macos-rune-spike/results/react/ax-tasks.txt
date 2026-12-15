@@ -1,0 +1,48 @@
+# AXManualAccessibility set on the app 0.5 s before this walk
+AXWindow/AXStandardWindow title="React on Rune" desc="React on Rune" actions=[AXRaise]  <WinitWindow>
+  AXGroup  <AccessKitNode>
+    AXGroup/AXApplicationGroup id="rr-root"  <AccessKitNode>
+      AXGroup/AXApplicationGroup id="n48"  <AccessKitNode>
+        AXTabGroup id="n13"  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="1" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press]  <AccessKitNode>
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press]  <AccessKitNode>
+        AXGroup/AXApplicationGroup id="screen-tasks"  <AccessKitNode>
+          AXGroup/AXApplicationGroup id="n46"  <AccessKitNode>
+            AXGroup/AXApplicationGroup id="n44"  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n17"  <AccessKitNode>
+                AXTextField id="task-new" title="New task" actions=[Press]  <AccessKitNode>
+                AXButton id="task-add" title="Add" actions=[Press]  <AccessKitNode>
+              AXGroup/AXApplicationGroup id="n25"  <AccessKitNode>
+                AXRadioButton/AXTabButton id="filter-all" title="all" value="1" actions=[Press]  <AccessKitNode>
+                AXRadioButton/AXTabButton id="filter-open" title="open" value="0" actions=[Press]  <AccessKitNode>
+                AXRadioButton/AXTabButton id="filter-done" title="done" value="0" actions=[Press]  <AccessKitNode>
+                AXGroup/AXApplicationStatus id="open-count" title="3 open"  <AccessKitNode>
+              AXList id="task-list"  <AccessKitNode>
+                AXGroup id="task-1" title="Write the view in TSX" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXCheckBox id="check-1" title="Done: Write the view in TSX" value="1" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                    AXStaticText id="n26" value="✓" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n28" value="Write the view in TSX" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="task-2" title="Compile the classes" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXCheckBox id="check-2" title="Done: Compile the classes" value="1" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                    AXStaticText id="n30" value="✓" actions=[AXScrollToVisible]  <AccessKitNode>
+                  AXStaticText id="n32" value="Compile the classes" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="task-3" title="Run it on Rune" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXCheckBox id="check-3" title="Done: Run it on Rune" value="0" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n35" value="Run it on Rune" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="task-4" title="Measure it" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXCheckBox id="check-4" title="Done: Measure it" value="0" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n38" value="Measure it" actions=[AXScrollToVisible]  <AccessKitNode>
+                AXGroup id="task-5" title="Write it up" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXCheckBox id="check-5" title="Done: Write it up" value="0" actions=[AXScrollToVisible,Press]  <AccessKitNode>
+                  AXStaticText id="n41" value="Write it up" actions=[AXScrollToVisible]  <AccessKitNode>
+            AXStaticText id="n45" value="Select a task to edit it."  <AccessKitNode>
+    AXGroup/AXApplicationStatus  <AccessKitNode>
+  AXButton/AXCloseButton actions=[AXPress]  <_NSThemeCloseWidgetCell>
+  AXButton/AXFullScreenButton actions=[AXPress,AXZoomWindow,AXShowMenu]  <_NSThemeZoomWidgetCell>
+    AXGroup  <NSThemeWidgetZoomMenuRemoteView>
+  AXButton/AXMinimizeButton actions=[AXPress]  <_NSThemeWidgetCell>
+# 46 elements in 11.2 ms

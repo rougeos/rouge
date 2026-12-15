@@ -1,0 +1,21 @@
+[package]
+name = "rune-demo"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+
+[features]
+# `cargo build --profile rune-hot --features hot` for Rune's hot-patching loop.
+hot = ["rune/hot"]
+
+[dependencies]
+rune = { workspace = true, features = ["tooling"] }
+livedb = { workspace = true }
+serde_json = "1"
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+axdump = { path = "../axdump" }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSValue", "NSGeometry", "NSRange", "NSNotification", "NSObject", "NSDictionary"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSResponder", "NSWindow", "NSView", "NSControl", "NSTextField", "NSSecureTextField", "NSTextView", "NSText", "NSScrollView", "NSClipView", "NSFont", "NSColor", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSEvent", "NSGraphics", "NSImageRep", "NSBitmapImageRep", "NSImage", "NSAppearance"] }
