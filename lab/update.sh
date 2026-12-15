@@ -12,8 +12,8 @@
 #     from the files' own signatures.
 #  2. `bootc switch IMAGE` (the first time, from the installed image's own
 #     reference) or `bootc upgrade` (afterwards): pulls, imports and stages
-#     the image; bootc writes its signed UKI and a boot entry next to the
-#     running one. Download size (bytes received on the wired link) and time
+#     the image and writes its signed UKI. Its boot entry appears only when
+#     the staged deployment is finalized, which step 3 triggers. Download size (bytes received on the wired link) and time
 #     are recorded.
 #  3. Tries the new entry ONCE: the running entry is pinned as systemd-boot's
 #     default (EFI variable LoaderEntryDefault) and the new one is set as the
@@ -30,6 +30,11 @@
 # bootstrap): the TEST image keeps /root in memory. Nothing is installed on
 # the machine and no credential is put there: the package must be public.
 # Results go to build/lab/results/update-TIME.txt.
+#
+# To rehearse against the same image in QEMU, set LAB_HOST and LAB_SSH_PORT
+# (the forwarded SSH port), LAB_TYPE (a command that types a line on the
+# VM's console, see lab/ssh.sh) and LAB_POWER_CYCLE (a command that resets
+# the VM).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 ref="${1:-ghcr.io/rougeos/rouge-lab:lab}"
@@ -101,19 +106,27 @@ t1=$(date +%s); rx1=$(cat "/sys/class/net/$dev/statistics/rx_bytes")
 echo "download: $(( (rx1 - rx0) / 1048576 )) MiB received on $dev in $(( t1 - t0 )) s (pull, import and staging)"
 REMOTE
 staged=$(ssh "bootc status --json" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]["staged"]; print(s["composefs"]["verity"] if s else "")')
-[ -n "$staged" ] || { log "nothing staged: the machine already runs $ref"; exit 0; }
+[ -n "$staged" ] || { log "nothing staged for $ref (bootc refuses an image the machine already runs or holds as its rollback; see its message above)"; exit 0; }
 log "staged composefs digest: $staged"
 
 # Try the new entry once; the running one stays the default.
+# bootc's composefs backend writes the new boot entry only when the staged
+# deployment is finalized, at shutdown (bootc-finalize-staged.service, on
+# stop), and it renames the entries then: the new image takes the name that
+# sorts first. So finalize now, then find both entries by their UKI's
+# composefs digest, not by name.
+set -o pipefail
 ssh bash -s -- "$staged" <<'REMOTE' 2>&1 | tee -a "$out"
 set -eu
-cur=$(bootctl status 2>/dev/null | sed -n 's/^ *Current Entry: //p')
-new=$(grep -l -- "$1" /boot/loader/entries/*.conf | head -1); new=$(basename "$new")
+booted=$(bootc status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["booted"]["composefs"]["verity"])')
+systemctl stop bootc-finalize-staged.service
+cur=$(grep -l -- "$booted" /boot/loader/entries/*.conf | head -1 || true)
+new=$(grep -l -- "$1" /boot/loader/entries/*.conf | head -1 || true)
 echo "entries: $(ls /boot/loader/entries | tr '\n' ' ')"
-echo "pin default: $cur; one-shot: $new"
-[ "$cur" != "$new" ]
-bootctl set-default "$cur"
-bootctl set-oneshot "$new"
+echo "pin default: ${cur##*/}; one-shot: ${new##*/}"
+[ -n "$cur" ] && [ -n "$new" ] && [ "$cur" != "$new" ] || { echo "could not find both entries"; exit 1; }
+bootctl set-default "${cur##*/}"
+bootctl set-oneshot "${new##*/}"
 REMOTE
 log "== restart into the new image ($(date -u +%FT%TZ))"
 t0=$(date +%s)
@@ -125,8 +138,10 @@ if reach 300; then
   [ "$now" = "$staged" ] && ok=yes
 else
   log "no answer after 300 s: power cut and restore through the plug"
-  "$root/lab/kvm.sh" shot update-hang >/dev/null 2>&1 || true
-  "$root/lab/plug.sh" cycle 15
+  if [ -n "${LAB_POWER_CYCLE:-}" ]; then "$LAB_POWER_CYCLE"; else
+    "$root/lab/kvm.sh" shot update-hang >/dev/null 2>&1 || true
+    "$root/lab/plug.sh" cycle 15
+  fi
   reach 300 || { log "still no answer after the power cycle: look at the screen (lab/kvm.sh shot)"; exit 1; }
 fi
 log "back after $(( $(date +%s) - t0 )) s"

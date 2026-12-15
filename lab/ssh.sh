@@ -10,8 +10,10 @@
 #                            screenshot and write it to build/lab/host
 #   lab/ssh.sh [CMD...]      ssh root@$(cat build/lab/host) [CMD...]
 #
-# LAB_HOST and LAB_SSH_PORT override the host and port (used to rehearse the
-# lab scripts against the same image in QEMU, with a forwarded port).
+# LAB_HOST and LAB_SSH_PORT override the host and port, and LAB_TYPE names a
+# command that types a line on the machine's console in place of the KVM
+# (used to rehearse the lab scripts against the same image in QEMU, with a
+# forwarded port and its serial console).
 #
 # The lab key pair lives under the gitignored build/lab/ssh/ (made with
 # ssh-keygen if missing). Host keys change at every boot (/etc is
@@ -23,10 +25,12 @@ key="$root/build/lab/ssh/id_ed25519"
 case "${1:-}" in
   bootstrap)
     pub=$(cat "$key.pub")
+    line="mkdir -p -m 700 /root/.ssh && echo '$pub' > /root/.ssh/authorized_keys && systemctl start sshd && clear && ip -4 -br addr && systemctl is-active sshd"
+    if [ -n "${LAB_TYPE:-}" ]; then "$LAB_TYPE" "$line"; sleep 3; exit 0; fi
     # Release modifiers first: after the KVM's USB gadget is re-created a
     # Shift can stay held on the machine's side and garble the typing.
     for m in ShiftLeft ShiftRight ControlLeft AltLeft; do "$root/lab/kvm.sh" up "$m" >/dev/null; done
-    "$root/lab/kvm.sh" type "mkdir -p -m 700 /root/.ssh && echo '$pub' > /root/.ssh/authorized_keys && systemctl start sshd && clear && ip -4 -br addr && systemctl is-active sshd"
+    "$root/lab/kvm.sh" type "$line"
     "$root/lab/kvm.sh" key Enter
     sleep 3
     "$root/lab/kvm.sh" shot ssh-bootstrap ;;
