@@ -704,6 +704,7 @@ def part_b(kind):
     pcal = {}
     landed = {"passwd": 0, "signin": 0, "update": 0, "signout": 0}
     tried = dict(landed)
+    inflight = {"completed": 0, "failed": 0}
     t0 = time.time()
     attempts = 0
     plan = ops_plan(n)
@@ -761,6 +762,16 @@ def part_b(kind):
             after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
             r = b.ag(*args, kind, f"{after:.4f}", timeout=1800)["result"]
             was_landed = bool(r.get("landed"))
+            if kind == "restart" and was_landed:
+                # A clean stop waits for the request in flight: it should
+                # complete. One that failed is a finding, reported with its
+                # error, not a miss.
+                if r.get("ok"):
+                    inflight["completed"] += 1
+                else:
+                    inflight["failed"] += 1
+                    b.state["events"].append({"t": time.time(), "kind": "restart-request-failed", "op": opid,
+                                              "request": op, "reply": r.get("reply")})
         if was_landed:
             landed[op] += 1
         rk_total += 1
@@ -802,11 +813,18 @@ def part_b(kind):
               "passwd": landed["passwd"], "signin": landed["signin"], "update": landed["update"],
               "signout": landed["signout"], "recovery_key_opens": f"{rk_opens}/{rk_total}",
               "boots": b.boots, "seconds": round(time.time() - t0)}
+    if kind == "restart":
+        counts["inflight_completed"] = inflight["completed"]
+        counts["inflight_failed"] = inflight["failed"]
     need_passwd = -(-n // 3)
     note = f"calibrated durations (s): {json.dumps(cal)}\npower-cut timing: {json.dumps(pcal)}\ntried: {json.dumps(tried)}"
     note += "\n/home free (MiB) at start and every 10 attempts: " + ", ".join(
         f"{a}:{sp.get('free', 0) >> 20}" for a, sp in spaces)
     note += "\nspace at the end: " + json.dumps(spaces[-1][1])[:3000]
+    if kind == "restart":
+        failed = [e for e in b.state["events"] if e.get("kind") == "restart-request-failed"]
+        note += f"\nin-flight requests during a restart: {inflight['completed']} completed, {inflight['failed']} failed"
+        note += "".join(f"\n  failed: {json.dumps(e)[:400]}" for e in failed)
     finish(b, f"B-{kind}", counts, extra_fail=total < n or landed["passwd"] < need_passwd or rk_opens != rk_total, note=note)
 
 
