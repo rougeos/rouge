@@ -1,0 +1,17 @@
+# TEST IMAGE ONLY (the lab machines): the wired card wakes the machine on a
+# magic packet, so a lab machine shut down from the OS can be started again
+# over the network with nobody at it (lab/README.md). The card comes up with
+# wake off, and the image has no ethtool.
+#
+# A .link file that matches a device replaces 99-default.link for it, so the
+# naming and MAC policies below are copied from systemd's 99-default.link.
+# It matches only the Realtek driver of the lab desktop, so QEMU's virtual
+# cards, which cannot wake, are left to 99-default.link.
+[Match]
+Driver=r8169
+
+[Link]
+NamePolicy=keep kernel database onboard slot path
+AlternativeNamesPolicy=database onboard slot path mac
+MACAddressPolicy=persistent
+WakeOnLan=magic
