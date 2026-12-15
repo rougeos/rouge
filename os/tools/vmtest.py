@@ -33,7 +33,7 @@ class Timeout(Exception):
 class VM:
     def __init__(self, disk, log, *, arch="x86_64", vars_file, code, secure_boot=False,
                  tpm_dir=None, memory=4096, extra_drives=(), accel="kvm", drive_opts="",
-                 uefi_vars_json=None, console_log=None):
+                 uefi_vars_json=None, console_log=None, netdev_opts=""):
         self.disk, self.log_path = disk, log
         self.arch, self.vars_file, self.code = arch, vars_file, code
         self.secure_boot, self.tpm_dir = secure_boot, tpm_dir
@@ -46,6 +46,9 @@ class VM:
         # to a file on the host: the accounts tests forward the guest's
         # journal there, so a power cut does not lose its last messages.
         self.console_log = console_log
+        # Extra options for QEMU's user network, for example a forwarded
+        # port: ",hostfwd=tcp:127.0.0.1:2222-:22" (os/tests/updates.py).
+        self.netdev_opts = netdev_opts
         self.buf = b""
         self.lock = threading.Lock()
         self.proc = None
@@ -81,7 +84,7 @@ class VM:
         for d in self.extra_drives:
             dfmt = "qcow2" if d.endswith(".qcow2") else "raw"
             args += ["-drive", f"file={d},format={dfmt},if=virtio,readonly=on"]
-        args += ["-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0"]
+        args += ["-netdev", f"user,id=n0{self.netdev_opts}", "-device", "virtio-net-pci,netdev=n0"]
         if self.tpm_dir:
             os.makedirs(self.tpm_dir, exist_ok=True)
             tsock = os.path.join(self.tpm_dir, "sock")

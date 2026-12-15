@@ -1,0 +1,174 @@
+# What a machine would download between consecutive builds (spec 29):
+# builds the TEST image, unchanged and still one layer, at a series of
+# commits of main, with this branch's file-owners plugin added to each, then
+# cuts each image with layerkeep (and, as a baseline, chunkah) and measures
+# the layers each step would fetch (os/tests/layer-series.py). One extra
+# state builds the last commit on the previous freedesktop-sdk release, for
+# a freedesktop-sdk bump. x86_64, kernel rouge. By hand, or on a push to
+# the work branch that changes it (with the defaults).
+name: layers-series
+
+on:
+  push:
+    branches: [base/layers]
+    paths: [.github/workflows/layers-series.yml]
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: Commits of main (full hashes), oldest first
+        type: string
+        default: 1bd64ce2f237e69f73bef2a416f0749820fa7bf2,7d449cc9171248fbdd2d28ad74fa1b8f8a6f814c,234d6704e57765573a11cb58df373711428b8e09,568e07c52ca98e78a754afd379e994779f47ecef,0e067b681036814fc7db092278a6aebcd1d3dddf,53ebdd0bdc4afabb5cf2118822da9ceeb26b029e,4d607246d197cea84be6668cf603578aa12f7fdd
+      bump:
+        description: Also build the last commit on freedesktop-sdk 26.08.5
+        type: boolean
+        default: true
+      chunkah:
+        description: Also cut with chunkah v0.7.1 (built from source)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CHAIN: ${{ inputs.chain || '1bd64ce2f237e69f73bef2a416f0749820fa7bf2,7d449cc9171248fbdd2d28ad74fa1b8f8a6f814c,234d6704e57765573a11cb58df373711428b8e09,568e07c52ca98e78a754afd379e994779f47ecef,0e067b681036814fc7db092278a6aebcd1d3dddf,53ebdd0bdc4afabb5cf2118822da9ceeb26b029e,4d607246d197cea84be6668cf603578aa12f7fdd' }}
+  BUMP: ${{ github.event_name == 'push' || inputs.bump }}
+  CHUNKAH: ${{ github.event_name == 'push' || inputs.chunkah }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      states: ${{ steps.s.outputs.states }}
+    steps:
+    - id: s
+      run: |
+        python3 - <<'PY' >> "$GITHUB_OUTPUT"
+        import json
+        chain = "${{ env.CHAIN }}".split(",")
+        states = [{"name": c[:7], "ref": c, "fdsdk": ""} for c in chain]
+        if "${{ env.BUMP }}" == "true":
+            states.append({"name": chain[-1][:7] + "-fdsdk5", "ref": chain[-1],
+                           "fdsdk": "freedesktop-sdk-26.08.5-0-g0687f326122e0389527917335a88d2098530135c"})
+        print("states=" + json.dumps(states))
+        PY
+
+  state:
+    needs: plan
+    name: build ${{ matrix.s.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        s: ${{ fromJSON(needs.plan.outputs.states) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        path: tool
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ matrix.s.ref }}
+        path: src
+    - name: Prepare runner
+      working-directory: src
+      run: |
+        echo "BST=os/tools/bst --option arch x86_64 --option kernel rouge" >> "$GITHUB_ENV"
+        # The cache keys of the commit as it is on main (base.yml).
+        h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
+        echo "OWN_KEY=own-x86_64-rouge-$(h os)" >> "$GITHUB_ENV"
+        echo "KERNEL_KEY=own-x86_64-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
+        echo "FDSDK_KEY=fdsdk-x86_64-$(h os/elements/freedesktop-sdk.bst os/elements/plugins os/project.conf)" >> "$GITHUB_ENV"
+        # This branch's file-owners plugin and the TEST image's owners element.
+        cp -r ../tool/os/plugins os/plugins
+        cp ../tool/os/elements/oci/test/owners.bst os/elements/oci/test/owners.bst
+        python3 - <<'PY'
+        p = "os/project.conf"; s = open(p).read()
+        s = s.replace("plugins:\n", "plugins:\n- origin: local\n  path: plugins\n  elements:\n  - file-owners\n", 1)
+        open(p, "w").write(s)
+        PY
+        if [ -n "${{ matrix.s.fdsdk }}" ]; then
+          sed -i 's/^  ref: freedesktop-sdk-.*/  ref: ${{ matrix.s.fdsdk }}/' os/elements/freedesktop-sdk.bst
+          grep -n "ref:" os/elements/freedesktop-sdk.bst
+        fi
+        os/tools/ci-prepare
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-x86_64-kernel-
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/own-cache
+        key: ${{ env.OWN_KEY }}
+        restore-keys: own-x86_64-rouge-
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: matrix.s.fdsdk == ''
+      with:
+        path: src/fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}
+    - name: Build
+      working-directory: src
+      run: |
+        for c in own-cache-kernel own-cache fdsdk-cache; do sudo -E os/tools/own-cache import $c || true; done
+        t0=$(date +%s)
+        sudo -E $BST build oci/test/image.bst oci/test/owners.bst
+        echo "build_seconds=$(( $(date +%s) - t0 ))"
+        mkdir -p ../out
+        TARGET=oci/test/image.bst sudo -E os/tools/export-image x86_64 ../out/rouge-test.oci.tar --option kernel rouge
+        sudo -E $BST artifact checkout --deps none --directory /src/.owners oci/test/owners.bst
+        zstd -q -T0 -3 --rm ../out/rouge-test.oci.tar
+        # os/tools/bst mounts os/ at /src.
+        zstd -q -T0 -3 -c os/.owners/owners.json > ../out/owners.json.zst
+        sudo rm -rf os/.owners
+        ls -l ../out
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: state-${{ matrix.s.name }}
+        path: out
+        retention-days: 5
+        compression-level: 0
+
+  measure:
+    needs: [plan, state]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        MIN_FREE_GB=70 os/tools/ci-prepare
+        sudo apt-get install -y -q pigz zstd
+    - name: Tools
+      run: |
+        cd os/layerkeep && cargo build --release --locked && cd ../..
+        echo "LAYERKEEP=$PWD/os/layerkeep/target/release/layerkeep" >> "$GITHUB_ENV"
+        if [ "$CHUNKAH" = true ]; then
+          cargo install --locked --root "$RUNNER_TEMP/chunkah" --git https://github.com/coreos/chunkah --tag v0.7.1
+          echo "CHUNKAH_ARG=--chunkah $RUNNER_TEMP/chunkah/bin/chunkah" >> "$GITHUB_ENV"
+        fi
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: state-*
+        path: /var/tmp/states
+    - name: Measure
+      run: |
+        cd /var/tmp/states && for d in state-*; do sudo mv "$d" "${d#state-}"; done; ls; cd -
+        last="${CHAIN##*,}"; last="${last:0:7}"
+        chain=$(echo "$CHAIN" | tr ',' '\n' | cut -c1-7 | paste -sd, -)
+        bump=""
+        [ "$BUMP" = true ] && bump="--bump ${last}-fdsdk5,${last}"
+        mkdir -p out
+        sudo python3 os/tests/layer-series.py --states /var/tmp/states --chain "$chain" $bump \
+          --layerkeep "$LAYERKEEP" --config os/files/oci/layers/config.json ${CHUNKAH_ARG:-} --max-layers 100 --out out \
+          2>&1 | tee out/series.log
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: layers-series
+        path: out

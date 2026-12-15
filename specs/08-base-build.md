@@ -54,6 +54,8 @@ Nothing is published to a registry. Images move between jobs as workflow artifac
 
 ### 2.1 How the image is put together
 
+**Since 2026-12-15 the image is no longer one layer.** After the export described below, `layerkeep cut` cuts the single layer into 92 by the build element that installed each file, and sealing writes the image back layer by layer with the signed kernel image in a top layer of its own (93 in all). The tool, the plugin that records file owners, the parameters and the measurements are in [29-image-layers.md](29-image-layers.md). Where the rest of this document says "one layer" or `podman commit`, it describes the build before that change.
+
 1. `rouge/system.bst` stacks the system. Its 750-odd dependencies are fdsdk elements, all served from fdsdk's cache.
 2. `rouge/initramfs.bst` stages the whole system, runs fdsdk's `prepare-image.sh`, and runs dracut with bootc's module and ours.
 3. `oci/filesystem.bst` (or `oci/test/filesystem.bst`) composes system plus initramfs, drops debug, devel, doc and static files, and runs the integration commands. The relink kit is in the kernel's `devel` domain, so it is not in the image.
@@ -453,7 +455,7 @@ In these two tests no registry is used, and B carries the same kernel as A (the 
 
 **Since tested, on hardware and in QEMU (2026-12-14, [25](25-hardware-lab.md) section 6):**
 
-- **Updates from a registry.** The lab machine took three updates from a public registry with `bootc switch` and `bootc upgrade`, each followed by a restart started from the OS. Each downloaded the whole image, 2,508 MiB, in 64 to 82 s for pull, import and staging, and restarted to SSH in 55 s. The whole-image download comes from the single-layer build; cutting the image into layers is the work on it (Q107).
+- **Updates from a registry.** The lab machine took three updates from a public registry with `bootc switch` and `bootc upgrade`, each followed by a restart started from the OS. Each downloaded the whole image, 2,508 MiB, in 64 to 82 s for pull, import and staging, and restarted to SSH in 55 s. The whole-image download came from the single-layer build of that day; the image is now cut into layers ([29](29-image-layers.md)), and the same measurement on hardware is owed (Q107).
 - **An update that changes the kernel.** The second of those updates carried a rebuilt kernel, modules and UKI. It needed nothing special: the UKI carries the kernel and bootc installs the new UKI like any other file. All modules loaded under `MODULE_SIG_FORCE`.
 - **How bootc's composefs backend (1.17.6) handles boot entries.** It writes the new boot entry only when the staged deployment is finalized, when `bootc-finalize-staged.service` stops at shutdown, and it renames the entries then: the new image takes the name that sorts first. A tool of ours that needs a particular entry must find it by the composefs digest in its UKI, never by file name. The first version of the lab's update script pinned the old entry by name and would have fallen back to the wrong image.
 - **bootc refuses to switch to the image it holds as the rollback.** Going back goes through `bootc rollback`.

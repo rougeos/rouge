@@ -36,6 +36,14 @@ The scripts take their own directory's `build/lab/`; from a git worktree, link `
 
 Move to a release once one supports TPAP.
 
+**The plug tool stops working when the Mac sleeps** (found 2026-12-15). OrbStack freezes its Linux machines when the Mac goes to sleep and thaws them only on a full wake, not on the short background wakes macOS makes by itself. While frozen, `plug.sh`, `docker` and every `orbctl run` hang without an error, and so does any local build. For five hours on 2026-12-15 the lab had no power control for this reason, unnoticed.
+
+- Check: the last `msg=sleep` or `msg=wake` line in OrbStack's own log, and whether `orbctl run` answers within a few seconds.
+- Way out: `caffeinate -u -t 8` brings the Mac fully awake, and OrbStack thaws within seconds.
+- While lab or local build work is going on, hold the Mac awake with `caffeinate -i -s -t <seconds>` (a temporary hold that ends by itself; it changes no setting).
+- Before any lab step that relies on the plug as the way back, check that `plug.sh watts` answers.
+- Open: the plug tool should not depend on a machine that sleeps (Q132).
+
 ## Signing keys
 
 Lab machines trust one long-lived set of TEST keys ([D133](../decisions/D133-lab-test-keys.md)). They sign test images only, and no product machine may trust them.

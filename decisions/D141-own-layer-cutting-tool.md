@@ -16,7 +16,7 @@ specs:
 
 The OS image is split into layers by a tool of our own, inspired by chunkah, so that an update downloads little more than what changed. Its first version uses heuristics like chunkah's and no memory of the previous image; taking the previous image into account is a later improvement.
 
-**Status:** decided on 2026-12-15 by the owner, as the approach to build, and refined by the owner the same day (see "Refinement" below). The tool does not exist yet and nothing has been measured; if the measurements contradict the choice, this record is revised.
+**Status:** decided on 2026-12-15 by the owner, as the approach to build, and refined by the owner the same day (see "Refinement" below). The tool, `layerkeep`, was built and measured the same day and is on `main` (see "What the measurements showed" below).
 
 ## Context
 
@@ -26,7 +26,7 @@ How the image is cut therefore decides the size of every update. One floor remai
 
 ## Options considered
 
-The comparison is in [29-image-layers.md](../specs/29-image-layers.md), which arrives on `main` with the work itself.
+The comparison is in [29-image-layers.md](../specs/29-image-layers.md).
 
 - **A few layers by folder,** cut by our own script. Simple; a freedesktop-sdk update still downloads most of the image.
 - **Layers by build element,** cut by our own script. Stable by construction; coarser than a content-based tool.
@@ -61,6 +61,23 @@ Nothing was weighed explicitly. What follows from the choice, as the orchestrato
 - **Memory of the previous build is deferred.** If it is added later, the previous layout becomes a build input. Builds are reproducible bit for bit ([D2](D002-product-for-others.md)), so the layout must be pinned like any other source (a file in the repository), not read from a registry at build time. Who updates it, and when, is part of the design.
 - **The integrity guarantee is untouched by the cut,** and that has to be shown, not assumed: the merged tree and its fingerprint must not depend on how it is split ([D102](D102-os-integrity-guarantee.md)).
 - **The choice rests on estimates until measured.** The test that matters is a series of real consecutive builds: how much a machine downloads at each step, against what the changed files alone would need.
+
+## What the measurements showed
+
+Measured on 2026-12-15, in the emulator and over real consecutive states of the repository ([29-image-layers.md](../specs/29-image-layers.md) section 13). The orchestrator read the figures in the results files.
+
+| What changed | One layer | `layerkeep` | Stock chunkah | The changed files alone |
+| --- | --- | --- | --- | --- |
+| One of our own components | 2,124 MiB | 0.4 MiB | 7.6 to 11 MiB | under 0.4 MiB |
+| A kernel option | 2,124 MiB | 82 MiB | 82 MiB | 20 MiB |
+| A freedesktop-sdk patch release | 2,124 MiB | 355 MiB | 238 MiB | 115 MiB |
+
+- A sealed image adds the signed kernel image to every update: 62.5 MiB. A one-file change to one of our components downloaded 62.5 MiB in all, against 2,394 MiB before.
+- The image is 92 layers, 93 once sealed. Cutting it leaves the system's fingerprint unchanged, two builds give identical layers, and the integrity tests pass on the layered image.
+- **Where it is worse than chunkah:** a freedesktop-sdk patch release. It rebuilds components spread across many of the shared layers, and each touched layer is downloaded whole. Changing the fixed parameters within a 100-layer budget did not help. What would: layers that follow how freedesktop-sdk rebuilds (a measured statistic or a hand-kept list), or binary deltas. Neither is built.
+- Not measured: anything on hardware, and aarch64.
+
+The choice holds for the changes we make most often, our own components, where it beats both alternatives; it is behind on the rarer freedesktop-sdk bump, which is the first thing to improve.
 
 ## Supersedes and superseded by
 

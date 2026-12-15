@@ -3,7 +3,9 @@
 # root, compute the composefs digest of the root, and build one unified
 # kernel image (kernel, initramfs, kernel options including the digest),
 # signed for Secure Boot. Writes a new image with the signed UKI under
-# /boot/EFI/Linux, the layout bootc's sealed images use (bootc-sealed-images(7)).
+# /boot/EFI/Linux, the layout bootc's sealed images use (bootc-sealed-images(7)),
+# keeping the source image's layers: only the layers whose files sealing
+# changed are rewritten, and the UKI goes into a top layer of its own.
 #
 #   os/tools/seal-image TOOLS_DIR SOURCE_REF TARGET_REF KEY_DIR [STAMP]
 #
@@ -225,12 +227,30 @@ if grep -q 'composefs[.a-z]*=?' <<<"${cmdline}"; then echo "refusing: verity mad
 
 # 5. Put the UKI in /boot/EFI/Linux, where bootc install finds it. /boot is
 #    not part of the composefs digest.
+touch -r "${root}/boot" "${work}/mtime-ref"
 install -d "${root}/boot/EFI/Linux"
 install -m644 "${work}/out/${kver}.efi" "${root}/boot/EFI/Linux/${kver}.efi"
+keep_mtime "${root}/boot"
 
+# 5b. The sealed image, written back layer by layer (spec 29): the signed
+#     modules replace the unsigned ones in the layer that holds them, the
+#     kernel and initramfs leave theirs, and what sealing added (the UKI,
+#     signed systemd-boot) goes into one small top layer. Every other layer
+#     is kept as it was, so an update fetches only those that changed. New
+#     entries get the image's time (SOURCE_DATE_EPOCH) at most, so that the
+#     top layer is the same for the same inputs.
+podman diff "${ctr}" > "${work}/changes"
+podman image save -q --uncompressed --format oci-dir -o "${work}/in" "${src}"
+tool layerkeep reseal --layout /work/in --root /target --changes /work/changes \
+  --out /work/sealed --clamp-mtime "${sde}"
+rm -rf "${work}/in"
 podman unmount "${ctr}" >/dev/null
-podman commit -q "${ctr}" "${dst}" >/dev/null
 podman rm -f "${ctr}" >/dev/null; ctr=""
+id=$(podman pull -q "oci:${work}/sealed")
+podman tag "${id}" "${dst}"
+layers=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]+"/index.json")); m=d["manifests"][0]["digest"].split(":")[1]; print(" ".join(l["digest"] for l in json.load(open(sys.argv[1]+"/blobs/sha256/"+m))["layers"]))' "${work}/sealed")
+rm -rf "${work}/sealed"
+echo "layers: $(wc -w <<<"${layers}")"
 
 # 6. Check: the digest bootc computes from the new image, as `bootc install`
 #    and `bootc switch` will import it, is the one signed into the UKI.
@@ -266,6 +286,7 @@ if [ -n "${out}" ]; then
     echo "kernel_sha256=$(sha256sum < "${work}/kernel/${kver}/vmlinuz" | cut -c1-64)"
     echo "initramfs_sha256=$(sha256sum < "${work}/kernel/${kver}/initramfs.img" | cut -c1-64)"
     echo "systemd_boot_signed_sha256=$(sha256sum < "${work}/systemd-boot.signed" | cut -c1-64)"
+    echo "layers=${layers}"
   } > "${out}/seal-summary.txt"
 fi
 echo "sealed ${src} -> ${dst} (kernel ${kver})"
