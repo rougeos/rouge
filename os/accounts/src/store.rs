@@ -18,7 +18,25 @@ use std::path::{Path, PathBuf};
 
 pub type Res<T> = Result<T, String>;
 
+#[cfg(test)]
+thread_local! {
+    /// The durable operations of this thread, in order (unit tests only).
+    pub static LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub fn log(s: String) {
+    LOG.with(|l| l.borrow_mut().push(s));
+}
+
+#[cfg(test)]
+fn last(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 pub fn fsync_dir(dir: &Path) -> Res<()> {
+    #[cfg(test)]
+    log(format!("fsync {}", last(dir)));
     File::open(dir).and_then(|f| f.sync_all()).map_err(|e| format!("fsync {}: {e}", dir.display()))
 }
 
@@ -46,6 +64,8 @@ pub fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Res<()> {
 pub fn remove_durable(path: &Path) -> Res<bool> {
     match fs::remove_file(path) {
         Ok(()) => {
+            #[cfg(test)]
+            log(format!("unlink {}/{}", last(path.parent().unwrap_or(Path::new("/"))), last(path)));
             fsync_dir(path.parent().unwrap_or(Path::new("/")))?;
             Ok(true)
         }
@@ -196,7 +216,11 @@ impl Area {
         write_atomic(&self.intent_path(name), &data, 0o600)
     }
 
+    /// The intent goes only once the records are durable: a record renamed
+    /// into place by a service killed before its directory sync, and found
+    /// already right by the recovery, is made durable here first.
     pub fn remove_intent(&self, name: &str) -> Res<bool> {
+        fsync_dir(&self.root.join("users"))?;
         remove_durable(&self.intent_path(name))
     }
 

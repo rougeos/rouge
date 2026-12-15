@@ -865,8 +865,8 @@ def part_p(kind, name):
     landed, attempts = 0, 0
     by_step = {str(s): 0 for s in P_STEPS}
     by_step["random"] = 0
-    table = {k: {"old": 0, "new": 0, "both": 0, "neither": 0} for k in by_step}
-    outcome = {"old": 0, "new": 0, "both": 0, "neither": 0}
+    table = {k: {"old": 0, "new": 0, "both": 0, "neither": 0, "inconclusive": 0} for k in by_step}
+    outcome = {"old": 0, "new": 0, "both": 0, "neither": 0, "inconclusive": 0}
     rk_ok = 0
     left = []
     i = 0
@@ -923,6 +923,10 @@ def part_p(kind, name):
         pc = b.ag("pwcheck", user, old, newpw, expect, timeout=600)["result"]
         o = pc["opens"]
         key = "both" if o["old"] and o["new"] else ("old" if o["old"] else ("new" if o["new"] else "neither"))
+        if pc.get("errors"):
+            # A sign-in failed for a reason other than a refused password:
+            # nothing is known about that password (a fail, never "rejected").
+            key = "inconclusive"
         if was_landed:
             landed += 1
             label = str(step) if how == "step" else "random"
@@ -941,15 +945,16 @@ def part_p(kind, name):
     counts = {"landed": f"{landed}/{n}", "attempts": attempts,
               "at_step": "/".join(str(by_step[str(s)]) for s in P_STEPS), "random": by_step["random"],
               "old_opens": outcome["old"], "new_opens": outcome["new"], "both_open": outcome["both"],
-              "neither": outcome["neither"], "failX": fails(evs, "failX"),
+              "neither": outcome["neither"], "inconclusive": outcome["inconclusive"], "failX": fails(evs, "failX"),
               "recovery_key_opens": f"{rk_ok}/{landed}", "boots": b.boots, "seconds": round(time.time() - t0)}
     # One line per step for spec 26 section 13: landed, then which opened.
-    counts["by_step"] = ";".join(f"{k}:{by_step[k]}:{t['old']}/{t['new']}/{t['both']}/{t['neither']}"
+    counts["by_step"] = ";".join(f"{k}:{by_step[k]}:{t['old']}/{t['new']}/{t['both']}/{t['neither']}/{t['inconclusive']}"
                                  for k, t in table.items())
-    note = (f"by step (landed:old/new/both/neither): {counts['by_step']}\n"
+    note = (f"by step (landed:old/new/both/neither/inconclusive): {counts['by_step']}\n"
             f"calibrated passwd seconds: {cal['passwd']}\neach interruption (how:step or moment:which opened "
             f"afterwards):\n" + " ".join(left))
-    finish(b, name, counts, extra_fail=landed < n or rk_ok != landed or outcome["both"] or outcome["neither"], note=note)
+    finish(b, name, counts, extra_fail=landed < n or rk_ok != landed or outcome["both"] or outcome["neither"]
+           or outcome["inconclusive"], note=note)
 
 
 PARTS = {"O": part_o, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),

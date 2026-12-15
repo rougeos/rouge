@@ -17,7 +17,8 @@ const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
   list                         every account, its state and whether it is an administrator
   status USER                  one account: its record, state, mounts, lock
   create USER [--real-name NAME] [--admin] [--size SIZE] [--recovery-key]
-                               new account; password from $NEWPASSWORD
+                               new account; password from $NEWPASSWORD; prints its recovery
+                               key (always made; the homed variant only with --recovery-key)
   signin USER                  open the folder; password from $PASSWORD
   signout USER                 end the user's programs and close the folder
   signout-all                  sign every signed-in user out (the service's stop)

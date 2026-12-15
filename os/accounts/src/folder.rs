@@ -122,11 +122,16 @@ pub fn ensure_locked(home: &str) -> Res<()> {
     }
     for d in mounts::FOLDERS {
         let p = format!("{home}/{d}");
-        if Path::new(&p).is_dir() && !mounts::is_mounted(&p) {
-            mount(Some(&p), &p, None, libc::MS_BIND, None)?;
-            // A bind made under a read-only root starts read-only.
-            mount(None, &p, None, BIND_RW, None)?;
+        if !Path::new(&p).is_dir() {
+            continue;
         }
+        if !mounts::is_mounted(&p) {
+            mount(Some(&p), &p, None, libc::MS_BIND, None)?;
+        }
+        // Always, not only for a bind made here: a bind made under the
+        // read-only root starts read-only, and a repair cut short between
+        // the two calls leaves it so.
+        mount(None, &p, None, BIND_RW, None)?;
     }
     if !mounts::locked(home) {
         mount(None, home, None, BIND_RW | libc::MS_RDONLY, None)?;
@@ -264,11 +269,6 @@ impl Disk {
         self.image(user).to_string_lossy().into_owned()
     }
 
-    /// Remove an unfinished image left without an intent.
-    pub fn remove_unfinished(&self, user: &str) -> Res<bool> {
-        store::remove_durable(&self.unfinished_image(user))
-    }
-
     /// Open the image's device and check the secret by opening it.
     pub fn activate(&self, user: &str, secret: &[u8]) -> Res<u32> {
         Device::open(&self.image_path(user))?.activate(&dm_name(user), secret)
@@ -312,8 +312,14 @@ impl Images for Disk {
         self.list(".home.new")
     }
 
-    fn exists(&self, user: &str) -> bool {
-        self.image(user).is_file()
+    fn exists(&self, user: &str) -> Res<bool> {
+        let p = self.image(user);
+        match std::fs::symlink_metadata(&p) {
+            Ok(m) if m.file_type().is_file() => Ok(true),
+            Ok(_) => Err(format!("{} is not a regular file", p.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(format!("{}: {e}", p.display())),
+        }
     }
 
     fn open(&self, user: &str) -> Res<Box<dyn Keys>> {
@@ -384,6 +390,14 @@ impl Images for Disk {
         }
         store::fsync_dir(&self.home)
     }
+
+    fn remove_unfinished(&self, user: &str) -> Res<bool> {
+        store::remove_durable(&self.unfinished_image(user))
+    }
+
+    fn close(&self, user: &str) -> Res<bool> {
+        clear_stale(user)
+    }
 }
 
 /// The inside of a new folder, its top level mounted at `top`.
@@ -420,4 +434,61 @@ fn layout(top: &Path, rec: &Record) -> Res<Vec<String>> {
     }
     crate::util::must("sync", &["-f", &home.to_string_lossy()])?;
     Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Review finding 2: an image lookup that fails (here ENOTDIR) is an
+    // error, not "no image".
+    #[test]
+    fn a_failed_image_lookup_is_an_error_not_absent() {
+        let d = store::temp_dir("exists");
+        let f = d.join("not-a-dir");
+        std::fs::write(&f, b"").unwrap();
+        assert_ne!(format!("{:?}", Disk { home: f }.exists("u")), "false", "a lookup that failed read as absent");
+        let disk = Disk { home: d.clone() };
+        assert_eq!(format!("{:?}", disk.exists("u")), "Ok(false)");
+        std::fs::write(d.join("u.home"), b"").unwrap();
+        assert_eq!(format!("{:?}", disk.exists("u")), "Ok(true)");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    fn read_only(p: &str) -> bool {
+        let c = CString::new(p).unwrap();
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: valid path and output struct.
+        assert_eq!(unsafe { libc::statvfs(c.as_ptr(), &mut st) }, 0);
+        st.f_flag & libc::ST_RDONLY != 0
+    }
+
+    // Review finding 7: a sign-out cut after unmounting a folder, then a
+    // start-up killed after binding it again (a bind made under the
+    // read-only root starts read-only): the next repair makes it writable.
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn lock_repair_makes_a_read_only_folder_writable() {
+        let base = store::temp_dir("lock");
+        let b = base.to_string_lossy().into_owned();
+        mount(Some("tmpfs"), &b, Some("tmpfs"), 0, None).unwrap();
+        let home = format!("{b}/home");
+        for d in mounts::FOLDERS {
+            std::fs::create_dir_all(format!("{home}/{d}")).unwrap();
+        }
+        mount(Some(&home), &home, None, libc::MS_BIND, None).unwrap();
+        ensure_locked(&home).unwrap();
+        assert!(read_only(&home) && !read_only(&format!("{home}/user")));
+        let user = format!("{home}/user");
+        umount_once(&user).unwrap();
+        mount(Some(&user), &user, None, libc::MS_BIND, None).unwrap();
+        assert!(read_only(&user), "the scenario: the new bind starts read-only");
+        let r = ensure_locked(&home);
+        assert!(r.is_ok() && !read_only(&user) && mounts::locked(&home), "not repaired: {r:?}");
+        std::fs::write(format!("{user}/f"), b"x").unwrap();
+        let t = CString::new(b.as_str()).unwrap();
+        // SAFETY: a valid path.
+        unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH) };
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

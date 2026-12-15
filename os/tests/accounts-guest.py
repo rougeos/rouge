@@ -453,7 +453,9 @@ def cmd_setup(specs):
     for spec in specs:
         user, _, flag = spec.partition(":")
         pw = f"{user}-first-{random.getrandbits(32):08x}"
-        args = ["create", user, "--size", S.get("size", "1G"), "--recovery-key"]
+        # No --recovery-key: the service makes one for every account (spec 26
+        # section 4), and a reply without one is a fail.
+        args = ["create", user, "--size", S.get("size", "1G")]
         if flag == "admin":
             args.append("--admin")
         ok, reply, secs = fe(*args, env={"NEWPASSWORD": pw})
@@ -461,6 +463,8 @@ def cmd_setup(specs):
             event("setup-failed", user=user, reply=reply)
             res[user] = reply
             continue
+        if not reply.get("recovery_key"):
+            event("fail-create-without-recovery-key", user=user, reply=reply)
         S["users"][user] = {"pw": pw, "alt": [], "rk": reply.get("recovery_key"), "uid": reply["uid"],
                             "admin": flag == "admin", "files": {}, "n": 0}
         res[user] = {"uid": reply["uid"], "seconds": round(secs, 2), "root": reply.get("root")}
@@ -628,7 +632,11 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     save()
     out = {"ok": ok, "reply": reply, "seconds": secs}
     if interrupt:
-        out["landed"] = "ns" in kill and t_start <= kill["ns"] <= t_end
+        # Landed: the interruption was carried out and the request did not
+        # succeed. (The time of the kill is taken before the kill command
+        # runs, so comparing it with the request's end would count a kill
+        # that arrived after a finished request.)
+        out["landed"] = "done_ns" in kill and t_start <= kill["ns"] and not ok
         out["kill_after_s"] = (kill["ns"] - t_start) / 1e9 if "ns" in kill else None
         out["step"] = step
         out["reached"] = "reached_ns" in kill
@@ -657,6 +665,11 @@ def cmd_pwcheck(user, old, new, expect):
         elif "BadPassword" not in reply.get("error", ""):
             errors[label] = reply.get("error", "")[:300]
     ctx = f"pwcheck-{expect}"
+    if errors:
+        # A sign-in that failed for any reason other than the password being
+        # refused says nothing about that password: the check is
+        # inconclusive, a fail of its own, never counted as a rejection.
+        event("failX-password-check-inconclusive", user=user, ctx=ctx, errors=errors, opens=opens)
     if not any(opens.values()):
         event("fail1-cannot-sign-in", user=user, ctx=ctx, errors=errors)
     elif all(opens.values()):

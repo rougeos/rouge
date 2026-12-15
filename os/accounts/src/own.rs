@@ -245,7 +245,6 @@ fn op_create(req: &Value) -> R {
             admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
             size,
             password: pw.as_bytes(),
-            recovery_key: req.get("recovery_key").and_then(Value::as_bool).unwrap_or(false),
         })?;
         Ok(json!({"user": name, "uid": uid, "root": made.root, "recovery_key": made.recovery_key,
                   "size": size, "seconds": t0.elapsed().as_secs_f64()}))
@@ -467,60 +466,26 @@ fn op_list(_req: &Value) -> R {
 
 /// Spec 26 section 6.7: bring the machine to a known state.
 fn reconcile() -> R {
-    let mut done = Vec::new();
-    let c = ctx();
-    for name in svc().area.intents()? {
-        let ul = user_lock(&name);
+    let locked = |name: &str, f: &mut dyn FnMut()| {
+        let ul = user_lock(name);
         let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
-        match steps::recover(&c, &name) {
-            Ok(Some(m)) => done.push(m),
-            Ok(None) => {}
-            Err(e) => done.push(format!("{name}: recovery failed: {e}")),
-        }
-    }
-    for name in svc().disk.unfinished()? {
-        if svc().area.read_intent(&name)?.is_none() && svc().disk.remove_unfinished(&name)? {
-            done.push(format!("{name}: removed an unfinished image"));
-        }
-    }
-    let records = svc().area.records()?;
-    let mut uids: Vec<u32> = records.iter().map(|r| r.uid).collect();
-    for name in svc().disk.names()? {
-        if records.iter().any(|r| r.user_name == name) || svc().area.read_intent(&name)?.is_some() {
-            continue;
-        }
-        match steps::take_back(&c, &name, &uids) {
-            Ok(r) => {
-                uids.push(r.uid);
-                done.push(format!("{name}: taken back in from its header (uid {}, admin {})", r.uid, r.admin));
-            }
-            Err(e) => done.push(format!("{name}: not taken back in: {e}")),
-        }
-    }
-    for rec in svc().area.records()? {
-        let name = rec.user_name.clone();
-        let ul = user_lock(&name);
-        let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
-        if svc().disk.exists(&name) {
-            match steps::sync_header(&c, &rec) {
-                Ok(true) => done.push(format!("{name}: header copy rewritten")),
-                Ok(false) => {}
-                Err(e) => done.push(format!("{name}: header copy: {e}")),
-            }
-        }
-        match folder::clear_stale(&name) {
+        f();
+    };
+    let kernel = |name: &str, done: &mut Vec<String>| {
+        match folder::clear_stale(name) {
             Ok(true) => done.push(format!("{name}: closed a device left open")),
             Ok(false) => {}
             Err(e) => done.push(format!("{name}: could not close a device left open: {e}")),
         }
-        let home = folder::home_of(&name);
+        let home = folder::home_of(name);
         if mounts::is_mounted(&home) && !mounts::locked(&home) {
             match folder::ensure_locked(&home) {
                 Ok(()) => done.push(format!("{name}: locked")),
                 Err(e) => done.push(format!("{name}: could not lock: {e}")),
             }
         }
-    }
+    };
+    let done = steps::reconcile(&ctx(), &locked, &kernel)?;
     refresh();
     Ok(json!({"actions": done}))
 }
