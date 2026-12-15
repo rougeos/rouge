@@ -149,7 +149,7 @@ What was verified with Secure Boot off is in section 12.
 - **For the installer and for certification:** on this firmware, any change to the Secure Boot key lists or mode must be accepted **by a person at the machine**, who types a code shown on screen within a countdown, at the next start. Enrollment of our certificate through the firmware's key lists therefore cannot be silent, remote or unattended on such machines. An installer that enrolls keys must tell the user to expect the prompt. A certification test for a machine must include it.
 - **For the lab:** finishing milestone 5 needs one of these:
   - someone at the machine for about a minute at the restart after the append;
-  - a KVM keyboard that survives firmware-initiated restarts. Section 9.2 shows it does not today. Whether the firmware's fast boot setting (it may skip USB at start-up) is the reason is unverified.
+  - nothing remote: the Security Manager's screens do not read the KVM's keyboard (section 9.3).
   The certificate stays on the ESP at `/LABKEYS/DB.CER`.
 - **An open design question:** should enrollment on machines like this go through the firmware's own key lists at all? Spec 21 (section 2 and section 7, enrollment) weighs the alternatives, among them shim with its own key list (MOK). This firmware makes the user-facing cost of the firmware route concrete: a code typed at a countdown, and a revert to factory keys if it is missed.
 
@@ -186,9 +186,26 @@ Both scripts can be rehearsed against the same image in QEMU. Set `LAB_HOST`, `L
   - The UKI's signed command line names the composefs digest, and composefs with fs-verity refuses any file that does not match it.
   - With Secure Boot off, as on the lab machine now, neither holds against an attacker who can write the disk. Against a bad image from the registry, only the TLS and registry trust remain, plus the kernel's own module signature check (`MODULE_SIG_FORCE`).
 
-### 6.4 The two updates on the lab machine
+### 6.4 The updates on the lab machine
 
-RESULTS
+All updates were run with `lab/update.sh IMAGE` from the Mac. Every restart was started from our OS. Before each one, `AcPwrRcvry`, `DeepSleepCtrl` and `WakeOnLan` were read. Secure Boot was off. Records: `build/lab/results/hw-update*.txt` (not tracked).
+
+| | From → to | What changed | Received | Pull, import, stage | Restart to SSH | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1, user space | `57acad4` (the installed lab disk) → `0e067b6` | The serial-login condition (section 2.2) | 2,508 MiB | 67 s | 55 s | New image running. `serial-getty@ttyS0` skipped by its condition, 0 restarts. |
+| 2, kernel | `0e067b6` → `264f48b` | `CONFIG_LOG_BUF_SHIFT` 18 → 19: a rebuilt kernel, modules and UKI | 2,508 MiB | 64 s | 55 s | New image running. `/proc/config.gz` reads `LOG_BUF_SHIFT=19`, and the kernel reports a 524,288-byte log buffer. All modules loaded under `MODULE_SIG_FORCE`, signed by the lab module key. `running`, no failed unit. |
+| 3, user space | `264f48b` → WAKE | The wake-on-LAN `.link` file | WAKE | WAKE | WAKE | WAKE |
+
+After each update:
+- the UKI and systemd-boot were signed by the lab db certificate (`11:7E:5E:DB:…:B1:2C`);
+- the previous image stayed as the second boot entry;
+- the one-shot pin was cleared.
+
+Facts for Q107 (update size):
+- Every update downloads the whole image, about 2.5 GB, whatever changed. The build produces a single layer, which changes with any change, plus the sealing layer.
+- On the machine's 2.5 Gb/s wired link the pull, import and staging took about a minute. The restart into the new image took under a minute.
+
+This is the first test of an update that changes the kernel (spec 08 section 10). It needed nothing special: the UKI carries the kernel, and bootc installs the new UKI like any other file.
 
 ## 7. Hardware: what works with our image
 
@@ -246,6 +263,8 @@ No kernel taint, no failed system unit, and `systemctl is-system-running` report
 | Milestone 5 | Enable Custom Mode **on**; lab db certificate **appended** to db (PK, KEK, dbx untouched; Secure Boot left off); saved | Setup → Boot Configuration → Expert Key Management → db → Append from File → `EFI-SYSTEM/LABKEYS/DB.CER` | Milestone 5 |
 | Milestone 5 | The whole change **reverted by the firmware** to factory Secure Boot settings | Dell Security Manager, when its code was not typed in time | Section 9.3 |
 | Milestone 5 | One plug cycle while the firmware waited at "Press F2" | `lab/plug.sh`, an exception the orchestrator granted | Section 9.3 |
+| After 9.3 | F2 pressed on a local keyboard; setup read Secure Boot OFF; nothing changed | The owner, on site | Section 9.3 |
+| After 9.3 | `AcPwrRcvry` On, `DeepSleepCtrl` Disabled (was `S4AndS5`), `WakeOnLan` LanOnly | `dell-wmi-sysman` from our OS, by the orchestrator | Unattended start-up |
 | KVM | USB gadget function `start_cdrom` set to true (was false); `start_flash` turned on and back off | KVM API `/api/system/otg_functions` | Virtual media |
 | KVM | The same USB function values posted again, twice | Same | Re-creates the gadget when its keyboard is offline |
 
@@ -285,18 +304,20 @@ The rules that follow, now in lab/README.md:
 2. The KVM's keyboard went offline at that restart. Re-creating the gadget brought it back only for moments.
 3. The Dell Security Manager's code was not typed. The firmware reverted its Secure Boot settings and stopped at "Press F2 to enter BIOS Setup".
 4. One plug cycle, allowed by the orchestrator as an exception because the firmware was idle at a prompt, did not help:
-   - the keyboard came online 10 s after power-on, then dropped again;
+   - the KVM's keyboard came online 10 s after power-on, then dropped again;
    - the video stayed blank;
    - the machine later turned itself off.
-5. Someone on site is needed to set Secure Boot off and Custom Mode off again.
+5. **The "Press F2" screen reads a keyboard plugged into the machine, never the KVM's.** The firmware detects the KVM's keyboard there but takes no keys from it. Re-creating the KVM's USB device and restarting the KVM changed nothing. The owner pressed F2 on a local keyboard.
+6. **Setup then showed Secure Boot already OFF after the firmware's revert.** Nothing was changed there, and our OS started from the NVMe.
 
-The KVM's keyboard has stayed up across every restart that our OS started. It has failed across restarts that the firmware started (after a power cut, after saving setup). Why is not known. One unverified idea is the firmware's fast boot setting (Pre-boot Behavior → Fastboot), which on Dell firmware can skip USB initialisation. Section 11 lists it.
+What fixed unattended start-up afterwards was three firmware settings, set from our OS through `dell-wmi-sysman` and in effect after one restart from the OS (lab/README.md, "Starting the machine without a person"):
+- `AcPwrRcvry` = `On`. The firmware had set it back to `Off` after power was cut during firmware screens.
+- `DeepSleepCtrl` = `Disabled`. It was `S4AndS5`, which cuts standby power when the machine is off.
+- `WakeOnLan` = `LanOnly`.
 
-What was not verified afterwards:
-- the db as the firmware now holds it;
-- whether "No other settings were changed" holds, in particular AC Recovery.
+The lab image now also turns on wake on the wired card at every start (section 6.4).
 
-These are to be read from our OS once it runs again.
+The KVM's keyboard has stayed up across every restart that our OS started. Across restarts the firmware started, after a power cut or after saving setup, it has mostly not been seen. Not investigated.
 
 ## 10. Choices made on the owner's behalf
 
@@ -315,7 +336,7 @@ These are to be read from our OS once it runs again.
 ## 11. Questions for the owner
 
 1. **Key enrollment on firmware that asks for a typed code.** Section 5.2 asks: through the firmware's own db, or through another route (shim and MOK, Microsoft's signature), on machines like this one? On this firmware, both routes need a person at the machine for some step. That is inferred for MOK, whose enrollment also asks at the next start.
-2. **Finishing milestone 5 on the lab machine.** It needs someone at the machine for about a minute after the append. The alternative is a KVM keyboard the firmware always sees, perhaps by setting the firmware's Fastboot to Thorough (unverified).
+2. **Finishing milestone 5 on the lab machine.** It needs a site visit: someone at the machine's own keyboard for about a minute after the append. The firmware's Security Manager screens do not read the KVM's keyboard (section 9.3).
 3. **The TPM lockout counter and power cuts** (section 8). Is a count of one per power cut acceptable? Or should systemd's NvPCRs, the only objects that are not `noda`, be avoided or changed?
 4. **pcrlock's state** (section 8). Where should it live: in memory (today), on the ESP, or in the machine area? Or should pcrlock be left off until spec 21's key list is built? Today each boot from a new disk leaks a TPM NV index.
 5. **Wi-Fi.** Which tool should join a network (iwd or NetworkManager), and when? The driver and firmware already work.
@@ -333,6 +354,7 @@ These are to be read from our OS once it runs again.
 - The install onto the NVMe: the root grown to 952.9 GB, a 21 s boot, and recovery from a cold power cut with nobody at the machine.
 - The lab-key disk from CI installed and booted. Its UKI and systemd-boot are signed by the lab db certificate, as read on the machine.
 - The factory key lists matched the saved copies, before milestone 5.
+- Updates through `rouge-lab` with `lab/update.sh`: one user-space update and one kernel-changing update, each with a one-shot trial, the pin cleared, and the signers checked (section 6.4).
 - The lockout counter and NV findings of section 8, as observations.
 
 **Verified in CI:**
@@ -342,8 +364,10 @@ These are to be read from our OS once it runs again.
 - `rouge-lab` is pushed and anonymously pullable.
 
 **Verified in QEMU only:**
-- The update script, from L0 to L1 (section 6.2).
-- The entry-naming behaviour of bootc that it must handle.
+- The entry-naming behaviour of bootc that the update script must handle (section 6.2).
+- bootc refusing to switch to the rollback image.
+
+**Not tested:** the update script's failure path, where the new image does not come up and the power is cycled. It needs an image that fails to boot, and a power cut while firmware could be on screen.
 
 **Inferred:**
 - SupportAssist on Secure Boot refusal means a signature refusal.
