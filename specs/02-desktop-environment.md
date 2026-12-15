@@ -1196,6 +1196,43 @@ On branch `spike/react-rune`, in `desktop/react-rune-spike/`. The owner asked fo
 
 **Questions this raises for the owner:** whether 30 to 70 MB more memory per app than pure-Rust Rune is acceptable for TypeScript apps, or whether to pursue a shared runtime, a native launcher that removes the second isolate, or a lighter engine; Node or Bun as the default; and whether a Tailwind subset with build warnings is acceptable as the styling story.
 
+### 10.23 Rune on macOS: native fields, accessibility, bounce scrolling (2026-12-15)
+
+On branch `spike/macos-rune`, in `desktop/macos-rune-spike/`. Built and run natively on an Apple M5 Mac (macOS 27) at the Rune revision of 10.20, with Rust 1.99.1. Nothing in Rune was patched. This is the first time a candidate ran outside the Linux VM and on a real GPU, but it is Apple's GPU and macOS, so it does not answer Q66 for Linux.
+
+**One limit on this run.** Part-way through, every window the job opened landed on a desktop Space that was not active (the owner was working full screen). macOS draws no frames for such a window, so frame rates, CPU per interaction, the cost of many hosted fields and the accessibility tree as seen from outside the process were not measured. The job may not send input, change settings or capture the screen on the owner's machine, so nothing below was tried by hand with dictation, an input method, VoiceOver or Voice Control; by-hand checklists are in the proof's README.
+
+**Build and run**
+
+- Our Linux demo needed one change: its database file watcher used inotify and now uses kqueue. A from-scratch build took 10 min 26 s on four cores; the demo binary is 37.7 MB and links only system frameworks. It draws through Rune's own Metal backend.
+- Memory (macOS footprint, minimum / median): minimal app 49 / 52 MB; task list with 1,000 rows 67 / 71 MB; each further instance costs the full footprint again. CPU to first frame: 64 ms minimal, 73 ms task list (minimum, on a loaded machine). Idle: 0% CPU and at most 0.3 wake-ups a second.
+- **The React and Tailwind layer of 10.22 runs unchanged** on Node 26 and Bun 1.4: no change to its code, and the addon built as it was. First frame in 80 to 140 ms; a Fast Refresh edit on screen 95 ms after saving; about 250 MB footprint after visiting every tab; a write from another process on screen in about 75 ms. The window is a plain `node` process, so the Dock shows "node".
+
+**Native text fields (D53)**
+
+- `NSTextField`, `NSSecureTextField` and `NSTextView` were hosted in the Rune window through `El::native_view`, bound both ways to Rune state by about 130 lines of bridge code, and styled to Rune's theme.
+- Verified in the running app while the window was visible: typing updates state; a state change updates the field without moving the caret; selection maps both ways; Return submits; Tab and Shift-Tab move between Rune-drawn and AppKit fields in a sensible order; the field is clipped by a Rune scroll view, follows a spring frame by frame and follows a fading parent.
+- Limits found: under a transformed parent the scale is applied to the field's frame only and rotation is ignored; a Rune popover or backdrop blur passing over a field cuts it out instead of covering or blurring it; hosted views are placed only when a frame is presented, so in a covered window they cannot be focused; each field costs about 1.7 MB and one or two threads.
+- Read from code, not tried by hand: the hosted fields get password AutoFill, the Services menu, Writing Tools and AppKit's text menu, which Rune's own field lacks.
+
+**Native controls beyond text.** `NSSwitch`, `NSSlider`, `NSButton` and `NSPopUpButton` were hosted the same way, about 80 lines in all plus 10 to 15 lines of view code each. The same limits apply. The proof's README sketches a "native on macOS, drawn on our OS" component in Rust and in TSX.
+
+**Accessibility on macOS (D56).** The tree macOS would hand to assistive technology was dumped from inside the process through the `NSAccessibility` protocol, for every screen, and compared with a plain AppKit window.
+
+- **As shipped, Rune exposes a real tree**: correct roles for buttons, tabs, switches, sliders, headings, lists, scroll areas, text fields and password fields; labels and values; our stable ids as accessibility identifiers; for text fields the value, the selection and eight of the nine parameterised text attributes AppKit's own field has. Press, increment, set value, set selection, focus and scroll-to-visible worked when called in-process, and value and text-change notifications were posted.
+- **Gaps:** a hosted AppKit view's element is appended after all of Rune's elements, so it is read out of order; the virtualised list exposes only its mounted rows, with no count or position; there is no show-menu action and no pop-up role; the slider's value cannot be set; the tree is built only once an assistive client asks; no focus-change notification was seen, probably because the app was never active. Each Rune item is a small change in Rune or its AccessKit fork, which means a request to Rune's owner or a patch we carry.
+- **In our own layer:** the React host wraps every `<view>` in a group with a generated id; layout-only views should be marked as ignored.
+- The tree as seen from outside (the path VoiceOver uses) and VoiceOver itself were not checked.
+
+**Bounce scrolling.** The owner asked whether Rune can match macOS's bounce in lists, and whether to use a native scroller.
+
+- As shipped on macOS, AppKit's momentum drives the coasting but the offset is clamped: a list stops dead at both ends. Scroll bars follow the system's style.
+- With Rune's own machinery switched on (`trackpad_momentum(true)`), there is no doubled momentum, and the edge resistance follows the publicly known iOS law (coefficient 0.55, but over a fixed 300 pt, not the view's size). Fed a synthetic trace in-process, a flick into the end kept stretching for the whole momentum phase (122 pt at 0.73 s) and then sprang back in 0.49 s, where AppKit gives a short bounce and ignores the remaining momentum. A slow pull and hold should feel close. No AppKit curve was measured: an `NSScrollView` ignored synthetic events sent in-process.
+- Matching AppKit needs a few dozen lines inside Rune (momentum marked reliably, and a bounce that ends the momentum). A real `NSScrollView` as the scroll driver was analysed and not built: it would fight Rune's clamped offsets, its hit testing and its own keyboard and accessibility scrolling. Native Shell, for comparison, also keeps its own scroll offsets and bounce on macOS.
+- Launch modes `scroll-rune`, `scroll-bounce` and `scroll-appkit` let the owner compare by hand.
+
+**Kept outside the project folder: nothing.** Everything is under the gitignored `build/macos-rune/` (9.3 GB, of which 7.6 GB is build output). One slip was caught and undone by the job: an optional npm package ran `node-gyp`, which downloaded Node's headers into a cache folder in the home Library (64 MB); it was deleted and the scripts now keep that cache in `build/`.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
