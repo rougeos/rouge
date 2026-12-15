@@ -1,0 +1,11 @@
+# Rouge's systemd presets, applied when the image is composed (spec 08
+# section 2.2). The first matching line across all preset files wins, and
+# this file sorts first. Without a line here, a unit with an [Install]
+# section is enabled.
+
+# Nothing in the default boot waits for the network (spec 24 section 12).
+# Both units want network-online.target, which starts
+# systemd-networkd-wait-online.service. Nothing restarts or updates
+# containers at boot; dev environments will start their own when needed.
+disable podman-restart.service
+disable podman-auto-update.service

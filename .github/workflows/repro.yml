@@ -41,7 +41,7 @@ defaults:
 env:
   ARCH: ${{ inputs.arch || 'x86_64' }}
   KERNEL: ${{ inputs.kernel || 'rouge' }}
-  ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/oci-tools.bst rouge/initramfs.bst test/autologin.bst oci/image.bst oci/test/image.bst
+  ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/presets.bst rouge/oci-tools.bst rouge/initramfs.bst test/autologin.bst oci/image.bst oci/test/image.bst
 
 jobs:
   build:

@@ -360,10 +360,14 @@ def t_baseline():
 
 
 # S1 (spec 24 section 12): which network-waiting units the boot started. A
-# unit that never left the inactive state has both timestamps at 0. Template
-# instances (systemd-networkd-wait-online@eth0.service) are listed only once
-# loaded, which is enough: an instance the boot never loaded never ran.
+# unit that never left the inactive state has both timestamps at 0; one that
+# left it after the boot finished (the manager's FinishTimestampMonotonic) was
+# started later, by a timer for instance (fwupd-refresh.timer fires within
+# the hour), and is reported but not counted. Template instances
+# (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
+# which is enough: an instance the boot never loaded never ran.
 NET_WAIT_UNITS = (
+    "echo \"finish $(systemctl show -P FinishTimestampMonotonic)\"; "
     "for u in network-online.target $( { systemctl list-unit-files --no-legend --plain '*-wait-online*.service'; "
     "systemctl list-units --all --no-legend --plain '*-wait-online*.service'; } "
     "| awk '{print $1}' | grep -v '@\\.service$' | sort -u); do "
@@ -377,8 +381,8 @@ def t_startup():
     No time threshold: these are timings in a VM on a shared CI runner, not
     on hardware. The check that fails is the network wait."""
     title = "Start-up: nothing waits for the network; systemd-analyze recorded"
-    crit = ("Once the boot has finished (systemctl is-system-running --wait), network-online.target and every "
-            "*-wait-online.service unit were never started; the systemd-analyze line, the top 15 of "
+    crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
+            "any *-wait-online.service unit was started before the boot finished; the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
     d = overlay("S1")
     with vm(d, "S1") as v:
@@ -395,6 +399,8 @@ def t_startup():
         for name, cmd in [
             ("systemd-analyze", "systemd-analyze 2>&1"),
             ("blame (top 15)", "systemd-analyze blame --no-pager 2>&1 | head -15"),
+            # Device units fill the top of blame in a VM; the services are what we control.
+            ("blame without devices (top 15)", "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -15"),
             ("critical-chain", "systemd-analyze critical-chain --no-pager 2>&1"),
             ("network waits", NET_WAIT_UNITS),
             ("what would pull network-online.target", "systemctl list-dependencies --reverse --plain --no-pager network-online.target 2>&1"),
@@ -402,7 +408,7 @@ def t_startup():
             # For the inventory of what runs at boot (spec 24 section 12).
             ("blame (all)", "systemd-analyze blame --no-pager 2>&1"),
             ("sockets, timers and paths", "systemctl list-units --type=socket,timer,path --no-legend --plain --no-pager 2>&1"),
-            ("network", "networkctl --no-pager 2>&1 | head -8; ip -4 -br addr"),
+            ("network", "networkctl --no-pager 2>&1 | head -8; ip -color=never -4 -br addr"),
             ("failed units", "systemctl --failed --no-legend --plain | head -20"),
         ]:
             try:
@@ -410,22 +416,31 @@ def t_startup():
             except vmtest.Timeout as e:
                 out[name] = f"timeout: {e}"
         v.poweroff()
-    started = []
-    seen = 0
+    started, later = [], []
+    seen, finish = 0, 0
     for line in out["network waits"].splitlines():
         f = line.split()
-        if len(f) >= 4 and f[0] == "unit":
+        if len(f) == 2 and f[0] == "finish" and f[1].isdigit():
+            finish = int(f[1])
+        elif len(f) >= 4 and f[0] == "unit":
             seen += 1
-            if any(x.isdigit() and int(x) > 0 for x in f[2:4]):
-                started.append(" ".join(f[1:]))
-    # The check must have seen at least network-online.target, or it proves nothing.
-    ok = seen > 0 and not started and "Startup finished" in out["systemd-analyze"]
+            left = int(f[2]) if f[2].isdigit() else 0
+            if left == 0 and f[3].isdigit() and int(f[3]) > 0:
+                left = int(f[3])
+            if left > 0:
+                (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
+    # The check must have seen network-online.target and the boot's end, or
+    # it proves nothing.
+    ok = seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
+          f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
           + fmt_state(out))
     record("S1", title, crit, ok, ev, boot_seconds=round(secs, 1),
            systemd_analyze=out["systemd-analyze"], blame_top15=out["blame (top 15)"],
-           critical_chain=out["critical-chain"], network_waits_started=started)
+           blame_top15_without_devices=out["blame without devices (top 15)"],
+           critical_chain=out["critical-chain"], network_waits_started=started,
+           network_waits_started_later=later)
 
 
 # Written by E1 and expected to survive a reboot: the users' folders and the

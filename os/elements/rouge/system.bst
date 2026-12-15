@@ -1,8 +1,10 @@
 # Everything in the OS image except the initramfs.
 #
 # Starts from freedesktop-sdk 26.08.6's example desktop (vm/desktop/deps.bst)
-# minus Weston and its config, plus bootc. Every element listed here is
-# freedesktop-sdk's own and unmodified, so it comes from its public cache.
+# minus Weston and its config and open-iscsi (no network block storage on
+# a desktop; it enabled units that waited for the network at boot, spec 24
+# section 12), plus bootc. Every freedesktop-sdk element listed here is its
+# own and unmodified, so it comes from its public cache.
 kind: stack
 
 depends:
@@ -31,7 +33,6 @@ depends:
 - freedesktop-sdk.bst:components/iptables.bst
 - freedesktop-sdk.bst:components/linux-firmware.bst
 - freedesktop-sdk.bst:components/linux-pam.bst
-- freedesktop-sdk.bst:components/open-iscsi.bst
 - freedesktop-sdk.bst:components/openssh-systemd.bst
 - freedesktop-sdk.bst:components/os-release.bst
 - freedesktop-sdk.bst:components/pcsc-lite.bst
@@ -71,6 +72,7 @@ depends:
 - rouge/bootc-config.bst
 - rouge/machine-area.bst
 - rouge/accounts.bst
+- rouge/presets.bst
 
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst).
