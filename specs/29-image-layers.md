@@ -308,9 +308,41 @@ Updates run [49499230800](https://github.com/rougeos/rouge/actions/runs/49499230
 
 The second row is lower than a real kernel update today: here only sealing changed, and sealing puts every signed module and the UKI into its own layer. A real kernel update also changes the unsigned modules and the kernel in the one big layer, so it fetches the whole image: 2,508 MiB on the lab machine (spec 25 section 6.4).
 
-### 13.3 With layerkeep
+### 13.3 With layerkeep: the image
 
-(Results of base run 49507858291 and series run 49508145261 follow.)
+Base run [49507858291](https://github.com/rougeos/rouge/actions/runs/49507858291) (commit 9aaf518), x86_64, kernel rouge, TEST image:
+
+- `file-owners`: 191,512 files from 458 elements.
+- layerkeep: 92 layers and 1,142 components. Of the image's files, 59,021 are as their element installed them, 1,803 were installed by no element, and 621 were changed after install.
+- The cut layers total 4,861 MB uncompressed, the same as the one layer.
+- The largest layers are:
+  - our kernel's modules, 288 MB;
+  - linux-firmware's `qcom`, `intel`, `nvidia`, `mellanox` and `mrvl` directories, 283, 155, 115, 107 and 82 MB;
+  - Mesa, 204 MB, and LLVM, 202 MB;
+  - foomatic-db, 107 MB, and podman, 101 MB.
+- The 40 shared freedesktop-sdk bins are 15 to 76 MB each. Our elements: bootc, 40 MB, and the initramfs element, 44 MB, which the seal empties, each alone; three small bins, under 1 MB together.
+- Generated files take 8 layers, 14 MB in all.
+- Sealing then rewrites 2 layers (2,175 signed modules; `vmlinuz` and `initramfs.img` removed) and adds a top layer of 66 MB: 93 layers in the sealed image.
+
+### 13.4 With layerkeep: updates, in QEMU
+
+Updates run [49515738399](https://github.com/rougeos/rouge/actions/runs/49515738399), on the images of base run 49507858291, built the same way as in 13.2:
+
+| Update | Before (13.2) | With layerkeep | Layers fetched |
+| --- | --- | --- | --- |
+| One small file of one of our elements (`rouge/bootc-config.bst`) | 2,394 MiB, 43 s | **62.5 MiB**, 4 s | 2 of 93: the seal layer (UKI, 65.5 MB) and the 4.8 KB layer holding the file |
+| Module key changed (as after a kernel update) | 129 MiB, 9 s | **129 MiB**, 7 s | 2 of 93: the kernel's layer (69.7 MB) and the seal layer (65.5 MB) |
+| The whole image, gzip | 2,394 MiB in 2 layers | 2,267 MiB in 93 layers | |
+
+- **The first row is the gain for our own changes:** 38 times less. What remains is the UKI.
+- **The second row is unchanged** because the test changes only what sealing produces. A real kernel update changed, before layering, the one big layer as well: 2,508 MiB on the lab machine. With layerkeep it changes the kernel's layer, the UKI, and the generated `depmod` indexes (a small layer). That is measured, from real builds, in section 13.5.
+- **The image is 127 MiB smaller:** the unsigned modules are no longer kept under the signed ones.
+- **Sealing is faster:** each sealing took 109 to 116 s, against 153 to 198 s before.
+- **The failure path passes again on the layered image** (F-hang and F-noroot, section 14). Staging the bad image fetched 65 MiB instead of 2,484.
+
+### 13.5 Consecutive real states
+
+(Series run 49508145261: results follow.)
 
 ## 14. The failure path of `lab/update.sh` (verified in QEMU)
 
