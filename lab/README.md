@@ -52,5 +52,7 @@ Not checked: virtual media; screenshots with no web console open; the KVM's API 
 
 ## Care
 
+- **Never cut power while firmware is on screen** (start-up, the boot menu, setup, diagnostics) or while it is saving settings. Cut power only while an operating system is running or the machine is off. On 2026-12-14 a cut at the firmware's boot menu left the machine reporting "Invalid configuration information" and then refusing to stay on after power returned; it needed someone at the machine. An experiment that needs a cut at any other moment is proposed to the orchestrator first.
+
 - Screenshots can show private things on the machine. Keep them under `build/lab/`, which git ignores.
 - The Security page in firmware setup has a switch that clears the TPM. Do not press Enter there without looking at a screenshot first.
