@@ -1,0 +1,597 @@
+//! The account service without systemd-homed (spec 26, decision D134): one
+//! request per connection on a root-only Unix socket, one line of JSON each
+//! way, the same requests and answers as the homed wrapper had. Requests for
+//! one user are served one at a time; creating, wiping and changing
+//! administrators are serialized with each other, so the last-administrator
+//! rule (D131) cannot be raced.
+//!
+//! Before any request for a user, that user's unfinished change (intent) is
+//! finished or undone; at start-up every one is, before the socket opens.
+
+use crate::folder::{self, Disk};
+use crate::mounts;
+use crate::procs;
+use crate::record::Record;
+use crate::steps::{self, Ctx, Hook, Images, NewAccount, Res, BAD_PASSWORD};
+use crate::store::Area;
+use crate::userdb::{self, Snapshot};
+use crate::util::{self, RUN_DIR, SOCKET};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
+
+const AREA: &str = "/var/lib/rouge/area/accounts";
+const PAUSE: &str = "/run/rouge/accounts/test-pause";
+const PAUSED: &str = "/run/rouge/accounts/test-paused";
+const UID_MIN: u32 = 1000;
+const UID_MAX: u32 = 59999;
+
+type R = Result<Value, String>;
+
+struct Svc {
+    area: Area,
+    disk: Disk,
+    key: Vec<u8>,
+    snap: Snapshot,
+}
+
+static SVC: OnceLock<Svc> = OnceLock::new();
+
+fn svc() -> &'static Svc {
+    SVC.get().expect("service state")
+}
+
+/// The test hook of spec 26 section 6.8: when /run/rouge/accounts/test-pause
+/// names this operation, user and step, stop here until killed or cut.
+struct TestHook;
+
+impl Hook for TestHook {
+    fn at(&self, op: &str, user: &str, step: u32) -> Res<()> {
+        let Ok(want) = std::fs::read_to_string(PAUSE) else { return Ok(()) };
+        if want.trim() != format!("{op} {user} {step}") {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(PAUSE);
+        let _ = std::fs::write(PAUSED, format!("{op} {user} {step}\n"));
+        eprintln!("rouge-accounts: test-pause {op} {user} {step}: stopped here until killed");
+        loop {
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    }
+}
+
+static HOOK: TestHook = TestHook;
+
+fn ctx() -> Ctx<'static> {
+    let s = svc();
+    Ctx { area: &s.area, images: &s.disk, hook: &HOOK, key: s.key.clone() }
+}
+
+fn user_lock(name: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+    let m = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+    g.entry(name.to_string()).or_default().clone()
+}
+
+fn admin_lock() -> &'static Mutex<()> {
+    static L: Mutex<()> = Mutex::new(());
+    &L
+}
+
+fn s<'a>(req: &'a Value, key: &str) -> Option<&'a str> {
+    req.get(key).and_then(Value::as_str)
+}
+
+fn need<'a>(req: &'a Value, key: &str) -> Result<&'a str, String> {
+    s(req, key).filter(|v| !v.is_empty()).ok_or_else(|| format!("missing \"{key}\""))
+}
+
+fn user_of(req: &Value) -> Result<&str, String> {
+    let u = need(req, "user")?;
+    if !util::valid_name(u) {
+        return Err(format!("not a valid user name: {u:?}"));
+    }
+    Ok(u)
+}
+
+fn record(name: &str) -> Result<Record, String> {
+    svc().area.read_record(name)?.ok_or_else(|| format!("{name}: no such account"))
+}
+
+fn refresh() {
+    match svc().area.records() {
+        Ok(v) => *svc().snap.write().unwrap_or_else(|e| e.into_inner()) = v,
+        Err(e) => eprintln!("records: {e}"),
+    }
+}
+
+/// Finish or undo the user's unfinished change. The caller holds the
+/// user's lock.
+fn recover(name: &str) -> Res<()> {
+    if let Some(done) = steps::recover(&ctx(), name)? {
+        eprintln!("recovered: {done}");
+        util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "recover", "result": done}).to_string());
+        refresh();
+    }
+    Ok(())
+}
+
+/// Run `f` with the user's lock held, after recovering the user, and
+/// recover again if it fails (spec 26 section 8).
+fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
+    let ul = user_lock(name);
+    let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
+    recover(name)?;
+    let r = f();
+    if r.is_err() {
+        if let Err(e) = recover(name) {
+            eprintln!("{name}: recovery after a failed request: {e}");
+        }
+    }
+    refresh();
+    r
+}
+
+fn admins() -> Result<Vec<String>, String> {
+    Ok(svc().area.records()?.into_iter().filter(|r| r.admin).map(|r| r.user_name).collect())
+}
+
+/// Names and IDs the image's own /etc/passwd and /etc/group use.
+fn system_names_and_ids() -> (Vec<String>, Vec<u32>) {
+    let mut names = Vec::new();
+    let mut ids = Vec::new();
+    for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
+        for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
+            let p: Vec<&str> = line.split(':').collect();
+            if p.len() >= 3 {
+                names.push(p[0].to_string());
+                if let Ok(n) = p[2].parse() {
+                    ids.push(n);
+                }
+            }
+        }
+    }
+    (names, ids)
+}
+
+fn parse_size(t: &str) -> Result<u64, String> {
+    let t = t.trim();
+    let (num, mul) = match t.chars().last() {
+        Some('K') | Some('k') => (&t[..t.len() - 1], 1u64 << 10),
+        Some('M') | Some('m') => (&t[..t.len() - 1], 1 << 20),
+        Some('G') | Some('g') => (&t[..t.len() - 1], 1 << 30),
+        Some('T') | Some('t') => (&t[..t.len() - 1], 1 << 40),
+        _ => (t, 1),
+    };
+    let n: u64 = num.parse().map_err(|_| format!("not a size: {t:?}"))?;
+    Ok(n * mul)
+}
+
+/// The size of the partition holding /home: by default a folder may grow to
+/// all of it (spec 26 section 10).
+fn partition_size() -> u64 {
+    statvfs("/home").map(|(size, _)| size).unwrap_or(0) & !((1 << 20) - 1)
+}
+
+/// (size, free) in bytes.
+fn statvfs(path: &str) -> Option<(u64, u64)> {
+    let p = std::ffi::CString::new(path).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: valid path and output struct.
+    if unsafe { libc::statvfs(p.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    Some((st.f_blocks as u64 * st.f_frsize as u64, st.f_bavail as u64 * st.f_frsize as u64))
+}
+
+/// An error from opening a folder while the partition is (nearly) full is
+/// reported as such: the stress test's limit 7 allows refusing then.
+fn maybe_full(e: String) -> String {
+    let free = statvfs("/home").map(|(_, f)| f).unwrap_or(u64::MAX);
+    if free < (64 << 20) || e.contains("No space left") {
+        format!("NoDiskSpace: {e} (/home has {} MiB free)", free >> 20)
+    } else {
+        e
+    }
+}
+
+// --- requests -------------------------------------------------------------------
+
+fn op_create(req: &Value) -> R {
+    let name = user_of(req)?;
+    let pw = need(req, "password")?;
+    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let (sys_names, sys_ids) = system_names_and_ids();
+    if sys_names.iter().any(|n| n == name) {
+        return Err(format!("{name} is a name the system uses"));
+    }
+    let size = match s(req, "size") {
+        Some(t) => parse_size(t)?,
+        None => partition_size(),
+    };
+    if size < (256 << 20) {
+        return Err(format!("a folder needs at least 256 MiB (asked {size} bytes)"));
+    }
+    with_user(name, || {
+        let t0 = Instant::now();
+        let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
+        used.extend(sys_ids);
+        let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
+        let made = steps::create(&ctx(), &NewAccount {
+            user: name,
+            uid,
+            real_name: s(req, "real_name").unwrap_or(name),
+            admin: req.get("admin").and_then(Value::as_bool).unwrap_or(false),
+            size,
+            password: pw.as_bytes(),
+            recovery_key: req.get("recovery_key").and_then(Value::as_bool).unwrap_or(false),
+        })?;
+        Ok(json!({"user": name, "uid": uid, "root": made.root, "recovery_key": made.recovery_key,
+                  "size": size, "seconds": t0.elapsed().as_secs_f64()}))
+    })
+}
+
+fn op_signin(req: &Value) -> R {
+    let name = user_of(req)?;
+    let pw = need(req, "password")?;
+    with_user(name, || {
+        let t0 = Instant::now();
+        let rec = record(name)?;
+        let home = folder::home_of(name);
+        if mounts::is_mounted(&home) {
+            // Already open: check the password without opening anything.
+            let keys = svc().disk.open(name)?;
+            if keys.opens(None, pw.as_bytes())?.is_none() {
+                return Err(format!("{BAD_PASSWORD}: no key slot of {name} accepts it"));
+            }
+            folder::ensure_locked(&home)?;
+            return Ok(json!({"already": true, "seconds": t0.elapsed().as_secs_f64()}));
+        }
+        let cleared = folder::clear_stale(name)?;
+        let slot = svc().disk.activate(name, pw.as_bytes()).map_err(maybe_full)?;
+        let activated = t0.elapsed().as_secs_f64();
+        let r = (|| -> Res<Option<String>> {
+            let top = folder::mount_top(name).map_err(maybe_full)?;
+            let note = folder_copy(&top, &rec);
+            let r = folder::attach(name);
+            let u = folder::unmount_top(name);
+            r?;
+            u?;
+            Ok(note)
+        })();
+        let note = match r {
+            Ok(n) => n,
+            Err(e) => {
+                if let Err(c) = folder::close(name) {
+                    eprintln!("{name}: closing after a failed sign-in: {c}");
+                }
+                return Err(e);
+            }
+        };
+        Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
+                  "folder_copy": note, "seconds": t0.elapsed().as_secs_f64()}))
+    })
+}
+
+/// The in-folder copy at sign-in (spec 26 section 3): a provisional record
+/// gets its display name back from it; otherwise it is refreshed when it is
+/// older. Best effort: a failure is reported, never fatal.
+fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
+    let inside = folder::read_folder_copy(top);
+    if rec.provisional {
+        let r = match inside {
+            Some(c) if c.uid == rec.uid && c.user_name == rec.user_name => {
+                steps::settle_provisional(&ctx(), &rec.user_name, &c.real_name).map(|_| "display name taken from the folder".to_string())
+            }
+            _ => steps::settle_provisional(&ctx(), &rec.user_name, &rec.real_name).map(|_| "no copy in the folder".to_string()),
+        };
+        refresh();
+        return Some(r.unwrap_or_else(|e| format!("could not settle the record: {e}")));
+    }
+    if inside.as_ref().map(|c| c.generation) != Some(rec.generation) {
+        return Some(match folder::write_folder_copy(top, rec) {
+            Ok(()) => "refreshed".to_string(),
+            Err(e) => {
+                eprintln!("{}: the in-folder copy: {e}", rec.user_name);
+                format!("not refreshed: {e}")
+            }
+        });
+    }
+    None
+}
+
+fn signout_locked(name: &str) -> R {
+    let t0 = Instant::now();
+    if !folder::is_open(name) {
+        return Ok(json!({"already": true}));
+    }
+    let rec = record(name)?;
+    let signalled = procs::end_programs(rec.uid)?;
+    let ended = t0.elapsed().as_secs_f64();
+    let trimmed = if mounts::is_mounted(&folder::home_of(name)) {
+        folder::trim(name).map_err(|e| eprintln!("{name}: {e}")).ok()
+    } else {
+        None
+    };
+    let t1 = Instant::now();
+    folder::close(name)?;
+    if folder::is_open(name) {
+        return Err(format!("{name} is still open after sign-out"));
+    }
+    Ok(json!({"already": false, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
+              "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64()}))
+}
+
+fn op_signout(req: &Value) -> R {
+    let name = user_of(req)?;
+    with_user(name, || signout_locked(name))
+}
+
+fn op_signout_all(_req: &Value) -> R {
+    let mut out = Vec::new();
+    let mut failed = Vec::new();
+    for r in svc().area.records()? {
+        match with_user(&r.user_name, || signout_locked(&r.user_name)) {
+            Ok(v) if v["already"] == json!(true) => {}
+            Ok(_) => out.push(r.user_name),
+            Err(e) => failed.push(format!("{}: {e}", r.user_name)),
+        }
+    }
+    if !failed.is_empty() {
+        return Err(format!("could not sign out: {failed:?} (signed out: {out:?})"));
+    }
+    Ok(json!({"signed_out": out}))
+}
+
+fn op_passwd(req: &Value) -> R {
+    let name = user_of(req)?;
+    let old = need(req, "password")?;
+    let new = need(req, "new_password")?;
+    with_user(name, || {
+        let t0 = Instant::now();
+        steps::passwd(&ctx(), name, old.as_bytes(), new.as_bytes())?;
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name)}))
+    })
+}
+
+fn op_update(req: &Value) -> R {
+    let name = user_of(req)?;
+    let real = need(req, "real_name")?.to_string();
+    if real.contains(['\n', ':']) {
+        return Err("a display name cannot hold a newline or a colon".into());
+    }
+    with_user(name, || {
+        let t0 = Instant::now();
+        let r = steps::update(&ctx(), name, |r| r.real_name = real)?;
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name), "generation": r.generation}))
+    })
+}
+
+fn op_admin(req: &Value) -> R {
+    let name = user_of(req)?;
+    let on = req.get("admin").and_then(Value::as_bool).ok_or("missing \"admin\" (true or false)")?;
+    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    with_user(name, || {
+        let rec = record(name)?;
+        if rec.admin == on {
+            return Ok(json!({"changed": false, "admin": on}));
+        }
+        if !on && admins()?.len() <= 1 {
+            return Err(format!("{name} is the last administrator; make another account an administrator first (D131)"));
+        }
+        let t0 = Instant::now();
+        steps::update(&ctx(), name, |r| r.admin = on)?;
+        Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
+    })
+}
+
+fn op_wipe(req: &Value) -> R {
+    let name = user_of(req)?;
+    let _a = admin_lock().lock().unwrap_or_else(|e| e.into_inner());
+    with_user(name, || {
+        let rec = record(name)?;
+        if rec.admin && admins()?.len() <= 1 {
+            return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
+        }
+        let t0 = Instant::now();
+        if folder::is_open(name) {
+            signout_locked(name)?;
+        }
+        let erased = steps::wipe(&ctx(), name)?;
+        let image = svc().disk.image_path(name);
+        let left: Vec<String> = [image, format!("{AREA}/users/{name}.json"), format!("/dev/mapper/{}", folder::dm_name(name))]
+            .into_iter()
+            .filter(|p| Path::new(p).exists())
+            .collect();
+        if !left.is_empty() {
+            return Err(format!("{name}: still present after removal: {left:?}"));
+        }
+        Ok(json!({"erased_keyslots": erased, "seconds": t0.elapsed().as_secs_f64()}))
+    })
+}
+
+fn state(name: &str) -> &'static str {
+    if mounts::is_mounted(&folder::home_of(name)) {
+        "active"
+    } else if folder::is_open(name) {
+        "opening"
+    } else {
+        "inactive"
+    }
+}
+
+fn op_status(req: &Value) -> R {
+    let name = user_of(req)?;
+    let rec = record(name)?;
+    let home = folder::home_of(name);
+    let mounted = mounts::is_mounted(&home);
+    Ok(json!({"user": name, "state": state(name), "uid": rec.uid, "admin": rec.admin, "real_name": rec.real_name,
+              "provisional": rec.provisional, "mounted": mounted, "locked": mounts::locked(&home),
+              "dm_open": crate::luks::is_active(&folder::dm_name(name)), "image": svc().disk.image_path(name),
+              "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
+              "generation": rec.generation,
+              "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))
+}
+
+fn op_list(_req: &Value) -> R {
+    let v: Vec<Value> = svc()
+        .area
+        .records()?
+        .iter()
+        .map(|r| json!({"user": r.user_name, "state": state(&r.user_name), "admin": r.admin,
+                        "real_name": r.real_name, "provisional": r.provisional}))
+        .collect();
+    Ok(json!({"users": v}))
+}
+
+/// Spec 26 section 6.7: bring the machine to a known state.
+fn reconcile() -> R {
+    let mut done = Vec::new();
+    let c = ctx();
+    for name in svc().area.intents()? {
+        let ul = user_lock(&name);
+        let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
+        match steps::recover(&c, &name) {
+            Ok(Some(m)) => done.push(m),
+            Ok(None) => {}
+            Err(e) => done.push(format!("{name}: recovery failed: {e}")),
+        }
+    }
+    for name in svc().disk.unfinished()? {
+        if svc().area.read_intent(&name)?.is_none() && svc().disk.remove_unfinished(&name)? {
+            done.push(format!("{name}: removed an unfinished image"));
+        }
+    }
+    let records = svc().area.records()?;
+    let mut uids: Vec<u32> = records.iter().map(|r| r.uid).collect();
+    for name in svc().disk.names()? {
+        if records.iter().any(|r| r.user_name == name) || svc().area.read_intent(&name)?.is_some() {
+            continue;
+        }
+        match steps::take_back(&c, &name, &uids) {
+            Ok(r) => {
+                uids.push(r.uid);
+                done.push(format!("{name}: taken back in from its header (uid {}, admin {})", r.uid, r.admin));
+            }
+            Err(e) => done.push(format!("{name}: not taken back in: {e}")),
+        }
+    }
+    for rec in svc().area.records()? {
+        let name = rec.user_name.clone();
+        let ul = user_lock(&name);
+        let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
+        if svc().disk.exists(&name) {
+            match steps::sync_header(&c, &rec) {
+                Ok(true) => done.push(format!("{name}: header copy rewritten")),
+                Ok(false) => {}
+                Err(e) => done.push(format!("{name}: header copy: {e}")),
+            }
+        }
+        match folder::clear_stale(&name) {
+            Ok(true) => done.push(format!("{name}: closed a device left open")),
+            Ok(false) => {}
+            Err(e) => done.push(format!("{name}: could not close a device left open: {e}")),
+        }
+        let home = folder::home_of(&name);
+        if mounts::is_mounted(&home) && !mounts::locked(&home) {
+            match folder::ensure_locked(&home) {
+                Ok(()) => done.push(format!("{name}: locked")),
+                Err(e) => done.push(format!("{name}: could not lock: {e}")),
+            }
+        }
+    }
+    refresh();
+    Ok(json!({"actions": done}))
+}
+
+fn dispatch(req: &Value) -> R {
+    match s(req, "op").unwrap_or("") {
+        "create" => op_create(req),
+        "signin" => op_signin(req),
+        "signout" => op_signout(req),
+        "signout-all" => op_signout_all(req),
+        "passwd" => op_passwd(req),
+        "update" => op_update(req),
+        "admin" => op_admin(req),
+        "wipe" => op_wipe(req),
+        "status" => op_status(req),
+        "list" => op_list(req),
+        "reconcile" => reconcile(),
+        "ping" => Ok(json!({"pid": std::process::id(), "service": "own"})),
+        other => Err(format!("unknown op {other:?}")),
+    }
+}
+
+fn serve_one(stream: UnixStream) {
+    let mut line = String::new();
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+    if reader.read_line(&mut line).is_err() {
+        return;
+    }
+    let t0 = Instant::now();
+    let started = util::now_ns();
+    let (resp, op, user) = match serde_json::from_str::<Value>(line.trim()) {
+        Ok(req) => {
+            let op = s(&req, "op").unwrap_or("").to_string();
+            let user = s(&req, "user").unwrap_or("").to_string();
+            util::log_line("ops.log", &json!({"t": started.to_string(), "event": "start", "op": op, "user": user}).to_string());
+            let r = match dispatch(&req) {
+                Ok(mut v) => {
+                    v["ok"] = json!(true);
+                    v
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            };
+            (r, op, user)
+        }
+        Err(e) => (json!({"ok": false, "error": format!("bad request: {e}")}), String::new(), String::new()),
+    };
+    let mut log = json!({"t": util::now_ns().to_string(), "started": started.to_string(), "event": "end", "op": op,
+                         "user": user, "ok": resp["ok"], "seconds": t0.elapsed().as_secs_f64()});
+    if let Some(e) = resp.get("error") {
+        log["error"] = e.clone();
+        eprintln!("{op} {user}: {e}");
+    }
+    util::log_line("ops.log", &log.to_string());
+    let mut w = stream;
+    let _ = writeln!(w, "{resp}");
+}
+
+pub fn run() {
+    std::fs::create_dir_all(RUN_DIR).expect("run directory");
+    let _ = std::fs::set_permissions("/run/rouge", std::fs::Permissions::from_mode(0o755));
+    let _ = std::fs::set_permissions(RUN_DIR, std::fs::Permissions::from_mode(0o700));
+    let _ = std::fs::remove_file(SOCKET);
+    let _ = std::fs::remove_file(PAUSED);
+    let area = Area::open(&PathBuf::from(AREA)).expect("the machine area's accounts folder");
+    let key = area.key().expect("the machine area's key");
+    let snap: Snapshot = Arc::new(RwLock::new(Vec::new()));
+    let _ = SVC.set(Svc { area, disk: Disk { home: PathBuf::from("/home") }, key, snap: snap.clone() });
+    // Recover and reconcile before answering anything, so no request (and
+    // no name lookup) sees a half-made change.
+    match reconcile() {
+        Ok(v) => {
+            util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "reconcile", "result": v}).to_string());
+            eprintln!("reconciled: {v}");
+        }
+        Err(e) => eprintln!("reconcile failed: {e}"),
+    }
+    if let Err(e) = userdb::start(snap) {
+        eprintln!("userdb: {e}");
+    }
+    let listener = UnixListener::bind(SOCKET).expect("bind socket");
+    std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
+    eprintln!("listening on {SOCKET}");
+    for stream in listener.incoming().flatten() {
+        std::thread::spawn(move || serve_one(stream));
+    }
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Accounts tests on a sealed TEST image (spec 23): the ordinary path, and
-the homed stress test of spec 04 section 14.1, Parts A to F.
+"""Accounts tests on a sealed TEST image (specs 23 and 26): the ordinary
+path, the stress test of spec 04 section 14.1, Parts A to F, and Part P,
+interrupted password changes (spec 26 section 12).
 
 Run on a Linux host with QEMU and swtpm (x86_64 with KVM in CI; aarch64
 under HVF works for development). The disk is an installed TEST image
@@ -11,10 +12,13 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), A, B-power, B-homed, B-frontend, C, D, E, F.
+Parts: O (the ordinary path), A, B-power, B-restart, B-frontend, CDE, F,
+P-power (P-power-1, -2, -3 in the full run: one job each), P-kill.
+B-restart is what B-homed was with homed: the account service restarted
+during a request, as homed was (spec 26 section 12).
 --short runs the per-build version of spec 04 section 14.1: 50 rounds and
-20 interruptions (7, 7 and 6 of the three kinds), and Parts C to F scaled
-down in the same proportion; the results say which counts were run.
+20 interruptions (7, 7 and 6 of the three kinds), and Parts C to F and P
+scaled down in the same proportion; the results say which counts were run.
 
 Inside the guest, os/tests/accounts-guest.py does the work through the
 account service's client. Results: OUTDIR/results.json and results.md
@@ -45,9 +49,16 @@ STRESS = []
 GUEST = os.path.join(HERE, "accounts-guest.py")
 
 # Full counts, spec 04 section 14.1. --short: the per-build version.
-FULL = {"A": 1000, "B": 100, "C": 1, "D": 200, "E": 100, "F": 100, "F_power": 10}
-SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2}
-B_SHORT_SPLIT = {"power": 7, "homed": 7, "frontend": 6}
+# Part P (spec 26 section 12): password changes interrupted, half at each
+# step boundary of spec 26 section 6.1 in turn, half at random moments.
+# Full: 100 power cuts in each of three jobs, 350 kills of the service.
+FULL = {"A": 1000, "B": 100, "C": 1, "D": 200, "E": 100, "F": 100, "F_power": 10, "P_power": 100, "P_kill": 350}
+SHORT = {"A": 50, "B": 7, "C": 1, "D": 14, "E": 7, "F": 7, "F_power": 2, "P_power": 14, "P_kill": 14}
+B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
+# The steps of a password change (spec 26 section 6.1) after which it is
+# interrupted, and which password must open the folder afterwards.
+P_STEPS = list(range(1, 8))
+P_COMMIT = 4
 
 # Events the guest reports that are information, not a failure.
 INFO_EVENTS = {"C-signout-refused", "C-signin-refused-disk-full", "A-password-changed-despite-error"}
@@ -139,6 +150,7 @@ class Box:
         self.state = {"size": A.size, "users": {}, "pace": {}, "events": []}
         self.guest_fresh = False
         self.crash_hits = []
+        self.homed_ran = []
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
@@ -156,13 +168,21 @@ class Box:
         return self.v
 
     def prepare(self):
-        """Forward the journal to the second console; copy the driver in."""
+        """Forward the journal to the second console; copy the driver in;
+        check that homed did not run."""
         self.run("mkdir -p /run/systemd/journald.conf.d /run/ag && printf '[Journal]\\nForwardToConsole=yes\\n"
                  "TTYPath=/dev/hvc0\\nMaxLevelConsole=info\\n' > /run/systemd/journald.conf.d/ag.conf && "
                  "systemctl restart systemd-journald && echo journal-forwarded", check=True)
         self.push(GUEST, "/run/ag/ag.py")
         # This boot's journal so far (before forwarding began): crashes?
         self.crashscan("0")
+        try:
+            rc, out = self.run("python3 /run/ag/ag.py homed-ran 2>/dev/null", timeout=120)
+            hr = last_json(out)["result"]
+            if hr["ran"]:
+                self.homed_ran.append(hr)
+        except Exception as e:  # noqa: BLE001
+            self.homed_ran.append({"harness": f"homed-ran failed: {e}"})
 
     def push(self, src, dst, data=None):
         raw = data if data is not None else open(src, "rb").read()
@@ -276,31 +296,44 @@ def part_o():
     b = Box("O")
     b.boot()
 
-    rc, out = b.run("systemctl is-active rouge-machine-area.service systemd-homed.service rouge-accounts.service; "
+    rc, out = b.run("systemctl is-active rouge-machine-area.service rouge-accounts.service; "
                     "cryptsetup status rouge-machine-area | grep -E 'type|cipher|size|loop|device'; "
                     "stat -c '%s %n' /var/lib/rouge/machine/machine.area; "
                     "findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/area; "
-                    "findmnt -rno TARGET,SOURCE /var/lib/systemd/home; findmnt -rno TARGET,SOURCE /var/cache/systemd/home; "
-                    "ls -A /var/lib/rouge/area /var/lib/rouge/area/cards; "
+                    "ls -A /var/lib/rouge/area; ls -lA /var/lib/rouge/area/accounts; "
+                    "stat -c '%a %U %n' /var/lib/rouge/area/accounts/key; "
+                    "ls -l /run/systemd/userdb/; "
                     "cryptsetup luksDump /var/lib/rouge/machine/machine.area | grep -E '^Keyslots|^  [0-9]+: luks2|^Tokens' ; "
                     "journalctl -b -o cat -u rouge-machine-area --no-pager | tail -5")
-    ok = (out.count("active") >= 3 and "128" in out and "btrfs" in out and "cards/records" in out
-          and "cards/blobs" in out and "shared" in out and "LUKS2" in out)
+    ok = (out.count("active") >= 2 and "btrfs" in out and "accounts" in out and "shared" in out
+          and "LUKS2" in out and "600 root" in out and "io.rouge.Accounts" in out and "cards" not in out)
     size_ok = re.search(r"^134217728 ", out, re.M) is not None
-    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and cards/",
-           "rouge-machine-area, systemd-homed and rouge-accounts active; a 128 MiB LUKS2 image with btrfs "
-           "inside, mounted; homed's record and blob directories bind-mounted from cards/",
+    record("O1", "The machine area: created at first boot, opened through the TPM, holds shared/ and accounts/",
+           "rouge-machine-area and rouge-accounts active; a 128 MiB LUKS2 image with btrfs inside, mounted; "
+           "accounts/ with the root-only signing key; the service's userdb socket present; no cards/ (homed's)",
            ok and size_ok, out)
 
     res = b.ag("setup", "u1:admin", "u2")["result"]
-    allowed = [".identity", ".identity-blob", "apps", "config", "user"]
+    allowed = ["apps", "config", "user"]
     ok = all(r.get("root") == allowed for r in res.values())
-    rc, out = b.run("for u in u1 u2; do echo \"$u: $(cat /home/$u.home >/dev/null; ls -la /home/$u.home | awk '{print $1, $5}')\"; done; "
+    rc, out = b.run("for u in u1 u2; do echo \"$u: $(ls -la /home/$u.home | awk '{print $1, $5}') "
+                    "$(du -B1 /home/$u.home | cut -f1) $(lsattr /home/$u.home 2>/dev/null | cut -c1-22)\"; done; "
+                    "getent passwd u1 u2; getent group u1 u2; id u1; id u2; id -Gn u1; id -Gn u2; "
+                    "getent shadow u1 || echo 'u1: no shadow entry'; "
+                    "cryptsetup luksDump /home/u1.home | grep -E '^Version|^Label|^Subsystem|^  [0-9]+: (luks2|rouge-account)|PBKDF|Cipher:|Memory|Threads' ; "
                     "rouge-accounts list")
-    record("O2", "Create two users through the service",
-           "each folder is a LUKS image with btrfs inside; its root holds exactly apps, config, user and homed's "
-           ".identity and .identity-blob (spec 04 section 1.1)",
-           ok, json.dumps(res, indent=1) + "\n" + out)
+    users_ok = re.search(r"^u1:x:\d+:\d+:", out, re.M) and re.search(r"^u2:x:\d+:\d+:", out, re.M)
+    groups = [l for l in out.splitlines() if re.fullmatch(r"[\w ]+", l.strip() or "-")]
+    wheel_ok = any("wheel" in l.split() and l.split()[0] == "u1" for l in groups) and not any(
+        "wheel" in l.split() and l.split()[0] == "u2" for l in groups)
+    sh_line = next((l for l in out.splitlines() if l.startswith("u1:") and l.count(":") >= 8), None)
+    shadow_ok = "u1: no shadow entry" in out or (sh_line is not None and sh_line.split(":")[1][:1] in ("!", "*"))
+    record("O2", "Create two users through the service; the system knows them through userdb",
+           "each folder is a LUKS2 image with btrfs inside; its root holds exactly apps, config and user "
+           "(spec 04 section 1.1, D25); getent and id know both users from the service (userdb), u1 in wheel "
+           "(administrator) and u2 not; no usable password hash in the shadow database (locked or absent)",
+           ok and bool(users_ok) and wheel_ok and shadow_ok,
+           json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
 
     b.ag("prep", "u1", "in")
     rw = b.ag("root-write", "u1")["result"]
@@ -329,31 +362,32 @@ def part_o():
     a_on = b.ag_raw("rouge-accounts admin u2 on")
     a_off = b.ag_raw("rouge-accounts admin u2 off")
     a_last = b.ag_raw("rouge-accounts admin u1 off")
-    rc, before = b.run("sha256sum /var/lib/systemd/home/local.public /var/lib/systemd/home/local.private; cat /etc/machine-id; "
+    rc, before = b.run("sha256sum /var/lib/rouge/area/accounts/key; cat /etc/machine-id; "
                        "rouge-accounts list")
     ok = p.get("ok") and '"ok":true' in a_on and '"ok":true' in a_off and "last administrator" in a_last
-    record("O4", "Change a password; mark an account administrator and back",
-           "passwd succeeds; admin on and off succeed; demoting the last administrator is refused (D131)",
+    record("O4", "Change a password (without the recovery key); mark an account administrator and back",
+           "passwd succeeds with the current password only; admin on and off succeed; demoting the last "
+           "administrator is refused (D131)",
            ok, json.dumps(p)[:800] + "\n" + a_on + "\n" + a_off + "\n" + a_last)
 
     b.poweroff()
     b.boot()
     chk = b.ag("check", "--rk", "u1", "--ctx", "O5")
-    rc, after = b.run("sha256sum /var/lib/systemd/home/local.public /var/lib/systemd/home/local.private; cat /etc/machine-id; "
+    rc, after = b.run("sha256sum /var/lib/rouge/area/accounts/key; cat /etc/machine-id; "
                       "rouge-accounts list")
     evs = chk["new_events"]
-    key_same = before.splitlines()[:3] == after.splitlines()[:3]
+    key_same = before.splitlines()[:2] == after.splitlines()[:2]
     ok = not evs and key_same and chk["result"]["u1"].get("password") == "new" \
         and chk["result"]["u1"].get("recovery_key_opens") is True
     record("O5", "Both users sign in after a reboot, with their (changed) passwords; their files are there",
            "after a clean reboot: both sign in with their current passwords, every file written and synced "
-           "before is unchanged, the folder root is locked, sign-out closes it; homed's key pair and the "
+           "before is unchanged, the folder root is locked, sign-out closes it; the area's signing key and the "
            "machine ID are the same as before the reboot; the recovery key opens u1's folder",
            ok, f"check: {json.dumps(chk['result'])}\nevents: {json.dumps(evs)[:1500]}\nbefore:\n{before}\nafter:\n{after}")
 
     w1 = b.ag_raw("rouge-accounts wipe u1")
     w2 = b.ag_raw("rouge-accounts wipe u2")
-    rc, gone = b.run("rouge-accounts list; ls -A /home; ls -A /var/lib/systemd/home /var/cache/systemd/home; "
+    rc, gone = b.run("rouge-accounts list; ls -A /home; ls -A /var/lib/rouge/area/accounts/users; "
                      "getent passwd u2 || echo 'u2: no such user'; ls /dev/mapper")
     if '"ok":true' in w2:
         b.state["users"].pop("u2", None)
@@ -369,7 +403,7 @@ def part_o():
     b.poweroff()
     b.boot()
     chk = b.ag("check", "--ctx", "O7")
-    rc, out = b.run("rouge-accounts list; ls -A /home /var/lib/systemd/home")
+    rc, out = b.run("rouge-accounts list; ls -A /home /var/lib/rouge/area/accounts/users")
     ok = not chk["new_events"] and "u2" not in out
     record("O7", "After another reboot the wiped account stays gone and the other is unchanged",
            "u2 absent; u1 signs in, files unchanged", ok, out + "\n" + json.dumps(chk["result"]))
@@ -382,7 +416,7 @@ def part_o():
     shutil.rmtree(other_tpm, ignore_errors=True)
     b.boot(tpm=other_tpm, prepare=False)
     _, failed = b.run("systemctl is-failed rouge-machine-area.service")
-    _, active = b.run("systemctl is-active systemd-homed.service rouge-accounts.service")
+    _, active = b.run("systemctl is-active rouge-accounts.service")
     _, mapper = b.run("ls /dev/mapper")
     _, sha_after = b.run("head -c 16M /var/lib/rouge/machine/machine.area | sha256sum")
     _, log = b.run("journalctl -b -o cat -u rouge-machine-area --no-pager | tail -4")
@@ -391,7 +425,7 @@ def part_o():
         and "rouge-machine-area" not in mapper and sha_before.split()[0] == sha_after.split()[0]
     b.poweroff()
     record("O8", "The machine area does not open with another TPM, and is left untouched",
-           "booted with a different (fresh) TPM: rouge-machine-area fails, homed and the service do not run, "
+           "booted with a different (fresh) TPM: rouge-machine-area fails, the service does not run, "
            "the area's LUKS header is unchanged", ok, out)
 
     b.boot()
@@ -399,10 +433,36 @@ def part_o():
     ok = not chk["new_events"]
     record("O9", "Back on the original TPM, the area opens and the account works again",
            "u1 signs in, files unchanged", ok, json.dumps(chk["result"]))
+
+    # Sign-in through PAM (spec 26 section 9): the wrong password refused,
+    # the right one opens the folder.
+    u1 = b.state["users"]["u1"]
+    bad = b.ag("pam", "u1", "not-the-password")["result"]
+    good = b.ag("pam", "u1", u1["pw"])["result"]
+    b.ag("prep", "u1", "out")
+    ok = bad.get("start") == 0 and bad.get("authenticate", 0) != 0 and not bad.get("open_after") \
+        and good.get("authenticate") == 0 and good.get("acct_mgmt") == 0 and good.get("open_after") is True
+    record("O11", "Sign in through PAM (the service rouge-signin)",
+           "pam_authenticate refuses a wrong password and leaves the folder closed; with the right one it "
+           "succeeds, pam_acct_mgmt succeeds, and the folder is open",
+           ok, f"wrong: {json.dumps(bad)}\nright: {json.dumps(good)}")
+
+    # Disk use (spec 26 section 10, Q121): recorded, and the folder must give
+    # back what it freed by the time it is signed out.
+    du = b.ag("diskuse", "u1", timeout=1200)["result"]
+    ok = du.get("grew_mib", 0) >= 200 and du.get("given_back_mib", 0) >= 200
+    record("O12", "Disk use: a sparse folder grows as it fills and gives space back",
+           "writing 256 MiB in the folder takes at least 200 MiB more on the partition; deleting it gives at "
+           "least 200 MiB back by the time the user is signed out (discard, and a trim at sign-out)",
+           ok, json.dumps(du, indent=1))
+
     crashes = b.crash_hits + b.console_crashes()
+    ran = b.homed_ran
     b.poweroff()
-    record("O10", "No homed or service crash during the ordinary path", "no crash or assertion lines",
-           not crashes, "\n".join(crashes[:20]) or "none")
+    record("O10", "No service crash during the ordinary path, and homed never ran",
+           "no crash or assertion lines; at every boot, systemd-homed, systemd-homework and homectl did not run "
+           "and homed's userdb socket did not exist",
+           not crashes and not ran, ("\n".join(crashes[:20]) or "no crash") + "\nhomed: " + (json.dumps(ran)[:2000] or "never ran"))
 
 
 def ag_raw(self, cmd):
@@ -426,7 +486,7 @@ def new_box(name):
 
 
 def finish(b, part, counts, extra_fail=False, note=""):
-    crashes = b.crash_hits + b.console_crashes()
+    crashes = b.crash_hits + b.console_crashes() + [f"homed ran: {json.dumps(h)[:300]}" for h in b.homed_ran]
     evs = b.events()
     counts = dict(counts)
     counts.update(std_counts(evs, crashes))
@@ -504,7 +564,7 @@ def part_cde():
 
 def finish_sub(b, part, counts, evs, note, extra_fail=False):
     # Crashes are counted once, against the part during which they appeared.
-    crashes = b.crash_hits + b.console_crashes()
+    crashes = b.crash_hits + b.console_crashes() + [f"homed ran: {json.dumps(h)[:300]}" for h in b.homed_ran]
     new = crashes[getattr(b, "_crash_seen", 0):]
     b._crash_seen = len(crashes)
     counts = dict(counts)
@@ -653,8 +713,8 @@ def part_b(kind):
             b.state["pace"].setdefault(user, []).append(time.time())
             b.boot()
         else:
-            # The guest kills homed or the service itself, at an exact moment
-            # into the request, and measures whether it landed during it.
+            # The guest restarts or kills the service itself, at an exact
+            # moment into the request, and measures whether it landed during it.
             if len(args) == 4:
                 args.append("")
             after = random.uniform(0.0, 0.95) * max(dur.get(op, 1.0), 0.02)
@@ -694,7 +754,7 @@ def part_b(kind):
             write_results()
     b.crashscan("0")
     # Crashes caused by Part B's own kills are not counted (spec): a killed
-    # homed shows as status=9/KILL, which the pattern does not match.
+    # service shows as status=9/KILL, which the pattern does not match.
     b.poweroff()
     total = sum(landed.values())
     counts = {"landed": f"{total}/{n}", "attempts": attempts,
@@ -777,8 +837,103 @@ def part_f():
     finish(b, "F", counts, extra_fail=adopted_ok != done["emptied"])
 
 
-PARTS = {"O": part_o, "A": part_a, "B-power": lambda: part_b("power"), "B-homed": lambda: part_b("homed"),
-         "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f}
+def part_p(kind, name):
+    """Part P (spec 26 section 12): password changes interrupted by a power
+    cut (kind power) or by killing the service (kind kill). Half of them at
+    each step boundary of spec 26 section 6.1 in turn, by the service's test
+    hook; half at random moments into the request. After each, both
+    passwords are tried on the closed folder: one must open it (fail
+    condition 1), never both, and at a step boundary the one the spec says
+    (fail condition X); the recovery key must still open it; then the usual
+    check of every user (files, lock, sign-out)."""
+    n = COUNTS["P_power" if kind == "power" else "P_kill"]
+    b = new_box(name)
+    cal = b.ag("calibrate", timeout=900)["result"]
+    dur = sorted(cal["passwd"])[len(cal["passwd"]) // 2]
+    users = sorted(b.state["users"])
+    plan = []
+    for i in range(n):
+        plan.append(("step", P_STEPS[(i // 2) % len(P_STEPS)]) if i % 2 == 0 else ("random", None))
+    t0 = time.time()
+    landed, attempts = 0, 0
+    by_step = {str(s): 0 for s in P_STEPS}
+    by_step["random"] = 0
+    outcome = {"old": 0, "new": 0, "both": 0, "neither": 0}
+    rk_ok = 0
+    left = []
+    i = 0
+    while landed < n and attempts < 3 * n:
+        how, step = plan[landed]
+        attempts += 1
+        i += 1
+        opid = f"P{kind}-{i}"
+        user = random.choice(users)
+        b.ag("prep", user, random.choice(["in", "out"]), timeout=600)
+        u = b.state["users"][user]
+        old = u["pw"]
+        newpw = f"{user}-{random.getrandbits(48):012x}"
+        u["alt"] = [newpw]
+        b.guest_fresh = False
+        after = f"step:{step}" if how == "step" else f"{random.uniform(0.0, 0.95) * max(dur, 0.02):.4f}"
+        interrupt = "power" if kind == "power" else "kill"
+        pre_state = json.loads(json.dumps(b.state))
+        if kind == "power":
+            offset = os.path.getsize(b.journal) if os.path.exists(b.journal) else 0
+            b.ag("op", opid, "passwd", user, newpw, interrupt, after, background=True)
+            seen = watch_console(b, offset, f"OP CUT {opid}", dur + 180)
+            b.power_cut()
+            with open(b.journal, "rb") as f:
+                f.seek(offset)
+                text = f.read()
+            cut_at = text.find(f"OP CUT {opid}".encode())
+            end_at = text.find(f"OP END {opid} ".encode())
+            was_landed = seen and cut_at >= 0 and (end_at < 0 or end_at > cut_at)
+            b.state = pre_state
+            b.boot()
+        else:
+            r = b.ag("op", opid, "passwd", user, newpw, interrupt, after, timeout=1800)["result"]
+            was_landed = bool(r.get("landed"))
+        expect = "either"
+        if how == "step":
+            expect = "old" if step < P_COMMIT else "new"
+            if not was_landed:
+                # The service never reached the step: a harness or service fault.
+                b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
+                                          "step": step})
+                b.guest_fresh = False
+        elif not was_landed:
+            expect = "new"  # the change finished before the interruption
+        pc = b.ag("pwcheck", user, old, newpw, expect, timeout=600)["result"]
+        o = pc["opens"]
+        key = "both" if o["old"] and o["new"] else ("old" if o["old"] else ("new" if o["new"] else "neither"))
+        if was_landed:
+            landed += 1
+            by_step[str(step) if how == "step" else "random"] += 1
+            outcome[key] += 1
+            rk_ok += bool(pc.get("recovery_key_opens"))
+            left.append(f"{how}:{step or after}:{key}")
+        b.ag("check", "--ctx", f"{name}-{opid}", timeout=1800)
+        if attempts % 10 == 0:
+            print(f"-- {name}: {attempts} attempts, landed {landed}/{n}, outcomes {outcome}", flush=True)
+            write_results()
+    b.crashscan("0")
+    b.poweroff()
+    evs = b.events()
+    counts = {"landed": f"{landed}/{n}", "attempts": attempts,
+              "at_step": "/".join(str(by_step[str(s)]) for s in P_STEPS), "random": by_step["random"],
+              "old_opens": outcome["old"], "new_opens": outcome["new"], "both_open": outcome["both"],
+              "neither": outcome["neither"], "failX": fails(evs, "failX"),
+              "recovery_key_opens": f"{rk_ok}/{landed}", "boots": b.boots, "seconds": round(time.time() - t0)}
+    note = (f"calibrated passwd seconds: {cal['passwd']}\neach interruption (how:step or moment:which opened "
+            f"afterwards):\n" + " ".join(left))
+    finish(b, name, counts, extra_fail=landed < n or rk_ok != landed or outcome["both"] or outcome["neither"], note=note)
+
+
+PARTS = {"O": part_o, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+         "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
+         "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
+for _j in (1, 2, 3):
+    PARTS[f"P-power-{_j}"] = (lambda j: lambda: part_p("power", f"P-power-{j}"))(_j)
 
 
 def main():

@@ -7,6 +7,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RUN_DIR: &str = "/run/rouge/accounts";
+/// The service's socket, root-only.
+pub const SOCKET: &str = "/run/rouge/accounts/socket";
 const ASK_DIR: &str = "/run/systemd/ask-password";
 
 pub struct Out {
@@ -136,6 +138,7 @@ pub fn log_line(file: &str, line: &str) {
 
 /// Record that the root of `user`'s folder is being opened or closed for
 /// writing. The timestamp is CLOCK_REALTIME in nanoseconds.
+#[cfg(feature = "homed")]
 pub fn window(user: &str, what: &str, op: &str) {
     log_line("windows.log", &format!("{} {what} {user} {op}", now_ns()));
 }

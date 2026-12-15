@@ -2,9 +2,12 @@
 # The machine area (spec 04 sections 1.3 and 3.6, decisions D110 and D111):
 # a small LUKS2 image with btrfs inside, on the @machine subvolume, opened at
 # every boot with a secret only this machine's TPM computes. It holds
-# shared/ (shared config, empty for now) and cards/, homed's machine-side
-# records and blob directories (the account cards), which are bind-mounted
-# where homed keeps them, before homed starts. /var is in memory on this
+# shared/ (shared config, empty for now) and accounts/, the account
+# service's records (the account cards, spec 26), made by the service. With
+# the homed variant (ROUGE_AREA_HOMED_CARDS=1, set by
+# rouge/accounts-homed.bst) it holds cards/ instead, homed's machine-side
+# records and blob directories, bind-mounted where homed keeps them before
+# homed starts. /var is in memory on this
 # image, so without the area every account would be forgotten at reboot.
 #
 #   rouge-machine-area start | stop
@@ -79,8 +82,8 @@ create() {
     mkfs.btrfs -q -L rouge-machine "/dev/mapper/${name}"
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
-    mkdir -p "${area}/shared" "${area}/cards/records" "${area}/cards/blobs"
-    chmod 0700 "${area}/shared" "${area}/cards" "${area}/cards/records" "${area}/cards/blobs"
+    mkdir -p "${area}/shared"
+    chmod 0700 "${area}/shared"
     umount "${area}"
     cryptsetup close "${name}"
     sync
@@ -96,11 +99,15 @@ start() {
     rm -f "${key}"
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
-    mkdir -p "${area}/shared" "${area}/cards/records" "${area}/cards/blobs"
-    mkdir -p /var/lib/systemd/home /var/cache/systemd/home
-    chmod 0700 /var/lib/systemd/home /var/cache/systemd/home
-    mount --bind "${area}/cards/records" /var/lib/systemd/home
-    mount --bind "${area}/cards/blobs" /var/cache/systemd/home
+    mkdir -p "${area}/shared"
+    if [ "${ROUGE_AREA_HOMED_CARDS:-0}" = 1 ]; then
+        mkdir -p "${area}/cards/records" "${area}/cards/blobs"
+        chmod 0700 "${area}/cards" "${area}/cards/records" "${area}/cards/blobs"
+        mkdir -p /var/lib/systemd/home /var/cache/systemd/home
+        chmod 0700 /var/lib/systemd/home /var/cache/systemd/home
+        mount --bind "${area}/cards/records" /var/lib/systemd/home
+        mount --bind "${area}/cards/blobs" /var/cache/systemd/home
+    fi
     log "open: $(cryptsetup status "${name}" | awk '/ size:|loop:|device:/ {printf "%s ", $0}')"
 }
 

@@ -1,0 +1,21 @@
+[Unit]
+Description=Account service (folders, key slots, user records)
+Requires=rouge-machine-area.service
+RequiresMountsFor=/home
+# Stopped before the machine area: at shutdown it signs every signed-in user
+# out (ExecStop) while the records are still readable.
+After=rouge-machine-area.service
+# Users can sign in only once it answers, as with homed.
+Before=systemd-user-sessions.service
+# It must come back however often it stops: no start limit.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/rouge-accounts serve
+ExecStop=/usr/bin/rouge-accounts signout-all
+Restart=on-failure
+RestartSec=1
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

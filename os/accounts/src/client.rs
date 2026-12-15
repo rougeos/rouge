@@ -1,6 +1,12 @@
 //! The command-line client. Passwords come from the environment, as with
 //! homectl: PASSWORD (the current one) and NEWPASSWORD (a new one), so they
 //! never appear on a command line.
+//!
+//! `rouge-accounts pam` is the PAM side of sign-in (spec 26 section 9), run
+//! by pam_exec from the image's PAM service rouge-signin: for "auth" it reads
+//! the password pam_exec writes on its standard input and asks the service
+//! to sign the user in (which opens the folder, or checks the password if it
+//! is open); for "account" it checks the account exists.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -9,19 +15,21 @@ use std::os::unix::net::UnixStream;
 const USAGE: &str = "usage: rouge-accounts COMMAND [ARGS]
 
   list                         every account, its state and whether it is an administrator
-  status USER                  one account: homed's state, mounts, lock
+  status USER                  one account: its record, state, mounts, lock
   create USER [--real-name NAME] [--admin] [--size SIZE] [--recovery-key]
                                new account; password from $NEWPASSWORD
   signin USER                  open the folder; password from $PASSWORD
   signout USER                 end the user's programs and close the folder
   signout-all                  sign every signed-in user out (the service's stop)
-  passwd USER                  change password from $PASSWORD to $NEWPASSWORD; homed also
-                               needs the recovery key ($RECOVERYKEY) if the account has one
-  update USER --real-name NAME change the record (signed-out folders need $PASSWORD)
+  passwd USER                  change password from $PASSWORD to $NEWPASSWORD (the homed
+                               variant also needs the recovery key in $RECOVERYKEY)
+  update USER --real-name NAME change the display name (the homed variant needs $PASSWORD
+                               for a signed-out folder)
   admin USER on|off            mark or unmark an administrator
   wipe USER                    remove the account and all its data (D128)
-  reconcile                    lock every signed-in folder, take in folders homed does not know
+  reconcile                    finish interrupted changes, lock signed-in folders, take folders back in
   ping                         check that the service answers
+  pam                          for pam_exec: PAM_TYPE auth (password on standard input) or account
 
 Prints the service's JSON answer; exits 0 when it says ok.";
 
@@ -84,6 +92,9 @@ fn build(args: &[String]) -> Result<Value, String> {
 }
 
 pub fn run(args: &[String]) -> i32 {
+    if args.first().map(String::as_str) == Some("pam") {
+        return pam();
+    }
     let req = match build(args) {
         Ok(r) => r,
         Err(e) => {
@@ -91,11 +102,18 @@ pub fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
+    let (ok, line) = send(&req);
+    print!("{line}");
+    if ok { 0 } else { 1 }
+}
+
+/// Send one request; returns whether the service said ok, and its answer.
+fn send(req: &Value) -> (bool, String) {
     // The service restarts within a second or two if it stops (Restart= in
     // its unit); a client started meanwhile waits for it, up to 20 s.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     let mut stream = loop {
-        match UnixStream::connect(crate::server::SOCKET) {
+        match UnixStream::connect(crate::util::SOCKET) {
             Ok(s) => break s,
             Err(e) if std::time::Instant::now() < deadline
                 && matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) =>
@@ -103,23 +121,49 @@ pub fn run(args: &[String]) -> i32 {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             Err(e) => {
-                println!("{}", json!({"ok": false, "error": format!("cannot reach the account service: {e}")}));
-                return 1;
+                return (false, format!("{}\n", json!({"ok": false, "error": format!("cannot reach the account service: {e}")})));
             }
         }
     };
     if writeln!(stream, "{req}").is_err() {
-        println!("{}", json!({"ok": false, "error": "cannot send the request"}));
-        return 1;
+        return (false, format!("{}\n", json!({"ok": false, "error": "cannot send the request"})));
     }
     let mut line = String::new();
     if BufReader::new(stream).read_line(&mut line).is_err() || line.trim().is_empty() {
-        println!("{}", json!({"ok": false, "error": "the service closed the connection without an answer"}));
+        return (false, format!("{}\n", json!({"ok": false, "error": "the service closed the connection without an answer"})));
+    }
+    let ok = matches!(serde_json::from_str::<Value>(line.trim()), Ok(v) if v["ok"] == json!(true));
+    (ok, line)
+}
+
+/// pam_exec's side: exit 0 to let PAM go on, 1 to refuse.
+fn pam() -> i32 {
+    use std::io::Read;
+    let (Some(user), Some(ty)) = (env("PAM_USER"), env("PAM_TYPE")) else {
+        eprintln!("rouge-accounts pam: PAM_USER and PAM_TYPE are set by pam_exec");
         return 1;
+    };
+    let req = match ty.as_str() {
+        "auth" => {
+            let mut buf = Vec::new();
+            if std::io::stdin().read_to_end(&mut buf).is_err() {
+                return 1;
+            }
+            // pam_exec ends the password with a NUL byte.
+            while buf.last() == Some(&0) {
+                buf.pop();
+            }
+            let Ok(pw) = String::from_utf8(buf) else { return 1 };
+            json!({"op": "signin", "user": user, "password": pw})
+        }
+        "account" => json!({"op": "status", "user": user}),
+        "open_session" | "close_session" => return 0,
+        _ => return 1,
+    };
+    let (ok, line) = send(&req);
+    if !ok {
+        let err = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["error"].as_str().map(String::from));
+        eprintln!("rouge-accounts pam {ty} {user}: {}", err.unwrap_or_default());
     }
-    print!("{line}");
-    match serde_json::from_str::<Value>(line.trim()) {
-        Ok(v) if v["ok"] == json!(true) => 0,
-        _ => 1,
-    }
+    if ok { 0 } else { 1 }
 }

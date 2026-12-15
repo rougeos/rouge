@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
-"""Guest side of the accounts tests (spec 23; the stress test of spec 04
-section 14.1). Runs as root inside the booted TEST image, standard library
+"""Guest side of the accounts tests (specs 23 and 26; the stress test of
+spec 04 section 14.1). Runs as root inside the booted TEST image, standard library
 only. os/tests/accounts.py copies it to /run/ag/ag.py at every boot and runs
 one command at a time:
 
     ag.py setup USER[:admin] ...      create the users (state: passwords)
     ag.py check [--rk USER]           every user signs in, files checked, signs out
-    ag.py op ID KIND USER             one request, for Part B (marks on /dev/hvc0)
+    ag.py op ID KIND USER [NEWPW [INTERRUPT AFTER]]
+                                      one request, for Parts B and P (marks on /dev/hvc0)
+    ag.py pwcheck USER OLD NEW EXPECT after an interrupted password change: which opens
+    ag.py pam USER PASSWORD           sign in through PAM (the service rouge-signin)
+    ag.py diskuse USER                what a folder takes on the partition, and gives back
     ag.py prep USER in|out            sign USER in or out
     ag.py calibrate                   time each request kind
     ag.py partA ROUNDS | partC | partD PAIRS | partE N
-    ag.py crashscan SINCE             homed crashes in this boot's journal
-    ag.py empty-records               Part F: empty homed's machine-side records
+    ag.py crashscan SINCE             service crashes in this boot's journal
+    ag.py homed-ran                   whether systemd-homed or its helpers ran this boot
+    ag.py empty-records               Part F: empty the machine area's account records
 
 The test state (passwords, recovery keys, the files written and their
-hashes, recent homed requests per user) lives in /run/ag/state.json; the
+hashes, recent requests per user) lives in /run/ag/state.json; the
 host pushes it before a command and reads it back after, so it survives a
 power cut on the host side. Every command prints one JSON object on its
 last line.
 
 Every request goes through the account service's client (rouge-accounts).
-The checks read the kernel's view (mounts, device-mapper) and never call
-homed.
+The checks read the kernel's view (mounts, device-mapper).
 """
 import errno
 import hashlib
@@ -40,11 +44,15 @@ AG = "/run/ag"
 STATE = f"{AG}/state.json"
 FE = "/usr/bin/rouge-accounts"
 WINDOWS = "/run/rouge/accounts/windows.log"
+PAUSE = "/run/rouge/accounts/test-pause"
+PAUSED = "/run/rouge/accounts/test-paused"
+AREA = "/var/lib/rouge/area/accounts"
 FOLDERS = ("apps", "config", "user")
-# homed refuses more than 30 authenticating requests (sign-in, password
+# homed refused more than 30 authenticating requests (sign-in, password
 # check, password change, record change) per user per minute
-# (DEFAULT_RATELIMIT_BURST in systemd's user-record.c). The tests keep
-# homed's default and pace themselves under it, as a person would be.
+# (DEFAULT_RATELIMIT_BURST in systemd's user-record.c). Our service has no
+# such limit (spec 26 section 11); the tests keep the same pace as before,
+# so the counts and timings stay comparable.
 PACE_LIMIT, PACE_WINDOW = 25, 60.0
 COUNTED = {"signin", "passwd", "update", "admin"}
 
@@ -176,7 +184,8 @@ def change_password(user, new):
         u["alt"] = [old]
         u["pending"] = new
         save()
-    ok, reply, secs = fe("passwd", user, env={"PASSWORD": old, "NEWPASSWORD": new, "RECOVERYKEY": u.get("rk") or ""})
+    # The recovery key is not needed to change a password (spec 26 section 4).
+    ok, reply, secs = fe("passwd", user, env={"PASSWORD": old, "NEWPASSWORD": new})
     with LOCK:
         if ok:
             u["pw"], u["alt"] = new, []
@@ -534,22 +543,43 @@ def run_op(kind, user, newpw=None):
 
 
 KILLS = {
-    "homed": "systemctl kill -s KILL systemd-homed.service; sleep 0.5; systemctl start systemd-homed.service",
+    # Part B-restart (B-homed with homed): the service stopped and started
+    # by systemd, its stop signing everyone out, during a request.
+    "restart": "systemctl restart rouge-accounts.service",
     "frontend": "systemctl kill -s KILL rouge-accounts.service",
+    "kill": "systemctl kill -s KILL rouge-accounts.service",
 }
 
 
 def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
-    """Part B: one request. For a password change the host chose the new
-    password and recorded both before starting it, so it knows both after a
-    power cut. With `interrupt` (homed or frontend), homed or the service is
-    killed `after` seconds into the request, from here, so the moment is
-    exact; whether the kill landed during the request is measured."""
+    """Parts B and P: one request. For a password change the host chose the
+    new password and recorded both before starting it, so it knows both
+    after a power cut. With `interrupt`, the machine's power (marked for the
+    host to cut), the service (killed or restarted) is interrupted from here,
+    so the moment is exact: `after` seconds into the request, or, with
+    `after` = "step:N", when the service reaches step N of the operation
+    (its test hook, spec 26 section 6.8); whether it landed during the
+    request is measured."""
     newpw = newpw or None
     kill = {}
+    done = threading.Event()
+    step = after[5:] if after and after.startswith("step:") else None
+    if step:
+        for p in (PAUSE, PAUSED):
+            if os.path.exists(p):
+                os.unlink(p)
+        with open(PAUSE, "w") as f:
+            f.write(f"{kind} {user} {step}\n")
 
     def killer(t_start):
-        time.sleep(float(after))
+        if step:
+            # Wait for the service to stop at the step (or the request to end
+            # without reaching it).
+            while not os.path.exists(PAUSED):
+                if done.wait(0.002):
+                    return
+        else:
+            time.sleep(float(after))
         kill["ns"] = time.time_ns()
         if interrupt == "power":
             # The host watches the second console and kills the machine as
@@ -569,15 +599,18 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     ok, reply, secs = run_op(kind, user, newpw)
     t_end = time.time_ns()
     mark(f"OP END {opid} {'ok' if ok else 'fail'} {secs:.3f}")
-    if th and interrupt == "power":
-        th.join()  # the machine is cut before this returns
+    if step:
+        # A request that never reached the step leaves the pause unused:
+        # it must not stop a later one.
+        done.set()
+        if os.path.exists(PAUSE):
+            os.unlink(PAUSE)
     if th:
         th.join()
-        # homed is started again, the service by systemd (Restart=); wait
-        # until both answer.
+        # The service is started again by systemd (Restart=); wait until it
+        # answers.
         for _ in range(150):
-            homed_up = subprocess.run(["systemctl", "is-active", "-q", "systemd-homed.service"]).returncode == 0
-            if homed_up and fe("ping", timeout=30)[0]:
+            if fe("ping", timeout=30)[0]:
                 break
             time.sleep(0.2)
     if kind == "signout" and ok:
@@ -585,9 +618,160 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
     save()
     out = {"ok": ok, "reply": reply, "seconds": secs}
     if interrupt:
-        out["landed"] = t_start <= kill["ns"] <= t_end
-        out["kill_after_s"] = (kill["ns"] - t_start) / 1e9
+        out["landed"] = "ns" in kill and t_start <= kill["ns"] <= t_end
+        out["kill_after_s"] = (kill["ns"] - t_start) / 1e9 if "ns" in kill else None
+        out["step"] = step
     return out
+
+
+def cmd_pwcheck(user, old, new, expect):
+    """Part P, after an interrupted password change: try both passwords on
+    the closed folder. One must open it (fail condition 1); exactly one may
+    (fail condition X); at an exact step, the one spec 26 section 6.1 says
+    (expect old or new; "either" at a random moment). The recovery key must
+    still open it."""
+    u = S["users"][user]
+    if is_open(user):
+        ok, reply, _ = signout(user)
+        if not ok:
+            event("pwcheck-signout-failed", user=user, reply=reply)
+    opens, errors = {}, {}
+    for label, pw in (("old", old), ("new", new)):
+        ok, reply, _ = fe("signin", user, env={"PASSWORD": pw})
+        opens[label] = ok
+        if ok:
+            ok2, reply2, _ = signout(user)
+            if not ok2:
+                event("pwcheck-signout-failed", user=user, reply=reply2)
+        elif "BadPassword" not in reply.get("error", ""):
+            errors[label] = reply.get("error", "")[:300]
+    ctx = f"pwcheck-{expect}"
+    if not any(opens.values()):
+        event("fail1-cannot-sign-in", user=user, ctx=ctx, errors=errors)
+    elif all(opens.values()):
+        event("failX-both-passwords-open", user=user, ctx=ctx)
+    elif expect in ("old", "new") and not opens[expect]:
+        event("failX-wrong-password-opens", user=user, ctx=ctx, expected=expect, opens=opens)
+    rk_ok, reply, _ = fe("signin", user, env={"PASSWORD": u["rk"]}) if u.get("rk") else (None, {}, 0)
+    if u.get("rk"):
+        fe("signout", user)
+        if not rk_ok:
+            event("fail1-recovery-key-does-not-open", user=user, ctx=ctx, reply=reply)
+    if opens["new"] and not opens["old"]:
+        u["pw"], u["alt"] = new, []
+    elif opens["old"] and not opens["new"]:
+        u["pw"], u["alt"] = old, []
+    else:
+        u["pw"], u["alt"] = old, [new]
+    save()
+    return {"opens": opens, "errors": errors, "recovery_key_opens": rk_ok, "expect": expect}
+
+
+PAM_HELPER = r'''
+import ctypes, ctypes.util, sys
+service, user, pw = sys.argv[1], sys.argv[2], sys.argv[3].encode()
+pam = ctypes.CDLL(ctypes.util.find_library("pam") or "libpam.so.0")
+libc = ctypes.CDLL(None)
+libc.calloc.restype = ctypes.c_void_p
+libc.strdup.restype = ctypes.c_void_p
+libc.strdup.argtypes = [ctypes.c_char_p]
+class Msg(ctypes.Structure):
+    _fields_ = [("style", ctypes.c_int), ("msg", ctypes.c_char_p)]
+class Resp(ctypes.Structure):
+    _fields_ = [("resp", ctypes.c_void_p), ("retcode", ctypes.c_int)]
+CONV = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(Msg)),
+                        ctypes.POINTER(ctypes.POINTER(Resp)), ctypes.c_void_p)
+def conv(n, msgs, resp, data):
+    arr = libc.calloc(n, ctypes.sizeof(Resp))
+    rs = ctypes.cast(arr, ctypes.POINTER(Resp))
+    for i in range(n):
+        if msgs[i].contents.style in (1, 2):  # PAM_PROMPT_ECHO_OFF, _ON
+            rs[i].resp = libc.strdup(pw)
+    resp[0] = rs
+    return 0
+class Conv(ctypes.Structure):
+    _fields_ = [("conv", CONV), ("data", ctypes.c_void_p)]
+c = Conv(CONV(conv), None)
+h = ctypes.c_void_p()
+r = pam.pam_start(service.encode(), user.encode(), ctypes.byref(c), ctypes.byref(h))
+out = {"start": r}
+if r == 0:
+    out["authenticate"] = pam.pam_authenticate(h, 0)
+    if out["authenticate"] == 0:
+        out["acct_mgmt"] = pam.pam_acct_mgmt(h, 0)
+    pam.pam_end(h, out.get("authenticate", r))
+print(out)
+'''
+
+
+def cmd_pam(user, pw):
+    """Sign in through PAM, as a sign-in screen would (spec 26 section 9)."""
+    with open(f"{AG}/pam.py", "w") as f:
+        f.write(PAM_HELPER)
+    r = subprocess.run(["python3", f"{AG}/pam.py", "rouge-signin", user, pw], capture_output=True, text=True,
+                       timeout=120)
+    out = r.stdout.strip().splitlines()
+    try:
+        res = eval(out[-1], {})  # a dict of ints printed by the helper
+    except Exception:  # noqa: BLE001
+        res = {"error": (r.stdout + r.stderr)[-500:]}
+    res["open_after"] = is_open(user)
+    return res
+
+
+def allocated(path):
+    return os.stat(path).st_blocks * 512
+
+
+def cmd_diskuse(user):
+    """Spec 26 section 10: what a folder takes on the partition as it fills
+    and empties. 256 MiB of random data is written in the folder and
+    deleted; the image's allocated size is read after each step, and after
+    sign-out (which trims the folder)."""
+    u = S["users"][user]
+    img = f"/home/{user}.home"
+    res = {"image_apparent": os.stat(img).st_size, "allocated_signed_out": allocated(img)}
+    cmd_prep(user, "in")
+    res["allocated_signed_in"] = allocated(img)
+    path = f"/home/{user}/user/ag-diskuse"
+    with open(path, "wb") as f:
+        for _ in range(256):
+            f.write(os.urandom(1 << 20))
+        f.flush()
+        os.fsync(f.fileno())
+    os.sync()
+    res["allocated_after_write"] = allocated(img)
+    os.unlink(path)
+    os.sync()
+    t0 = time.time()
+    res["allocated_after_delete"] = allocated(img)
+    while time.time() - t0 < 30 and allocated(img) > res["allocated_after_write"] - (128 << 20):
+        time.sleep(1)
+    res["allocated_30s_after_delete"] = allocated(img)
+    ok, reply, _ = signout(user)
+    res["signout"] = {k: reply.get(k) for k in ("ok", "trimmed_bytes", "error")}
+    res["allocated_after_signout"] = allocated(img)
+    st = os.statvfs("/home")
+    res["home_free"] = st.f_bavail * st.f_frsize
+    res["home_size"] = st.f_blocks * st.f_frsize
+    res["grew_mib"] = (res["allocated_after_write"] - res["allocated_signed_in"]) >> 20
+    res["given_back_mib"] = (res["allocated_after_write"] - res["allocated_after_signout"]) >> 20
+    return res
+
+
+def cmd_homed_ran():
+    """Whether systemd-homed, its worker or homectl ran in this boot."""
+    r = subprocess.run(["systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value",
+                        "systemd-homed.service", "systemd-homed-activate.service", "systemd-homed-firstboot.service"],
+                       capture_output=True, text=True)
+    started = [x for x in r.stdout.split() if x not in ("0", "")]
+    procs = subprocess.run(["sh", "-c", "pgrep -l -x 'systemd-homed|systemd-homework|homectl' || true"],
+                           capture_output=True, text=True).stdout.split()
+    j = subprocess.run(["sh", "-c", "journalctl -b -o cat --no-pager -t systemd-homed -t systemd-homework -t homectl "
+                        "| head -5"], capture_output=True, text=True).stdout.strip()
+    sock = os.path.exists("/run/systemd/userdb/io.systemd.Home")
+    ran = bool(started or procs or j or sock)
+    return {"ran": ran, "started": started, "procs": procs, "journal": j[:500], "home_socket": sock}
 
 
 def cmd_prep(user, how):
@@ -1084,8 +1268,8 @@ def space():
 
 
 def cmd_crashscan(since):
-    """Fail condition 4: homed, homework or the service crashing, in this
-    boot's journal since the given time."""
+    """Fail condition 4: the service (or homed, homework, if they ran)
+    crashing, in this boot's journal since the given time."""
     out = subprocess.run(["journalctl", "-b", "--no-pager", "-o", "short-iso", f"--since=@{since}"],
                          capture_output=True, text=True).stdout
     hits = [line for line in out.splitlines() if CRASH.search(line)
@@ -1094,19 +1278,18 @@ def cmd_crashscan(since):
 
 
 def cmd_empty_records():
-    """Part F: every user signed out, then homed's machine-side records
-    emptied (the signing key pair is kept: it stands in for the derived key)."""
+    """Part F: every user signed out, then the machine area's account records
+    emptied (its signing key is kept: it stands in for the key derived from
+    the TPM, as homed's key pair did)."""
     fe("signout-all")
     for u in S["users"]:
         if is_open(u):
             event("F-still-open-before-empty", user=u)
-    subprocess.run(["systemctl", "stop", "rouge-accounts.service", "systemd-homed.service"], check=False)
+    subprocess.run(["systemctl", "stop", "rouge-accounts.service"], check=False)
     removed = []
-    for d in ("/var/lib/systemd/home", "/var/cache/systemd/home"):
-        for name in os.listdir(d):
-            if name in ("local.private", "local.public"):
-                continue
-            subprocess.run(["rm", "-rf", f"{d}/{name}"], check=True)
+    for d in (f"{AREA}/users", f"{AREA}/intents"):
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            subprocess.run(["rm", "-f", f"{d}/{name}"], check=True)
             removed.append(f"{d}/{name}")
     os.sync()
     return {"removed": removed}
@@ -1128,7 +1311,15 @@ def main():
     elif cmd == "check":
         res = cmd_check(args)
     elif cmd == "op":
-        res = cmd_op(*args)  # ID KIND USER [NEWPW [homed|frontend AFTER]]
+        res = cmd_op(*args)  # ID KIND USER [NEWPW [power|restart|frontend|kill AFTER|step:N]]
+    elif cmd == "pwcheck":
+        res = cmd_pwcheck(*args)
+    elif cmd == "pam":
+        res = cmd_pam(*args)
+    elif cmd == "diskuse":
+        res = cmd_diskuse(args[0])
+    elif cmd == "homed-ran":
+        res = cmd_homed_ran()
     elif cmd == "prep":
         res = cmd_prep(*args)
     elif cmd == "calibrate":

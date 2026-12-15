@@ -3,12 +3,18 @@ name = "rouge-accounts"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Rouge's account service: the front end through which every systemd-homed call is made"
+description = "Rouge's account service (spec 26); with the feature homed, the earlier front end over systemd-homed"
 publish = false
 
+[features]
+# The earlier front end over systemd-homed (spec 23), kept buildable.
+homed = []
+
 [dependencies]
+hmac = "0.13"
 libc = "0.2"
 serde_json = "1"
+sha2 = "0.11"
 
 [profile.release]
 debug = false
