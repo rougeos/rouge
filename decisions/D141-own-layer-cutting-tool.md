@@ -1,7 +1,7 @@
 ---
 id: D141
-title: The image is cut into layers by our own tool, which remembers the previous build
-status: decided
+title: The image is cut into layers by our own tool, inspired by chunkah
+status: refined
 date: 2026-12-15
 decided_by: owner
 supersedes: []
@@ -12,11 +12,11 @@ specs:
   - specs/08-base-build.md
 ---
 
-# D141: The image is cut into layers by our own tool, which remembers the previous build
+# D141: The image is cut into layers by our own tool, inspired by chunkah
 
-The OS image is split into layers by a tool of our own, inspired by chunkah, with further optimisations: above all, it takes the previous image's layout into account, so that files stay in the layer they were in and an update downloads little more than what changed.
+The OS image is split into layers by a tool of our own, inspired by chunkah, so that an update downloads little more than what changed. Its first version uses heuristics like chunkah's and no memory of the previous image; taking the previous image into account is a later improvement.
 
-**Status:** decided on 2026-12-15 by the owner, as the approach to build. The tool does not exist yet and nothing has been measured; if the measurements contradict the choice, this record is revised.
+**Status:** decided on 2026-12-15 by the owner, as the approach to build, and refined by the owner the same day (see "Refinement" below). The tool does not exist yet and nothing has been measured; if the measurements contradict the choice, this record is revised.
 
 ## Context
 
@@ -41,6 +41,14 @@ The owner first leaned towards chunkah, and set aside one requirement the orches
 
 "We can make a new tool inspired by chunkah but with further optimizations, like taking into account the previous image."
 
+## Refinement, the same day
+
+The decision as first given included memory of the previous image. The orchestrator then pointed out what that means for reproducible builds: the previous layout would have to be a pinned file in the repository, updated by a deliberate step, because a build may not read it from a registry. The owner's answer:
+
+"Ok, if that makes reproducible builds harder, let's not do that for now, and instead do heuristics like chunkah. We can improve later."
+
+So the first version is stateless: its output depends only on the image's contents, on which build element owns each file, and on fixed parameters. The orchestrator's direction for it, not the owner's: prefer rules that look at one component at a time (its name, its size, its kind) over statistics across the whole image, so that a change to one component cannot move another. That gives much of the stability that memory would have given, with nothing extra to pin.
+
 ## Why
 
 The owner's stated reason is the further optimisations a tool of our own allows, with memory of the previous image as the example. That memory is exactly what the comparison found missing in chunkah. No other reasoning was recorded.
@@ -50,7 +58,7 @@ The owner's stated reason is the further optimisations a tool of our own allows,
 Nothing was weighed explicitly. What follows from the choice, as the orchestrator's reading:
 
 - **A tool to write and maintain,** where an existing one is in production use elsewhere.
-- **The previous layout becomes a build input.** Builds are reproducible bit for bit ([D2](D002-product-for-others.md)), so the layout must be pinned like any other source (a file in the repository), not read from a registry at build time. Who updates it, and when, is part of the design.
+- **Memory of the previous build is deferred.** If it is added later, the previous layout becomes a build input. Builds are reproducible bit for bit ([D2](D002-product-for-others.md)), so the layout must be pinned like any other source (a file in the repository), not read from a registry at build time. Who updates it, and when, is part of the design.
 - **The integrity guarantee is untouched by the cut,** and that has to be shown, not assumed: the merged tree and its fingerprint must not depend on how it is split ([D102](D102-os-integrity-guarantee.md)).
 - **The choice rests on estimates until measured.** The test that matters is a series of real consecutive builds: how much a machine downloads at each step, against what the changed files alone would need.
 
