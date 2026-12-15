@@ -107,6 +107,10 @@ config:
     # Refuse any module without a valid signature, whatever the command
     # line says (spec 21 section 2.4).
     enable MODULE_SIG_FORCE
+    # A 512 KiB kernel log (fdsdk keeps the 256 KiB default): a desktop with
+    # many devices fills more of it at boot than a virtual machine does
+    # (spec 25; also the lab's first update that changes the kernel).
+    value LOG_BUF_SHIFT 19
     make -j1 olddefconfig
     missing_configs=0
     for config in $(cat expected-configs); do
@@ -116,7 +120,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"
