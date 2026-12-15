@@ -16,8 +16,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(feature = "napi")]
 use napi::bindgen_prelude::*;
+#[cfg(feature = "napi")]
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 use rune::{App, AppHandle, AppSpec, Color, Cx, El, Live, Phase, ScrollSpec, Spring, Tx, col, el, row, text, text_input};
 use serde_json::json;
@@ -393,55 +396,131 @@ fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool { false }
 
 // ---------------------------------------------------------------------------------------------
-// Node-API
+// The four calls as a plain Rust API, for a host that embeds a JavaScript engine itself (the
+// optimisation round's QuickJS-ng host and libnode launcher, `opt/`). The Node-API functions
+// below are thin wrappers over these.
+
+pub mod embed {
+    use super::*;
+
+    /// Open the window and run Rune's loop until it closes. Blocks. Rune requires the main
+    /// thread, except on Linux with `RUNE_ANY_THREAD=1` and Rune patched by
+    /// `opt/anythread/rune-any-thread.patch`.
+    pub fn run(title: &str, width: f32, height: f32, args: Vec<String>) {
+        let title: &'static str = Box::leak(title.to_string().into_boxed_str());
+        let spec = AppSpec::<Host> { poll: Some(poll), ..AppSpec::new(title, (width, height), Host::default, view) };
+        let app = App::new(spec).args(args);
+        let _ = HANDLE.set(app.handle());
+        {
+            let (m, c) = &READY;
+            *m.lock().unwrap() = true;
+            c.notify_all();
+        }
+        app.run();
+        emit(json!({"t": "closed"}));
+    }
+
+    /// Where events go (one JSON string each); called from Rune's thread.
+    pub fn set_sink(f: impl Fn(String) + Send + Sync + 'static) {
+        let sink: Sink = Arc::new(f);
+        *SINK.lock().unwrap() = Some(sink);
+    }
+
+    /// Wait until `run` has made the app (up to `secs`).
+    pub fn wait_ready(secs: u64) -> bool {
+        let (m, c) = &READY;
+        let g = c.wait_timeout_while(m.lock().unwrap(), std::time::Duration::from_secs(secs), |r| !*r).unwrap();
+        *g.0
+    }
+
+    /// One commit: parsed on the calling thread, applied on Rune's before its next frame.
+    pub fn apply(batch: &str) -> std::result::Result<u32, String> {
+        let b = tree::parse_batch(batch)?;
+        let n = b.ops.len() as u32;
+        let h = HANDLE.get().ok_or_else(|| "not running".to_string())?;
+        h.update_if(move |host, tx| host.apply_batch(b, tx));
+        Ok(n)
+    }
+
+    /// Synchronous reads (PROTOCOL.md), plus `{"op":"marks"}`: Rune's launch marks.
+    pub fn request(json: &str) -> std::result::Result<String, String> {
+        request_inner(json)
+    }
+
+    pub fn quit() {
+        if let Some(h) = HANDLE.get() { h.quit() }
+    }
+}
+
+/// C entry point for a native launcher (opt/libnode) that owns the process's main thread and
+/// embeds the JavaScript runtime on another: it opens this same library (so it shares the state
+/// above with the Node-API functions the script calls) and runs Rune here. `args` is a JSON array
+/// of Rune's flags. Blocks until the window closes.
+#[unsafe(no_mangle)]
+pub extern "C" fn rune_react_run_main(title: *const std::ffi::c_char, width: f64, height: f64, args: *const std::ffi::c_char) {
+    // SAFETY: the launcher passes NUL-terminated strings that outlive the call.
+    let s = |p: *const std::ffi::c_char| if p.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() };
+    let args: Vec<String> = serde_json::from_str(&s(args)).unwrap_or_default();
+    embed::run(&s(title), width as f32, height as f32, args);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Node-API (the default feature)
 
 /// Main thread: open the window and run Rune's loop until it closes. Blocks.
+#[cfg(feature = "napi")]
 #[napi]
 pub fn run(title: String, width: f64, height: f64, args: Vec<String>) -> Result<()> {
-    let title: &'static str = Box::leak(title.into_boxed_str());
-    let spec = AppSpec::<Host> { poll: Some(poll), ..AppSpec::new(title, (width as f32, height as f32), Host::default, view) };
-    let app = App::new(spec).args(args);
-    let _ = HANDLE.set(app.handle());
-    {
-        let (m, c) = &READY;
-        *m.lock().unwrap() = true;
-        c.notify_all();
-    }
-    app.run();
-    emit(json!({"t": "closed"}));
+    embed::run(&title, width as f32, height as f32, args);
     Ok(())
 }
 
+/// Linux only, with Rune patched for it (opt/anythread): run Rune's loop on a new native thread
+/// and return at once, so the app's JavaScript stays on the process's main thread (no worker, no
+/// second isolate). Sets RUNE_ANY_THREAD for the patched Rune.
+#[cfg(feature = "napi")]
+#[napi]
+pub fn run_on_thread(title: String, width: f64, height: f64, args: Vec<String>) -> Result<()> {
+    // SAFETY: set before the thread that reads it starts.
+    unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+    std::thread::Builder::new()
+        .name("rune-ui".into())
+        .spawn(move || embed::run(&title, width as f32, height as f32, args))
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    Ok(())
+}
+
+#[cfg(feature = "napi")]
 type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
 
 /// Worker thread: register the event callback and wait (up to 10 s) for the window.
+#[cfg(feature = "napi")]
 #[napi]
 pub fn connect(on_event: Function<String, ()>) -> Result<()> {
     let tsfn: EventFn = on_event.build_threadsafe_function().callee_handled::<false>().build()?;
-    let sink: Sink = Arc::new(move |s: String| { tsfn.call(s, ThreadsafeFunctionCallMode::NonBlocking); });
-    *SINK.lock().unwrap() = Some(sink);
-    let (m, c) = &READY;
-    let g = c.wait_timeout_while(m.lock().unwrap(), std::time::Duration::from_secs(10), |r| !*r).unwrap();
-    if !*g.0 { return Err(Error::from_reason("the Rune window did not start")) }
+    embed::set_sink(move |s: String| { tsfn.call(s, ThreadsafeFunctionCallMode::NonBlocking); });
+    if !embed::wait_ready(10) { return Err(Error::from_reason("the Rune window did not start")) }
     Ok(())
 }
 
 /// Worker thread: one React commit. Parsed here, applied on the main thread before its next
 /// frame. Returns the number of ops.
+#[cfg(feature = "napi")]
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    let b = tree::parse_batch(&batch).map_err(Error::from_reason)?;
-    let n = b.ops.len() as u32;
-    let h = HANDLE.get().ok_or_else(|| Error::from_reason("not running"))?;
-    h.update_if(move |host, tx| host.apply_batch(b, tx));
-    Ok(n)
+    embed::apply(&batch).map_err(Error::from_reason)
 }
 
 /// Any thread, synchronous: values the main thread publishes without a round trip.
 ///   {"op":"stats"} | {"op":"rect","id":N} | {"op":"scroll","id":N} | {"op":"value","name":S}
+#[cfg(feature = "napi")]
 #[napi]
 pub fn request(json: String) -> Result<String> {
-    let v: serde_json::Value = serde_json::from_str(&json).map_err(|e| Error::from_reason(e.to_string()))?;
+    request_inner(&json).map_err(Error::from_reason)
+}
+
+fn request_inner(json: &str) -> std::result::Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let id = v.get("id").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
     let out = match v.get("op").and_then(|o| o.as_str()).unwrap_or("") {
         "stats" => {
@@ -458,13 +537,22 @@ pub fn request(json: String) -> Result<String> {
             if let Some(h) = HANDLE.get() { h.update_if(move |s: &mut Host, _tx: &mut Tx| { s.dark_override = dark; true }) }
             json!(true)
         }
-        o => return Err(Error::from_reason(format!("unknown request {o}"))),
+        // Rune's own launch marks (rune::marks), as wall-clock ms (opt/: the start-up breakdown).
+        "marks" => {
+            let (now, wall) = (Instant::now(), now_ms());
+            let m: serde_json::Map<String, serde_json::Value> = rune::marks::marks().into_iter()
+                .map(|(n, at)| (n.to_string(), json!(wall - now.saturating_duration_since(at).as_secs_f64() * 1000.0)))
+                .collect();
+            serde_json::Value::Object(m)
+        }
+        o => return Err(format!("unknown request {o}")),
     };
     Ok(out.to_string())
 }
 
 /// Close the window (the launcher then exits the process).
+#[cfg(feature = "napi")]
 #[napi]
 pub fn quit() {
-    if let Some(h) = HANDLE.get() { h.quit() }
+    embed::quit()
 }

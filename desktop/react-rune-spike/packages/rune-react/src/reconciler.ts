@@ -250,9 +250,10 @@ const hostConfig: any = {
   getRootHostContext: () => ({}),
   getChildHostContext: (ctx: object) => ctx,
   getPublicInstance: (i: Instance) => i,
-  prepareForCommit: () => { commitStart = performance.now(); return null; },
+  prepareForCommit: () => { commitStart = performance.now(); (globalThis as any).__rrMark?.("commit-start"); return null; },
   resetAfterCommit: () => {
     flush();
+    (globalThis as any).__rrMark?.("commit-end"); // start-up marks (opt/), a no-op unless set
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
@@ -343,6 +344,7 @@ export function render(element: ReactNode) {
   if (!g.__runeReactRoot) {
     useSyncConsole();
     host.connect(dispatch);
+    g.__rrMark?.("connected");
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.RR_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {

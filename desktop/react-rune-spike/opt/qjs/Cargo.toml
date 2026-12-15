@@ -1,0 +1,57 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+# Step 2 of the optimisation round: the same app bundle on QuickJS-ng embedded in the Rust host.
+# One process: Rune on the main thread (as on macOS), QuickJS-ng on a second thread with its own
+# small event loop; the host's plain Rust API (`rune_react_host::embed`) replaces Node-API.
+# Synced to ~/rr-opt/opt/qjs in the machine; the Rune checkout is ~/rune-spike/rune.
+[package]
+name = "qjs-rune"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+rune_react_host = { path = "../../host", default-features = false }
+rquickjs = { version = "=0.15.0", features = ["loader"] }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+inotify = { version = "=0.11.5", default-features = false }
+libc = "0.2"
+serde_json = "1"
+
+[patch.crates-io]
+wgpu = { path = "../../../rune-spike/rune/vendor/wgpu" }
+wgpu-hal = { path = "../../../rune-spike/rune/vendor/wgpu-hal" }
+naga = { path = "../../../rune-spike/rune/vendor/naga" }
+winit = { path = "../../../rune-spike/rune/vendor/winit" }
+sctk-adwaita = { path = "../../../rune-spike/rune/vendor/sctk-adwaita" }
+parley_engine = { path = "../../../rune-spike/rune/vendor/parley_engine" }
+
+# The host's (Rune's) release profile, so Rune's compiled crates are shared with the addon build.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.build-override]
+opt-level = 2
+
+[profile.release.package.rune]
+codegen-units = 16
+[profile.release.package.rune-text]
+codegen-units = 8
+[profile.release.package.rune-render]
+codegen-units = 8
+[profile.release.package.rune-motion]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-taffy]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package.rquickjs-sys]
+opt-level = 3

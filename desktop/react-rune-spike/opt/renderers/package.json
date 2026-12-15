@@ -1,0 +1,19 @@
+{
+  "name": "rune-renderers-opt",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Step 3 of the optimisation round: the React Compiler, Preact and Solid against the same patch protocol. Installed apart from the proof's dependencies (npm install here, in the machine copy).",
+  "dependencies": {
+    "@babel/core": "7.29.19",
+    "babel-plugin-react-compiler": "1.0.0",
+    "preact": "11.3.0",
+    "@prefresh/core": "1.5.11",
+    "@prefresh/utils": "1.2.1",
+    "@prefresh/babel-plugin": "0.5.4",
+    "solid-js": "1.9.21",
+    "babel-preset-solid": "1.9.19",
+    "solid-refresh": "0.7.8"
+  }
+}

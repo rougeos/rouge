@@ -62,7 +62,12 @@ const server = await createServer({
   logLevel: "warn",
   server: { middlewareMode: true, ws: false },
   oxc: { jsx: { runtime: "automatic", importSource: "rune-react", development: true } },
-  plugins: [tailwindRune({ css: resolve(root, "app/src/app.css") }), reactRefreshForRunner()],
+  plugins: [
+    tailwindRune({ css: resolve(root, "app/src/app.css") }),
+    // Optional React Compiler pass (opt/renderers, optimisation round step 3): RR_REACT_COMPILER=1.
+    ...(process.env.RR_REACT_COMPILER ? [(await import("../opt/renderers/vite-react-compiler.mjs")).reactCompiler()] : []),
+    reactRefreshForRunner(),
+  ],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: ["rune-react", "tailwind-rune", "live-query"] },
 });
 server.watcher.on("change", (file) => {

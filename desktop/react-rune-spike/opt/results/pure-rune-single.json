@@ -1,0 +1,77 @@
+{
+ "config": "single",
+ "load_before": [
+  "0.09",
+  "0.99",
+  "2.08"
+ ],
+ "pss_kb": [
+  40012,
+  51868,
+  63944
+ ],
+ "smaps_1": {
+  "other files": {
+   "pss": 27880,
+   "private": 27880,
+   "shared": 0,
+   "rss": 27880,
+   "maps": 4
+  },
+  "malloc main heap ([heap])": {
+   "pss": 4656,
+   "private": 4656,
+   "shared": 0,
+   "rss": 4656,
+   "maps": 2
+  },
+  "shared buffers (memfd/shm)": {
+   "pss": 4500,
+   "private": 2988,
+   "shared": 3044,
+   "rss": 6032,
+   "maps": 7
+  },
+  "shared libraries": {
+   "pss": 2026,
+   "private": 1448,
+   "shared": 4292,
+   "rss": 5740,
+   "maps": 55
+  },
+  "anon: other (JS heaps, mmap'd allocations)": {
+   "pss": 616,
+   "private": 616,
+   "shared": 0,
+   "rss": 616,
+   "maps": 31
+  },
+  "main stack": {
+   "pss": 288,
+   "private": 288,
+   "shared": 0,
+   "rss": 288,
+   "maps": 1
+  },
+  "anon: thread-stack-sized": {
+   "pss": 40,
+   "private": 40,
+   "shared": 0,
+   "rss": 40,
+   "maps": 1
+  },
+  "kernel/special": {
+   "pss": 0,
+   "private": 0,
+   "shared": 12,
+   "rss": 12,
+   "maps": 2
+  }
+ },
+ "threads_1": 10,
+ "load_after": [
+  "0.07",
+  "0.96",
+  "2.06"
+ ]
+}

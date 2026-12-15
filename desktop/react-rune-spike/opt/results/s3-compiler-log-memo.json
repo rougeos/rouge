@@ -1,0 +1,157 @@
+{
+ "by": {
+  "CompileSuccess": 25
+ },
+ "events": [
+  {
+   "file": "opt/app/main.tsx",
+   "kind": "CompileSuccess",
+   "fn": "OptApp",
+   "memoSlots": 5
+  },
+  {
+   "file": "app/src/App.tsx",
+   "kind": "CompileSuccess",
+   "fn": "App",
+   "memoSlots": 15
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "FilterRow",
+   "memoSlots": 8
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "FilterBench",
+   "memoSlots": 14
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Badge",
+   "memoSlots": 7
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Label",
+   "memoSlots": 2
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Tile",
+   "memoSlots": 8
+  },
+  {
+   "file": "opt/app/Heavy.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Screen300",
+   "memoSlots": 1
+  },
+  {
+   "file": "app/src/Bench.tsx",
+   "kind": "CompileSuccess",
+   "fn": "BenchRow",
+   "memoSlots": 11
+  },
+  {
+   "file": "app/src/Bench.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Bench",
+   "memoSlots": 6
+  },
+  {
+   "file": "app/src/Basics.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Counter",
+   "memoSlots": 9
+  },
+  {
+   "file": "app/src/Basics.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Greeting",
+   "memoSlots": 9
+  },
+  {
+   "file": "app/src/Basics.tsx",
+   "kind": "CompileSuccess",
+   "fn": "AsyncList",
+   "memoSlots": 23
+  },
+  {
+   "file": "app/src/Basics.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Basics",
+   "memoSlots": 2
+  },
+  {
+   "file": "app/src/Tasks.tsx",
+   "kind": "CompileSuccess",
+   "fn": "TaskRow",
+   "memoSlots": 30
+  },
+  {
+   "file": "app/src/Tasks.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Detail",
+   "memoSlots": 25
+  },
+  {
+   "file": "app/src/Tasks.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Tasks",
+   "memoSlots": 43
+  },
+  {
+   "file": "app/src/BigList.tsx",
+   "kind": "CompileSuccess",
+   "fn": "ItemRow",
+   "memoSlots": 11
+  },
+  {
+   "file": "app/src/BigList.tsx",
+   "kind": "CompileSuccess",
+   "fn": "BigList",
+   "memoSlots": 9
+  },
+  {
+   "file": "app/src/TextScreen.tsx",
+   "kind": "CompileSuccess",
+   "fn": "TextScreen",
+   "memoSlots": 10
+  },
+  {
+   "file": "app/src/Motion.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Motion",
+   "memoSlots": 57
+  },
+  {
+   "file": "packages/rune-react/src/VirtualList.tsx",
+   "kind": "CompileSuccess",
+   "fn": "VirtualListImpl",
+   "memoSlots": 17
+  },
+  {
+   "file": "app/src/ui.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Button",
+   "memoSlots": 14
+  },
+  {
+   "file": "app/src/ui.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Card",
+   "memoSlots": 8
+  },
+  {
+   "file": "app/src/ui.tsx",
+   "kind": "CompileSuccess",
+   "fn": "Field",
+   "memoSlots": 10
+  }
+ ]
+}

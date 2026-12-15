@@ -8,3 +8,8 @@ target/
 .vite/
 run/
 sess/
+__pycache__/
+dist-opt/
+bin/
+addons/
+sess*/

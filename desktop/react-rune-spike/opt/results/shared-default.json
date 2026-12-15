@@ -1,0 +1,149 @@
+{
+ "config": "default",
+ "load_before": [
+  "0.29",
+  "1.58",
+  "2.44"
+ ],
+ "node": {
+  "shared": [
+   {
+    "apps": 1,
+    "pss_kb": 74532,
+    "threads": 8,
+    "all_committed_ms": 80
+   },
+   {
+    "apps": 2,
+    "pss_kb": 86712,
+    "threads": 9,
+    "all_committed_ms": 89
+   },
+   {
+    "apps": 3,
+    "pss_kb": 102876,
+    "threads": 10,
+    "all_committed_ms": 108
+   },
+   {
+    "apps": 4,
+    "pss_kb": 113779,
+    "threads": 11,
+    "all_committed_ms": 108
+   },
+   {
+    "apps": 5,
+    "pss_kb": 124367,
+    "threads": 12,
+    "all_committed_ms": 97
+   }
+  ],
+  "separate_processes": [
+   {
+    "apps": 1,
+    "pss_kb": 74655
+   },
+   {
+    "apps": 2,
+    "pss_kb": 107405
+   },
+   {
+    "apps": 3,
+    "pss_kb": 139959
+   },
+   {
+    "apps": 4,
+    "pss_kb": 173782
+   },
+   {
+    "apps": 5,
+    "pss_kb": 206766
+   }
+  ],
+  "marginal_shared_kb": [
+   12180,
+   16164,
+   10903,
+   10588
+  ],
+  "marginal_separate_kb": [
+   32750,
+   32554,
+   33823,
+   32984
+  ]
+ },
+ "bun": {
+  "shared": [
+   {
+    "apps": 1,
+    "pss_kb": 67296,
+    "threads": 17,
+    "all_committed_ms": 96
+   },
+   {
+    "apps": 2,
+    "pss_kb": 82264,
+    "threads": 18,
+    "all_committed_ms": 103
+   },
+   {
+    "apps": 3,
+    "pss_kb": 96508,
+    "threads": 21,
+    "all_committed_ms": 101
+   },
+   {
+    "apps": 4,
+    "pss_kb": 109728,
+    "threads": 21,
+    "all_committed_ms": 94
+   },
+   {
+    "apps": 5,
+    "pss_kb": 123836,
+    "threads": 24,
+    "all_committed_ms": 94
+   }
+  ],
+  "separate_processes": [
+   {
+    "apps": 1,
+    "pss_kb": 66100
+   },
+   {
+    "apps": 2,
+    "pss_kb": 98028
+   },
+   {
+    "apps": 3,
+    "pss_kb": 128614
+   },
+   {
+    "apps": 4,
+    "pss_kb": 156279
+   },
+   {
+    "apps": 5,
+    "pss_kb": 182832
+   }
+  ],
+  "marginal_shared_kb": [
+   14968,
+   14244,
+   13220,
+   14108
+  ],
+  "marginal_separate_kb": [
+   31928,
+   30586,
+   27665,
+   26553
+  ]
+ },
+ "load_after": [
+  "0.17",
+  "1.31",
+  "2.30"
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "bundle": "dist-opt/react-rc.mjs",
+ "checks": {
+  "counter": {
+   "before": "Count: 0",
+   "after": "Count: 2",
+   "pass": true
+  },
+  "greeting": {
+   "text": "Type a name",
+   "pass": true
+  },
+  "bench_bump": {
+   "ops": 1,
+   "renders": 1,
+   "row": "{\"actions\": [\"click\", \"focus\", \"scroll-into-view\"], \"bounds\": [16.0, 156.0, 968.0, 24.0], \"children\": [{\"actions\": [\"scroll-into-view\"], \"bounds\": [28.0, 160.0, 96.0, 16.0], \"key\": \"n63\", \"name\": \"Row 5\", \"role\": \"label\"}, {\"actions\": [\"scroll-into-view\"], \"bounds\": [136.0, 160.0, 7.5, 16.0], \"key\":",
+   "pass": true
+  },
+  "toggle": {
+   "before": [
+    "unchecked"
+   ],
+   "after": [
+    "checked"
+   ],
+   "ops": 5,
+   "open": "2 open",
+   "pass": true
+  },
+  "filter": {
+   "all": "1000 of 1000 rows",
+   "narrow": "271 of 1000 rows",
+   "widen": "1000 of 1000 rows",
+   "f7_shown": true,
+   "f8_hidden": true,
+   "pass": true
+  },
+  "s300": {
+   "tile_99": true,
+   "renders": 300,
+   "pass": true
+  },
+  "stats": {
+   "commitPhaseMs": 35.34123400000075,
+   "lastCommitPhaseMs": 1.870045000000573,
+   "commits": 14,
+   "ops": 18122,
+   "bytes": 1256490,
+   "bridgeMs": 29.814183000000995,
+   "lastOps": 811,
+   "lastBytes": 61755,
+   "lastBridgeMs": 1.4837950000001001,
+   "events": 4,
+   "handlerMs": 0.4570010000002185,
+   "lastHandlerMs": 0.060459000000264496
+  }
+ },
+ "stderr_tail": "{\"event\":\"mark\",\"name\":\"worker-start\",\"ms\":1797332318511.3,\"thr\":22.1,\"proc\":81}\n{\"event\":\"mark\",\"name\":\"bundle-evaluated\",\"ms\":1797332318520.7,\"thr\":31.2,\"proc\":104.6}\n{\"event\":\"mark\",\"name\":\"db-ready\",\"ms\":1797332318528.6,\"thr\":38.7,\"proc\":112.2}\n{\"event\":\"mark\",\"name\":\"connected\",\"ms\":1797332318529.5,\"thr\":39.5,\"proc\":113.2}\n{\"event\":\"mark\",\"name\":\"render-called\",\"ms\":1797332318530.2,\"thr\":40,\"proc\":113.8}\n{\"event\":\"mark\",\"name\":\"commit-start\",\"ms\":1797332318536.3,\"thr\":45.9,\"proc\":121.2}\n{\"event\":\"mark\",\"name\":\"commit-end\",\"ms\":1797332318537.2,\"thr\":46.8,\"proc\":122.1}\n{\"event\":\"first-frame\",\"ms\":1797332318547,\"sinceLaunchMs\":63,\"processCpuMs\":138}\n",
+ "all_pass": true
+}

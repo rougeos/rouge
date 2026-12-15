@@ -1,0 +1,31 @@
+{
+ "renderer": "preact",
+ "compiler": false,
+ "noMemo": false,
+ "bundle": "dist-opt/preact.mjs",
+ "bundleBytes": 58485,
+ "rendererBytes": 26115,
+ "inputBytes": 58211,
+ "parts": {
+  "preact": 17869,
+  "app/src/Motion.tsx": 7164,
+  "opt/renderers/bridge.ts": 6995,
+  "app/src/Tasks.tsx": 3284,
+  "app/src/ui.tsx": 2710,
+  "packages/live-query/src/index.ts": 2676,
+  "app/src/TextScreen.tsx": 2314,
+  "app/src/Basics.tsx": 2056,
+  "opt/app/probe.ts": 1953,
+  "opt/app/Heavy.tsx": 1937,
+  "packages/rune-react/src/platform.ts": 1623,
+  "app/src/db.ts": 1458,
+  "packages/tailwind-rune/src/runtime.mjs": 1030,
+  "app/src/App.tsx": 965,
+  "app/src/BigList.tsx": 928,
+  "opt/renderers/preact/index.ts": 782,
+  "opt/app/main.tsx": 762,
+  "app/src/Bench.tsx": 722,
+  "opt/app/marks.ts": 514,
+  "packages/rune-react/src/VirtualList.tsx": 469
+ }
+}

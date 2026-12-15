@@ -1,0 +1,100 @@
+# React Compiler output (babel-plugin-react-compiler 1.0.0, target 19), build: node opt/renderers/build.mjs --renderer react --compiler --no-memo --no-minify
+# BenchRow without memo(): the body still runs on every parent render, but each JSX element is cached in the memo slots by its inputs (row.id, row.label, String(row.value)), so an unchanged row returns the same element objects and React skips its subtree.
+# Bench: rows.map(...) is re-run only when the live query result (rows) changes; when one row changes, all 1,000 <BenchRow> elements are re-created, so all 1,000 BenchRow bodies execute.
+
+var BenchRow = function BenchRow2(t0) {
+  const $ = (0, import_compiler_runtime8.c)(11);
+  const {
+    row
+  } = t0;
+  __rrBump2("__benchRowRenders");
+  const t1 = `bench-${row.id}`;
+  let t2;
+  if ($[0] !== row.id) {
+    t2 = () => bumpBench(row.id);
+    $[0] = row.id;
+    $[1] = t2;
+  } else {
+    t2 = $[1];
+  }
+  let t3;
+  if ($[2] !== row.label) {
+    t3 = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", { tw: __tw115, children: row.label });
+    $[2] = row.label;
+    $[3] = t3;
+  } else {
+    t3 = $[3];
+  }
+  const t4 = String(row.value);
+  let t5;
+  if ($[4] !== t4) {
+    t5 = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", { tw: __tw210, children: t4 });
+    $[4] = t4;
+    $[5] = t5;
+  } else {
+    t5 = $[5];
+  }
+  let t6;
+  if ($[6] !== t1 || $[7] !== t2 || $[8] !== t3 || $[9] !== t5) {
+    t6 = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("view", { testID: t1, onPress: t2, tw: __tw07, children: [
+      t3,
+      t5
+    ] });
+    $[6] = t1;
+    $[7] = t2;
+    $[8] = t3;
+    $[9] = t5;
+    $[10] = t6;
+  } else {
+    t6 = $[10];
+  }
+  return t6;
+};
+function Bench() {
+  const $ = (0, import_compiler_runtime8.c)(6);
+  let t0;
+  let t1;
+  if ($[0] === /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel")) {
+    t0 = [];
+    t1 = ["bench"];
+    $[0] = t0;
+    $[1] = t1;
+  } else {
+    t0 = $[0];
+    t1 = $[1];
+  }
+  const rows = useLiveQuery("SELECT id, label, value FROM bench ORDER BY id", t0, t1);
+  let t2;
+  if ($[2] !== rows) {
+    t2 = rows.map(_temp11);
+    $[2] = rows;
+    $[3] = t2;
+  } else {
+    t2 = $[3];
+  }
+  let t3;
+  if ($[4] !== t2) {
+    t3 = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("scroll", { testID: "bench-list", tw: __tw37, children: t2 });
+    $[4] = t2;
+    $[5] = t3;
+  } else {
+    t3 = $[5];
+  }
+  return t3;
+}
+function _temp11(r) {
+
+# FilterRow (opt/app/Heavy.tsx), same shape:
+var FilterRow = function FilterRow2(t0) {
+  const $ = (0, import_compiler_runtime10.c)(8);
+  const {
+    row
+  } = t0;
+  count("FilterRow");
+  const t1 = `f-${row.id}`;
+  let t2;
+  if ($[0] !== row.label) {
+    t2 = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", { tw: __tw117, children: row.label });
+    $[0] = row.label;
+    $[1] = t2;
+  } else {

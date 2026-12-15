@@ -1,0 +1,30 @@
+{
+ "renderer": "solid",
+ "compiler": false,
+ "noMemo": false,
+ "bundle": "dist-opt/solid.mjs",
+ "bundleBytes": 53565,
+ "rendererBytes": 27939,
+ "inputBytes": 53291,
+ "parts": {
+  "solid-js": 20350,
+  "opt/renderers/bridge.ts": 7007,
+  "opt/renderers/solid/app/Tasks.tsx": 4431,
+  "opt/renderers/solid/app/ui.tsx": 3428,
+  "opt/renderers/solid/app/Basics.tsx": 2578,
+  "packages/live-query/src/index.ts": 2541,
+  "opt/renderers/solid/app/Heavy.tsx": 2295,
+  "opt/app/probe.ts": 1956,
+  "packages/rune-react/src/platform.ts": 1625,
+  "opt/renderers/solid/app/App.tsx": 1442,
+  "app/src/db.ts": 1377,
+  "opt/renderers/solid/main.tsx": 1027,
+  "packages/tailwind-rune/src/runtime.mjs": 984,
+  "opt/renderers/solid/app/Bench.tsx": 857,
+  "opt/renderers/solid/renderer.ts": 582,
+  "opt/app/marks.ts": 514,
+  "opt/renderers/solid/live.ts": 183,
+  "opt/renderers/solid/rune.ts": 97,
+  "opt/renderers/solid/react-stub.ts": 17
+ }
+}

@@ -1,0 +1,158 @@
+{
+ "mode": "react",
+ "load": [
+  "0.22",
+  "0.91",
+  "1.01"
+ ],
+ "runs": [
+  {
+   "kind": "class",
+   "run": 0,
+   "save_to_frame_ms": 21,
+   "count_before": "Count: 1",
+   "count_after": "Count: 1",
+   "state_kept": true,
+   "check": [
+    77.3,
+    104.0,
+    96.0,
+    32.0
+   ],
+   "same_process": true
+  },
+  {
+   "kind": "class",
+   "run": 1,
+   "save_to_frame_ms": 13,
+   "count_before": "Count: 2",
+   "count_after": "Count: 2",
+   "state_kept": true,
+   "check": [
+    77.3,
+    104.0,
+    98.8,
+    32.0
+   ],
+   "same_process": true
+  },
+  {
+   "kind": "class",
+   "run": 2,
+   "save_to_frame_ms": 15,
+   "count_before": "Count: 3",
+   "count_after": "Count: 3",
+   "state_kept": true,
+   "check": [
+    77.3,
+    104.0,
+    99.1,
+    32.0
+   ],
+   "same_process": true
+  },
+  {
+   "kind": "handler",
+   "run": 0,
+   "save_to_frame_ms": 23,
+   "count_before": "Count: 4",
+   "count_after": "Count: 4",
+   "state_kept": true,
+   "check": "Count: 6",
+   "same_process": true
+  },
+  {
+   "kind": "handler",
+   "run": 1,
+   "save_to_frame_ms": 20,
+   "count_before": "Count: 7",
+   "count_after": "Count: 7",
+   "state_kept": true,
+   "check": "Count: 9",
+   "same_process": true
+  },
+  {
+   "kind": "handler",
+   "run": 2,
+   "save_to_frame_ms": 17,
+   "count_before": "Count: 10",
+   "count_after": "Count: 10",
+   "state_kept": true,
+   "check": "Count: 12",
+   "same_process": true
+  },
+  {
+   "kind": "new-state",
+   "run": 0,
+   "save_to_frame_ms": 14,
+   "count_before": "Count: 13",
+   "count_after": "Count: 0",
+   "state_kept": false,
+   "check": null,
+   "same_process": true
+  },
+  {
+   "kind": "new-state",
+   "run": 1,
+   "save_to_frame_ms": 42,
+   "count_before": "Count: 1",
+   "count_after": "Count: 0",
+   "state_kept": false,
+   "check": null,
+   "same_process": true
+  },
+  {
+   "kind": "new-state",
+   "run": 2,
+   "save_to_frame_ms": 19,
+   "count_before": "Count: 1",
+   "count_after": "Count: 0",
+   "state_kept": false,
+   "check": null,
+   "same_process": true
+  },
+  {
+   "kind": "shared-component",
+   "run": 0,
+   "save_to_frame_ms": 23,
+   "count_before": "Count: 1",
+   "count_after": "Count: 1",
+   "state_kept": true,
+   "check": null,
+   "same_process": true
+  },
+  {
+   "kind": "shared-component",
+   "run": 1,
+   "save_to_frame_ms": 16,
+   "count_before": "Count: 2",
+   "count_after": "Count: 2",
+   "state_kept": true,
+   "check": null,
+   "same_process": true
+  },
+  {
+   "kind": "shared-component",
+   "run": 2,
+   "save_to_frame_ms": 16,
+   "count_before": "Count: 3",
+   "count_after": "Count: 3",
+   "state_kept": true,
+   "check": null,
+   "same_process": true
+  }
+ ],
+ "dev_first_frame": {
+  "event": "first-frame",
+  "ms": 1797332782464,
+  "sinceLaunchMs": 335,
+  "processCpuMs": 572
+ },
+ "dev_ready": [
+  {
+   "event": "dev-ready",
+   "ms": 110
+  }
+ ],
+ "stderr_tail": "app/src/Basics.tsx\",\"saveToFrameMs\":14,\"notifyToFrameMs\":15}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":32,\"notifyToFrameMs\":32}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":3}\n{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":42,\"notifyToFrameMs\":39}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":2}\n{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":44,\"notifyToFrameMs\":38}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":2}\n{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":19,\"notifyToFrameMs\":18}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":2}\n{\"event\":\"hmr\",\"file\":\"app/src/Basics.tsx\",\"saveToFrameMs\":33,\"notifyToFrameMs\":33}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":23,\"notifyToFrameMs\":23}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":18,\"notifyToFrameMs\":18}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":16,\"notifyToFrameMs\":16}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":16,\"notifyToFrameMs\":16}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":16,\"notifyToFrameMs\":16}\n{\"event\":\"refresh\",\"updated\":3,\"stale\":0,\"ms\":1}\n{\"event\":\"hmr\",\"file\":\"app/src/ui.tsx\",\"saveToFrameMs\":17,\"notifyToFrameMs\":17}\n"
+}

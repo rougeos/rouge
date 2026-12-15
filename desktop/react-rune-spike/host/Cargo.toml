@@ -22,8 +22,14 @@ crate-type = ["cdylib", "rlib"]
 rune = { path = "../../rune-spike/rune/crates/rune", features = ["tooling"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
-napi-derive = "=3.8.0"
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"], optional = true }
+napi-derive = { version = "=3.8.0", optional = true }
+
+# `napi` (default): the Node-API addon. Without it the crate is a plain Rust library (`embed`),
+# for hosts that embed a JavaScript engine themselves (opt/qjs, opt/libnode).
+[features]
+default = ["napi"]
+napi = ["dep:napi", "dep:napi-derive"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

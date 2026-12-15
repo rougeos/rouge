@@ -1,0 +1,48 @@
+{
+ "config": "default",
+ "reference_view_us": 3413.30775,
+ "variants": {
+  "bun-at-arena1": {
+   "rounds": 3,
+   "cpu_first_frame_min": 90,
+   "cpu_first_frame_median": 96,
+   "one_row_cpu": 19.2,
+   "one_row_js": 3.7,
+   "rune_view_us": 3435.6,
+   "one_row_cpu_adj": 19.3,
+   "one_row_js_adj": 3.8,
+   "filter_narrow": 40.2,
+   "filter_widen": 73.1,
+   "filter_widen_js": 19.4,
+   "s300_mount_js": 6.8,
+   "s300_mount": 34.6,
+   "s300_unmount": 21.9,
+   "load": [
+    0.07,
+    0.38,
+    0.39
+   ]
+  },
+  "bun-at-quiet": {
+   "rounds": 3,
+   "cpu_first_frame_min": 90,
+   "cpu_first_frame_median": 94,
+   "one_row_cpu": 19.6,
+   "one_row_js": 3.6,
+   "rune_view_us": 3321.7,
+   "one_row_cpu_adj": 20.2,
+   "one_row_js_adj": 3.8,
+   "filter_narrow": 41.2,
+   "filter_widen": 79,
+   "filter_widen_js": 20.7,
+   "s300_mount_js": 6.6,
+   "s300_mount": 35.0,
+   "s300_unmount": 22.8,
+   "load": [
+    0.06,
+    0.09,
+    0.3
+   ]
+  }
+ }
+}

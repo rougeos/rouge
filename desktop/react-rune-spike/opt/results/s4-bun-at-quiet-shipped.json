@@ -1,0 +1,881 @@
+{
+ "variant": "bun-at-quiet",
+ "config": "default",
+ "painter": "shipped",
+ "bundle": null,
+ "cmd": [
+  "{BUN}",
+  "{ROOT}/opt/anythread/launch-main.mjs"
+ ],
+ "env": {
+  "RUNE_REACT_ADDON": "{ROOT}/addons/anythread.node",
+  "MALLOC_ARENA_MAX": "1",
+  "BUN_JSC_numberOfGCMarkers": "1",
+  "BUN_JSC_useConcurrentGC": "0"
+ },
+ "load_before": [
+  "0.02",
+  "0.13",
+  "0.62"
+ ],
+ "started": "2026-12-15T03:55:27",
+ "startup": {
+  "runs": [
+   {
+    "wall_ms": 45.3,
+    "process_cpu_ms": 106,
+    "threads_cpu_ms": 88.2,
+    "by_thread": {
+     "main": 34.2,
+     "rune-main": 13.8,
+     "rune-gpu-warm": 31.7,
+     "Bun Pool 0": 0.7,
+     "mi-scavenger": 0.2,
+     "Bun Pool 1": 0.1,
+     "blocking-1": 0.2,
+     "async-io": 0.2,
+     "rune-inspect-sn": 0.0,
+     "JITWorker": 2.0,
+     "rune-inspect-ac": 0.0,
+     "gmain": 0.0,
+     "JSCWarmUp": 0.2,
+     "rune-cpu-paint-": 4.4,
+     "rune-a11y-statu": 0.4,
+     "rune-gpu-window": 0.0,
+     "blocking-2": 0.0,
+     "zbus::Connectio": 0.1,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 30.8,
+      "thr": 25.1,
+      "proc": 70.6
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 33.2,
+      "thr": 27.4,
+      "proc": 78.2
+     },
+     {
+      "name": "db-ready",
+      "t": 35.0,
+      "thr": 29.2,
+      "proc": 82.1
+     },
+     {
+      "name": "connected",
+      "t": 35.1,
+      "thr": 29.3,
+      "proc": 82.2
+     },
+     {
+      "name": "render-called",
+      "t": 35.3,
+      "thr": 29.5,
+      "proc": 82.4
+     },
+     {
+      "name": "commit-start",
+      "t": 38.6,
+      "thr": 32.8,
+      "proc": 89.2
+     },
+     {
+      "name": "commit-end",
+      "t": 39.0,
+      "thr": 33.2,
+      "proc": 91.3
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 30.1,
+     "frame.first.cpu": 30.8,
+     "frame.first.layout": 30.6,
+     "frame.first.masks": 30.6,
+     "frame.first.painted": 30.8,
+     "frame.first.presented": 30.8,
+     "gpu.window.start": 31.4,
+     "input.ready": 30.9,
+     "loop.built": 19.8,
+     "loop.resumed": 24.3,
+     "loop.run": 24.3,
+     "text.begin": 26.9,
+     "text.complete": 30.8,
+     "text.fonts": 28.9,
+     "window.a11y": 31.3,
+     "window.create": 29.0,
+     "window.created": 30.1,
+     "window.frame_installed": 29.3,
+     "window.framed": 29.3,
+     "window.native": 29.3
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 47.7,
+    "process_cpu_ms": 105,
+    "threads_cpu_ms": 86.1,
+    "by_thread": {
+     "main": 33.6,
+     "rune-main": 11.7,
+     "rune-gpu-warm": 32.5,
+     "Bun Pool 0": 0.5,
+     "mi-scavenger": 0.1,
+     "Bun Pool 1": 0.0,
+     "blocking-1": 0.1,
+     "async-io": 0.2,
+     "gmain": 0.0,
+     "JITWorker": 2.3,
+     "JSCWarmUp": 0.2,
+     "rune-inspect-sn": 0.0,
+     "rune-inspect-ac": 0.0,
+     "rune-cpu-paint-": 4.0,
+     "rune-a11y-statu": 0.3,
+     "rune-gpu-window": 0.0,
+     "blocking-2": 0.1,
+     "zbus::Connectio": 0.1,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 30.2,
+      "thr": 24.6,
+      "proc": 68.3
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 32.1,
+      "thr": 26.4,
+      "proc": 72.7
+     },
+     {
+      "name": "db-ready",
+      "t": 34.1,
+      "thr": 28.4,
+      "proc": 78.5
+     },
+     {
+      "name": "connected",
+      "t": 34.2,
+      "thr": 28.5,
+      "proc": 78.6
+     },
+     {
+      "name": "render-called",
+      "t": 34.4,
+      "thr": 28.7,
+      "proc": 79.1
+     },
+     {
+      "name": "commit-start",
+      "t": 37.8,
+      "thr": 32.2,
+      "proc": 86.8
+     },
+     {
+      "name": "commit-end",
+      "t": 38.3,
+      "thr": 32.6,
+      "proc": 88.7
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 31.9,
+     "frame.first.cpu": 32.5,
+     "frame.first.layout": 32.2,
+     "frame.first.masks": 32.2,
+     "frame.first.painted": 32.4,
+     "frame.first.presented": 32.5,
+     "gpu.window.start": 32.7,
+     "input.ready": 32.6,
+     "loop.built": 29.1,
+     "loop.resumed": 29.2,
+     "loop.run": 29.2,
+     "text.begin": 29.5,
+     "text.complete": 32.5,
+     "text.fonts": 29.6,
+     "window.a11y": 32.7,
+     "window.create": 29.7,
+     "window.created": 31.9,
+     "window.frame_installed": 29.9,
+     "window.framed": 29.9,
+     "window.native": 29.9
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 47.4,
+    "process_cpu_ms": 118,
+    "threads_cpu_ms": 98.5,
+    "by_thread": {
+     "main": 36.9,
+     "rune-main": 14.2,
+     "rune-gpu-warm": 37.7,
+     "Bun Pool 0": 0.8,
+     "mi-scavenger": 0.3,
+     "blocking-1": 0.2,
+     "Bun Pool 1": 0.0,
+     "async-io": 0.3,
+     "rune-inspect-sn": 0.0,
+     "rune-inspect-ac": 0.0,
+     "JITWorker": 2.7,
+     "gmain": 0.0,
+     "rune-cpu-paint-": 4.7,
+     "JSCWarmUp": 0.2,
+     "rune-a11y-statu": 0.4,
+     "rune-gpu-window": 0.0,
+     "blocking-2": 0.0,
+     "zbus::Connectio": 0.1,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 32.3,
+      "thr": 26.6,
+      "proc": 81.1
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 34.5,
+      "thr": 28.8,
+      "proc": 86.9
+     },
+     {
+      "name": "db-ready",
+      "t": 37.4,
+      "thr": 31.7,
+      "proc": 93
+     },
+     {
+      "name": "connected",
+      "t": 37.5,
+      "thr": 31.8,
+      "proc": 93.1
+     },
+     {
+      "name": "render-called",
+      "t": 37.7,
+      "thr": 32,
+      "proc": 93.3
+     },
+     {
+      "name": "commit-start",
+      "t": 41.2,
+      "thr": 35.5,
+      "proc": 101.5
+     },
+     {
+      "name": "commit-end",
+      "t": 41.7,
+      "thr": 35.9,
+      "proc": 103.9
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 30.9,
+     "frame.first.cpu": 31.8,
+     "frame.first.layout": 31.4,
+     "frame.first.masks": 31.4,
+     "frame.first.painted": 31.7,
+     "frame.first.presented": 31.8,
+     "gpu.window.start": 32.3,
+     "input.ready": 31.9,
+     "loop.built": 16.1,
+     "loop.resumed": 24.8,
+     "loop.run": 24.8,
+     "text.begin": 29.4,
+     "text.complete": 31.8,
+     "text.fonts": 29.5,
+     "window.a11y": 32.2,
+     "window.create": 29.7,
+     "window.created": 30.9,
+     "window.frame_installed": 30.0,
+     "window.framed": 30.0,
+     "window.native": 30.0
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 44.8,
+    "process_cpu_ms": 105,
+    "threads_cpu_ms": 88.5,
+    "by_thread": {
+     "main": 34.4,
+     "rune-main": 13.0,
+     "rune-gpu-warm": 33.1,
+     "Bun Pool 0": 0.5,
+     "mi-scavenger": 0.1,
+     "Bun Pool 1": 0.0,
+     "blocking-1": 0.2,
+     "async-io": 0.2,
+     "rune-inspect-sn": 0.1,
+     "rune-inspect-ac": 0.1,
+     "JITWorker": 1.8,
+     "gmain": 0.0,
+     "rune-cpu-paint-": 4.5,
+     "JSCWarmUp": 0.2,
+     "rune-a11y-statu": 0.2,
+     "rune-gpu-window": 0.0,
+     "fs.watch": 0.1,
+     "zbus::Connectio": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 31.0,
+      "thr": 26,
+      "proc": 70.9
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 32.6,
+      "thr": 27.5,
+      "proc": 75.2
+     },
+     {
+      "name": "db-ready",
+      "t": 34.4,
+      "thr": 29.3,
+      "proc": 79.7
+     },
+     {
+      "name": "connected",
+      "t": 34.5,
+      "thr": 29.4,
+      "proc": 80.3
+     },
+     {
+      "name": "render-called",
+      "t": 34.7,
+      "thr": 29.6,
+      "proc": 80.9
+     },
+     {
+      "name": "commit-start",
+      "t": 38.3,
+      "thr": 33,
+      "proc": 88.2
+     },
+     {
+      "name": "commit-end",
+      "t": 38.9,
+      "thr": 33.4,
+      "proc": 90.3
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 31.9,
+     "frame.first.cpu": 32.4,
+     "frame.first.layout": 32.2,
+     "frame.first.masks": 32.2,
+     "frame.first.painted": 32.4,
+     "frame.first.presented": 32.4,
+     "gpu.window.start": 34.0,
+     "input.ready": 32.5,
+     "loop.built": 16.5,
+     "loop.resumed": 16.8,
+     "loop.run": 16.8,
+     "text.begin": 27.4,
+     "text.complete": 32.4,
+     "text.fonts": 28.1,
+     "window.a11y": 34.0,
+     "window.create": 28.5,
+     "window.created": 31.9,
+     "window.frame_installed": 28.7,
+     "window.framed": 28.7,
+     "window.native": 28.7
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 45.8,
+    "process_cpu_ms": 106,
+    "threads_cpu_ms": 87.4,
+    "by_thread": {
+     "main": 33.4,
+     "rune-main": 10.8,
+     "rune-gpu-warm": 34.3,
+     "Bun Pool 0": 0.7,
+     "mi-scavenger": 0.1,
+     "Bun Pool 1": 0.0,
+     "blocking-1": 0.2,
+     "async-io": 0.2,
+     "gmain": 0.0,
+     "JITWorker": 2.1,
+     "rune-inspect-sn": 0.1,
+     "rune-inspect-ac": 0.0,
+     "rune-cpu-paint-": 4.6,
+     "JSCWarmUp": 0.2,
+     "rune-a11y-statu": 0.4,
+     "rune-gpu-window": 0.0,
+     "blocking-2": 0.0,
+     "zbus::Connectio": 0.2,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 31.0,
+      "thr": 25,
+      "proc": 72.9
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 32.6,
+      "thr": 26.5,
+      "proc": 77.5
+     },
+     {
+      "name": "db-ready",
+      "t": 34.4,
+      "thr": 28.4,
+      "proc": 81.3
+     },
+     {
+      "name": "connected",
+      "t": 34.9,
+      "thr": 28.5,
+      "proc": 81.5
+     },
+     {
+      "name": "render-called",
+      "t": 35.1,
+      "thr": 28.7,
+      "proc": 82.3
+     },
+     {
+      "name": "commit-start",
+      "t": 38.4,
+      "thr": 32,
+      "proc": 88
+     },
+     {
+      "name": "commit-end",
+      "t": 38.9,
+      "thr": 32.4,
+      "proc": 91.5
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 29.1,
+     "frame.first.cpu": 30.0,
+     "frame.first.layout": 29.6,
+     "frame.first.masks": 29.6,
+     "frame.first.painted": 29.8,
+     "frame.first.presented": 30.0,
+     "gpu.window.start": 30.4,
+     "input.ready": 30.1,
+     "loop.built": 20.4,
+     "loop.resumed": 24.6,
+     "loop.run": 24.6,
+     "text.begin": 27.6,
+     "text.complete": 30.0,
+     "text.fonts": 27.8,
+     "window.a11y": 30.3,
+     "window.create": 27.9,
+     "window.created": 29.2,
+     "window.frame_installed": 28.1,
+     "window.framed": 28.1,
+     "window.native": 28.1
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 47.8,
+    "process_cpu_ms": 107,
+    "threads_cpu_ms": 87.2,
+    "by_thread": {
+     "main": 32.2,
+     "rune-main": 12.2,
+     "rune-gpu-warm": 34.7,
+     "Bun Pool 0": 0.6,
+     "mi-scavenger": 0.2,
+     "Bun Pool 1": 0.0,
+     "blocking-1": 0.1,
+     "async-io": 0.1,
+     "gmain": 0.0,
+     "JITWorker": 2.2,
+     "rune-inspect-sn": 0.0,
+     "rune-inspect-ac": 0.0,
+     "rune-cpu-paint-": 4.0,
+     "JSCWarmUp": 0.2,
+     "rune-a11y-statu": 0.3,
+     "rune-gpu-window": 0.0,
+     "blocking-2": 0.1,
+     "zbus::Connectio": 0.1,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 29.7,
+      "thr": 23.4,
+      "proc": 70.5
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 31.6,
+      "thr": 25.2,
+      "proc": 75.3
+     },
+     {
+      "name": "db-ready",
+      "t": 33.5,
+      "thr": 27.1,
+      "proc": 79.3
+     },
+     {
+      "name": "connected",
+      "t": 33.6,
+      "thr": 27.2,
+      "proc": 79.5
+     },
+     {
+      "name": "render-called",
+      "t": 33.9,
+      "thr": 27.4,
+      "proc": 80
+     },
+     {
+      "name": "commit-start",
+      "t": 37.3,
+      "thr": 30.9,
+      "proc": 86
+     },
+     {
+      "name": "commit-end",
+      "t": 37.7,
+      "thr": 31.3,
+      "proc": 88.7
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 27.6,
+     "frame.first.cpu": 28.4,
+     "frame.first.layout": 28.1,
+     "frame.first.masks": 28.1,
+     "frame.first.painted": 28.3,
+     "frame.first.presented": 28.4,
+     "gpu.window.start": 28.8,
+     "input.ready": 28.5,
+     "loop.built": 17.2,
+     "loop.resumed": 23.3,
+     "loop.run": 23.3,
+     "text.begin": 26.3,
+     "text.complete": 28.4,
+     "text.fonts": 26.5,
+     "window.a11y": 28.8,
+     "window.create": 26.6,
+     "window.created": 27.6,
+     "window.frame_installed": 26.9,
+     "window.framed": 26.9,
+     "window.native": 26.9
+    },
+    "load": "0.02"
+   },
+   {
+    "wall_ms": 44.1,
+    "process_cpu_ms": 104,
+    "threads_cpu_ms": 87.9,
+    "by_thread": {
+     "main": 33.4,
+     "rune-main": 13.4,
+     "rune-gpu-warm": 32.6,
+     "Bun Pool 0": 0.6,
+     "mi-scavenger": 0.2,
+     "Bun Pool 1": 0.1,
+     "blocking-1": 0.2,
+     "async-io": 0.1,
+     "rune-inspect-sn": 0.1,
+     "rune-inspect-ac": 0.1,
+     "JITWorker": 2.6,
+     "gmain": 0.0,
+     "rune-cpu-paint-": 3.6,
+     "JSCWarmUp": 0.2,
+     "rune-a11y-statu": 0.4,
+     "rune-gpu-window": 0.1,
+     "blocking-2": 0.0,
+     "zbus::Connectio": 0.1,
+     "fs.watch": 0.1
+    },
+    "marks": [
+     {
+      "name": "worker-start",
+      "t": 29.8,
+      "thr": 24.7,
+      "proc": 72.3
+     },
+     {
+      "name": "bundle-evaluated",
+      "t": 31.6,
+      "thr": 26.5,
+      "proc": 77.9
+     },
+     {
+      "name": "db-ready",
+      "t": 33.5,
+      "thr": 28.4,
+      "proc": 81.2
+     },
+     {
+      "name": "connected",
+      "t": 33.6,
+      "thr": 28.5,
+      "proc": 81.3
+     },
+     {
+      "name": "render-called",
+      "t": 33.8,
+      "thr": 28.7,
+      "proc": 82.6
+     },
+     {
+      "name": "commit-start",
+      "t": 37.1,
+      "thr": 32.1,
+      "proc": 89.4
+     },
+     {
+      "name": "commit-end",
+      "t": 37.8,
+      "thr": 32.4,
+      "proc": 92.5
+     }
+    ],
+    "rune_marks": {
+     "cpu.side": 28.8,
+     "frame.first.cpu": 29.6,
+     "frame.first.layout": 29.2,
+     "frame.first.masks": 29.2,
+     "frame.first.painted": 29.5,
+     "frame.first.presented": 29.6,
+     "gpu.window.start": 30.0,
+     "input.ready": 29.7,
+     "loop.built": 15.2,
+     "loop.resumed": 15.5,
+     "loop.run": 15.5,
+     "text.begin": 24.3,
+     "text.complete": 29.6,
+     "text.fonts": 26.5,
+     "window.a11y": 30.0,
+     "window.create": 27.9,
+     "window.created": 28.8,
+     "window.frame_installed": 28.1,
+     "window.framed": 28.1,
+     "window.native": 28.1
+    },
+    "load": "0.02"
+   }
+  ],
+  "wall_ms": {
+   "n": 7,
+   "min": 44.1,
+   "median": 45.8,
+   "max": 47.8
+  },
+  "cpu_ms": {
+   "n": 7,
+   "min": 104,
+   "median": 106,
+   "max": 118
+  },
+  "threads_cpu_ms": {
+   "n": 7,
+   "min": 86.1,
+   "median": 87.9,
+   "max": 98.5
+  }
+ },
+ "memory": {
+  "800x600": {
+   "pss_kb": [
+    167086,
+    227272,
+    286908
+   ],
+   "pss_kb_1": 167086,
+   "loads": [
+    "0.02",
+    "0.02",
+    "0.02"
+   ],
+   "js_heap_bytes": 2708865,
+   "rss_bytes_1": 178249728,
+   "threads_1": 46,
+   "smaps_1": {
+    "malloc main heap ([heap])": {
+     "pss": 35932,
+     "private": 35932,
+     "shared": 0,
+     "rss": 35932,
+     "maps": 2
+    },
+    "shared libraries": {
+     "pss": 19848,
+     "private": 4740,
+     "shared": 49784,
+     "rss": 54524,
+     "maps": 189
+    },
+    "anon: other (JS heaps, mmap'd allocations)": {
+     "pss": 14980,
+     "private": 14980,
+     "shared": 0,
+     "rss": 14980,
+     "maps": 71
+    },
+    "runtime binary": {
+     "pss": 12476,
+     "private": 720,
+     "shared": 35184,
+     "rss": 35904,
+     "maps": 5
+    },
+    "addon (.node)": {
+     "pss": 10592,
+     "private": 1088,
+     "shared": 28516,
+     "rss": 29604,
+     "maps": 4
+    },
+    "shared buffers (memfd/shm)": {
+     "pss": 2642,
+     "private": 1464,
+     "shared": 2412,
+     "rss": 3876,
+     "maps": 15
+    },
+    "main stack": {
+     "pss": 64,
+     "private": 64,
+     "shared": 0,
+     "rss": 64,
+     "maps": 1
+    },
+    "other files": {
+     "pss": 34,
+     "private": 0,
+     "shared": 116,
+     "rss": 116,
+     "maps": 2
+    },
+    "anon: thread-stack-sized": {
+     "pss": 32,
+     "private": 32,
+     "shared": 0,
+     "rss": 32,
+     "maps": 1
+    },
+    "kernel/special": {
+     "pss": 0,
+     "private": 0,
+     "shared": 12,
+     "rss": 12,
+     "maps": 2
+    }
+   },
+   "marginal_kb_2": 60186,
+   "marginal_kb_3": 59636
+  },
+  "1920x1080": {
+   "pss_kb": [
+    179100,
+    252990,
+    325908
+   ],
+   "pss_kb_1": 179100,
+   "loads": [
+    "0.02",
+    "0.02",
+    "0.02"
+   ],
+   "js_heap_bytes": 2708627,
+   "rss_bytes_1": 189464576,
+   "threads_1": 47,
+   "smaps_1": {
+    "malloc main heap ([heap])": {
+     "pss": 34968,
+     "private": 34968,
+     "shared": 0,
+     "rss": 34968,
+     "maps": 2
+    },
+    "shared libraries": {
+     "pss": 19848,
+     "private": 4740,
+     "shared": 49784,
+     "rss": 54524,
+     "maps": 189
+    },
+    "shared buffers (memfd/shm)": {
+     "pss": 16248,
+     "private": 16228,
+     "shared": 96,
+     "rss": 16324,
+     "maps": 15
+    },
+    "anon: other (JS heaps, mmap'd allocations)": {
+     "pss": 14576,
+     "private": 14576,
+     "shared": 0,
+     "rss": 14576,
+     "maps": 70
+    },
+    "runtime binary": {
+     "pss": 12444,
+     "private": 720,
+     "shared": 35120,
+     "rss": 35840,
+     "maps": 5
+    },
+    "addon (.node)": {
+     "pss": 10592,
+     "private": 1088,
+     "shared": 28516,
+     "rss": 29604,
+     "maps": 4
+    },
+    "main stack": {
+     "pss": 68,
+     "private": 68,
+     "shared": 0,
+     "rss": 68,
+     "maps": 1
+    },
+    "other files": {
+     "pss": 40,
+     "private": 0,
+     "shared": 116,
+     "rss": 116,
+     "maps": 2
+    },
+    "anon: thread-stack-sized": {
+     "pss": 32,
+     "private": 32,
+     "shared": 0,
+     "rss": 32,
+     "maps": 1
+    },
+    "kernel/special": {
+     "pss": 0,
+     "private": 0,
+     "shared": 12,
+     "rss": 12,
+     "maps": 2
+    }
+   },
+   "marginal_kb_2": 73890,
+   "marginal_kb_3": 72918
+  }
+ },
+ "load_after": [
+  "0.02",
+  "0.12",
+  "0.60"
+ ]
+}

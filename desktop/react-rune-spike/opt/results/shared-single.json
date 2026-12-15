@@ -1,0 +1,149 @@
+{
+ "config": "single",
+ "load_before": [
+  "0.31",
+  "1.28",
+  "2.26"
+ ],
+ "node": {
+  "shared": [
+   {
+    "apps": 1,
+    "pss_kb": 64631,
+    "threads": 8,
+    "all_committed_ms": 80
+   },
+   {
+    "apps": 2,
+    "pss_kb": 75675,
+    "threads": 9,
+    "all_committed_ms": 111
+   },
+   {
+    "apps": 3,
+    "pss_kb": 85744,
+    "threads": 10,
+    "all_committed_ms": 123
+   },
+   {
+    "apps": 4,
+    "pss_kb": 99900,
+    "threads": 11,
+    "all_committed_ms": 138
+   },
+   {
+    "apps": 5,
+    "pss_kb": 109471,
+    "threads": 12,
+    "all_committed_ms": 152
+   }
+  ],
+  "separate_processes": [
+   {
+    "apps": 1,
+    "pss_kb": 64808
+   },
+   {
+    "apps": 2,
+    "pss_kb": 88042
+   },
+   {
+    "apps": 3,
+    "pss_kb": 111986
+   },
+   {
+    "apps": 4,
+    "pss_kb": 134368
+   },
+   {
+    "apps": 5,
+    "pss_kb": 158092
+   }
+  ],
+  "marginal_shared_kb": [
+   11044,
+   10069,
+   14156,
+   9571
+  ],
+  "marginal_separate_kb": [
+   23234,
+   23944,
+   22382,
+   23724
+  ]
+ },
+ "bun": {
+  "shared": [
+   {
+    "apps": 1,
+    "pss_kb": 54489,
+    "threads": 9,
+    "all_committed_ms": 93
+   },
+   {
+    "apps": 2,
+    "pss_kb": 64613,
+    "threads": 10,
+    "all_committed_ms": 114
+   },
+   {
+    "apps": 3,
+    "pss_kb": 76049,
+    "threads": 11,
+    "all_committed_ms": 129
+   },
+   {
+    "apps": 4,
+    "pss_kb": 85697,
+    "threads": 12,
+    "all_committed_ms": 145
+   },
+   {
+    "apps": 5,
+    "pss_kb": 99196,
+    "threads": 13,
+    "all_committed_ms": 162
+   }
+  ],
+  "separate_processes": [
+   {
+    "apps": 1,
+    "pss_kb": 54392
+   },
+   {
+    "apps": 2,
+    "pss_kb": 73056
+   },
+   {
+    "apps": 3,
+    "pss_kb": 91698
+   },
+   {
+    "apps": 4,
+    "pss_kb": 108063
+   },
+   {
+    "apps": 5,
+    "pss_kb": 124018
+   }
+  ],
+  "marginal_shared_kb": [
+   10124,
+   11436,
+   9648,
+   13499
+  ],
+  "marginal_separate_kb": [
+   18664,
+   18642,
+   16365,
+   15955
+  ]
+ },
+ "load_after": [
+  "0.11",
+  "1.04",
+  "2.12"
+ ]
+}
