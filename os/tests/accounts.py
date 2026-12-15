@@ -13,7 +13,8 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), A, B-power, B-restart, B-frontend, CDE, F,
-P-power (P-power-1, -2, -3 in the full run: one job each), P-kill.
+P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
+and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
 during a request, as homed was (spec 26 section 12).
 --short runs the per-build version of spec 04 section 14.1: 50 rounds and
@@ -58,7 +59,7 @@ B_SHORT_SPLIT = {"power": 7, "restart": 7, "frontend": 6}
 # Where a password change (spec 26 section 6.1) is interrupted: after each
 # step 1 to 7, and "in7", inside step 7 (the old slot's destruction): the
 # service is held after step 6 and let go, and the interruption follows a
-# random 0 to 10 ms later (if the change has ended by then, the attempt did
+# random 0 to 5 ms later (if the change has ended by then, the attempt did
 # not land and is tried again). Which password must open the folder afterwards:
 # the old one before the commit at step 4, the new one from it.
 P_STEPS = [1, 2, 3, 4, 5, 6, 7, "in7"]
@@ -906,6 +907,11 @@ def part_p(kind, name):
     (fail condition X); the recovery key must still open it; then the usual
     check of every user (files, lock, sign-out)."""
     n = COUNTS["P_power" if kind == "power" else "P_kill"]
+    if kind == "kill" and name != "P-kill":
+        # The full count of kills is split over two jobs (P-kill-1, -2), so
+        # each fits in a hosted runner's six hours; together they are the
+        # full count.
+        n = -(-n // 2)
     b = new_box(name)
     cal = b.ag("calibrate", timeout=900)["result"]
     dur = sorted(cal["passwd"])[len(cal["passwd"]) // 2]
@@ -937,7 +943,7 @@ def part_p(kind, name):
         if how != "step":
             after = f"{random.uniform(0.0, 0.95) * max(dur, 0.02):.4f}"
         elif step == "in7":
-            after = f"step:6+{random.uniform(0.0, 0.01):.4f}"
+            after = f"step:6+{random.uniform(0.0, 0.005):.4f}"
         else:
             after = f"step:{step}"
         interrupt = "power" if kind == "power" else "kill"
@@ -1015,6 +1021,8 @@ PARTS = {"O": part_o, "A": part_a, "B-power": lambda: part_b("power"), "B-restar
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
     PARTS[f"P-power-{_j}"] = (lambda j: lambda: part_p("power", f"P-power-{j}"))(_j)
+for _j in (1, 2):
+    PARTS[f"P-kill-{_j}"] = (lambda j: lambda: part_p("kill", f"P-kill-{j}"))(_j)
 
 
 def main():

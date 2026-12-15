@@ -604,9 +604,23 @@ def cmd_op(opid, kind, user, newpw=None, interrupt=None, after=None):
             mark(f"OP CUT {opid}")
             time.sleep(3600)
         mark(f"OP KILL {opid} {interrupt}")
+        if interrupt == "kill" and pid:
+            # Part P: SIGKILL straight to the service's main process, so the
+            # kill lands within microseconds of the chosen moment (systemctl
+            # takes milliseconds, longer than steps 7 and 8 together); then
+            # systemctl, as before, for anything else in its cgroup.
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         subprocess.run(["sh", "-c", KILLS[interrupt]], capture_output=True)
         kill["done_ns"] = time.time_ns()
 
+    pid = 0
+    if interrupt == "kill":
+        r = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", "rouge-accounts.service"],
+                           capture_output=True, text=True)
+        pid = int(r.stdout.strip() or 0)
     mark(f"OP START {opid} {kind} {user}")
     t_start = time.time_ns()
     th = None

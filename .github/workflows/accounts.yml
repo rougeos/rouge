@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill"]') || '["O","short"]') }}
+        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -160,7 +160,7 @@ jobs:
           for f in reports/report-accounts-*/results/stress-results.txt; do cat "$f"; done
         } | tee out/stress-results.txt
         want="A B-power B-restart B-frontend C D E F P-power P-kill"
-        [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill"
+        [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
           want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//')
