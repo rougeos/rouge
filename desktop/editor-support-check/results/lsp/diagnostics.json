@@ -1,0 +1,1202 @@
+{
+ "misspelt-attribute": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "                class: \"primary\",",
+   "new": "                clas: \"primary\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.4,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-12987563826445212077.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `class` with a similar name: `class`",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-14814446680077821256.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.23,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-15299229766135061134.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `class` with a similar name: `class`",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-6760334429831783574.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-15443304774379972215.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `class` with a similar name: `class`",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `clas` found for struct `ElementBuilder<Tag, Attributes, Children>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-13440514332549148775.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "29:17-29:21",
+       "span_text": "clas"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "misspelt-element": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "        h1 { \"Basics\" }",
+   "new": "        hh1 { \"Basics\" }"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.8,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no variant, associated function, or constant named `hh1` found for enum `dioxus_native::prelude::html` in the current scope\nvariant, associated function, or constant not found in `dioxus_native::prelude::html`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is an associated constant `h1` with a similar name: `h1`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.82,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no variant, associated function, or constant named `hh1` found for enum `dioxus_native::prelude::html` in the current scope\nvariant, associated function, or constant not found in `dioxus_native::prelude::html`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is an associated constant `h1` with a similar name: `h1`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no variant, associated function, or constant named `hh1` found for enum `dioxus_native::prelude::html` in the current scope\nvariant, associated function, or constant not found in `dioxus_native::prelude::html`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is an associated constant `h1` with a similar name: `h1`",
+       "range": "24:9-24:12",
+       "span_text": "hh1"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "misspelt-prop": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "selected: ui.selected_task == Some(task.id),",
+   "new": "selectd: ui.selected_task == Some(task.id),"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-7737809187921427799.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "method `selectd` not found for this struct",
+       "range": "110:1-110:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `selected` with a similar name: `selected`",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-2013362845071725647.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.8,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-136693254736972545.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "method `selectd` not found for this struct",
+       "range": "110:1-110:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `selected` with a similar name: `selected`",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-14538012009525234329.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.63,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/75c26091b3585b19/out/rouge_dx_demo-75c26091b3585b19.long-type-5529931248261985559.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "method `selectd` not found for this struct",
+       "range": "110:1-110:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `selected` with a similar name: `selected`",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `selectd` found for struct `TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>` in the current scope\nthe full name for the type has been written to '~/target/kit-spike-dioxus/debug/build/demo/bd11e04a7fffa3c3/out/rouge_dx_demo-bd11e04a7fffa3c3.long-type-15912555352402132688.txt'\nconsider using `--verbose` to print the full type name to the console",
+       "range": "62:29-62:36",
+       "span_text": "selectd"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "missing-prop": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "                            selected: ui.selected_task == Some(task.id),\n",
+   "new": ""
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "deprecated",
+       "severity": 2,
+       "message": "use of deprecated method `tasks::TaskRowPropsBuilder::<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>::build`: Missing required field selected\n`#[warn(deprecated)]` on by default",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 1,
+       "message": "this method takes 1 argument but 0 arguments were supplied\nargument #1 of type `TaskRowPropsBuilder_Error_Missing_required_field_selected` is missing",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "the `build` call is resolved to the method in `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>`, shadowing the methods of the same name on `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((), __selected)>`",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "method defined here",
+       "range": "109:1-109:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "you might have meant to call the other method; you can use the fully-qualified path to call it explicitly: `TaskRowPropsBuilder::build(`, `)`",
+       "range": "35:5-35:5",
+       "span_text": ""
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "provide the argument: `(/* TaskRowPropsBuilder_Error_Missing_required_field_selected */)`",
+       "range": "62:26-62:26",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "deprecated",
+       "severity": 2,
+       "message": "use of deprecated method `tasks::TaskRowPropsBuilder::<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>::build`: Missing required field selected\n`#[warn(deprecated)]` on by default",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 1,
+       "message": "this method takes 1 argument but 0 arguments were supplied\nargument #1 of type `TaskRowPropsBuilder_Error_Missing_required_field_selected` is missing",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "the `build` call is resolved to the method in `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>`, shadowing the methods of the same name on `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((), __selected)>`",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "method defined here",
+       "range": "109:1-109:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "you might have meant to call the other method; you can use the fully-qualified path to call it explicitly: `TaskRowPropsBuilder::build(`, `)`",
+       "range": "35:5-35:5",
+       "span_text": ""
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "provide the argument: `(/* TaskRowPropsBuilder_Error_Missing_required_field_selected */)`",
+       "range": "62:26-62:26",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.03,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "deprecated",
+       "severity": 2,
+       "message": "use of deprecated method `tasks::TaskRowPropsBuilder::<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>::build`: Missing required field selected\n`#[warn(deprecated)]` on by default",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 1,
+       "message": "this method takes 1 argument but 0 arguments were supplied\nargument #1 of type `TaskRowPropsBuilder_Error_Missing_required_field_selected` is missing",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "the `build` call is resolved to the method in `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((livedb::RowRef<model::Task>,), ())>`, shadowing the methods of the same name on `tasks::TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((), __selected)>`",
+       "range": "59:33-62:26",
+       "span_text": "{ …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "method defined here",
+       "range": "109:1-109:13",
+       "span_text": "#[component]"
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "you might have meant to call the other method; you can use the fully-qualified path to call it explicitly: `TaskRowPropsBuilder::build(`, `)`",
+       "range": "35:5-35:5",
+       "span_text": ""
+      },
+      {
+       "source": "rustc",
+       "code": "E0061",
+       "severity": 4,
+       "message": "provide the argument: `(/* TaskRowPropsBuilder_Error_Missing_required_field_selected */)`",
+       "range": "62:26-62:26",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "wrong-prop-type": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "selected: ui.selected_task == Some(task.id),",
+   "new": "selected: \"yes\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.23,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "this return type influences the call expression's return type",
+       "range": "20:25-20:32",
+       "span_text": "Element"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the return type of this call is `&'static str` due to the type of the argument passed",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\narguments to this method are incorrect",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nthis is found to be of type `bool`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\n`match` arms have incompatible types",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dioxus-vdom-0.8.0-alpha.4/src/hotreload_utils.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.42,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "this return type influences the call expression's return type",
+       "range": "20:25-20:32",
+       "span_text": "Element"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the return type of this call is `&'static str` due to the type of the argument passed",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\narguments to this method are incorrect",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nthis is found to be of type `bool`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\n`match` arms have incompatible types",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dioxus-vdom-0.8.0-alpha.4/src/hotreload_utils.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.62,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "this return type influences the call expression's return type",
+       "range": "20:25-20:32",
+       "span_text": "Element"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the return type of this call is `&'static str` due to the type of the argument passed",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\narguments to this method are incorrect",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nexpected `bool`, found `&str`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\nthis is found to be of type `bool`",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "`match` arms have incompatible types\n`match` arms have incompatible types",
+       "range": "35:5-76:6",
+       "span_text": "rsx! { …"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/dioxus-vdom-0.8.0-alpha.4/src/hotreload_utils.rs": 1
+     }
+    }
+   }
+  ]
+ },
+ "expr-type-error": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "disabled: count() == 0,",
+   "new": "disabled: count() == \"zero\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.01,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0277",
+       "severity": 1,
+       "message": "can't compare `{integer}` with `&str`\nthe trait `PartialEq<&str>` is not implemented for `{integer}`\nthe following other types implement trait `PartialEq<Rhs>`:\n  `f128` implements `PartialEq`\n  `f16` implements `PartialEq`\n  `f32` implements `PartialEq<serde_json::value::Value>`\n  `f32` implements `PartialEq`\n  `f64` implements `PartialEq<serde_json::value::Value>`\n  `f64` implements `PartialEq`\n  `i128` implements `PartialEq`\n  `i16` implements `PartialEq<serde_json::value::Value>`\nand 22 othe",
+       "range": "35:35-35:37",
+       "span_text": "=="
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 3.64,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0277",
+       "severity": 1,
+       "message": "can't compare `{integer}` with `&str`\nthe trait `PartialEq<&str>` is not implemented for `{integer}`\nthe following other types implement trait `PartialEq<Rhs>`:\n  `f128` implements `PartialEq`\n  `f16` implements `PartialEq`\n  `f32` implements `PartialEq<serde_json::value::Value>`\n  `f32` implements `PartialEq`\n  `f64` implements `PartialEq<serde_json::value::Value>`\n  `f64` implements `PartialEq`\n  `i128` implements `PartialEq`\n  `i16` implements `PartialEq<serde_json::value::Value>`\nand 22 othe",
+       "range": "35:35-35:37",
+       "span_text": "=="
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.44,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0277",
+       "severity": 1,
+       "message": "can't compare `{integer}` with `&str`\nthe trait `PartialEq<&str>` is not implemented for `{integer}`\nthe following other types implement trait `PartialEq<Rhs>`:\n  `f128` implements `PartialEq`\n  `f16` implements `PartialEq`\n  `f32` implements `PartialEq<serde_json::value::Value>`\n  `f32` implements `PartialEq`\n  `f64` implements `PartialEq<serde_json::value::Value>`\n  `f64` implements `PartialEq`\n  `i128` implements `PartialEq`\n  `i16` implements `PartialEq<serde_json::value::Value>`\nand 22 othe",
+       "range": "35:35-35:37",
+       "span_text": "=="
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "syntax-expr": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "onclick: move |_| count += 1,",
+   "new": "onclick: move |_| count += ,"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.01,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected an expression",
+       "range": "30:44-30:45",
+       "span_text": ","
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 2,
+       "message": "unused import: `std::time::Duration`\n`#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default",
+       "range": "3:5-3:24",
+       "span_text": "std::time::Duration"
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 4,
+       "message": "remove the whole `use` item",
+       "range": "3:1-4:1",
+       "span_text": "use std::time::Duration; …"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.8,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected an expression",
+       "range": "30:44-30:45",
+       "span_text": ","
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 2,
+       "message": "unused import: `std::time::Duration`\n`#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default",
+       "range": "3:5-3:24",
+       "span_text": "std::time::Duration"
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 4,
+       "message": "remove the whole `use` item",
+       "range": "3:1-4:1",
+       "span_text": "use std::time::Duration; …"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected an expression",
+       "range": "30:44-30:45",
+       "span_text": ","
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 2,
+       "message": "unused import: `std::time::Duration`\n`#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default",
+       "range": "3:5-3:24",
+       "span_text": "std::time::Duration"
+      },
+      {
+       "source": "rustc",
+       "code": "unused_imports",
+       "severity": 4,
+       "message": "remove the whole `use` item",
+       "range": "3:1-4:1",
+       "span_text": "use std::time::Duration; …"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "syntax-rsx": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "section { class: \"card row\",\n            p {",
+   "new": "section { class \"card row\",\n            p {"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.21,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "Attributes must be separated by commas\n= help: Did you forget a comma?",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      },
+      {
+       "source": "rustc",
+       "code": "E0425",
+       "severity": 1,
+       "message": "cannot find value `class` in this scope\nnot found in this scope",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.8,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "Attributes must be separated by commas\n= help: Did you forget a comma?",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      },
+      {
+       "source": "rustc",
+       "code": "E0425",
+       "severity": 1,
+       "message": "cannot find value `class` in this scope\nnot found in this scope",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.0,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "Attributes must be separated by commas\n= help: Did you forget a comma?",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      },
+      {
+       "source": "rustc",
+       "code": "E0425",
+       "severity": 1,
+       "message": "cannot find value `class` in this scope\nnot found in this scope",
+       "range": "25:19-25:24",
+       "span_text": "class"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "tw-unknown-class": {
+  "file": "crates/style-demo/src/screen.rs",
+  "edit": {
+   "old": "tw!(\"text-sm text-muted\")",
+   "new": "tw!(\"text-sm text-mutd\")"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "unknown utility class `text-mutd` (not generated by the kit's stylesheet)",
+       "range": "23:56-23:75",
+       "span_text": "\"text-sm text-mutd\""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 3.23,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "unknown utility class `text-mutd` (not generated by the kit's stylesheet)",
+       "range": "23:56-23:75",
+       "span_text": "\"text-sm text-mutd\""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 2.03,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "unknown utility class `text-mutd` (not generated by the kit's stylesheet)",
+       "range": "23:56-23:75",
+       "span_text": "\"text-sm text-mutd\""
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "baseline-type-error-outside": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "    let mut loading = use_signal(|| false);\n",
+   "new": "    let mut loading = use_signal(|| false);\n    let _x: u32 = \"text\";\n"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.82,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `u32`, found `&str`",
+       "range": "22:19-22:25",
+       "span_text": "\"text\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "expected due to this",
+       "range": "22:13-22:16",
+       "span_text": "u32"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `u32`, found `&str`",
+       "range": "22:19-22:25",
+       "span_text": "\"text\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "expected due to this",
+       "range": "22:13-22:16",
+       "span_text": "u32"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": null
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `u32`, found `&str`",
+       "range": "22:19-22:25",
+       "span_text": "\"text\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "expected due to this",
+       "range": "22:13-22:16",
+       "span_text": "u32"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ }
+}

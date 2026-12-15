@@ -1,0 +1,9 @@
+{
+ "edits": 67,
+ "error": null,
+ "rust_statement_fixed": true,
+ "rsx_lines_after": [
+  "    id: \"counter-button\",",
+  "                                  class:    \"primary\"   ,"
+ ]
+}

@@ -1,0 +1,414 @@
+{
+ "builder-widget": {
+  "what": "BUILDER: widget type name",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 14,
+   "character": 25
+  },
+  "count": 610,
+  "typed_prefix": "Butt",
+  "shown_after_filter": 5,
+  "expected": "Button",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "Button",
+    22,
+    "Button"
+   ],
+   [
+    "ButtonsType",
+    13,
+    "ButtonsType"
+   ],
+   [
+    "BinLayout",
+    22,
+    "BinLayout"
+   ],
+   [
+    "BoxLayout",
+    22,
+    "BoxLayout"
+   ],
+   [
+    "BuilderListItemFactory",
+    22,
+    "BuilderListItemFactory"
+   ]
+  ],
+  "elapsed_s": 3.723
+ },
+ "builder-attr": {
+  "what": "BUILDER: attribute-like builder method",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 14,
+   "character": 61
+  },
+  "count": 59,
+  "typed_prefix": "css_cla",
+  "shown_after_filter": 1,
+  "expected": "css_classes",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "css_classes(…)",
+    2,
+    "fn(self, impl Into<StrV>) -> ButtonBuilder"
+   ]
+  ],
+  "elapsed_s": 1.017
+ },
+ "builder-attr-dot": {
+  "what": "BUILDER: all builder methods after a dot",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 14,
+   "character": 54
+  },
+  "count": 61,
+  "typed_prefix": "",
+  "shown_after_filter": 61,
+  "expected": "css_classes",
+  "expected_present": true,
+  "expected_rank_after_filter": 8,
+  "top_after_filter": [
+   [
+    "can_shrink(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "child(…)",
+    2,
+    "fn(self, &impl IsA<Widget>) -> ButtonBuilder"
+   ],
+   [
+    "has_frame(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "icon_name(…)",
+    2,
+    "fn(self, impl Into<GString>) -> ButtonBuilder"
+   ],
+   [
+    "label(…)",
+    2,
+    "fn(self, impl Into<GString>) -> ButtonBuilder"
+   ],
+   [
+    "use_underline(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "can_focus(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "can_target(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "css_classes(…)",
+    2,
+    "fn(self, impl Into<StrV>) -> ButtonBuilder"
+   ],
+   [
+    "css_name(…)",
+    2,
+    "fn(self, impl Into<GString>) -> ButtonBuilder"
+   ],
+   [
+    "cursor(…)",
+    2,
+    "fn(self, &Cursor) -> ButtonBuilder"
+   ],
+   [
+    "focus_on_click(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "focusable(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ],
+   [
+    "halign(…)",
+    2,
+    "fn(self, Align) -> ButtonBuilder"
+   ],
+   [
+    "has_tooltip(…)",
+    2,
+    "fn(self, bool) -> ButtonBuilder"
+   ]
+  ],
+  "elapsed_s": 0.242
+ },
+ "builder-event": {
+  "what": "BUILDER: event handler name",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 18,
+   "character": 26
+  },
+  "count": 369,
+  "typed_prefix": "connect_cli",
+  "shown_after_filter": 11,
+  "expected": "connect_clicked",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "connect_clicked",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_local_id",
+    2,
+    "fn(&self, SignalId, Option<Quark>, bool, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_closure",
+    2,
+    "fn(&self, &str, bool, RustClosure) -> SignalHandlerId"
+   ],
+   [
+    "connect_closure_id",
+    2,
+    "fn(&self, SignalId, Option<Quark>, bool, RustClosure) -> SignalHandlerId"
+   ],
+   [
+    "connect_css_classes_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_focus_on_click_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_focusable_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_receives_default_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_scale_factor_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_child_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ],
+   [
+    "connect_accessible_role_notify",
+    2,
+    "fn(&self, F) -> SignalHandlerId"
+   ]
+  ],
+  "elapsed_s": 0.144
+ },
+ "builder-var": {
+  "what": "BUILDER: variable in a closure",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 19,
+   "character": 15
+  },
+  "count": 531,
+  "typed_prefix": "cou",
+  "shown_after_filter": 25,
+  "expected": "count",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "count",
+    6,
+    "Rc<Cell<i32>, Global>"
+   ],
+   [
+    "counter_view()",
+    3,
+    "fn() -> Box"
+   ],
+   [
+    "Counts(…)",
+    20,
+    "Counts(usize, usize)"
+   ],
+   [
+    "CellLayoutExt",
+    8,
+    null
+   ],
+   [
+    "ContentProviderExtManual",
+    8,
+    null
+   ],
+   [
+    "ConverterExtManual",
+    8,
+    null
+   ],
+   [
+    "ConverterInputStreamExt",
+    8,
+    null
+   ],
+   [
+    "ConverterOutputStreamExt",
+    8,
+    null
+   ],
+   [
+    "column!(…)",
+    3,
+    "macro_rules! column"
+   ],
+   [
+    "CorruptImage",
+    20,
+    "CorruptImage"
+   ],
+   [
+    "ColorChooserWidgetBuilder",
+    22,
+    "ColorChooserWidgetBuilder"
+   ],
+   [
+    "CAIRO_FT_SYNTHESIZE_OBLIQUE",
+    21,
+    "u32"
+   ],
+   [
+    "cairo_font_options_equal(…)",
+    3,
+    "unsafe fn(*const cairo_font_options_t, *const cairo_font_options_t) -> cairo_bool_t"
+   ],
+   [
+    "cairo_set_source_rgb(…)",
+    3,
+    "unsafe fn(*mut cairo_t, f64, f64, f64)"
+   ],
+   [
+    "cairo_surface_create_similar(…)",
+    3,
+    "unsafe fn(*mut cairo_surface_t, i32, i32, i32) -> *mut cairo_surface_t"
+   ]
+  ],
+  "elapsed_s": 0.787
+ },
+ "builder-closure-method": {
+  "what": "BUILDER: method inside a closure body",
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 20,
+   "character": 24
+  },
+  "count": 419,
+  "typed_prefix": "set_la",
+  "shown_after_filter": 40,
+  "expected": "set_label",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "set_label",
+    2,
+    "fn(&self, &str)"
+   ],
+   [
+    "set_layout_manager",
+    2,
+    "fn(&self, Option<impl IsA<LayoutManager>>)"
+   ],
+   [
+    "selection_bounds",
+    2,
+    "fn(&self) -> Option<(i32, i32)>"
+   ],
+   [
+    "select_region",
+    2,
+    "fn(&self, i32, i32)"
+   ],
+   [
+    "set_attributes",
+    2,
+    "fn(&self, Option<&AttrList>)"
+   ],
+   [
+    "set_ellipsize",
+    2,
+    "fn(&self, EllipsizeMode)"
+   ],
+   [
+    "set_extra_menu",
+    2,
+    "fn(&self, Option<&impl IsA<MenuModel>>)"
+   ],
+   [
+    "set_justify",
+    2,
+    "fn(&self, Justification)"
+   ],
+   [
+    "set_lines",
+    2,
+    "fn(&self, i32)"
+   ],
+   [
+    "set_markup",
+    2,
+    "fn(&self, &str)"
+   ],
+   [
+    "set_markup_with_mnemonic",
+    2,
+    "fn(&self, &str)"
+   ],
+   [
+    "set_max_width_chars",
+    2,
+    "fn(&self, i32)"
+   ],
+   [
+    "set_mnemonic_widget",
+    2,
+    "fn(&self, Option<&impl IsA<Widget>>)"
+   ],
+   [
+    "set_natural_wrap_mode",
+    2,
+    "fn(&self, NaturalWrapMode)"
+   ],
+   [
+    "set_selectable",
+    2,
+    "fn(&self, bool)"
+   ]
+  ],
+  "elapsed_s": 0.213
+ }
+}

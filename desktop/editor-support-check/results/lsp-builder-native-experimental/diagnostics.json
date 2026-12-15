@@ -1,0 +1,137 @@
+{
+ "builder-misspelt-method": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".css_classes([\"primary\"])",
+   "new": ".css_clases([\"primary\"])"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "builder-wrong-type": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".spacing(8).build()",
+   "new": ".spacing(\"8\").build()"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "builder-closure-type-error": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": "count.set(count.get() + 1);",
+   "new": "count.set(\"one\");"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "builder-syntax-error": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".spacing(8).build()",
+   "new": ".spacing(8,,).build()"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.052,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.013,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.008,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

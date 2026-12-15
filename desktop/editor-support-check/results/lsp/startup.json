@@ -1,0 +1,55 @@
+{
+ "quiescent_after_s": 238.2,
+ "initial_cargo_check_done_after_s": 291.7,
+ "progress": {
+  "rustAnalyzer/Fetching": {
+   "title": "Fetching",
+   "begin_s": 228.9,
+   "end_s": 229.2
+  },
+  "rustAnalyzer/Building CrateGraph": {
+   "title": "Building CrateGraph",
+   "begin_s": 228.0,
+   "end_s": 228.1
+  },
+  "rustAnalyzer/Roots Scanned": {
+   "title": "Roots Scanned",
+   "begin_s": 228.1,
+   "end_s": 228.7
+  },
+  "rustAnalyzer/Building compile-time-deps": {
+   "title": "Building compile-time-deps",
+   "begin_s": 1.4,
+   "end_s": 228.0
+  },
+  "rustAnalyzer/Loading proc-macros": {
+   "title": "Loading proc-macros",
+   "begin_s": 228.2,
+   "end_s": 228.7
+  },
+  "rustAnalyzer/cachePriming": {
+   "title": "Indexing",
+   "begin_s": 229.2,
+   "end_s": 238.1
+  },
+  "rust-analyzer/flycheck/0": {
+   "title": "cargo check",
+   "begin_s": 238.2,
+   "end_s": 291.7
+  }
+ },
+ "memory_after_ready": {
+  "rust-analyzer[193912]": {
+   "VmHWM": "3634296 kB",
+   "VmRSS": "3634140 kB"
+  },
+  "rust-analyzer-p[194057]": {
+   "VmHWM": "131288 kB",
+   "VmRSS": "104896 kB"
+  },
+  "rust-analyzer-p[194058]": {
+   "VmHWM": "89872 kB",
+   "VmRSS": "88272 kB"
+  }
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "builder-widget": {
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 14,
+   "character": 23
+  },
+  "token": "tton::builde",
+  "hover": "\n```rust\ngtk4::auto::button\n```\n\n```rust\npub struct Button { /* … */ }\n```\n\n---\n\nGLib type: GObject with reference counted clone semantics.",
+  "definition": [
+   {
+    "file": "…/gtk4-0.11.5/src/auto/button.rs",
+    "line": 24,
+    "text": "pub struct Button(Object<ffi::GtkButton, ffi::GtkButtonClass>) @extends Widget, @implements Accessible, Buildable, ConstraintTarget, Actionable;"
+   }
+  ]
+ },
+ "builder-attr": {
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 13,
+   "character": 60
+  },
+  "token": "s_classes([\"",
+  "hover": "\n```rust\ngtk4::auto::button::ButtonBuilder\n```\n\n```rust\npub fn css_classes(self, css_classes: impl Into<glib::StrV>) -> Self\n```",
+  "definition": [
+   {
+    "file": "…/gtk4-0.11.5/src/auto/button.rs",
+    "line": 163,
+    "text": "pub fn css_classes(self, css_classes: impl Into<glib::StrV>) -> Self {"
+   }
+  ]
+ },
+ "builder-event": {
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 18,
+   "character": 17
+  },
+  "token": "nnect_clicke",
+  "hover": "\n```rust\ngtk4::auto::button::ButtonExt\n```\n\n```rust\npub trait ButtonExt\npub fn connect_clicked<F>(&self, f: F) -> SignalHandlerId\nwhere\n    F: Fn(&Self) + 'static,\n    // Bounds from trait:\n    Self: IsA<Button> + 'static,\n```\n\n---\n\n`Self` = `Button`, `F` = `impl Fn(&Button)`",
+  "definition": [
+   {
+    "file": "…/gtk4-0.11.5/src/auto/button.rs",
+    "line": 513,
+    "text": "fn connect_clicked<F: Fn(&Self) + 'static>(&self, f: F) -> SignalHandlerId {"
+   }
+  ]
+ },
+ "builder-closure-var": {
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 19,
+   "character": 13
+  },
+  "token": "ount.set(cou",
+  "hover": "\n```rust\nlet count: Rc<Cell<i32>>\n```",
+  "definition": [
+   {
+    "file": "crates/demo/src/builder.rs",
+    "line": 18,
+    "text": "let count = count.clone();"
+   }
+  ]
+ },
+ "builder-closure-method": {
+  "file": "crates/demo/src/builder.rs",
+  "position": {
+   "line": 20,
+   "character": 20
+  },
+  "token": "t_label(&for",
+  "hover": "\n```rust\ngtk4::auto::label::Label\n```\n\n```rust\npub fn set_label(&self, str: &str)\n```",
+  "definition": [
+   {
+    "file": "…/gtk4-0.11.5/src/auto/label.rs",
+    "line": 320,
+    "text": "pub fn set_label(&self, str: &str) {"
+   }
+  ]
+ }
+}

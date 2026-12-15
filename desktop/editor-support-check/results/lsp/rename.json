@@ -1,0 +1,125 @@
+{
+ "component-at-definition": {
+  "prepare": {
+   "start": {
+    "line": 110,
+    "character": 3
+   },
+   "end": {
+    "line": 110,
+    "character": 10
+   }
+  },
+  "error": null,
+  "edits": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 59,
+    "old": "TaskRow",
+    "new": "TaskLine",
+    "context": "TaskRow {"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "old": "TaskRow",
+    "new": "TaskLine",
+    "context": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   }
+  ]
+ },
+ "component-at-use": {
+  "prepare": {
+   "start": {
+    "line": 58,
+    "character": 24
+   },
+   "end": {
+    "line": 58,
+    "character": 31
+   }
+  },
+  "error": null,
+  "edits": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 59,
+    "old": "TaskRow",
+    "new": "TaskLine",
+    "context": "TaskRow {"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "old": "TaskRow",
+    "new": "TaskLine",
+    "context": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   }
+  ]
+ },
+ "prop-at-definition": {
+  "prepare": {
+   "start": {
+    "line": 110,
+    "character": 31
+   },
+   "end": {
+    "line": 110,
+    "character": 39
+   }
+  },
+  "error": null,
+  "edits": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 62,
+    "old": "selected",
+    "new": "is_selected",
+    "context": "selected: ui.selected_task == Some(task.id),"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "old": "selected",
+    "new": "is_selected",
+    "context": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 118,
+    "old": "selected",
+    "new": "is_selected",
+    "context": "class: if selected { \"task selected\" } else { \"task\" },"
+   }
+  ]
+ },
+ "prop-at-use": {
+  "prepare": {
+   "start": {
+    "line": 61,
+    "character": 28
+   },
+   "end": {
+    "line": 61,
+    "character": 36
+   }
+  },
+  "error": null,
+  "edits": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 62,
+    "old": "selected",
+    "new": "is_selected",
+    "context": "selected: ui.selected_task == Some(task.id),"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "old": "selected",
+    "new": "is_selected",
+    "context": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   }
+  ]
+ }
+}

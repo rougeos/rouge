@@ -1,0 +1,16 @@
+### dx fmt on the unmodified basics.rs
+--- basics.rs	2026-12-14 16:23:07.106475839 -0800
++++ /tmp/edcheck-fmt.eoKy/orig-dxfmt.rs	2026-12-14 16:24:54.529029148 -0800
+@@ -69,7 +69,11 @@
+                         loading.set(false);
+                     });
+                 },
+-                if loading() { "Loading…" } else { "Load (async)" }
++                if loading() {
++                    "Loading…"
++                } else {
++                    "Load (async)"
++                }
+             }
+             span { id: "load-result", {loaded().unwrap_or_else(|| "Nothing loaded yet".into())} }
+         }

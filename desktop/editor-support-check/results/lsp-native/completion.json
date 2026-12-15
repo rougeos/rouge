@@ -1,0 +1,726 @@
+{
+ "elem-top": {
+  "what": "element name, top level of rsx",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 24,
+   "character": 12
+  },
+  "count": 207,
+  "typed_prefix": "butt",
+  "shown_after_filter": 1,
+  "expected": "button",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "button",
+    21,
+    "pub const button: dioxus_vdom::view::ElementBuilder<ButtonElement, (), ()>"
+   ]
+  ],
+  "elapsed_s": 0.701
+ },
+ "elem-nested": {
+  "what": "element name inside an element",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 25,
+   "character": 16
+  },
+  "count": 584,
+  "typed_prefix": "butt",
+  "shown_after_filter": 2,
+  "expected": "button",
+  "expected_present": false,
+  "expected_rank_after_filter": null,
+  "top_after_filter": [
+   [
+    "background_attachment",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesBackgroundAttachmentAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "border_image_outset",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesBorderImageOutsetAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ]
+  ],
+  "elapsed_s": 0.3
+ },
+ "attr": {
+  "what": "attribute name on <button>",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 19
+  },
+  "count": 596,
+  "typed_prefix": "cla",
+  "shown_after_filter": 9,
+  "expected": "class",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "class",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesClassAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "clear",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesClearAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "clear_side",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesClearSideAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "clip_path",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesClipPathAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "color_adjust",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesColorAdjustAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "color_interpolation",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesColorInterpolationAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "color_interpolation_filters",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesColorInterpolationFiltersAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "column_gap",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesColumnGapAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ],
+   [
+    "column_span",
+    2,
+    "fn(self, __DioxusAttributeValue) -> <__DioxusAttributeValue as IntoAttributeBuilderValue<Self, GlobalAttributesColumnSpanAttributeDescriptor, __DioxusAttributeMarker>>::Output"
+   ]
+  ],
+  "elapsed_s": 0.186
+ },
+ "attr-value-pos": {
+  "what": "attribute not valid on <button> (expect absent)",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 20
+  },
+  "count": 596,
+  "typed_prefix": "plac",
+  "shown_after_filter": 0,
+  "expected": "placeholder",
+  "expected_present": false,
+  "expected_rank_after_filter": null,
+  "top_after_filter": [],
+  "elapsed_s": 0.207
+ },
+ "event": {
+  "what": "event handler name",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 21
+  },
+  "count": 596,
+  "typed_prefix": "ondbl",
+  "shown_after_filter": 2,
+  "expected": "ondoubleclick",
+  "expected_present": true,
+  "expected_rank_after_filter": 1,
+  "top_after_filter": [
+   [
+    "ondblclick",
+    2,
+    "fn(self, impl EventHandlerValue<MouseData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "ondoubleclick",
+    2,
+    "fn(self, impl EventHandlerValue<MouseData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ]
+  ],
+  "elapsed_s": 0.191
+ },
+ "event-on": {
+  "what": "event handler after `on`",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 18
+  },
+  "count": 597,
+  "typed_prefix": "on",
+  "shown_after_filter": 101,
+  "expected": "onclick",
+  "expected_present": true,
+  "expected_rank_after_filter": 56,
+  "top_after_filter": [
+   [
+    "onanimationstart",
+    2,
+    "fn(self, impl EventHandlerValue<AnimationData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "onanimationend",
+    2,
+    "fn(self, impl EventHandlerValue<AnimationData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "onanimationiteration",
+    2,
+    "fn(self, impl EventHandlerValue<AnimationData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "onbeforeinput",
+    2,
+    "fn(self, impl EventHandlerValue<BeforeInputData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncancel",
+    2,
+    "fn(self, impl EventHandlerValue<CancelData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncopy",
+    2,
+    "fn(self, impl EventHandlerValue<ClipboardData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncut",
+    2,
+    "fn(self, impl EventHandlerValue<ClipboardData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "onpaste",
+    2,
+    "fn(self, impl EventHandlerValue<ClipboardData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncompositionstart",
+    2,
+    "fn(self, impl EventHandlerValue<CompositionData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncompositionend",
+    2,
+    "fn(self, impl EventHandlerValue<CompositionData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "oncompositionupdate",
+    2,
+    "fn(self, impl EventHandlerValue<CompositionData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "ondrag",
+    2,
+    "fn(self, impl EventHandlerValue<DragData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "ondragend",
+    2,
+    "fn(self, impl EventHandlerValue<DragData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "ondragenter",
+    2,
+    "fn(self, impl EventHandlerValue<DragData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ],
+   [
+    "ondragexit",
+    2,
+    "fn(self, impl EventHandlerValue<DragData, __Marker>) -> <Self as AttributeBuilderTarget>::Output"
+   ]
+  ],
+  "elapsed_s": 0.239
+ },
+ "component": {
+  "what": "component name",
+  "file": "crates/demo/src/tasks.rs",
+  "position": {
+   "line": 40,
+   "character": 21
+  },
+  "count": 1428,
+  "typed_prefix": "TaskR",
+  "shown_after_filter": 18,
+  "expected": "TaskRow",
+  "expected_present": true,
+  "expected_rank_after_filter": 1,
+  "top_after_filter": [
+   [
+    "TaskRow {…}",
+    20,
+    "TaskRow {  }"
+   ],
+   [
+    "TaskRow(…)",
+    3,
+    "fn(TaskRowProps) -> Result<VNode, RenderError>"
+   ],
+   [
+    "TaskRowProps",
+    22,
+    "TaskRowProps"
+   ],
+   [
+    "TaskRowPropsBuilder",
+    22,
+    "TaskRowPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>"
+   ],
+   [
+    "TaskRowPropsBuilder_Error_Missing_required_field_selected",
+    13,
+    "TaskRowPropsBuilder_Error_Missing_required_field_selected"
+   ],
+   [
+    "TaskRowPropsBuilder_Error_Missing_required_field_task",
+    13,
+    "TaskRowPropsBuilder_Error_Missing_required_field_task"
+   ],
+   [
+    "TaskRowPropsBuilder_Error_Repeated_field_selected",
+    13,
+    "TaskRowPropsBuilder_Error_Repeated_field_selected"
+   ],
+   [
+    "TaskRowPropsBuilder_Error_Repeated_field_task",
+    13,
+    "TaskRowPropsBuilder_Error_Repeated_field_task"
+   ],
+   [
+    "TaskRowPropsBuilder_Optional",
+    8,
+    null
+   ],
+   [
+    "TaskRow_completions::",
+    9,
+    null
+   ],
+   [
+    "TasksScreen {…}",
+    20,
+    "TasksScreen {  }"
+   ],
+   [
+    "TaskDetailProps",
+    22,
+    "TaskDetailProps"
+   ],
+   [
+    "TaskDetailPropsBuilder",
+    22,
+    "TaskDetailPropsBuilder<__RenderFn, __ComponentMarker, TypedBuilderFields>"
+   ],
+   [
+    "TaskDetailPropsBuilder_Error_Missing_required_field_task",
+    13,
+    "TaskDetailPropsBuilder_Error_Missing_required_field_task"
+   ],
+   [
+    "TaskDetailPropsBuilder_Error_Repeated_field_task",
+    13,
+    "TaskDetailPropsBuilder_Error_Repeated_field_task"
+   ]
+  ],
+  "elapsed_s": 0.321
+ },
+ "prop": {
+  "what": "component prop name",
+  "file": "crates/demo/src/tasks.rs",
+  "position": {
+   "line": 61,
+   "character": 31
+  },
+  "count": 6,
+  "typed_prefix": "sel",
+  "shown_after_filter": 1,
+  "expected": "selected",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "selected",
+    2,
+    "fn(self, bool) -> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, (__task, (bool,))>"
+   ]
+  ],
+  "elapsed_s": 0.205
+ },
+ "prop-empty": {
+  "what": "component props, empty braces",
+  "file": "crates/demo/src/tasks.rs",
+  "position": {
+   "line": 40,
+   "character": 26
+  },
+  "count": 9,
+  "typed_prefix": "",
+  "shown_after_filter": 9,
+  "expected": "selected",
+  "expected_present": true,
+  "expected_rank_after_filter": 2,
+  "top_after_filter": [
+   [
+    "into",
+    2,
+    "fn(self) -> T"
+   ],
+   [
+    "task",
+    2,
+    "fn(self, RowRef<Task>) -> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((RowRef<Task>,), __selected)>"
+   ],
+   [
+    "selected",
+    2,
+    "fn(self, bool) -> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, (__task, (bool,))>"
+   ],
+   [
+    "render_fn",
+    5,
+    "fn TaskRow(TaskRowProps) -> Result<VNode, RenderError>"
+   ],
+   [
+    "spawn",
+    2,
+    "fn(self) -> Ret"
+   ],
+   [
+    "super_into",
+    2,
+    "fn(self) -> O"
+   ],
+   [
+    "try_into",
+    2,
+    "fn(self) -> Result<T, <Self as TryInto<T>>::Error>"
+   ],
+   [
+    "build",
+    2,
+    "fn(self, TaskRowPropsBuilder_Error_Missing_required_field_task) -> ComponentBuilderOutput<__RenderFn, TaskRowProps, __ComponentMarker>"
+   ],
+   [
+    "type_id",
+    2,
+    "fn(&self) -> TypeId"
+   ]
+  ],
+  "elapsed_s": 0.186
+ },
+ "expr-var": {
+  "what": "variable in an attribute expression",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 29
+  },
+  "count": 1466,
+  "typed_prefix": "cou",
+  "shown_after_filter": 17,
+  "expected": "count",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "count",
+    6,
+    "Signal<i32, UnsyncStorage>"
+   ],
+   [
+    "Count",
+    22,
+    "Count<T>"
+   ],
+   [
+    "ColgroupExtension",
+    8,
+    null
+   ],
+   [
+    "CopyValue",
+    22,
+    "CopyValue<T, S>"
+   ],
+   [
+    "Coroutine",
+    22,
+    "Coroutine<T>"
+   ],
+   [
+    "consume_context",
+    3,
+    "fn() -> T"
+   ],
+   [
+    "column!(…)",
+    3,
+    "macro_rules! column"
+   ],
+   [
+    "ContextMenu",
+    20,
+    "ContextMenu"
+   ],
+   [
+    "Communication",
+    20,
+    "Communication"
+   ],
+   [
+    "ColgroupElement",
+    22,
+    "ColgroupElement"
+   ],
+   [
+    "ColgroupSpanAttributeDescriptor",
+    22,
+    "ColgroupSpanAttributeDescriptor"
+   ],
+   [
+    "ComponentBuilderRender",
+    8,
+    null
+   ],
+   [
+    "CustomCursor",
+    22,
+    "CustomCursor"
+   ],
+   [
+    "CARRAY_DOUBLE",
+    21,
+    "i32"
+   ],
+   [
+    "c_double",
+    22,
+    null
+   ]
+  ],
+  "elapsed_s": 0.332
+ },
+ "expr-method": {
+  "what": "method on a signal in a handler",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 35,
+   "character": 42
+  },
+  "count": 61,
+  "typed_prefix": "se",
+  "shown_after_filter": 4,
+  "expected": "set",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "set",
+    2,
+    "fn(&mut self, <Self as Readable>::Target)"
+   ],
+   [
+    "super_into",
+    2,
+    "fn(self) -> O"
+   ],
+   [
+    "subscribers",
+    2,
+    "fn(&self) -> Subscribers"
+   ],
+   [
+    "some",
+    15,
+    "Wrap the expression in an `Option::Some`"
+   ]
+  ],
+  "elapsed_s": 0.247
+ },
+ "closure-body": {
+  "what": "method call inside a closure block",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 64,
+   "character": 30
+  },
+  "count": 61,
+  "typed_prefix": "se",
+  "shown_after_filter": 4,
+  "expected": "set",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "set",
+    2,
+    "fn(&mut self, <Self as Readable>::Target)"
+   ],
+   [
+    "subscribers",
+    2,
+    "fn(&self) -> Subscribers"
+   ],
+   [
+    "some",
+    15,
+    "Wrap the expression in an `Option::Some`"
+   ],
+   [
+    "super_into",
+    2,
+    "fn(self) -> O"
+   ]
+  ],
+  "elapsed_s": 0.235
+ },
+ "closure-param": {
+  "what": "method on the event parameter",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 46,
+   "character": 48
+  },
+  "count": 44,
+  "typed_prefix": "val",
+  "shown_after_filter": 3,
+  "expected": "value",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "value",
+    2,
+    "fn(&self) -> String"
+   ],
+   [
+    "values",
+    2,
+    "fn(&self) -> Vec<(String, FormValue), Global>"
+   ],
+   [
+    "valid",
+    2,
+    "fn(&self) -> bool"
+   ]
+  ],
+  "elapsed_s": 0.221
+ },
+ "fmt-string": {
+  "what": "variable inside a format string in rsx",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 30,
+   "character": 29
+  },
+  "count": 0,
+  "raw": {
+   "jsonrpc": "2.0",
+   "id": 15,
+   "result": null,
+   "elapsed": 0.037
+  }
+ },
+ "baseline-outside": {
+  "what": "BASELINE: same kind of call outside rsx",
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 17,
+   "character": 41
+  },
+  "count": 75,
+  "typed_prefix": "re",
+  "shown_after_filter": 8,
+  "expected": "read",
+  "expected_present": true,
+  "expected_rank_after_filter": 0,
+  "top_after_filter": [
+   [
+    "read",
+    2,
+    "fn(&self) -> <<Self as Readable>::Storage as AnyStorage>::Ref<'_, <Self as Readable>::Target>"
+   ],
+   [
+    "read_unchecked",
+    2,
+    "fn(&self) -> <<Self as Readable>::Storage as AnyStorage>::Ref<'static, <Self as Readable>::Target>"
+   ],
+   [
+    "remove",
+    2,
+    "fn(&mut self, usize) -> char"
+   ],
+   [
+    "replace_range",
+    2,
+    "fn(&mut self, impl RangeBounds<usize>, &str)"
+   ],
+   [
+    "replace",
+    2,
+    "fn(&mut self, <Self as Readable>::Target) -> <Self as Readable>::Target"
+   ],
+   [
+    "ref",
+    15,
+    "&expr"
+   ],
+   [
+    "refm",
+    15,
+    "&mut expr"
+   ],
+   [
+    "return",
+    15,
+    "return expr"
+   ]
+  ],
+  "elapsed_s": 0.205
+ },
+ "tw-class": {
+  "what": "class name inside tw!(\"...\")",
+  "file": "crates/style-demo/src/screen.rs",
+  "position": {
+   "line": 22,
+   "character": 71
+  },
+  "count": 0,
+  "typed_prefix": "text-mu",
+  "shown_after_filter": 0,
+  "expected": "text-muted",
+  "expected_present": false,
+  "expected_rank_after_filter": null,
+  "top_after_filter": [],
+  "elapsed_s": 0.072
+ },
+ "plain-class": {
+  "what": "class name in a plain class string",
+  "file": "crates/style-demo/src/screen.rs",
+  "position": {
+   "line": 32,
+   "character": 55
+  },
+  "count": 0,
+  "typed_prefix": "leading-rel",
+  "shown_after_filter": 0,
+  "expected": "leading-relaxed",
+  "expected_present": false,
+  "expected_rank_after_filter": null,
+  "top_after_filter": [],
+  "elapsed_s": 0.048
+ }
+}

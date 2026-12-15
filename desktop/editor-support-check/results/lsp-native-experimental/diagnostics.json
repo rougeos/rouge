@@ -1,0 +1,377 @@
+{
+ "misspelt-attribute": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "                class: \"primary\",",
+   "new": "                clas: \"primary\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "misspelt-element": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "        h1 { \"Basics\" }",
+   "new": "        hh1 { \"Basics\" }"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "misspelt-prop": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "selected: ui.selected_task == Some(task.id),",
+   "new": "selectd: ui.selected_task == Some(task.id),"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "missing-prop": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "                            selected: ui.selected_task == Some(task.id),\n",
+   "new": ""
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "wrong-prop-type": {
+  "file": "crates/demo/src/tasks.rs",
+  "edit": {
+   "old": "selected: ui.selected_task == Some(task.id),",
+   "new": "selected: \"yes\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "expr-type-error": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "disabled: count() == 0,",
+   "new": "disabled: count() == \"zero\","
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "syntax-expr": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "onclick: move |_| count += 1,",
+   "new": "onclick: move |_| count += ,"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "syntax-rsx": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "section { class: \"card row\",\n            p {",
+   "new": "section { class \"card row\",\n            p {"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "tw-unknown-class": {
+  "file": "crates/style-demo/src/screen.rs",
+  "edit": {
+   "old": "tw!(\"text-sm text-muted\")",
+   "new": "tw!(\"text-sm text-mutd\")"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "baseline-type-error-outside": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "    let mut loading = use_signal(|| false);\n",
+   "new": "    let mut loading = use_signal(|| false);\n    let _x: u32 = \"text\";\n"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ },
+ "baseline-syntax-error-outside": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "    let mut loading = use_signal(|| false);\n",
+   "new": "    let mut loading = use_signal(|| false);\n    let _y = 1 + ;\n"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.718,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "22:18-22:18",
+       "span_text": ""
+      },
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected SEMICOLON",
+       "range": "22:19-22:19",
+       "span_text": ""
+      }
+     ]
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.021,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "22:18-22:18",
+       "span_text": ""
+      },
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected SEMICOLON",
+       "range": "22:19-22:19",
+       "span_text": ""
+      }
+     ]
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.036,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "22:18-22:18",
+       "span_text": ""
+      },
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected SEMICOLON",
+       "range": "22:19-22:19",
+       "span_text": ""
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "baseline-unknown-method-outside": {
+  "file": "crates/demo/src/basics.rs",
+  "edit": {
+   "old": "    let mut loading = use_signal(|| false);\n",
+   "new": "    let mut loading = use_signal(|| false);\n    count.sett(1);\n"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    }
+   }
+  ]
+ }
+}

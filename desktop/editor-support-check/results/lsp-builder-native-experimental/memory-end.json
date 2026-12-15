@@ -1,0 +1,14 @@
+{
+ "rust-analyzer[226537]": {
+  "VmHWM": "1690840 kB",
+  "VmRSS": "1656472 kB"
+ },
+ "rust-analyzer-p[226673]": {
+  "VmHWM": "45888 kB",
+  "VmRSS": "15788 kB"
+ },
+ "rust-analyzer-p[226674]": {
+  "VmHWM": "34452 kB",
+  "VmRSS": "9712 kB"
+ }
+}

@@ -1,0 +1,32 @@
+### dx fmt library calls (diff messy -> formatted)
+--- messy.rs	2026-12-14 16:24:54.499396514 -0800
++++ dxfmt.rs	2026-12-14 16:24:54.527029145 -0800
+@@ -21,12 +21,12 @@
+     let mut loading = use_signal(|| false);
+ 
+     rsx! {
+-        h1 {     "Basics"   }
++        h1 { "Basics" }
+         section { class: "card row",
+             p { id: "greeting", class: "label", "{greeting}" }
+             button {
+-  id: "counter-button",
+-                                class:    "primary"   ,
++                id: "counter-button",
++                class: "primary",
+                 onclick: move |_| count += 1,
+                 "Clicked {count} times"
+             }
+@@ -69,7 +69,11 @@
+                         loading.set(false);
+                     });
+                 },
+-                if loading() { "Loading…" } else { "Load (async)" }
++                if loading() {
++                    "Loading…"
++                } else {
++                    "Load (async)"
++                }
+             }
+             span { id: "load-result", {loaded().unwrap_or_else(|| "Nothing loaded yet".into())} }
+         }

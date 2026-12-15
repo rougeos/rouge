@@ -1,0 +1,437 @@
+{
+ "builder-misspelt-method": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".css_classes([\"primary\"])",
+   "new": ".css_clases([\"primary\"])"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 12.3,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `css_clases` found for struct `ButtonBuilder` in the current scope",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `css_classes` with a similar name: `css_classes`",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.61,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `css_clases` found for struct `ButtonBuilder` in the current scope",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `css_classes` with a similar name: `css_classes`",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.21,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 1,
+       "message": "no method named `css_clases` found for struct `ButtonBuilder` in the current scope",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "severity": 4,
+       "message": "there is a method `css_classes` with a similar name: `css_classes`",
+       "range": "14:59-14:69",
+       "span_text": "css_clases"
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ },
+ "builder-wrong-type": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".spacing(8).build()",
+   "new": ".spacing(\"8\").build()"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `i32`, found `&str`",
+       "range": "24:85-24:88",
+       "span_text": "\"8\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "24:77-24:84",
+       "span_text": "spacing"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gtk4-0.11.5/src/auto/box_.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.6,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `i32`, found `&str`",
+       "range": "24:85-24:88",
+       "span_text": "\"8\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "24:77-24:84",
+       "span_text": "spacing"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gtk4-0.11.5/src/auto/box_.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 1.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nexpected `i32`, found `&str`",
+       "range": "24:85-24:88",
+       "span_text": "\"8\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "24:77-24:84",
+       "span_text": "spacing"
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gtk4-0.11.5/src/auto/box_.rs": 1
+     }
+    }
+   }
+  ]
+ },
+ "builder-closure-type-error": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": "count.set(count.get() + 1);",
+   "new": "count.set(\"one\");"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 3.08,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nadditionally, there is 1 other available method that isn't in scope",
+       "range": "20:23-20:28",
+       "span_text": "\"one\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the `set` call is resolved to the method in `std::cell::Cell<T>`, shadowing the method of the same name on trait `gtk4::gio::prelude::SettingsExtManual`",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly: `<_ as gtk4::glib::property::PropertySet>::set(&`, `, `, `<_ as relm4::binding::Binding>::set(&`, `, `",
+       "range": "20:13-20:13",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.rustup/toolchains/1.100.1-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nadditionally, there is 1 other available method that isn't in scope",
+       "range": "20:23-20:28",
+       "span_text": "\"one\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the `set` call is resolved to the method in `std::cell::Cell<T>`, shadowing the method of the same name on trait `gtk4::gio::prelude::SettingsExtManual`",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly: `<_ as gtk4::glib::property::PropertySet>::set(&`, `, `, `<_ as relm4::binding::Binding>::set(&`, `, `",
+       "range": "20:13-20:13",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.rustup/toolchains/1.100.1-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs": 1
+     }
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": null,
+     "diagnostics": []
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 1,
+       "message": "mismatched types\nadditionally, there is 1 other available method that isn't in scope",
+       "range": "20:23-20:28",
+       "span_text": "\"one\""
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "arguments to this method are incorrect",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "the `set` call is resolved to the method in `std::cell::Cell<T>`, shadowing the method of the same name on trait `gtk4::gio::prelude::SettingsExtManual`",
+       "range": "20:19-20:22",
+       "span_text": "set"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "severity": 4,
+       "message": "you might have meant to call one of the other methods; you can use the fully-qualified path to call one of them explicitly: `<_ as gtk4::glib::property::PropertySet>::set(&`, `, `, `<_ as relm4::binding::Binding>::set(&`, `, `",
+       "range": "20:13-20:13",
+       "span_text": ""
+      }
+     ],
+     "other_files_with_diagnostics": {
+      "~/.rustup/toolchains/1.100.1-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs": 1
+     }
+    }
+   }
+  ]
+ },
+ "builder-syntax-error": {
+  "file": "crates/demo/src/builder.rs",
+  "edit": {
+   "old": ".spacing(8).build()",
+   "new": ".spacing(8,,).build()"
+  },
+  "runs": [
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.022,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.21,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected expression, found `,`\nexpected expression",
+       "range": "24:87-24:88",
+       "span_text": ","
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.002,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.41,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected expression, found `,`\nexpected expression",
+       "range": "24:87-24:88",
+       "span_text": ","
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   },
+   {
+    "native_as_you_type": {
+     "first_publish_s": 0.005,
+     "diagnostics": [
+      {
+       "source": "rust-analyzer",
+       "code": "syntax-error",
+       "severity": 1,
+       "message": "Syntax Error: expected expression",
+       "range": "24:87-24:87",
+       "span_text": ""
+      }
+     ]
+    },
+    "cargo_check_on_save": {
+     "check_done_s": 0.2,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "severity": 1,
+       "message": "expected expression, found `,`\nexpected expression",
+       "range": "24:87-24:88",
+       "span_text": ","
+      }
+     ],
+     "other_files_with_diagnostics": {}
+    }
+   }
+  ]
+ }
+}

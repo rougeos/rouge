@@ -1,0 +1,238 @@
+{
+ "element": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 26,
+   "character": 14
+  },
+  "token": "tton {\n     ",
+  "hover": "\n```rust\ndioxus_html::elements::button::html\n```\n\n```rust\nconst button: dioxus_vdom::view::ElementBuilder<ButtonElement, (), ()> = ElementBuilder { attrs: (), children: (), _tag: PhantomData }\n```\n\n---\n\nBuild a\n[`<button>`](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button)\nelement.\n\n---\n\n```rust\ndioxus_html\n```\n\n```rust\npub enum html {}\n```\n\n---\n\nThe shared root every element associated-const hangs off of. Both the built-in\n`define_elements!` invocation and user `define_elements!` invocations `impl` their\nper-element traits for this type, so `html::div`, `html::main`, and user-",
+  "definition": [
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-html-0.8.0-alpha.4/src/lib.rs",
+    "line": 23,
+    "text": "pub enum html {}"
+   },
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-html-0.8.0-alpha.4/src/elements.rs",
+    "line": 789,
+    "text": "button {"
+   }
+  ]
+ },
+ "attribute": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 28,
+   "character": 18
+  },
+  "token": "ass: \"primar",
+  "hover": "\n```rust\ndioxus_html::attribute_groups::GlobalAttributesExtension\n```\n\n```rust\npub trait GlobalAttributesExtension\npub fn class<__DioxusAttributeMarker, __DioxusAttributeValue>(self, value: __DioxusAttributeValue) -> <__DioxusAttributeValue as ::dioxus_vdom::view::IntoAttributeBuilderValue<Self, GlobalAttributesClassAttributeDescriptor, __DioxusAttributeMarker>>::Output\nwhere\n    __DioxusAttributeValue: ::dioxus_vdom::view::IntoAttributeBuilderValue<Self, GlobalAttributesClassAttributeDescriptor, __DioxusAttributeMarker>,\n    // Bounds from trait:\n    Self: ::dioxus_vdom::view::AttributeBuilde",
+  "definition": [
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-vdom-0.8.0-alpha.4/src/lib.rs",
+    "line": 1,
+    "text": "#![doc = include_str!(\"../README.md\")]"
+   },
+   {
+    "file": "…/dioxus-vdom-0.8.0-alpha.4/src/view/mod.rs",
+    "line": 1,
+    "text": "//! Typed view builders."
+   },
+   {
+    "file": "…/dioxus-vdom-0.8.0-alpha.4/src/view/attribute.rs",
+    "line": 53,
+    "text": "pub trait StaticAttributeValue {"
+   },
+   {
+    "file": "…/dioxus-vdom-0.8.0-alpha.4/src/view/attribute.rs",
+    "line": 55,
+    "text": "const VALUE: &'static str;"
+   },
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-html-0.8.0-alpha.4/src/attribute_groups.rs",
+    "line": 193,
+    "text": "class;"
+   }
+  ]
+ },
+ "event": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 29,
+   "character": 18
+  },
+  "token": "click: move ",
+  "hover": "\n```rust\ndioxus_html::events::generated::EventsExtension\n```\n\n```rust\npub trait EventsExtension\npub fn onclick_with_explicit_closure<__Marker, __Return>(self, event_handler: impl FnMut(::dioxus_vdom::Event<MouseData>) -> __Return + 'static) -> <Self as ::dioxus_vdom::view::AttributeBuilderTarget>::Output\nwhere\n    __Return: ::dioxus_vdom::SpawnIfAsync<__Marker> + 'static,\n    // Bounds from trait:\n    Self: ::dioxus_vdom::view::AttributeBuilderTarget + Sized,\n```\n\n---\n\n`Self` = `ElementBuilder<ButtonElement, …, …>`, `__Marker` = `()`, `__Return` = `()`\n\n---\n\nExecute a callback when a button is",
+  "definition": [
+   {
+    "file": "…/dioxus-html-0.8.0-alpha.4/src/events/generated.rs",
+    "line": 277,
+    "text": "onclick => click,"
+   },
+   {
+    "file": "…/dioxus-html-0.8.0-alpha.4/src/events/generated.rs",
+    "line": 482,
+    "text": "with_html_event_groups!(expand_html_event_listeners);"
+   }
+  ]
+ },
+ "component": {
+  "file": "crates/demo/src/tasks.rs",
+  "position": {
+   "line": 58,
+   "character": 26
+  },
+  "token": "skRow {\n",
+  "hover": "\n```rust\nrouge_dx_demo::tasks\n```\n\n```rust\nfn TaskRow(TaskRowProps { task: mut task, selected: mut selected }: TaskRowProps) -> Element\n```\n\n---\n\nOne row. Props compare by identity, so this re-renders only when this row's\ndata changed or its selection flipped.\n\n# Props\n\n*For details, see the [props struct definition](https://docs.rs/rouge_dx_demo/0.1.0/rouge_dx_demo/tasks/struct.TaskRowProps.html).*\n\n* [`task`](https://docs.rs/rouge_dx_demo/0.1.0/rouge_dx_demo/tasks/struct.TaskRowProps.html#structfield.task) : `RowRef<Task>`\n* [`selected`](https://docs.rs/rouge_dx_demo/0.1.0/rouge_dx_demo/task",
+  "definition": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "text": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   }
+  ]
+ },
+ "prop": {
+  "file": "crates/demo/src/tasks.rs",
+  "position": {
+   "line": 61,
+   "character": 30
+  },
+  "token": "lected: ui.s",
+  "hover": "\n```rust\nrouge_dx_demo::tasks::TaskRowPropsBuilder\n```\n\n```rust\nimpl<__RenderFn, __ComponentMarker, __task> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, (__task, ())>\npub fn selected(self, selected: bool) -> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, (__task, (bool,))>\n```\n\n---\n\n`__RenderFn` = `fn TaskRow(TaskRowProps) -> …`, `__ComponentMarker` = `()`, `__task` = `(RowRef<Task>,)`\n\n---\n\n```rust\nrouge_dx_demo::tasks::TaskRowPropsBuilder\n```\n\n```rust\nimpl<__RenderFn, __ComponentMarker> TaskRowPropsBuilder<__RenderFn, __ComponentMarker, ((RowRef<Task>,), (bool,))>\npub fn build(self",
+  "definition": [
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 111,
+    "text": "fn TaskRow(task: RowRef<Task>, selected: bool) -> Element {"
+   },
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-vdom-macro-0.8.0-alpha.4/src/lib.rs",
+    "line": 18,
+    "text": "pub fn derive_props(input: TokenStream) -> TokenStream {"
+   },
+   {
+    "file": "crates/demo/src/tasks.rs",
+    "line": 110,
+    "text": "#[component]"
+   }
+  ]
+ },
+ "expr-var": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 34,
+   "character": 27
+  },
+  "token": "ount() == 0",
+  "hover": "\n```rust\nlet mut count: Signal<i32>\n```",
+  "definition": [
+   {
+    "file": "crates/demo/src/basics.rs",
+    "line": 10,
+    "text": "let mut count = use_signal(|| 0);"
+   }
+  ]
+ },
+ "signal-method": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 35,
+   "character": 41
+  },
+  "token": "et(0)",
+  "hover": "\n```rust\ndioxus_signals::write::WritableExt\n```\n\n```rust\npub trait WritableExt\npub fn set(&mut self, value: Self::Target)\nwhere\n    Self::Target: Sized + 'static,\n    // Bounds from trait:\n    Self: Writable,\n```\n\n---\n\n`Self` = `Signal<i32>`\n\n---\n\nSet the value of the signal. This will trigger an update on all subscribers.",
+  "definition": [
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-signals-0.8.0-alpha.4/src/write.rs",
+    "line": 345,
+    "text": "fn set(&mut self, value: Self::Target)"
+   }
+  ]
+ },
+ "closure-param": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 46,
+   "character": 43
+  },
+  "token": "e.value()",
+  "hover": "\n```rust\ne: Event<FormData>\n```",
+  "definition": [
+   {
+    "file": "crates/demo/src/basics.rs",
+    "line": 47,
+    "text": "oninput: move |e| name.set(e.value()),"
+   }
+  ]
+ },
+ "closure-method": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 46,
+   "character": 46
+  },
+  "token": "alue()",
+  "hover": "\n```rust\ndioxus_html::events::form::FormData\n```\n\n```rust\npub fn value(&self) -> String\n```\n\n---\n\nGet the value of the form event",
+  "definition": [
+   {
+    "file": "…/dioxus-html-0.8.0-alpha.4/src/events/form.rs",
+    "line": 23,
+    "text": "pub fn value(&self) -> String {"
+   }
+  ]
+ },
+ "fmt-string-var": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 30,
+   "character": 27
+  },
+  "token": "ount} times\"",
+  "hover": "\n```rust\nextern crate std\n```\n\n---\n\n# The Rust Standard Library\n\nThe Rust Standard Library is the foundation of portable Rust software, a\nset of minimal and battle-tested shared abstractions for the [broader Rust\necosystem](https://crates.io). It offers core types, like [`Vec<T>`] and\n[`Option<T>`], library-defined [operations on language\nprimitives](https://doc.rust-lang.org/stable/std/index.html#primitives), [standard macros](https://doc.rust-lang.org/stable/std/index.html#macros), [I/O] and\n[multithreading], among [many other things](https://doc.rust-lang.org/stable/std/index.html#what-is-i",
+  "definition": [
+   {
+    "file": "…/library/std/src/lib.rs",
+    "line": 1,
+    "text": "//! # The Rust Standard Library"
+   },
+   {
+    "file": "…/library/alloc/src/macros.rs",
+    "line": 113,
+    "text": "macro_rules! format {"
+   },
+   {
+    "file": "crates/demo/src/basics.rs",
+    "line": 10,
+    "text": "let mut count = use_signal(|| 0);"
+   }
+  ]
+ },
+ "tw-literal": {
+  "file": "crates/style-demo/src/screen.rs",
+  "position": {
+   "line": 22,
+   "character": 59
+  },
+  "token": "t-sm text-mu",
+  "hover": null,
+  "definition": null
+ },
+ "baseline-outside": {
+  "file": "crates/demo/src/basics.rs",
+  "position": {
+   "line": 17,
+   "character": 40
+  },
+  "token": "ead().lines(",
+  "hover": "\n```rust\ndioxus_signals::read::ReadableExt\n```\n\n```rust\npub trait ReadableExt\npub fn read(&self) -> ReadableRef<'_, Self>\nwhere\n    Self::Target: 'static,\n    // Bounds from trait:\n    Self: Readable,\n```\n\n---\n\n`Self` = `Signal<String>`\n\n---\n\nGet the current value of the state. If this is a signal, this will subscribe the current scope to the signal.\nIf the value has been dropped, this will panic. Calling this on a Signal is the same as\nusing the signal() syntax to read and subscribe to its value",
+  "definition": [
+   {
+    "file": "…/index.crates.io-1949cf8c6b5b557f/dioxus-signals-0.8.0-alpha.4/src/read.rs",
+    "line": 79,
+    "text": "fn read(&self) -> ReadableRef<'_, Self>"
+   }
+  ]
+ }
+}
