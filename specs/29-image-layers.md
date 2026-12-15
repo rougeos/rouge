@@ -1,6 +1,6 @@
 # 29 — Image layers: updates that download only what changed
 
-**Status: decided by the owner (D141): our own tool, layerkeep, stateless in its first version. Built on `base/layers`; measurements in progress.** Written by a delegated agent. Sections 1 to 10 are the comparison written before the choice, kept as the record of what was considered; section 10's recommendation (element groups, approach B) was not taken. The owner chose a tool of our own inspired by chunkah (D141), first with memory of the previous image, then, the same day, without it. Section 11 is the tool's design; section 12 sealing as built; sections 13 and 14 the measurements and the failure-path test; section 15 what is verified, inferred and not done; section 16 the edits proposed to other specs and the tracker. Choices made by the agent on the owner's behalf are marked **[agent's choice]**.
+**Status: decided by the owner (D141): our own tool, layerkeep, stateless in its first version. Built on `base/layers`; measured in CI and QEMU, not yet on hardware.** Written by a delegated agent. Sections 1 to 10 are the comparison written before the choice, kept as the record of what was considered; section 10's recommendation (element groups, approach B) was not taken. The owner chose a tool of our own inspired by chunkah (D141), first with memory of the previous image, then, the same day, without it. Section 11 is the tool's design; section 12 sealing as built; sections 13 and 14 the measurements and the failure-path test; section 15 what is verified, inferred and not done; section 16 the edits proposed to other specs and the tracker. Choices made by the agent on the owner's behalf are marked **[agent's choice]**.
 
 Tracker: Q107 (image size and update size), D141.
 
@@ -342,7 +342,63 @@ Updates run [49515738399](https://github.com/rougeos/rouge/actions/runs/49515738
 
 ### 13.5 Consecutive real states
 
-(Series run 49508145261: results follow.)
+Series run [49526975292](https://github.com/rougeos/rouge/actions/runs/49526975292).
+
+- **States:** the TEST image (x86_64, kernel rouge) built at seven consecutive commits of `main` (1bd64ce to 4d60724), and at 4d60724 again with freedesktop-sdk one patch release older (26.08.5 instead of 26.08.6).
+- **What is measured:** each pair is cut three ways. For each step, the table gives what a machine holding the previous image would fetch: layers fetched, of the total, and gzip MiB.
+- **These images are not sealed.** A sealed update also fetches the UKI layer (62.5 MiB), and the kernel's layer when the kernel changes (section 13.4).
+
+| Step | What changed | One layer | layerkeep | stock chunkah | Changed files alone |
+| --- | --- | --- | --- | --- | --- |
+| 1bd64ce → 7d449cc | `rouge-accounts` | 1/1, 2,124 | 1/92, **0.4** | 1/100, 7.6 | 0.4 |
+| 7d449cc → 234d670 | nothing in the image (spec only) | 0/1, 0 | 0/92, 0 | 0/100, 0 | 0 |
+| 234d670 → 568e07c | `os-release`, a getty drop-in | 1/1, 2,124 | 2/92, **0.4** | 3/100, 11.1 | < 0.1 |
+| 568e07c → 0e067b6 | a getty drop-in | 1/1, 2,124 | 1/92, **0.4** | 1/100, 8.0 | < 0.1 |
+| 0e067b6 → 53ebdd0 | kernel option: `vmlinuz` and `config` | 1/1, 2,124 | 1/92, **81.7** | 1/100, 81.8 | 20.2 |
+| 53ebdd0 → 4d60724 | a `.link` file | 1/1, 2,124 | 1/92, **0.4** | 1/100, 8.0 | < 0.1 |
+| freedesktop-sdk 26.08.5 → 26.08.6 | 274 files, 10 removed | 1/1, 2,124 | 20/92, **354.7** | 21/100, 238.4 | 115.1 |
+
+The whole image, gzip: one layer 2,124 MiB; layerkeep 2,123 MiB; chunkah 2,125 MiB.
+
+**Our own changes.** Every step fetched one layer: `rouge-01`, the 0.8 MB bin holding our small elements. Once `os-release` changed as well, `generated-01` (0.3 MB) came with it. That is 0.4 MiB, against 7.6 to 11 MiB for chunkah, whose bins mix our files with freedesktop-sdk's.
+
+**No other layer moved.** Over the six steps, none of the other layers of the 92 changed: a component moved only when it changed, as the stateless rules intend.
+
+**The kernel change** fetched the kernel's modules directory: one layer of 288 MB, 82 MiB gzip. The change touched only `vmlinuz` and `config`, 20 MiB gzip. Both live in `usr/lib/modules/<version>`, so the layer cannot be smaller unless that directory is cut further.
+- A kernel version change touches every module anyway.
+- In the sealed image, `vmlinuz` is removed and the modules are signed, so a sealed kernel update fetches this layer and the UKI, about 130 MiB.
+
+**The freedesktop-sdk patch release** is where layerkeep is weakest:
+- It fetched 20 layers, 355 MiB. That is three times the changed files (115 MiB) and 1.5 times stock chunkah (238 MiB).
+- The release rebuilt elements spread over the base class: systemd, podman, skopeo, ffmpeg, Mesa, gnupg and others. Their small components touched 15 of the 40 base bins of about 50 MB each, and each touched bin is fetched whole.
+- The `rouge/initramfs.bst` layer (44 MB) changed too, because it is built from freedesktop-sdk.
+- chunkah does better here because it sorts by measured stability and size. That is the global statistic D141 set aside: it is what makes chunkah fetch 7.6 to 11 MiB for each of our one-file changes above, where layerkeep fetches 0.4.
+- Section 13.6 measures how the bump's cost moves with the parameters.
+
+### 13.6 Sensitivity of the freedesktop-sdk bump to the parameters
+
+The bump pair of section 13.5 was cut again locally, from the same two states, with one parameter changed at a time. The budget stays at 100 layers.
+
+| Parameters | Layers | Bump fetch, gzip |
+| --- | --- | --- |
+| As built: 40 base bins, own layer from 16 MiB | 92 | 355 MiB |
+| 20 base bins | 72 | 527 MiB |
+| 60 base bins | 93 | 363 MiB |
+| Own layer from 8 MiB | 93 | 350 MiB |
+| Own layer from 32 MiB | 78 | 420 MiB |
+| Changed files alone | | 115 MiB |
+
+- Fewer or larger layers cost more.
+- Within the 100-layer budget, more layers do not help much. With 60 bins, the bins take 82 layers, so fewer large components can have a layer of their own and the rest share bins (section 11.3).
+- A patch release rebuilds elements spread over the whole base class, so even with this many layers about a fifth of the base is fetched.
+
+What would lower it, none of it built:
+- A larger budget. Docker's limit allows up to about 127 layers. The effect is not measured.
+- A previous plan, section 11.6. It does not help here directly: the components that changed are the same either way.
+- Classes that follow how freedesktop-sdk rebuilds: elements that a patch release usually rebuilds kept apart from those it rarely touches. This needs a list kept by hand or a measured statistic, which is chunkah's approach and D141's open door.
+- Deltas, section 5 E: they fetch only changed bytes, whatever the cut.
+
+**[agent's choice]** I kept the parameters as built. They are not tuned to this one bump, and the measured alternatives were worse, or better by about 1 % at most.
 
 ## 14. The failure path of `lab/update.sh` (verified in QEMU)
 
@@ -388,10 +444,15 @@ What happened next:
 - **The integrity suite passes on layered images.** Integrity job of base run [49515742064](https://github.com/rougeos/rouge/actions/runs/49515742064) (commit 3558019): B0, P0, P1, E1, T1 to T8, U1 and U2 all pass; V1 and T10 are recorded. The accounts tests pass as well.
 - **A machine installed with `bootc install` already holds the image's layers.** The first update after installation fetched only the new ones (section 13.4).
 - **Update sizes in QEMU** (section 13.4), and **the failure path of `lab/update.sh`**, on both the one-layer and the layered image (section 14).
+- **Bit-for-bit reproducibility on two runners.** Repro run [49511126437](https://github.com/rougeos/rouge/actions/runs/49511126437) built our elements twice with no cache of our own, on two hosted runners.
+  - Both images, cut into layers, came out identical: `oci-image` and `oci-test-image`, 0 differing entries.
+  - The two sealings gave identical `seal-summary.txt` files, with all 93 layer digests.
+  - Build a first ran past the job's 4-hour limit, while 11 other jobs of this branch were running. Its rerun passed in 2 h 54 min.
+- **Churn over real consecutive states** (section 13.5): only the layer holding what changed was fetched at each step.
 
 **Inferred, not shown**
 
-- A real kernel update fetches about the kernel's layer plus the UKI and the small generated layers. This is inferred from the module-key test and the layer contents; section 13.5 measures it from real builds.
+- A sealed kernel update fetches the kernel's layer plus the UKI, about 130 MiB. Inferred: section 13.5 measured the unsigned layer from real builds (82 MiB), and section 13.4 measured the sealed layer and the UKI. A sealed real kernel update was not run.
 - bootc's garbage collection keeps the layers of the booted and rollback images, so an update after an update still fetches only what changed. Read in the source; not measured (each update test starts from a fresh install).
 - The image still runs under Docker (101 layers, below overlay2's 128). Not tried.
 
@@ -413,7 +474,7 @@ I have not made these edits. `specs/open-questions.md` and `decisions/` are unto
 - **Section 5.** Layers: 92 from the cut, 93 sealed (was 1 and 2).
 - **Section 6.1.** The end-of-archive workaround still runs. Every layer layerkeep writes ends with the marker.
 - **Section 7.1.** Replace step 5's `podman commit` with section 12's steps. Add that `seal-summary.txt` lists the layer digests.
-- **Section 11.** Layers are now covered by the determinism checks.
+- **Section 11.** Layers are now covered by the determinism checks. Proposed: add `rouge/layerkeep.bst` and `oci/owners.bst` to the repro workflow's `ELEMENTS`. Today they are covered only through the images they produce.
 - **Section 4.** The cache key `FDSDK_KEY` leaves our local plugin declaration out of `project.conf`'s hash. Note that `base.yml` and `layers-series.yml` compute it that way.
 
 **Spec 25 (hardware lab), section 6**
@@ -427,6 +488,7 @@ I have not made these edits. `specs/open-questions.md` and `decisions/` are unto
   - Add a previous-plan input later (section 11.6), and where the plan would live?
   - Add oci-delta (section 5 E), and when?
   - Are the parameters right? 100 layers; 16 MiB for a component to get its own layer; 256 MiB to cut a component by directory; bins per class.
+  - Is a freedesktop-sdk patch release costing about 355 MiB plus the UKI acceptable? The changed files alone are 115 MiB; stock chunkah fetches 238 MiB. Or should we add a measured statistic or a hand-kept list of elements that patch releases usually rebuild (section 13.6)?
 - **D141.** Its record says the tool "does not exist yet and nothing has been measured". Refine it with "built; measured in section 13".
 
 **`specs/README.md`**
