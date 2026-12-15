@@ -146,7 +146,7 @@ What was verified with Secure Boot off is in section 12.
 
 ### 5.2 Requirements this sets
 
-- **For the installer and for certification:** on this firmware, any change to the Secure Boot key lists or mode must be accepted **by a person at the machine**, who types a code shown on screen within a countdown, at the next start. Enrollment of our certificate through the firmware's key lists therefore cannot be silent, remote or unattended on such machines. An installer that enrolls keys must tell the user to expect the prompt. A certification test for a machine must include it.
+- **For the installer and for certification:** on this firmware, any change to the Secure Boot key lists or mode must be accepted **by a person at the machine**, who types a code shown on screen within a countdown, at the next start. Enrollment of our certificate through the firmware's key lists therefore cannot be silent, remote or unattended on such machines. An installer that enrolls keys must tell the user to expect the prompt. A certification test for a machine ([27](27-certification.md)) must include it.
 - **For the lab:** finishing milestone 5 needs one of these:
   - someone at the machine for about a minute at the restart after the append;
   - nothing remote: the Security Manager's screens do not read the KVM's keyboard (section 9.3).
@@ -404,4 +404,5 @@ For the orchestrator. Nothing below was edited.
 - **Spec 08, kernel and initramfs.** `cfg80211` built in loses `regulatory.db`: build it as a module or put the file in the initramfs. `INT340X_THERMAL` is off: it is needed for Intel DTT on desktops like this, if power and thermal tuning matter.
 - **Spec 08, section 7.2 (machine ID).** Verified on hardware: the machine ID derived from the TPM is stable across boots from different disks and across power cuts.
 - **Spec 04 or 21, TPM.** The two findings of section 8, as open items.
+- **Spec 27 (certification).** Add the Secure Boot key-change prompt of section 5.2 as something a certification must exercise, and the three start-up settings of section 9.3 as what an unattended test machine needs.
 - **AGENTS.md pointer to the lab.** No change needed: lab/README.md carries the new rules.
