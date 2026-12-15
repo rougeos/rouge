@@ -1,8 +1,8 @@
 # 29 — Image layers: updates that download only what changed
 
-**Status: comparison written 2026-12-15, nothing chosen.** Written by a delegated agent on the `base/layers` branch. At the owner's request the approaches are compared before any is built (sections 1 to 9); section 10 is a recommendation and is only a **proposal**. Nothing in the image build has changed. The update tests that do not depend on the choice (the registry harness and the failure path of `lab/update.sh`) are built and reported in section 11. Nothing here changes a decision.
+**Status: decided by the owner (D141): our own tool, layerkeep, stateless in its first version. Built on `base/layers`; measurements in progress.** Written by a delegated agent. Sections 1 to 10 are the comparison written before the choice, kept as the record of what was considered; section 10's recommendation (element groups, approach B) was not taken. The owner chose a tool of our own inspired by chunkah (D141), first with memory of the previous image, then, the same day, without it. Section 11 is the tool's design; section 12 sealing as built; sections 13 and 14 the measurements and the failure-path test; section 15 what is verified, inferred and not done; section 16 the edits proposed to other specs and the tracker. Choices made by the agent on the owner's behalf are marked **[agent's choice]**.
 
-Tracker: Q107 (image size and update size).
+Tracker: Q107 (image size and update size), D141.
 
 ## 1. The problem
 
@@ -170,6 +170,8 @@ With those rules the merged tree is the original tree. The digest check at seali
 
 ## 9. Variants: a base image and an image with one more layer
 
+**No longer a requirement** (owner, 2026-12-15, recorded in D141): that the Nvidia image share every layer but one with the base image is a build optimisation, and BuildStream's element cache already shares the builds. Kept as the record of the analysis.
+
 The owner's likely design is a base image and an Nvidia image that is the same layers plus one, each sealed and signed on its own. The test: two images from one commit, one with an extra element group, share every other layer bit for bit, so a registry stores them once and a machine switching variant downloads only the difference.
 
 What can differ between the two images, besides the extra group's own files:
@@ -186,7 +188,9 @@ How each approach does:
 - **D (stacked):** the variant as the base plus one appended layer shares every base layer by construction. Generated files then appear again, changed, in the appended layer, shadowing the lower copies. That is correct for composefs (the most-derived layer wins) and costs only those few files twice. This **append** construction combines with A or B: the variant's layers are the base image's blobs plus one built layer, so sharing is not just tested but structural.
 - **The UKI and sealing:** each image is sealed on its own. Its UKI layer is its own; its kernel layer is the base's, unchanged, if the base's modules are signed with the same key; the Nvidia modules are signed in the Nvidia layer. Switching variant downloads the Nvidia layer, the generated layer and the UKI.
 
-## 10. Recommendation (a proposal, not a decision)
+## 10. Recommendation (a proposal, not taken)
+
+Superseded by D141: the owner chose a tool of our own, inspired by chunkah (section 11). What follows is the proposal as it was written.
 
 **B, element-group layers cut by our own script, with sealing that rewrites only the layers it changes and puts the UKI in a small top layer of its own; variants built as the base image's layers plus appended layers.**
 
@@ -205,14 +209,76 @@ What it leaves open for the owner:
 - Whether to do E (deltas) at all, and when.
 - Whether to make the UKI smaller (section 6), since it sets the floor of every update.
 
-## 11. Measurements and tests (in progress)
+## 11. layerkeep: the tool as built
 
-Built on `base/layers`, independent of the choice:
+`os/layerkeep`, Rust, about 1,000 lines, three crates from crates.io (`serde_json`, `sha2` and what they pull in; 22 packages in `Cargo.lock`), built as a pinned BuildStream element (`rouge/layerkeep.bst`, every crate pinned by checksum, as `rouge/accounts.bst`). It is standalone: it reads an OCI layout, an ownership file and a parameter file, and could be published on its own. It does two jobs:
 
-- `os/tests/oci-registry.py`: a read-only registry serving one OCI layout, logging the bytes of every blob it sends.
-- `os/tests/make-variant.py`: makes test images by rewriting only the layer that holds a changed file, which is what a rebuild with that change gives when the build is deterministic.
-- `os/tests/updates.py` and `.github/workflows/updates.yml`: boots the installed TEST image under QEMU with Secure Boot, and either measures one `bootc switch` through the registry (bytes on the VM's card, bytes per blob, time, then a restart into the new image), or runs `lab/update.sh` against the VM with its rehearsal hooks (SSH through a forwarded port, the console through `LAB_TYPE`, a power cut through `LAB_POWER_CYCLE` that kills QEMU and starts it again on the same disk, firmware variables and TPM).
+- `layerkeep cut`, in the image elements (`os/include/oci-image.yml`), after `build-oci` and `normalize-layers.py`: replaces the one layer by layers.
+- `layerkeep reseal`, in `os/tools/seal-image`: writes the sealed image back layer by layer (section 12).
 
-**Prototype: cutting does not change the digest (verified).** A throwaway script, not in the repository, cut the unsigned aarch64 TEST image of base run 49465714619 by approach A's path rules into 8 layers, following the rules of section 8. bootc computed the same composefs digest for both images as imported into container storage (`bootc container compute-composefs-digest-from-storage`, run in the image itself, rootful podman in the OrbStack machine): `31a6aaee…4556e95e8` for the one-layer image and for the 8-layer image. Two runs of the script gave identical layer digests. The 8 layers, uncompressed: firmware 1,056 MB, compiled locales 1,024, translations 651, Mesa and LLVM 462, the rest 1,384, kernel modules 368, `vmlinuz` and initramfs 123, `/etc` 5. The script took 11 s.
+### 11.1 Inputs and output
 
-Results of the update tests follow when the first runs finish.
+- **The root tree:** the one layer `build-oci` writes, normalised as before (spec 08 section 6.1). It carries the owners, modes, times and file capabilities that bootc will see, which a staged directory in the BuildStream sandbox does not **[agent's choice]**.
+- **Who installed each file:** `owners.json`, written by the BuildStream element plugin `file-owners` (`os/plugins/file-owners.py`, about 90 lines; elements `oci/owners.bst` and `oci/test/owners.bst`). It stages every element of the image's stack, each in its own directory, and lists each file, symlink and special file with its element (`freedesktop-sdk:components/mesa.bst`, `rouge:rouge/accounts.bst`) and what the element installed: the content digest (read from BuildStream's content store, nothing is hashed) or the link target. When two elements install one path, the later in staging order wins, as in the compose. The plugin knows nothing of layerkeep; the file could feed any other cutter. The idea is Dakota's (section 4.4); the plugin is written anew. No extended attributes are written anywhere: layerkeep reads the file directly.
+- **Fixed parameters:** `os/files/oci/layers/config.json` (section 11.3).
+- **Output:** the layers, replacing the one layer in the layout; a plan (each layer's id, class and components), written beside the layout (`layerkeep/plan.json`, with a report) and into the manifest as annotations on each layer (`dev.layerkeep.layer`, `.tier`, `.components`), so that any published image says how it was cut.
+
+The output is a function of these inputs only. There is no previous plan (D141, refined): no pinned plan file in the repository, no release step, nothing read from a registry.
+
+### 11.2 Components
+
+A component is what one owner put in the image:
+
+1. **An element's files**, when their content in the image is what the element installed.
+2. **Generated files:** files no element installed, or whose content differs from what their element installed (rewritten by an integration command: the ld.so cache, users and groups, compiled schemas and caches). Grouped by directory, three levels deep: `gen:etc`, `gen:usr/lib/modules` (the `depmod` indexes, whatever the kernel version), `gen:usr/share/glib-2.0`. Directories with nothing but directories under them are one component, `gen:empty-directories`.
+3. **Parts of a very large component:** a component of 256 MiB or more is cut by directory, four levels deep (`linux-firmware.bst#usr/lib/firmware/intel`), so that a firmware update fetches the vendors that changed, not 1 GB. The rule depends on the component's own size only **[agent's choice]**.
+
+Hardlinks go with their target. Directories are not owned: each layer gets, with its original header, every directory above anything it holds.
+
+### 11.3 Placement rules, and why they are stable
+
+Each component goes to a layer by rules that depend only on the component itself and on the fixed parameters:
+
+- **Class**, from the component's name, by the longest matching prefix: `firmware` (linux-firmware, sof-firmware), `kernel` (our kernel, or freedesktop-sdk's), `base` (every other freedesktop-sdk element), `rouge` (our elements), `generated`. This is chunkah's grouping by how often things change, but known rather than estimated: our elements change with almost every commit, the kernel with its own changes, freedesktop-sdk elements with a release, generated files with anything. The order of classes in the config is the layer order, from the one that changes least.
+- **Size:** a component of 16 MiB or more gets a layer of its own (chunkah's large components, with a fixed threshold instead of median plus 1.5 MAD).
+- **Name:** any other component goes to one of its class's bins, `hash(name) mod bins`, with a fixed number of bins per class (firmware 4, base 40, kernel 2, rouge 8, generated 8). chunkah derives its bin counts from the tier sizes; this does not.
+
+So one component changing, appearing or going away cannot move another: each component's layer depends on its own name and size, never on the rest of the image. **[agent's choice]** The one global rule: the budget of 100 layers. If more components pass the 16 MiB threshold than there are layers left after the bins (100 - 62 = 38), the smallest of them share bins; the report lists them (`big_but_shared`), and the parameters should then be raised. Bins left empty are not written.
+
+What a component that grows past the threshold costs: it moves to a layer of its own once, and its old bin changes once; both would be fetched anyway since the component changed.
+
+### 11.4 The budget, and the limits that bound it
+
+**[agent's choice]** 100 layers from the cut, plus the seal layer (section 12): 101. Universal Blue uses 120 to 128. The bounds:
+
+- **Sealing mounts the image with podman** (overlayfs). containers-storage's overlay driver refuses more than 500 lower layers (`maxDepth = 500` in `drivers/overlay/overlay.go`, read on its main branch); Docker's overlay2 driver refuses more than 128 (`maxDepth = 128`, moby `daemon/graphdriver/overlay2/overlay.go`), which is where Universal Blue's 120 to 128 comes from. 101 stays under both, so the image also runs under Docker.
+- **bootc's composefs backend** has no layer limit of its own: it imports each layer into its repository and builds one composefs image.
+- **Registries:** the OCI distribution specification sets no layer limit; GHCR has none documented.
+- **Per-layer cost:** each layer is one request and a few hundred bytes of manifest; 100 layers make a manifest of about 60 KB with the plan annotations.
+
+The measured layer count and sizes are in section 13.
+
+### 11.5 Keeping the merged tree
+
+The rules of section 8 hold by construction: entries are copied with their original header blocks, byte for byte (PAX records, owners, times and capabilities included); each file is in exactly one layer; a hardlink is in its target's layer, after it; a directory's header is copied into every layer that needs it, before what it holds; every layer ends with the end-of-archive marker. The sealing step's digest check proves it on every build (section 12).
+
+### 11.6 Adding a previous plan later
+
+Not built (D141). What it would take: one function next to `plan::fresh`, taking the previous plan (the parser, `plan::parse_plan`, is there), keeping every component where it was and placing only new ones; and a decision on where the previous plan comes from. To keep builds reproducible it must be a pinned input (a file in the repository, or the plan annotations of a pinned published image), updated by a step that commits the plan the last published build emitted; a stale plan must be handled deterministically (new components placed by the rules above, removed ones dropped). Prior art: rpm-ostree's chunked builds read the previous image's layer annotations and append new packages to a reserved last layer (ostree-ext `chunking.rs`, `basic_packing_with_prior_build`); hhd-dev/rechunk did the same with its own plan; chunkah has an open request for it (coreos/chunkah#39), where its author notes that clients do not all hold the same previous build, so optimising for one previous build can cost new clients.
+
+### 11.7 What was taken from chunkah, and its licence
+
+chunkah is MIT OR Apache-2.0; ours is MIT (D122). No code was taken. Ideas taken, and credited in `os/layerkeep/src/plan.rs`: large components alone in a layer; grouping by how often things change. Not taken: its statistics over the whole image (median and MAD of sizes, mean and standard deviation of stability, bin counts from tier sizes), which are what can move one component when another changes; its extended-attribute input.
+
+## 12. Sealing, as built
+
+`os/tools/seal-image` changes only at the end. Before, it committed the mounted, sealed root with `podman commit`, which put every signed module, the UKI and the signed systemd-boot into one new layer over the unsigned image. Now, while the root is still mounted:
+
+1. `podman diff` lists what sealing changed: the modules (C), `vmlinuz` and `initramfs.img` (D), and what it added (A): the UKI under `/boot/EFI/Linux`, `systemd-boot*.efi.signed`, and, in the update tests only, the stamp.
+2. `podman image save --uncompressed --format oci-dir` writes the unsigned image as a layout.
+3. `layerkeep reseal` rewrites only the layers that hold a changed or deleted file: a changed file gets its new content under its original header (only the size changes; layerkeep refuses any other change of metadata, and any change to a directory's metadata); a deleted file is left out (no whiteout is needed, since no other layer holds it). Every other layer is kept as it is, blob for blob. Everything added goes into one top layer, `seal`, with times no later than the image's own (`SOURCE_DATE_EPOCH`, from `os-release`), so that it is the same for the same inputs. `/boot`'s own time is put back after the UKI is installed, as the other directory times already were.
+4. The layout is pulled into container storage as the sealed image, and the existing check runs unchanged: the composefs digest bootc computes from the image as imported must equal the one signed into the UKI.
+5. `seal-summary.txt` gains a `layers=` line with every layer's digest, so the integrity workflow's determinism check (two sealings of one image) and the repro workflow's comparison of two builds now cover the layers too.
+
+The signed modules are deterministic for one kernel and one key (spec 08 section 11), so the kernel's layer is the same from build to build until the kernel or the key changes. The UKI (about 66 MB on x86_64, already compressed) is the floor of every update.
+

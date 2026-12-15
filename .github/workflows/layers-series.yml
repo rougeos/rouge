@@ -15,9 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       chain:
-        description: Commits of main, oldest first
+        description: Commits of main (full hashes), oldest first
         type: string
-        default: 1bd64ce,7d449cc,234d670,568e07c,0e067b6,53ebdd0,4d60724
+        default: 1bd64ce2f237e69f73bef2a416f0749820fa7bf2,7d449cc9171248fbdd2d28ad74fa1b8f8a6f814c,234d6704e57765573a11cb58df373711428b8e09,568e07c52ca98e78a754afd379e994779f47ecef,0e067b681036814fc7db092278a6aebcd1d3dddf,53ebdd0bdc4afabb5cf2118822da9ceeb26b029e,4d607246d197cea84be6668cf603578aa12f7fdd
       bump:
         description: Also build the last commit on freedesktop-sdk 26.08.5
         type: boolean
@@ -35,7 +35,7 @@ defaults:
     shell: bash
 
 env:
-  CHAIN: ${{ inputs.chain || '1bd64ce,7d449cc,234d670,568e07c,0e067b6,53ebdd0,4d60724' }}
+  CHAIN: ${{ inputs.chain || '1bd64ce2f237e69f73bef2a416f0749820fa7bf2,7d449cc9171248fbdd2d28ad74fa1b8f8a6f814c,234d6704e57765573a11cb58df373711428b8e09,568e07c52ca98e78a754afd379e994779f47ecef,0e067b681036814fc7db092278a6aebcd1d3dddf,53ebdd0bdc4afabb5cf2118822da9ceeb26b029e,4d607246d197cea84be6668cf603578aa12f7fdd' }}
   BUMP: ${{ github.event_name == 'push' || inputs.bump }}
   CHUNKAH: ${{ github.event_name == 'push' || inputs.chunkah }}
 
@@ -50,9 +50,9 @@ jobs:
         python3 - <<'PY' >> "$GITHUB_OUTPUT"
         import json
         chain = "${{ env.CHAIN }}".split(",")
-        states = [{"name": c, "ref": c, "fdsdk": ""} for c in chain]
+        states = [{"name": c[:7], "ref": c, "fdsdk": ""} for c in chain]
         if "${{ env.BUMP }}" == "true":
-            states.append({"name": chain[-1] + "-fdsdk5", "ref": chain[-1],
+            states.append({"name": chain[-1][:7] + "-fdsdk5", "ref": chain[-1],
                            "fdsdk": "freedesktop-sdk-26.08.5-0-g0687f326122e0389527917335a88d2098530135c"})
         print("states=" + json.dumps(states))
         PY
@@ -158,11 +158,12 @@ jobs:
     - name: Measure
       run: |
         cd /var/tmp/states && for d in state-*; do sudo mv "$d" "${d#state-}"; done; ls; cd -
-        last="${CHAIN##*,}"
+        last="${CHAIN##*,}"; last="${last:0:7}"
+        chain=$(echo "$CHAIN" | tr ',' '\n' | cut -c1-7 | paste -sd, -)
         bump=""
         [ "$BUMP" = true ] && bump="--bump ${last}-fdsdk5,${last}"
         mkdir -p out
-        sudo python3 os/tests/layer-series.py --states /var/tmp/states --chain "$CHAIN" $bump \
+        sudo python3 os/tests/layer-series.py --states /var/tmp/states --chain "$chain" $bump \
           --layerkeep "$LAYERKEEP" --config os/files/oci/layers/config.json ${CHUNKAH_ARG:-} --max-layers 100 --out out \
           2>&1 | tee out/series.log
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
