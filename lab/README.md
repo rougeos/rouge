@@ -24,6 +24,7 @@ The owner approved wiping this machine's whole disk on 2026-12-14. That approval
 - `lab/ssh.sh bootstrap` types, on the machine's screen, the commands that let the lab's SSH key in to our TEST image (which logs root in on tty1 but keeps `/root` and `/etc` in memory, so this is needed after every boot) and shows the address; write the address to `build/lab/host`. Then `lab/ssh.sh [CMD]` is a root shell. The key pair is under `build/lab/ssh/`.
 - `lab/inventory.sh NAME` records what our image sees (devices, firmware messages, TPM, mounts) to `build/lab/results/`.
 - `lab/install-nvme.sh DISK --wipe` copies the running image's disk (the virtual USB drive) to the internal disk and grows the root partition (spec 25). It is the clean-slate install, needed again whenever the disk layout changes.
+- `lab/wake.sh` starts the machine from shutdown with a Wake-on-LAN magic packet (see "Starting the machine without a person").
 - `lab/update.sh [IMAGE]` updates the installed system through bootc from the registry (default `ghcr.io/rougeos/rouge-lab:lab`), tries the new boot entry once, and gets the previous one back by itself if the new image does not come up; `lab/update.sh --status` reports the running image and the signer of the running UKI (spec 25).
 
 The scripts take their own directory's `build/lab/`; from a git worktree, link `build/lab` to the main checkout's.
@@ -99,7 +100,8 @@ Three firmware settings, all set from the running OS through `/sys/class/firmwar
 | `DeepSleepCtrl` | `Disabled` | It was `S4AndS5`, which removes standby power when the machine is off (0 W at the plug) and so makes Wake on LAN impossible. |
 | `WakeOnLan` | `LanOnly` | A magic packet starts the machine from shutdown. |
 
-- The network card must also be told to wake on a magic packet each time the OS starts: the card comes up with wake off, the image has no `ethtool`, and a `.link` file written under `/etc` on the machine is gone after a restart. Until the lab image carries a `.link` file with `WakeOnLan=magic`, Wake on LAN only works if wake was switched on by hand before the shutdown, so the plug is the way that can be relied on.
+- The network card must also be told to wake on a magic packet each time the OS starts: the card comes up with wake off and the image has no `ethtool`. The lab image does it since commit `4d60724` (`os/files/test/wake-on-lan.link`, `WakeOnLan=magic` for the `r8169` card, default naming kept). `lab/wake.sh` sends the packet; it reads the card's MAC address from `build/lab/mac` (not tracked).
+- Tested on 2026-12-14 with that image, nothing done by hand: shutdown from the OS (3.2 W at the plug), magic packet, machine answering ping 31 s later, our OS `running`, the three settings unchanged.
 - Tested on 2026-12-14 from a shutdown started in the OS: a magic packet (wake switched on by hand first) had the OS answering in 51 s; a plug cycle of 20 s had it answering in 46 s, with all three settings unchanged afterwards.
 - Order to try when the machine is off: Wake on LAN, then a plug cycle. Check these three settings after any event that went through a firmware screen; the firmware set `AcPwrRcvry` back to `Off` twice on 2026-12-14 after power was cut during firmware screens.
 - Read all three before any planned shutdown. If `AcPwrRcvry` is not `On`, do not shut down.

@@ -24,6 +24,7 @@ Scripts in `lab/`, run from the owner's Mac:
 | `inventory.sh` | A read-only record of what our image sees |
 | `install-nvme.sh` | The clean-slate install onto the internal disk |
 | `update.sh` | Updates through bootc from the registry |
+| `wake.sh` | Wake on LAN from shutdown |
 
 ## 2. The lab disk and the lab image
 
@@ -55,6 +56,7 @@ The first lab disk was made before D133, inside the integrity job of base run 49
 
 - **Automatic login on the screen.** The TEST image now also logs root in on the virtual consoles (`getty@.service.d/50-rouge-test-autologin.conf`, element `test/autologin.bst`), not only on the serial console. The machine has no serial console we can reach. Without this change the screen shows a login prompt for a root account that has no password.
 - **No serial login where there is no UART.** The command line names `ttyS0`, and the kernel registers that legacy port even on a board with no UART behind it (port type 0, "unknown"), as here. The serial login then failed and was restarted every ten seconds, for ever. The TEST image now skips it on such a port, with an `ExecCondition` on `/sys/class/tty/<port>/type`. QEMU's port is a 16550A and keeps its login.
+- **Wake on LAN for the lab desktop.** `test/autologin.bst` installs `50-rouge-test-wake-on-lan.link`. It matches the `r8169` driver only, copies the naming and MAC policies of systemd's `99-default.link`, and sets `WakeOnLan=magic`. The card otherwise comes up with wake off, and the image has no `ethtool`.
 - The product image is unchanged.
 
 ### 2.3 What the public `rouge-lab` image holds
@@ -194,7 +196,7 @@ All updates were run with `lab/update.sh IMAGE` from the Mac. Every restart was 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1, user space | `57acad4` (the installed lab disk) → `0e067b6` | The serial-login condition (section 2.2) | 2,508 MiB | 67 s | 55 s | New image running. `serial-getty@ttyS0` skipped by its condition, 0 restarts. |
 | 2, kernel | `0e067b6` → `264f48b` | `CONFIG_LOG_BUF_SHIFT` 18 → 19: a rebuilt kernel, modules and UKI | 2,508 MiB | 64 s | 55 s | New image running. `/proc/config.gz` reads `LOG_BUF_SHIFT=19`, and the kernel reports a 524,288-byte log buffer. All modules loaded under `MODULE_SIG_FORCE`, signed by the lab module key. `running`, no failed unit. |
-| 3, user space | `264f48b` → WAKE | The wake-on-LAN `.link` file | WAKE | WAKE | WAKE | WAKE |
+| 3, user space | `264f48b` → `4d60724` | The wake-on-LAN `.link` file (section 2.2) | 2,508 MiB | 82 s | 55 s | New image running. The wired card's `power/wakeup` reads `enabled`; udev applied the new `.link` file, and the card kept its name `enp131s0`. |
 
 After each update:
 - the UKI and systemd-boot were signed by the lab db certificate (`11:7E:5E:DB:…:B1:2C`);
@@ -204,6 +206,14 @@ After each update:
 Facts for Q107 (update size):
 - Every update downloads the whole image, about 2.5 GB, whatever changed. The build produces a single layer, which changes with any change, plus the sealing layer.
 - On the machine's 2.5 Gb/s wired link the pull, import and staging took about a minute. The restart into the new image took under a minute.
+
+**Wake on LAN, after update 3.** One test, with nothing done by hand:
+1. Shutdown from our OS; the plug read 3.2 W.
+2. A magic packet from the Mac (`lab/wake.sh`).
+3. The machine answered ping 31 s later, ran the new image, `running`.
+4. `AcPwrRcvry`, `DeepSleepCtrl` and `WakeOnLan` were unchanged.
+
+Sending to the subnet's directed broadcast failed on the Mac ("No route to host"). The limited broadcast and the unicast to the machine's address went out.
 
 This is the first test of an update that changes the kernel (spec 08 section 10). It needed nothing special: the UKI carries the kernel, and bootc installs the new UKI like any other file.
 
@@ -354,7 +364,8 @@ The KVM's keyboard has stayed up across every restart that our OS started. Acros
 - The install onto the NVMe: the root grown to 952.9 GB, a 21 s boot, and recovery from a cold power cut with nobody at the machine.
 - The lab-key disk from CI installed and booted. Its UKI and systemd-boot are signed by the lab db certificate, as read on the machine.
 - The factory key lists matched the saved copies, before milestone 5.
-- Updates through `rouge-lab` with `lab/update.sh`: one user-space update and one kernel-changing update, each with a one-shot trial, the pin cleared, and the signers checked (section 6.4).
+- Wake on LAN from a shutdown started in the OS, with the lab image's `.link` file (section 6.4).
+- Updates through `rouge-lab` with `lab/update.sh`: two user-space updates and one kernel-changing update, each with a one-shot trial, the pin cleared, and the signers checked (section 6.4).
 - The lockout counter and NV findings of section 8, as observations.
 
 **Verified in CI:**
