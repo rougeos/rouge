@@ -43,7 +43,8 @@ interface ToggleProps extends Omit<PressableProps, "onPress" | "popup" | "open" 
 // thumb's 250 ms (--motion-toggle), with no bounce: the thumb may overshoot, a colour must not
 // pass the accent (owner, 2026-12-16: "the accent color of the switch should fade"),
 // whether by pointer or keyboard. A press darkens the track one rung (off fill-4 to fill-5, on
-// the accent to accent-active) on the renderer's press curve, as every pressed control.
+// the accent to accent-active) at once, as every pressed control; during a fade it darkens the
+// colour the fade has reached (the backend draws it as a shade that moves with the fill).
 const SwitchTrack = tiwi.view`
   w-[38px] h-5 shrink-0 rounded-full corner-continuous bg-fill-4 active:bg-fill-5 transition duration-250 ease-out
   checked:bg-accent checked:active:bg-accent-active

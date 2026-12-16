@@ -201,6 +201,13 @@ every new element. The backend instead sets, on every element it builds (`src/mo
   them. Hover styles get `hover_motion` at once both ways for the same reason (Rune's default
   fades a hover out over 0.1 s). An element on `Spring::NONE` keeps its bounds and scale through
   a press and its release (`motion.press-stays-put`).
+- A pressed fill on an element whose fill fades (a motion style, such as the switch's track) is
+  drawn as a shade over the fill (`El::press`, black or white at the alpha that turns the rest
+  colour into the pressed one; `paint::press_shade`) instead of a replacement colour. The
+  renderer moves the shade's colour with the fill, so a press during a fade darkens the colour
+  on screen by the rung of that moment; a replacement would show the pressed colour of the
+  state the fade is heading to (a switch clicked back mid-fade flashed accent-active). Still at
+  once on press and release (`switch.interrupted.*` in the components' behaviour tests).
 - `matched_motion` on a default spring for a shared-element morph without a curve of its own
   (a `Spring::NONE` motion would otherwise stop the flight).
 - The window root and empty virtual-list slots on `Spring::NONE` and no transition.

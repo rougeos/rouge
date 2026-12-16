@@ -328,6 +328,10 @@ struct Probe {
     waits: Vec<Value>,
     ranges: Vec<Value>,
     traces: Vec<Value>,
+    /// Each drawn frame's paint of the nodes named in `KIT_WATCH_DRAWN`, and the pointer's
+    /// buttons as the window took them.
+    drawn: Vec<Value>,
+    buttons: Vec<Value>,
     submitted: HashMap<u64, f64>,
     applied: HashMap<u64, f64>,
     /// The latest state, for a request without `record`.
@@ -432,6 +436,46 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
     p.last = lists;
 }
 
+/// Nodes (testIDs) whose paint each drawn frame records while recording (`KIT_WATCH_DRAWN`,
+/// separated by commas): for checks of motion frame by frame, such as a fade interrupted by a
+/// second click (packages/components/test/behaviour.py, `switch.interrupted`).
+static WATCH_DRAWN: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+    std::env::var("KIT_WATCH_DRAWN").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
+});
+
+/// Whether any node's paint is recorded per frame (`KIT_WATCH_DRAWN`).
+pub fn watches_drawn() -> bool {
+    !WATCH_DRAWN.is_empty()
+}
+
+/// After each drawn frame, while recording: the watched nodes as drawn, their fill as the
+/// renderer resolved it (`fill`: the element's own, as it animates; `shown`: with a pressed,
+/// hovered or focused replacement applied, what the frame paints) and their bounds.
+pub fn frame_drawn(rt: &rune::Runtime<Host>) {
+    if WATCH_DRAWN.is_empty() || !PROBE.lock().unwrap().recording {
+        return;
+    }
+    let mut m = serde_json::Map::new();
+    for e in rt.elements() {
+        let Some(id) = e.test_id.as_ref().filter(|t| WATCH_DRAWN.contains(t)) else { continue };
+        m.insert(id.clone(), json!({"fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect}));
+    }
+    let mut p = PROBE.lock().unwrap();
+    if p.recording {
+        p.drawn.push(json!({"at": now_ms(), "nodes": m}));
+    }
+}
+
+/// A pointer button went down or up in the window, while recording.
+pub fn note_button(ev: &rune::WindowEvent) {
+    if let rune::WindowEvent::PointerButton { pressed, .. } = ev {
+        let mut p = PROBE.lock().unwrap();
+        if p.recording {
+            p.buttons.push(json!({"at": now_ms(), "down": pressed}));
+        }
+    }
+}
+
 /// The inspect request `lists`.
 pub fn report(record: Option<bool>) -> Value {
     match record {
@@ -447,7 +491,7 @@ pub fn report(record: Option<bool>) -> Value {
             seqs.sort();
             let batches: Vec<Value> = seqs.iter().map(|s| json!({"seq": s, "submitted": p.submitted[s], "applied": p.applied.get(s)})).collect();
             json!({"started": p.started, "stopped": now_ms(), "frames": p.frames, "waits": p.waits, "ranges": p.ranges,
-                   "traces": p.traces, "batches": batches})
+                   "traces": p.traces, "batches": batches, "drawn": p.drawn, "buttons": p.buttons})
         }
         None => {
             // The state as drawn now, read on the drawing thread, which owns it.

@@ -125,6 +125,47 @@ pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
 }
 
 /// Applies a resolved style (no conditional parts left except interaction states).
+/// The shade that, drawn over `rest`, gives `pressed`, composited in sRGB-encoded values as the
+/// renderer blends. Exact when the rest is translucent and the press more opaque (fill-4 to
+/// fill-5: the same colour at a higher alpha); for two opaque colours, black (or white, for a
+/// lighter press) at some alpha, within a level or two when the press is a darker shade of the
+/// rest (the accent to accent-active). `None` when no shade gives it (another hue, or a more
+/// transparent press): the press then replaces the fill.
+pub fn press_shade(rest: kit_core::style::Color, pressed: kit_core::style::Color) -> Option<kit_core::style::Color> {
+    let f = |v: u8| f32::from(v) / 255.0;
+    let (r, p) = ([f(rest.r), f(rest.g), f(rest.b)], [f(pressed.r), f(pressed.g), f(pressed.b)]);
+    let (ra, pa) = (f(rest.a), f(pressed.a));
+    let lum = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let (alpha, shade) = if rest.a == 255 && pressed.a == 255 {
+        // Opaque: black (or white) over the rest, p = k a + r (1 - a) on each channel, a by
+        // least squares over the channels.
+        let k = if lum(p) <= lum(r) { 0.0 } else { 1.0 };
+        let (num, den) = (0..3).fold((0.0, 0.0), |(n, d), i| (n + (r[i] - p[i]) * (r[i] - k), d + (r[i] - k) * (r[i] - k)));
+        if den <= 1e-6 {
+            return None;
+        }
+        (num / den, [k; 3])
+    } else if pa > ra {
+        // Translucent: the alphas fix the shade's, pa = a + ra (1 - a), and the colours its
+        // colour, p pa = c a + r ra (1 - a).
+        let a = (pa - ra) / (1.0 - ra);
+        (a, [0, 1, 2].map(|i| ((p[i] * pa - r[i] * ra * (1.0 - a)) / a).clamp(0.0, 1.0)))
+    } else {
+        return None;
+    };
+    if !(alpha > 0.0 && alpha <= 1.0) {
+        return None;
+    }
+    // What the shade gives, against what was asked (premultiplied, sRGB-encoded).
+    let out_a = alpha + ra * (1.0 - alpha);
+    let off = (0..3).map(|i| (shade[i] * alpha + r[i] * ra * (1.0 - alpha) - p[i] * pa).abs()).fold((out_a - pa).abs(), f32::max);
+    if off > 3.0 / 255.0 {
+        return None;
+    }
+    let [sr, sg, sb] = shade.map(|v| (v * 255.0).round() as u8);
+    Some(kit_core::style::Color { r: sr, g: sg, b: sb, a: (alpha * 255.0).round() as u8 })
+}
+
 pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     // Layout
     if let Some(w) = s.w {
@@ -322,7 +363,16 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         // up, and a pop on release for scale and offset.
         e = e.press_motion(Anim::INSTANT, Anim::INSTANT);
         if let Some(c) = &p.fill {
-            e = e.press_fill(cv(c, dark))
+            // A fill that fades (a motion style, such as the switch's track) takes its press as a
+            // shade over whatever it shows: the renderer moves the shade with the fill, so a press
+            // during a fade darkens the colour on screen by the rung of that moment. A
+            // replacement colour would show the pressed colour of the state the fade is heading
+            // to, a jump across the whole fade (a switch clicked back mid-fade).
+            let shade = s.motion.filter(|m| m.duration > 0.0).and(s.fill.as_ref()).and_then(|r| press_shade(r.resolve(dark), c.resolve(dark)));
+            e = match shade {
+                Some(o) => e.press(color(o)),
+                None => e.press_fill(cv(c, dark)),
+            }
         }
         if let Some(c) = &p.bc {
             e = e.press_border(cv(c, dark))
@@ -394,4 +444,52 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         e = e.selectable(true)
     }
     e
+}
+
+#[cfg(test)]
+mod tests {
+    use super::press_shade;
+    use kit_core::style::Color;
+
+    const fn c(r: u8, g: u8, b: u8, a: u8) -> Color {
+        Color { r, g, b, a }
+    }
+
+    /// The shade over the rest colour, as the renderer blends (sRGB-encoded, premultiplied).
+    fn over(o: Color, r: Color) -> [f32; 4] {
+        let f = |v: u8| f32::from(v) / 255.0;
+        let (oa, ra) = (f(o.a), f(r.a));
+        let a = oa + ra * (1.0 - oa);
+        let ch = |x: u8, y: u8| (f(x) * oa + f(y) * ra * (1.0 - oa)) / a;
+        [ch(o.r, r.r), ch(o.g, r.g), ch(o.b, r.b), a]
+    }
+
+    /// The shade gives the wanted colour, both drawn over white, within `levels` of 255.
+    fn near(o: Color, rest: Color, want: Color, levels: f32) -> bool {
+        let f = |v: u8| f32::from(v) / 255.0;
+        let on_white = |c: [f32; 4]| [0, 1, 2].map(|i| (c[i] * c[3] + (1.0 - c[3])) * 255.0);
+        let w = on_white([f(want.r), f(want.g), f(want.b), f(want.a)]);
+        on_white(over(o, rest)).iter().zip(w).all(|(a, b)| (a - b).abs() <= levels)
+    }
+
+    #[test]
+    fn the_switch_tracks_press_shades_give_their_pressed_tokens() {
+        // Light and dark: fill-4 to fill-5, the accent to accent-active (kit/design/theme.css).
+        let pairs = [
+            (c(0, 0, 0, 38), c(0, 0, 0, 56)),
+            (c(255, 255, 255, 56), c(255, 255, 255, 77)),
+            (c(0xf0, 0xb1, 0, 255), c(0x95, 0x6c, 0, 255)),
+            (c(0xd0, 0x87, 0, 255), c(0x80, 0x51, 0, 255)),
+        ];
+        for (rest, pressed) in pairs {
+            let o = press_shade(rest, pressed).expect("a shade");
+            assert!(near(o, rest, pressed, 2.0), "{rest:?} -> {pressed:?}: {o:?} gives {:?}", over(o, rest));
+        }
+    }
+
+    #[test]
+    fn a_press_of_another_hue_or_more_transparent_has_no_shade() {
+        assert_eq!(press_shade(c(0xf0, 0xb1, 0, 255), c(0, 0x80, 0xff, 255)), None);
+        assert_eq!(press_shade(c(0, 0, 0, 56), c(0, 0, 0, 38)), None);
+    }
 }
