@@ -148,6 +148,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
 | [D153](D153-payment-services-for-apps.md) | Payment services for apps, without a 30% cut | decided | 2026-12-15 |
 | [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
+| [D155](D155-folders-sized-to-set-aside-space.md) | A user's folder is never larger than the disk space set aside for it | decided | 2026-12-16 |
 
 ### Agents and safety
 
