@@ -1130,6 +1130,8 @@ def cmd_rereview():
             os.unlink(rel)
         mapper = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_mmapread", held + known, rel],
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        # Mapped before the sign-out starts (run 49783329405 raced it).
+        prop["mmap_ready"] = mapper.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
         ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
@@ -1148,7 +1150,8 @@ def cmd_rereview():
         open(rel, "w").close()
         try:
             out, err = mapper.communicate(timeout=30)
-            prop["mmap_after_signout"] = {"code": mapper.returncode, "out": out.strip()[-200:], "err": err.strip()[-200:]}
+            prop["mmap_after_signout"] = {"code": mapper.returncode, "ready": prop["mmap_ready"], "out": out.strip()[-200:],
+                                          "err": err.strip()[-200:]}
         except subprocess.TimeoutExpired:
             mapper.kill()
             prop["mmap_after_signout"] = "timed out"
