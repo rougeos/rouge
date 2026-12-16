@@ -29,6 +29,14 @@ def files_checks(a):
     """The Files prototype (files/Files.tsx)."""
     states = lambda id: node(a, id).get("states") or []
 
+    def record_frames(act):
+        # Every frame drawn while `act` runs and settles, with each list's offset as drawn.
+        a.inspect.call("lists", record=True)
+        act()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        return a.inspect.call("lists", record=False)["frames"]
+
     def title():
         t = node(a, "files-title")
         texts = [n.get("label") for n in walk(t) if n.get("label")] if t else []
@@ -122,6 +130,17 @@ def files_checks(a):
     check("files.cmd-bracket-back", head == "Pictures", [head, sub])
     chord("ctrl", "bracketright")
     check("files.cmd-bracket-forward", title()[0] == "Camera Roll", title())
+    # Another folder from far down this one: every frame drawing it shows its top (the table is
+    # not built again; its start is shown with the new rows, in the same frame).
+    a.inspect.call("scroll", id="files-table-list", y=120000)
+    time.sleep(0.4)
+    frames = record_frames(lambda: click(a, "files-sidebar-documents"))
+    offs = [round(l["offset"]) for f in frames for l in f.get("lists") or [] if l.get("id") == "files-table-list"]
+    old = offs[0] if offs else None
+    stray = [o for o in offs if o not in (0, old)]
+    check("files.new-folder-at-top-same-frame", title()[0] == "Documents" and old and old > 1000 and offs[-1] == 0 and not stray,
+          {"title": title()[0], "offsets": sorted(set(offs))[:8], "frames": len(offs)})
+    click(a, "files-back")
     chord("ctrl", "bracketleft")
 
     # Sorting by a header: the database sorts, the header says so.

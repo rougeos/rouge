@@ -150,8 +150,6 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const [sort, setSort] = useState<TableSort>({ column: "name", direction: "ascending" });
   const [search, setSearch] = useState(initialSearch);
   const [reveal, setReveal] = useState<string | null>(null);
-  // Whether the folder now shown was opened from the table, so the new table takes the focus.
-  const [fromTable, setFromTable] = useState(false);
 
   const order = `${SORT_SQL[sort.column] ?? "name"} ${sort.direction === "ascending" ? "ASC" : "DESC"}, name COLLATE NOCASE, id`;
   const rows = useLiveQuery<FileItem>(
@@ -185,7 +183,9 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   const state = useRef({ history, selected, byId, parent, folder });
   state.current = { history, selected, byId, parent, folder };
 
-  const go = (to: number, o: { select?: string[]; table?: boolean } = {}) => {
+  // One table for every folder: a folder change gives it new rows and shows their start (or the
+  // row kept for the folder) in the same frame (`contentKey`); the focus stays where it was.
+  const go = (to: number, o: { select?: string[] } = {}) => {
     const { history: h, selected: sel, folder: here } = state.current;
     if (to === here) return;
     const kept = h.kept.slice(0, h.at + 1);
@@ -194,9 +194,8 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     setSelected(o.select ?? []);
     setReveal(o.select?.[0] ?? null);
     setSearch("");
-    setFromTable(!!o.table);
   };
-  const step = (by: -1 | 1, table = false) => {
+  const step = (by: -1 | 1) => {
     const { history: h, selected: sel } = state.current;
     const at = h.at + by;
     if (at < 0 || at >= h.stack.length) return;
@@ -207,16 +206,15 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
     setSelected(back);
     setReveal(back[0] ?? null);
     setSearch("");
-    setFromTable(table);
   };
-  const open = (keys: string[], table = true) => {
+  const open = (keys: string[]) => {
     const folders = keys.map((k) => state.current.byId.get(k)).filter((f): f is FileItem => !!f && f.folder === 1);
     // One folder opens in place; files have no app behind them in the prototype.
-    if (keys.length === 1 && folders.length === 1) go(folders[0]!.id, { table });
+    if (keys.length === 1 && folders.length === 1) go(folders[0]!.id);
   };
-  const enclosing = (table = true) => {
+  const enclosing = () => {
     const { parent: up, folder: here } = state.current;
-    if (up != null) go(up, { select: [String(here)], table });
+    if (up != null) go(up, { select: [String(here)] });
   };
   const newFolder = () => {
     const { folder: here } = state.current;
@@ -298,7 +296,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
         <Main role="none">
           <TablePane role="none">
             <Table
-              key={`${folder}:${history.at}`}
+              contentKey={`${folder}:${history.at}`}
               label={title}
               rows={rows}
               rowKey={rowKey}
@@ -313,7 +311,6 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
                 if (e.cmd && e.key === "ArrowUp") { enclosing(); return true; }
                 return false;
               }}
-              autoFocus={fromTable}
               reveal={reveal}
               emptyText={search ? strings.noMatches : strings.emptyFolder}
               testID={`${testID}-table`}

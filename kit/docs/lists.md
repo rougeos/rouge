@@ -203,7 +203,8 @@ known offset is its top. Checked by `lists.insert-at-top-shows` and
 A list is built at the place it should show and moved with the change that moves it, never a
 frame later (D70): `initialScroll` on `<TemplateList>` (the `scroll_start` prop), and
 `native.show` from a layout effect when the content changes. The components use them: a table's
-`reveal` row is where it is built, and a change of it moves the table in the same frame. Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
+`reveal` row is where it is built, and its `contentKey` (a folder) shows the start again with
+the new rows. Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
 in the conformance suite.
 
 ## No asynchronous loading: the rule for apps

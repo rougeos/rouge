@@ -95,6 +95,10 @@ export interface TableProps<T> {
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
   reveal?: string | null;
+  /** What the table shows, by a value the app chooses (a folder's id): when it changes, the
+   *  table shows its start, or the `reveal` row, in the frame that draws the new rows, as a new
+   *  table would, without being built again. */
+  contentKey?: string | number;
 }
 
 const MAX_COLUMNS = 8;
@@ -172,7 +176,7 @@ function widthStyle(c: TableColumn<unknown>) {
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal,
+  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
 }: TableProps<T>) {
   const forced = useForced(forceState);
   const m = SCALE.sizes[size];
@@ -204,14 +208,15 @@ export function Table<T>({
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
   const shown = reveal != null && order.includes(reveal) ? reveal : null;
-  const sent = useRef<{ list: unknown; row: string | null }>({ list: null, row: shown });
+  const sent = useRef<{ list: unknown; row: string | null; content: unknown }>({ list: null, row: shown, content: contentKey });
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
-    sent.current = { list, row: shown };
+    sent.current = { list, row: shown, content: contentKey };
     if (!list || was.list !== list) return;
-    if (shown != null && shown !== was.row) native.show(list, { row: shown });
-  }, [shown, rows.length === 0]);
+    if (was.content !== contentKey) native.show(list, shown != null ? { row: shown } : "start");
+    else if (shown != null && shown !== was.row) native.show(list, { row: shown });
+  }, [shown, contentKey, rows.length === 0]);
 
   // A record keeps its identity while its row and its selection are unchanged, so a change of
   // selection sends only the records that changed.
