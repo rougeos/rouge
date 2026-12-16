@@ -2,10 +2,11 @@
 // behind it, and the controls with their glyphs shown.
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { panelLeft, search, share, plus } from "@rouge-kit/icons";
+import { panelLeft, share, plus } from "@rouge-kit/icons";
 import { WindowFrame } from "./Window.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
-import { TextInput } from "./fields.tsx";
+import { SearchField } from "./SearchField.tsx";
+import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import { Text } from "./layout.tsx";
 
 const SideRow = tiwi.view`h-7 px-2.5 rounded-lg corner-continuous flex flex-row items-center ${{ on: "bg-fill-2" }}`;
@@ -32,14 +33,16 @@ export const Desktop = entry("Windows on a desktop", () => (
         width={620}
         height={380}
         toolbar={
-          <>
+          <Toolbar label="Files">
+            <ToolbarTitle title="Files (active)" />
+            <ToolbarSpace />
             <ToolbarGroup label="View">
               <IconButton icon={panelLeft} label="Sidebar" />
               <IconButton icon={plus} label="New" />
               <IconButton icon={share} label="Share" />
             </ToolbarGroup>
-            <view className="w-48"><TextInput label="Search" placeholder="Search" leading={search} /></view>
-          </>
+            <view className="w-48"><SearchField variant="light" /></view>
+          </Toolbar>
         }
       >
         <view className="flex flex-row h-full">

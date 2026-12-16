@@ -43,7 +43,8 @@ export interface WindowFrameProps {
   title: string;
   /** The window has focus. Default: true. */
   active?: boolean;
-  /** Content of the toolbar area, joined with the title bar (the title then sits at its left). */
+  /** The toolbar area, joined with the title bar: a <Toolbar> (Toolbar.tsx), which then shows the
+   *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
   toolbar?: ReactNode;
   children?: ReactNode;
   onClose?: () => void;
@@ -77,7 +78,7 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   };
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
-    <Frame role="window" aria-label={title} testID={testID}>
+    <Frame role="window" aria-label={title} testID={testID} inactive={!active}>
       <Bar $toolbar={toolbar ? "yes" : "no"}>
         {/* The controls' top-left corner is physical, a design choice (D62), not a reading
             direction: when right to left is mapped (Q86), this row must keep them at the left. */}
@@ -87,12 +88,7 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
           {light("zoom", zoomLabel, plus, onZoom)}
         </view>
         {toolbar ? (
-          <>
-            {/* The title takes all the room up to the toolbar's items before it is cut. */}
-            <Title $inactive={!active}>{title}</Title>
-            <view className="flex-1 min-w-0" />
-            <view className="flex flex-row items-center gap-1 shrink-0">{toolbar}</view>
-          </>
+          <view className="flex flex-row items-center flex-1 min-w-0 h-full">{toolbar}</view>
         ) : (
           <>
             {/* Centred on the window while it fits: the right spacer starts as wide as the

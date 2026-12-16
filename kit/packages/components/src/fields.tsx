@@ -58,6 +58,8 @@ export interface TextInputProps {
   clearable?: boolean;
   /** The clear button's announced name (strings.ts holds the English default). */
   clearLabel?: string;
+  /** Escape clears the field (a search field), then `onCancel` runs; Escape stays in the field. */
+  clearOnCancel?: boolean;
   /** Previews only: show the field focused. */
   forceState?: ("focus")[];
   /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
@@ -84,7 +86,7 @@ function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: bool
   return { ...s, pt: pad + lower, pb: pad - lower, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
 }
 
-export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, forceState, testID }: TextInputProps) {
+export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, clearOnCancel, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
   const m = useMetrics(size);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
@@ -113,8 +115,8 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       placeholder={placeholder}
       onChangeText={clearable ? change : onChange}
       onSubmit={onSubmit}
-      keys={onCancel ? ["Escape"] : undefined}
-      onKeyDown={(e) => { if (e.key === "Escape") onCancel?.(); }}
+      keys={onCancel || clearOnCancel ? ["Escape"] : undefined}
+      onKeyDown={(e) => { if (e.key !== "Escape") return; if (clearOnCancel && text !== "") change(""); onCancel?.(); }}
       disabled={disabled}
       secure={secure}
       autoFocus={autoFocus}

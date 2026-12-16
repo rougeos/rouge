@@ -535,15 +535,39 @@ def sidebar_checks(a):
     check("sidebar.home-scrolls-into-view", out(a, "long") == "n0" and lb and rb and rb[1] >= lb[1] - 0.5, [out(a, "long"), lb, rb])
 
 
+def toolbar_checks(a):
+    """The toolbar and the search field (src/Toolbar.tsx, src/SearchField.tsx)."""
+    tb, find_ = node(a, "tb"), node(a, "find")
+    heads = [n.get("label") for n in walk(node(a, "tb")) if n.get("role") == "heading"]
+    check("toolbar.a11y", tb.get("role") == "toolbar" and tb.get("label") == "Files" and find_.get("role") == "textbox"
+          and find_.get("label") == "Search" and "Files" in heads, [tb.get("role"), tb.get("label"), find_.get("role"), find_.get("label"), heads])
+    click(a, "tb-sidebar")
+    check("toolbar.button", out(a, "toggles") == "1", out(a, "toggles"))
+    check("search.no-clear-when-empty", not find(a.tree(), "find-clear"), bool(find(a.tree(), "find-clear")))
+    click(a, "find")
+    typed("report")
+    check("search.typing", out(a, "q") == "report" and bool(find(a.tree(), "find-clear")), [out(a, "q"), bool(find(a.tree(), "find-clear"))])
+    key("Return")
+    check("search.return-submits", out(a, "found") == "report", out(a, "found"))
+    key("Escape")
+    check("search.escape-clears", out(a, "q") == "" and not find(a.tree(), "find-clear"), out(a, "q"))
+    # The field keeps the focus after Escape: typing goes on landing in it.
+    typed("ab")
+    check("search.keeps-focus", out(a, "q") == "ab" and "find" in focused(a), [out(a, "q"), focused(a)])
+    click(a, "find-clear")
+    check("search.clear-button", out(a, "q") == "", out(a, "q"))
+
+
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x480")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         sidebar_checks(a)
+        toolbar_checks(a)
     finally:
         a.stop()
 

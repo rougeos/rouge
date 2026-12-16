@@ -11,6 +11,8 @@ export const strings = {
   /** A sidebar or outline row's disclosure button (announced; drawn as a chevron). */
   expand: "Expand",
   collapse: "Collapse",
+  /** A search field's name and placeholder. */
+  search: "Search",
   /** A field's clear button (announced). */
   clear: "Clear",
   /** A dialog's two buttons, when the caller names neither. */

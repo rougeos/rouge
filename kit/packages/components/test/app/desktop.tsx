@@ -2,8 +2,8 @@
 // it did, driven with real pointer and keyboard input and read through the inspect interface.
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
-import { ellipsis, fileText, folder, house, inbox, star, trash } from "@rouge-kit/icons";
-import { Sidebar, type SidebarSection } from "../../src/index.ts";
+import { ellipsis, fileText, folder, house, inbox, panelLeft, star, trash } from "@rouge-kit/icons";
+import { IconButton, SearchField, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
 
 const SECTIONS: SidebarSection[] = [
   { id: "fav", title: "Favorites", items: [
@@ -31,8 +31,20 @@ function App() {
   const [open, setOpen] = useState<string[]>([]);
   const [act, setAct] = useState("");
   const [long, setLong] = useState("n0");
+  const [toggles, setToggles] = useState(0);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState("");
   return (
-    <view className="flex flex-row gap-6 p-6 bg-surface-1 w-full h-full">
+    <view className="flex flex-col gap-4 p-6 bg-surface-1 w-full h-full">
+    <WindowFrame testID="win" title="Files" width={760} height={60} toolbar={
+      <Toolbar label="Files" testID="tb">
+        <ToolbarGroup label="Navigation"><IconButton testID="tb-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
+        <ToolbarTitle title="Files" subtitle="3 Items" testID="tb-title" />
+        <ToolbarSpace />
+        <view className="w-[180px]"><SearchField testID="find" variant="light" value={q} onChange={setQ} onSubmit={setFound} /></view>
+      </Toolbar>
+    } />
+    <view className="flex flex-row gap-6">
       <view className="flex flex-col w-[220px] h-[360px] bg-surface-2 rounded-lg">
         <Sidebar testID="sb" label="Places" sections={SECTIONS} selected={sel} onSelect={setSel} expanded={open} onExpandedChange={setOpen}
           actions={[{ id: "more", label: "More", icon: ellipsis }]} onAction={(r, x) => setAct(`${r}:${x}`)} />
@@ -45,7 +57,11 @@ function App() {
         <Out id="out-open" v={open.join(",")} />
         <Out id="out-act" v={act} />
         <Out id="out-long" v={long} />
+        <Out id="out-toggles" v={toggles} />
+        <Out id="out-q" v={q} />
+        <Out id="out-found" v={found} />
       </view>
+    </view>
     </view>
   );
 }
