@@ -1,0 +1,750 @@
+#!/usr/bin/env python3
+"""tools/task: create and update task files on the board (specs/14-task-board.md).
+
+Python 3 standard library only. Writes to the main checkout's tasks/ folder
+(the first entry of `git worktree list --porcelain`), or to --dir / TASKS_DIR.
+Every write replaces the file in one step (a temporary file in the same folder,
+then a rename), so a watcher never reads half of a file.
+"""
+
+import argparse
+import datetime as _dt
+import errno
+import os
+import re
+import select
+import subprocess
+import sys
+import tempfile
+
+try:
+    import fcntl
+except ImportError:  # not on a POSIX system: fall back to exclusive creation only
+    fcntl = None
+
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "parent"]
+REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
+STATUSES = ["queued", "in-progress", "done"]
+SECTIONS = ["Goal", "Done when", "Log", "Result"]
+
+NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
+ID_RE = re.compile(r"^T\d+$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$")
+KEY_RE = re.compile(r"^([a-z][a-z-]*):(?: (.*))?$")
+HEADING_RE = re.compile(r"^## (.+?)\s*$")
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+CHECK_RE = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
+
+
+class TaskError(Exception):
+    """An error shown to the user as one line, with a non-zero exit."""
+
+
+# ---------------------------------------------------------------- time
+
+
+def now_stamp():
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def today():
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d")
+
+
+def valid_date(s):
+    try:
+        _dt.datetime.strptime(s, "%Y-%m-%d")
+        return True
+    except ValueError:
+        return False
+
+
+def valid_stamp(s):
+    try:
+        _dt.datetime.strptime(s, "%Y-%m-%dT%H:%MZ")
+        return True
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------- folder
+
+
+def tasks_dir(arg):
+    if arg:
+        return os.path.abspath(arg)
+    env = os.environ.get("TASKS_DIR")
+    if env:
+        return os.path.abspath(env)
+    try:
+        out = subprocess.run(
+            ["git", "worktree", "list", "--porcelain"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        raise TaskError("not inside a git repository; give --dir PATH or set TASKS_DIR")
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            return os.path.join(line[len("worktree "):], "tasks")
+    raise TaskError("git worktree list gave no worktree; give --dir PATH")
+
+
+class FolderLock:
+    """An advisory lock on the folder, so that two writers take turns.
+
+    Exclusive creation (os.link) is the guarantee for new numbers; the lock
+    keeps two agents from reading-modifying-writing the same file at once.
+    """
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.fd = None
+
+    def __enter__(self):
+        if fcntl is None:
+            return self
+        try:
+            self.fd = os.open(self.folder, os.O_RDONLY)
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        except OSError:
+            if self.fd is not None:
+                os.close(self.fd)
+            self.fd = None
+        return self
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+            finally:
+                os.close(self.fd)
+        return False
+
+
+def task_files(folder):
+    """(number, name) for every task file name in the folder."""
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return []
+    out = []
+    for name in names:
+        m = NAME_RE.match(name)
+        if m:
+            out.append((int(m.group(1)), name))
+    out.sort()
+    return out
+
+
+def normalize_id(raw):
+    m = re.match(r"^[Tt]?(\d+)$", raw.strip())
+    if not m:
+        raise TaskError(f"not a task id: {raw!r} (expected something like T012)")
+    return int(m.group(1))
+
+
+def find_task(folder, raw):
+    num = normalize_id(raw)
+    hits = [name for n, name in task_files(folder) if n == num]
+    if not hits:
+        raise TaskError(f"no task T{num:03d} in {folder}")
+    if len(hits) > 1:
+        raise TaskError(f"more than one file for T{num:03d}: {', '.join(hits)}")
+    return os.path.join(folder, hits[0])
+
+
+# ---------------------------------------------------------------- the file
+
+
+class Task:
+    """A task file split into its parts, so that edits touch only what they mean to.
+
+    `field_lines` keeps the block of fields line by line, in the file's order, so
+    unknown fields and the order survive. `body` is everything after the closing
+    `---` line, kept as is apart from the edits made to it.
+    """
+
+    def __init__(self, path, text):
+        self.path = path
+        self.name = os.path.basename(path)
+        lines = text.splitlines(keepends=True)
+        if not lines or lines[0].rstrip("\r\n") != "---":
+            raise TaskError(f"{self.name}: does not start with a '---' line")
+        end = None
+        for i in range(1, len(lines)):
+            if lines[i].rstrip("\r\n") == "---":
+                end = i
+                break
+        if end is None:
+            raise TaskError(f"{self.name}: the block of fields has no closing '---' line")
+        self.nl = "\r\n" if lines[0].endswith("\r\n") else "\n"
+        self.field_lines = []  # [key, value, original line or None when changed]
+        seen = set()
+        for i in range(1, end):
+            raw = lines[i].rstrip("\r\n")
+            m = KEY_RE.match(raw)
+            if not m:
+                raise TaskError(f"{self.name}: line {i + 1} is not 'key: value': {raw!r}")
+            key, value = m.group(1), (m.group(2) or "").strip()
+            if key in seen:
+                raise TaskError(f"{self.name}: field '{key}' appears twice")
+            seen.add(key)
+            self.field_lines.append([key, value, lines[i]])
+        self.closing = lines[end]
+        self.body = "".join(lines[end + 1:])
+
+    # fields
+
+    def get(self, key):
+        for k, v, _ in self.field_lines:
+            if k == key:
+                return v
+        return None
+
+    def set(self, key, value):
+        for entry in self.field_lines:
+            if entry[0] == key:
+                if entry[1] != value:
+                    entry[1] = value
+                    entry[2] = None
+                return
+        # insert at the spec's position: after the last known field that comes before it
+        order = FIELDS.index(key) if key in FIELDS else len(FIELDS)
+        at = 0
+        for i, (k, _, _) in enumerate(self.field_lines):
+            if k in FIELDS and FIELDS.index(k) < order:
+                at = i + 1
+        self.field_lines.insert(at, [key, value, None])
+
+    def remove(self, key):
+        self.field_lines = [e for e in self.field_lines if e[0] != key]
+
+    def text(self):
+        out = ["---" + self.nl]
+        for key, value, line in self.field_lines:
+            out.append(line if line is not None else f"{key}: {value}{self.nl}")
+        out.append(self.closing)
+        out.append(self.body)
+        return "".join(out)
+
+    # sections
+
+    def sections(self):
+        """[(title, start line index, end line index)] of the body's '## ' sections."""
+        lines = self.body.splitlines(keepends=True)
+        found = []
+        fence = False
+        for i, line in enumerate(lines):
+            if FENCE_RE.match(line):
+                fence = not fence
+                continue
+            if fence:
+                continue
+            m = HEADING_RE.match(line.rstrip("\r\n"))
+            if m:
+                found.append([m.group(1), i, None])
+        for j, sec in enumerate(found):
+            sec[2] = found[j + 1][1] if j + 1 < len(found) else len(lines)
+        return lines, [tuple(s) for s in found]
+
+    def section(self, title):
+        lines, secs = self.sections()
+        for t, start, end in secs:
+            if t.lower() == title.lower():
+                return lines, start, end
+        return lines, None, None
+
+    def append_to_section(self, title, new_lines):
+        """Add lines at the end of a section's content, creating the section if needed."""
+        nl = self.nl
+        lines, start, end = self.section(title)
+        if start is None:
+            self.add_section(title, new_lines)
+            return
+        # the last non-blank line of the section
+        last = start
+        for i in range(start + 1, end):
+            if lines[i].strip():
+                last = i
+        if not lines[last].endswith(("\n", "\r")):
+            lines[last] += nl
+        insert = [l + nl for l in new_lines]
+        if last == start:  # an empty section: one blank line under the heading
+            insert = [nl] + insert
+        lines[last + 1:last + 1] = insert
+        self.body = "".join(lines)
+
+    def add_section(self, title, content_lines):
+        """Add a section in the spec's order (Goal, Done when, Log, Result)."""
+        nl = self.nl
+        lines, secs = self.sections()
+        rank = SECTIONS.index(title) if title in SECTIONS else len(SECTIONS)
+        at = None
+        for t, start, _ in secs:
+            if t in SECTIONS and SECTIONS.index(t) > rank:
+                at = start
+                break
+        block = [f"## {title}{nl}", nl] + [l + nl for l in content_lines]
+        if at is None:
+            # at the end, one blank line after what is there
+            body = "".join(lines)
+            if body and not body.endswith(("\n", "\r")):
+                body += nl
+            if body.strip():
+                body = body.rstrip("\r\n") + nl + nl
+            else:
+                body = nl
+            self.body = body + "".join(block)
+        else:
+            lines[at:at] = block + [nl]
+            self.body = "".join(lines)
+
+
+def read_task(path):
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except FileNotFoundError:
+        raise TaskError(f"{path}: no such file")
+    except UnicodeDecodeError:
+        raise TaskError(f"{os.path.basename(path)}: not UTF-8 text")
+    return Task(path, text)
+
+
+def write_atomic(path, text):
+    """Replace a file in one step: a temporary file in the same folder, then a rename."""
+    folder = os.path.dirname(path)
+    mode = None
+    try:
+        mode = os.stat(path).st_mode & 0o7777
+    except FileNotFoundError:
+        pass
+    fd, tmp = tempfile.mkstemp(prefix=".task-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode if mode is not None else 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def one_line(text, what):
+    text = " ".join(text.split())
+    if not text:
+        raise TaskError(f"{what} is empty")
+    return text
+
+
+# ---------------------------------------------------------------- commands
+
+
+def slugify(title):
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    slug = ""
+    for w in words:
+        nxt = f"{slug}-{w}" if slug else w
+        if len(nxt) > 40:
+            break
+        slug = nxt
+    return slug or "task"
+
+
+def read_goal(args):
+    if args.goal is not None and args.goal != "-":
+        return args.goal
+    if args.goal == "-" or not sys.stdin.isatty():
+        if args.goal != "-":
+            # stdin is not a terminal: use it if something is there (do not hang on an open pipe)
+            try:
+                ready, _, _ = select.select([sys.stdin], [], [], 0.5)
+            except (OSError, ValueError):
+                ready = [sys.stdin]
+            if not ready:
+                return ""
+        return sys.stdin.read()
+    return ""
+
+
+def cmd_new(folder, args):
+    title = one_line(args.title, "the title")
+    owner = one_line(args.owner, "--owner")
+    area = one_line(args.area, "--area")
+    if not re.match(r"^[a-z0-9][a-z0-9-]*$", area):
+        raise TaskError(f"--area should be one short lowercase word, not {area!r}")
+    parent = None
+    if args.parent:
+        parent = f"T{normalize_id(args.parent):03d}"
+        if int(parent[1:]) not in {n for n, _ in task_files(folder)}:
+            raise TaskError(f"no task {parent} to be the parent")
+    goal = read_goal(args).strip()
+    if not goal:
+        raise TaskError("a task needs a goal: give --goal TEXT, or pipe it on standard input")
+    done_when = [one_line(d, "a --done-when item") for d in (args.done_when or [])]
+
+    os.makedirs(folder, exist_ok=True)
+    stamp = now_stamp()
+    slug = slugify(title)
+    with FolderLock(folder):
+        for _ in range(1000):
+            existing = task_files(folder)
+            num = (existing[-1][0] + 1) if existing else 1
+            tid = f"T{num:03d}"
+            nl = "\n"
+            fields = [
+                ("id", tid), ("title", title), ("status", args.status), ("owner", owner),
+                ("area", area), ("created", stamp[:10]), ("updated", stamp),
+            ]
+            if parent:
+                fields.append(("parent", parent))
+            text = "---" + nl + "".join(f"{k}: {v}{nl}" for k, v in fields) + "---" + nl
+            text += nl + "## Goal" + nl + nl + goal + nl
+            if done_when:
+                text += nl + "## Done when" + nl + nl + "".join(f"- [ ] {d}{nl}" for d in done_when)
+            path = os.path.join(folder, f"{tid}-{slug}.md")
+            fd, tmp = tempfile.mkstemp(prefix=".task-", suffix=".tmp", dir=folder)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+                    f.write(text)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.chmod(tmp, 0o644)
+                try:
+                    os.link(tmp, path)  # exclusive: fails if the name exists
+                except FileExistsError:
+                    continue
+            finally:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            # another writer without the lock may have taken the same number under
+            # another name: the file whose name sorts first keeps it, the other retries
+            same = sorted(name for n, name in task_files(folder) if n == num)
+            if same and same[0] != os.path.basename(path):
+                os.unlink(path)
+                continue
+            print(tid)
+            print(path)
+            return 0
+    raise TaskError("could not give out a number after 1000 tries")
+
+
+def update(folder, raw_id, change):
+    """Read, change and replace one task, holding the folder lock."""
+    path = find_task(folder, raw_id)
+    with FolderLock(folder):
+        task = read_task(path)
+        change(task)
+        task.set("updated", now_stamp())
+        write_atomic(path, task.text())
+    return task
+
+
+def log_line(text):
+    return f"- {now_stamp()} {text}"
+
+
+def cmd_start(folder, args):
+    def change(t):
+        t.set("status", "in-progress")
+        if args.owner:
+            t.set("owner", one_line(args.owner, "--owner"))
+        note = f"started: {one_line(args.note, 'the note')}" if args.note else "started"
+        t.append_to_section("Log", [log_line(note)])
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} in-progress")
+    return 0
+
+
+def cmd_log(folder, args):
+    text = one_line(args.text, "the log text")
+    update(folder, args.id, lambda t: t.append_to_section("Log", [log_line(text)]))
+    return 0
+
+
+def cmd_block(folder, args):
+    reason = one_line(args.reason, "the reason")
+
+    def change(t):
+        t.set("blocked", reason)
+        t.append_to_section("Log", [log_line(f"blocked: {reason}")])
+    update(folder, args.id, change)
+    return 0
+
+
+def cmd_unblock(folder, args):
+    def change(t):
+        if t.get("blocked") is None:
+            raise TaskError(f"{t.get('id') or t.name} is not blocked")
+        t.remove("blocked")
+        note = f"unblocked: {one_line(args.note, 'the note')}" if args.note else "unblocked"
+        t.append_to_section("Log", [log_line(note)])
+    update(folder, args.id, change)
+    return 0
+
+
+def cmd_check(folder, args):
+    if args.item < 1:
+        raise TaskError("items are counted from 1")
+
+    def change(t):
+        lines, start, end = t.section("Done when")
+        if start is None:
+            raise TaskError(f"{t.name}: has no '## Done when' section")
+        items = [i for i in range(start + 1, end) if CHECK_RE.match(lines[i].rstrip("\r\n"))]
+        if args.item > len(items):
+            raise TaskError(f"{t.name}: 'Done when' has {len(items)} item(s), not {args.item}")
+        i = items[args.item - 1]
+        ending = lines[i][len(lines[i].rstrip("\r\n")):]
+        m = CHECK_RE.match(lines[i].rstrip("\r\n"))
+        mark = " " if args.uncheck else "x"
+        lines[i] = f"{m.group(1)}{mark}{m.group(3)}{m.group(4)}{ending}"
+        t.body = "".join(lines)
+        verb = "unchecked" if args.uncheck else "checked"
+        t.append_to_section("Log", [log_line(f"{verb}: {m.group(4).strip()}")])
+    update(folder, args.id, change)
+    return 0
+
+
+def cmd_done(folder, args):
+    if args.by != "orchestrator":
+        raise TaskError(
+            "only the orchestrator marks a task done (AGENTS.md); log your result with "
+            "'tools/task log' and say so in your report. The orchestrator adds --by orchestrator"
+        )
+    result = one_line(args.result, "the result") if args.result else None
+
+    def change(t):
+        t.set("status", "done")
+        t.remove("blocked")
+        t.append_to_section("Log", [log_line("done")])
+        if result:
+            t.append_to_section("Result", [result])
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} done")
+    return 0
+
+
+def cmd_list(folder, args):
+    rows = []
+    for _, name in task_files(folder):
+        path = os.path.join(folder, name)
+        try:
+            t = read_task(path)
+        except TaskError as e:
+            rows.append(("?", "broken", "", "", "", str(e)))
+            continue
+        if args.status and t.get("status") != args.status:
+            continue
+        mark = " (blocked)" if t.get("blocked") else ""
+        rows.append((t.get("id") or "?", (t.get("status") or "?") + mark, t.get("owner") or "",
+                     t.get("area") or "", t.get("updated") or "", t.get("title") or ""))
+    if not rows:
+        return 0
+    widths = [max(len(r[i]) for r in rows) for i in range(5)]
+    for r in rows:
+        print("  ".join(r[i].ljust(widths[i]) for i in range(5)) + "  " + r[5])
+    return 0
+
+
+def cmd_path(folder, args):
+    print(find_task(folder, args.id) if args.id else folder)
+    return 0
+
+
+def cmd_show(folder, args):
+    with open(find_task(folder, args.id), encoding="utf-8", newline="") as f:
+        sys.stdout.write(f.read())
+    return 0
+
+
+def validate_task(folder, name, ids):
+    """Problems with one file, as strings."""
+    path = os.path.join(folder, name)
+    try:
+        t = read_task(path)
+    except TaskError as e:
+        return [str(e).split(": ", 1)[-1]]
+    problems = []
+    for key, value, _ in t.field_lines:
+        if key not in FIELDS:
+            problems.append(f"unknown field '{key}'")
+    for key in REQUIRED:
+        v = t.get(key)
+        if v is None:
+            problems.append(f"missing field '{key}'")
+        elif not v:
+            problems.append(f"field '{key}' is empty")
+    for key in ("blocked", "parent"):
+        if t.get(key) == "":
+            problems.append(f"field '{key}' is empty (remove it instead)")
+    known = [k for k, _, _ in t.field_lines if k in FIELDS]
+    if known != sorted(known, key=FIELDS.index):
+        problems.append("fields are not in the spec's order")
+    tid = t.get("id")
+    m = NAME_RE.match(name)
+    if tid:
+        if not ID_RE.match(tid):
+            problems.append(f"id {tid!r} is not 'T' and a number")
+        elif m and tid != name.split("-")[0].removesuffix(".md"):
+            problems.append(f"id {tid} does not match the file name")
+    status = t.get("status")
+    if status and status not in STATUSES:
+        problems.append(f"status {status!r} is not one of {', '.join(STATUSES)}")
+    created, updated = t.get("created"), t.get("updated")
+    if created and not (DATE_RE.match(created) and valid_date(created)):
+        problems.append(f"created {created!r} is not a date (YYYY-MM-DD)")
+    if updated and not (STAMP_RE.match(updated) and valid_stamp(updated)):
+        problems.append(f"updated {updated!r} is not a UTC time (YYYY-MM-DDTHH:MMZ)")
+    elif created and updated and DATE_RE.match(created) and updated[:10] < created:
+        problems.append("updated is earlier than created")
+    area = t.get("area")
+    if area and not re.match(r"^[a-z0-9][a-z0-9-]*$", area):
+        problems.append(f"area {area!r} is not one short lowercase word")
+    parent = t.get("parent")
+    if parent:
+        if not ID_RE.match(parent):
+            problems.append(f"parent {parent!r} is not a task id")
+        elif parent == tid:
+            problems.append("parent is the task itself")
+        elif int(parent[1:]) not in ids:
+            problems.append(f"parent {parent} does not exist")
+    lines, secs = t.sections()
+    titles = [s[0] for s in secs]
+    if "Goal" not in titles:
+        problems.append("no '## Goal' section")
+    for title in set(titles):
+        if titles.count(title) > 1:
+            problems.append(f"section '{title}' appears twice")
+    ranks = [SECTIONS.index(s) for s in titles if s in SECTIONS]
+    if ranks != sorted(ranks):
+        problems.append("sections are not in the order Goal, Done when, Log, Result")
+    _, start, end = t.section("Log")
+    if start is not None:
+        for i in range(start + 1, end):
+            line = lines[i].rstrip("\r\n")
+            if not line.strip():
+                continue
+            lm = re.match(r"^- (\S+) ", line)
+            if not lm or not (STAMP_RE.match(lm.group(1)) and valid_stamp(lm.group(1))):
+                problems.append(f"log line {line!r} does not start with '- YYYY-MM-DDTHH:MMZ '")
+    return problems
+
+
+def cmd_validate(folder, args):
+    if not os.path.isdir(folder):
+        raise TaskError(f"no folder {folder}")
+    names = sorted(os.listdir(folder))
+    ids = {n for n, _ in task_files(folder)}
+    numbers = {}
+    bad = 0
+    for name in names:
+        if name.startswith(".") or not name.endswith(".md") or name == "README.md":
+            continue
+        problems = []
+        m = NAME_RE.match(name)
+        if not m:
+            problems.append("the name is not T<number>-<slug>.md")
+        else:
+            numbers.setdefault(int(m.group(1)), []).append(name)
+            problems += validate_task(folder, name, ids)
+        for p in problems:
+            print(f"{name}: {p}")
+        bad += bool(problems)
+    for num, files in sorted(numbers.items()):
+        if len(files) > 1:
+            print(f"T{num:03d}: used by more than one file: {', '.join(files)}")
+            bad += 1
+    if bad:
+        print(f"{bad} problem file(s)", file=sys.stderr)
+        return 1
+    return 0
+
+
+# ---------------------------------------------------------------- main
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="tools/task", description="Create and update task files (specs/14-task-board.md).")
+    p.add_argument("--dir", help="the tasks folder (default: tasks/ in the main checkout; or TASKS_DIR)")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+
+    s = sub.add_parser("new", help="create a task and print its id and path")
+    s.add_argument("title")
+    s.add_argument("--owner", required=True)
+    s.add_argument("--area", required=True)
+    s.add_argument("--parent")
+    s.add_argument("--status", default="queued", choices=STATUSES)
+    s.add_argument("--goal", help="the goal; '-' or no option reads standard input")
+    s.add_argument("--done-when", action="append", metavar="ITEM", help="an item of 'Done when' (repeat)")
+
+    s = sub.add_parser("start", help="status in-progress, a log line")
+    s.add_argument("id")
+    s.add_argument("--owner")
+    s.add_argument("--note")
+
+    s = sub.add_parser("log", help="add a log line")
+    s.add_argument("id")
+    s.add_argument("text")
+
+    s = sub.add_parser("block", help="set blocked, a log line")
+    s.add_argument("id")
+    s.add_argument("reason")
+
+    s = sub.add_parser("unblock", help="remove blocked, a log line")
+    s.add_argument("id")
+    s.add_argument("--note")
+
+    s = sub.add_parser("check", help="tick an item of 'Done when', counted from 1")
+    s.add_argument("id")
+    s.add_argument("item", type=int)
+    s.add_argument("--uncheck", action="store_true", help="untick it instead")
+
+    s = sub.add_parser("done", help="status done, clears blocked, writes Result (orchestrator only)")
+    s.add_argument("id")
+    s.add_argument("result", nargs="?")
+    s.add_argument("--by", default="")
+
+    s = sub.add_parser("list", help="list the tasks")
+    s.add_argument("--status", choices=STATUSES)
+
+    s = sub.add_parser("path", help="print the folder, or a task's file")
+    s.add_argument("id", nargs="?")
+
+    s = sub.add_parser("show", help="print a task's file")
+    s.add_argument("id")
+
+    sub.add_parser("validate", help="check every file against the spec")
+
+    args = p.parse_args(argv)
+    commands = {
+        "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
+        "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
+        "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
+    }
+    try:
+        folder = tasks_dir(args.dir)
+        return commands[args.cmd](folder, args)
+    except TaskError as e:
+        print(f"task: {e}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 0
+    except OSError as e:
+        if e.errno == errno.ENOENT and args.cmd != "new":
+            print(f"task: {e.strerror}: {e.filename}", file=sys.stderr)
+        else:
+            print(f"task: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
