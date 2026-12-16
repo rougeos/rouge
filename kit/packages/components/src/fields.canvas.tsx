@@ -61,8 +61,11 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
 // shows both appearances.
 const CaretStage = tiwi.view`flex flex-col items-start gap-3 p-6`;
 const CaretField = tiwi.view`w-[180px]`;
-const Magnified = tiwi.view`flex flex-row items-center justify-center w-[1440px] h-[240px] overflow-hidden`;
-const Magnifier = tiwi.view`w-[180px] scale-800`;
+// The field is magnified about its centre; the box is the magnified size (88 × 8 by 24 × 8, plus
+// room), so the field starts at the box's leading edge and fits a 1200 pt window beside the
+// sidebar, with the caret at the end of "Caret" in view.
+const Magnified = tiwi.view`flex flex-row items-center justify-center w-[704px] h-[200px] overflow-hidden`;
+const Magnifier = tiwi.view`w-[88px] scale-800`;
 
 export const TextCaret = entry("Text caret", () => (
   <CaretStage>

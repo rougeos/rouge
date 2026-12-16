@@ -291,7 +291,9 @@ export function Canvas({ files }: { files: EntryFile[] }) {
         <Toolbar current={current} version={version} sized={sized} settings={settings} set={set} onScale={onScale} />
         <view className="h-[0.5px] bg-line-1" />
         {current ? (
-          <view ref={stageBox} measure className="flex flex-col grow min-h-0" onZoom={onZoom}>
+          // The stage clips: whatever an entry draws (a transform, a box wider than the window)
+          // stays inside it, off the sidebar and the toolbar.
+          <view ref={stageBox} measure className="flex flex-col grow min-h-0" style={{ clip: true }} onZoom={onZoom}>
             {size ? (
               <scroll ref={zoom.outer} testID="canvas-stage" className="grow min-h-0 bg-surface-3" onScroll={zoom.onScrollY}>
                 <scroll ref={zoom.inner} horizontal className="w-full" onScroll={zoom.onScrollX}>
