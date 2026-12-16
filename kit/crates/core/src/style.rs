@@ -6,10 +6,12 @@
 //! - `dark` merges when the appearance is dark, and colours may be light and dark pairs (from
 //!   CSS `light-dark()` theme tokens), so switching appearance needs no JavaScript render;
 //! - `sm` .. `xxl` merge by window width (Tailwind's breakpoints);
-//! - `disabled` merges when the element is disabled.
+//! - the component states `open`, `checked`, `selected`, `highlighted` and `invalid`, then
+//!   `disabled`, merge when the element is in that state ([`States`]);
+//! - lengths relative to the window (`{"vw": 0.9}`) become points for the window's size.
 //!
-//! Interaction states (`hover`, `press`, `focus`) are not merged: a backend paints them itself,
-//! without rebuilding the node, so hovering runs nothing here.
+//! Interaction states (`hover`, `press`, `focus`, `focus_visible`) are not merged: a backend
+//! paints them itself, without rebuilding the node, so hovering runs nothing here.
 
 use serde::{Deserialize, Deserializer};
 
@@ -78,7 +80,7 @@ impl ColorValue {
     }
 }
 
-/// A width or height.
+/// A width or height, minimum or maximum.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
     /// Points.
@@ -87,13 +89,71 @@ pub enum Length {
     Full,
     /// The content's size.
     Fit,
+    /// No size of its own: what layout gives it (for a minimum or maximum, no limit). Written
+    /// to undo an earlier size (`md:h-auto`, `max-w-none`). JSON `"auto"`.
+    Auto,
     /// A fraction of the parent's size (0 to 1).
     Fraction(f32),
+    /// Relative to the window: `width` and `height` are fractions of the window's width and
+    /// height, and `points` is added (`calc(100vw - 2rem)` is `{width: 1, points: -32}`). The
+    /// core turns it into points when it resolves a style ([`Style::resolve`]). JSON:
+    /// `{"vw": 1, "vh": 0, "pt": -32}`, each part optional.
+    Window { width: f32, height: f32, points: f32 },
     /// A value the core does not understand: no effect.
     Unknown,
 }
 
+impl Length {
+    /// A window-relative length in points, for a window of this size; others unchanged.
+    pub fn in_window(self, width: f32, height: f32) -> Length {
+        match self {
+            Length::Window { width: fw, height: fh, points } => Length::Points(fw * width + fh * height + points),
+            l => l,
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for Length {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Win {
+            #[serde(default)]
+            vw: f32,
+            #[serde(default)]
+            vh: f32,
+            #[serde(default)]
+            pt: f32,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            N(f32),
+            S(String),
+            W(Win),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::N(n) => Length::Points(n),
+            Raw::W(w) => Length::Window { width: w.vw, height: w.vh, points: w.pt },
+            Raw::S(s) if s == "full" => Length::Full,
+            Raw::S(s) if s == "fit" => Length::Fit,
+            Raw::S(s) if s == "auto" => Length::Auto,
+            Raw::S(s) => match s.strip_suffix('%').and_then(|p| p.parse::<f32>().ok()) {
+                Some(p) => Length::Fraction(p / 100.0),
+                None => Length::Unknown,
+            },
+        })
+    }
+}
+
+/// One edge of an out-of-flow element's placement: points from the parent's edge, or a
+/// fraction of the parent's size (JSON `"50%"`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Points(f32),
+    Fraction(f32),
+}
+
+impl<'de> Deserialize<'de> for Edge {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -102,14 +162,51 @@ impl<'de> Deserialize<'de> for Length {
             S(String),
         }
         Ok(match Raw::deserialize(d)? {
-            Raw::N(n) => Length::Points(n),
-            Raw::S(s) if s == "full" => Length::Full,
-            Raw::S(s) if s == "fit" => Length::Fit,
-            Raw::S(s) => match s.strip_suffix('%').and_then(|p| p.parse::<f32>().ok()) {
-                Some(p) => Length::Fraction(p / 100.0),
-                None => Length::Unknown,
-            },
+            Raw::N(n) => Edge::Points(n),
+            Raw::S(s) => Edge::Fraction(s.strip_suffix('%').and_then(|p| p.parse::<f32>().ok()).map(|p| p / 100.0).unwrap_or(0.0)),
         })
+    }
+}
+
+/// Where an out-of-flow element is placed in its parent: each edge pinned (`Some`) or free.
+/// Pinning two opposite edges stretches the element between them. JSON: `[left, top]` or
+/// `[left, top, right, bottom]`, with `null` for a free edge; `false` puts the element back
+/// in the flow (`md:static`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Insets {
+    pub left: Option<Edge>,
+    pub top: Option<Edge>,
+    pub right: Option<Edge>,
+    pub bottom: Option<Edge>,
+    /// In the flow after all: the edges are ignored.
+    pub in_flow: bool,
+}
+
+impl<'de> Deserialize<'de> for Insets {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Flag(bool),
+            Edges(Vec<Option<Edge>>),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Flag(placed) => Insets { left: None, top: None, right: None, bottom: None, in_flow: !placed },
+            Raw::Edges(v) => {
+                let at = |i: usize| v.get(i).copied().flatten();
+                Insets { left: at(0), top: at(1), right: at(2), bottom: at(3), in_flow: false }
+            }
+        })
+    }
+}
+
+impl Insets {
+    /// The common case, left and top in points and the other edges free.
+    pub fn left_top(&self) -> Option<[f32; 2]> {
+        match (self.left, self.top, self.right, self.bottom, self.in_flow) {
+            (Some(Edge::Points(l)), Some(Edge::Points(t)), None, None, false) => Some([l, t]),
+            _ => None,
+        }
     }
 }
 
@@ -240,9 +337,53 @@ pub enum LoopKind {
     Slide,
 }
 
-/// An outer shadow: vertical offset, blur radius (points) and colour.
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
-pub struct Shadow(pub f32, pub f32, pub ColorValue);
+/// A shadow: offsets, blur radius (as CSS gives it: twice the Gaussian's standard deviation)
+/// and spread in points, its colour, and whether it is drawn inside the element's edge. JSON:
+/// `[x, y, blur, spread, colour]`, with a sixth element `true` for an inner shadow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: ColorValue,
+    pub inset: bool,
+}
+
+impl<'de> Deserialize<'de> for Shadow {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Inner(f32, f32, f32, f32, ColorValue, bool),
+            Outer(f32, f32, f32, f32, ColorValue),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Inner(x, y, blur, spread, color, inset) => Shadow { x, y, blur, spread, color, inset },
+            Raw::Outer(x, y, blur, spread, color) => Shadow { x, y, blur, spread, color, inset: false },
+        })
+    }
+}
+
+/// How rounded corners are drawn.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CornerCurve {
+    /// A quarter circle, as CSS draws `border-radius`.
+    Circular,
+    /// A curve that eases into the straight edges (continuous curvature), as macOS draws its
+    /// rounded rectangles.
+    Continuous,
+}
+
+/// How a border's line is drawn.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BorderStyle {
+    Solid,
+    /// Dashes three times as long as the border is wide, with gaps of the same length.
+    Dashed,
+}
 
 /// A ring: width, offset from the edge (points) and colour. At rest it draws as a border; under
 /// `focus` it is the focus ring.
@@ -265,10 +406,10 @@ pub struct Style {
     pub self_: Option<AlignSelf>,
     pub w: Option<Length>,
     pub h: Option<Length>,
-    pub min_w: Option<f32>,
-    pub max_w: Option<f32>,
-    pub min_h: Option<f32>,
-    pub max_h: Option<f32>,
+    pub min_w: Option<Length>,
+    pub max_w: Option<Length>,
+    pub min_h: Option<Length>,
+    pub max_h: Option<Length>,
     pub grow: Option<f32>,
     pub shrink: Option<f32>,
     pub aspect: Option<f32>,
@@ -281,8 +422,8 @@ pub struct Style {
     pub mb: Option<f32>,
     pub ml: Option<f32>,
     pub gap: Option<f32>,
-    /// Placed out of flow at `[left, top]` in the parent.
-    pub abs: Option<[f32; 2]>,
+    /// Placed out of flow in the parent, at these edges.
+    pub abs: Option<Insets>,
     pub hidden: Option<bool>,
     // Paint
     pub fill: Option<ColorValue>,
@@ -290,11 +431,18 @@ pub struct Style {
     pub radius: Option<f32>,
     /// Per-corner radii: top left, top right, bottom right, bottom left.
     pub corners: Option<[f32; 4]>,
+    /// How the corners are drawn.
+    pub curve: Option<CornerCurve>,
     /// Border width and colour.
     pub bw: Option<f32>,
+    /// Border widths per side, top, right, bottom, left (instead of `bw`).
+    pub bws: Option<[f32; 4]>,
     pub bc: Option<ColorValue>,
+    /// The border's line.
+    pub bstyle: Option<BorderStyle>,
     pub opacity: Option<f32>,
-    pub shadow: Option<Shadow>,
+    /// Shadows, painted as CSS paints a list: the first on top.
+    pub shadow: Option<Vec<Shadow>>,
     pub blur: Option<f32>,
     /// Blur of what is drawn behind the element.
     pub bblur: Option<f32>,
@@ -318,8 +466,12 @@ pub struct Style {
     pub color: Option<ColorValue>,
     pub italic: Option<bool>,
     pub mono: Option<bool>,
+    /// Ligatures and contextual alternates; `false` turns them off.
+    pub liga: Option<bool>,
     pub align: Option<TextAlign>,
     // Text (not inherited)
+    /// One line, cut with an ellipsis where it does not fit. Clipping to the element's box is
+    /// `clip`, which the `truncate` class also sets.
     pub truncate: Option<bool>,
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
@@ -336,6 +488,17 @@ pub struct Style {
     pub hover: Option<Box<Style>>,
     pub press: Option<Box<Style>>,
     pub focus: Option<Box<Style>>,
+    /// Focus that is shown: reached from the keyboard, not by a click.
+    pub focus_visible: Option<Box<Style>>,
+    // Component states, merged by `resolve`
+    /// A popup the element controls is open (a menu's trigger, a disclosure).
+    pub open: Option<Box<Style>>,
+    pub checked: Option<Box<Style>>,
+    pub selected: Option<Box<Style>>,
+    /// The item keyboard or pointer tracking is on, in a menu or a list.
+    pub highlighted: Option<Box<Style>>,
+    /// The value is not valid.
+    pub invalid: Option<Box<Style>>,
     pub disabled: Option<Box<Style>>,
     pub dark: Option<Box<Style>>,
     pub sm: Option<Box<Style>>,
@@ -360,33 +523,73 @@ macro_rules! merge_boxes {
 pub const BREAKPOINTS: [f32; 5] = [640.0, 768.0, 1024.0, 1280.0, 1536.0];
 
 impl Style {
+    /// A style from the JSON form the style compilers emit (the form the protocol carries).
+    pub fn from_json(s: &str) -> Result<Style, String> {
+        serde_json::from_str(s).map_err(|e| e.to_string())
+    }
+
     /// Later wins, field by field; conditional parts merge recursively.
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
-            pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners bw bc opacity shadow blur bblur rot
-            scale off clip ring size weight lh lhr tracking color italic mono align truncate wrap_text lines select
-            motion enter exit loop_ group);
-        merge_boxes!(self, o; hover press focus disabled dark sm md lg xl xxl);
+            pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
+            blur bblur rot scale off clip ring size weight lh lhr tracking color italic mono liga align truncate
+            wrap_text lines select motion enter exit loop_ group);
+        merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
+            dark sm md lg xl xxl);
     }
 
-    /// The style in effect now: base, then breakpoints up to the window width, then dark, then
-    /// disabled. Interaction states stay as nested parts for the backend to paint.
-    pub fn resolve(&self, env: &Env, disabled: bool) -> Style {
+    /// The style in effect now, in the order Tailwind's CSS applies variants: base, then the
+    /// component states in a fixed order (open, checked, selected, highlighted, invalid,
+    /// disabled), then the breakpoints up to the window width, then dark (each of these last
+    /// two resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
+    /// lengths become points. Interaction states stay as nested parts for the backend to paint.
+    pub fn resolve(&self, env: &Env, states: States) -> Style {
         let mut s = self.clone();
-        for (min, part) in BREAKPOINTS.iter().zip([&self.sm, &self.md, &self.lg, &self.xl, &self.xxl]) {
-            if env.width >= *min && let Some(p) = part {
+        for (on, part) in [
+            (states.open, &self.open),
+            (states.checked, &self.checked),
+            (states.selected, &self.selected),
+            (states.highlighted, &self.highlighted),
+            (states.invalid, &self.invalid),
+            (states.disabled, &self.disabled),
+        ] {
+            if on && let Some(p) = part {
                 s.merge(p)
             }
         }
-        if env.dark && let Some(d) = &self.dark {
-            let d = d.resolve(env, disabled);
-            s.merge(&d);
+        for (min, part) in BREAKPOINTS.iter().zip([&self.sm, &self.md, &self.lg, &self.xl, &self.xxl]) {
+            if env.width >= *min && let Some(p) = part {
+                s.merge(&p.resolve(env, states))
+            }
         }
-        if disabled && let Some(d) = &self.disabled {
-            s.merge(d)
+        if env.dark && let Some(d) = &self.dark {
+            s.merge(&d.resolve(env, states));
+        }
+        for l in [&mut s.w, &mut s.h, &mut s.min_w, &mut s.max_w, &mut s.min_h, &mut s.max_h].into_iter().flatten() {
+            *l = l.in_window(env.width, env.height)
         }
         s
     }
+
+    /// Whether a length here, or in a conditional part, is relative to the window, so the
+    /// resolved style changes with the window's size and not only at a breakpoint.
+    pub fn uses_window(&self) -> bool {
+        let own = [self.w, self.h, self.min_w, self.max_w, self.min_h, self.max_h].iter().any(|l| matches!(l, Some(Length::Window { .. })));
+        own || [&self.dark, &self.sm, &self.md, &self.lg, &self.xl, &self.xxl, &self.open, &self.checked, &self.selected, &self.highlighted, &self.invalid, &self.disabled]
+            .iter()
+            .any(|p| p.as_ref().is_some_and(|p| p.uses_window()))
+    }
+}
+
+/// The component states an element is in; they select the style's state parts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct States {
+    pub open: bool,
+    pub checked: bool,
+    pub selected: bool,
+    pub highlighted: bool,
+    pub invalid: bool,
+    pub disabled: bool,
 }
 
 /// What conditional styles depend on.
@@ -395,6 +598,8 @@ pub struct Env {
     pub dark: bool,
     /// Window width in points.
     pub width: f32,
+    /// Window height in points.
+    pub height: f32,
 }
 
 impl Env {
@@ -417,6 +622,7 @@ pub struct Inherited {
     pub color: Option<ColorValue>,
     pub italic: Option<bool>,
     pub mono: Option<bool>,
+    pub liga: Option<bool>,
     pub align: Option<TextAlign>,
 }
 
@@ -431,6 +637,8 @@ pub struct TextStyle {
     pub tracking: Option<f32>,
     pub mono: bool,
     pub italic: bool,
+    /// Ligatures and contextual alternates on (the default).
+    pub ligatures: bool,
 }
 
 /// Text size when nothing sets one.
@@ -450,7 +658,7 @@ impl TextStyle {
 impl Inherited {
     pub fn with(&self, s: &Style) -> Inherited {
         let mut i = self.clone();
-        merge_fields!(i, s; size weight lh lhr tracking color italic mono align);
+        merge_fields!(i, s; size weight lh lhr tracking color italic mono liga align);
         // A size set here resets an inherited absolute line height to the ratio, as CSS's
         // unitless leading does.
         if s.size.is_some() && s.lh.is_none() && s.lhr.is_some() {
@@ -467,7 +675,7 @@ impl Inherited {
             f.map(f32::to_bits).hash(&mut h)
         }
         self.color.hash(&mut h);
-        (self.italic, self.mono, self.align).hash(&mut h);
+        (self.italic, self.mono, self.liga, self.align).hash(&mut h);
         h.finish()
     }
 
@@ -485,6 +693,7 @@ impl Inherited {
             tracking: self.tracking.map(|t| t * size),
             mono: self.mono == Some(true),
             italic: self.italic == Some(true),
+            ligatures: self.liga != Some(false),
         }
     }
 }

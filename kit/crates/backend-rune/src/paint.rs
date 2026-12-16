@@ -1,6 +1,9 @@
 //! Our style properties as Rune builder calls.
 
-use kit_core::style::{AlignItems, AlignSelf, ColorValue, Inherited, Justify, Length, LoopKind, Style, TextAlign, TextStyle, Transition};
+use kit_core::style::{
+    AlignItems, AlignSelf, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
+    Transition,
+};
 use kit_core::theme;
 use rune::{El, LoopSpec, Spring};
 
@@ -39,7 +42,8 @@ fn width(e: El, l: Length) -> El {
         Length::Full => e.w_full(),
         Length::Fit => e.w_fit(),
         Length::Fraction(f) => e.w_frac(f),
-        Length::Unknown => e,
+        // Auto is an element's own default; window lengths were turned into points by the core.
+        Length::Auto | Length::Window { .. } | Length::Unknown => e,
     }
 }
 
@@ -49,8 +53,48 @@ fn height(e: El, l: Length) -> El {
         Length::Full => e.h_full(),
         Length::Fit => e.h_fit(),
         Length::Fraction(f) => e.h_frac(f),
-        Length::Unknown => e,
+        Length::Auto | Length::Window { .. } | Length::Unknown => e,
     }
+}
+
+/// Minimum and maximum sizes: points or fractions of the parent (the core has turned
+/// window-relative lengths into points; the compiler rejects the others). Auto is no limit.
+fn bound(e: El, l: Length, pts: fn(El, f32) -> El, frac: fn(El, f32) -> El) -> El {
+    match l {
+        Length::Points(v) => pts(e, v),
+        Length::Fraction(f) => frac(e, f),
+        Length::Full => frac(e, 1.0),
+        Length::Auto | Length::Fit | Length::Window { .. } | Length::Unknown => e,
+    }
+}
+
+/// Out of flow at the given edges: Rune's `absolute` for the common left-top case, its pins
+/// otherwise (points first, then the fractional edges).
+fn place(e: El, a: &Insets) -> El {
+    if a.in_flow {
+        return e;
+    }
+    if let Some([l, t]) = a.left_top() {
+        return e.absolute(l, t);
+    }
+    let pt = |x: Option<Edge>| match x {
+        Some(Edge::Points(v)) => Some(v),
+        _ => None,
+    };
+    let mut e = e.pin(pt(a.left), pt(a.top), pt(a.right), pt(a.bottom));
+    if let Some(Edge::Fraction(f)) = a.left {
+        e = e.left_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.top {
+        e = e.top_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.right {
+        e = e.right_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.bottom {
+        e = e.bottom_frac(f)
+    }
+    e
 }
 
 fn transition(t: Transition) -> Option<rune::Transition> {
@@ -77,16 +121,16 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         e = height(e, h)
     }
     if let Some(v) = s.min_w {
-        e = e.min_w(v)
+        e = bound(e, v, El::min_w, El::min_w_frac)
     }
     if let Some(v) = s.max_w {
-        e = e.max_w(v)
+        e = bound(e, v, El::max_w, El::max_w_frac)
     }
     if let Some(v) = s.min_h {
-        e = e.min_h(v)
+        e = bound(e, v, El::min_h, El::min_h_frac)
     }
     if let Some(v) = s.max_h {
-        e = e.max_h(v)
+        e = bound(e, v, El::max_h, El::max_h_frac)
     }
     if let Some(v) = s.grow {
         e = e.grow(v)
@@ -156,8 +200,8 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
             AlignSelf::Auto => e.self_auto(),
         };
     }
-    if let Some([l, t]) = s.abs {
-        e = e.absolute(l, t)
+    if let Some(a) = &s.abs {
+        e = place(e, a)
     }
     if s.hidden == Some(true) {
         e = e.hidden(true)
@@ -166,7 +210,8 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     if let Some(c) = &s.fill {
         e = e.fill(cv(c, dark))
     }
-    if let Some(g) = &s.grad {
+    // An empty gradient is `bg-none`: no image.
+    if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
         let stops: Vec<(f32, rune::Color)> = g.stops.iter().map(|(p, c)| (*p, cv(c, dark))).collect();
         e = e.linear_gradient(g.angle, stops);
     }
@@ -175,15 +220,28 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     } else if let Some(r) = s.radius {
         e = e.radius(r)
     }
-    if let Some(w) = s.bw.filter(|w| *w > 0.0) {
-        let c = s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark));
-        e = e.border(w, color(c));
+    if s.curve == Some(CornerCurve::Continuous) {
+        e = e.continuous_corners()
+    }
+    let border_color = || color(s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark)));
+    let mut widest = 0.0f32;
+    if let Some(w) = s.bws {
+        widest = w.iter().copied().fold(0.0, f32::max);
+        if widest > 0.0 {
+            e = e.border_sides(w, border_color())
+        }
+    } else if let Some(w) = s.bw.filter(|w| *w > 0.0) {
+        widest = w;
+        e = e.border(w, border_color());
+    }
+    if s.bstyle == Some(BorderStyle::Dashed) && widest > 0.0 {
+        e = e.border_dash(3.0 * widest, 3.0 * widest)
     }
     if let Some(o) = s.opacity {
         e = e.opacity(o)
     }
-    if let Some(sh) = &s.shadow {
-        e = e.shadow(sh.0, sh.1, cv(&sh.2, dark))
+    for sh in s.shadow.iter().flatten() {
+        e = e.box_shadow(rune::Shadow { x: sh.x, y: sh.y, blur: sh.blur, spread: sh.spread, color: cv(&sh.color, dark), inset: sh.inset })
     }
     if let Some(b) = s.blur {
         e = e.blur(b)
@@ -206,11 +264,13 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     // A ring outside a focus state draws as a border (Rune has no outside ring at rest).
     if let Some(r) = &s.ring
         && s.bw.is_none()
+        && s.bws.is_none()
     {
         e = e.border(r.0, cv(&r.2, dark))
     }
     // Motion
-    if let Some(m) = &s.motion {
+    // A duration of zero is `transition-none`: no animation.
+    if let Some(m) = s.motion.as_ref().filter(|m| m.duration > 0.0) {
         e = e.motion(Spring::new(m.duration.max(theme::MIN_MOTION_DURATION), m.bounce))
     }
     match (s.enter.and_then(transition), s.exit.and_then(transition)) {
@@ -269,9 +329,16 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         if let Some(c) = &f.bc {
             e = e.focus_border(cv(c, dark))
         }
+        // `focus`: the ring shows however focus arrived.
         if let Some(r) = &f.ring {
-            e = e.focus_ring(r.0, r.1, cv(&r.2, dark))
+            e = e.focus_ring(r.0, r.1, cv(&r.2, dark)).focus_ring_always()
         }
+    }
+    // `focus_visible`: Rune's focus ring shows for keyboard focus only, which is the meaning.
+    if let Some(f) = &s.focus_visible
+        && let Some(r) = &f.ring
+    {
+        e = e.focus_ring(r.0, r.1, cv(&r.2, dark))
     }
     e
 }
@@ -287,13 +354,17 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
             TextAlign::Start => rune::Align::Start,
         });
     }
+    // One line with an ellipsis; the clip to the box comes with `clip`, which `truncate` sets.
     if s.truncate == Some(true) {
         e = e.truncate()
+    }
+    if inh.liga == Some(false) {
+        e = e.font_features([(*b"liga", 0), (*b"calt", 0)])
     }
     if s.wrap_text == Some(true) {
         e = e.wrap()
     }
-    if let Some(n) = s.lines {
+    if let Some(n) = s.lines.filter(|n| *n > 0) {
         e = e.wrap().max_lines(n)
     }
     if s.select == Some(true) {

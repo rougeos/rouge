@@ -10,10 +10,14 @@
 // string the compiler cannot see (a variable, a class built from pieces) is reported with its
 // file, line and column; at run time it is looked up in a table of the module's classes.
 //
+// Styled components (`tiwi.view\`...\``) are compiled by tiwi-transform.mjs in the same pass, on
+// the same source, so one source map covers both.
+//
 // Bundler-neutral: `transformSource(code, id, resolver)` is plain JavaScript. plugins.mjs wraps it
 // for Vite, esbuild and Bun.
 import { parseSync } from "oxc-parser";
 import MagicString from "magic-string";
+import { styledPass, TIWI_MODULE } from "./tiwi-transform.mjs";
 
 const HELPERS = new Set(["cn", "clsx", "classNames", "cx", "twMerge", "classnames"]);
 
@@ -37,14 +41,15 @@ function walk(node, fn, parent = null) {
 }
 
 export function transformSource(code, id, resolver, opts = {}) {
-  if (!/className|tw`/.test(code)) return null;
+  if (!/className|tw`/.test(code) && !code.includes(TIWI_MODULE)) return null;
   const lang = id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") ? "ts" : id.endsWith(".jsx") ? "jsx" : "js";
   const { program, errors } = parseSync(id, code, { lang, sourceType: "module" });
   if (errors?.length) return null; // let the real compiler report syntax errors
   const s = new MagicString(code);
+  const diagnostics = [];
+  const styled = styledPass({ code, id, program, s, resolver, opts, diagnostics, index: opts.index });
   const consts = new Map(); // normalised class list -> name
   const decls = [];
-  const diagnostics = [];
   const single = new Map();
   let usesMerge = false, usesReg = false;
   const where = (node) => ({ file: id, ...lineCol(code, node.start) });
@@ -159,12 +164,12 @@ export function transformSource(code, id, resolver, opts = {}) {
     }
   });
 
-  if (consts.size === 0 && !usesMerge) return { code, map: null, diagnostics };
-  let header = "";
+  if (consts.size === 0 && !usesMerge && !styled.count) return { code, map: null, diagnostics, deps: styled.deps };
+  let header = styled.header ?? "";
   if (usesMerge || usesReg) header += `import { twm as __twm, twreg as __twreg } from "@rouge-kit/style/runtime";\n`;
   let lastImport = 0;
   for (const st of program.body) if (st.type === "ImportDeclaration") lastImport = st.end;
-  let body = decls.join("\n") + "\n";
+  let body = (styled.body ?? "") + (decls.length ? decls.join("\n") + "\n" : "");
   if (usesReg) {
     // Single-class table of this module, for strings only known at run time. As Tailwind scans
     // sources for candidates, every string literal of the module counts (so `const TONE =
@@ -183,7 +188,8 @@ export function transformSource(code, id, resolver, opts = {}) {
   }
   s.prepend(header);
   s.appendLeft(lastImport, (lastImport ? "\n" : "") + body);
-  return { code: s.toString(), map: s.generateMap({ hires: true, source: id, includeContent: true }), diagnostics };
+  if (styled.footer) s.append(styled.footer);
+  return { code: s.toString(), map: s.generateMap({ hires: true, source: id, includeContent: true }), diagnostics, deps: styled.deps };
 }
 
 export function formatDiagnostic(d) {

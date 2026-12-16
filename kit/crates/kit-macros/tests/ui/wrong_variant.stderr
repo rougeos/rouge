@@ -1,0 +1,57 @@
+error: `huge` is not an option of `size`
+ --> tests/ui/wrong_variant.rs:8:68
+  |
+8 |     Other = view "p-2" { size: { small: "p-3" }, defaults: { size: huge } }
+  |                                                                    ^^^^
+
+error[E0599]: no method named `urgent` found for struct `Card` in the current scope
+  --> tests/ui/wrong_variant.rs:12:25
+   |
+ 4 | / tiwi! {
+ 5 | |     Card = view "p-2" {
+   | |________- method `urgent` not found for this struct
+...
+12 |       let _ = Card::new().urgent(true);
+   |                           ^^^^^^ method not found in `Card`
+
+error[E0599]: no variant, associated function, or constant named `Huge` found for enum `CardSize` in the current scope
+  --> tests/ui/wrong_variant.rs:13:40
+   |
+ 4 | / tiwi! {
+ 5 | |     Card = view "p-2" {
+ 6 | |         size: { small: "p-3", large: "p-5" },
+   | |____________- variant, associated function, or constant `Huge` not found for this enum
+...
+13 |       let _ = Card::new().size(CardSize::Huge);
+   |                                          ^^^^ variant, associated function, or constant not found in `CardSize`
+
+error[E0277]: the trait bound `std::option::Option<CardSize>: From<&str>` is not satisfied
+  --> tests/ui/wrong_variant.rs:14:30
+   |
+14 |     let _ = Card::new().size("small");
+   |                         ---- ^^^^^^^ the trait `From<&str>` is not implemented for `std::option::Option<CardSize>`
+   |                         |
+   |                         required by a bound introduced by this call
+   |
+help: the following other types implement trait `From<T>`
+  --> $RUST/core/src/option.rs
+   |
+   | const impl<T> From<T> for Option<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::option::Option<T>` implements `From<T>`
+...
+   | const impl<'a, T> From<&'a Option<T>> for Option<&'a T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::option::Option<&T>` implements `From<&std::option::Option<T>>`
+...
+   | const impl<'a, T> From<&'a mut Option<T>> for Option<&'a mut T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::option::Option<&mut T>` implements `From<&mut std::option::Option<T>>`
+   = note: required for `&str` to implement `Into<std::option::Option<CardSize>>`
+note: required by a bound in `Card::size`
+  --> tests/ui/wrong_variant.rs:4:1
+   |
+ 4 | / tiwi! {
+ 5 | |     Card = view "p-2" {
+ 6 | |         size: { small: "p-3", large: "p-5" },
+...  |
+ 9 | | }
+   | |_^ required by this bound in `Card::size`
+   = note: this error originates in the macro `tiwi` (in Nightly builds, run with -Z macro-backtrace for more info)

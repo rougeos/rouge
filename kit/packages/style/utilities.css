@@ -23,10 +23,24 @@
 @utility exit-push { --ui-exit: push; }
 @utility exit-blur { --ui-exit: blur; }
 
-/* Renderer-owned loops beyond animate-spin/pulse/ping/bounce: slide by x y fractions of the
-   element's own size, every N s. */
+/* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
+   as written; these are our own loops of the same period. Slides move by x y fractions of the
+   element's own size, every N s. (animate-spin is drawn exactly and stays.) */
+@utility loop-pulse { --ui-loop: pulse 2; }
+@utility loop-ping { --ui-loop: ping 1; }
+@utility loop-bounce { --ui-loop: bounce 1; }
 @utility loop-drift { --ui-loop: slide 4 1.2 0.25; }
 @utility loop-sway { --ui-loop: slide 3 0.2 0; }
 
 /* A hover group (Tailwind's `group`, which has no CSS of its own). */
 @utility hover-group { --ui-group: 1; }
+
+/* Corner shape: continuous corners (the curvature eases into the straight edges) or plain
+   circular arcs, the default. */
+@utility corner-continuous { --ui-corner: continuous; }
+@utility corner-circular { --ui-corner: circular; }
+
+/* Component states Tailwind has no variant for. open:, checked:, invalid: and disabled: are
+   Tailwind's own; all of them follow the component's state here, not a CSS selector. */
+@custom-variant selected (&[aria-selected="true"]);
+@custom-variant highlighted (&[data-highlighted]);

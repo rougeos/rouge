@@ -106,7 +106,11 @@ fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
     // breakpoint, the appearance and what it inherits are unchanged. (An input's editor lives
     // outside the tree's versions, so subtrees with inputs are rebuilt.)
     if n.inputs_below == 0 && n.kind != Kind::VList {
-        let ver = mix(mix(n.ver, env.bucket()), inh.hash());
+        let mut ver = mix(mix(n.ver, env.bucket()), inh.hash());
+        // Window-relative lengths depend on the exact size, not only on the breakpoint.
+        if h.tree.window_relative {
+            ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
+        }
         // The memo's id becomes the element's key, so it is the node's own key.
         rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env))
     } else {
@@ -125,7 +129,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
     if let Some(s) = &p.style {
         st.merge(s)
     }
-    let mut st = st.resolve(&env, p.disabled);
+    let mut st = st.resolve(&env, p.states());
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     if n.kind == Kind::Input
@@ -365,7 +369,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width: cx.window_size().0 };
+    let (width, height) = cx.window_size();
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width, height };
     let inh = Inherited::default();
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)));
     for &c in &h.tree.root {

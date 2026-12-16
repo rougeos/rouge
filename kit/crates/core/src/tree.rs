@@ -73,6 +73,9 @@ pub struct Tree {
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,
+    /// Set once any node has had a style with window-relative lengths: from then on, what a
+    /// backend built depends on the window's exact size, not only on its breakpoint.
+    pub window_relative: bool,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -82,7 +85,10 @@ fn key_for(id: NodeId, p: &Props) -> String {
 impl Tree {
     fn decode(&mut self, raw: &Map<String, Value>) -> Props {
         match Props::decode(raw) {
-            Ok(p) => p,
+            Ok(p) => {
+                self.window_relative |= p.uses_window();
+                p
+            }
             Err(e) => {
                 self.warnings.push(e);
                 Props::default()

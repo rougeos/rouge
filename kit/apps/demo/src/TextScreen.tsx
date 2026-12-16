@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Field } from "./ui";
+import { tiwi } from "@rouge-kit/style";
+import { Column, Field, Row } from "./ui";
+
+const Screen = tiwi(Column)`gap-3`;
+const Sample = tiwi(Row)`items-center gap-3`;
+const SampleName = tiwi.text`text-xs text-muted w-24`;
+const SampleText = tiwi.text`text-base text-ink`;
+const Caption = tiwi.text`text-xs text-muted ${{ isSpaced: "mt-2" }}`;
 
 const SAMPLES: [string, string][] = [
   ["Latin", "The quick brown fox jumps over the lazy dog."],
@@ -18,17 +25,17 @@ export function TextScreen() {
   const [rtl, setRtl] = useState("مرحبا بالعالم");
   const [ime, setIme] = useState("");
   return (
-    <view className="flex flex-col gap-3">
+    <Screen>
       {SAMPLES.map(([name, sample]) => (
-        <view key={name} className="flex items-center gap-3">
-          <text className="text-xs text-muted w-24">{name}</text>
-          <text testID={`sample-${name}`} className="text-base text-ink">{sample}</text>
-        </view>
+        <Sample key={name}>
+          <SampleName>{name}</SampleName>
+          <SampleText testID={`sample-${name}`}>{sample}</SampleText>
+        </Sample>
       ))}
-      <text className="text-xs text-muted mt-2">Right-to-left field</text>
+      <Caption $isSpaced>Right-to-left field</Caption>
       <Field testID="rtl-field" label="Arabic text" value={rtl} onChangeText={setRtl} className="w-[460px]" />
-      <text className="text-xs text-muted">Input-method field</text>
+      <Caption>Input-method field</Caption>
       <Field testID="ime-field" label="Input method text" placeholder="Type with an input method" value={ime} onChangeText={setIme} className="w-[460px]" />
-    </view>
+    </Screen>
   );
 }

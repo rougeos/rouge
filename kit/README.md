@@ -17,9 +17,11 @@ the working name are listed at the end of this page.
 | `crates/core` | `kit-core`: the retained tree, the protocol (docs/protocol.md), props, style properties, roles, the `Backend` trait and the inspect interface. Names no renderer. |
 | `crates/backend-rune` | `kit-backend-rune`: draws the core's tree with Rune; the only crate that names Rune (docs/backend.md). |
 | `crates/node-host` | `kit-node-host`: the Node-API module Node loads; core plus the Rune backend. |
-| `crates/kit`, `crates/kit-macros` | The Rust interface for apps written in Rust, later. A README only. |
+| `crates/kit` | The Rust interface for apps written in Rust, later. A README only. |
+| `crates/kit-macros` | `tiwi!`: components declared with Tailwind classes and typed variants, resolved when a Rust app is compiled into the core's style type. |
+| `crates/style-resolve` | `kit-style-resolve`: the Rust resolver of Tailwind classes behind `tiwi!`, the twin of `packages/style`'s. |
 | `packages/react` | `@rouge-kit/react`: the React reconciler, the intrinsic elements, the virtual list, the runtime seam, and the Node launcher, dev mode and bundler (`node/`, command `kit-react`). |
-| `packages/style` | `@rouge-kit/style`: Tailwind classes compiled at build time into our style properties, with Vite, esbuild and Bun plugins and a small run-time merge. |
+| `packages/style` | `@rouge-kit/style`: Tiwi-style styled components (`tiwi.view\`…\``); Tailwind classes compiled at build time into our style properties, with Vite, esbuild and Bun plugins, a small run-time merge and a class-checking language server (its README). |
 | `packages/live-query` | `@rouge-kit/live-query`: live SQLite queries as a React hook. |
 | `packages/components` | The component library, later. A README only. |
 | `apps/demo` | The proof's demo: basics, a SQLite task list, 10,000 rows, text, motion, measurements. |
@@ -88,9 +90,10 @@ One command each, from `kit/`:
 
 | What | Command | Needs |
 | --- | --- | --- |
-| The core's unit tests | `cargo test` | nothing: no window, no display |
+| The core's, the Rust resolver's and `tiwi!`'s tests | `cargo test` | nothing: no window, no display |
 | The style compiler's tests | `npm run test:style` | `npm install` |
 | The canvas's unit tests (entry discovery, fake data helpers) | `npm run test:canvas` | `npm install` |
+| The two resolvers agree (a class list, the demo's and the design's classes; then components) | `tests/style-conformance/run.sh` (`wide`: every class Tailwind lists, as a report) | `npm install` |
 | Type check | `npm run typecheck` | `npm install` |
 | Conformance (the demo headless: inspect interface, accessibility tree, functional checks, screenshots in light and dark; the canvas: every entry snapshotted, a throwing entry fails) | `tests/conformance/run.sh` (`--only single` checks the single-context variant; it needs the native module built against the patched renderer, and without it fails with that reason) | the native module, vinput, the test packages |
 | Benchmarks (start-up, memory, interaction, clicks, a blocked script, typing, idle, sizes) | `tests/bench/bench.sh` | as above |

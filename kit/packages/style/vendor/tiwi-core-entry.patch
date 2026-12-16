@@ -1,0 +1,124 @@
+diff -ruN a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -33,6 +33,9 @@
+     "*": {
+       "native": [
+         "./dist/native.d.cts"
++      ],
++      "core": [
++        "./dist/core.d.cts"
+       ]
+     }
+   },
+@@ -48,6 +51,10 @@
+       "import": "./dist/native.mjs",
+       "require": "./dist/native.cjs"
+     },
++    "./core": {
++      "import": "./dist/core.mjs",
++      "require": "./dist/core.cjs"
++    },
+     "./package.json": "./package.json"
+   },
+   "scripts": {
+diff -ruN a/src/core.ts b/src/core.ts
+--- /dev/null
++++ b/src/core.ts
+@@ -0,0 +1,5 @@
++// Entry for other renderers: Tiwi's component builder, with the element factory
++// and the class merge supplied by the caller, and Tiwi's types.
++export {buildTiwiBase} from "#/tiwi.ts";
++export type {TiwiMergeFunction} from "#/tiwi.ts";
++export * from "#/types.ts";
+diff -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,7 +1,8 @@
++import {cn} from "cn";
+ import {jsx} from "react/jsx-runtime";
+ import {buildTiwi} from "#/tiwi.ts";
+ 
+ export * from "#/types.ts";
+-export const tiwi = buildTiwi(jsx);
++export const tiwi = buildTiwi(jsx, classNames => cn(classNames) || undefined);
+ export const tw = tiwi;
+ export default tiwi;
+diff -ruN a/src/native.ts b/src/native.ts
+--- a/src/native.ts
++++ b/src/native.ts
+@@ -1,7 +1,8 @@
++import {cn} from "cn";
+ import {jsx} from "react/jsx-runtime";
+ import {buildTiwiBase} from "#/tiwi.ts";
+ 
+ export * from "#/types.ts";
+-export const tiwi = buildTiwiBase(jsx);
++export const tiwi = buildTiwiBase(jsx, classNames => cn(classNames) || undefined);
+ export const tw = tiwi;
+ export default tiwi;
+diff -ruN a/src/tiwi.ts b/src/tiwi.ts
+--- a/src/tiwi.ts
++++ b/src/tiwi.ts
+@@ -1,4 +1,3 @@
+-import {cn} from "cn";
+ import {forwardRef, useMemo} from "react";
+ import type {
+   ComponentProps,
+@@ -184,7 +183,21 @@
+   props: Record<string, any> | undefined | null
+ ) => ReactNode;
+ 
+-export function buildTiwiBase(createElement: JSXFunction): TiwiFunction {
++/**
++ * Merges the class values of a component, in declaration order (base and
++ * variant segments, then the inline `className`), into the value handed to the
++ * element's `className`. The web and native entries pass `cn`; another
++ * renderer can pass its own (for example one that merges compiled style
++ * objects by property).
++ */
++export type TiwiMergeFunction = (
++  classNames: ReadonlyArray<string | undefined>
++) => unknown;
++
++export function buildTiwiBase(
++  createElement: JSXFunction,
++  merge: TiwiMergeFunction
++): TiwiFunction {
+   const build = <E extends ElementType>(Element: ElementWithTiwiProps<E>) => {
+     type TVariant =
+       E extends TiwiExoticComponent<any, any, infer T, any> ? T : never;
+@@ -248,7 +261,7 @@
+               allClassNames.push(segment.className);
+             });
+ 
+-            return cn([...allClassNames, className]) || undefined;
++            return merge([...allClassNames, className]);
+             // The number and order of direct variant props are compiled once.
+             // eslint-disable-next-line react-hooks/exhaustive-deps
+           }, [className, variants, ...directVariantValues]);
+@@ -301,8 +314,11 @@
+ // Add intrinsic components to function.
+ //
+ 
+-export function buildTiwi(createElement: JSXFunction): Tiwi {
+-  const tiwiBase = buildTiwiBase(createElement);
++export function buildTiwi(
++  createElement: JSXFunction,
++  merge: TiwiMergeFunction
++): Tiwi {
++  const tiwiBase = buildTiwiBase(createElement, merge);
+ 
+   if (typeof navigator === "object" && navigator.product === "ReactNative") {
+     return tiwiBase as Tiwi;
+diff -ruN a/vite.config.ts b/vite.config.ts
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -5,6 +5,7 @@
+     entry: {
+       index: "src/index.ts",
+       native: "src/native.ts",
++      core: "src/core.ts",
+     },
+     dts: true,
+     format: ["esm", "cjs"],

@@ -15,7 +15,7 @@ fn decodes_what_the_compiler_emits() {
     // From the demo's compiled task row (docs/protocol.md).
     let s = style(json!({"dir":"row","items":"center","gap":10,"h":36,"pl":8,"pr":8,"radius":8,"enter":"slide-up","exit":"fade",
         "fill":{"l":"#e6e2ffff","d":"#3a3366ff"},"hover":{"fill":"#eef0f4ff"},"motion":{"d":0.2,"b":0},
-        "w":"full","shadow":[2,6,"#0000001a"],"grad":{"a":90,"s":[[0,"#ff0000"],[1,"#0000ff80"]]},"loop":{"k":"slide","p":4,"to":[1.2,0.25]}}));
+        "w":"full","shadow":[[0,2,6,0,"#0000001a"]],"grad":{"a":90,"s":[[0,"#ff0000"],[1,"#0000ff80"]]},"loop":{"k":"slide","p":4,"to":[1.2,0.25]}}));
     assert_eq!(s.dir, Some(Direction::Row));
     assert_eq!(s.items, Some(AlignItems::Center));
     assert_eq!(s.h, Some(Length::Points(36.0)));
@@ -24,14 +24,14 @@ fn decodes_what_the_compiler_emits() {
     assert_eq!(s.fill.unwrap().resolve(true), Color { r: 0x3a, g: 0x33, b: 0x66, a: 0xff });
     assert_eq!(s.hover.as_ref().unwrap().fill.unwrap().resolve(false), Color::rgb(0xeef0f4));
     assert_eq!(s.motion, Some(Motion { duration: 0.2, bounce: 0.0 }));
-    assert_eq!(s.shadow.unwrap().2.resolve(false).a, 0x1a);
+    assert_eq!(s.shadow.as_ref().unwrap()[0].color.resolve(false).a, 0x1a);
     assert_eq!(s.grad.as_ref().unwrap().stops[1].1.resolve(false), Color { r: 0, g: 0, b: 255, a: 0x80 });
     assert_eq!(s.loop_.as_ref().unwrap().kind, LoopKind::Slide);
 }
 
 #[test]
 fn unknown_values_fall_back_as_documented() {
-    let s = style(json!({"dir":"col","items":"weird","justify":"?","self":"?","align":"right","w":"50%","h":"auto","enter":"warp","fill":"nope"}));
+    let s = style(json!({"dir":"col","items":"weird","justify":"?","self":"?","align":"right","w":"50%","h":"tall","enter":"warp","fill":"nope"}));
     assert_eq!(s.dir, Some(Direction::Column));
     assert_eq!(s.items, Some(AlignItems::Stretch));
     assert_eq!(s.justify, Some(Justify::Start));
@@ -39,6 +39,7 @@ fn unknown_values_fall_back_as_documented() {
     assert_eq!(s.align, Some(TextAlign::End));
     assert_eq!(s.w, Some(Length::Fraction(0.5)));
     assert_eq!(s.h, Some(Length::Unknown));
+    assert_eq!(style(json!({"h":"auto"})).h, Some(Length::Auto));
     assert_eq!(s.enter, Some(Transition::Unknown));
     assert_eq!(s.fill.unwrap().resolve(false), Color::INVALID);
 }
@@ -66,14 +67,17 @@ fn later_wins_and_conditional_parts_merge() {
 #[test]
 fn resolves_breakpoints_dark_and_disabled() {
     let s = style(json!({"pt":1,"sm":{"pt":2},"lg":{"pt":3},"dark":{"opacity":0.5,"lg":{"pt":4}},"disabled":{"opacity":0.4}}));
-    assert_eq!(s.resolve(&Env { dark: false, width: 500.0 }, false).pt, Some(1.0));
-    assert_eq!(s.resolve(&Env { dark: false, width: 800.0 }, false).pt, Some(2.0));
-    assert_eq!(s.resolve(&Env { dark: false, width: 1100.0 }, false).pt, Some(3.0));
-    let d = s.resolve(&Env { dark: true, width: 1100.0 }, false);
+    assert_eq!(s.resolve(&Env { dark: false, width: 500.0, height: 600.0 }, States::default()).pt, Some(1.0));
+    assert_eq!(s.resolve(&Env { dark: false, width: 800.0, height: 600.0 }, States::default()).pt, Some(2.0));
+    assert_eq!(s.resolve(&Env { dark: false, width: 1100.0, height: 600.0 }, States::default()).pt, Some(3.0));
+    let d = s.resolve(&Env { dark: true, width: 1100.0, height: 600.0 }, States::default());
     assert_eq!((d.pt, d.opacity), (Some(4.0), Some(0.5)));
-    assert_eq!(s.resolve(&Env { dark: true, width: 500.0 }, true).opacity, Some(0.4), "disabled comes last");
+    // Tailwind's order: states, then breakpoints, then dark (dark:opacity-50 wins over disabled:opacity-40).
+    let off = States { disabled: true, ..States::default() };
+    assert_eq!(s.resolve(&Env { dark: false, width: 500.0, height: 600.0 }, off).opacity, Some(0.4));
+    assert_eq!(s.resolve(&Env { dark: true, width: 500.0, height: 600.0 }, off).opacity, Some(0.5));
     // Buckets change with breakpoints and appearance only.
-    let b = |dark, width| Env { dark, width }.bucket();
+    let b = |dark, width| Env { dark, width, height: 600.0 }.bucket();
     assert_eq!(b(false, 700.0), b(false, 760.0));
     assert_ne!(b(false, 700.0), b(false, 770.0));
     assert_ne!(b(false, 700.0), b(true, 700.0));
@@ -129,4 +133,47 @@ fn bindings_interpolate_and_clamp() {
     assert_eq!(interpolate(&b[1], 200.0), -100.0);
     assert_eq!(visible_rows(0.0, 280.0, 28.0), (0, 10));
     assert_eq!(visible_rows(290.0, 280.0, 28.0), (10, 21));
+}
+
+#[test]
+fn shadows_insets_window_lengths_and_corner_curves() {
+    let s = style(json!({"shadow":[[0,1,3,0,"#0000001a"],[0,1,2,-1,"#0000001a"],[0,0,0,0.5,"#00000033",true]],
+        "abs":[0,null,0,0],"curve":"continuous","bws":[0.5,0,0.5,0],"bstyle":"dashed","max_w":{"vw":1,"pt":-32},"min_h":"50%","liga":false}));
+    let sh = s.shadow.as_ref().unwrap();
+    assert_eq!(sh.len(), 3);
+    assert_eq!((sh[1].y, sh[1].blur, sh[1].spread, sh[1].inset), (1.0, 2.0, -1.0, false));
+    assert!(sh[2].inset);
+    let a = s.abs.unwrap();
+    assert_eq!((a.left, a.top, a.right, a.bottom), (Some(Edge::Points(0.0)), None, Some(Edge::Points(0.0)), Some(Edge::Points(0.0))));
+    assert_eq!(a.left_top(), None);
+    assert_eq!(style(json!({"abs":[4,"50%"]})).abs.unwrap().top, Some(Edge::Fraction(0.5)));
+    assert_eq!(style(json!({"abs":[4,8]})).abs.unwrap().left_top(), Some([4.0, 8.0]));
+    assert!(style(json!({"abs":false})).abs.unwrap().in_flow);
+    assert!(!style(json!({"abs":[4,8]})).abs.unwrap().in_flow);
+    assert_eq!(s.curve, Some(CornerCurve::Continuous));
+    assert_eq!(s.bstyle, Some(BorderStyle::Dashed));
+    assert_eq!(s.min_h, Some(Length::Fraction(0.5)));
+    assert!(s.uses_window());
+    let r = s.resolve(&Env { dark: false, width: 900.0, height: 600.0 }, States::default());
+    assert_eq!(r.max_w, Some(Length::Points(868.0)));
+    assert!(!Inherited::default().with(&s).text_style().ligatures);
+    assert!(Inherited::default().text_style().ligatures);
+}
+
+#[test]
+fn component_states_merge_in_order_and_disabled_last() {
+    let s = style(json!({"fill":"#000000","open":{"fill":"#111111"},"checked":{"fill":"#222222"},"dark":{"checked":{"fill":"#333333"}},
+        "highlighted":{"fill":"#444444"},"disabled":{"opacity":0.4},"focus_visible":{"ring":[2,0,"#ff0000"]}}));
+    let env = Env { dark: false, width: 800.0, height: 600.0 };
+    let fill = |st: States| s.resolve(&env, st).fill.unwrap().resolve(false);
+    assert_eq!(fill(States::default()), Color::BLACK);
+    assert_eq!(fill(States { open: true, ..Default::default() }), Color::rgb(0x111111));
+    assert_eq!(fill(States { open: true, checked: true, ..Default::default() }), Color::rgb(0x222222));
+    assert_eq!(fill(States { checked: true, highlighted: true, ..Default::default() }), Color::rgb(0x444444));
+    let d = s.resolve(&Env { dark: true, ..env }, States { checked: true, ..Default::default() });
+    assert_eq!(d.fill.unwrap().resolve(true), Color::rgb(0x333333), "a dark part inside a state applies in dark");
+    assert_eq!(s.resolve(&env, States { disabled: true, ..Default::default() }).opacity, Some(0.4));
+    assert!(s.resolve(&env, States::default()).focus_visible.is_some(), "focus is painted by the backend, not merged");
+    let p: Props = serde_json::from_value(json!({"expanded":true,"checked":true,"invalid":true})).unwrap();
+    assert_eq!(p.states(), States { open: true, checked: true, invalid: true, ..Default::default() });
 }

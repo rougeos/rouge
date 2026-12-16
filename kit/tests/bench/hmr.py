@@ -19,11 +19,13 @@ BASICS = os.path.join(DEMO, "src/Basics.tsx")
 UI = os.path.join(DEMO, "src/ui.tsx")
 
 EDITS = {
-    "class": (BASICS, 'className="text-xl font-semibold text-ink min-w-24"', 'className="text-2xl font-semibold text-ink min-w-24"'),
+    "class": (BASICS, "tiwi.text`text-xl font-semibold text-ink min-w-24`", "tiwi.text`text-2xl font-semibold text-ink min-w-24`"),
     "handler": (BASICS, 'onPress={() => setCount((c) => c + 1)}', 'onPress={() => setCount((c) => c + 2)}'),
     "new-state": (BASICS, "  const [count, setCount] = useState(0);\n  return (",
                   "  const [count, setCount] = useState(0);\n  const [step] = useState(5);\n  return ("),
-    "shared-component": (UI, '"flex items-center justify-center h-8 px-3 rounded-lg', '"flex items-center justify-center h-9 px-4 rounded-lg'),
+    "shared-component": (UI, "flex items-center justify-center h-8 px-3 rounded-lg", "flex items-center justify-center h-9 px-4 rounded-lg"),
+    # A variant of a component in another module (the + button is `primary`).
+    "variant": (UI, 'primary: "bg-accent hover:bg-violet-600 text-white"', 'primary: "bg-violet-500 hover:bg-violet-600 text-white"'),
 }
 
 

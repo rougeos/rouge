@@ -1,6 +1,24 @@
-// Shared components, written as an outside developer would: function components, Tailwind classes.
-import { cn } from "./cn";
+// Shared components, written as an outside developer would: function components styled with
+// Tiwi-style styled components (`tiwi.view\`...\``), variants as `$` props.
+import { tiwi } from "@rouge-kit/style";
 import type { ReactNode } from "react";
+
+/** Layout helpers used across the screens. */
+export const Row = tiwi.view`flex`;
+export const Column = tiwi.view`flex flex-col`;
+
+const ButtonBox = tiwi.view`
+  flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 active:scale-95 focus-visible:ring-2 ring-accent disabled:opacity-40
+  ${{
+    variant: {
+      plain: "bg-surface hover:bg-raised border border-line text-ink",
+      primary: "bg-accent hover:bg-violet-600 text-white",
+      danger: "bg-rose-500 hover:bg-rose-600 text-white",
+    },
+    $defaultVariants: { variant: "plain" },
+  }}
+`;
+const ButtonLabel = tiwi.text`text-sm font-medium`;
 
 export function Button({ label, onPress, testID, variant = "plain", disabled, className }: {
   label: string;
@@ -11,44 +29,50 @@ export function Button({ label, onPress, testID, variant = "plain", disabled, cl
   className?: string;
 }) {
   return (
-    <view
+    <ButtonBox
       testID={testID}
       role="button"
       aria-label={label}
       disabled={disabled}
       onPress={disabled ? undefined : onPress}
-      className={cn(
-        "flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 active:scale-95 focus-visible:ring-2 ring-accent disabled:opacity-40",
-        variant === "primary" && "bg-accent hover:bg-violet-600 text-white",
-        variant === "plain" && "bg-surface hover:bg-raised border border-line text-ink",
-        variant === "danger" && "bg-rose-500 hover:bg-rose-600 text-white",
-        className,
-      )}
+      $variant={variant}
+      className={className}
     >
-      <text className="text-sm font-medium">{label}</text>
-    </view>
+      <ButtonLabel>{label}</ButtonLabel>
+    </ButtonBox>
   );
 }
+
+const CardBox = tiwi.view`flex flex-col gap-3 p-4 rounded-xl bg-surface border border-line shadow-sm`;
+const CardTitle = tiwi.text`text-xs font-semibold tracking-wide text-muted`;
 
 export function Card({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <view className={cn("flex flex-col gap-3 p-4 rounded-xl bg-surface border border-line shadow-sm", className)}>
-      {title ? <text className="text-xs font-semibold tracking-wide text-muted">{title}</text> : null}
+    <CardBox className={className}>
+      {title ? <CardTitle>{title}</CardTitle> : null}
       {children}
-    </view>
+    </CardBox>
   );
 }
 
+const FieldBox = tiwi.input`h-9 px-3 rounded-lg bg-canvas border border-line text-sm text-ink focus:border-accent`;
+
 export function Field(props: { value: string; onChangeText: (v: string) => void; placeholder?: string; testID?: string; label?: string; onSubmit?: (v: string) => void; className?: string }) {
   return (
-    <input
+    <FieldBox
       testID={props.testID}
       aria-label={props.label ?? props.placeholder}
       value={props.value}
       onChangeText={props.onChangeText}
       onSubmit={props.onSubmit}
       placeholder={props.placeholder}
-      className={cn("h-9 px-3 rounded-lg bg-canvas border border-line text-sm text-ink focus:border-accent", props.className)}
+      className={props.className}
     />
   );
 }
+
+/** Text in the screens' two inks and sizes. */
+export const Label = tiwi.text`
+  text-sm text-ink
+  ${{ tone: { muted: "text-muted", ink: "text-ink" }, size: { xs: "text-xs", sm: "text-sm", base: "text-base" } }}
+`;

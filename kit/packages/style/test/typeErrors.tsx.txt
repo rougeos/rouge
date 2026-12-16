@@ -1,0 +1,16 @@
+// Copied to typeErrors.tsx and type-checked by test/run-tiwi.mjs to record TypeScript's messages.
+import { tiwi } from "@rouge-kit/style";
+
+const Card = tiwi.view`
+  p-2 bg-surface
+  ${{
+    isUrgent: "shadow-red-200",
+    size: { small: "p-3 text-sm", large: "p-5 text-xl" },
+    $defaultVariants: { size: "small" },
+  }}
+`;
+
+export const a = <Card $size="huge" />;
+export const b = <Card $isUrgent="yes" />;
+export const c = <Card size="small" />;
+export const d = tiwi.view`${{ $defaultVariants: { size: "medium" }, size: { small: "p-2" } }}`;

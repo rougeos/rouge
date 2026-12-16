@@ -3,38 +3,68 @@
 // Method: Tailwind v4's own engine (its design system, loaded from the app's CSS with the theme
 // inlined) turns each class into CSS declarations, so the theme, the spacing and colour scales and
 // arbitrary values (`w-[420px]`, `bg-[#f25966]`) all come from Tailwind. This file then maps the
-// declarations onto our style properties with a table (PROPS below). Variants are read from the class
-// name and become nested parts of the style object (`hover`, `press`, `focus`, `disabled`, `dark`,
-// `sm` .. `xxl`), resolved in Rust. Anything the table cannot express is reported, by name.
+// declarations onto our style properties with a table (PROPS below). Variants are read from the
+// class name and become nested parts of the style object (`hover`, `press`, `focus`,
+// `focus_visible`, the component states `open` .. `invalid`, `disabled`, `dark`, `sm` .. `xxl`),
+// resolved in Rust.
+//
+// The rule: a class we cannot draw exactly is an error that names the class, never a silent
+// approximation. Every issue this file reports is an error; the build stops on it. Where our
+// vocabulary gives a Tailwind class a meaning of its own, that meaning is documented in the
+// package README ("What classes mean here"): transitions are springs, and so on.
 import { __unstable__loadDesignSystem } from "tailwindcss";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+const OWN_DIR = dirname(fileURLToPath(import.meta.url));
+/** The design tokens: the one theme both resolvers read (the Rust one embeds the same file). */
+export const THEME_FILE = join(OWN_DIR, "..", "..", "..", "design", "theme.css");
+
+/** What an app gets when it names no CSS entry: Tailwind's theme and utilities, ours, and the design tokens. */
+export const DEFAULT_CSS = '@import "tailwindcss/theme" theme(inline); @import "tailwindcss/utilities"; @import "@rouge-kit/style/utilities.css"; @import "@rouge-kit/style/theme.css";';
 
 // ------------------------------------------------------------------ variants
 
-/** Variant name -> path in the style object. Order of nesting is normalised (outer first). */
+/** Variant name -> path in the style object. */
 const VARIANTS = {
   dark: "dark",
   sm: "sm", md: "md", lg: "lg", xl: "xl", "2xl": "xxl",
-  disabled: "disabled",
+  disabled: "disabled", "aria-disabled": "disabled",
+  open: "open", "aria-expanded": "open",
+  checked: "checked", "aria-checked": "checked",
+  selected: "selected", "aria-selected": "selected",
+  highlighted: "highlighted",
+  invalid: "invalid", "aria-invalid": "invalid",
   hover: "hover", "group-hover": "hover",
   active: "press",
-  focus: "focus", "focus-visible": "focus", "focus-within": "focus",
+  focus: "focus",
+  "focus-visible": "focus_visible",
 };
-const OUTER = ["dark", "sm", "md", "lg", "xl", "xxl", "disabled"];
+/** Nesting order of a path, outermost first: as Tailwind's CSS applies them, later wins. */
+const RANK = { dark: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, focus: 3, focus_visible: 3 };
 /** What each interaction state can change: the backend paints these without rebuilding the node. */
-const STATE_PROPS = {
+export const STATE_PROPS = {
   hover: new Set(["fill", "bc", "scale"]),
   press: new Set(["fill", "bc", "scale", "color", "off"]),
   focus: new Set(["fill", "bc", "ring"]),
+  focus_visible: new Set(["ring"]),
 };
-const VARIANT_NOTES = {
-  "group-hover": "partly: needs the `group` class on an ancestor, which becomes a hover group",
-  "focus-within": "partly: treated as focus of the element itself",
-};
+/** Every nested key of a style object. */
+export const NESTED = new Set(["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "sm", "md", "lg", "xl", "xxl"]);
+
+function variantError(v) {
+  if (v === "focus-within") return "a descendant's focus is not available; style the focused element itself";
+  if (v.startsWith("peer")) return "peer-* variants need sibling state, which is not available";
+  if (v.startsWith("group-")) return "only group-hover is mapped";
+  if (["first", "last", "odd", "even", "only"].includes(v)) return "structural variants (first:, odd: ...) are not mapped; use the index in code";
+  if (["before", "after", "placeholder", "selection", "marker", "file"].includes(v)) return "pseudo-elements";
+  if (["motion-safe", "motion-reduce"].includes(v)) return "reduced motion is applied by the platform";
+  if (v === "starting" || v.startsWith("data-")) return "enter and exit styles are our enter-* and exit-* classes";
+  return "this variant is not mapped";
+}
 
 /** Split `dark:hover:bg-[a:b]` on colons outside brackets. */
 export function splitVariants(cls) {
@@ -74,7 +104,8 @@ export function substitute(v, vars, depth = 0) {
   const comma = topLevelIndex(inner, ",");
   const name = (comma < 0 ? inner : inner.slice(0, comma)).trim();
   const fallback = comma < 0 ? undefined : inner.slice(comma + 1).trim();
-  let val = vars[name] ?? fallback ?? PROPERTY_DEFAULTS[name] ?? "";
+  // A theme variable (a non-inline @theme writes var(--color-x)) comes from the theme.
+  const val = vars[name] ?? (vars.__theme && !name.startsWith("--tw-") ? vars.__theme(name) : null) ?? fallback ?? PROPERTY_DEFAULTS[name] ?? "";
   return substitute(v.slice(0, i) + val + v.slice(j + 1), vars, depth + 1);
 }
 
@@ -102,45 +133,84 @@ function splitSpace(s) {
   return splitTop(s.trim().replace(/\s+/g, " "), " ");
 }
 
-/** Evaluates a length or number: px, rem (16 px), em, %, deg, turn, ms, s, calc(). */
-export function evalNum(v) {
-  v = v.trim();
-  if (v.startsWith("calc(") && v.endsWith(")")) v = v.slice(5, -1);
+export const round3 = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * Evaluates a linear CSS expression (numbers with units, + - * /, parentheses, calc()) into
+ * coefficients by unit: { "": n, px: n, "%": n, vw: n, vh: n, deg: n, s: n, em: n }. rem is 16 px,
+ * ms and turn are converted. Returns null for anything else (min(), a product of two lengths).
+ */
+export function evalLinear(v) {
+  v = v.trim().replace(/calc\(/g, "(");
   const toks = v.match(/-?\d*\.?\d+(?:e-?\d+)?[a-z%]*|[-+*/()]/gi);
   if (!toks || toks.join("").replace(/\s/g, "") !== v.replace(/\s/g, "")) return null;
-  let pos = 0, unit = "";
+  let pos = 0;
+  const scalar = (n) => ({ "": n });
+  const isScalar = (a) => Object.keys(a).every((k) => k === "" || a[k] === 0);
+  const mul = (a, k) => Object.fromEntries(Object.entries(a).map(([u, n]) => [u, n * k]));
+  const add = (a, b, sign) => {
+    const o = { ...a };
+    for (const [u, n] of Object.entries(b)) o[u] = (o[u] ?? 0) + sign * n;
+    return o;
+  };
   const atom = () => {
     const t = toks[pos++];
-    if (t === "(") { const r = expr(); pos++; return r; }
-    if (t === "-") return -atom();
+    if (t === undefined) throw new Error("end");
+    if (t === "(") { const r = expr(); if (toks[pos++] !== ")") throw new Error("paren"); return r; }
+    if (t === "-") return mul(atom(), -1);
+    if (t === "+") return atom();
     const m = t.match(/^(-?\d*\.?\d+(?:e-?\d+)?)([a-z%]*)$/i);
     if (!m) throw new Error("bad");
     let n = parseFloat(m[1]);
-    const u = m[2].toLowerCase();
-    if (u === "rem") { n *= 16; unit = "px"; }
-    else if (u === "px") unit = "px";
-    else if (u === "ms") { n /= 1000; unit = "s"; }
-    else if (u === "turn") { n *= 360; unit = "deg"; }
-    else if (u) unit = u;
-    return n;
+    let u = m[2].toLowerCase();
+    if (u === "rem") { n *= 16; u = "px"; }
+    else if (u === "ms") { n /= 1000; u = "s"; }
+    else if (u === "turn") { n *= 360; u = "deg"; }
+    else if (u === "dvh" || u === "svh" || u === "lvh") u = "vh";
+    else if (u === "dvw" || u === "svw" || u === "lvw") u = "vw";
+    return { [u]: n };
   };
   const term = () => {
     let a = atom();
-    while (toks[pos] === "*" || toks[pos] === "/") { const op = toks[pos++]; const b = atom(); a = op === "*" ? a * b : a / b; }
+    while (toks[pos] === "*" || toks[pos] === "/") {
+      const op = toks[pos++];
+      const b = atom();
+      if (op === "*") {
+        if (isScalar(b)) a = mul(a, b[""] ?? 0);
+        else if (isScalar(a)) a = mul(b, a[""] ?? 0);
+        else throw new Error("product of lengths");
+      } else {
+        if (!isScalar(b) || !b[""]) throw new Error("division");
+        a = mul(a, 1 / b[""]);
+      }
+    }
     return a;
   };
   const expr = () => {
     let a = term();
-    while (toks[pos] === "+" || toks[pos] === "-") { const op = toks[pos++]; const b = term(); a = op === "+" ? a + b : a - b; }
+    while (toks[pos] === "+" || toks[pos] === "-") { const op = toks[pos++]; a = add(a, term(), op === "+" ? 1 : -1); }
     return a;
   };
   try {
-    const n = expr();
-    if (pos !== toks.length || !Number.isFinite(n)) return null;
-    return { n: Math.round(n * 1000) / 1000, unit };
+    const r = expr();
+    if (pos !== toks.length) return null;
+    for (const k of Object.keys(r)) { if (!Number.isFinite(r[k])) return null; if (r[k] === 0 && k !== "") delete r[k]; }
+    return r;
   } catch {
     return null;
   }
+}
+
+/** A single-unit number: { n, unit } (unit "" for a plain number), or null. */
+export function evalNum(v) {
+  const r = evalLinear(v);
+  if (!r) return null;
+  const units = Object.keys(r).filter((k) => k !== "" && r[k] !== 0);
+  if (units.length > 1) return null;
+  const unit = units[0] ?? "";
+  const n = unit ? r[unit] + (r[""] ?? 0) : (r[""] ?? 0);
+  if (unit && r[""]) return null; // 1px + 2 is not a length
+  return { n: round3(n), unit: unit === "px" ? "px" : unit };
 }
 
 // --- colours
@@ -186,7 +256,7 @@ export function parseColorRaw(v) {
   const [, name, body] = fn;
   if (name === "light-dark") {
     const [l, d] = splitTop(body).map(parseColorRaw);
-    return l && d && typeof l !== "string" && typeof d !== "string" ? { l, d } : null;
+    return l && d && typeof l !== "string" && typeof d !== "string" && Array.isArray(l) && Array.isArray(d) ? { l, d } : null;
   }
   if (name === "color-mix") {
     // color-mix(in oklab, C p%, transparent): Tailwind's opacity modifier.
@@ -220,27 +290,95 @@ export function parseColor(v) {
   return { l: toHex(c.l), d: toHex(c.d) };
 }
 
+// --- motion
+
+/** The highest point of a CSS cubic-bezier's progress (1 when it does not overshoot). */
+export function bezierPeak(x1, y1, x2, y2) {
+  let peak = 1;
+  for (let i = 0; i <= 1000; i++) {
+    const t = i / 1000, u = 1 - t;
+    const y = 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t;
+    if (y > peak) peak = y;
+  }
+  return peak;
+}
+
+/**
+ * A spring's bounce for a given overshoot (0.05 = 5% past the target): a spring of damping
+ * ratio z overshoots by exp(-z pi / sqrt(1 - z^2)), and bounce is 1 - z.
+ */
+export function bounceForOvershoot(o) {
+  if (o <= 0) return 0;
+  const l = Math.log(o);
+  const z = -l / Math.sqrt(Math.PI * Math.PI + l * l);
+  return round3(1 - z);
+}
+
+/**
+ * A CSS timing function as a spring of the transition's duration: { bounce } or { no }.
+ * Our motion is a spring (springs carry velocity when interrupted); a curve that decelerates
+ * into its end is drawn as a spring that settles over the same duration, and a curve that
+ * overshoots as a spring with the same overshoot. A curve that ends at speed (ease-in, linear,
+ * steps) has no spring that draws it.
+ */
+export function springForEase(e) {
+  const t = e.trim();
+  const m = t.match(/^cubic-bezier\(([^)]*)\)$/);
+  if (!m) return { no: `the timing function ${t} ends at speed; a spring always settles (use an ease-out or overshooting curve)` };
+  const [x1, y1, x2, y2] = m[1].split(",").map((x) => parseFloat(x));
+  if (![x1, y1, x2, y2].every(Number.isFinite)) return { no: `timing function ${t}` };
+  // Decelerates into the end: the last control point is left of the end and not below it.
+  if (!(x2 < 1 && y2 >= 1 - 1e-9)) return { no: `the curve ${t} ends at speed; a spring always settles (use an ease-out or overshooting curve)` };
+  return { bounce: bounceForOvershoot(bezierPeak(x1, y1, x2, y2) - 1) };
+}
+
 // ------------------------------------------------------------------ declarations -> our properties
 
 const r = (o) => ({ ok: o });
-const partial = (o, why) => ({ ok: o, partial: why });
 const no = (why) => ({ no: why });
 const IGNORE = { ok: {} };
 
-function len(v, { allowAuto = false } = {}) {
-  v = v.trim();
-  if (v === "100%" || v === "100vw" || v === "100vh" || v === "100dvh" || v === "100svh") return "full";
-  if (v === "fit-content" || v === "max-content" || v === "min-content") return "fit";
-  if (v === "auto") return allowAuto ? "auto" : null;
-  const n = evalNum(v);
-  if (!n) return null;
-  if (n.unit === "%") return `${n.n}%`;
-  if (n.unit === "px" || n.unit === "") return n.n;
-  return null;
+/**
+ * A size: points, "full" (100%), a fraction ("50%"), "fit", "auto", or a window-relative
+ * length ({vw, vh, pt}). Returns null when it cannot be expressed.
+ */
+export function len(v) {
+  const t = v.trim();
+  if (t === "auto") return "auto";
+  if (t === "fit-content" || t === "max-content" || t === "min-content") return "fit";
+  if (t === "none") return "auto";
+  const e = evalLinear(t);
+  if (!e) return null;
+  const { "": plain = 0, px: p = 0, "%": pc = 0, vw = 0, vh = 0, ...rest } = e;
+  if (Object.keys(rest).length) return null;
+  const pts = round3(p + plain);
+  if (vw || vh) {
+    if (pc) return null;
+    const o = {};
+    if (vw) o.vw = round3(vw / 100);
+    if (vh) o.vh = round3(vh / 100);
+    if (pts) o.pt = pts;
+    return o;
+  }
+  if (pc) {
+    if (pts) return null;
+    return pc === 100 ? "full" : `${round3(pc)}%`;
+  }
+  return pts;
 }
 function px(v) {
   const n = evalNum(v);
   return n && (n.unit === "px" || n.unit === "") ? n.n : null;
+}
+/** An inset edge: points, a fraction ("50%"), "auto" (free), or null. */
+function edge(v) {
+  const t = v.trim();
+  if (t === "auto") return "auto";
+  const n = evalNum(t);
+  if (!n) return null;
+  if (n.unit === "px" || n.unit === "") return n.n;
+  if (n.unit === "%") return `${n.n}%`;
+  return null;
 }
 function color(prop) {
   return (v) => {
@@ -258,12 +396,9 @@ function spacing(...keys) {
 }
 function sizeProp(k) {
   return (v) => {
-    const l = len(v, { allowAuto: true });
-    if (l === "auto") return IGNORE;
-    if (l == null) return no(`size ${v}`);
-    if (k.startsWith("min") || k.startsWith("max")) {
-      if (typeof l !== "number") return v.trim() === "none" ? IGNORE : no(`only point ${k} lengths are supported`);
-    }
+    const l = len(v);
+    if (l == null) return no(`size ${v.trim()}`);
+    if (l === "fit" && k !== "w" && k !== "h") return no(`${v.trim()} as a minimum or maximum`);
     return r({ [k]: l });
   };
 }
@@ -274,35 +409,54 @@ function radius(keys) {
     return r({ __corners: [keys, n] });
   };
 }
+function inset(...sides) {
+  return (v) => {
+    const e = edge(v);
+    if (e == null) return no(`inset ${v.trim()}`);
+    return r({ __inset: Object.fromEntries(sides.map((s) => [s, e])) });
+  };
+}
+function borderWidth(...sides) {
+  return (v) => {
+    const n = px(v);
+    if (n == null) return no(`border width ${v}`);
+    return r({ __bw: Object.fromEntries(sides.map((s) => [s, n])) });
+  };
+}
 const DIR_ANGLE = { "to top": 0, "to top right": 45, "to right": 90, "to bottom right": 135, "to bottom": 180, "to bottom left": 225, "to left": 270, "to top left": 315 };
 
-function parseShadow(v) {
-  // The largest of a list of `x y blur spread color` shadows (one shadow per element).
-  let best = null;
+/** A CSS shadow list as our shadows, in CSS order (the first on top); transparent zero layers dropped. */
+export function parseShadows(v) {
+  const out = [];
   for (const s of splitTop(v)) {
-    const toks = splitSpace(s);
+    let toks = splitSpace(s);
+    const insetShadow = toks[0] === "inset";
+    if (insetShadow) toks = toks.slice(1);
     const nums = [], col = [];
     for (const t of toks) (evalNum(t) ? nums : col).push(t);
-    if (toks[0] === "inset") return { inset: true };
-    const c = col.length ? parseColor(col.join(" ")) : "#0000001a";
-    if (!c || c === "current") continue;
-    const [, y = 0, blur = 0, spread = 0] = nums.map((t) => evalNum(t).n);
-    if (c === "#00000000" && !blur && !spread) continue;
-    if (!best || blur > best.blur) best = { y, blur, spread, c };
+    const [x = 0, y = 0, blur = 0, spread = 0] = nums.map((t) => evalNum(t).n);
+    if (!x && !y && !blur && !spread) continue; // draws nothing, whatever its colour
+    const c = col.length ? parseColor(col.join(" ")) : "#000000ff";
+    if (c === "current") return { no: "a shadow or ring in currentColor (give it a colour)" };
+    if (!c) return { no: `shadow ${s}` };
+    const sh = [x, y, blur, spread, c];
+    if (insetShadow) sh.push(true);
+    out.push(sh);
   }
-  return best;
+  return { list: out };
 }
 
-/** CSS property -> mapper. A mapper returns {ok: partialStyle, partial?} or {no: reason}. */
+/** CSS property -> mapper. A mapper returns {ok: partialStyle} or {no: reason}. */
 export const PROPS = {
-  display: (v) => ({ flex: r({ dir: "row" }), "inline-flex": partial({ dir: "row" }, "inline-flex is a flex row"), block: r({}), "inline-block": partial({}, "inline layout is not supported"),
-    none: r({ hidden: true }), grid: no("grid is not mapped yet"), "inline-grid": no("grid"), contents: no("display: contents"), inline: no("inline layout"),
-    "flow-root": IGNORE, table: no("tables"), "-webkit-box": IGNORE, "list-item": IGNORE }[v.trim()] ?? no(`display ${v}`)),
+  // `hidden: false` makes `md:flex` undo a base `hidden`. Every box lays out as flex here, so
+  // `inline-flex` is a flex row and `block` a column (the element's default).
+  display: (v) => ({ flex: r({ dir: "row", hidden: false }), "inline-flex": r({ dir: "row", hidden: false }), block: r({ hidden: false }),
+    none: r({ hidden: true }), "flow-root": r({ hidden: false }), "-webkit-box": IGNORE }[v.trim()] ?? no(`display ${v.trim()} (layout here is flex)`)),
   "flex-direction": (v) => ({ row: r({ dir: "row" }), column: r({ dir: "col" }) }[v.trim()] ?? no(`${v} (reversed order is not supported)`)),
   "flex-wrap": (v) => (v.trim() === "wrap" ? r({ wrap: true }) : v.trim() === "nowrap" ? r({ wrap: false }) : no(`flex-wrap ${v}`)),
-  "align-items": (v) => ({ center: r({ items: "center" }), "flex-start": r({ items: "start" }), start: r({ items: "start" }), "flex-end": r({ items: "end" }), end: r({ items: "end" }), stretch: r({ items: "stretch" }), baseline: r({ items: "baseline" }), "last baseline": partial({ items: "baseline" }, "first baseline") }[v.trim()] ?? no(`align-items ${v}`)),
-  "justify-content": (v) => ({ center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly", normal: "start" }[v.trim()] ? r({ justify: { center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly", normal: "start" }[v.trim()] }) : no(`justify-content ${v}`)),
-  "align-self": (v) => ({ auto: "auto", center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", stretch: "stretch", baseline: "baseline" }[v.trim()] ? r({ self: { auto: "auto", center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", stretch: "stretch", baseline: "baseline" }[v.trim()] }) : no(`align-self ${v}`)),
+  "align-items": (v) => { const m = { center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", stretch: "stretch", baseline: "baseline" }[v.trim()]; return m ? r({ items: m }) : no(`align-items ${v.trim()}`); },
+  "justify-content": (v) => { const m = { center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly", normal: "start" }[v.trim()]; return m ? r({ justify: m }) : no(`justify-content ${v.trim()}`); },
+  "align-self": (v) => { const m = { auto: "auto", center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end", stretch: "stretch", baseline: "baseline" }[v.trim()]; return m ? r({ self: m }) : no(`align-self ${v.trim()}`); },
   flex: (v) => {
     const t = v.trim();
     if (t === "none") return r({ grow: 0, shrink: 0 });
@@ -310,15 +464,19 @@ export const PROPS = {
     if (t === "initial") return r({ grow: 0, shrink: 1 });
     const parts = splitSpace(t);
     const g = parseFloat(parts[0]);
-    return Number.isFinite(g) ? partial({ grow: g, shrink: parts[1] != null ? parseFloat(parts[1]) : 1 }, parts[2] && parts[2] !== "0%" ? "flex-basis ignored" : undefined) : no(`flex ${v}`);
+    if (!Number.isFinite(g)) return no(`flex ${t}`);
+    // `flex: 0 auto` is grow and basis; `flex: 1 1 0%` grow, shrink and basis.
+    if (parts.length === 2 && !Number.isFinite(Number(parts[1]))) parts.splice(1, 0, "1");
+    if (parts[2] && parts[2] !== "0%" && parts[2] !== "0" && parts[2] !== "auto") return no(`flex-basis ${parts[2]}`);
+    return r({ grow: g, shrink: parts[1] != null ? parseFloat(parts[1]) : 1 });
   },
   "flex-grow": (v) => r({ grow: parseFloat(v) }),
   "flex-shrink": (v) => r({ shrink: parseFloat(v) }),
   "flex-basis": () => no("flex-basis is not supported"),
   order: () => no("order (reorder the children instead)"),
   gap: spacing("gap"),
-  "column-gap": (v) => (px(v) != null ? partial({ gap: px(v) }, "one gap for both axes") : no(`gap ${v}`)),
-  "row-gap": (v) => (px(v) != null ? partial({ gap: px(v) }, "one gap for both axes") : no(`gap ${v}`)),
+  "column-gap": () => no("separate column and row gaps (use gap-*)"),
+  "row-gap": () => no("separate column and row gaps (use gap-*)"),
   width: sizeProp("w"),
   height: sizeProp("h"),
   "min-width": sizeProp("min_w"),
@@ -327,43 +485,39 @@ export const PROPS = {
   "max-height": sizeProp("max_h"),
   "inline-size": sizeProp("w"),
   "block-size": sizeProp("h"),
+  "min-inline-size": sizeProp("min_w"), "max-inline-size": sizeProp("max_w"),
+  "min-block-size": sizeProp("min_h"), "max-block-size": sizeProp("max_h"),
   "aspect-ratio": (v) => {
     const [a, b] = v.split("/").map((x) => parseFloat(x));
-    return Number.isFinite(a) ? r({ aspect: b ? a / b : a }) : no(`aspect-ratio ${v}`);
+    return Number.isFinite(a) ? r({ aspect: round3(b ? a / b : a) }) : no(`aspect-ratio ${v}`);
   },
   padding: spacing("pt", "pr", "pb", "pl"),
   "padding-inline": spacing("pl", "pr"),
   "padding-block": spacing("pt", "pb"),
   "padding-top": spacing("pt"), "padding-right": spacing("pr"), "padding-bottom": spacing("pb"), "padding-left": spacing("pl"),
   "padding-inline-start": spacing("pl"), "padding-inline-end": spacing("pr"),
+  "padding-block-start": spacing("pt"), "padding-block-end": spacing("pb"),
   margin: spacing("mt", "mr", "mb", "ml"),
   "margin-inline": spacing("ml", "mr"),
   "margin-block": spacing("mt", "mb"),
   "margin-top": spacing("mt"), "margin-right": spacing("mr"), "margin-bottom": spacing("mb"), "margin-left": spacing("ml"),
   "margin-inline-start": spacing("ml"), "margin-inline-end": spacing("mr"),
   "margin-block-start": spacing("mt"), "margin-block-end": spacing("mb"),
-  "padding-block-start": spacing("pt"), "padding-block-end": spacing("pb"),
-  "min-inline-size": sizeProp("min_w"), "max-inline-size": sizeProp("max_w"),
-  "min-block-size": sizeProp("min_h"), "max-block-size": sizeProp("max_h"),
-  "inset-inline-start": (v) => (px(v) != null ? r({ __inset: { left: px(v) } }) : no(`inset ${v}`)),
-  "inset-block-start": (v) => (px(v) != null ? r({ __inset: { top: px(v) } }) : no(`inset ${v}`)),
-  "inset-inline-end": () => no("right/bottom insets: absolute children are placed from the top-left"),
-  "inset-block-end": () => no("right/bottom insets: absolute children are placed from the top-left"),
-  "-webkit-user-select": (v) => r({ select: v.trim() !== "none" }),
-  position: (v) => (v.trim() === "absolute" ? r({ __abs: true }) : v.trim() === "relative" || v.trim() === "static" ? IGNORE : no(`position ${v}`)),
-  inset: (v) => (px(v) != null ? r({ __inset: { top: px(v), left: px(v) } }) : no(`inset ${v}`)),
-  "inset-inline": (v) => (px(v) != null ? r({ __inset: { left: px(v) } }) : no(`inset ${v}`)),
-  "inset-block": (v) => (px(v) != null ? r({ __inset: { top: px(v) } }) : no(`inset ${v}`)),
-  top: (v) => (px(v) != null ? r({ __inset: { top: px(v) } }) : no(`top ${v}`)),
-  left: (v) => (px(v) != null ? r({ __inset: { left: px(v) } }) : no(`left ${v}`)),
-  right: () => no("right/bottom insets: absolute children are placed from the top-left"),
-  bottom: () => no("right/bottom insets: absolute children are placed from the top-left"),
+  position: (v) => ({ absolute: r({ __pos: "abs" }), relative: r({ __pos: "flow" }), static: r({ __pos: "flow" }) }[v.trim()] ?? no(`position ${v.trim()} (overlays are the core's overlay layer)`)),
+  inset: inset("left", "top", "right", "bottom"),
+  "inset-inline": inset("left", "right"),
+  "inset-block": inset("top", "bottom"),
+  top: inset("top"), left: inset("left"), right: inset("right"), bottom: inset("bottom"),
+  "inset-block-start": inset("top"), "inset-block-end": inset("bottom"),
+  "inset-inline-start": () => no("inline-start insets follow the reading direction, which is not mapped (use left-*)"),
+  "inset-inline-end": () => no("inline-end insets follow the reading direction, which is not mapped (use right-*)"),
   "z-index": () => no("z-index: elements paint in tree order"),
-  overflow: (v) => (v.trim() === "hidden" || v.trim() === "clip" ? r({ clip: true }) : v.trim() === "visible" ? IGNORE : no("scrolling is the <scroll> element, not a class")),
-  "overflow-x": (v) => (v.trim() === "hidden" ? partial({ clip: true }, "clips both axes") : no("use <scroll horizontal>")),
-  "overflow-y": (v) => (v.trim() === "hidden" ? partial({ clip: true }, "clips both axes") : no("use <scroll>")),
+  overflow: (v) => (v.trim() === "hidden" || v.trim() === "clip" ? r({ clip: true }) : v.trim() === "visible" ? r({ clip: false }) : no("scrolling is the <scroll> element, not a class")),
+  "overflow-x": () => no("clipping one axis only"),
+  "overflow-y": () => no("clipping one axis only"),
   "background-color": color("fill"),
   "background-image": (v) => {
+    if (v.trim() === "none") return r({ grad: { a: 180, s: [] } });
     const m = v.trim().match(/^linear-gradient\((.*)\)$/s);
     if (!m) return no(v.includes("radial") ? "radial gradients are not mapped yet" : "background images");
     const parts = splitTop(m[1]);
@@ -387,112 +541,153 @@ export const PROPS = {
   "border-radius": radius(["tl", "tr", "br", "bl"]),
   "border-top-left-radius": radius(["tl"]), "border-top-right-radius": radius(["tr"]),
   "border-bottom-right-radius": radius(["br"]), "border-bottom-left-radius": radius(["bl"]),
-  "border-start-start-radius": radius(["tl"]), "border-start-end-radius": radius(["tr"]),
-  "border-end-end-radius": radius(["br"]), "border-end-start-radius": radius(["bl"]),
-  "border-width": (v) => (px(v) != null ? r({ bw: px(v) }) : no(`border-width ${v}`)),
-  "border-top-width": () => no("per-side borders are not mapped yet"),
-  "border-right-width": () => no("per-side borders are not mapped yet"),
-  "border-bottom-width": () => no("per-side borders are not mapped yet"),
-  "border-left-width": () => no("per-side borders are not mapped yet"),
-  "border-inline-width": () => no("per-side borders"), "border-block-width": () => no("per-side borders"),
-  "border-style": (v) => (v.trim() === "solid" ? IGNORE : v.trim() === "none" ? r({ bw: 0 }) : no(`border-style ${v} (not mapped yet)`)),
+  "border-start-start-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-tl-*)"),
+  "border-start-end-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-tr-*)"),
+  "border-end-end-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-br-*)"),
+  "border-end-start-radius": () => no("logical corners follow the reading direction, which is not mapped (use rounded-bl-*)"),
+  "border-width": borderWidth("t", "r", "b", "l"),
+  "border-top-width": borderWidth("t"), "border-right-width": borderWidth("r"),
+  "border-bottom-width": borderWidth("b"), "border-left-width": borderWidth("l"),
+  "border-block-width": borderWidth("t", "b"), "border-inline-width": borderWidth("l", "r"),
+  "border-inline-start-width": () => no("logical borders follow the reading direction, which is not mapped (use border-l-*)"),
+  "border-inline-end-width": () => no("logical borders follow the reading direction, which is not mapped (use border-r-*)"),
+  "border-block-start-width": borderWidth("t"), "border-block-end-width": borderWidth("b"),
+  "border-style": (v) => ({ solid: r({ bstyle: "solid" }), dashed: r({ bstyle: "dashed" }), none: r({ __bw: { t: 0, r: 0, b: 0, l: 0 } }), hidden: r({ __bw: { t: 0, r: 0, b: 0, l: 0 } }) }[v.trim()] ?? no(`border-style ${v.trim()}`)),
+  "border-top-style": () => IGNORE, "border-right-style": () => IGNORE, "border-bottom-style": () => IGNORE, "border-left-style": () => IGNORE,
+  "border-block-style": () => IGNORE, "border-inline-style": () => IGNORE,
   "border-color": color("bc"),
-  opacity: (v) => { const n = evalNum(v); return n ? r({ opacity: n.unit === "%" ? n.n / 100 : n.n }) : no(`opacity ${v}`); },
+  opacity: (v) => { const n = evalNum(v); return n ? r({ opacity: round3(n.unit === "%" ? n.n / 100 : n.n) }) : no(`opacity ${v}`); },
+  // Tailwind composes one box-shadow from inset shadows, rings and shadows through variables.
+  // The shadows become our list (inset ones first, as CSS paints them on top), the ring our
+  // ring. Only what this variant group's own classes touch is emitted, so `focus-visible:ring-2`
+  // does not repeat the base's shadows into the focus state.
   "box-shadow": (_v, vars) => {
     const out = {};
-    const sh = parseShadow(substitute(vars["--tw-shadow"] ?? "0 0 #0000", vars));
-    if (sh?.inset) return no("inset shadows");
-    if (sh) out.shadow = [sh.y, sh.blur + Math.max(0, sh.spread), sh.c];
-    const ring = parseShadow(substitute(vars["--tw-ring-shadow"] ?? "0 0 #0000", vars));
-    if (ring && ring.spread) out.ring = [ring.spread, px(substitute("var(--tw-ring-offset-width)", vars)) ?? 0, ring.c];
-    const inset = substitute(vars["--tw-inset-shadow"] ?? "0 0 #0000", vars);
-    if (parseShadow(inset.replace(/^inset /, ""))) return partial(out, "inset shadows are not drawn");
+    const own = vars.__own ?? new Set();
+    const sub = (k) => substitute(vars[k] ?? "0 0 #0000", vars);
+    const insetRing = parseShadows(sub("--tw-inset-ring-shadow"));
+    if (insetRing.no || insetRing.list.length) return no("inset rings");
+    if (parseShadows(sub("--tw-ring-offset-shadow")).list?.length) return no("ring offsets");
+    if (["--tw-shadow", "--tw-shadow-color", "--tw-shadow-alpha", "--tw-inset-shadow", "--tw-inset-shadow-color", "--tw-inset-shadow-alpha"].some((k) => own.has(k))) {
+      const inner = parseShadows(sub("--tw-inset-shadow"));
+      const outer = parseShadows(sub("--tw-shadow"));
+      if (inner.no) return no(inner.no);
+      if (outer.no) return no(outer.no);
+      out.shadow = [...inner.list, ...outer.list];
+    }
+    if (own.has("--tw-ring-shadow") || own.has("--tw-ring-color")) {
+      const ring = parseShadows(sub("--tw-ring-shadow"));
+      if (ring.no) return no(ring.no);
+      const rr = ring.list[0];
+      if (rr?.[5]) return no("inset rings");
+      if (rr) out.ring = [rr[3], 0, rr[4]];
+    }
     return r(out);
   },
   filter: (v) => {
-    const parts = splitSpace(v).filter(Boolean);
     const out = {};
-    for (const p of parts) {
+    for (const p of splitSpace(v).filter(Boolean)) {
       const m = p.match(/^blur\((.*)\)$/);
       if (m) out.blur = px(m[1]) ?? 0;
+      else if (p === "none") out.blur = 0;
       else return no(`filter ${p} (only blur is supported)`);
     }
     return r(out);
   },
   "backdrop-filter": (v) => {
-    const parts = splitSpace(v).filter(Boolean);
     const out = {};
-    for (const p of parts) {
+    for (const p of splitSpace(v).filter(Boolean)) {
       const m = p.match(/^blur\((.*)\)$/);
       if (m) out.bblur = px(m[1]) ?? 0;
+      else if (p === "none") out.bblur = 0;
       else return no(`backdrop-filter ${p} (only blur)`);
     }
     return r(out);
   },
   "-webkit-backdrop-filter": () => IGNORE,
   translate: (v) => {
+    if (v.trim() === "none") return r({ off: [0, 0] });
     const [x, y = "0"] = splitSpace(v);
     const nx = px(x), ny = px(y);
-    return nx != null && ny != null ? r({ off: [nx, ny] }) : no("percentage translations");
+    return nx != null && ny != null ? r({ off: [nx, ny] }) : no("translation by a share of the element's own size");
   },
   scale: (v) => {
+    if (v.trim() === "none") return r({ scale: 1 });
     const [x, y = x] = splitSpace(v).map((t) => { const n = evalNum(t); return n ? (n.unit === "%" ? n.n / 100 : n.n) : NaN; });
     if (!Number.isFinite(x)) return no(`scale ${v}`);
-    return x === y ? r({ scale: x }) : partial({ scale: x }, "non-uniform scale: x used");
+    return x === y ? r({ scale: round3(x) }) : no("a scale that differs between the axes");
   },
-  rotate: (v) => { const n = evalNum(v); return n ? r({ rot: n.n }) : no(`rotate ${v}`); },
-  transform: (v) => (v.trim() === "none" || /var\(--tw-/.test(v) ? IGNORE : no("transform functions (use translate/scale/rotate)")),
-  "transition-property": () => IGNORE,
-  "transition-duration": (v) => { const n = evalNum(v); return n ? r({ __dur: n.n }) : no(`duration ${v}`); },
+  rotate: (v) => { if (v.trim() === "none") return r({ rot: 0 }); const n = evalNum(v); return n && (n.unit === "deg" || n.unit === "") ? r({ rot: n.n }) : no(`rotate ${v}`); },
+  transform: (v) => (v.trim() === "none" || /var\(--tw-/.test(v) ? IGNORE : no("transform functions (use translate, scale, rotate)")),
+  "transition-property": (v) => {
+    const t = v.trim();
+    if (t === "none") return r({ __none: true });
+    // `transition` (colours, opacity, shadows, transforms ...) and `transition-all`.
+    if (t === "all" || (t.startsWith("color, background-color, border-color") && t.includes("opacity") && t.includes("transform"))) return IGNORE;
+    return no(`a transition of chosen properties (${t.slice(0, 40)}): every change animates here; use transition or transition-all`);
+  },
+  "transition-duration": (v) => { const n = evalNum(v); return n && n.unit === "s" ? r({ __dur: n.n }) : no(`duration ${v}`); },
   "transition-timing-function": (v) => r({ __ease: v.trim() }),
   "transition-delay": () => no("transition delays"),
-  "transition-behavior": IGNORE.ok ? () => IGNORE : null,
+  "transition-behavior": () => IGNORE,
   animation: (v) => {
     const name = splitSpace(v)[0];
-    const dur = evalNum(splitSpace(v)[1] ?? "1s")?.n ?? 1;
     if (name === "none") return IGNORE;
-    if (["spin", "pulse", "ping", "bounce"].includes(name)) return partial({ loop: { k: name, p: dur } }, name === "spin" ? undefined : "approximated with a renderer-owned loop");
+    if (name === "spin") return r({ loop: { k: "spin", p: evalNum(splitSpace(v)[1] ?? "1s")?.n ?? 1 } });
+    if (["pulse", "ping", "bounce"].includes(name)) return no(`Tailwind's ${name} keyframes are not drawn as written; use loop-${name}, our loop`);
     return no(`keyframe animation ${name}`);
   },
   "font-size": (v) => (px(v) != null ? r({ size: px(v) }) : no(`font-size ${v}`)),
   "line-height": (v) => {
     const n = evalNum(v);
-    if (!n) return v.trim() === "normal" ? IGNORE : no(`line-height ${v}`);
+    if (!n) return no(`line-height ${v.trim()}`);
     return n.unit === "px" ? r({ lh: n.n }) : n.unit === "" ? r({ lhr: n.n }) : no(`line-height ${v}`);
   },
   "font-weight": (v) => { const n = parseFloat(v); return Number.isFinite(n) ? r({ weight: n }) : no(`font-weight ${v}`); },
-  "letter-spacing": (v) => { const n = evalNum(v); return n ? r({ tracking: n.unit === "em" ? n.n : n.n / 16 }) : no(`letter-spacing ${v}`); },
+  "letter-spacing": (v) => { const n = evalNum(v); return n ? r({ tracking: round3(n.unit === "em" ? n.n : n.n / 16) }) : no(`letter-spacing ${v}`); },
   "font-style": (v) => r({ italic: v.trim() === "italic" }),
   "font-family": (v) => (/mono/i.test(v) ? r({ mono: true }) : /sans/i.test(v) ? r({ mono: false }) : no("font families other than sans and mono")),
-  "text-align": (v) => ({ left: "start", start: "start", center: "center", right: "end", end: "end" }[v.trim()] ? r({ align: { left: "start", start: "start", center: "center", right: "end", end: "end" }[v.trim()] }) : no(`text-align ${v}`)),
+  "font-feature-settings": (v) => {
+    const t = v.trim();
+    if (t === "normal") return r({ liga: true });
+    if (/"liga"\s+0/.test(t) && /"calt"\s+0/.test(t) && splitTop(t).length === 2) return r({ liga: false });
+    return no(`font features ${t}`);
+  },
+  "font-variation-settings": (v) => (v.trim() === "normal" ? IGNORE : no(`font variations ${v.trim()}`)),
+  "text-align": (v) => { const m = { left: "start", start: "start", center: "center", right: "end", end: "end" }[v.trim()]; return m ? r({ align: m }) : no(`text-align ${v.trim()}`); },
   color: color("color"),
-  "text-overflow": (v) => (v.trim() === "ellipsis" ? r({ truncate: true }) : IGNORE),
-  "white-space": (v) => (v.trim() === "nowrap" ? IGNORE : v.trim() === "normal" ? r({ wrap_text: true }) : partial({}, `white-space ${v}`)),
-  "overflow-wrap": () => partial({ wrap_text: true }, "wraps at the element width"),
-  "word-break": () => partial({ wrap_text: true }, "wraps at the element width"),
-  "-webkit-line-clamp": (v) => r({ lines: parseInt(v) }),
-  "line-clamp": (v) => r({ lines: parseInt(v) }),
+  "text-overflow": (v) => (v.trim() === "ellipsis" ? r({ truncate: true }) : v.trim() === "clip" ? r({ truncate: false }) : no(`text-overflow ${v.trim()}`)),
+  "white-space": (v) => (v.trim() === "nowrap" ? IGNORE : v.trim() === "normal" ? r({ wrap_text: true }) : no(`white-space ${v.trim()}`)),
+  "overflow-wrap": () => no("breaking inside words is not mapped"),
+  "word-break": () => no("breaking inside words is not mapped"),
+  "-webkit-line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
+  "line-clamp": (v) => r({ lines: v.trim() === "unset" ? 0 : parseInt(v) }),
   "-webkit-box-orient": () => IGNORE,
   "text-decoration-line": () => no("underline and strike-through"),
-  "text-transform": () => no("text-transform (transform the string in JavaScript)"),
+  "text-transform": () => no("text-transform (transform the string in code)"),
   "font-variant-numeric": () => no("numeric font variants"),
   "-webkit-font-smoothing": () => IGNORE, "-moz-osx-font-smoothing": () => IGNORE,
-  cursor: () => partial({}, "the cursor follows the role"),
+  cursor: (v) => (v.trim() === "default" ? IGNORE : no("the cursor follows the element's role (only cursor-default is accepted)")),
   "user-select": (v) => r({ select: v.trim() !== "none" }),
+  "-webkit-user-select": (v) => r({ select: v.trim() !== "none" }),
   "pointer-events": () => no("pointer-events"),
-  visibility: (v) => (v.trim() === "hidden" ? partial({ opacity: 0 }, "drawn transparent, still hit-tested") : IGNORE),
+  visibility: (v) => (v.trim() === "visible" ? IGNORE : no("invisible but still laid out (use opacity-0, or render nothing)")),
   "box-sizing": () => IGNORE,
-  outline: () => partial({}, "outlines: use ring"),
-  "outline-style": () => IGNORE, "outline-offset": () => partial({}, "outline offset"), "outline-width": () => partial({}, "outline width"), "outline-color": () => partial({}, "outline colour"),
-  "will-change": () => IGNORE, isolation: () => IGNORE, "content-visibility": () => IGNORE, appearance: () => IGNORE,
+  "outline-style": (v) => (v.trim() === "none" ? IGNORE : no("outlines (use ring-*)")),
+  outline: () => no("outlines (use ring-*)"), "outline-offset": () => no("outlines (use ring-*)"), "outline-width": () => no("outlines (use ring-*)"), "outline-color": () => no("outlines (use ring-*)"),
+  "will-change": () => no("will-change has no meaning here"), isolation: () => IGNORE, "content-visibility": () => no("content-visibility"), appearance: () => IGNORE,
   "object-fit": () => no("no image element yet"), "object-position": () => no("no image element yet"),
-  "fill": () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
-  // Our own utilities (utilities.css): motion Tailwind lacks.
+  fill: () => no("SVG fill"), stroke: () => no("SVG stroke"), "stroke-width": () => no("SVG stroke"),
+  // Our own utilities (utilities.css): what Tailwind lacks.
   "--ui-spring": (v) => { const [d, b] = splitSpace(v).map(parseFloat); return r({ motion: { d, b } }); },
   "--ui-enter": (v) => r({ enter: v.trim() }),
   "--ui-exit": (v) => r({ exit: v.trim() }),
-  "--ui-loop": (v) => { const [k, p = "3", tx = "0.5", ty = "0"] = splitSpace(v); return r({ loop: { k, p: parseFloat(p), to: [parseFloat(tx), parseFloat(ty)] } }); },
+  "--ui-loop": (v) => {
+    const [k, p = "3", tx = "0.5", ty = "0"] = splitSpace(v);
+    return r({ loop: k === "slide" ? { k, p: parseFloat(p), to: [parseFloat(tx), parseFloat(ty)] } : { k, p: parseFloat(p) } });
+  },
   "--ui-group": () => r({ group: true }),
+  "--ui-corner": (v) => r({ curve: v.trim() }),
 };
 
 /** Families for the coverage report, by Tailwind's documentation sections. */
@@ -529,31 +724,36 @@ function parseRule(css) {
     if (depth === 0) body += c;
   }
   const decls = [];
-  for (const line of splitTop(body.replace(/@supports[^;{]*;?/g, ""), ";")) {
+  for (const line of splitTop(body.replace(/@(supports|media)[^;{]*;?/g, ""), ";")) {
     const i = line.indexOf(":");
     if (i < 0) continue;
     decls.push([line.slice(0, i).trim(), line.slice(i + 1).trim()]);
   }
-  const rest = css.slice(css.indexOf("}", open) + 1).trim();
-  return { selector, decls, more: rest.length > 0 && !rest.startsWith("@property") };
+  return { selector, decls };
+}
+
+/** Our own stylesheets, by the names an app's CSS imports them with. */
+export function ownStylesheet(id) {
+  if (id === "@rouge-kit/style/utilities.css") return join(OWN_DIR, "..", "utilities.css");
+  if (id === "@rouge-kit/style/theme.css") return THEME_FILE;
+  return null;
 }
 
 export async function createResolver({ cssFile, css } = {}) {
   const twDir = dirname(require.resolve("tailwindcss/package.json"));
-  const ownDir = dirname(new URL(import.meta.url).pathname);
-  const input = css ?? (cssFile ? readFileSync(cssFile, "utf8") : '@import "tailwindcss/theme" theme(inline); @import "tailwindcss/utilities"; @import "@rouge-kit/style/utilities.css";');
+  const input = css ?? (cssFile ? readFileSync(cssFile, "utf8") : DEFAULT_CSS);
   const base = cssFile ? dirname(resolvePath(cssFile)) : process.cwd();
   const ds = await __unstable__loadDesignSystem(input, {
     base,
     async loadStylesheet(id, from) {
-      let file;
-      if (id === "tailwindcss" || id.startsWith("tailwindcss/")) file = join(twDir, (id === "tailwindcss" ? "index" : id.slice(12)) + ".css");
-      else if (id === "@rouge-kit/style/utilities.css") file = join(ownDir, "..", "utilities.css");
-      else file = resolvePath(from, id);
+      let file = ownStylesheet(id);
+      if (!file && (id === "tailwindcss" || id.startsWith("tailwindcss/"))) file = join(twDir, (id === "tailwindcss" ? "index" : id.slice(12)) + ".css");
+      file ??= resolvePath(from, id);
       return { path: file, base: dirname(file), content: readFileSync(file, "utf8") };
     },
   });
   const cache = new Map();
+  const themeVar = (name) => ds.theme.get([name]) ?? null;
 
   /** Declarations of one bare utility (no variants), or an error. */
   function utilityDecls(utility) {
@@ -568,9 +768,20 @@ export async function createResolver({ cssFile, css } = {}) {
       const rule = parseRule(css);
       const sel = rule?.selector ?? "";
       if (!rule) out = { error: "no rule" };
+      else if (sel.startsWith("@")) out = { unsupported: `${sel.split(/\s/)[0]} rules are not mapped`, decls: [] };
       else if (/[>~+ ]/.test(sel.replace(/\\./g, "")) || sel.includes(":where") || sel.includes(":is(")) out = { unsupported: "it styles children or siblings (a CSS selector with no equivalent here)", decls: [] };
       else if (sel.includes("::")) out = { unsupported: "pseudo-elements (::before, ::placeholder ...)", decls: [] };
-      else out = { decls: rule.decls };
+      else {
+        const decls = rule.decls;
+        // A font family's feature settings from the theme (Tailwind's `--font-mono--font-feature-settings`),
+        // which Tailwind's own utility does not emit: our mono face is drawn without ligatures.
+        const fam = utility.match(/^font-([a-z0-9-]+)$/)?.[1];
+        if (fam && decls.some(([p]) => p === "font-family")) {
+          const fs = themeVar(`--font-${fam}--font-feature-settings`);
+          decls.push(["font-feature-settings", fs ?? "normal"]);
+        }
+        out = { decls };
+      }
     }
     cache.set(utility, out);
     return out;
@@ -579,10 +790,11 @@ export async function createResolver({ cssFile, css } = {}) {
   /**
    * Resolves a list of classes into one style object. Cross-class variables (gradient stops,
    * ring and shadow colours, border style) are combined per variant group, as in CSS.
-   * Returns { style, issues: [{cls, level: "error"|"warning", message}] }.
+   * Returns { style, issues: [{cls, level: "error", message}] }.
    */
   function resolveClasses(classes) {
     const issues = [];
+    const err = (cls, message) => issues.push({ cls, level: "error", message });
     const groups = new Map(); // variant path -> [{cls, decls}]
     for (const raw of classes) {
       const cls = raw.replace(/^!|!$/g, "");
@@ -592,55 +804,51 @@ export async function createResolver({ cssFile, css } = {}) {
       let ok = true;
       for (const v of variants) {
         const p = VARIANTS[v];
-        if (!p) {
-          const why = v.startsWith("peer") ? "peer-* variants need sibling state, which is not available"
-            : v.startsWith("group-") ? "only group-hover is mapped"
-            : ["first", "last", "odd", "even", "only"].includes(v) ? "structural variants (first:, odd: ...) are not mapped; use the index in JavaScript"
-            : ["before", "after", "placeholder", "selection", "marker", "file"].includes(v) ? "pseudo-elements"
-            : ["motion-safe", "motion-reduce"].includes(v) ? "reduced motion is applied by the platform"
-            : "this variant is not mapped";
-          issues.push({ cls, level: "warning", message: `variant "${v}:" is not supported: ${why}` });
-          ok = false;
-          break;
-        }
-        if (VARIANT_NOTES[v]) issues.push({ cls, level: "info", message: VARIANT_NOTES[v] });
+        if (!p) { err(cls, `variant "${v}:" is not supported: ${variantError(v)}`); ok = false; break; }
+        if (path.includes(p)) { err(cls, `variant "${v}:" is repeated`); ok = false; break; }
         path.push(p);
       }
       if (!ok) continue;
-      if (variants.length && !ds.candidatesToCss([cls])[0]) {
-        issues.push({ cls, level: "error", message: "Tailwind does not know this class" });
-        continue;
-      }
+      if (variants.length && !ds.candidatesToCss([cls])[0]) { err(cls, "Tailwind does not know this class"); continue; }
       const d = utilityDecls(utility);
-      if (d.error) { issues.push({ cls, level: "error", message: d.error }); continue; }
-      if (d.unsupported) { issues.push({ cls, level: "warning", message: `not supported: ${d.unsupported}` }); continue; }
-      path.sort((a, b) => (OUTER.includes(b) ? 1 : 0) - (OUTER.includes(a) ? 1 : 0));
+      if (d.error) { err(cls, d.error); continue; }
+      if (d.unsupported) { err(cls, `not supported: ${d.unsupported}`); continue; }
+      const states = path.filter((p) => RANK[p] === 3);
+      if (states.length > 1) { err(cls, `two interaction states at once (${states.join(", ")})`); continue; }
+      path.sort((a, b) => RANK[a] - RANK[b]);
       const key = path.join(".");
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ cls, decls: d.decls });
     }
     const style = {};
-    const baseVars = {};
-    for (const [key, items] of [...groups].sort((a, b) => a[0].length - b[0].length)) {
+    const baseVars = { __theme: themeVar };
+    const basePlace = { pos: null, ins: {} };
+    for (const [key, items] of [...groups].sort((a, b) => a[0].split(".").length - b[0].split(".").length || (a[0] === "" ? -1 : 0))) {
       const vars = { ...baseVars };
-      for (const it of items) for (const [p, v] of it.decls) if (p.startsWith("--tw-")) vars[p] = v;
+      const own = new Set();
+      for (const it of items) for (const [p, v] of it.decls) if (p.startsWith("--tw-")) { vars[p] = v; own.add(p); }
       if (key === "") Object.assign(baseVars, vars);
+      vars.__own = own;
       const part = {};
-      let dur = null, ease = null, abs = false, inset = {};
+      let dur = null, ease = null, none = false, pos = null, ins = {}, bw = null, insetCls = null;
       for (const it of items) {
         for (const [prop, rawV] of it.decls) {
           if (prop.startsWith("--tw-")) continue;
+          // `border` writes the border style through a variable whose default is solid: only an
+          // explicit border-solid, border-dashed ... sets it.
+          if (/^border(-[a-z]+)?-style$/.test(prop) && rawV.includes("var(--tw-border-style)") && !own.has("--tw-border-style")) continue;
           const val = substitute(rawV, vars);
           const map = PROPS[prop];
-          if (!map) { issues.push({ cls: it.cls, level: "warning", message: `CSS property "${prop}" has no equivalent in our style properties` }); continue; }
+          if (!map) { err(it.cls, `CSS property "${prop}" has no equivalent in our style properties`); continue; }
           const res = map(val, vars);
-          if (res.no) { issues.push({ cls: it.cls, level: "warning", message: `not supported: ${res.no}` }); continue; }
-          if (res.partial) issues.push({ cls: it.cls, level: "info", message: `partly: ${res.partial}` });
+          if (res.no) { err(it.cls, `not supported: ${res.no}`); continue; }
           for (const [k, v] of Object.entries(res.ok)) {
             if (k === "__dur") dur = v;
-            else if (k === "__ease") ease = v;
-            else if (k === "__abs") abs = true;
-            else if (k === "__inset") inset = { ...inset, ...v };
+            else if (k === "__ease") ease = { v, cls: it.cls };
+            else if (k === "__none") none = true;
+            else if (k === "__pos") pos = v;
+            else if (k === "__inset") { ins = { ...ins, ...v }; insetCls ??= it.cls; }
+            else if (k === "__bw") bw = { ...(bw ?? {}), ...v };
             else if (k === "__corners") {
               const [keys, n] = v;
               const c = part.corners ?? (part.radius != null ? [part.radius, part.radius, part.radius, part.radius] : [0, 0, 0, 0]);
@@ -651,22 +859,43 @@ export async function createResolver({ cssFile, css } = {}) {
           }
         }
       }
-      if (dur != null || ease != null) {
-        // Tailwind's tween curves become springs of the same duration: our `motion` is a
-        // spring. Bounce 0 matches ease-out closely; ease-in and linear differ in shape.
-        part.motion = { d: dur ?? 0.15, b: 0 };
-        if (ease && !/cubic-bezier\(0, 0, 0\.2, 1\)|cubic-bezier\(0\.4, 0, 0\.2, 1\)/.test(ease))
-          issues.push({ cls: items.find((i) => i.decls.some(([p]) => p === "transition-timing-function"))?.cls ?? items[0].cls, level: "info", message: `partly: easing ${ease} becomes a spring with no bounce` });
+      if (bw) {
+        const w = ["t", "r", "b", "l"].map((s) => bw[s] ?? 0);
+        if (w.every((x) => x === w[0])) part.bw = w[0];
+        else part.bws = w;
       }
-      if (abs) part.abs = [inset.left ?? 0, inset.top ?? 0];
-      else if (inset.left != null || inset.top != null) issues.push({ cls: items[0].cls, level: "warning", message: "insets without `absolute` do nothing" });
+      if (none) part.motion = { d: 0, b: 0 };
+      else if (dur != null || ease != null) {
+        // Tailwind's tween curves become springs of the same duration (springSettle above).
+        const sp = ease ? springForEase(ease.v) : { bounce: 0 };
+        // Name the class that chose the curve (ease-in), not the one that applies it (transition).
+        const easeCls = items.find((i) => i.decls.some(([p]) => p === "--tw-ease"))?.cls ?? ease?.cls;
+        if (sp.no) err(easeCls, `not supported: ${sp.no}`);
+        else part.motion = { d: dur ?? 0.15, b: sp.bounce };
+      }
+      if (pos === "abs") {
+        // Free edges are null: the element keeps its place in the flow on that axis.
+        const e = (s) => (ins[s] == null || ins[s] === "auto" ? null : ins[s]);
+        const [l, t, rr, b] = ["left", "top", "right", "bottom"].map(e);
+        part.abs = rr == null && b == null ? [l, t] : [l, t, rr, b];
+      } else if (pos === "flow") {
+        part.abs = false;
+        if (Object.keys(ins).length) err(insetCls, "insets on an element in the flow do nothing");
+      } else if (Object.keys(ins).length && basePlace.pos === "abs" && key !== "") {
+        // `md:left-4` on an element the base classes place: the base's edges, this one changed.
+        const all = { ...basePlace.ins, ...ins };
+        const e = (s) => (all[s] == null || all[s] === "auto" ? null : all[s]);
+        const [l, t, rr, b] = ["left", "top", "right", "bottom"].map(e);
+        part.abs = rr == null && b == null ? [l, t] : [l, t, rr, b];
+      } else if (Object.keys(ins).length) err(insetCls, "insets without `absolute` do nothing");
+      if (key === "") Object.assign(basePlace, { pos, ins });
       // Place the part at its path, checking what interaction states can carry.
       const path = key ? key.split(".") : [];
       const state = path.find((p) => STATE_PROPS[p]);
       if (state) {
         for (const k of Object.keys(part)) {
           if (!STATE_PROPS[state].has(k)) {
-            issues.push({ cls: items.find(Boolean).cls, level: "warning", message: `"${k}" cannot change on ${state} (${state} states are painted without a rebuild; supported: ${[...STATE_PROPS[state]].join(", ")})` });
+            err(items[0].cls, `"${k}" cannot change on ${state} (${state} states are painted without a rebuild; supported: ${[...STATE_PROPS[state]].join(", ")})`);
             delete part[k];
           }
         }
@@ -678,5 +907,5 @@ export async function createResolver({ cssFile, css } = {}) {
     return { style, issues };
   }
 
-  return { resolveClasses, designSystem: ds, utilityDecls };
+  return { resolveClasses, designSystem: ds, utilityDecls, themeVar };
 }

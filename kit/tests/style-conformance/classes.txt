@@ -1,0 +1,322 @@
+# One class list per line, resolved as a unit by both resolvers (TypeScript: Tailwind's engine plus
+# our mapping, packages/style/src/resolve.mjs; Rust: crates/style-resolve). A line matches when
+# both reject it, or both accept it with the same style. run.sh adds a line for every class of the
+# demo and every design token class. Lines starting with # are comments.
+
+# --- layout and the box
+flex
+flex-col
+flex-row
+flex-wrap
+flex-nowrap
+block
+hidden
+md:hidden
+flex md:hidden
+grow
+grow-0
+shrink-0
+flex-1
+flex-none
+flex-auto
+flex-initial
+items-center
+items-start
+items-end
+items-stretch
+items-baseline
+justify-between
+justify-center
+justify-end
+justify-evenly
+self-center
+self-auto
+gap-1
+gap-1.5
+gap-2.5
+gap-[10px]
+gap-px
+p-2
+px-2.5
+py-0.5
+p-[7px]
+pt-3 pr-1 pb-0.5 pl-6
+m-px
+mx-4
+my-1.5
+-mt-2
+-ml-4
+w-24
+w-full
+w-1/2
+w-2/3
+w-fit
+w-[420px]
+w-auto
+h-auto
+h-px
+h-[33.5px]
+size-4.5
+size-[18px]
+min-w-0
+min-w-24
+max-w-md
+max-w-80
+max-w-none
+min-h-0
+aspect-square
+aspect-video
+aspect-[4/3]
+overflow-hidden
+overflow-visible
+# --- window-relative lengths (defect 1: 100vw is not 100 px)
+w-screen
+h-screen
+h-dvh
+w-[100vw]
+w-[50vw]
+h-[calc(100vh-2rem)]
+max-h-[80vh]
+min-w-[calc(50vw+10px)]
+max-w-screen
+# --- placement (defect 2: inset-x-0 keeps its right edge)
+absolute
+relative
+static
+absolute inset-0
+absolute inset-x-0
+absolute inset-y-0
+absolute inset-x-0 bottom-0
+absolute top-2 left-2
+absolute right-2 bottom-2
+absolute -top-1 -right-1
+absolute top-1/2 left-1/2
+absolute inset-[3px]
+absolute top-full
+absolute left-auto right-0
+relative top-2
+top-2
+absolute start-0
+# --- paint
+bg-white
+bg-black
+bg-transparent
+bg-white/20
+bg-red-500/50
+bg-red-500/[0.3]
+bg-[#f25966]
+text-sky-600/75
+rounded
+rounded-none
+rounded-full
+rounded-t-lg
+rounded-tl-lg rounded-br-sm
+rounded-[5px]
+corner-continuous
+corner-continuous rounded-xl
+corner-circular rounded-xl
+border
+border-2
+border-[3px]
+border-t
+border-b-2
+border-x
+border-red-500
+border-dashed
+border border-dashed
+border-dotted
+opacity-0
+opacity-50
+opacity-[0.35]
+blur-sm
+backdrop-blur-md
+backdrop-blur-lg
+bg-linear-to-r from-violet-500 to-pink-500
+bg-linear-to-br from-sky-400 via-white to-teal-400
+bg-linear-45 from-red-500 to-blue-500
+from-red-500
+bg-linear-to-r
+# --- shadows and rings (defect 4: a two-part shadow keeps both parts)
+shadow
+shadow-sm
+shadow-md
+shadow-lg
+shadow-xl
+shadow-2xl
+shadow-none
+shadow-lg shadow-red-200
+shadow-md shadow-red-200/50
+shadow-[0_2px_4px_rgba(0,0,0,0.2)]
+shadow-[0_1px_2px_#0003,0_8px_16px_#0002]
+inset-shadow-xs
+inset-shadow-2xs inset-shadow-white/20
+shadow-md inset-shadow-xs
+shadow-red-200
+ring-1
+ring-2 ring-sky-400
+ring-1 ring-black/10
+ring-inset
+ring-offset-2
+# --- text
+text-xs
+text-sm
+text-base
+text-lg
+text-xl
+text-2xl
+text-[11px]
+text-[15px]
+text-white
+text-center
+text-right
+text-left
+text-justify
+font-light
+font-medium
+font-semibold
+font-bold
+font-[650]
+font-mono
+font-sans
+font-serif
+leading-6
+leading-tight
+leading-none
+leading-[20px]
+text-sm leading-6
+tracking-tight
+tracking-wide
+italic
+not-italic
+truncate
+text-ellipsis
+line-clamp-2
+line-clamp-none
+select-none
+whitespace-normal
+whitespace-nowrap
+whitespace-pre
+uppercase
+underline
+tabular-nums
+# --- motion (defect 3: an overshoot bezier keeps its bounce)
+transition
+transition-all
+transition-none
+transition-colors
+transition-opacity
+duration-150
+transition duration-200
+transition duration-300 ease-out
+transition ease-in-out
+transition ease-in
+transition ease-linear
+transition ease-[cubic-bezier(0.34,1.56,0.64,1)]
+transition duration-500 ease-[cubic-bezier(0.175,0.885,0.32,1.275)]
+ease-out
+delay-150
+animate-spin
+animate-pulse
+animate-ping
+animate-bounce
+animate-none
+spring
+spring-bouncy
+spring-smooth
+spring-snappy
+spring-slow
+enter-fade
+enter-scale
+enter-slide-up
+enter-slide-down
+enter-push
+enter-blur
+exit-fade
+exit-scale
+exit-blur
+exit-push
+exit-slide-down
+loop-pulse
+loop-ping
+loop-bounce
+loop-drift
+loop-sway
+group
+hover-group
+# --- transforms
+translate-x-2
+-translate-y-1
+translate-x-1/2
+rotate-45
+-rotate-6
+scale-90
+scale-x-100
+scale-x-50
+# --- interaction states (defect 5: focus-visible is not focus; focus-within is an error)
+hover:bg-white
+hover:scale-105
+hover:text-white
+active:bg-raised
+active:translate-y-px
+active:scale-95
+focus:ring-2 focus:ring-accent
+focus:border-accent
+focus-visible:ring-2
+focus-visible:ring-2 ring-accent
+focus-visible:ring-2 focus-visible:ring-accent
+focus-visible:bg-red-500
+focus-within:ring-2
+group-hover:bg-white
+hover:focus:bg-white
+# --- component states
+disabled:opacity-40
+aria-disabled:opacity-40
+open:bg-raised
+aria-expanded:bg-raised
+checked:bg-accent
+aria-checked:bg-accent
+checked:translate-x-4
+selected:bg-accent
+aria-selected:text-white
+highlighted:bg-accent highlighted:text-white
+invalid:border-red-500
+aria-invalid:ring-2 aria-invalid:ring-red-500
+dark:checked:bg-accent
+checked:dark:bg-accent
+disabled:hover:bg-white
+dark:bg-neutral-900
+dark:hover:bg-neutral-800
+md:w-1/2
+sm:flex-row
+dark:md:p-4
+# --- not drawable: errors in both
+cursor-pointer
+cursor-default
+outline-none
+outline-2
+z-10
+space-x-2
+divide-y
+peer-checked:bg-red-500
+first:mt-0
+odd:bg-white
+before:content-none
+invisible
+fixed
+sticky
+grid
+inline
+overflow-x-hidden
+overflow-auto
+gap-x-2
+basis-1/2
+order-1
+mx-auto
+pointer-events-none
+scale-x-110
+border-s
+rounded-s-lg
+ps-2
+px-
+bg-nope-500
+nonsense

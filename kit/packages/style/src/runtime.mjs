@@ -10,7 +10,9 @@ const table = new Map();
 const warned = new Set();
 const DEV = typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 
-const NESTED = new Set(["hover", "press", "focus", "disabled", "dark", "sm", "md", "lg", "xl", "xxl"]);
+// The nested parts of a style object (resolve.mjs, NESTED; kept here so the run time does not
+// load the resolver).
+const NESTED = new Set(["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "sm", "md", "lg", "xl", "xxl"]);
 
 function mergeInto(dst, src) {
   for (const k in src) {

@@ -79,6 +79,13 @@ pub struct Props {
     pub label: Option<String>,
     pub checked: Option<bool>,
     pub disabled: bool,
+    /// A popup or a region this element controls is open (ARIA's `expanded`).
+    pub expanded: bool,
+    pub selected: bool,
+    /// The item keyboard or pointer tracking is on, in a menu or a list.
+    pub highlighted: bool,
+    /// The element's value is not valid.
+    pub invalid: bool,
     pub focusable: Option<bool>,
     /// Event listeners present, as [`crate::protocol::listen`] bits.
     pub ev: u32,
@@ -124,5 +131,22 @@ impl Props {
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// The component states that select a style's state parts.
+    pub fn states(&self) -> crate::style::States {
+        crate::style::States {
+            open: self.expanded,
+            checked: self.checked == Some(true),
+            selected: self.selected,
+            highlighted: self.highlighted,
+            invalid: self.invalid,
+            disabled: self.disabled,
+        }
+    }
+
+    /// Whether a style here has lengths relative to the window.
+    pub fn uses_window(&self) -> bool {
+        self.tw.as_ref().is_some_and(|s| s.uses_window()) || self.style.as_ref().is_some_and(|s| s.uses_window())
     }
 }
