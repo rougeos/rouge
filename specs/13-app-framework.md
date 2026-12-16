@@ -17,6 +17,14 @@ The framework used to build the desktop shell, the apps we ship, and third-party
 
 **Nothing specific to the renderer appears in what a developer writes.** Every element, style property, event and component in the React and Rust interfaces is defined by us and documented without reference to Rune. A feature Rune has that we cannot describe in our own terms is not exposed. A conformance suite (section 9) states what any renderer must do. This rule is what keeps D58's "we can change renderer" true.
 
+What the rule means in practice, from the sizing of a second renderer (spec 02, section 10.27):
+
+- Props are defined by what they mean, not by a Rune type.
+- Behaviour is specified by conformance tests against the protocol, not by looking at what Rune does.
+- Tests and agent tools use an inspect protocol of ours, not Rune's inspect socket.
+- An `input` stays abstract: a native text field on macOS is a backend's business and does not appear in the protocol.
+- Our platform's own protocols are not implemented inside Rune's patched forks of other libraries.
+
 ## 3. Layers (proposed)
 
 ```
@@ -92,6 +100,7 @@ Why this and not fine-grained signals where components run once: the owner asked
 - The two class resolvers are compared on one list of classes.
 - Each component has checks for keyboard use and for its accessibility roles and actions.
 - Measurements from the proofs (memory, start-up, a one-row change, typing) are kept as tracked benchmarks.
+- A second, partial renderer exists on branch `spike/own-host` (spec 02, section 10.27). It is the fallback's starting point and a check that the protocol does not assume Rune: the React demo ran on it unchanged.
 
 ## 10. Rune as a dependency
 

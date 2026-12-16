@@ -1347,6 +1347,35 @@ On branch `spike/react-nsh`, in `desktop/react-nsh-spike/`. A time-boxed proof o
 
 **What it does not change.** React here still runs on the embedded engine, with no Node APIs (D44), and Native Shell still has no Linux backend without GTK (D54). It removes one objection to Native Shell (signals in place of React, D41) and shows that our React layer can sit on a second renderer, which bears on Q75.
 
+### 10.27 A second renderer for our protocol, on shared libraries (2026-12-15)
+
+On branch `spike/own-host`, in `desktop/own-host-spike/`. A sizing proof for Q75: what our own renderer would cost, should Rune become a problem (D58). A second host for the React layer's protocol was written on winit, Taffy, Parley, Vello (with its CPU renderer) and AccessKit, with the same Node-API surface, so the React demo of 10.22 runs on it with nothing changed on the JavaScript side. It was cut short after the owner chose Rune; about three hours of building went into it.
+
+**How far it got.** 3,835 lines of Rust. The first milestone (boxes, text, layout, press and hover, light and dark) was completed and checked: the Basics screen is close to pixel-identical to the Rune host's, 30 clicks counted 30, and 200 characters typed fast lost none. The task list, the 10,000-row list, the text screen and the motion screen render, but were not exercised. Not run at all: the GPU path, the accessibility tree, an input method, scrolling, focus movement, animation.
+
+**Design finding: write it on the primitive libraries, not on Masonry.** Masonry's widgets each lay out their own children, which breaks flex layout across widgets (one layout tree for the window is needed); its paint pass has no group opacity, filters or backdrop; it has no animation; and its window driver is GPU only. What it would save comes mostly from Parley and AccessKit anyway.
+
+**Against the Rune host** (two interleaved rounds, Node, CPU painter; first round / second round):
+
+| | Own host | Rune host |
+| --- | --- | --- |
+| Memory, one app at 800x600 | 102 / 103 MB | 141 / 142 MB |
+| Each further app | 51 / 51 MB | 72 / 73 MB |
+| CPU to React's first frame, minimum | 100 / 80 ms | 117 / 95 ms |
+| One-row change in 1,000 rows | 10.6 / 5.9 ms | 10.7 / 4.4 ms |
+| Task toggle | 8.3 / 4.2 ms | 2.8 / 1.5 ms |
+| Click to new pixels, median | 22.6 / 11.5 ms | 3.9 / 2.9 ms |
+| Idle | 0% CPU, 2 wake-ups a second | 0% CPU, 4 wake-ups a second |
+| Native module | 18 MB | 40 MB |
+
+The own host is lighter and starts no slower. It is slower on interaction because any change re-lays out and repaints the whole window; Rune has damage tracking and incremental layout, which is part of what the long tail buys.
+
+**The agent's estimates** (estimates, not measurements): a renderer at Rune's level is about 6 to 9 engineer-months for Linux only, and 15 to 24 for Linux, macOS and Windows. The toolkit layer would grow from about 2,300 lines to 30,000 to 60,000. On our own OS only (one compositor, which we write; one graphics stack; one input-method protocol; one accessibility bus) the long tail is about 40% of the cross-platform one.
+
+**What Rune's carried patches are for,** from reading them: about 10,500 added lines against winit (about 6,300 for macOS and Windows windows, keyboard and input methods; 2,200 for Wayland; 1,160 for X11); about 7,700 against the GPU hardware layer (mostly Direct3D 12 and Vulkan memory, swapchains and device loss); about 5,000 against the text shaper (speed); about 14,000 against AccessKit's platform adapters. Most of it serves macOS and Windows.
+
+**What would make leaving Rune hard,** and so must stay out of our interface (now rules in [13-app-framework.md](13-app-framework.md)): props defined by Rune's types and not by what they mean; behaviour tested only by looking at Rune; agent and test tools tied to Rune's inspect socket (we need our own small inspect protocol); our platform protocols living in Rune's patched winit or AccessKit; the macOS native text field leaking into the protocol; apps that only perform at Rune's speed.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.
