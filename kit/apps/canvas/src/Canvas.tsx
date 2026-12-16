@@ -142,6 +142,8 @@ function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
   items: Item[]; shown: Item[]; loaded: Loaded; loading: boolean; settings: Settings; set: (p: Partial<Settings>) => void;
   onScale: (s: number) => void;
 }) {
+  // One handler for every row, so a selection re-renders only the two rows whose state changed.
+  const onSelect = useCallback((id: string) => set({ selected: id }), [set]);
   const rows: ReactNode[] = [];
   let group: string | null = null;
   for (const it of shown) {
@@ -153,7 +155,7 @@ function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
         </view>,
       );
     }
-    rows.push(<EntryRow key={it.id} item={it} selected={it.id === settings.selected} onSelect={(id) => set({ selected: id })} />);
+    rows.push(<EntryRow key={it.id} item={it} selected={it.id === settings.selected} onSelect={onSelect} />);
   }
   return (
     <view className="flex flex-col w-64 h-full bg-surface-2">
