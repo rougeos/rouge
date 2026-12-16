@@ -303,7 +303,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Tests**: none in the renderer (type-checked only). Checked on drawn frames in the prototypes'
   behaviour suite: `messages.end-in-view-as-field-grows`, `messages.end-in-view-as-field-shrinks`,
   `messages.scrolled-up-rows-stay-as-field-changes`, `messages.end-in-view-as-window-resizes`.
-- **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016); until then nothing sets it.
+- **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016).
 
 ### Focus: a window that loses focus keeps the pointer's place
 

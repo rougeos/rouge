@@ -132,17 +132,23 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let rows = crate::rows::anchoring(rows, id);
     // Answers the `scroll` request with the top before the first scroll.
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
-    col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
+    let view = col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
         shared().scrolls.insert(id, pos.offset);
         // Whether the list is at its end, for one that follows it (`follow_end`).
         shared().at_end.insert(id, pos.offset[1] >= pos.max[1] - 1.0);
         crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
+        crate::rows::scroll_max(id, pos.max[1]);
         let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
         if range.get() != (first, last) {
             range.set((first, last));
             emit(Event::Range { id, first, last: last.min(count) });
         }
-    }).child(rows)
+    });
+    // A following list at its end stays there when its own height changes (the compose field
+    // below it grows or shrinks, the window is resized) or its rows' do, in the frame laid out
+    // with the change, with no glide (D70). Scrolled up, it keeps its place.
+    let view = if follow { view.keep_end_in_view() } else { view };
+    view.child(rows)
 }
 
 /// Builds row `i` of template list `list` from its record.

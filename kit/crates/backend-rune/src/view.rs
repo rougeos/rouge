@@ -329,6 +329,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             if !p.multiline {
                 e = e.single_line()
+            } else if p.return_submits {
+                // A compose field: Return submits; Shift+Return or Option+Return starts a line.
+                e = e.return_inserts_newline(false)
             } else {
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)

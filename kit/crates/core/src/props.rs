@@ -183,6 +183,9 @@ pub struct Props {
     /// A password field.
     pub secure: bool,
     pub multiline: bool,
+    /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
+    /// line (a message's compose field), instead of Return starting a line.
+    pub return_submits: bool,
     pub autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.

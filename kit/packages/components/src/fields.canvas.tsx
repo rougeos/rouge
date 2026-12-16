@@ -92,6 +92,25 @@ export const TextAreas = entry("Text area", () => (
   </Preview>
 ), { group: "Components/Text area", size: "content" });
 
+const GrowNote = tiwi.text`text-xs text-tertiary whitespace-normal w-[1160px]`;
+const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
+const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
+
+export const TextAreaGrowing = entry("Text area: growing", () => (
+  <Preview>
+    <Column className="gap-4">
+    <GrowNote>The growing form, for a compose field. Ours: AppKit has no such control, and the Messages field was not measured. One line at rest, exactly as tall as a text input of the same size; a line taller for each line of text, up to five, then it scrolls inside. Return sends; Shift+Return or Option+Return starts a new line.</GrowNote>
+    <view className="flex flex-row gap-4 items-end">
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Text Input, for Its Height</Text><TextInput label="Message" placeholder="Message" /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">One Line, at Rest</Text><TextArea grow returnSubmits label="Message" placeholder="Message" /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Two Lines, Focused</Text><TextArea grow returnSubmits label="Message" value={GROWN} forceState={["focus"]} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">At Five Lines, Scrolling</Text><TextArea grow returnSubmits label="Message" value={FULL} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Small</Text><TextArea grow returnSubmits size="small" label="Message" value={GROWN} /></Column>
+    </view>
+    </Column>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <view className="flex flex-col gap-3">
     {variants(

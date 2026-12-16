@@ -242,13 +242,18 @@ def messages_checks(a):
     # Unread counts are announced with the name; opening the conversation reads it, and its
     # thread is at its end from its first frame (no frame elsewhere).
     check("messages.unread-announced", node(a, "messages-list-2").get("label") == "Theo Lindqvist, 2 unread", node(a, "messages-list-2").get("label"))
+    # The thread is rebuilt for each conversation: every frame drawn of the new one is at its end,
+    # at one place.
+    def thread_frames(frames):
+        return [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
     frames = record_frames(lambda: click(a, "messages-list-2"))
-    th = [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
+    th = thread_frames(frames)
     new = [l for l in th if th and l.get("list") == th[-1].get("list")]
-    places = sorted({(l["first"], l["last"], round(l["offset"])) for l in new})
+    places = sorted({(round(l["offset"]), round(l["max"])) for l in new})
     rows = thread()
     ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
-    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and new[0]["offset"] > 0, {"frames": len(new), "places": places[:4]})
+    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and all(l["offset"] >= l["max"] - 1 for l in new),
+          {"frames": len(new), "places": places[:4]})
     check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
           node(a, "messages-list-2").get("label"))
     # Sending: the thread and the conversation list follow, and the other side starts typing.
@@ -303,10 +308,107 @@ def messages_checks(a):
     check("messages.search-no-matches", not options() and empty.get("label") == "No Matches", [len(options()), empty.get("label")])
     key("Escape")
     check("messages.search-cleared", len(options()) == 16, len(options()))
+    # The compose field grows a line for each line of text; Shift+Return and Option+Return start a
+    # line, Return sends. The thread's end stays in view in every frame as the field grows.
+    click(a, "messages-list-5")
+    click(a, "messages-field")
+    h0 = bounds(a, "messages-field")[3]
+
+    def drawn_during(act, settle=0.4):
+        # Every frame drawn while `act` runs and settles, with the watched nodes as drawn.
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(settle)
+        a.inspect.idle(5)
+        return [f.get("nodes") or {} for f in a.inspect.call("lists", record=False).get("drawn") or []]
+
+    def row_rects(n):
+        return [r["rect"] for k, r in n.items() if k.startswith("messages-m-") and r.get("rect") and (r.get("opacity") or 0) > 0]
+
+    def gaps(frames):
+        # In each frame: the field's top less the bottom of the last row drawn above it.
+        out = []
+        for n in frames:
+            f, rows = n.get("messages-field"), row_rects(n)
+            if f and f.get("rect") and rows:
+                out.append(round(f["rect"][1] - max(r[1] + r[3] for r in rows), 2))
+        return out
+
+    def gap_now():
+        rows = thread()
+        last = rows[-1]["bounds"] if rows else [0, 0, 0, 0]
+        return round(bounds(a, "messages-field")[1] - (last[1] + last[3]), 2)
+
+    def heights(frames):
+        return sorted({round(n["messages-field"]["rect"][3]) for n in frames if (n.get("messages-field") or {}).get("rect")})
+
+    def same(gs, g):
+        return bool(gs) and all(abs(x - g) < 0.5 for x in gs)
+
+    # At the end: the last row keeps its distance from the field in every frame, the first
+    # included, as the field grows a line and shrinks back.
+    typed("Two lines")
+    g0 = gap_now()
+    grow = drawn_during(lambda: key("shift+Return"))
+    h1 = bounds(a, "messages-field")[3]
+    shrink = drawn_during(lambda: key("BackSpace"))
+    check("messages.field-grows", abs(h0 - 26) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1])
+    check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
+          {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
+    check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),
+          {"before": g0, "gaps": gaps(shrink)[:8], "heights": heights(shrink), "frames": len(shrink)})
+
+    # Scrolled up: the rows in view do not move as the field grows or shrinks.
+    a.inspect.call("scroll", id="messages-thread", y=200)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+
+    def tops(frames):
+        # Each row's tops over the frames it is drawn in.
+        seen = {}
+        for n in frames:
+            for k, r in n.items():
+                if k.startswith("messages-m-") and r.get("rect") and (r.get("opacity") or 0) > 0:
+                    seen.setdefault(k, set()).add(round(r["rect"][1], 1))
+        return seen
+
+    up_grow = drawn_during(lambda: key("shift+Return"))
+    up_shrink = drawn_during(lambda: key("BackSpace"))
+    seen = tops(up_grow + up_shrink)
+    moved = {k: sorted(v) for k, v in seen.items() if len(v) > 1}
+    check("messages.scrolled-up-rows-stay-as-field-changes", bool(seen) and not moved and round(h1) in heights(up_grow),
+          {"moved": dict(list(moved.items())[:4]), "rows": len(seen), "frames": [len(up_grow), len(up_shrink)], "heights": heights(up_grow)})
+
+    # Back at the end, a window resize keeps the last row's distance from the field.
+    a.inspect.call("scroll", id="messages-thread", y=10 ** 7)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    g1 = gap_now()
+    shorter = drawn_during(lambda: a.action("test-resize"), settle=0.8)
+    taller = drawn_during(lambda: a.action("test-resize"), settle=0.8)
+    check("messages.end-in-view-as-window-resizes", same(gaps(shorter), g1) and same(gaps(taller), g1) and len(heights(shorter)) > 0,
+          {"before": g1, "shorter": gaps(shorter)[:8], "taller": gaps(taller)[:8], "frames": [len(shorter), len(taller)]})
+    # The field holds "Two lines"; on to two lines of text.
+    key("ctrl+End")
+    key("shift+Return")
+    typed("in one message")
+    h1 = bounds(a, "messages-field")[3]
+    key("shift+Return")
+    typed("and a third")
+    h2 = bounds(a, "messages-field")[3]
+    check("messages.field-grows-again", abs(h2 - h1 - 18) < 0.5, [h1, h2])
+    key("Return")
+    rows = thread()
+    last = rows[-1] if rows else {}
+    ok, _ = in_view(a, "messages-thread", last.get("id")) if rows else (False, None)
+    h3 = bounds(a, "messages-field")[3]
+    check("messages.return-sends-lines", last.get("label") == "You: Two lines\nin one message\nand a third" and ok and abs(h3 - h0) < 0.5
+          and (last.get("bounds") or [0, 0, 0, 0])[3] >= 3 * 18,
+          [last.get("label"), ok, h3, last.get("bounds")])
 
 
 def messages():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages,messages-field,messages-m-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()

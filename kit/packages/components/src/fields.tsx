@@ -160,20 +160,32 @@ const Area = tiwi.input`
 export interface TextAreaProps extends Omit<TextInputProps, "leading" | "trailing" | "clearable" | "clearLabel" | "size" | "variant" | "secure" | "invalidRing"> {
   /** The control scale's text size (scale.ts); the area's height follows its lines. */
   size?: ControlSize;
-  /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and 16. */
+  /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and
+   *  16; with `grow`, 1 and 5. */
   minLines?: number;
   maxLines?: number;
+  /** The growing form (a message's compose field): at one line exactly as tall as a text input
+   *  of the same size, with its padding, then a line taller for each line of text up to
+   *  `maxLines`, where it scrolls inside. */
+  grow?: boolean;
+  /** Return calls `onSubmit`; Shift+Return or Option+Return starts a new line (a compose
+   *  field). Without it Return starts a line and Command+Return submits. */
+  returnSubmits?: boolean;
 }
 
-export function TextArea({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, size = "regular", minLines = 3, maxLines = 16, invalid, disabled, autoFocus, forceState, testID }: TextAreaProps) {
+export function TextArea({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, size = "regular", grow, minLines = grow ? 1 : 3, maxLines = grow ? 5 : 16, returnSubmits, invalid, disabled, autoFocus, forceState, testID }: TextAreaProps) {
   const forced = useForced(forceState);
   const m = useMetrics(size);
   const line = m.line;
+  // The space around the lines: the box form's 6 pt above and below; the growing form's makes
+  // one line as tall as a text input (26 pt at regular: 18 pt of line, 4 pt and the hairline).
+  const around = grow ? m.height - line : 14;
   return (
     <Area
       $invalid={invalid}
       aria-invalid={invalid}
       multiline
+      returnSubmits={returnSubmits}
       role="textbox"
       aria-label={label}
       value={value}
@@ -187,7 +199,7 @@ export function TextArea({ label, value, defaultValue, placeholder, onChange, on
       autoFocus={autoFocus}
       forceState={forced.forceState}
       testID={testID}
-      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, min_h: minLines * line + 14, max_h: maxLines * line + 14 }}
+      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: grow ? around / 2 : 6, pb: grow ? around / 2 : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
     />
   );
 }
