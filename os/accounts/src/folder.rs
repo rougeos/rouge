@@ -34,7 +34,12 @@ pub const IMAGES: &str = "/var/lib/rouge/homes";
 /// The mount points: an in-memory file system the OS mounts at /home.
 pub const HOMES: &str = "/home";
 use crate::steps::NOT_AN_IMAGE;
-const OPTIONS: &str = "compress=zstd:1,discard=async";
+/// No discard while open (D155): a discard would punch the image under the
+/// file system and break the rule that every block it can use is allocated
+/// (measured, spec 31 E2). btrfs turns asynchronous discard on by itself on
+/// a device that supports it, so it is turned off by name. Space freed while
+/// open goes back at the trim of sign-out, or at a shrink.
+const OPTIONS: &str = "compress=zstd:1,nodiscard";
 /// The LUKS2 header and key-slot area: allocated before formatting, so that
 /// header writes never need new space on the partition.
 const HEADER_BYTES: i64 = 16 << 20;
@@ -286,6 +291,13 @@ pub struct Closed {
 /// Every step is repeatable, so a close cut short anywhere is finished by
 /// the next (the start-up pass, or the next sign-in or sign-out).
 pub fn close(user: &str) -> Res<Closed> {
+    close_within(user, Duration::ZERO)
+}
+
+/// The same, when `spent` of the flush's ceiling has already gone (a shrink
+/// at sign-out): the flush before the unmount is given up `spent` sooner, so
+/// the key leaves within the same bound as without the shrink.
+pub fn close_within(user: &str, spent: Duration) -> Res<Closed> {
     let home = home_of(user);
     let mut out = Closed::default();
     std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
@@ -298,7 +310,7 @@ pub fn close(user: &str) -> Res<Closed> {
     // write and the unmount return 0, `syncfs` returns ENOSPC or EIO, and
     // the file is gone at the next mount. So that is reported, not hidden.
     if let Some(at) = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
-        if let Err(e) = flush_check(user, &at) {
+        if let Err(e) = flush_check(user, &at, FLUSH_CEILING.saturating_sub(spent)) {
             eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
             out.flushed = Some(false);
             out.data_may_be_lost = true;
@@ -612,13 +624,13 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
 /// that a holder that keeps writing cannot keep the key in past a bound);
 /// then the unmount does the commit and nothing is known (not reported as
 /// a loss).
-fn flush_check(user: &str, at: &str) -> Res<()> {
+fn flush_check(user: &str, at: &str, ceiling: Duration) -> Res<()> {
     let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(()) };
     let fd = sys::open_dir_read(at)?;
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
     let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(()) };
     let minor = st.minor;
-    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + FLUSH_CEILING) {
+    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + ceiling) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(format!("syncfs {at}: {e}")),
         Err(e) => {
@@ -883,6 +895,12 @@ impl Disk {
 
     /// Open the entry `name` of the images directory: never through a link,
     /// and only if it is a regular file.
+    /// The user's image file (never through a link, a regular file with one
+    /// name).
+    pub fn image(&self, user: &str) -> Res<std::fs::File> {
+        self.open_image(&format!("{user}.home"))
+    }
+
     fn open_image(&self, name: &str) -> Res<std::fs::File> {
         let d = self.dir()?;
         let n = c(name)?;
@@ -952,6 +970,11 @@ impl Disk {
     }
 }
 
+/// The file system a new folder starts with, for an image of `size` bytes.
+fn initial_fs(size: u64) -> u64 {
+    crate::space::INITIAL_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
+}
+
 fn set_nocow(f: &std::fs::File) -> Res<()> {
     let mut flags: libc::c_long = 0;
     // SAFETY: FS_IOC_GETFLAGS/SETFLAGS read and write one long.
@@ -1018,11 +1041,15 @@ impl Images for Disk {
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         set_nocow(&f)?;
         f.set_len(size).map_err(|e| format!("size {n}: {e}"))?;
-        // SAFETY: fallocate on an open file descriptor.
-        if unsafe { libc::fallocate(f.as_raw_fd(), 0, 0, HEADER_BYTES) } != 0 {
-            return Err(format!("allocate the header of {n}: {}", std::io::Error::last_os_error()));
+        // The header region and the first file system, allocated in 1 MiB
+        // pieces (D155): the file system is made at that size, so every
+        // block it can use is set aside.
+        let fs = initial_fs(size);
+        let given = crate::space::make_room(HEADER_BYTES as u64 + fs);
+        if !given.is_empty() {
+            eprintln!("{user}: room made for a new folder: {given:?}");
         }
-        f.sync_all().map_err(|e| format!("fsync {n}: {e}"))?;
+        crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
         d.sync_all().map_err(|e| format!("fsync {}: {e}", self.home.display()))
     }
 
@@ -1036,7 +1063,11 @@ impl Images for Disk {
         let n = format!("{user}.home.new");
         Device::open(self.open_image(&n)?, &n)?.activate(&dm, secret)?;
         let r = (|| -> Res<Vec<String>> {
-            crate::util::must("mkfs.btrfs", &["-q", "-f", "-L", user, &crate::dm::node(&dm)?])?;
+            // -K: no trim of the device, which would punch the allocation
+            // just made (measured, spec 31 E2); -b: the file system only as
+            // large as what is allocated.
+            let size = initial_fs(std::fs::metadata(self.home.join(&n)).map_err(|e| format!("{n}: {e}"))?.len()).to_string();
+            crate::util::must("mkfs.btrfs", &["-q", "-f", "-K", "-b", &size, "-L", user, &crate::dm::node(&dm)?])?;
             let top = mount_top(user)?;
             layout(&top, rec)
         })();
@@ -1617,6 +1648,11 @@ mod tests {
         let user = "fullu";
         let vk = signed_in_folder(&disk, user, b"committed");
         crate::sys::syncfs(crate::sys::open_dir_read(&format!("{}/user", home_of(user))).unwrap().as_raw_fd()).unwrap();
+        // Since D155 a folder's file system is set aside, and this loss
+        // cannot happen; the report stays as a backstop for device errors.
+        // Made possible again here as an image of the earlier format would
+        // be: the folder's free space trimmed (punched) while it is open.
+        trim(user).unwrap();
         // Fill the images' file system.
         let fill = imgs.join("fill");
         assert!(sh(&format!("fallocate -l $(( $(stat -f -c '%a*%S' {i}) - 4096 )) {f}; i=0; while head -c 65536 /dev/zero > {f}.$i 2>/dev/null; do i=$((i+1)); done; sync",

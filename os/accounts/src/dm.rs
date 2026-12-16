@@ -168,6 +168,16 @@ pub fn node(name: &str) -> Res<String> {
             Err(e) => seen.push(format!("{p}: {e}")),
         }
     }
+    // Tests on a build machine with neither udev nor a devtmpfs that makes
+    // dm nodes (OrbStack): the node is made here.
+    #[cfg(test)]
+    {
+        let p = std::ffi::CString::new(own.clone()).unwrap();
+        // SAFETY: mknod with a valid path.
+        if unsafe { libc::mknod(p.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(want.0, want.1)) } == 0 {
+            return Ok(own);
+        }
+    }
     Err(format!("no node for {name} ({}:{}): {}", want.0, want.1, seen.join("; ")))
 }
 

@@ -11,6 +11,7 @@
 use crate::folder::{self, Disk};
 use crate::mounts;
 use crate::procs;
+use crate::space;
 use crate::record::Record;
 #[cfg(feature = "test-hook")]
 use crate::steps::Hook;
@@ -296,24 +297,31 @@ fn op_signin(req: &Value) -> R {
         }
         let cleared = folder::clear_stale(name)?;
         // The full check before anything is opened, mounted or any user ID
-        // used; then the volume is opened with the key it gave.
+        // used; then the volume is opened with the key it gave. Then, under
+        // the space lock and before anything is mounted, the folder's file
+        // system is given its space (D155): what it needs allocated, and
+        // its share of the free space (spec 26 section 6.5).
+        let dev = svc().disk.device(name)?;
         let slot = {
-            let dev = svc().disk.device(name)?;
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.as_bytes())?;
             dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
         let activated = t0.elapsed().as_secs_f64();
-        let r = (|| -> Res<Option<String>> {
+        let _space = space::lock();
+        let r = (|| -> Res<(Option<String>, space::Plan, u64)> {
+            let node = crate::dm::node(&folder::dm_name(name)?)?;
+            let plan = space::before_mount(name, dev.image(), &node).map_err(maybe_full)?;
             let top = folder::mount_top(name).map_err(maybe_full)?;
-            let note = folder_copy(&top, &rec);
-            let r = folder::attach(name);
+            let sized = space::after_mount(name, &plan, dev.image(), &top.to_string_lossy());
+            let note = if sized.is_ok() { folder_copy(&top, &rec) } else { None };
+            let r = sized.and_then(|s| folder::attach(name).map(|_| s));
             let u = folder::unmount_top(name);
-            r?;
+            let size = r?;
             u?;
-            Ok(note)
+            Ok((note, plan, size))
         })();
-        let note = match r {
+        let (note, plan, size) = match r {
             Ok(n) => n,
             Err(e) => {
                 if let Err(c) = folder::close(name) {
@@ -322,8 +330,17 @@ fn op_signin(req: &Value) -> R {
                 return Err(e);
             }
         };
+        let user_dir = format!("{home}/user");
+        match (dev.image().try_clone(), std::fs::File::open(&user_dir)) {
+            (Ok(image), Ok(dir)) => space::register(name, space::Open { image, dir, path: user_dir }),
+            (a, b) => eprintln!("{name}: not watched for space: {:?} {:?}", a.err(), b.err()),
+        }
+        drop(_space);
+        let space_v = space::report()["open"][name].clone();
         Ok(json!({"already": false, "slot": slot, "activate_seconds": activated, "cleared": cleared,
-                  "folder_copy": note, "seconds": t0.elapsed().as_secs_f64()}))
+                  "folder_copy": note, "seconds": t0.elapsed().as_secs_f64(),
+                  "fs_found": plan.found, "fs_size": size, "upgraded": plan.shrink_to.is_some(), "allocated_bytes": plan.allocated,
+                  "space_seconds": plan.seconds, "taken_back": plan.taken_back, "space": space_v}))
     })
 }
 
@@ -362,6 +379,32 @@ fn signout_locked(name: &str) -> R {
     let rec = record(name)?;
     let signalled = procs::end_programs(rec.uid)?;
     let ended = t0.elapsed().as_secs_f64();
+    // No longer watched for space, then shrunk to what it uses (D155),
+    // within its budget, which comes out of the flush's ceiling below so
+    // the key leaves as soon as it did without it (spec 26 section 6.6).
+    let watched = {
+        let _g = space::lock();
+        space::forget(name)
+    };
+    let ts = Instant::now();
+    let shrink = match watched {
+        Some(o) if mounts::is_mounted(&folder::home_of(name)) => {
+            let r = space::dev_info(&o.dir).and_then(|(size, _)| {
+                let (_, free) = space::statfs(&o.dir)?;
+                let to = size.saturating_sub(free) + SIGNOUT_MARGIN;
+                space::shrink_open(name, &o.image, &o.dir, &o.path, to, space::settings().shrink_budget).map(|n| (size, n))
+            });
+            match r {
+                Ok((from, to)) => json!({"from": from, "to": to, "seconds": ts.elapsed().as_secs_f64()}),
+                Err(e) => {
+                    eprintln!("{name}: shrink at sign-out: {e}");
+                    json!({"error": e, "seconds": ts.elapsed().as_secs_f64()})
+                }
+            }
+        }
+        _ => Value::Null,
+    };
+    let spent = ts.elapsed();
     let trimmed = if mounts::is_mounted(&folder::home_of(name)) {
         folder::trim(name).map_err(|e| eprintln!("{name}: {e}")).ok()
     } else {
@@ -372,7 +415,10 @@ fn signout_locked(name: &str) -> R {
     // namespace still holds a copy of the mounts, retired: either way the
     // volume key is out of the kernel and nothing reads the folder (spec 26
     // section 6.6, Q144).
-    let c = folder::close(name)?;
+    let c = folder::close_within(name, spent)?;
+    let image_allocated = svc().disk.image(name).map(|f| space::allocated_bytes(&f)).ok();
+    // What it gave back goes to the folders still open.
+    let given = space::rebalance();
     if folder::is_open(name)? {
         return Err(format!("{name} is still open after sign-out"));
     }
@@ -391,9 +437,13 @@ fn signout_locked(name: &str) -> R {
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
               "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+              "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
+
+/// Kept free in a folder shrunk at sign-out, above what it uses.
+const SIGNOUT_MARGIN: u64 = 128 << 20;
 
 fn op_signout(req: &Value) -> R {
     let name = user_of(req)?;
@@ -578,6 +628,7 @@ fn op_status(req: &Value) -> R {
               "dm_open": folder::live_mapping(name).map(|m| json!(m.is_some())).unwrap_or_else(|e| json!(format!("unknown: {e}"))), "image": format!("{}/{name}.home", folder::IMAGES),
               "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
               "generation": rec.generation, "needs_repair": needs_repair,
+              "space": space::report_with(true)["open"].get(name).cloned().unwrap_or(Value::Null),
               "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))
 }
 
@@ -612,6 +663,24 @@ fn reconcile() -> R {
                 Err(e) => done.push(format!("{name}: could not lock: {e}")),
             }
         }
+        // An open folder (the service was restarted): watched again, and
+        // every block of its file system allocated (a sign-out cut after
+        // its trim leaves holes in an open folder).
+        if mounts::is_mounted(&home) && !space::is_registered(name) {
+            let user_dir = format!("{home}/user");
+            let r = svc().disk.image(name).and_then(|image| {
+                let dir = std::fs::File::open(&user_dir).map_err(|e| format!("{user_dir}: {e}"))?;
+                let _g = space::lock();
+                let (size, _) = space::dev_info(&dir)?;
+                let n = space::allocate(&image, space::DATA_OFFSET, space::DATA_OFFSET + size)?;
+                space::register(name, space::Open { image, dir, path: user_dir.clone() });
+                Ok(n)
+            });
+            match r {
+                Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
+                Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),
+            }
+        }
     };
     let mut done = steps::reconcile(&ctx(), &locked, &kernel)?;
     // The stage made a private mount of its own (section 6.6), once every
@@ -642,6 +711,7 @@ fn dispatch(req: &Value) -> R {
         "status" => op_status(req),
         "list" => op_list(req),
         "reconcile" => reconcile(),
+        "space" => Ok(space::report_with(true)),
         "ping" => Ok(json!({"pid": std::process::id(), "service": "own"})),
         other => Err(format!("unknown op {other:?}")),
     }
@@ -747,6 +817,7 @@ pub fn run() {
         }
         Err(e) => eprintln!("reconcile failed: {e}"),
     }
+    space::start_loop();
     if let Err(e) = userdb::start(snap) {
         eprintln!("userdb: {e}");
     }

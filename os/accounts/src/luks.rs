@@ -317,6 +317,11 @@ impl Device {
         Ok(d)
     }
 
+    /// The image file the device was opened from.
+    pub fn image(&self) -> &std::fs::File {
+        &self.image
+    }
+
     #[allow(dead_code)]
     pub fn path(&self) -> &str {
         &self.path
