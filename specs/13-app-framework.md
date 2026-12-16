@@ -182,8 +182,35 @@ In the OS image the framework is a BuildStream element like everything else of o
 7. **Hybrid:** a Rust component in a React tree.
 8. **macOS:** the build, native text fields, the accessibility and scrolling work of section 10.
 9. **What the proof lacked:** overlays and windows, images, rich text.
+10. **Long term: the web view and the browser (D69, section 14),** after the framework builds on macOS and Windows.
 
 ## 13. Open
 
-- Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q82: one repository or several. Q76: the remaining details of D57. Q74: UI-thread code. Q72: a different renderer on macOS.
+- Q84: how Chromium is embedded as the web view. Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q82: one repository or several. Q76: the remaining details of D57. Q74: UI-thread code. Q72: a different renderer on macOS.
 - Not designed: packaging an app (a Node app as a Flatpak, spec 03), the debugger and developer tools, internationalisation of the component library, and the accessibility pass (D56).
+
+## 14. The web view and the browser (D69; long term)
+
+**Decided:** the framework ships a web view component backed by Chromium, the same engine on every platform, and we build a browser on it, in the manner of Arc, for our OS, macOS and Windows.
+
+**What a developer writes** (to be designed): a `WebView` element in both interfaces, placed and sized by our layout like any other, with navigation, events, script messaging, permissions and a profile it belongs to. Nothing about Chromium's own interfaces appears in it, by the rule of section 2, so the embedding can change.
+
+**What the renderer gives today** (read from its source at our pin):
+
+- No web view of its own.
+- A native view owned by the app can be placed in the layout. On macOS and Windows this is complete: position, clipping, corner radius, opacity and focus follow our layout, popups above it are cut out of it, and a second placement puts the native view under our canvas with a hole punched through, so our interface draws over it. On Linux it is an X11 child window, or a Wayland subsurface that works only for content drawn on the app's own Wayland connection and is hidden whenever partly clipped or covered.
+- No way to show frames produced by another process as a texture in our own scene.
+
+**Ways to embed Chromium** (Q84; none tested):
+
+1. **Off-screen rendering into a shared texture,** through the Chromium Embedded Framework: Chromium draws the page in its GPU process and hands us a texture; our renderer composites it as an ordinary element, so clipping, rounded corners, overlays, transforms and animation all work everywhere. We forward input, text input, accessibility and drag and drop. Needs a new element in the renderer for external textures (a patch on our fork).
+2. **A native child view** hosted in our layout: the least work on macOS and Windows, where the renderer's hosting is complete. Weak on Wayland as the renderer stands.
+3. **On our OS, stitched by our compositor:** Chromium draws its own Wayland surface in its own process, and our compositor places it inside the app's window under a protocol of ours. No texture copies and full process isolation, and it is the natural partner of a Chromium shared by the whole system (Q83). It exists only on our OS, so macOS and Windows still need 1 or 2.
+4. **Our own embedding of Chromium's content layer,** as the large Chromium-based browsers do. The most control and by far the most work; a fork to carry.
+
+A likely shape is 1 everywhere with 3 as the fast path on our OS, but that is a guess until a proof measures it.
+
+**The browser** needs more than a view: tabs in separate processes, profiles, extensions, downloads, site permissions, protected media, sync, developer tools. How much of that the embedding layer provides, and whether extension support is good enough there, decides between 1 to 3 and 4 for the browser itself.
+
+**Costs** are in D69: an engine to build from source in the image, to update every few weeks, and to ship inside the framework on the other platforms.
+
