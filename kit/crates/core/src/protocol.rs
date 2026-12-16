@@ -299,6 +299,9 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
+    /// Measurements: whose trackpad scrolling the window uses from now on, ours or the
+    /// platform's (`PlatformBehavior::scrolling`), to compare the two under the same hands.
+    Scrolling { platform: bool },
 }
 
 impl Request {
@@ -312,6 +315,7 @@ impl Request {
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "marks" => Request::Marks,
+            "scrolling" => Request::Scrolling { platform: v.get("platform").and_then(Value::as_bool).unwrap_or(false) },
             o => return Err(format!("unknown request {o}")),
         })
     }

@@ -20,6 +20,7 @@ mod live;
 mod motion;
 mod paint;
 mod platform;
+mod scroll_record;
 pub mod surface;
 mod rows;
 mod template;
@@ -276,6 +277,15 @@ impl Backend for RuneBackend {
                         // in the same frame (docs/protocol.md, "Motion").
                         tx.instant();
                         true
+                    })
+                }
+                json!(true)
+            }
+            Request::Scrolling { platform } => {
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_: &mut Host, tx: &mut Tx| {
+                        platform::set_platform_scrolling(platform, tx);
+                        false
                     })
                 }
                 json!(true)
