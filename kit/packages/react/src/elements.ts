@@ -107,6 +107,8 @@ export interface BaseProps {
   onAdjust?: (e: AdjustEvent) => void;
   /** The pointer pressed on the element, followed until it is released. */
   onTrack?: (e: TrackEvent) => void;
+  /** The pointer moved over the element, to a point in the window (window points). */
+  onPointerMove?: (at: { x: number; y: number }) => void;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

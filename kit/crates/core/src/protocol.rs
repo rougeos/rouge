@@ -130,6 +130,8 @@ pub mod listen {
     pub const ADJUST: u32 = 4096;
     /// The pointer pressed on the node, followed until release ([`super::Event::Track`]).
     pub const TRACK: u32 = 8192;
+    /// The pointer moving over the node ([`super::Event::Pointer`]).
+    pub const POINTER: u32 = 16384;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -339,6 +341,10 @@ pub enum Event {
     /// lost focus) and whatever it moved should go back.
     #[serde(rename = "track")]
     Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, canceled: bool },
+    /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
+    /// points (a menu following the pointer toward its open submenu).
+    #[serde(rename = "pointer")]
+    Pointer { id: NodeId, x: f32, y: f32 },
 }
 
 impl Event {

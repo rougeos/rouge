@@ -169,7 +169,7 @@ function flush(force = false) {
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
-  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192],
+  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -371,7 +371,7 @@ function dispatch(json: string) {
   }
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" ? ContinuousEventPriority : DiscreteEventPriority;
   if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
     // Nobody renders rows for this list: answer so the frame stops waiting.
     answering = Math.max(answering ?? 0, m.req);
@@ -406,6 +406,7 @@ function dispatch(json: string) {
       case "dismiss": p.onDismiss?.(); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
+      case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
       case "row": p.onRowAction?.(m.key, m.action); break;
       case "range":

@@ -531,6 +531,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         });
     }
     e = crate::range::range_control(e, id, p);
+    e = crate::pointer::pointer_moves(e, id, p);
     if matches!(n.kind, Kind::View | Kind::Scroll) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         for &c in &n.children {
