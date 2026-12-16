@@ -63,6 +63,7 @@ type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
 /// JavaScript thread: register the event callback and wait (up to 10 s) for the window.
 #[napi]
 pub fn connect(on_event: Function<String, ()>) -> Result<()> {
+    interactive_thread();
     let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
     backend().set_sink(Arc::new(move |e: Event| {
         tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
@@ -85,6 +86,25 @@ pub fn apply(batch: String) -> Result<u32> {
 pub fn request(json: String) -> Result<String> {
     let r = Request::decode(&json).map_err(Error::from_reason)?;
     backend().request(r).map(|v| v.to_string()).map_err(Error::from_reason)
+}
+
+/// The app's JavaScript makes what the next frame shows, so its thread is scheduled as the
+/// drawing thread is: on macOS at the interactive quality of service, ahead of background work
+/// (a worker thread starts at the default class, which shares the cores with every build and
+/// indexer on the machine; the drawing thread is raised by the backend).
+fn interactive_thread() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn pthread_set_qos_class_self_np(class: u32, relative_priority: i32) -> i32;
+        }
+        /// `QOS_CLASS_USER_INTERACTIVE` of `<sys/qos.h>`.
+        const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+        // SAFETY: changes only the calling thread's scheduling class.
+        unsafe {
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        }
+    }
 }
 
 /// Close the window (the launcher then exits the process).
