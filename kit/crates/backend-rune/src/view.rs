@@ -227,6 +227,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     },
                 )
                 .virtual_rows_version(n.ver);
+            let list = crate::rows::anchoring(list, id);
             let list_key = n.key.clone();
             col()
                 .scroll(ScrollSpec::default())

@@ -409,3 +409,12 @@ pub fn row_root() {
 pub fn take_row_root() -> bool {
     ROW_ROOT.with(|r| r.replace(false))
 }
+
+/// A list keeps its visible rows in place when rows are inserted or removed above them, but only
+/// once it is scrolled away from its top: at the top, a row inserted first shows, as in a Mac
+/// table. The renderer's virtual list anchors on its own, so it is turned off while the list's
+/// last known offset is its top.
+pub fn anchoring(list_el: El, list: NodeId) -> El {
+    let at_top = crate::live::shared().scrolls.get(&list).is_none_or(|o| o[1] <= 0.5);
+    if at_top { list_el.no_scroll_anchor() } else { list_el }
+}

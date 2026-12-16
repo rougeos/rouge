@@ -643,6 +643,22 @@ def t_motion():
         whole = all(f["t--2001"]["opacity"] == 1 and f["t--2001"]["scale"] == 1 for f in frames)
         check("motion.template-insert-lands", len(frames) > 0 and still and whole,
               {"samples": len(frames), "first": frames[0] if frames else None, "end": end})
+
+        # At its top, a list shows a row inserted first (as a Mac table does); scrolled away, it
+        # keeps the rows in view where they are (docs/lists.md, "Inserting at the top").
+        def offset(list_id):
+            return next((l["offset"] for l in ins.call("lists")["lists"] if l["id"] == list_id), None)
+        box = drawn("tlist")["tlist"]
+        top = {"offset": offset("tlist"), "new_y": end["t--2001"] and end["t--2001"]["bounds"][1], "list_y": box["bounds"][1]}
+        check("lists.insert-at-top-shows", top["offset"] == 0 and top["new_y"] == top["list_y"], top)
+        a.inspect.call("scroll", id="tlist", y=400)
+        ins.idle(3)
+        seen = drawn("t-22")["t-22"]
+        a.action("t-insert")
+        ins.idle(3)
+        after = drawn("t-22")["t-22"]
+        away = {"offset_before": 400, "offset_after": offset("tlist"), "t-22_before": seen and seen["bounds"][1], "t-22_after": after and after["bounds"][1]}
+        check("lists.insert-above-keeps-view", seen is not None and after is not None and seen["bounds"][1] == after["bounds"][1], away)
     finally:
         a.stop()
 
