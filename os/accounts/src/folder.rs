@@ -607,16 +607,18 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
 
 /// Step 1's check: `syncfs` on the mount at `at`, then whether its file
 /// system has turned read-only (a commit aborted earlier, by the kernel's
-/// own writeback, makes `syncfs` fail too, measured). Given up only when
-/// nothing moves under the mapping for 20 s; then the unmount does the
-/// commit and nothing is known (not reported as a loss).
+/// own writeback, makes `syncfs` fail too, measured). Given up when
+/// nothing moves under the mapping for 20 s, or after 120 s of its own (so
+/// that a holder that keeps writing cannot keep the key in past a bound);
+/// then the unmount does the commit and nothing is known (not reported as
+/// a loss).
 fn flush_check(user: &str, at: &str) -> Res<()> {
     let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(()) };
     let fd = sys::open_dir_read(at)?;
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
     let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(()) };
     let minor = st.minor;
-    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + Duration::from_secs(24 * 3600)) {
+    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + FLUSH_CEILING) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(format!("syncfs {at}: {e}")),
         Err(e) => {
