@@ -170,6 +170,19 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 | Extra permissions | Static changes: recorded in `~/apps/<id>/app.toml`, the source of truth, and written by the store into the installation's `overrides/<id>` (section 4.2). Dynamic portal grants (camera, location, background, screenshots): the portal permission store, keyed by app ID. Both are removed with the app (section 9). |
 | Per-app tightening | A "files only through the picker" switch sets `!~/user` for one app. Some apps will break; that is the user's choice. |
 
+### 5.1 How an app asks for more: one dialog at first launch (D143)
+
+**Decided (D143):** the first time an app is launched, one dialog shows where the app comes from and every permission it requests, and the user can block each one. After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares. The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md).
+
+**Not built, and open (Q141).** What carrying it out on Flatpak involves:
+
+- **Two kinds of permission feed one list.** Static permissions come from the app's manifest; blocking one becomes a per-app override, recorded in `app.toml` (section 4.2). Portal permissions (camera, location, screen capture, background) are normally asked at the moment of use; here the answer is written into the portal permission store at first launch, so the portal never has to ask.
+- **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer.
+- **Limits today.** Microphone and sound output share one socket, so the microphone cannot be blocked alone until Flatpak's microphone portal exists (section 3). An app can only be asked about what its manifest declares or a portal mediates.
+- **Later changes** are made in Settings (the permission UI, section 1). What happens when an update asks for something new is open.
+
+The file picker is not affected: it is the app's own Open dialog, started by the user.
+
 ### What D26 costs, and what limits the damage
 
 Any installed app can read, change, encrypt or delete every document: ransomware-style damage, exfiltration (61% of Flathub apps have network access, section 3) and silent corruption. Mitigations, in order of value, as proposed in [04](04-state-model.md) section 9.1:
@@ -314,6 +327,7 @@ Measure disk use per app and in total, and cold-start time against a default Fla
 - **Q15:** all of Flathub, a curated subset (for example verified apps without home or host access), or our own mirror (section 7)? **Decided:** all of Flathub (D124), through Flathub's own servers at first, mirrored later (D127). Still open: are apps needing broad access allowed at all, given the global override? Are proprietary apps in scope on day one?
 - **Q16 (closed by D108):** we carry the Flatpak patch (data directory, system override applied to user installations) and offer it upstream (section 4.4).
 - **Q112:** which further Flatpak patches we need, for example for installing from OCI remotes. Not verified.
+- **Q141:** the first-launch permission dialog (D143, section 5.1): updates that ask for more, what "files" covers, defaults, and how portal answers are written ahead of time.
 - **Q17:** is per-app network policy a v1 requirement?
 - **Q18:** paid apps or a store business? Flathub has no payments.
 - **Q11 (closed by D118):** X11 apps are allowed through an optional XWayland in a separate process.
