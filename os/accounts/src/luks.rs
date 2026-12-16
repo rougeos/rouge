@@ -5,7 +5,7 @@
 //!
 //! Secrets are passed in memory, never on a command line or in a file.
 
-use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH};
+use crate::steps::{Kdf, Keys, Res, VolumeKey, BAD_PASSWORD, IMAGE_MISMATCH, NOT_LUKS};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
 
@@ -244,6 +244,12 @@ impl Device {
         let t = cstr("LUKS2")?;
         // SAFETY: cd is valid; no type-specific parameters.
         let r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        // EINVAL: not a LUKS2 header, or one whose copies are both damaged.
+        // Anything else (an I/O error, no memory) may pass, and is reported
+        // as an error to retry (final review, L1).
+        if r == -libc::EINVAL {
+            return Err(format!("{NOT_LUKS}: {}", err(&format!("crypt_load {path}"), r)));
+        }
         if r < 0 {
             return Err(err(&format!("crypt_load {path}"), r));
         }
@@ -550,13 +556,21 @@ pub fn deactivate(name: &str) -> Res<()> {
     Ok(())
 }
 
-/// Whether /dev/mapper/`name` exists.
+/// Whether a mapping called `name` exists, whatever its table (a crypt
+/// target, or the error target of a retirement cut short: spec 26 section
+/// 6.6). Asked of the kernel by name, not of /dev/mapper, which udev keeps.
 pub fn is_active(name: &str) -> bool {
-    let Ok(l) = lib() else { return std::path::Path::new(&format!("/dev/mapper/{name}")).exists() };
-    let Ok(n) = cstr(name) else { return false };
-    // SAFETY: no context needed to ask by name.
-    let st = unsafe { (l.status)(std::ptr::null_mut(), n.as_ptr()) };
-    st > CRYPT_INACTIVE
+    match crate::dm::state(name) {
+        Ok(s) => s.is_some(),
+        // The kernel did not answer: as before, libcryptsetup's view.
+        Err(_) => {
+            let Ok(l) = lib() else { return false };
+            let Ok(n) = cstr(name) else { return false };
+            // SAFETY: no context needed to ask by name.
+            let st = unsafe { (l.status)(std::ptr::null_mut(), n.as_ptr()) };
+            st > CRYPT_INACTIVE
+        }
+    }
 }
 
 /// Real libcryptsetup on an image file, where the library is installed (the

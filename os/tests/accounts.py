@@ -558,11 +558,21 @@ def part_o():
            "libcryptsetup does with that header and the volume key is recorded)",
            sg.get("signin") is False and "ImageMismatch" in (sg.get("error") or "") and sg.get("mapped") is False,
            json.dumps(sg, indent=1))
-    record("O22", "Another user's namespaces and a folder's mounts (recorded)",
-           "recorded, not judged: u13 keeps two user and mount namespaces (made before and after u12 signs in); "
-           "u12 signs out, in and out, then is wiped; the device-mapper list and the namespaces' mounts after "
-           "each step; and whether systemd-userdbd runs",
-           "recorded", json.dumps({"propagation": rr.get("propagation"), "userdbd": rr.get("userdbd")}, indent=1))
+    pp = rr.get("propagation") or {}
+    record("O22", "A folder held by another user's namespaces is closed at sign-out (Q144)",
+           "u13 keeps two user and mount namespaces holding copies of u12's mounts (made before and after u12 signs "
+           "in); while they live: u12's sign-out succeeds, reading a known file through either copy then fails, no "
+           "mapping of u12's has a crypt target or shows a key (dmsetup table --showkeys) and the name is free; the "
+           "next sign-in succeeds with the file intact; sign-out again succeeds; the wipe succeeds, the image is gone "
+           "and its volume-key check is revoked; once the namespaces end, nothing of u12's is mapped",
+           bool(pp.get("created")) and pp.get("written") is True and pp.get("held_reads_before") is True
+           and (pp.get("signin1") or [False])[0] is True and (pp.get("signout1") or [False])[0] is True
+           and pp.get("unreadable_after_signout") is True and pp.get("no_key_after_signout") is True
+           and pp.get("name_free_after_signout") is True
+           and (pp.get("signin2") or [False])[0] is True and pp.get("intact") is True
+           and (pp.get("signout2") or [False])[0] is True and (pp.get("wipe") or [False])[0] is True
+           and pp.get("image_gone") is True and pp.get("revoked") is True and pp.get("nothing_mapped_at_end") is True,
+           json.dumps({"propagation": pp, "userdbd": rr.get("userdbd")}, indent=1))
 
     # Crash re-check, finding 4 (spec 26 section 6.1): the way out of NeedsRepair.
     nr = b.ag("needsrepair", timeout=1800)["result"]

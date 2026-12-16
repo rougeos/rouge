@@ -22,6 +22,10 @@ pub const BAD_PASSWORD: &str = "BadPassword";
 /// file start with this.
 pub const NOT_AN_IMAGE: &str = "NotAnImage";
 
+/// Errors about a file whose header libcryptsetup does not take as LUKS2
+/// (no header, or both copies damaged) start with this.
+pub const NOT_LUKS: &str = "NotLuks";
+
 /// A state recovery will not act on by itself (spec 26 section 6.1).
 pub const NEEDS_REPAIR: &str = "NeedsRepair";
 
@@ -219,6 +223,18 @@ pub fn new_recovery_key() -> Res<String> {
     Ok(out)
 }
 
+/// A user has at most one intent (spec 26 section 5). Requests recover
+/// before they act, so one left here means that recovery failed: a password
+/// change, record change or creation never writes over it. (A repair
+/// replaces the intent of the change that was cut, and a wipe any intent,
+/// on purpose.)
+fn no_change_in_progress(ctx: &Ctx, user: &str) -> Res<()> {
+    match ctx.area.read_intent(user)? {
+        None => Ok(()),
+        Some(_) => Err(format!("{user}: an earlier change is still in progress (its recovery has not finished)")),
+    }
+}
+
 fn record_of(ctx: &Ctx, user: &str) -> Res<Record> {
     ctx.area.read_record(user)?.ok_or_else(|| format!("{user}: no such account"))
 }
@@ -237,6 +253,7 @@ fn write_copies(ctx: &Ctx, keys: &dyn Keys, r: &Record, op: &str, first_step: u3
 /// Change the password from `old` to `new`. The recovery key is not needed
 /// and its slot is not touched.
 pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
+    no_change_in_progress(ctx, user)?;
     let rec = record_of(ctx, user)?;
     let keys = ctx.images.open(user)?;
     let m = rec.password_slot()?;
@@ -251,7 +268,10 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
         .find(|s| !active.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
         .ok_or("no free key slot")?;
     let uuid = keys.uuid();
-    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: active.clone(), uuid: uuid.clone(), fp: fp.to_string() };
+    // An ordinary change sweeps no slot (spec 26 section 4): a slot the
+    // record does not name is left as it is (final review, L4).
+    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: active.clone(), uuid: uuid.clone(),
+                                                        fp: fp.to_string(), sweep: Vec::new() };
     ctx.area.write_intent(user, &intent(false, ""))?;
     ctx.hook.at("passwd", user, 1)?;
     keys.add_slot(n, vk.bytes(), new, Kdf::Password)?;
@@ -269,15 +289,49 @@ pub fn passwd(ctx: &Ctx, user: &str, old: &[u8], new: &[u8]) -> Res<()> {
     // The commit point: from here the change is finished, never undone.
     ctx.area.write_intent(user, &intent(true, &fp))?;
     ctx.hook.at("passwd", user, 4)?;
-    finish_passwd(ctx, &*keys, user, m, n, &fp, &active, "passwd", 5)
+    finish_passwd(ctx, &*keys, user, m, n, &fp, &[], "passwd", 5)
 }
 
 /// Whether the record's password slot is on the image as the record names
 /// it: listed, and with the fingerprint the record holds.
-fn password_intact(rec: &Record, keys: &dyn Keys) -> Res<bool> {
+pub fn password_intact(rec: &Record, keys: &dyn Keys) -> Res<bool> {
     let m = rec.password_slot()?;
     let fp = rec.keys.iter().find(|k| k.slot == m).map(|k| k.fp.clone()).unwrap_or_default();
     Ok(keys.active_slots()?.contains(&m) && !fp.is_empty() && keys.fingerprint(m)? == fp)
+}
+
+/// Whether `user` is in need of repair (spec 26 section 6.1): the record's
+/// password slot is not on the image as the record names it (gone, or its
+/// key material changed), so no password signs in and only `repair` with
+/// the recovery key mends it. Read from the record and the slots, not from
+/// any intent, so that no interruption can make it unreported (final review,
+/// L3): `status` reports it and password and record changes are refused
+/// with it. No record, or no image, is not this state.
+pub fn needs_repair(ctx: &Ctx, user: &str) -> Res<bool> {
+    let Some(rec) = ctx.area.read_record(user)? else { return Ok(false) };
+    if !ctx.images.exists(user)? {
+        return Ok(false);
+    }
+    let keys = ctx.images.open(user)?;
+    Ok(!password_intact(&rec, &*keys)?)
+}
+
+/// What every request for `user` does first (spec 26 sections 5 and 6.1),
+/// the caller holding the user's lock: finish or undo the user's intent;
+/// then, unless the request is one that works on an account in need of
+/// repair (`despite_repair`: sign-in, sign-out, wipe, repair), refuse it
+/// with NeedsRepair while the account is in that state. Returns what
+/// recovery did.
+pub fn begin_request(ctx: &Ctx, user: &str, despite_repair: bool) -> Res<Option<String>> {
+    let done = match recover(ctx, user) {
+        Err(e) if despite_repair && e.starts_with(NEEDS_REPAIR) => Some(e),
+        r => r?,
+    };
+    if !despite_repair && needs_repair(ctx, user)? {
+        return Err(format!("{NEEDS_REPAIR}: {user}: the password slot is gone or changed; sign in with the recovery key and \
+                            repair the account with it"));
+    }
+    Ok(done)
 }
 
 /// The way out of NeedsRepair (spec 26 section 6.1, crash re-check finding
@@ -285,10 +339,11 @@ fn password_intact(rec: &Record, keys: &dyn Keys) -> Res<bool> {
 /// the folder; the owner gives the recovery key and a new password. The
 /// same steps and intent as a password change, with the volume key from the
 /// recovery slot: the new password slot is added and verified, the commit
-/// point written, the record names it, and every slot listed before the
-/// repair and named by no record (the old password slot, the slot of the
-/// change that was cut) is destroyed. Refused while the password slot is
-/// intact: this is not a way to reset a forgotten password (section 15, Q3).
+/// point written, the record names it, the old password slot is destroyed,
+/// and so is every slot that was active when the repair began and that no
+/// record names (the slot of the change that was cut: the intent's
+/// `sweep`). Refused while the password slot is intact: this is not a way to
+/// reset a forgotten password (section 15, Q3).
 pub fn repair(ctx: &Ctx, user: &str, recovery_key: &[u8], new: &[u8]) -> Res<()> {
     let rec = record_of(ctx, user)?;
     let keys = ctx.images.open(user)?;
@@ -323,8 +378,12 @@ pub fn repair(ctx: &Ctx, user: &str, recovery_key: &[u8], new: &[u8]) -> Res<()>
     let n = (0..32u32)
         .find(|s| !before.contains(s) && !rec.keys.iter().any(|k| k.slot == *s))
         .ok_or("no free key slot")?;
+    // What the repair clears once committed: the active slots no record
+    // names (the slot of the change that was cut). Never a named slot.
+    let sweep: Vec<u32> = active.iter().copied().filter(|s| *s != m && !rec.keys.iter().any(|k| k.slot == *s)).collect();
     let uuid = keys.uuid();
-    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: before.clone(), uuid: uuid.clone(), fp: fp.to_string() };
+    let intent = |verified, fp: &str| Intent::Passwd { old: m, new: n, verified, before: before.clone(), uuid: uuid.clone(),
+                                                        fp: fp.to_string(), sweep: sweep.clone() };
     // Replaces the intent of the change that was cut. Until the commit point
     // the account stays in need of repair: recovery refuses to undo while
     // the password slot is not intact, and the recovery key opens it.
@@ -342,16 +401,17 @@ pub fn repair(ctx: &Ctx, user: &str, recovery_key: &[u8], new: &[u8]) -> Res<()>
     ctx.hook.at("repair", user, 3)?;
     ctx.area.write_intent(user, &intent(true, &fp))?;
     ctx.hook.at("repair", user, 4)?;
-    finish_passwd(ctx, &*keys, user, m, n, &fp, &before, "repair", 5)
+    finish_passwd(ctx, &*keys, user, m, n, &fp, &sweep, "repair", 5)
 }
 
 /// Steps 5 to 8: both copies name slot `n`, slot `m` destroyed, intent gone.
 /// Idempotent, so recovery runs the same code. Slot `m` is destroyed only
 /// while it is no longer named by the record: a slot of another kind, or
 /// one a later change made the password slot, is never touched.
-/// Then every other slot listed in `before` that no record names (left by
-/// a change that was cut and then repaired) is destroyed too.
-fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &str, before: &[u32], op: &str, step: u32) -> Res<()> {
+/// Then, for a repair only, each slot in `sweep` that no record names (left
+/// by a change that was cut) is destroyed too; an ordinary change passes
+/// none, and leaves every slot it did not replace alone (spec 26 section 4).
+fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &str, sweep: &[u32], op: &str, step: u32) -> Res<()> {
     let mut rec = record_of(ctx, user)?;
     if rec.password_slot()? == m {
         rec = rec.with_password_slot(m, n, fp);
@@ -366,7 +426,7 @@ fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &st
     if keys.active_slots()?.contains(&m) && !rec.keys.iter().any(|k| k.slot == m) {
         keys.destroy_slot(m)?;
     }
-    for s in before.iter().filter(|s| **s != m && **s != n) {
+    for s in sweep.iter().filter(|s| **s != m && **s != n) {
         if keys.active_slots()?.contains(s) && !rec.keys.iter().any(|k| k.slot == *s) {
             keys.destroy_slot(*s)?;
         }
@@ -385,6 +445,7 @@ fn finish_passwd(ctx: &Ctx, keys: &dyn Keys, user: &str, m: u32, n: u32, fp: &st
 /// Write `new` (the caller's change, on the current record) as the next
 /// generation of the record.
 pub fn update(ctx: &Ctx, user: &str, change: impl FnOnce(&mut Record)) -> Res<Record> {
+    no_change_in_progress(ctx, user)?;
     let mut rec = record_of(ctx, user)?;
     change(&mut rec);
     rec.generation += 1;
@@ -429,6 +490,7 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
     if ctx.area.read_record(user)?.is_some() || ctx.images.exists(user)? {
         return Err(format!("{user} already exists"));
     }
+    no_change_in_progress(ctx, user)?;
     ctx.area.write_intent(user, &Intent::Create { uid: a.uid, published: false })?;
     ctx.hook.at("create", user, 1)?;
     ctx.images.begin(user, a.size)?;
@@ -490,9 +552,9 @@ pub fn create(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
 
 // --- wiping an account (spec 26 section 6.4) ------------------------------------
 
-/// The caller has checked D131 and signed the user out.
 /// The identity a header copy signed by the area's key gives the image at
 /// `user`'s name: LUKS UUID, volume-key check, user ID, administrator flag.
+#[derive(Debug)]
 pub struct HeaderId {
     pub uuid: String,
     pub vk_check: String,
@@ -500,15 +562,68 @@ pub struct HeaderId {
     pub admin: bool,
 }
 
-pub fn header_identity(ctx: &Ctx, user: &str) -> Option<HeaderId> {
-    let k = ctx.images.open(user).ok()?;
-    let t = k.read_token().ok()??;
-    let uuid = k.uuid();
-    let (vk_check, uid, admin) = Record::token_identity(&t, &ctx.key, &uuid, user).ok()?;
-    Some(HeaderId { uuid, vk_check, uid, admin })
+/// What the image at a user's name says about itself through its header
+/// copy (spec 26 section 6.4).
+#[derive(Debug)]
+pub enum HeaderCopy {
+    /// Signed by this machine's area key, for this image, naming this user.
+    Ours(HeaderId),
+    /// Signed by this machine, for this image, naming another account (the
+    /// name given): that account's image was moved to this name.
+    Another(String),
+    /// No identity this machine signed: no image at the name, an entry that
+    /// is not a single-named regular file, a header that is not LUKS2 or not
+    /// ours, no header copy, or one that does not verify.
+    Unsigned,
 }
 
+/// The header copy of the image at `user`'s name. Only what the image
+/// itself says can make it `Unsigned`; an image that cannot be read (an I/O
+/// error, no loop device, a lookup that fails) is an error, so that the
+/// caller fails and can be retried, never "no identity" (final review, L1).
+pub fn header_copy(ctx: &Ctx, user: &str) -> Res<HeaderCopy> {
+    match ctx.images.exists(user) {
+        Ok(true) => {}
+        Ok(false) => return Ok(HeaderCopy::Unsigned),
+        Err(e) if e.starts_with(NOT_AN_IMAGE) => return Ok(HeaderCopy::Unsigned),
+        Err(e) => return Err(e),
+    }
+    let k = match ctx.images.open(user) {
+        Ok(k) => k,
+        Err(e) if e.starts_with(NOT_AN_IMAGE) || e.starts_with(NOT_LUKS) || e.starts_with("ImageMismatch") => {
+            return Ok(HeaderCopy::Unsigned)
+        }
+        Err(e) => return Err(e),
+    };
+    let Some(t) = k.read_token()? else { return Ok(HeaderCopy::Unsigned) };
+    let uuid = k.uuid();
+    Ok(match Record::token_identity(&t, &ctx.key, &uuid) {
+        Ok((name, vk_check, uid, admin)) if name == user => HeaderCopy::Ours(HeaderId { uuid, vk_check, uid, admin }),
+        Ok((name, ..)) => HeaderCopy::Another(name),
+        Err(_) => HeaderCopy::Unsigned,
+    })
+}
+
+/// D131 for an account whose record cannot be read: whether the signed
+/// header copy of its image says it is an administrator. An image that
+/// cannot be read is an error (the wipe is refused and can be retried),
+/// never "not an administrator" (final review, L1).
+pub fn unreadable_is_admin(ctx: &Ctx, user: &str) -> Res<bool> {
+    Ok(matches!(header_copy(ctx, user)?, HeaderCopy::Ours(h) if h.admin))
+}
+
+/// The caller has checked D131 and signed the user out.
 pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
+    // An image at this name whose header copy this machine signed for
+    // another account is that account's image, moved here: nothing is
+    // destroyed or removed, the wipe is refused (final review, L2; spec 26
+    // section 6.4). An image that cannot be read refuses it too, before
+    // anything is written, so that it can be retried (L1).
+    let copy = header_copy(ctx, user)?;
+    if let HeaderCopy::Another(other) = &copy {
+        return Err(format!("{user}: the image at this name is {other:?}'s (its header copy is signed by this machine and \
+                            names that account); nothing was wiped: put it back at {other}.home, or remove it by hand"));
+    }
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
     // A record that cannot be read gives it from the image's signed header
@@ -516,10 +631,11 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     let (uuid, vk) = match ctx.area.read_record(user) {
         Ok(Some(r)) => (r.luks_uuid, r.vk_check),
         Ok(None) => (String::new(), String::new()),
-        Err(e) => match header_identity(ctx, user) {
-            Some(h) => (h.uuid, h.vk_check),
-            None => {
-                eprintln!("{user:?}: the record cannot be read ({e}) and the header copy does not verify: the image cannot be revoked");
+        Err(e) => match copy {
+            HeaderCopy::Ours(h) => (h.uuid, h.vk_check),
+            _ => {
+                eprintln!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
+                           machine signed (none, or one that does not verify): the image cannot be revoked");
                 (String::new(), String::new())
             }
         },
@@ -628,16 +744,24 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<String>> {
                 ctx.area.sync_users()?;
                 keys.destroy_slot(new)?;
             }
+            // Whether slot `old` is still the record's, untouched: said as it
+            // is in the log (final review, L3). When it is not, nothing here
+            // can mend it: the intent goes (nothing of this change is left to
+            // undo), and the account is still in need of repair, which is
+            // read from the slots themselves (`needs_repair`), not from an
+            // intent.
+            let kept = password_intact(&rec, &*keys)?;
             keys.sync()?;
             ctx.hook.at("recover", user, 1)?;
             ctx.area.remove_intent(user)?;
-            if ours {
-                format!("password change undone (slot {new} removed, slot {old} kept)")
-            } else {
-                format!("password change undone (slot {new} was not added; slot {old} kept)")
+            match (ours, kept) {
+                (true, _) => format!("password change undone (slot {new} removed, slot {old} kept)"),
+                (false, true) => format!("password change undone (slot {new} was not added; slot {old} kept)"),
+                (false, false) => format!("password change undone (slot {new} was not added); slot {old} is gone or changed: \
+                                           {NEEDS_REPAIR}, repair with the recovery key"),
             }
         }
-        Intent::Passwd { old, new, verified: true, before, fp, .. } => {
+        Intent::Passwd { old, new, verified: true, before, fp, sweep, .. } => {
             let keys = ctx.images.open(user)?;
             let listed = keys.active_slots()?.contains(&old);
             let active = keys.active_slots()?;
@@ -653,7 +777,7 @@ pub fn recover(ctx: &Ctx, user: &str) -> Res<Option<String>> {
                 return Ok(Some(format!("{user}: stale password-change intent dropped (old {old}, new {new}, \
                                         active {active:?}, password slot {pw}); no slot touched")));
             }
-            finish_passwd(ctx, &*keys, user, old, new, &fp, &before, "recover", 1)?;
+            finish_passwd(ctx, &*keys, user, old, new, &fp, &sweep, "recover", 1)?;
             format!("password change finished (slot {new} kept, slot {old} removed; it was {} at the start of recovery)",
                     if listed { "still listed" } else { "already gone" })
         }
@@ -740,9 +864,16 @@ pub fn reconcile(ctx: &Ctx, locked: &dyn Fn(&str, &mut dyn FnMut()), kernel: &dy
             Ok(Some(r)) => uids.push(r.uid),
             Ok(None) => {}
             Err(e) => {
-                match header_identity(ctx, n) {
-                    Some(h) => uids.push(h.uid),
-                    None => ids_known = false,
+                // Under that user's lock: the image is opened (final review, L6).
+                let mut copy = None;
+                locked(n, &mut || copy = Some(header_copy(ctx, n)));
+                match copy {
+                    Some(Ok(HeaderCopy::Ours(h))) => uids.push(h.uid),
+                    Some(Err(he)) => {
+                        ids_known = false;
+                        done.push(format!("{n}: its header copy cannot be read: {he}"));
+                    }
+                    _ => ids_known = false,
                 }
                 done.push(format!("{n}: the record cannot be read: {e}"));
             }
@@ -818,6 +949,8 @@ pub mod tests {
     use std::rc::Rc;
 
     thread_local! {
+        /// Runs of the search with an image open failing.
+        static FAILED_OPENS: Cell<usize> = const { Cell::new(0) };
         /// The recovery key the last creation made, kept by the test so it
         /// can be checked whatever the creation returned.
         pub static LAST_RK: RefCell<String> = const { RefCell::new(String::new()) };
@@ -856,6 +989,8 @@ pub mod tests {
         open_devs: RefCell<std::collections::BTreeSet<String>>,
         /// Every lookup of an image fails (an I/O error on /home).
         lookup_fails: Cell<bool>,
+        /// The next this many image opens fail (a passing I/O error).
+        open_fails: Cell<u32>,
         /// Names in the images folder changed since its last `fsync`: their
         /// durable image (None: absent). The image's contents (header,
         /// slots) are durable at once.
@@ -1002,6 +1137,13 @@ pub mod tests {
         fn open(&self, user: &str) -> Res<Box<dyn Keys>> {
             if self.0.lookup_fails.get() {
                 return Err("injected lookup error".into());
+            }
+            if self.0.open_fails.get() > 0 {
+                self.0.open_fails.set(self.0.open_fails.get() - 1);
+                return Err("injected I/O error opening the image".into());
+            }
+            if crate::store::crash::open_fails() {
+                return Err("injected I/O error opening the image (modelled)".into());
             }
             if !self.0.imgs.borrow().get(user).map(|i| i.formatted).unwrap_or(false) {
                 return Err(format!("{user}: no image"));
@@ -1300,24 +1442,24 @@ pub mod tests {
         let uuid = imgs.open("u1").unwrap().uuid();
         // An intent naming the recovery slot as the new one (as if slot 1
         // had been free when the change began): slot 1 must survive.
-        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: 1, verified: false, before: vec![0], uuid: uuid.clone(), fp: String::new() }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: 1, verified: false, before: vec![0], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert!(b.disk.opens("u1", rk.as_bytes()) && b.disk.opens("u1", b"pw1"));
         // A stale intent from an earlier change whose new slot a later,
         // finished change now uses as the password slot.
         passwd(&c, "u1", b"pw1", b"pw2").unwrap();
         let n = b.area.read_record("u1").unwrap().unwrap().password_slot().unwrap();
-        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: n, verified: false, before: vec![0, 1], uuid: uuid.clone(), fp: String::new() }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { old: 0, new: n, verified: false, before: vec![0, 1], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert!(b.disk.opens("u1", b"pw2"), "the current password's slot was destroyed");
         // The same, committed: the slot it would destroy is the password slot.
-        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 0, verified: true, before: vec![0, 1, n], uuid: uuid.clone(), fp: String::new() }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 0, verified: true, before: vec![0, 1, n], uuid: uuid.clone(), fp: String::new(), sweep: vec![] }).unwrap();
         let _ = recover(&c, "u1");
         assert!(b.disk.opens("u1", b"pw2") || b.disk.opens("u1", b"pw1"));
         assert!(b.disk.opens("u1", rk.as_bytes()));
         // An intent about another image of the same name: dropped untouched.
         let slots = b.disk.imgs.borrow()["u1"].slots.clone();
-        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 1, verified: false, before: vec![n], uuid: "other".into(), fp: String::new() }).unwrap();
+        b.area.write_intent("u1", &Intent::Passwd { old: n, new: 1, verified: false, before: vec![n], uuid: "other".into(), fp: String::new(), sweep: vec![] }).unwrap();
         recover(&c, "u1").unwrap();
         assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots);
         assert_eq!(b.area.read_intent("u1").unwrap(), None);
@@ -1776,26 +1918,39 @@ pub mod tests {
             c.pending = s.pending.clone();
             c.count = 0;
             c.dead = false;
+            c.opens = 0;
+            c.fail_open_at = None;
+            c.open_failed = false;
         });
     }
 
     /// Run `proc` from `s`, killed at point `k` (None: not interrupted).
     /// Returns whether it was interrupted, and the state it left (visible).
     fn run_from(b: &Bed, s: &Snap, k: Option<usize>, proc: &dyn Fn(&Ctx)) -> (bool, Snap) {
+        let (dead, _, t) = run_failing(b, s, k, None, proc);
+        (dead, t)
+    }
+
+    /// The same, with the `f`-th image open failing (a passing I/O error,
+    /// final review L1: the process goes on with the error). Also returns
+    /// whether that open was reached.
+    fn run_failing(b: &Bed, s: &Snap, k: Option<usize>, f: Option<usize>, proc: &dyn Fn(&Ctx)) -> (bool, bool, Snap) {
         restore(b, s);
         crate::store::crash::ST.with(|c| {
             let mut c = c.borrow_mut();
             c.armed = true;
             c.kill_at = k;
+            c.fail_open_at = f;
         });
         let imgs = Imgs(b.disk.clone());
         proc(&b.ctx(&imgs, &NoHook));
-        let dead = crate::store::crash::ST.with(|c| {
+        let (dead, failed) = crate::store::crash::ST.with(|c| {
             let mut c = c.borrow_mut();
             c.armed = false;
-            c.dead
+            c.fail_open_at = None;
+            (c.dead, c.open_failed)
         });
-        (dead, snap(b))
+        (dead, failed, snap(b))
     }
 
     /// The states a power cut can leave from `s`: each pending name either
@@ -1859,6 +2014,13 @@ pub mod tests {
     /// states.
     fn explore(b: &Bed, user: &str, op: &dyn Fn(&Ctx), instant: &dyn Fn(&Bed) -> Res<()>, after: &dyn Fn(&Bed) -> Res<()>)
         -> (usize, Vec<String>) {
+        explore_as(b, user, false, op, instant, after)
+    }
+
+    /// `despite`: the operation is one the service runs on an account in
+    /// need of repair (wipe, repair), as `begin_request` says.
+    fn explore_as(b: &Bed, user: &str, despite: bool, op: &dyn Fn(&Ctx), instant: &dyn Fn(&Bed) -> Res<()>,
+                  after: &dyn Fn(&Bed) -> Res<()>) -> (usize, Vec<String>) {
         let bad = RefCell::new(Vec::<String>::new());
         let start = snap(b);
         let mut seen = std::collections::HashSet::new();
@@ -1876,11 +2038,27 @@ pub mod tests {
         for k in 1.. {
             let (dead, t) = run_from(b, &start, Some(k), op);
             if !dead {
+                // The operation run to its end, and a power cut after it
+                // (final review, gap b: the completed state was not visited).
+                for (j, p) in std::iter::once(t.clone()).chain(power_cuts(&t)).enumerate() {
+                    visit(p, format!("op completed ({j})"), &mut queue, &mut seen);
+                }
                 break;
             }
             for (j, p) in std::iter::once(t.clone()).chain(power_cuts(&t)).enumerate() {
                 let how = if j == 0 { format!("op killed at {k}") } else { format!("op cut at {k} ({})", j - 1) };
                 visit(p, how, &mut queue, &mut seen);
+            }
+        }
+        // The operation with each image open failing in turn, run to its end.
+        for f in 1.. {
+            let (_, failed, t) = run_failing(b, &start, None, Some(f), op);
+            if !failed {
+                break;
+            }
+            FAILED_OPENS.with(|c| c.set(c.get() + 1));
+            for (j, p) in std::iter::once(t.clone()).chain(power_cuts(&t)).enumerate() {
+                visit(p, format!("op with image open {f} failing ({j})"), &mut queue, &mut seen);
             }
         }
         let mut n = 0;
@@ -1907,8 +2085,12 @@ pub mod tests {
                         let Ok(key) = area.key() else { return };
                         let ctx = Ctx { area: &area, images: c.images, hook: c.hook, key };
                         if reconcile(&ctx, &no_lock, &no_kernel).is_ok() {
+                            // Asked again as the service serves a request:
+                            // recovery first, and nothing if it fails.
                             if let Proc::Again = proc {
-                                op(&ctx);
+                                if begin_request(&ctx, user, despite).is_ok() {
+                                    op(&ctx);
+                                }
                             }
                         }
                     }
@@ -1941,6 +2123,20 @@ pub mod tests {
                         break;
                     }
                 }
+                // The same process with each image open failing in turn
+                // (final review, L1), run to its end: its state is explored
+                // on, but not held to the property after recovery, since a
+                // failed recovery leaves its work to the next one.
+                for f in 1.. {
+                    let (_, failed, t) = run_failing(b, &s, None, Some(f), &run);
+                    if !failed {
+                        break;
+                    }
+                    FAILED_OPENS.with(|c| c.set(c.get() + 1));
+                    for (j, p) in std::iter::once(t.clone()).chain(power_cuts(&t)).enumerate() {
+                        visit(p, format!("{how}; {pname} with image open {f} failing ({j})"), &mut queue, &mut seen);
+                    }
+                }
             }
         }
         restore(b, &start);
@@ -1949,7 +2145,8 @@ pub mod tests {
 
     /// Fails with the first violations of each kind, if any.
     fn report(what: &str, n: usize, bad: &[String]) {
-        eprintln!("{what}: {n} states, {} violations", bad.len());
+        eprintln!("{what}: {n} states, {} violations; {} runs with an image open failing", bad.len(),
+                  FAILED_OPENS.with(|c| c.replace(0)));
         for m in bad.iter().filter(|m| m.contains("neither") && m.starts_with("after")).take(2) {
             eprintln!("LOCKOUT AFTER RECOVERY: {m}");
         }
@@ -2130,7 +2327,7 @@ pub mod tests {
                 Ok(())
             }
         };
-        let (n, bad) = explore(&b, "u1", &op, &instant, &after);
+        let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
         report("wipe", n, &bad);
     }
 
@@ -2291,8 +2488,20 @@ pub mod tests {
         let other = b.disk.imgs.borrow()["u2"].clone();
         b.disk.imgs.borrow_mut().insert("u1".into(), other);
         // (The model copies the image; on disk a hard link is the same
-        // file, so any slot destroyed here would be u2's.)
-        assert_eq!(wipe(&c, "u1").unwrap(), 0, "slots destroyed in another account's image");
+        // file, so any slot destroyed here would be u2's. On disk a hard
+        // link is refused as NotAnImage and only its name is removed; a
+        // copy or a moved image carries u2's signed header copy, and the
+        // wipe is refused: final review, L2.)
+        let r = wipe(&c, "u1");
+        assert!(matches!(&r, Err(e) if e.contains("\"u2\"'s")), "{r:?}");
+        assert!(full(&b, "u2", "pw2").is_ok());
+        assert_eq!(b.area.read_intent("u1").unwrap(), None, "an intent was written");
+        // An image that is no account's of this machine at the name (its
+        // header copy signed by another key): only its name is removed.
+        let mut foreign = b.disk.imgs.borrow()["u2"].clone();
+        foreign.token = Some(b.area.read_record("u2").unwrap().unwrap().token_json(&[7u8; 32]).unwrap());
+        b.disk.imgs.borrow_mut().insert("u1".into(), foreign);
+        assert_eq!(wipe(&c, "u1").unwrap(), 0, "slots destroyed in an image that is not the account's");
         assert!(full(&b, "u2", "pw2").is_ok());
     }
 
@@ -2484,14 +2693,184 @@ pub mod tests {
                 } else if pass(b, "u1", "rep-pw")? == Some(true) {
                     Err("the new password passes but the account is not repaired".into())
                 } else {
-                    // Still in need of repair: the repair can be asked again.
-                    Ok(())
+                    // Still in need of repair, and said so (final review,
+                    // L3): status reports it and a password change is refused
+                    // with it. The repair can be asked again.
+                    let c = Ctx { area: &b.area, images: &imgs, hook: &NoHook, key: b.key.clone() };
+                    if !needs_repair(&c, "u1")? {
+                        return Err("not repaired, and not reported as in need of repair".into());
+                    }
+                    match begin_request(&c, "u1", false) {
+                        Err(e) if e.starts_with(NEEDS_REPAIR) => Ok(()),
+                        r => Err(format!("not repaired, and a password change is not refused with NeedsRepair: {r:?}")),
+                    }
                 }
             };
-            let (n, bad) = explore(&b, "u1", &op, &instant, &after);
+            let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
             eprintln!("repair: {} recoveries ended repaired", repaired.get());
             assert!(repaired.get() > 0, "no path ends repaired");
             report(&format!("repair (old slot {})", if wiped { "wiped" } else { "gone" }), n, &bad);
         }
+    }
+
+    // Final review, L1: a passing failure to open the image is not "no
+    // signed identity". The wipe of an account whose record cannot be read
+    // is refused, revokes nothing and writes no intent; asked again, it
+    // revokes from the header copy. The last-administrator check fails the
+    // same way instead of taking the account for no administrator.
+    #[test]
+    fn a_failed_image_open_refuses_the_wipe_instead_of_skipping_revocation() {
+        let b = Bed::new("l1");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        b.account("u1", "pw");
+        let vk = b.area.read_record("u1").unwrap().unwrap().vk_check;
+        let copy = b.disk.imgs.borrow()["u1"].clone();
+        std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+        b.disk.open_fails.set(1);
+        assert!(unreadable_is_admin(&c, "u1").is_err(), "a failed open taken for \"not an administrator\"");
+        b.disk.open_fails.set(1);
+        let r = wipe(&c, "u1");
+        assert!(r.is_err(), "the wipe went on after a failed open: {r:?}");
+        assert!(!b.area.is_revoked(&vk).unwrap());
+        assert_eq!(b.area.read_intent("u1").unwrap(), None, "an intent was written");
+        assert!(b.disk.imgs.borrow().contains_key("u1"), "the image was removed");
+        assert!(unreadable_is_admin(&c, "u1").unwrap());
+        wipe(&c, "u1").unwrap();
+        assert!(b.area.is_revoked(&vk).unwrap(), "not revoked");
+        b.disk.imgs.borrow_mut().insert("u1".into(), copy);
+        reconcile(&c, &no_lock, &no_kernel).unwrap();
+        assert!(b.area.read_record("u1").unwrap().is_none(), "the image put back was taken back in");
+    }
+
+    // Final review, L2: a wipe never destroys an image whose header copy
+    // this machine signed for another account (that account's image, moved
+    // to this name): refused, with or without a readable record.
+    #[test]
+    fn a_wipe_never_destroys_another_accounts_moved_image() {
+        for readable in [false, true] {
+            let b = Bed::new(&format!("l2-{readable}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            b.account("u1", "pw1");
+            let rk2 = account_as(&b, "u2", 1001, "pw2");
+            let vk2 = b.area.read_record("u2").unwrap().unwrap().vk_check;
+            if !readable {
+                std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+            }
+            // u2's image moved, offline, to u1's name.
+            let moved = b.disk.imgs.borrow_mut().remove("u2").unwrap();
+            b.disk.imgs.borrow_mut().insert("u1".into(), moved);
+            let slots = b.disk.imgs.borrow()["u1"].slots.clone();
+            let r = wipe(&c, "u1");
+            assert!(matches!(&r, Err(e) if e.contains("\"u2\"'s")), "readable {readable}: {r:?}");
+            assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots, "readable {readable}: a slot was destroyed");
+            assert_eq!(b.area.read_intent("u1").unwrap(), None);
+            assert!(!b.area.is_revoked(&vk2).unwrap());
+            // Put back, it is u2's again.
+            let back = b.disk.imgs.borrow_mut().remove("u1").unwrap();
+            b.disk.imgs.borrow_mut().insert("u2".into(), back);
+            assert!(full(&b, "u2", "pw2").is_ok() && full(&b, "u2", &rk2).is_ok());
+        }
+    }
+
+    // Final review, L3: a repair killed after its intent and before it adds
+    // its slot leaves the account still reported in need of repair, and the
+    // recovery's log says so (it said the old slot was kept when it was gone).
+    #[test]
+    fn a_repair_killed_before_its_slot_is_added_is_still_reported() {
+        for wiped in [true, false] {
+            let b = Bed::new(&format!("l3-{wiped}"));
+            let imgs = Imgs(b.disk.clone());
+            let rk = needing_repair(&b, wiped);
+            let r = repair(&b.ctx(&imgs, &At { op: "repair", step: 1, check: None }), "u1", rk.as_bytes(), b"rep-pw");
+            assert_eq!(r, Err("CRASH".into()));
+            let c = b.ctx(&imgs, &NoHook);
+            let done = recover(&c, "u1");
+            if let Ok(Some(m)) = &done {
+                assert!(!m.contains("kept") || m.contains(NEEDS_REPAIR), "the log says the old slot was kept: {m}");
+            }
+            assert!(needs_repair(&c, "u1").unwrap(), "wiped {wiped}: not reported in need of repair");
+            let r = begin_request(&c, "u1", false);
+            assert!(matches!(&r, Err(e) if e.starts_with(NEEDS_REPAIR)), "wiped {wiped}: a password change is not refused: {r:?}");
+            assert!(begin_request(&c, "u1", true).is_ok(), "sign-in, sign-out and wipe still go on");
+            assert!(full(&b, "u1", &rk).is_ok());
+            repair(&c, "u1", rk.as_bytes(), b"rep-pw").unwrap();
+            assert!(!needs_repair(&c, "u1").unwrap());
+            assert_eq!(begin_request(&c, "u1", false), Ok(None));
+            settled(&b, "u1", "rep-pw").unwrap();
+        }
+    }
+
+    // Final review, L4: an ordinary password change, and its recovery, leave
+    // a slot the record does not name alone (spec 26 section 4); only a
+    // repair sweeps.
+    #[test]
+    fn a_password_change_leaves_a_slot_the_record_does_not_name() {
+        for cut in [None, Some(4u32), Some(6)] {
+            let b = Bed::new(&format!("l4-{cut:?}"));
+            let imgs = Imgs(b.disk.clone());
+            b.account("u1", "old-pw");
+            let vk = b.disk.imgs.borrow()["u1"].vk.clone();
+            imgs.open("u1").unwrap().add_slot(7, &vk, b"by-hand", Kdf::Fast).unwrap();
+            match cut {
+                None => passwd(&b.ctx(&imgs, &NoHook), "u1", b"old-pw", b"new-pw").unwrap(),
+                Some(step) => {
+                    let _ = passwd(&b.ctx(&imgs, &At { op: "passwd", step, check: None }), "u1", b"old-pw", b"new-pw");
+                    recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
+                }
+            }
+            assert!(full(&b, "u1", "new-pw").is_ok(), "cut {cut:?}");
+            assert!(imgs.open("u1").unwrap().active_slots().unwrap().contains(&7), "cut {cut:?}: the unnamed slot 7 was destroyed");
+        }
+    }
+
+    // Final review, the header-fallback wipe as a search: an account whose
+    // record cannot be read, wiped, interrupted anywhere (and with any image
+    // open failing), then recovered in any order. In every state: until the
+    // wipe is under way the image is whole; once the account is gone, its
+    // image is revoked.
+    #[test]
+    fn every_reachable_state_of_a_wipe_with_an_unreadable_record_revokes_it() {
+        let b = Bed::new("x-wipe-unreadable");
+        let rk = b.account("u1", "pw");
+        let vk = b.area.read_record("u1").unwrap().unwrap().vk_check;
+        std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+        let rec = b.dir.join("accounts/users/u1.json");
+        let op = |c: &Ctx| {
+            let _ = wipe(c, "u1");
+        };
+        let instant = |b: &Bed| -> Res<()> {
+            if matches!(b.area.read_intent("u1")?, Some(Intent::Wipe { .. })) {
+                return Ok(());
+            }
+            if rec.exists() {
+                if !b.disk.opens("u1", b"pw") || !b.disk.opens("u1", rk.as_bytes()) {
+                    return Err("the record is left, no wipe in progress, and the image is not whole".into());
+                }
+                if b.area.is_revoked(&vk)? {
+                    return Err("revoked, with the account left and no wipe in progress".into());
+                }
+            }
+            Ok(())
+        };
+        let after = |b: &Bed| -> Res<()> {
+            instant(b)?;
+            if b.area.read_intent("u1")?.is_some() {
+                return Err("an intent is left".into());
+            }
+            if rec.exists() {
+                return Ok(());
+            }
+            if b.disk.imgs.borrow().contains_key("u1") {
+                Err("wiped, but the image is left".into())
+            } else if !b.area.is_revoked(&vk)? {
+                Err("wiped, but not revoked".into())
+            } else {
+                Ok(())
+            }
+        };
+        let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
+        report("wipe with an unreadable record", n, &bad);
     }
 }

@@ -129,11 +129,15 @@ fn refresh() {
 /// user's lock.
 fn recover(name: &str) -> Res<()> {
     if let Some(done) = steps::recover(&ctx(), name)? {
-        eprintln!("recovered: {done}");
-        util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "recover", "result": done}).to_string());
-        refresh();
+        recovered(&done);
     }
     Ok(())
+}
+
+fn recovered(done: &str) {
+    eprintln!("recovered: {done}");
+    util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "recover", "result": done}).to_string());
+    refresh();
 }
 
 /// Run `f` with the user's lock held, after recovering the user, and
@@ -148,9 +152,16 @@ fn with_user(name: &str, f: impl FnOnce() -> R) -> R {
 fn with_user_as(name: &str, despite_repair: bool, f: impl FnOnce() -> R) -> R {
     let ul = user_lock(name);
     let _u = ul.lock().unwrap_or_else(|e| e.into_inner());
-    match recover(name) {
-        Err(e) if despite_repair && e.starts_with(steps::NEEDS_REPAIR) => eprintln!("{name:?}: {e}"),
-        r => r?,
+    // Recovery, then, for a password or record change, a refusal while the
+    // account is in need of repair, read from its slots (final review, L3).
+    match steps::begin_request(&ctx(), name, despite_repair) {
+        Ok(Some(e)) if e.starts_with(steps::NEEDS_REPAIR) => eprintln!("{name:?}: {e}"),
+        Ok(Some(done)) => recovered(&done),
+        Ok(None) => {}
+        Err(e) => {
+            refresh();
+            return Err(e);
+        }
     }
     let r = f();
     if r.is_err() {
@@ -227,18 +238,28 @@ fn op_create(req: &Value) -> R {
     if size < (256 << 20) {
         return Err(format!("a folder needs at least 256 MiB (asked {size} bytes)"));
     }
+    // A record that cannot be read: its ID from the image's signed header
+    // copy; if that does not verify either, the ID is unknown and no account
+    // is created until it is wiped, so no ID is given twice. An image that
+    // cannot be read refuses the creation, to be retried (final review, L1).
+    // Each image is read under its own user's lock (L6); creations and
+    // wipes are serialized by the administrators' lock held here.
+    let mut unreadable_ids = Vec::new();
+    for bad in svc().area.unreadable()? {
+        if bad == name {
+            return Err(format!("{name} already exists (its record cannot be read; wipe it first)"));
+        }
+        let bl = user_lock(&bad);
+        let _b = bl.lock().unwrap_or_else(|e| e.into_inner());
+        match steps::header_copy(&ctx(), &bad)? {
+            steps::HeaderCopy::Ours(h) => unreadable_ids.push(h.uid),
+            _ => return Err(format!("the record of {bad:?} cannot be read and its ID is unknown; no account is created until it is wiped")),
+        }
+    }
     with_user(name, || {
         let t0 = Instant::now();
-        // A record that cannot be read: its ID from the image's signed header
-        // copy; if that does not verify either, the ID is unknown and no
-        // account is created until it is wiped, so no ID is given twice.
         let mut used: Vec<u32> = svc().area.records()?.iter().map(|r| r.uid).collect();
-        for bad in svc().area.unreadable()? {
-            match steps::header_identity(&ctx(), &bad) {
-                Some(h) => used.push(h.uid),
-                None => return Err(format!("the record of {bad:?} cannot be read and its ID is unknown; no account is created until it is wiped")),
-            }
-        }
+        used.extend(unreadable_ids.iter().copied());
         used.extend(sys_ids.iter().copied());
         let uid = (UID_MIN..=UID_MAX).find(|u| !used.contains(u)).ok_or("no free user ID")?;
         let mut made = steps::create(&ctx(), &NewAccount {
@@ -263,7 +284,7 @@ fn op_signin(req: &Value) -> R {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
-        if mounts::is_mounted(&home) {
+        if mounts::is_mounted(&home) && !folder::is_closing(name) {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
@@ -277,7 +298,7 @@ fn op_signin(req: &Value) -> R {
         let slot = {
             let dev = svc().disk.device(name)?;
             let (slot, vk) = steps::authenticate(&rec, &dev, pw.as_bytes())?;
-            dev.activate_with_key(&folder::dm_name(name), &vk).map_err(maybe_full)?;
+            dev.activate_with_key(&folder::new_dm_name(name)?, &vk).map_err(maybe_full)?;
             slot
         };
         let activated = t0.elapsed().as_secs_f64();
@@ -345,12 +366,21 @@ fn signout_locked(name: &str) -> R {
         None
     };
     let t1 = Instant::now();
-    folder::close(name)?;
+    // Flushed and shut down, unmounted, the mapping removed or, if another
+    // namespace still holds a copy of the mounts, retired: either way the
+    // volume key is out of the kernel and nothing reads the folder (spec 26
+    // section 6.6, Q144).
+    let c = folder::close(name)?;
     if folder::is_open(name) {
         return Err(format!("{name} is still open after sign-out"));
     }
+    if let Some(r) = &c.retired {
+        eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
+    }
     Ok(json!({"already": false, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
-              "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64()}))
+              "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+              "shut_down": c.shut_down, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired,
+              "holders": c.holders}))
 }
 
 fn op_signout(req: &Value) -> R {
@@ -448,10 +478,11 @@ fn op_wipe(req: &Value) -> R {
             }
             // Its administrator flag from the signed header copy, for the
             // same check (D131); with no header copy, it is no
-            // administrator anyone can use.
+            // administrator anyone can use. An image that cannot be read
+            // refuses the wipe, to be retried (final review, L1).
             Err(e) => {
                 eprintln!("{name:?}: wiping a record that cannot be read: {e}");
-                if steps::header_identity(&ctx(), name).map(|h| h.admin).unwrap_or(false) && admins()?.is_empty() {
+                if steps::unreadable_is_admin(&ctx(), name)? && admins()?.is_empty() {
                     return Err(format!("{name} is the last administrator and cannot be wiped until another account is an administrator (D131)"));
                 }
             }
@@ -461,10 +492,12 @@ fn op_wipe(req: &Value) -> R {
             signout_locked(name)?;
         }
         let erased = steps::wipe(&ctx(), name)?;
-        let mut left: Vec<String> = [format!("{AREA}/users/{name}.json"), format!("/dev/mapper/{}", folder::dm_name(name))]
-            .into_iter()
-            .filter(|p| Path::new(p).exists())
-            .collect();
+        let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
+        // Asked of the kernel, not of /dev/mapper (udev's links can lag a
+        // retired mapping's rename).
+        if crate::luks::is_active(&folder::dm_name(name)) {
+            left.push(format!("mapping {}", folder::dm_name(name)));
+        }
         if !matches!(svc().disk.exists(name), Ok(false)) {
             left.push(format!("{}/{name}.home", folder::IMAGES));
         }
@@ -476,7 +509,7 @@ fn op_wipe(req: &Value) -> R {
 }
 
 fn state(name: &str) -> &'static str {
-    if mounts::is_mounted(&folder::home_of(name)) {
+    if mounts::is_mounted(&folder::home_of(name)) && !folder::is_closing(name) {
         "active"
     } else if folder::is_open(name) {
         "opening"
@@ -488,13 +521,23 @@ fn state(name: &str) -> &'static str {
 fn op_status(req: &Value) -> R {
     let name = user_of(req)?;
     let rec = record(name)?;
+    // Read under the user's lock, if it is free (a password change holds it
+    // for seconds): null when it is not.
+    let ul = user_lock(name);
+    let needs_repair = match ul.try_lock() {
+        Ok(_g) => match steps::needs_repair(&ctx(), name) {
+            Ok(b) => json!(b),
+            Err(e) => json!(format!("unknown: {e}")),
+        },
+        Err(_) => Value::Null,
+    };
     let home = folder::home_of(name);
     let mounted = mounts::is_mounted(&home);
     Ok(json!({"user": name, "state": state(name), "uid": rec.uid, "admin": rec.admin, "real_name": rec.real_name,
               "provisional": rec.provisional, "mounted": mounted, "locked": mounts::locked(&home),
               "dm_open": crate::luks::is_active(&folder::dm_name(name)), "image": format!("{}/{name}.home", folder::IMAGES),
               "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
-              "generation": rec.generation,
+              "generation": rec.generation, "needs_repair": needs_repair,
               "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))
 }
 
@@ -530,7 +573,12 @@ fn reconcile() -> R {
             }
         }
     };
-    let done = steps::reconcile(&ctx(), &locked, &kernel)?;
+    let mut done = steps::reconcile(&ctx(), &locked, &kernel)?;
+    // Retirements cut short (section 6.6): finished.
+    match folder::sweep_retired() {
+        Ok(v) => done.extend(v),
+        Err(e) => done.push(format!("retired mappings: {e}")),
+    }
     refresh();
     Ok(json!({"actions": done}))
 }

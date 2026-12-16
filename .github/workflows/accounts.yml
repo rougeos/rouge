@@ -177,8 +177,8 @@ jobs:
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
         if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
-        # O22 is recorded, not judged (spec 26 section 12); every other test must pass.
-        if grep -vEq ' pass$|^O22 recorded$' out/all-results.txt; then echo "a test did not pass"; exit 1; fi
+        # Every test must pass (O22 included since Q144 was closed: spec 26 section 6.6).
+        if grep -vEq ' pass$' out/all-results.txt; then echo "a test did not pass"; exit 1; fi
         echo "every part passed"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()

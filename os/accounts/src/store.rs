@@ -53,6 +53,11 @@ pub mod crash {
         /// Names changed (renamed into place or unlinked) whose directory
         /// has not been synced since: their durable content (None: absent).
         pub pending: BTreeMap<PathBuf, Option<Vec<u8>>>,
+        /// The image opens so far, and the one that fails (a transient
+        /// error: the process goes on with it).
+        pub opens: usize,
+        pub fail_open_at: Option<usize>,
+        pub open_failed: bool,
     }
 
     thread_local! {
@@ -76,6 +81,23 @@ pub mod crash {
                 return Err("CRASH".into());
             }
             Ok(())
+        })
+    }
+
+    /// An image is being opened: whether this open fails (once armed, the
+    /// `fail_open_at`-th one does).
+    pub fn open_fails() -> bool {
+        ST.with(|s| {
+            let mut s = s.borrow_mut();
+            if !s.armed {
+                return false;
+            }
+            s.opens += 1;
+            if s.fail_open_at == Some(s.opens) {
+                s.open_failed = true;
+                return true;
+            }
+            false
         })
     }
 
@@ -168,7 +190,11 @@ pub enum Intent {
     /// written, so that recovery never touches a slot this change did not add
     /// or replace, nor another image of the same name.
     /// `fp` is the new slot's fingerprint, known from the commit point on.
-    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String },
+    /// `sweep` lists the slots a repair destroys once committed (active when
+    /// it began, named by no record: the slot of a change that was cut); an
+    /// ordinary password change sweeps nothing (spec 26 section 4; final
+    /// review, L4). Missing in an intent written before it existed: empty.
+    Passwd { old: u32, new: u32, verified: bool, before: Vec<u32>, uuid: String, fp: String, sweep: Vec<u32> },
     /// A record change: the new record.
     Update { record: Record },
     /// An account being created, with its ID. `published` is set, durably,
@@ -186,9 +212,9 @@ pub enum Intent {
 impl Intent {
     pub fn to_json(&self) -> Value {
         match self {
-            Intent::Passwd { old, new, verified, before, uuid, fp } => serde_json::json!({
+            Intent::Passwd { old, new, verified, before, uuid, fp, sweep } => serde_json::json!({
                 "op": "passwd", "old": old, "new": new, "phase": if *verified { "verified" } else { "adding" },
-                "before": before, "luksUuid": uuid, "fp": fp}),
+                "before": before, "luksUuid": uuid, "fp": fp, "sweep": sweep}),
             Intent::Update { record } => serde_json::json!({"op": "update", "record": record.to_json()}),
             Intent::Create { uid, published } => serde_json::json!({"op": "create", "uid": uid, "published": published}),
             Intent::Wipe { uuid, vk_check } => serde_json::json!({"op": "wipe", "luksUuid": uuid, "vkCheck": vk_check}),
@@ -196,6 +222,15 @@ impl Intent {
     }
 
     pub fn from_json(v: &Value) -> Res<Intent> {
+        let slots = |x: &Value| -> Res<Vec<u32>> {
+            let a = x.as_array().ok_or("intent: a slot list is not a list")?;
+            if a.len() > 32 {
+                return Err("intent: too many slots".into());
+            }
+            a.iter()
+                .map(|x| x.as_u64().filter(|n| *n < 32).map(|n| n as u32).ok_or_else(|| "intent: bad slot".to_string()))
+                .collect()
+        };
         let num = |k: &str| v.get(k).and_then(Value::as_u64).map(|n| n as u32).ok_or_else(|| format!("intent: no {k}"));
         match v.get("op").and_then(Value::as_str) {
             Some("passwd") => Ok(Intent::Passwd {
@@ -206,13 +241,11 @@ impl Intent {
                     Some("adding") => false,
                     p => return Err(format!("intent: bad phase {p:?}")),
                 },
-                before: v
-                    .get("before")
-                    .and_then(Value::as_array)
-                    .ok_or("intent: no before")?
-                    .iter()
-                    .map(|x| x.as_u64().map(|n| n as u32).ok_or("intent: bad slot in before"))
-                    .collect::<Result<_, _>>()?,
+                before: slots(v.get("before").ok_or("intent: no before")?)?,
+                sweep: match v.get("sweep") {
+                    Some(x) => slots(x)?,
+                    None => Vec::new(),
+                },
                 uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
                 fp: v.get("fp").and_then(Value::as_str).unwrap_or("").to_string(),
             }),
@@ -475,7 +508,7 @@ mod tests {
     fn intents_round_trip() {
         let d = temp_dir("intents");
         let a = Area::open(&d).unwrap();
-        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into() }, Intent::Create { uid: 1000, published: true },
+        for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
                   Intent::Wipe { uuid: "u".into(), vk_check: "a".repeat(64) }] {
             a.write_intent("u1", &i).unwrap();
             assert_eq!(a.read_intent("u1").unwrap(), Some(i));

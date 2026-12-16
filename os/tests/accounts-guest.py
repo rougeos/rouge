@@ -293,9 +293,24 @@ def opts_of(path):
     return o[-1].split(",") if o else None
 
 
+def mapped(user):
+    """The user's mappings that still have a crypt target, asked of the
+    kernel by name (home-<user>, or home-<user>.<n> when opened while a
+    retired one held the first name's UUID; retired mappings, whose table
+    is an error target, do not count: spec 26 section 6.6)."""
+    names = subprocess.run(["dmsetup", "ls"], capture_output=True, text=True).stdout.split()
+    live = [n for n in names if re.fullmatch(rf"home-{re.escape(user)}(\.[0-9]+|\.retired-[0-9]+)?", n)]
+    out = []
+    for n in live:
+        t = subprocess.run(["dmsetup", "table", n], capture_output=True, text=True).stdout.split()
+        if len(t) > 2 and t[2] == "crypt":
+            out.append(n)
+    return out
+
+
 def is_open(user):
     home = f"/home/{user}"
-    return os.path.exists(f"/dev/mapper/home-{user}") or any(
+    return bool(mapped(user)) or any(
         p == home or p.startswith(home + "/") for p, _ in mountinfo())
 
 
@@ -311,7 +326,7 @@ def check_closed(user, ctx):
     """Fail condition 3: a folder still unlocked after a sign-out reported success."""
     if is_open(user):
         event("fail3-open-after-signout", user=user, ctx=ctx,
-              dm=os.path.exists(f"/dev/mapper/home-{user}"))
+              dm=mapped(user))
         return False
     return True
 
@@ -1035,18 +1050,23 @@ def cmd_rereview():
         ok, reply, _ = fe("signin", "u11", env={"PASSWORD": pw})
         res["segment"]["signin"] = ok
         res["segment"]["error"] = reply.get("error")
-        res["segment"]["mapped"] = os.path.exists("/dev/mapper/home-u11")
+        res["segment"]["mapped"] = bool(mapped("u11"))
         fe("signout", "u11")
         ok, reply, _ = fe("wipe", "u11")
         res["segment"]["wipe"] = [ok, reply.get("error")]
-    # (5) Recorded, not judged: another user's namespaces, one made before
-    # u12 signs in and one after, hold copies of u12's mounts.
+    # (5) Q144 (spec 26 section 6.6): another user's namespaces, one made
+    # before u12 signs in and one after, hold copies of u12's mounts. Sign-out
+    # still closes the folder: what the holders read fails, no mapping keeps
+    # a crypt target (the volume key), the next sign-in and sign-out work,
+    # the wipe succeeds, and nothing is left mapped once the holders end.
     pw1, pw2 = _account("u12"), _account("u13")
     prop = {"created": bool(pw1 and pw2)}
     res["propagation"] = prop
     if pw1 and pw2:
         fe("signout", "u12")
         uid2 = int(subprocess.run(["getent", "passwd", "u13"], capture_output=True, text=True).stdout.split(":")[2])
+        known = "/home/u12/user/q144-known"
+        content = f"q144 {random.getrandbits(64):016x}\n"
 
         def ns():
             p = subprocess.Popen(["setpriv", f"--reuid={uid2}", f"--regid={uid2}", "--clear-groups",
@@ -1054,10 +1074,29 @@ def cmd_rereview():
             time.sleep(1)
             return p
 
+        def maps():
+            """u12's mappings (by the kernel's names) and their targets, with
+            whether any table line carries a key (--showkeys: a crypt line
+            shows its key; an error line has none)."""
+            out = {}
+            names = subprocess.run(["dmsetup", "ls"], capture_output=True, text=True).stdout.split()
+            for n in [x for x in names if x.startswith("home-u12")]:
+                t = subprocess.run(["dmsetup", "table", "--showkeys", n], capture_output=True, text=True).stdout
+                out[n] = {"targets": [l.split()[2] for l in t.splitlines() if len(l.split()) > 2],
+                          "key_shown": bool(re.search(r"\bcrypt\b.*[0-9a-f]{32,}|:[0-9]+:logon:", t))}
+            return out
+
+        def read_through(p):
+            try:
+                with open(f"/proc/{p.pid}/root{known}") as f:
+                    return f.read()
+            except OSError as e:
+                return f"error: {e.strerror}"
+
         def look(label):
-            dm = subprocess.run(["dmsetup", "ls"], capture_output=True, text=True).stdout.split()
-            seen = {"dm": [x for x in dm if x.startswith("home-")]}
+            seen = {"maps": maps()}
             for name, p in sleepers.items():
+                seen[f"{name}_read"] = read_through(p)
                 try:
                     with open(f"/proc/{p.pid}/mountinfo") as f:
                         seen[f"{name}_mounts"] = [l.split()[4] for l in f if "u12" in l]
@@ -1069,22 +1108,48 @@ def cmd_rereview():
         if sleepers["before"].poll() is not None:
             prop["unshare_error"] = sleepers["before"].stderr.read()[-300:]
         prop["signin1"] = _try("u12", pw1)
+        try:
+            with open(known, "w") as f:
+                f.write(content)
+            prop["written"] = True
+        except OSError as e:
+            prop["written"] = str(e)
         sleepers["after"] = ns()
         look("signed_in")
+        prop["held_reads_before"] = all(prop["signed_in"].get(f"{n}_read") == content for n in ("before", "after"))
         ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
+        prop["signout1_reply"] = {k: reply.get(k) for k in ("shut_down", "not_shut_down", "detached", "retired", "holders")}
         look("after_signout")
+        a = prop["after_signout"]
+        prop["unreadable_after_signout"] = all(str(a.get(f"{n}_read", "")).startswith("error") for n in ("before", "after"))
+        prop["no_key_after_signout"] = all(not m["key_shown"] and "crypt" not in m["targets"] for m in a["maps"].values())
+        prop["name_free_after_signout"] = "home-u12" not in a["maps"]
         prop["signin2"] = _try("u12", pw1)
+        try:
+            with open(known) as f:
+                prop["intact"] = f.read() == content
+        except OSError as e:
+            prop["intact"] = str(e)
         ok, reply, _ = fe("signout", "u12")
         prop["signout2"] = [ok, reply.get("error")]
+        look("after_signout2")
+        rec = _record("u12") or {}
+        vk = rec.get("vkCheck")
         ok, reply, _ = fe("wipe", "u12")
         prop["wipe"] = [ok, reply.get("error")]
+        prop["image_gone"] = not os.path.exists(f"{IMAGES}/u12.home")
+        prop["revoked"] = bool(vk) and vk in _revoked()
         look("after_wipe")
         for p in sleepers.values():
             p.kill()
             p.wait()
-        time.sleep(1)
+        for _ in range(20):
+            if not maps():
+                break
+            time.sleep(0.5)
         look("sleepers_gone")
+        prop["nothing_mapped_at_end"] = not prop["sleepers_gone"]["maps"]
         _drop("u12")
         _drop("u13")
     # (6) Recorded: whether nss-systemd reaches us through systemd-userdbd.
@@ -1094,6 +1159,24 @@ def cmd_rereview():
                       "service_active": q("is-active", "systemd-userdbd.service"),
                       "userdb_dir": sorted(os.listdir("/run/systemd/userdb")) if os.path.isdir("/run/systemd/userdb") else None}
     return res
+
+
+def _record(user):
+    """The account's record in the machine area, or None."""
+    try:
+        with open(f"{AREA}/users/{user}.json") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _revoked():
+    """The volume-key checks in the revoked list."""
+    try:
+        with open(f"{AREA}/revoked") as f:
+            return {e.get("vkCheck") for e in json.load(f) if isinstance(e, dict)}
+    except (OSError, ValueError):
+        return set()
 
 
 def _slots(img):

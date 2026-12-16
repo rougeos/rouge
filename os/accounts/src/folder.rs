@@ -42,8 +42,39 @@ const FS_IOC_GETFLAGS: libc::c_ulong = 0x8008_6601;
 const FS_IOC_SETFLAGS: libc::c_ulong = 0x4008_6602;
 const FS_NOCOW_FL: libc::c_long = 0x0080_0000;
 
+/// The name of the user's live mapping: `home-<user>`, or `home-<user>.<n>`
+/// when it was opened while an earlier one, retired, still held the UUID
+/// that name gives (section 6.6). `home-<user>` when there is none.
 pub fn dm_name(user: &str) -> String {
-    format!("home-{user}")
+    let base = format!("home-{user}");
+    crate::dm::names()
+        .ok()
+        .and_then(|v| v.into_iter().find(|n| is_live_name(&base, n)))
+        .unwrap_or(base)
+}
+
+fn is_live_name(base: &str, n: &str) -> bool {
+    n == base || n.strip_prefix(base).and_then(|r| r.strip_prefix('.')).is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// The name a new mapping of the user's is opened under: `home-<user>`,
+/// unless a mapping has that name or the UUID libcryptsetup derives from it
+/// (a retired mapping still held keeps its UUID: the kernel refuses a
+/// second); then `home-<user>.2`, `.3`, and so on. (User names have no dot.)
+pub fn new_dm_name(user: &str) -> Res<String> {
+    let base = format!("home-{user}");
+    let mut taken = Vec::new();
+    for n in crate::dm::names()? {
+        if let Some(st) = crate::dm::state(&n)? {
+            taken.push(st.uuid);
+        }
+        taken.push(n);
+    }
+    let free = |c: &str| !taken.iter().any(|t| t == c || t.ends_with(&format!("-{c}")));
+    if free(&base) {
+        return Ok(base);
+    }
+    (2..1000).map(|i| format!("{base}.{i}")).find(|c| free(c)).ok_or_else(|| format!("{user}: no free mapping name"))
 }
 
 pub fn home_of(user: &str) -> String {
@@ -93,6 +124,26 @@ fn umount_all(target: &str, limit: Duration) -> Res<()> {
     Ok(())
 }
 
+/// The same; still busy after `limit`, detached (MNT_DETACH): gone from
+/// this namespace at once, the file system kept until its last user lets go.
+/// Returns whether it had to be detached.
+fn umount_or_detach(target: &str, limit: Duration) -> Res<bool> {
+    match umount_all(target, limit) {
+        Ok(()) => Ok(false),
+        Err(e) if e.contains(&std::io::Error::from_raw_os_error(libc::EBUSY).to_string()) => {
+            let t = CString::new(target).map_err(|_| format!("{target:?}: NUL in path"))?;
+            while mounts::is_mounted(target) {
+                // SAFETY: a valid path; a link as its last part is not followed.
+                if unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH | libc::UMOUNT_NOFOLLOW) } != 0 {
+                    return Err(format!("detach {target}: {}", std::io::Error::last_os_error()));
+                }
+            }
+            Ok(true)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn io(what: &str, e: std::io::Error) -> String {
     format!("{what}: {e}")
 }
@@ -103,7 +154,10 @@ pub fn mount_top(user: &str) -> Res<PathBuf> {
     std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
     let _ = std::fs::set_permissions(STAGE, std::fs::Permissions::from_mode(0o700));
     if !mounts::is_mounted(&st) {
-        let dev = format!("/dev/mapper/{}", dm_name(user));
+        // The kernel's node for this mapping, not the udev link: a link not
+        // yet moved off a retired mapping of the same name never gets
+        // mounted (section 6.6).
+        let dev = crate::dm::node(&dm_name(user))?;
         mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
     }
     // Private: /run is a shared mount, so without this /home/<user> (bound
@@ -179,37 +233,129 @@ pub fn ensure_locked(home: &str) -> Res<()> {
     Ok(())
 }
 
-/// Close the folder: unmount the folders and the root, then the device.
-/// Returns how long the device took to close.
-pub fn close(user: &str) -> Res<f64> {
+/// What closing a folder did (spec 26 section 6.6).
+#[derive(Debug, Default)]
+pub struct Closed {
+    /// The file system was flushed and shut down.
+    pub shut_down: bool,
+    /// Why it was not, if it was mounted here and could not be.
+    pub not_shut_down: Option<String>,
+    /// Mounts still busy after 5 s, detached instead.
+    pub detached: Vec<String>,
+    /// The mapping was still held after its mounts were gone here (another
+    /// namespace's copy of them, or a program with a file open in them):
+    /// retired under this name instead of removed.
+    pub retired: Option<String>,
+    /// Who held it, as far as /proc shows.
+    pub holders: Option<String>,
+    pub device_seconds: f64,
+}
+
+/// Close the folder (spec 26 section 6.6), whoever else holds it:
+/// 1. flush its file system and shut it down, through a mount of it here:
+///    from then on every open, read, write and mapping of it fails, in every
+///    mount of it in every namespace;
+/// 2. unmount the three folders, the root and the top level (detached if
+///    still busy after 5 s);
+/// 3. remove the mapping; if something still holds it after 3 s, replace its
+///    table with one that fails every I/O (the volume key leaves the kernel,
+///    the loop device is let go), rename it and leave its removal to the
+///    kernel, when the last holder lets go.
+/// Every step is repeatable, so a close cut short anywhere is finished by
+/// the next (the start-up pass, or the next sign-in or sign-out).
+pub fn close(user: &str) -> Res<Closed> {
     let home = home_of(user);
-    for d in ["user", "config", "apps"] {
-        umount_all(&format!("{home}/{d}"), Duration::from_secs(5))?;
+    let mut out = Closed::default();
+    std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
+    std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
+    // 1. Whichever mount of it is here: the root, or the top level (a
+    // sign-in cut short).
+    if let Some(at) = [home.clone(), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
+        match shut_down(&at) {
+            Ok(()) => out.shut_down = true,
+            Err(e) => {
+                eprintln!("{user}: the file system was not shut down: {e}");
+                out.not_shut_down = Some(e);
+            }
+        }
     }
-    umount_all(&home, Duration::from_secs(5))?;
-    unmount_top(user)?;
+    // 2.
+    for p in [format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)] {
+        if umount_or_detach(&p, Duration::from_secs(5))? {
+            out.detached.push(p);
+        }
+    }
+    let _ = std::fs::remove_dir(stage_of(user));
+    // 3.
     let t0 = Instant::now();
     let dm = dm_name(user);
     loop {
-        if !luks::is_active(&dm) {
+        let Some(st) = crate::dm::state(&dm)? else { break };
+        // Left by a retirement cut short (its table replaced, or suspended):
+        // finished, never handed to libcryptsetup.
+        if !st.only("crypt") || st.suspended {
+            out.retired = Some(retire(user)?);
             break;
         }
         match luks::deactivate(&dm) {
             Ok(()) => break,
-            Err(e) if t0.elapsed() < Duration::from_secs(10) => {
+            Err(e) if t0.elapsed() < Duration::from_secs(3) => {
                 eprintln!("{user}: {e}; retrying");
                 std::thread::sleep(Duration::from_millis(100));
             }
-            Err(e) => return Err(format!("{e} (still in use after 10 s; holders: {})", holders(user))),
+            Err(e) => {
+                let h = holders(user);
+                eprintln!("{user}: {e}: still held after 3 s (holders: {h}); retiring the mapping");
+                out.holders = Some(h);
+                out.retired = Some(retire(user)?);
+                break;
+            }
         }
     }
-    Ok(t0.elapsed().as_secs_f64())
+    out.device_seconds = t0.elapsed().as_secs_f64();
+    let _ = std::fs::remove_file(closing_mark(user));
+    Ok(out)
+}
+
+/// Flush the file system mounted at `at` and shut it down (step 1 above).
+fn shut_down(at: &str) -> Res<()> {
+    let fd = sys::open_dir_read(at)?;
+    if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
+        return Err(format!("{at}: not a btrfs file system"));
+    }
+    // Written out first on its own, so that an error here is reported as
+    // such; the shutdown freezes the file system, which flushes it again.
+    sys::syncfs(fd.as_raw_fd()).map_err(|e| io(&format!("syncfs {at}"), e))?;
+    sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))
+}
+
+/// Step 3's second half: the mapping retired under a new name. Returns it.
+fn retire(user: &str) -> Res<String> {
+    let dm = dm_name(user);
+    let to = crate::dm::retired_name(&dm);
+    crate::dm::retire(&dm, &to)?;
+    Ok(to)
+}
+
+/// Mappings retired earlier whose retirement was cut short (renamed, but
+/// with their table not yet replaced or their removal not yet asked for):
+/// finished. At every start.
+pub fn sweep_retired() -> Res<Vec<String>> {
+    let mut done = Vec::new();
+    for n in crate::dm::names()?.into_iter().filter(|n| crate::dm::is_retired(n)) {
+        match crate::dm::retire(&n, &n) {
+            Ok(Some(st)) if !st.only("error") || st.suspended => done.push(format!("{n}: retirement finished")),
+            Ok(_) => {}
+            Err(e) => done.push(format!("{n}: could not finish its retirement: {e}")),
+        }
+    }
+    Ok(done)
 }
 
 /// Processes whose mount namespace still has the folder mounted (to say
 /// why a device does not close).
 fn holders(user: &str) -> String {
-    let dev = format!("/dev/mapper/{}", dm_name(user));
+    let dev = crate::dm::state(&dm_name(user)).ok().flatten().map(|s| format!("/dev/dm-{} ", s.minor)).unwrap_or_else(|| "-".into());
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir("/proc") {
         for e in rd.flatten() {
@@ -218,7 +364,7 @@ fn holders(user: &str) -> String {
                 continue;
             }
             if let Ok(mi) = std::fs::read_to_string(format!("/proc/{pid}/mountinfo")) {
-                if mi.lines().any(|l| l.contains(&dev) || l.contains(&format!(" /home/{user} "))) {
+                if mi.lines().any(|l| l.contains(&dev) || l.contains(&format!(" /home/{user} ")) || l.contains(&format!("/mapper/home-{user} "))) {
                     let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
                     out.push(format!("{pid}:{}", comm.trim()));
                 }
@@ -266,15 +412,40 @@ pub fn is_open(user: &str) -> bool {
     luks::is_active(&dm_name(user)) || mounts::is_mounted(&home_of(user))
 }
 
-/// What an interrupted sign-in or sign-out leaves: the device open with the
-/// folder not mounted. Taken down. Returns whether anything was.
+/// What an interrupted sign-in or sign-out leaves: the mapping still there
+/// (open, or half retired) with the folder not mounted, or the folder
+/// mounted with its file system already shut down (a sign-out cut short
+/// after its first step). Taken down. Returns whether anything was.
 pub fn clear_stale(user: &str) -> Res<bool> {
     let home = home_of(user);
+    if is_closing(user) {
+        close(user)?;
+        return Ok(true);
+    }
+    // A close that ended but was cut short before it took its mark away.
+    let _ = std::fs::remove_file(closing_mark(user));
     if mounts::is_mounted(&home) || !luks::is_active(&dm_name(user)) {
         return Ok(false);
     }
     close(user)?;
     Ok(true)
+}
+
+/// Set (in memory, under /run) before a close shuts the file system down,
+/// taken away once the mapping is gone: a close cut short is seen, and the
+/// folder it leaves mounted, which gives only errors once shut down, is
+/// not taken for a signed-in one. A power cut clears it with the rest.
+fn closing_mark(user: &str) -> String {
+    format!("{CLOSING}/{user}")
+}
+
+const CLOSING: &str = "/run/rouge/accounts/closing";
+
+/// Whether a close of the folder was begun and is not finished: the mark is
+/// there, and something of the folder is (a mount here, or its mapping).
+pub fn is_closing(user: &str) -> bool {
+    std::path::Path::new(&closing_mark(user)).exists()
+        && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || luks::is_active(&dm_name(user)))
 }
 
 // --- the in-folder copy -------------------------------------------------------
@@ -525,19 +696,18 @@ impl Images for Disk {
     }
 
     fn populate(&self, user: &str, rec: &Record, secret: &[u8]) -> Res<Vec<String>> {
-        let dm = dm_name(user);
+        let dm = new_dm_name(user)?;
         let n = format!("{user}.home.new");
         Device::open(self.open_image(&n)?, &n)?.activate(&dm, secret)?;
         let r = (|| -> Res<Vec<String>> {
-            crate::util::must("mkfs.btrfs", &["-q", "-f", "-L", user, &format!("/dev/mapper/{dm}")])?;
+            crate::util::must("mkfs.btrfs", &["-q", "-f", "-L", user, &crate::dm::node(&dm)?])?;
             let top = mount_top(user)?;
-            let r = layout(&top, rec);
-            let u = unmount_top(user);
-            let entries = r?;
-            u?;
-            Ok(entries)
+            layout(&top, rec)
         })();
-        let d = luks::deactivate(&dm);
+        // Closed as at a sign-out: flushed, shut down, unmounted, the
+        // mapping removed (or retired, if something took a copy of the
+        // mount meanwhile).
+        let d = close(user);
         let entries = r?;
         d?;
         Ok(entries)
@@ -796,5 +966,160 @@ mod tests {
         // SAFETY: a valid path.
         unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH) };
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A folder made, signed in and filled as the service does it, on an
+    /// image in `dir`, with `known` written in `user`. Returns its volume key.
+    fn signed_in_folder(disk: &Disk, user: &str, known: &[u8]) -> crate::steps::VolumeKey {
+        use crate::steps::Kdf;
+        let vk = crate::steps::VolumeKey::new(crate::store::random(64).unwrap());
+        disk.begin(user, 512 << 20).unwrap();
+        let keys = disk.format(user, vk.bytes()).unwrap();
+        keys.add_slot(0, vk.bytes(), b"pw", Kdf::Fast).unwrap();
+        drop(keys);
+        let mut rec = crate::record::sample(user);
+        rec.uid = 1000;
+        disk.populate(user, &rec, b"pw").unwrap();
+        disk.commit(user).unwrap();
+        sign_in(disk, user, &vk);
+        std::fs::write(format!("{}/user/known", home_of(user)), known).unwrap();
+        vk
+    }
+
+    fn sign_in(disk: &Disk, user: &str, vk: &crate::steps::VolumeKey) {
+        disk.device(user).unwrap().activate_with_key(&new_dm_name(user).unwrap(), vk).unwrap();
+        mount_top(user).unwrap();
+        attach(user).unwrap();
+        unmount_top(user).unwrap();
+    }
+
+    /// A process in a mount namespace of its own, holding a copy of every
+    /// mount; killed when dropped, even when the test fails.
+    struct Holder(std::process::Child);
+
+    impl Holder {
+        fn new() -> Holder {
+            let c = std::process::Command::new("/usr/bin/unshare")
+                .args(["-m", "--propagation", "private", "/usr/bin/sleep", "600"])
+                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            Holder(c)
+        }
+        fn end(mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    impl Drop for Holder {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// Mappings whose name starts with `prefix`, with their tables.
+    fn mappings(prefix: &str) -> Vec<(String, Vec<String>)> {
+        crate::dm::names().unwrap().into_iter().filter(|n| n.starts_with(prefix))
+            .map(|n| { let t = crate::dm::state(&n).unwrap().map(|s| s.targets).unwrap_or_default(); (n, t) }).collect()
+    }
+
+    // Q144 (spec 26 section 6.6), on the real kernel: another mount
+    // namespace keeps a copy of a signed-in folder's mounts. Sign-out still
+    // succeeds; the holder can no longer read the folder (the file system is
+    // shut down); no mapping of the folder has a crypt target (the volume key
+    // is out of the kernel) and the name is free; the next sign-in opens the
+    // folder with its data whole, and signs out normally; once the holder
+    // ends, nothing is left mapped. A retirement cut short is finished.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_folder_held_by_another_namespace_is_closed_at_sign_out() {
+        let images = crate::store::temp_dir("q144");
+        // The service's paths, in this private namespace only.
+        for p in [HOMES, "/run/rouge/accounts"] {
+            std::fs::create_dir_all(p).unwrap();
+            mount(Some("tmpfs"), p, Some("tmpfs"), 0, None).unwrap();
+        }
+        let disk = Disk { home: images.clone() };
+        let user = "q144u";
+        let vk = signed_in_folder(&disk, user, b"the known content");
+        let known = format!("{}/user/known", home_of(user));
+        // The holder: a mount namespace of its own, a copy of every mount.
+        let holder = Holder::new();
+        let through = format!("/proc/{}/root{known}", holder.0.id());
+        assert_eq!(std::fs::read(&through).unwrap(), b"the known content", "the holder's copy, before");
+        let c = close(user).unwrap();
+        assert!(c.shut_down && c.retired.is_some(), "{c:?}");
+        assert!(!is_open(user), "still open: {c:?}");
+        let r = std::fs::read(&through);
+        assert!(r.is_err(), "the holder still reads the folder: {r:?}");
+        let maps = mappings(&format!("{}.", dm_name(user)));
+        assert!(!maps.is_empty() && maps.iter().all(|(_, t)| t == &["error".to_string()]), "{maps:?}");
+        // The next sign-in, while the holder lives: the data whole.
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
+        std::fs::write(format!("{}/user/after", home_of(user)), b"x").unwrap();
+        let c2 = close(user).unwrap();
+        assert!(c2.shut_down && c2.retired.is_none(), "the second sign-out: {c2:?}");
+        // The holder ends: the retired mapping goes with it.
+        holder.end();
+        let t0 = Instant::now();
+        while !mappings(&dm_name(user)).is_empty() && t0.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(mappings(&dm_name(user)).is_empty(), "left mapped: {:?}", mappings(&dm_name(user)));
+        // A retirement cut short after its suspend, then one renamed before
+        // its table was replaced: finished by the next close and by the sweep.
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(format!("{}/user/after", home_of(user))).unwrap(), b"x");
+        let holder = Holder::new();
+        for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
+            umount_all(&p, Duration::from_secs(5)).unwrap();
+        }
+        crate::dm::suspend(&dm_name(user), true).unwrap();
+        let c3 = close(user).unwrap();
+        assert!(c3.retired.is_some(), "{c3:?}");
+        assert!(mappings(&format!("{}.", dm_name(user))).iter().all(|(_, t)| t == &["error".to_string()]));
+        sign_in(&disk, user, &vk);
+        for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
+            umount_all(&p, Duration::from_secs(5)).unwrap();
+        }
+        let renamed = crate::dm::retired_name(&dm_name(user));
+        crate::dm::rename(&dm_name(user), &renamed).unwrap();
+        assert_eq!(crate::dm::state(&renamed).unwrap().unwrap().targets, vec!["crypt".to_string()]);
+        let swept = sweep_retired().unwrap();
+        assert!(swept.iter().any(|l| l.contains(&renamed)), "{swept:?}");
+        // Nothing holds this one (the holder predates its sign-in): removed.
+        let left = crate::dm::state(&renamed).unwrap();
+        assert!(left.as_ref().is_none_or(|st| st.only("error")), "{left:?}");
+        holder.end();
+        let t0 = Instant::now();
+        while !mappings(&dm_name(user)).is_empty() && t0.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(mappings(&dm_name(user)).is_empty(), "left mapped: {:?}", mappings(&dm_name(user)));
+        // The image is whole: one more sign-in reads both files.
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
+        // A sign-out cut short after its shutdown: the folder still mounted
+        // here, giving errors. Seen as stale, and taken down.
+        assert!(!is_closing(user));
+        std::fs::create_dir_all(CLOSING).unwrap();
+        std::fs::write(closing_mark(user), b"").unwrap();
+        shut_down(&home_of(user)).unwrap();
+        assert!(is_closing(user), "a close cut short not seen as such");
+        assert!(clear_stale(user).unwrap());
+        assert!(!is_open(user) && mappings(&dm_name(user)).is_empty(), "{:?}", mappings(&dm_name(user)));
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
+        let c4 = close(user).unwrap();
+        assert!(c4.retired.is_none(), "{c4:?}");
+        assert!(!std::path::Path::new(&closing_mark(user)).exists());
+        for p in ["/run/rouge/accounts", HOMES] {
+            let t = CString::new(p).unwrap();
+            // SAFETY: a valid path.
+            unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH) };
+        }
+        let _ = std::fs::remove_dir_all(&images);
     }
 }
