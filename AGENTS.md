@@ -50,7 +50,7 @@ Every core decision is recorded clearly enough to be published. The project will
 - Keep files inside the project folder. VM images, downloads, caches, scratch files and build outputs go under the gitignored `build/`, not in the home folder, the Library, or temp locations.
 - Do not install anything on the Mac itself without the owner's approval. Installing inside an OrbStack machine, a container or a VM is fine.
 - If something must live outside the project folder, say so in your report, with its location and size, so it can be removed later.
-- Do not build Chromium from source on the owner's Mac (owner, 2026-12-15: "Chromium is very heavy to build, so let's not do this on this machine just now"). Work that needs web content uses prebuilt engine binaries. If a from-source build becomes necessary, the orchestrator proposes a plan to the owner first (where it builds, how long, what it costs).
+- Do not build Chromium from source on the owner's Mac (owner, 2026-12-15: "Chromium is very heavy to build, so let's not do this on this machine just now"). Work that needs web content uses prebuilt engine binaries. If a from-source build becomes necessary, the orchestrator proposes a plan to the owner first (where it builds, how long, what it costs). The owner will provide a dedicated build machine for Chromium when that point comes.
 
 ## Notes and memory
 
