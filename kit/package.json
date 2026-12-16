@@ -8,11 +8,14 @@
     "packages/react",
     "packages/style",
     "packages/live-query",
-    "apps/demo"
+    "apps/demo",
+    "packages/canvas",
+    "apps/canvas"
   ],
   "scripts": {
     "typecheck": "tsc -p .",
-    "test:style": "npm test -w @rouge-kit/style"
+    "test:style": "npm test -w @rouge-kit/style",
+    "test:canvas": "npm test -w @rouge-kit/canvas"
   },
   "dependencies": {
     "clsx": "2.1.1",

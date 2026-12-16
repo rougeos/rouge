@@ -265,11 +265,41 @@ def t_single():
         a.stop()
 
 
-TESTS = {"inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_canvas():
+    """The canvas (apps/canvas): `kit-canvas snapshot` renders every entry of its own in light and
+    dark with none failing, and an entry that throws makes it fail while the others still render."""
+    import shutil, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    cli = os.path.join(kit, "packages", "canvas", "node", "cli.mjs")
+    out = os.path.join(RESULTS, "canvas")
+    shutil.rmtree(out, ignore_errors=True)
+    t = time.time()
+    p = subprocess.run([NODE, cli, "snapshot", os.path.join(kit, "apps", "canvas"), "--out", out], cwd=kit, capture_output=True, text=True, timeout=300)
+    idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
+    shots = [r for r in idx.get("results", []) if os.path.exists(os.path.join(out, r["light"])) and os.path.exists(os.path.join(out, r["dark"]))]
+    check("canvas.snapshot", p.returncode == 0 and idx.get("entries", 0) >= 10 and idx.get("failed") == 0 and len(shots) == idx.get("entries"),
+          {"exit": p.returncode, "entries": idx.get("entries"), "failed": idx.get("failed"), "ms_per_entry": idx.get("msPerEntry"),
+           "s": round(time.time() - t, 1), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
+    broken = tempfile.mkdtemp(prefix="canvas-broken-")
+    try:
+        shutil.copy(os.path.join(kit, "packages", "canvas", "test", "broken.canvas.txt"), os.path.join(broken, "broken.canvas.tsx"))
+        bout = os.path.join(broken, "out")
+        p = subprocess.run([NODE, cli, "snapshot", broken, "--out", bout], cwd=kit, capture_output=True, text=True, timeout=120)
+        idx = json.load(open(os.path.join(bout, "index.json"))) if os.path.exists(os.path.join(bout, "index.json")) else {}
+        res = {r["title"]: r for r in idx.get("results", [])}
+        err = (res.get("Throws") or {}).get("error") or ""
+        check("canvas.throwing-entry", p.returncode != 0 and idx.get("failed") == 1 and "throws on purpose" in err
+              and res.get("Fine", {}).get("error") is None,
+              {"exit": p.returncode, "failed": idx.get("failed"), "error": err[:120]})
+    finally:
+        shutil.rmtree(broken, ignore_errors=True)
+
+
+TESTS = {"canvas": t_canvas, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

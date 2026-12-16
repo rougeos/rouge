@@ -2,7 +2,7 @@
 # The conformance suite in one command (Linux, inside the build machine): builds the demo's
 # production bundle, starts a headless session at scale 1, runs tests/conformance/run.py with
 # any arguments given, and stops the session.
-#   tests/conformance/run.sh [--only inspect,accessibility,functional,screens,single]
+#   tests/conformance/run.sh [--only inspect,accessibility,functional,screens,canvas,single]
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"

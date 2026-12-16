@@ -147,6 +147,24 @@ function syncInput(node: HostNode, value: unknown) {
 
 let currentPriority: number = NoEventPriority;
 
+/** A key that no focused element used: a window-level shortcut (docs/protocol.md, `key`). */
+export interface KeyPress {
+  /** The character typed, or a named key (`ArrowUp`, `Enter`, `Escape`, …). */
+  key: string;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+  ctrl: boolean;
+}
+const keyListeners = new Set<(e: KeyPress) => void>();
+
+/** Listen to window-level keys; returns the function that stops listening. */
+export function addKeyListener(fn: (e: KeyPress) => void): () => void {
+  keyListeners.add(fn);
+  return () => keyListeners.delete(fn);
+}
+
 function dispatch(json: string) {
   const m = JSON.parse(json);
   if (m.t === "presented") {
@@ -156,6 +174,19 @@ function dispatch(json: string) {
   }
   if (m.t === "closed") process.exit(0);
   if (m.t === "error") return log("[react] host error:", m.message);
+  if (m.t === "key") {
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
+      for (const l of [...keyListeners]) l(e);
+    } catch (e) {
+      log("[react] key handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
   const node = nodes.get(m.id);
   if (!node) return;
   const p = node.props;

@@ -1,0 +1,50 @@
+// Snapshot mode (kit-canvas snapshot): the stage alone, one entry at a time, at the entry's
+// preferred size and background. The snapshot command drives it through the inspect interface
+// only: it reads `snap-info`, takes a picture of `canvas-frame` in light and dark, and presses
+// `snap-next`.
+import { useCallback, useState } from "react";
+import { useEntries } from "./Canvas.tsx";
+import { Frame, frameSize } from "./Stage.tsx";
+import { DEFAULTS } from "./state.ts";
+import type { EntryFile } from "./entries.ts";
+import { matchesOnly } from "@rouge-kit/canvas/node/discover";
+
+/** Free-size entries are pictured at this size. */
+const FREE: [number, number] = [800, 600];
+
+export function SnapshotCanvas({ files, only }: { files: EntryFile[]; only?: string }) {
+  const { loaded, version } = useEntries(files);
+  const items = loaded.items.filter((i) => matchesOnly(only, i));
+  const [at, setAt] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [ready, setReady] = useState<Record<string, boolean>>({});
+  const item = items[at];
+  const onError = useCallback((e: Error | null) => {
+    if (item) setErrors((x) => ({ ...x, [item.id]: e ? `${e.message}\n${(e.stack ?? "").split("\n").slice(1, 6).join("\n")}` : "" }));
+  }, [item?.id]);
+  const onReady = useCallback((r: boolean) => { if (item) setReady((x) => ({ ...x, [item.id]: r })); }, [item?.id]);
+  const loadedYet = version > 0;
+  const size = item ? frameSize(item, DEFAULTS) ?? FREE : FREE;
+  const info = {
+    loaded: loadedYet,
+    done: loadedYet && at >= items.length,
+    index: at,
+    total: items.length,
+    fileErrors: loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
+    ...(item ? { id: item.id, title: item.title, group: item.group, file: item.rel, size, ready: !!ready[item.id], error: errors[item.id] || null } : {}),
+  };
+  const settings = { ...DEFAULTS, size: frameSize(item ?? ({ entry: {} } as any), DEFAULTS) ? "preferred" as const : "800x600" as const };
+  return (
+    <view className="flex flex-col w-full h-full bg-surface-1">
+      <view className="flex flex-row" style={{ h: 4 }}>
+        <view testID="snap-info" role="status" aria-label={JSON.stringify(info)} style={{ w: 4, h: 4 }} />
+        <view testID="snap-next" role="button" aria-label="Next entry" onPress={() => setAt((a) => a + 1)} style={{ w: 4, h: 4 }} />
+      </view>
+      {item ? (
+        <view className="flex flex-row" style={{ w: size[0], h: size[1] }}>
+          <Frame key={item.id} item={item} settings={settings} version={version} onError={onError} onReady={onReady} />
+        </view>
+      ) : null}
+    </view>
+  );
+}

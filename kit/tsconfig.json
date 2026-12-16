@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src"]
+  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries"]
 }

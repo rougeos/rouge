@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Opens the canvas on the GPU VM's display, with hot reload from edits made on this machine.
+#
+#   kit/apps/canvas/dev/open [--painter cpu|gpu|gl|auto] [--scale 1|2|auto] [folder...]
+#
+# Folders to show default to kit/. Steps: start the VM if it is not running (and remember that
+# this script started it), copy kit/ and the folders onto the guest's own disk, build what is
+# stale there, start a compositor on the VM's display with the canvas full screen, then keep
+# copying edits made here into the guest (dev/sync-watch.mjs), so the canvas reloads them.
+# `stop` undoes all of it. Logs: build/canvas/ on this machine, ~/.kit-canvas/ in the guest.
+source "$(dirname "$0")/lib.sh"
+
+painter=${CANVAS_PAINTER:-cpu}
+scale=auto
+folders=()
+while (( $# )); do
+  case $1 in
+    --painter) painter=$2; shift 2 ;;
+    --scale) scale=$2; shift 2 ;;
+    -h|--help) sed -n 2,11p "$0"; exit 0 ;;
+    *) [[ -d $1 ]] || die "not a folder: $1"; folders+=("$(cd "$1" && pwd)"); shift ;;
+  esac
+done
+(( ${#folders[@]} )) || folders=("$KIT")
+
+if [[ -f $CANVAS_STATE/sync.pid ]] && kill -0 "$(cat "$CANVAS_STATE/sync.pid")" 2>/dev/null; then
+  die "the canvas is already open (kit/apps/canvas/dev/stop first)"
+fi
+
+t0=$(date +%s)
+case $(vm_status) in
+  started) ;;
+  *)
+    clog "starting the VM"
+    "$GPU_VM_SCRIPTS/start"
+    touch "$CANVAS_STATE/started-vm"
+    ;;
+esac
+wake_display
+
+clog "copying kit/ to the guest"
+sync_kit
+guest_folders=()
+maps=("$KIT=$GUEST_KIT")
+for f in "${folders[@]}"; do
+  g=$(guest_path_for "$f")
+  guest_folders+=("$g")
+  case $f/ in
+    "$KIT"/*) ;;
+    *) clog "copying $f to the guest"; sync_ext "$f"; maps+=("$f=$g") ;;
+  esac
+done
+
+clog "building what is stale in the guest"
+guest_ssh "bash -s -- $GUEST_KIT" < "$CANVAS_DEV/guest-build.sh"
+
+clog "starting the canvas (painter: $painter)"
+guest_ssh "bash -s -- start $GUEST_KIT $painter $scale ${guest_folders[*]}" < "$CANVAS_DEV/guest-canvas.sh"
+
+# Keep copying edits into the guest.
+ssh_json=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' ssh $(ssh_opts) "$GUEST_USER@127.0.0.1")
+CANVAS_SSH=$ssh_json nohup node "$CANVAS_DEV/sync-watch.mjs" "${maps[@]}" > "$CANVAS_STATE/sync.log" 2>&1 < /dev/null &
+echo $! > "$CANVAS_STATE/sync.pid"
+
+clog "open in $(( $(date +%s) - t0 )) s: the canvas is on the VM's display (the UTM window)"
+clog "edits under ${folders[*]} reach it as you save; stop with kit/apps/canvas/dev/stop"

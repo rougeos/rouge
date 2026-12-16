@@ -195,6 +195,13 @@ pub enum Event {
     Presented { seq: u64, ms: f64 },
     #[serde(rename = "error")]
     Error { message: String },
+    /// A key that no focused element used (a window-level shortcut). `key` is the character
+    /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
+    /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
+    /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
+    /// on macOS, Control elsewhere).
+    #[serde(rename = "key")]
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,

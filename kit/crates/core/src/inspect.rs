@@ -67,12 +67,18 @@ pub trait Inspector: Send + Sync {
     fn tree(&self) -> Result<InspectNode, String>;
     /// Performs an action on the node with this id.
     fn act(&self, id: &str, action: Action) -> Result<(), String>;
-    /// Writes an image of the window's content to `path` (PNG).
-    fn snapshot(&self, path: &str) -> Result<(), String>;
+    /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
+    /// area `[x, y, width, height]` in window points.
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String>;
     /// Waits until nothing is animating and no work is pending, or `timeout_s` passes.
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String>;
     /// How many frames have been presented.
     fn frames(&self) -> Result<u64, String>;
+    /// Draws the window in the light (`Some(false)`) or dark (`Some(true)`) appearance, or
+    /// follows the system again (`None`). Stands in for the desktop's colour-scheme signal.
+    fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
+        Err("this backend cannot switch the appearance".into())
+    }
 }
 
 /// Answers one request line.
@@ -89,7 +95,32 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "snapshot" => {
-                ins.snapshot(&s("path").ok_or("snapshot needs a path")?)?;
+                // The area: a node's bounds (`id`), a rectangle (`rect`), or the whole window.
+                let area = if let Some(id) = s("id") {
+                    let tree = ins.tree()?;
+                    let n = tree.find(&id).ok_or_else(|| format!("no node {id}"))?;
+                    Some(n.bounds)
+                } else if let Some(r) = v.get("rect").and_then(Value::as_array) {
+                    let at = |i: usize| r.get(i).and_then(Value::as_f64).map(|x| x as f32).ok_or("rect is [x, y, width, height]");
+                    Some([at(0)?, at(1)?, at(2)?, at(3)?])
+                } else {
+                    None
+                };
+                if let Some(a) = area
+                    && (a[2] <= 0.0 || a[3] <= 0.0)
+                {
+                    return Err("the area to snapshot is empty".into());
+                }
+                ins.snapshot(&s("path").ok_or("snapshot needs a path")?, area)?;
+                Ok(json!(true))
+            }
+            "appearance" => {
+                let dark = match v.get("dark") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(*b),
+                    Some(o) => return Err(format!("appearance: dark is true, false or null, not {o}")),
+                };
+                ins.appearance(dark)?;
                 Ok(json!(true))
             }
             "idle" => {

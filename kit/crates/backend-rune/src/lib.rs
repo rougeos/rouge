@@ -99,9 +99,44 @@ fn rune_args(w: &WindowSpec) -> Vec<String> {
     args
 }
 
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+/// Registers the font files of one role and returns the first family they declare.
+fn register_fonts(role: &str, files: &[String]) -> Option<String> {
+    let mut first = None;
+    for f in files {
+        match std::fs::read(f) {
+            Ok(bytes) => {
+                let families = rune::text::add_font(bytes);
+                if families.is_empty() {
+                    eprintln!("kit: {role} font {f}: not a font the renderer can read");
+                }
+                if first.is_none() {
+                    first = families.into_iter().next();
+                }
+            }
+            Err(e) => eprintln!("kit: {role} font {f}: {e}"),
+        }
+    }
+    first
+}
+
 fn run_loop(w: WindowSpec) {
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
-    let spec = AppSpec::<Host> { poll: Some(view::poll), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
+    // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
+    let interface = register_fonts("interface", &w.fonts.interface);
+    let code = register_fonts("code", &w.fonts.code);
+    if interface.is_some() || code.is_some() {
+        let (sans, mono) = spec.families;
+        spec.families = (
+            interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
+            code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
+        );
+    }
     let app = App::new(spec).args(rune_args(&w));
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect

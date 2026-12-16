@@ -1,0 +1,246 @@
+// kit-canvas snapshot: every entry (or those matching --only) rendered to PNG files in light and
+// dark at its preferred size, with no window on screen, through the framework's inspect
+// interface only (docs/backend.md). Writes index.json and index.html (a contact sheet) to --out.
+//
+// How: the canvas app is bundled in snapshot mode with the entry files found under the folders,
+// started in a headless Wayland session of its own (sway with an output sized for the largest
+// stage, never on screen; any session already running is left alone), and driven entry by entry: read `snap-info`, wait until the
+// entry is idle, take a picture of `canvas-frame`, switch the appearance, take another, press
+// `snap-next`. Linux only, like the renderer's headless session.
+import { build } from "esbuild";
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
+import { createConnection } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { entriesModule } from "./discover.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const KIT = resolve(here, "../../..");
+const APP = join(KIT, "apps/canvas");
+const VIRTUAL = "virtual:canvas-entries";
+
+/** The largest stage size plus the info row: the snapshot window's size in points. */
+const WINDOW = [1940, 1100];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (s) => process.stderr.write(`[snapshot] ${s}\n`);
+
+// ------------------------------------------------------------------ the bundle
+
+async function bundleCanvas(folders, outfile) {
+  const t0 = performance.now();
+  const r = await build({
+    entryPoints: [join(APP, "src/main.tsx")],
+    outfile,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "es2023",
+    jsx: "automatic",
+    jsxImportSource: "@rouge-kit/react",
+    define: { "process.env.NODE_ENV": '"production"' },
+    external: ["bun:sqlite", "bun:jsc", "node:*"],
+    banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+    nodePaths: [join(KIT, "node_modules")],
+    plugins: [
+      {
+        name: "canvas-entries",
+        setup(b) {
+          b.onResolve({ filter: /^virtual:canvas-entries$/ }, () => ({ path: VIRTUAL, namespace: "canvas" }));
+          b.onLoad({ filter: /.*/, namespace: "canvas" }, () => ({ contents: entriesModule(folders, { hot: false }), loader: "js", resolveDir: KIT }));
+        },
+      },
+      styleCompilerEsbuild({ css: join(APP, "src/app.css") }),
+    ],
+    logLevel: "error",
+  });
+  return { ms: Math.round(performance.now() - t0), warnings: r.warnings.length };
+}
+
+// ------------------------------------------------------------------ the session
+
+function startSession(dir, scale) {
+  const xdg = join(dir, "xdg");
+  mkdirSync(xdg, { recursive: true, mode: 0o700 });
+  const [w, h] = WINDOW.map((v) => Math.ceil(v * scale) + 64);
+  writeFileSync(join(dir, "sway.conf"), `output HEADLESS-1 resolution ${w}x${h} scale ${scale} bg #808080 solid_color\ndefault_border none\nfocus_follows_mouse no\nfor_window [title=".*"] floating enable, move position 0 0\n`);
+  const env = { ...process.env, XDG_RUNTIME_DIR: xdg, WLR_BACKENDS: "headless", WLR_LIBINPUT_NO_DEVICES: "1", WLR_RENDERER: "pixman" };
+  delete env.DISPLAY;
+  delete env.WAYLAND_DISPLAY;
+  const sway = spawn("sway", ["-c", join(dir, "sway.conf")], { env, stdio: "ignore", detached: true });
+  return {
+    async ready() {
+      for (let i = 0; i < 100; i++) {
+        const sock = readdirSync(xdg).find((f) => /^wayland-\d+$/.test(f));
+        if (sock) return { XDG_RUNTIME_DIR: xdg, WAYLAND_DISPLAY: sock };
+        if (sway.exitCode !== null) break;
+        await sleep(100);
+      }
+      throw new Error("the headless compositor (sway) did not start; is sway installed?");
+    },
+    stop: () => { try { process.kill(-sway.pid); } catch {} },
+  };
+}
+
+// ------------------------------------------------------------------ the inspect interface
+
+function call(path, req, timeoutMs = 30000) {
+  return new Promise((resolveP, reject) => {
+    const s = createConnection(path);
+    let buf = "";
+    const t = setTimeout(() => { s.destroy(); reject(new Error(`${req.op}: no answer in ${timeoutMs} ms`)); }, timeoutMs);
+    s.on("connect", () => s.write(JSON.stringify(req) + "\n"));
+    s.on("data", (d) => {
+      buf += d;
+      const i = buf.indexOf("\n");
+      if (i < 0) return;
+      clearTimeout(t);
+      s.end();
+      const r = JSON.parse(buf.slice(0, i));
+      if ("error" in r) reject(new Error(`${req.op}: ${r.error}`));
+      else resolveP(r.ok);
+    });
+    s.on("error", (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+function findNode(n, id) {
+  if (n.id === id) return n;
+  for (const c of n.children ?? []) {
+    const f = findNode(c, id);
+    if (f) return f;
+  }
+  return null;
+}
+
+async function info(sock) {
+  const tree = await call(sock, { op: "tree" });
+  const n = findNode(tree, "snap-info");
+  return n?.label ? JSON.parse(n.label) : null;
+}
+
+async function waitFor(sock, pred, ms, what) {
+  const end = Date.now() + ms;
+  let last = null;
+  while (Date.now() < end) {
+    try { last = await info(sock); } catch { last = null; }
+    if (last && pred(last)) return last;
+    await sleep(40);
+  }
+  throw new Error(`timed out waiting for ${what}${last ? ` (last: ${JSON.stringify(last).slice(0, 200)})` : ""}`);
+}
+
+/** Waits for the window to settle; an entry that loops never does, so a timeout is not fatal. */
+async function settle(sock, s) {
+  try { await call(sock, { op: "idle", timeout: s }, (s + 5) * 1000); return true; } catch { return false; }
+}
+
+// ------------------------------------------------------------------ the run
+
+const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+
+export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false }) {
+  const t0 = performance.now();
+  mkdirSync(out, { recursive: true });
+  const work = mkdtempSync(join(tmpdir(), "kit-canvas-snap-"));
+  const bundle = join(work, "canvas.mjs");
+  const b = await bundleCanvas(folders, bundle);
+  log(`bundled the canvas and its entries in ${b.ms} ms`);
+
+  const session = startSession(work, scale);
+  const sessionEnv = await session.ready();
+  const sock = join(work, "inspect.sock");
+  const app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`], {
+    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", RUNE_CPU_FIRST: process.env.RUNE_CPU_FIRST ?? "only" },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let appLog = "";
+  app.stderr.on("data", (d) => { appLog += d; });
+  const results = [];
+  let fileErrors = [];
+  let failure = null;
+  try {
+    for (let i = 0; i < 200 && !existsSync(sock); i++) await sleep(50);
+    if (!existsSync(sock)) throw new Error("the canvas did not open its inspect socket");
+    let cur = await waitFor(sock, (x) => x.loaded, timeout * 1000, "the entries to load");
+    fileErrors = cur.fileErrors ?? [];
+    const tStart = performance.now();
+    const used = new Set();
+    while (!cur.done) {
+      const te = performance.now();
+      cur = await waitFor(sock, (x) => x.ready || x.error || x.done, 10000, `the fixture of ${cur.id}`).catch(() => cur);
+      let name = `${slug(cur.group)}--${slug(cur.title)}`;
+      while (used.has(name)) name += "-";
+      used.add(name);
+      const shots = {};
+      let idle = true;
+      for (const mode of ["light", "dark"]) {
+        await call(sock, { op: "appearance", dark: mode === "dark" });
+        idle = (await settle(sock, 3)) && idle;
+        const file = `${name}.${mode}.png`;
+        await call(sock, { op: "snapshot", path: join(out, file), id: "canvas-frame" });
+        shots[mode] = file;
+      }
+      const after = await info(sock);
+      const error = after?.error || (!cur.ready && !cur.error ? "its fixture never became ready" : cur.error) || null;
+      results.push({ id: cur.id, title: cur.title, group: cur.group, file: cur.file, size: cur.size, light: shots.light, dark: shots.dark, error, settled: idle, ms: Math.round(performance.now() - te) });
+      log(`${error ? "FAIL" : "ok  "} ${cur.group} / ${cur.title} (${Math.round(performance.now() - te)} ms${idle ? "" : ", still moving"})${error ? `: ${error.split("\n")[0]}` : ""}`);
+      const index = cur.index;
+      await call(sock, { op: "act", id: "snap-next" });
+      cur = await waitFor(sock, (x) => x.index !== index, 10000, "the next entry");
+    }
+    const perEntry = results.length ? Math.round((performance.now() - tStart) / results.length) : 0;
+    const summary = {
+      folders: folders.map((f) => relative(process.cwd(), f) || "."),
+      scale,
+      entries: results.length,
+      failed: results.filter((r) => r.error).length + fileErrors.length,
+      msTotal: Math.round(performance.now() - t0),
+      msPerEntry: perEntry,
+      bundleMs: b.ms,
+      fileErrors,
+      results,
+    };
+    writeFileSync(join(out, "index.json"), JSON.stringify(summary, null, 2) + "\n");
+    writeFileSync(join(out, "index.html"), contactSheet(summary));
+    log(`${results.length} entries, ${summary.failed} failed, ${perEntry} ms per entry (light and dark), ${(summary.msTotal / 1000).toFixed(1)} s in all; ${join(out, "index.html")}`);
+    for (const e of fileErrors) log(`FAIL ${e.file}: ${e.message}`);
+    return summary;
+  } catch (e) {
+    failure = e;
+    log(`error: ${e.message}`);
+    log(`the canvas's output:\n${appLog.split("\n").slice(-30).join("\n")}`);
+    return { failed: 1, error: e.message };
+  } finally {
+    app.kill("SIGTERM");
+    await sleep(200);
+    session.stop();
+    if (!keep) rmSync(work, { recursive: true, force: true });
+    else log(`kept ${work}`);
+    if (failure && keep) writeFileSync(join(work, "canvas.log"), appLog);
+  }
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function contactSheet(s) {
+  let html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Canvas snapshots</title><style>
+body{font:13px/18px system-ui,sans-serif;margin:24px;background:#f5f5f5;color:#1a1a1a}
+h1{font-size:16px;margin:0 0 4px}h2{font-size:13px;color:#6b6b6b;margin:28px 0 8px;font-weight:500}
+.e{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:12px;margin:0 0 12px}
+.t{font-weight:500}.m{color:#8a8a8a}.err{color:#c53a3a;white-space:pre-wrap;font:12px/18px ui-monospace,monospace}
+.p{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}.p img{max-width:48%;height:auto;border:1px solid #e5e5e5;border-radius:6px}
+</style></head><body><h1>Canvas snapshots</h1><div class="m">${s.entries} entries, ${s.failed} failed, ${s.msPerEntry} ms per entry, scale ${s.scale}</div>`;
+  for (const e of s.fileErrors) html += `<div class="e"><div class="t">${esc(e.file)}</div><div class="err">${esc(e.message)}</div></div>`;
+  let group = null;
+  for (const r of s.results) {
+    if (r.group !== group) { group = r.group; html += `<h2>${esc(group)}</h2>`; }
+    html += `<div class="e"><span class="t">${esc(r.title)}</span> <span class="m">${esc(r.file)} · ${r.size.join("×")}</span>`;
+    if (r.error) html += `<div class="err">${esc(r.error)}</div>`;
+    html += `<div class="p"><img src="${esc(r.light)}" alt="light"><img src="${esc(r.dark)}" alt="dark"></div></div>`;
+  }
+  return html + "</body></html>\n";
+}

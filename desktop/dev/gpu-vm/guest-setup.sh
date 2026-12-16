@@ -16,6 +16,11 @@ dnf -y install --skip-unavailable --setopt=install_weak_deps=False \
   systemd-devel libseat-devel fontconfig-devel freetype-devel \
   dejavu-sans-fonts google-noto-sans-fonts
 
+# The app framework (kit/) and its canvas (kit/apps/canvas/dev/open): Node 26, the native
+# module's build dependencies, and the test tools for checks inside the guest.
+dnf -y install --skip-unavailable --setopt=install_weak_deps=False \
+  nodejs26 nodejs26-npm dbus-devel at-spi2-core wtype python3 inotify-tools
+
 systemctl enable --now qemu-guest-agent
 
 # seatd lets the SSH user drive the DRM/KMS display and input without a

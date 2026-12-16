@@ -111,14 +111,28 @@ impl Inspector for RuneInspector {
         Err(last)
     }
 
-    fn snapshot(&self, path: &str) -> Result<(), String> {
+    fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
+        // The same override as the `appearance` request: the view runs again with it.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            s.dark_override = dark;
+            true
+        });
+        Ok(())
+    }
+
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
         // Rune writes snapshots only under the working or temporary directory; ours take any
         // path, so render to a temporary file and move it.
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let tmp = std::env::temp_dir().join(format!("kit-snapshot-{}-{n}.png", std::process::id()));
         let tmp_s = tmp.to_str().ok_or("temporary path is not UTF-8")?;
-        self.call("snap", json!({"path": tmp_s}), Duration::from_secs(20))?;
+        let mut params = json!({"path": tmp_s});
+        if let Some(a) = area {
+            params["rect"] = json!(a);
+        }
+        self.call("snap", params, Duration::from_secs(20))?;
         let r = std::fs::copy(&tmp, path).map(|_| ()).map_err(|e| format!("snapshot to {path}: {e}"));
         let _ = std::fs::remove_file(&tmp);
         r

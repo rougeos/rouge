@@ -9,11 +9,13 @@ use serde_json::{Value, json};
 #[derive(Default)]
 struct Fake {
     acted: Mutex<Vec<(String, Action)>>,
+    snaps: Mutex<Vec<(String, Option<[f32; 4]>)>>,
 }
 
 impl Inspector for Fake {
     fn tree(&self) -> Result<InspectNode, String> {
         Ok(InspectNode {
+            id: Some("root".into()),
             role: "group".into(),
             bounds: [0.0, 0.0, 100.0, 50.0],
             children: vec![InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() }],
@@ -27,7 +29,8 @@ impl Inspector for Fake {
         self.acted.lock().unwrap().push((id.into(), action));
         Ok(())
     }
-    fn snapshot(&self, _path: &str) -> Result<(), String> {
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+        self.snaps.lock().unwrap().push((path.into(), area));
         Ok(())
     }
     fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
@@ -52,6 +55,19 @@ fn answers_each_op() {
     assert_eq!(handle(&f, r#"{"op":"idle","timeout":1}"#), json!({"ok": true}));
     assert!(handle(&f, r#"{"op":"snapshot"}"#)["error"].is_string());
     assert!(handle(&f, "garbage")["error"].is_string());
+    // Snapshots: the window, a rectangle, a node's bounds; an empty or unknown node is refused.
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"a.png"}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"b.png","rect":[1,2,3,4]}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"c.png","id":"root"}"#), json!({"ok": true}));
+    assert!(handle(&f, r#"{"op":"snapshot","path":"d.png","id":"inc"}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"snapshot","path":"e.png","id":"nothing"}"#)["error"].is_string());
+    assert_eq!(
+        *f.snaps.lock().unwrap(),
+        vec![("a.png".to_string(), None), ("b.png".to_string(), Some([1.0, 2.0, 3.0, 4.0])), ("c.png".to_string(), Some([0.0, 0.0, 100.0, 50.0]))]
+    );
+    // The appearance: this stand-in does not implement it, so the default refuses.
+    assert!(handle(&f, r#"{"op":"appearance","dark":true}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"appearance","dark":"yes"}"#)["error"].is_string());
     let t = f.tree().unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
 }

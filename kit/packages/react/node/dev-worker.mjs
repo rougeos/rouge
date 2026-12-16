@@ -23,6 +23,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const entry = workerData.entry;
 const appDir = dirname(entry);
 const JSX_SOURCE = "@rouge-kit/react";
+// Options for hosts built on dev mode (the canvas, kit/packages/canvas):
+// - refreshDirs: folders whose .tsx modules get React Fast Refresh (default: the app's folder);
+// - bubble: a RegExp source; matching modules do not accept their own updates, so an update
+//   reaches the module that imports them (the canvas's list of entries);
+// - plugins: a module whose default export returns more Vite plugins, given workerData;
+// - watch: more folders to watch (folders outside the workspace).
+const refreshDirs = (workerData.refreshDirs ?? [appDir]).map((d) => resolve(d) + "/");
+const bubble = workerData.bubble ? new RegExp(workerData.bubble) : null;
+const extraPlugins = workerData.plugins ? await (await import(workerData.plugins)).default(workerData) : [];
 
 let pendingSave = null;
 let timer = null;
@@ -48,12 +57,13 @@ function reactRefreshForRunner() {
     enforce: "pre",
     async transform(code, id) {
       // The app's own components, not its entry module (which renders once).
-      if (!id.startsWith(appDir + "/") || !id.endsWith(".tsx") || id === entry) return null;
+      if (!refreshDirs.some((d) => id.startsWith(d)) || id.includes("/node_modules/") || !id.endsWith(".tsx") || id === entry) return null;
       const r = await transformWithOxc(code, id, { jsx: REFRESH_JSX, sourcemap: true });
+      const accept = bubble?.test(id) ? "" : `if (import.meta.hot) { import.meta.hot.accept(() => globalThis.__scheduleRefresh()); }`;
       const footer = `
 function __kit_reg(type, id) { globalThis.__RefreshRuntime.register(type, ${JSON.stringify(id)} + " " + id); }
 function __kit_sig() { return globalThis.__RefreshRuntime.createSignatureFunctionForTransform(); }
-if (import.meta.hot) { import.meta.hot.accept(() => globalThis.__scheduleRefresh()); }
+${accept}
 `;
       return { code: r.code + footer, map: r.map };
     },
@@ -68,12 +78,16 @@ const server = await createServer({
   // The root is the workspace, so watch only sources: not the Rust build output or test state.
   server: { middlewareMode: true, ws: false, watch: { ignored: ["**/target/**", "**/tests/**", "**/dist/**", "**/crates/**"] } },
   oxc: { jsx: { runtime: "automatic", importSource: JSX_SOURCE, development: true } },
-  plugins: [styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
+  plugins: [...extraPlugins, styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },
 });
-server.watcher.on("change", (file) => {
+for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
+// A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
+const saved = (file) => {
   try { pendingSave = { file: file.replace(root + "/", ""), mtime: statSync(file).mtimeMs, t: Date.now() }; } catch {}
-});
+};
+server.watcher.on("change", saved);
+server.watcher.on("add", saved);
 runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: false } });
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 await runner.import("/" + entry.replace(root + "/", ""));

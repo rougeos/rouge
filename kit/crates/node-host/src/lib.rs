@@ -11,12 +11,13 @@
 //! parses JSON; events are encoded on the drawing thread and handed to JavaScript through a
 //! thread-safe function.
 //!
-//! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH.
+//! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
+//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts).
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use kit_core::backend::{Backend, WindowSpec};
+use kit_core::backend::{Backend, Fonts, WindowSpec};
 use kit_core::protocol::{Event, Request, decode_batch};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -28,7 +29,14 @@ fn backend() -> &'static impl Backend {
 }
 
 fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
-    WindowSpec { title, width: width as f32, height: height as f32, inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()), backend_args: args }
+    WindowSpec {
+        title,
+        width: width as f32,
+        height: height as f32,
+        inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
+        fonts: Fonts::from_env(),
+        backend_args: args,
+    }
 }
 
 /// Main thread: open the window and run the drawing loop until it closes. Blocks.

@@ -381,6 +381,33 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root
 }
 
+/// Keys no focused element used go to the client as window-level shortcuts (`Event::Key`).
+/// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
+pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    use rune::Key;
+    let key = match &k.key {
+        Key::Text(t) => t.clone(),
+        Key::Command(c) => c.to_string(),
+        Key::Up => "ArrowUp".into(),
+        Key::Down => "ArrowDown".into(),
+        Key::Left => "ArrowLeft".into(),
+        Key::Right => "ArrowRight".into(),
+        Key::Enter => "Enter".into(),
+        Key::Escape => "Escape".into(),
+        Key::Tab => "Tab".into(),
+        Key::Backspace => "Backspace".into(),
+        Key::Delete => "Delete".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::PageUp => "PageUp".into(),
+        Key::PageDown => "PageDown".into(),
+        _ => return false,
+    };
+    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+    tx.live_only();
+    false
+}
+
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false
 }

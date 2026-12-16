@@ -19,9 +19,31 @@ pub struct WindowSpec {
     pub height: f32,
     /// Serve the inspect interface ([`crate::inspect`]) on this Unix socket path.
     pub inspect: Option<String>,
+    /// The fonts to draw with, when the app or the platform chooses them.
+    pub fonts: Fonts,
     /// Backend-specific flags, passed through unchanged (diagnostics only; nothing in the
     /// framework or its tests depends on them).
     pub backend_args: Vec<String>,
+}
+
+/// The two font roles of the design language (kit/design/tokens.md, "Type"): the interface
+/// font, for all text, and the code font, for monospace text (code, key caps, figures). Each
+/// is a list of font files (TrueType, OpenType or collections; variable fonts included),
+/// registered in order; the first family they declare takes the role. Empty: the backend's
+/// default for that role. Monospace text is drawn with ligatures off.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fonts {
+    pub interface: Vec<String>,
+    pub code: Vec<String>,
+}
+
+impl Fonts {
+    /// From the environment: `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`, each a list of font
+    /// file paths separated by `:`.
+    pub fn from_env() -> Fonts {
+        let list = |k: &str| std::env::var(k).ok().map(|v| v.split(':').filter(|s| !s.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+        Fonts { interface: list("KIT_FONT_INTERFACE"), code: list("KIT_FONT_CODE") }
+    }
 }
 
 pub trait Backend: Sync {

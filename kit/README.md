@@ -23,7 +23,9 @@ the working name are listed at the end of this page.
 | `packages/live-query` | `@rouge-kit/live-query`: live SQLite queries as a React hook. |
 | `packages/components` | The component library, later. A README only. |
 | `apps/demo` | The proof's demo: basics, a SQLite task list, 10,000 rows, text, motion, measurements. |
-| `apps/canvas` | The canvas for reviewing components and prototypes (spec 13, section 8.1), next. A README only. |
+| `packages/canvas` | `@rouge-kit/canvas`: what canvas entry files import (`entry`, `variants`, fake data helpers) and the command `kit-canvas` (show entries with hot reload, or render them to images headless). |
+| `apps/canvas` | The canvas for reviewing components and prototypes (spec 13, section 8.1): its window, its own entries (tokens, type, motion, the demo's pieces), and `dev/open` to show it in the Linux VM. See its README. |
+| `fonts` | `fetch.sh` downloads the interface and code fonts (Inter, Fira Code) into the gitignored `fonts/files/`; the launcher uses them when present. |
 | `design` | The design language: tokens, the component inventory, the measured gaps. |
 | `patches/rune` | Patches we carry on Rune, a note for each, and the script that builds against them. |
 | `tests` | `conformance/` (the demo driven headless), `bench/` (measurements and hot reload), `lib/` (the session, input and the client of the inspect interface), `tools/vinput` (a virtual pointer). The core's unit tests are in `crates/core/tests`, the style compiler's in `packages/style/test`. |
@@ -88,8 +90,9 @@ One command each, from `kit/`:
 | --- | --- | --- |
 | The core's unit tests | `cargo test` | nothing: no window, no display |
 | The style compiler's tests | `npm run test:style` | `npm install` |
+| The canvas's unit tests (entry discovery, fake data helpers) | `npm run test:canvas` | `npm install` |
 | Type check | `npm run typecheck` | `npm install` |
-| Conformance (the demo headless: inspect interface, accessibility tree, functional checks, screenshots in light and dark) | `tests/conformance/run.sh` (`--only single` checks the single-context variant; it needs the native module built against the patched renderer, and without it fails with that reason) | the native module, vinput, the test packages |
+| Conformance (the demo headless: inspect interface, accessibility tree, functional checks, screenshots in light and dark; the canvas: every entry snapshotted, a throwing entry fails) | `tests/conformance/run.sh` (`--only single` checks the single-context variant; it needs the native module built against the patched renderer, and without it fails with that reason) | the native module, vinput, the test packages |
 | Benchmarks (start-up, memory, interaction, clicks, a blocked script, typing, idle, sizes) | `tests/bench/bench.sh` | as above |
 | Hot reload (class, handler, new state, shared component; state kept; save to frame) | `tests/bench/hmr.sh` | as above |
 | Memory of a bare Node with a worker; frame rate while blocked | `python3 tests/bench/mem_baseline.py`; `python3 tests/bench/block_control.py` (inside a session) | as above |
