@@ -42,6 +42,16 @@ What the comparison measured, for the record: Lucide's centring is in the middle
 - Lucide is ISC licensed; its notice travels with the icons. Our twins and overrides are derived from it.
 - "For now": the choice may change, for instance if a platform licence for another set is obtained. The icon component does not depend on the set.
 
+## Refinement, 2026-12-15: the set ships with the framework
+
+The owner, the same day: "That means we will also ship the icon set as part of kit, with the filled variants + fixed icons." So the icons are not private to our own components: the framework ships the whole set (Lucide's outlines, our filled twins, our overrides) as a package of its own, for every developer who builds on it, in both the TypeScript and the Rust interface.
+
+Consequences accepted with that:
+
+- The drawing work grows from the few hundred icons a desktop needs towards the whole set. Lucide has about 2,300 icons; most of the shapes among them need a filled twin. At the trial's pace that is weeks of drafting and review, not days, so the set ships with twins for part of the icons first, and the interface says per icon whether a filled twin exists (asking for a missing one is a build error, never a silent outline).
+- The set is a public interface: icon names are stable, a corrected drawing replaces the old one under the same name, and removals follow the framework's deprecation rules.
+- Licence: Lucide's ISC notice ships with the package; our twins and overrides are derived works published under the framework's licence.
+
 ## Supersedes and superseded by
 
 Answers Q81. Completes the icon item of D62.
