@@ -33,7 +33,7 @@ The owner's words: "Let's do tiwi + patch for now, and we'll upstream once we're
 
 ## Costs and accepted consequences
 
-- We carry a patched copy of Tiwi until the change is upstream, and must keep it in step with Tiwi's releases.
+- We carry a patched copy of Tiwi until the change is upstream, and must keep it in step with Tiwi's releases. As built: a vendored copy of version 4.0.0 with the patch kept beside it as a file, since the published package holds only compiled bundles that a patch cannot be applied to cleanly; a script checks that the copy equals upstream plus the patch.
 - The Rust macro is named `tiwi`, so both languages use one name for the same idea.
 
 ## Supersedes and superseded by

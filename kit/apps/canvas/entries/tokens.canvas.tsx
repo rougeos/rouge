@@ -49,7 +49,6 @@ export const Colours = entry("Colours", () => (
     </Row>
     <Row title="Accent, inverse">
       <Swatch name="accent" className="bg-accent" />
-      <Swatch name="accent-hover" className="bg-accent-hover" />
       <Swatch name="accent-active" className="bg-accent-active" />
       <Swatch name="focus-ring" className="bg-focus-ring" />
       <Swatch name="selection" className="bg-selection" />

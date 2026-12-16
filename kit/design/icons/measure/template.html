@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Icon sets compared</title>
-<meta name="claude:search" content="A side-by-side comparison of fourteen open icon sets for a desktop interface. Each set's outline and filled icons are shown for fifty-three common concepts at a chosen size and weight, in a mock toolbar, sidebar, menu and segmented control, and magnified on a pixel grid, with measured alignment, size and weight numbers and licence facts.">
+<meta name="claude:search" content="A side-by-side comparison of fourteen open icon sets for a desktop interface, with Lucide and Tabler completed by filled twins drawn for the page and shown next to each other. Each set's outline and filled icons are shown for fifty-three common concepts at a chosen size and weight, in a mock toolbar, sidebar, menu and segmented control, and magnified on a pixel grid, with measured alignment, size and weight numbers and licence facts.">
 <style>
 /*FONTS*/
 :root{color-scheme:light dark;
@@ -111,6 +111,21 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tile i{font-style:normal;color:var(--t3);font-variant-numeric:tabular-nums}
 select{font:inherit;font-size:13px;color:var(--t1);background:var(--f2);border:0;border-radius:10px;height:28px;padding:0 8px}
 footer{margin:56px 0 40px;font-size:13px;color:var(--t3)}
+.ours{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:4px}
+.op{display:grid;grid-template-columns:auto auto;gap:2px 10px;align-items:center;justify-content:start;padding:8px 10px;border-radius:10px;background:var(--f1);color:var(--t1)}
+.op .big{display:flex;gap:6px;align-items:center}
+.op .small{display:flex;gap:6px;align-items:center;grid-column:2}
+.op .lab{grid-column:1/3;font-size:12px;line-height:16px;color:var(--t2)}
+.op .lab b{font-weight:500;color:var(--t1)}
+.our{position:relative}
+.our::after{content:"";position:absolute;right:-3px;top:-3px;width:4px;height:4px;border-radius:2px;background:var(--ac)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px}
+.scheme-light{color-scheme:light;background:var(--s1);color:var(--t1);border-radius:16px;padding:10px}
+.scheme-dark{color-scheme:dark;background:var(--s1);color:var(--t1);border-radius:16px;padding:10px}
+.vs td{text-align:center}#vsgrid td{padding-left:12px;padding-right:12px}.vs td:first-child{text-align:left}
+.vs th{text-align:center}
+.calls{columns:2 320px;font-size:13px;line-height:18px}
+.calls li{break-inside:avoid}
 ul{margin:0 0 10px;padding-left:20px;color:var(--t2);max-width:80ch}
 li{margin:3px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -121,13 +136,35 @@ li{margin:3px 0}
   <div class="ctl">Size <div class="seg" id="size"><button data-v="14">14</button><button data-v="16" aria-pressed="true">16</button><button data-v="20">20</button><button data-v="24">24</button></div></div>
   <div class="ctl">Weight <div class="seg" id="weight"><button data-v="light">Light</button><button data-v="regular" aria-pressed="true">Regular</button><button data-v="bold">Bold</button></div></div>
   <div class="ctl">Theme <div class="seg" id="theme"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-  <nav class="links"><a href="#summary">Summary</a><a href="#grid">Concepts</a><a href="#context">In context</a><a href="#alignment">Alignment</a><a href="#method">Method</a></nav>
+  <nav class="links"><a href="#ours">Our fills</a><a href="#versus">Lucide or Tabler</a><a href="#summary">Summary</a><a href="#grid">Concepts</a><a href="#context">In context</a><a href="#alignment">Alignment</a><a href="#method">Method</a></nav>
 </div></div>
 
 <div class="wrap">
 <h1>Icon sets compared</h1>
-<p class="lede">Fourteen open icon sets, judged for a quiet, dense desktop interface: 13 px text on 18 px lines, 26 px controls, icons at 14 to 16 px in secondary ink, one warm accent for selection. The two questions that matter most: does every icon come <b>filled as well as outlined, drawn as a pair</b>, and are the icons <b>consistent in alignment and optical size</b> from one to the next at small sizes.</p>
+<p class="lede">Fourteen open icon sets, and Lucide and Tabler completed with filled twins we drew, judged for a quiet, dense desktop interface: 13 px text on 18 px lines, 26 px controls, icons at 14 to 16 px in secondary ink, one warm accent for selection. The two questions that matter most: does every icon come <b>filled as well as outlined, drawn as a pair</b>, and are the icons <b>consistent in alignment and optical size</b> from one to the next at small sizes.</p>
 <p class="note">The size and weight controls above change the concept grid. Weight applies where a set has weights (Phosphor, Material Symbols) or is drawn with strokes whose width can be changed (Lucide, Tabler, Iconoir, Heroicons outline, Hugeicons, Solar linear); other sets have one weight. Inter is embedded (SIL Open Font License).</p>
+
+<section id="ours">
+<h2>Lucide with filled twins drawn by us</h2>
+<p>Lucide has no filled icons, so we drew a twin for each of the 36 shape concepts on this page, from Lucide's own geometry. <b>These are our own first drafts, not part of Lucide.</b> The rules: same 24 grid and footprint (the fill's outer edge is the outline stroke's outer edge, 2 px with round caps and joins, so nothing moves when an icon is swapped on selection); interior details become cuts through the fill <span id="gapnote"></span>; parts that sit inside the fill are knocked out with a gap; details that would clog are dropped; rays, waves and handles stay strokes. Each twin is plain filled path data built with Skia's path operations from a short construction that can be rerun when Lucide changes. Outline left, filled right; 48 and 24 px, then 16 px at real size.</p>
+<div class="ours" id="oursgrid"></div>
+<h3>Judgement calls</h3>
+<ul class="calls" id="calls"></ul>
+<h3>Lucide, adjusted</h3>
+<p>A second variant applies a few optical corrections to the outlines and their twins; everything else is plain Lucide:</p>
+<ul id="adjlist"></ul>
+</section>
+
+<section id="versus">
+<h2>Lucide with our fills, next to Tabler</h2>
+<div id="versustext"></div>
+<div class="scroll"><table class="sum vs" id="vstable"></table></div>
+<h3>The 53 concepts</h3>
+<p class="note">Outline and filled, at 16 px (real size) and 24 px. Twins we drew carry a small accent dot: all of Lucide's, and three of Tabler's (share, users, volume), which Tabler lacks.</p>
+<div class="scroll"><table class="grid" id="vsgrid"></table></div>
+<h3>In context, light and dark</h3>
+<div class="two" id="vsmocks"></div>
+</section>
 
 <section id="summary">
 <h2>Summary</h2>
@@ -202,6 +239,9 @@ function svg(i,size,sw,cls){
   const style=sw!=null?` style="--sw:${sw}"`:'';
   return `<svg viewBox="${k.slice(0,p)}" width="${size}" height="${size}" class="${sw!=null?'sw ':''}${cls||''}"${style} aria-hidden="true">${k.slice(p+1)}</svg>`;
 }
+// Twins we drew ourselves (not part of the set), marked on the page.
+const ours=(s,c)=>(s.key==='lucide-ours'||s.key==='lucide-adj')?D.ours.shapes.includes(c):s.key==='tabler-ours'?c in D.ours.tabler:false;
+const mark=(s,c,h)=>ours(s,c)?`<span class="our" title="Drawn by us">${h}</span>`:h;
 const miss=(size,t)=>`<span class="miss" style="width:${size}px;height:${size}px" title="${esc(t)}"></span>`;
 // One icon of a concept: which = 'o' or 'f'. For a pure stroke without twin, f falls back to o.
 function icon(s,c,which,size,weight){
@@ -217,13 +257,13 @@ function icon(s,c,which,size,weight){
 // ---------- summary
 const f2=(x)=>x==null?'':(+x).toFixed(2);
 function sumTable(){
-  const H=[['Set',''],['Licence','Can we ship and modify it in an MIT-licensed open-source OS?'],['Concepts','Of the 53 concepts, how many the set has'],['Filled twins','Of the shape concepts the set has, how many have a filled twin'],['Same outline','Twins whose ink box matches the outline within 0.5 px'],['Off-centre','Icons whose ink box centre is more than 0.5 px from the box centre'],['Centre spread x / y','Standard deviation of the ink box centre offset, px at 16'],['Mass spread y','Standard deviation of the vertical centre of mass, px at 16, over shapes'],['Shape size','Median ink extent over shapes, as a share of the box, ± spread, and the range'],['Weight','Ink coverage of the box over shapes, %, mean ± spread'],['Line at 16','Estimated line weight at 16 px (outline drawings), px'],['Crisp 16 / 20','Share of inked pixels at least 90% opaque, at 16 and 20 px'],['Small sizes','How small sizes are made']];
+  const H=[['Set',''],['Licence','Can we ship and modify it in an MIT-licensed open-source OS?'],['Concepts','Of the 53 concepts, how many the set has'],['Filled twins','Of the shape concepts the set has, how many have a filled twin'],['Same outline','Twins whose ink box matches the outline within 0.5 px'],['Off-centre','Icons whose ink box centre is more than 0.5 px from the box centre'],['Centre spread x / y','Standard deviation of the ink box centre offset, px at 16'],['Mass spread y','Standard deviation of the vertical centre of mass, px at 16, over shapes'],['Shape size','Median ink extent over shapes, as a share of the box, ± spread, and the range'],['Weight','Ink coverage of the box over shapes, %, mean ± spread'],['Line at 16','Estimated line weight at 16 px (outline drawings), px'],['Crisp 16 / 20','Share of inked pixels at least 90% opaque, at 16 and 20 px'],['Small sizes','How small sizes are made'],['Twin shift','Largest difference between an outline\'s ink box and its twin\'s, any edge, px at 16'],['Filled weight','Ink coverage of the filled twins, %, mean ± spread']];
   const rows=D.sets.map((s)=>{
     const m=s.m[16].summary,m20=s.m[20].summary,sh=m.shapes;
     const lic=s.facts.ok===true?'<span class="good">Yes</span>':s.facts.ok==='frozen'?'<span class="meh">4.8.0 only</span>':'<span class="bad">No</span>';
     const tw=m.fillable?`${m.twins} / ${m.fillable}`:'';
     const twc=m.twins===m.fillable?'good':m.twins===0?'bad':'meh';
-    return `<tr><td>${esc(s.label)}</td><td>${lic}</td><td class="n">${m.concepts}</td><td class="n ${twc}">${tw}</td><td class="n">${m.twins?m.twinsSameBox:'–'}</td><td class="n">${m.offCentre}</td><td class="n">${f2(m.dx.sd)} / ${f2(m.dy.sd)}</td><td class="n">${f2(sh.gy.sd)}</td><td class="n">${Math.round(sh.extent.median*100)}% ± ${Math.round(sh.extent.sd*100)} <span class="dim">(${Math.round(sh.extent.min*100)}–${Math.round(sh.extent.max*100)})</span></td><td class="n">${sh.coverage.mean.toFixed(1)} ± ${sh.coverage.sd.toFixed(1)}</td><td class="n">${f2(m.line.median)}</td><td class="n">${Math.round(m.crisp.mean)} / ${Math.round(m20.crisp.mean)}%</td><td>${esc(s.key==='fluent'?'Drawn at 16 and 20':s.key==='heroicons'?'Solid drawn at 16 and 20; outline scaled':s.key==='material-symbols'?'Optical-size axis (font); SVGs at 20, 24':s.key==='bi'?'Drawn on a 16 grid':s.key==='carbon'?'Scaled from a 32 grid':'Scaled from one drawing')}</td></tr>`;
+    return `<tr><td>${esc(s.label)}</td><td>${lic}</td><td class="n">${m.concepts}</td><td class="n ${twc}">${tw}</td><td class="n">${m.twins?m.twinsSameBox:'–'}</td><td class="n">${m.offCentre}</td><td class="n">${f2(m.dx.sd)} / ${f2(m.dy.sd)}</td><td class="n">${f2(sh.gy.sd)}</td><td class="n">${Math.round(sh.extent.median*100)}% ± ${Math.round(sh.extent.sd*100)} <span class="dim">(${Math.round(sh.extent.min*100)}–${Math.round(sh.extent.max*100)})</span></td><td class="n">${sh.coverage.mean.toFixed(1)} ± ${sh.coverage.sd.toFixed(1)}</td><td class="n">${f2(m.line.median)}</td><td class="n">${Math.round(m.crisp.mean)} / ${Math.round(m20.crisp.mean)}%</td><td>${esc(s.key==='fluent'?'Drawn at 16 and 20':s.key==='heroicons'?'Solid drawn at 16 and 20; outline scaled':s.key==='material-symbols'?'Optical-size axis (font); SVGs at 20, 24':s.key==='bi'?'Drawn on a 16 grid':s.key==='carbon'?'Scaled from a 32 grid':'Scaled from one drawing')}</td><td class="n">${m.twinEdge?f2(m.twinEdge.max):'–'}</td><td class="n">${m.twinCoverage?m.twinCoverage.mean.toFixed(1)+' ± '+m.twinCoverage.sd.toFixed(1):'–'}</td></tr>`;
   });
   $('#sum').innerHTML=`<thead><tr>${H.map(([h,t])=>`<th title="${esc(t)}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
   const F=[['Set'],['Licence'],['Latest release'],['Releases, 12 months'],['Contributors'],['Styles'],['Drawings (outline / filled)'],['Distribution'],['Drawing guide']];
@@ -238,7 +278,7 @@ function grid(){
   // The header repeats every 18 rows (a sticky header cannot work inside a sideways scroller).
   const body=D.concepts.map((c,i)=>{
     const lin=D.linear.includes(c);
-    return (i%18===0?head:'')+`<tr><td>${esc(c)}</td>${D.sets.map((s)=>{const t=table(s,z,st.weight)[c];const fo=icon(s,c,'o',z);let ff=icon(s,c,'f',z);if(t&&t[1]<0&&lin)ff=`<span class="same" title="Nothing to fill">${ff}</span>`;return `<td><span class="pair">${fo}${t?ff:''}</span></td>`}).join('')}</tr>`;
+    return (i%18===0?head:'')+`<tr><td>${esc(c)}</td>${D.sets.map((s)=>{const t=table(s,z,st.weight)[c];const fo=icon(s,c,'o',z);let ff=mark(s,c,icon(s,c,'f',z));if(t&&t[1]<0&&lin)ff=`<span class="same" title="Nothing to fill">${ff}</span>`;return `<td><span class="pair">${fo}${t?ff:''}</span></td>`}).join('')}</tr>`;
   }).join('');
   $('#cgrid').innerHTML=`<tbody>${body}</tbody>`;
   $('#fluentnote').textContent=`Fluent: its ${z<=16?16:z>=24?24:20} px drawings.`;
@@ -322,6 +362,41 @@ $('#amode').addEventListener('click',(e)=>{const b=e.target.closest('button');if
 $('#apick').addEventListener('change',(e)=>{st.apick=e.target.value;save();align()});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>align());
 new MutationObserver(()=>align()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+function oursSection(){
+  const s=setsBy['lucide-ours'],t=table(s,24,'regular');
+  $('#gapnote').textContent=`(${D.ours.gap} on the 24 grid, ${(D.ours.gap*2/3).toFixed(2)} px at 16; knock-out gap ${D.ours.knock}, ${(D.ours.knock*2/3).toFixed(1)} px at 16)`;
+  $('#oursgrid').innerHTML=D.ours.shapes.map((c)=>{const p=t[c];return `<div class="op"><span class="lab"><b>${esc(c)}</b>${D.ours.notes[c]?' *':''}</span><span class="big">${svg(p[0],48,null)}${svg(p[1],48,null)}</span><span class="big">${svg(p[0],24,null)}${svg(p[1],24,null)}</span><span class="small">${svg(p[0],16,null)}${svg(p[1],16,null)}</span></div>`}).join('');
+  $('#calls').innerHTML=Object.entries(D.ours.notes).map(([c,n])=>`<li><b>${esc(c)}</b>: ${esc(n)}</li>`).join('')+Object.entries(D.ours.tabler).filter(([,n])=>n).map(([c,n])=>`<li><b>Tabler ${esc(c)}</b>: ${esc(n)}</li>`).join('');
+  $('#adjlist').innerHTML=D.ours.adjusted.map(([c,w])=>`<li><b>${esc(c)}</b>: ${esc(w)}</li>`).join('');
+}
+function versus(){
+  const A=setsBy['lucide-ours'],B=setsBy['tabler-ours'],P=[A,B];
+  $('#versustext').innerHTML=D.versus.split('\n\n').map((p)=>`<p>${p}</p>`).join('');
+  const row=(l,f)=>`<tr><td>${l}</td>${P.map((s)=>`<td class="n">${f(s)}</td>`).join('')}</tr>`;
+  const m=(s)=>s.m[16].summary, r=(s,c)=>s.m[16].rows[c];
+  const pct=(x)=>Math.round(x*100)+'%';
+  $('#vstable').innerHTML=`<thead><tr><th></th>${P.map((s)=>`<th>${esc(s.label)}</th>`).join('')}</tr></thead><tbody>`+[
+    row('Concepts of 53',(s)=>m(s).concepts),
+    row('Filled twins (of shapes)',(s)=>`${m(s).twins} / ${m(s).fillable}`),
+    row('Twin shift, largest edge (px)',(s)=>f2(m(s).twinEdge.max)),
+    row('Off-centre by more than 0.5 px',(s)=>m(s).offCentre),
+    row('Centre spread x / y (px)',(s)=>`${f2(m(s).dx.sd)} / ${f2(m(s).dy.sd)}`),
+    row('Mass spread y (px)',(s)=>f2(m(s).shapes.gy.sd)),
+    row('Shape size, median ± spread (range)',(s)=>`${pct(m(s).shapes.extent.median)} ± ${Math.round(m(s).shapes.extent.sd*100)} (${pct(m(s).shapes.extent.min)}–${pct(m(s).shapes.extent.max)})`),
+    row('Plus / cross span',(s)=>`${pct(r(s,'plus').o.extent)} / ${pct(r(s,'close').o.extent)}`),
+    row('Outline ink coverage %',(s)=>`${m(s).shapes.coverage.mean.toFixed(1)} ± ${m(s).shapes.coverage.sd.toFixed(1)}`),
+    row('Filled ink coverage %',(s)=>`${m(s).twinCoverage.mean.toFixed(1)} ± ${m(s).twinCoverage.sd.toFixed(1)}`),
+    row('Line at 16 (px)',(s)=>f2(m(s).line.median)),
+    row('Outline icons in the set',(s)=>s.counts.outline.toLocaleString('en')),
+    row('Filled icons in the set',(s)=>s.key==='lucide-ours'?`0 upstream (${D.ours.shapes.length} ours)`:`${(s.counts.filled-Object.keys(D.ours.tabler).length).toLocaleString('en')} upstream (+${Object.keys(D.ours.tabler).length} ours)`),
+    row('Releases, 12 months',(s)=>esc(s.facts.cadence)),
+    row('Contributors',(s)=>esc(s.facts.contributors)),
+  ].join('')+'</tbody>';
+  const head=`<tr><th>Concept</th>${P.map((s)=>`<th colspan="2">${esc(s.label)}<br><span class="dim">16 px · 24 px</span></th>`).join('')}</tr>`;
+  $('#vsgrid').innerHTML='<tbody>'+D.concepts.map((c,i)=>(i%18===0?head:'')+`<tr><td>${esc(c)}</td>${P.map((s)=>[16,24].map((z)=>{const t=table(s,z,'regular')[c];let ff=mark(s,c,icon(s,c,'f',z,'regular'));if(t&&t[1]<0&&D.linear.includes(c))ff=`<span class="same">${ff}</span>`;return `<td><span class="pair">${icon(s,c,'o',z,'regular')}${t?ff:''}</span></td>`}).join('')).join('')}</tr>`).join('')+'</tbody>';
+  $('#vsmocks').innerHTML=['light','dark'].map((k)=>P.map((s)=>`<div class="scheme-${k}">${mock(s)}</div>`).join('')).join('');
+}
+oursSection();versus();
 sumTable();mocks();all();
 // The sections are built by script, so a link to one lands only once they exist.
 if(location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}

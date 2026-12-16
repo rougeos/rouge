@@ -23,7 +23,7 @@ export const linear = new Set([
 
 const sfx = (o, f) => ({ o: (n) => n + o, f: f === null ? null : (n) => n + f });
 
-export const sets = {
+const base = {
   lucide: {
     label: 'Lucide', prefix: 'lucide', ...sfx('', null),
     map: {
@@ -238,3 +238,13 @@ export const sets = {
     },
   },
 };
+
+// Our own sets, built by ../lucide-filled/build.mjs: Lucide with filled twins we drew, the same
+// with a few optical corrections, and Tabler completed with twins we drew where it has none.
+// They come first on the page.
+const ours = {
+  'lucide-ours': { label: 'Lucide + our fills', prefix: 'lucide-ours', local: true, ...sfx('', '-filled'), map: base.lucide.map },
+  'lucide-adj': { label: 'Lucide, adjusted + our fills', prefix: 'lucide-adj', local: true, ...sfx('', '-filled'), map: base.lucide.map },
+  'tabler-ours': { label: 'Tabler + our 3 fills', prefix: 'tabler-ours', local: true, ...sfx('', '-filled'), map: base.tabler.map },
+};
+export const sets = { ...ours, ...base };

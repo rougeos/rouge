@@ -2,7 +2,7 @@
 
 Lucide is to be replaced (D62): it has no filled icons, and its icons do not sit consistently next to each other, which is why the reference app redrew several of them. The owner picks the new set from a comparison (Q81). This folder holds that comparison in prose and the scripts that produced its numbers. The visual comparison is a single HTML page built by the same scripts (see "Rerunning"); it is not committed.
 
-Status: research, 2026-12-15. Nothing here is decided.
+Status: research, 2026-12-15. Nothing here is decided. The owner has since narrowed the choice to Lucide with our own filled twins or Tabler (see "Lucide with our fills, and Tabler").
 
 ## What was compared
 
@@ -111,6 +111,35 @@ Sets that ship strokes (Lucide, Tabler, Iconoir, Heroicons outline, Hugeicons, S
 
 Runners-up: MingCute (complete twins and tight sizing, but seven contributors and a paid tier beside the free one), Tabler (closest to Lucide and very active, but 3 of 36 twins missing) and Solar (the most even sizing and centring, but blurred 1 px lines at 16 px, CC BY, and no repository).
 
+## Lucide with our fills, and Tabler
+
+After the first comparison the owner kept two candidates: Lucide, with filled twins we draw ourselves, and Tabler (Material read as "too Google", Fluent as "too Microsoft", and MingCute's paid tier cannot be redistributed). [lucide-filled/](lucide-filled/README.md) holds our drafts: a filled twin for each of the 36 shape concepts, built from Lucide's own geometry with Skia's path operations from a short, editable construction per icon; a "Lucide, adjusted" variant with three optical corrections (longer plus and cross, chat bubble raised 0.75); and twins for the three Tabler shapes that lack one (share, users, volume). The comparison page shows both sets next to each other and adds them everywhere a set appears.
+
+Rules for the twins: same 24 grid and footprint as the outline (the outline's 2 px stroke with round caps and joins, filled in); interior details cut through the fill at 2 on the grid (1.33 px at 16 px); parts inside the fill knocked out with a 1.5 gap; rays, waves and handles kept as strokes; details that would clog dropped. Judgement calls are in `lucide-filled/twins.mjs` and on the page.
+
+Measured at 16 px:
+
+| | Lucide + our fills | Tabler + our 3 fills |
+| --- | --- | --- |
+| Filled twins of the 36 shapes | 36 (all ours) | 36 (33 Tabler's, 3 ours) |
+| Largest twin shift, any edge of the ink box | 0.2 px | 0.6 px (one of Tabler's own) |
+| Off-centre by more than 0.5 px | 1 (play) | 1 (play) |
+| Centre spread x / y | 0.11 / 0.14 px | 0.16 / 0.14 px |
+| Shape size | 91% ± 3 (84–93) | 84% ± 5 (66–93) |
+| Plus / cross span | 66% / 59% (adjusted: 75% / 67%) | 66% / 59% |
+| Outline ink coverage | 25.4 ± 4.6% | 23.1 ± 4.1% |
+| Filled ink coverage | 47.7 ± 10.9% | 39.4 ± 9.5% |
+| Outline icons / filled icons upstream | about 2,200 / 0 | about 5,600 / 1,407 |
+| Releases in 12 months, contributors | 110, 491 | 26, 121 |
+
+For comparison, the filled coverage of the other complete sets: Phosphor 40.2 ± 8.0, MingCute 39.2 ± 8.8, Heroicons 37.1 ± 10.5, Fluent 35.7 ± 12.9, Material 34.1 ± 11.3. Our Lucide twins are the heaviest because Lucide's shapes are the largest, and their spread relative to the mean (0.23) is as even as Phosphor's (0.20) and MingCute's (0.23).
+
+**Tabler's filled coverage.** Of Tabler's 5,594 outline icons, 1,375 (25%) have a filled twin. A third of the base icons have one, but only 7% of the modifier variants (`-off`, `-plus`, `-x`, `-check` and similar, 1,864 icons), 9% of brand logos (35 of 395), and none of the letters, numbers, currency or math symbols; most framed icons (`square-`, `circle-`, `hexagon-`, `layout-`) have one.
+
+**Weight and animation.** Both sets are 2 px strokes on a 24 grid with the stroke width a parameter, so the outline weight can be set per size (the reference used 1.75) and outlines can be animated by drawing their strokes on. Filled twins are areas at a fixed weight: ours can be regenerated at another weight by rerunning the construction; Tabler's own filled icons are drawn at 2 px and would not match a thinner outline exactly.
+
+**How long a full set would take by this method.** The tooling now exists; the 36 twins took about an hour and a half of drafting and review, including several redos. Most desktop icons are a fill plus a few cuts and take a few minutes each; perhaps one in six needs a real decision (open shapes, overlapping parts, people) and one in fifteen a designer. For a working set of about 300 icons, expect two to four days of agent drafting with rendered reviews, then a designer's pass of a day or two over the doubtful ones. With Tabler, only the icons in our set that lack a twin (perhaps half of them, going by the share above) need drawing.
+
 ## What was not done
 
 - Material Symbols were measured at optical size 24 (static SVGs, weight 400). The 20 px optical size, which is what the font would use at our sizes, was not measured.
@@ -124,8 +153,9 @@ The scripts are in [measure/](measure/). They read Iconify's JSON packages, whic
 
 ```sh
 mkdir -p ~/icons/pkgs && cd ~/icons/pkgs && npm init -y
-npm install @resvg/resvg-js @fontsource/inter \
+npm install @resvg/resvg-js @fontsource/inter canvaskit-wasm \
   @iconify-json/{lucide,ph,tabler,material-symbols,material-symbols-light,fluent,heroicons,ri,ion,bi,iconoir,solar,carbon,hugeicons,mingcute}
+node <repo>/kit/design/icons/lucide-filled/build.mjs ~/icons/pkgs ~/icons/local   # our twins and sets
 cd <repo>/kit/design/icons/measure
 node measure.mjs ~/icons/pkgs ~/icons/out/measure.json     # numbers; prints a line per set
 node page.mjs ~/icons/pkgs ~/icons/out/measure.json template.html <out>/index.html
@@ -138,5 +168,7 @@ node page.mjs ~/icons/pkgs ~/icons/out/measure.json template.html <out>/index.ht
 | `measure.mjs` | Renders each icon at 16 and 20 px (and 10x) with resvg and computes the numbers above |
 | `facts.mjs` | Licences, releases and distribution, checked by hand, and the ranking text |
 | `page.mjs`, `template.html` | Build the comparison page: one self-contained HTML file with inline SVG and Inter |
+
+Our own sets (Lucide + our fills, Lucide adjusted, Tabler + our 3 fills) are built first by `../lucide-filled/build.mjs` into a folder that `load.mjs` reads from `ICONS_LOCAL` (default: `<pkgDir>/../local`).
 
 Pin the package versions when rerunning for comparison: the numbers above used the Iconify data current on 2026-12-15 (for example Fluent 1.1.348, Tabler 3.58.0, Phosphor 2.1.1, Remix Icon 4.8.0). No icon files are committed.

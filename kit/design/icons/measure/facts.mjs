@@ -4,6 +4,25 @@
 // published in the 12 months to that date.
 
 export const facts = {
+  'lucide-ours': {
+    licence: 'ISC (Lucide); our twins are derived drawings under the same terms', licenceUrl: 'https://github.com/lucide-icons/lucide/blob/main/LICENSE', ok: true,
+    release: 'Lucide 1.92.0, 2026-12-15; twins: our first drafts, 2026-12-15', cadence: '110 (Lucide)', contributors: '491 (Lucide)',
+    styles: 'Lucide outline; filled twins drawn by us for the 36 shape concepts here', sizes: 'One drawing on a 24 grid',
+    dist: 'Lucide SVG files; our twins as SVG paths built from an editable construction per icon',
+    guide: 'Lucide\'s design principles and specification; our twin rules in lucide-filled/README.md',
+  },
+  'lucide-adj': {
+    licence: 'ISC (Lucide); our changes and twins are derived drawings', licenceUrl: 'https://github.com/lucide-icons/lucide/blob/main/LICENSE', ok: true,
+    release: 'As Lucide + our fills, with three optical corrections', cadence: '110 (Lucide)', contributors: '491 (Lucide)',
+    styles: 'As Lucide + our fills; plus and cross lengthened, chat bubble raised', sizes: 'One drawing on a 24 grid',
+    dist: 'As Lucide + our fills', guide: 'As Lucide + our fills',
+  },
+  'tabler-ours': {
+    licence: 'MIT (Tabler); our three twins are derived drawings', licenceUrl: 'https://github.com/tabler/tabler-icons/blob/main/LICENSE', ok: true,
+    release: 'Tabler 3.59.0, 2026-12-14; three twins drawn by us', cadence: '26 (Tabler)', contributors: '121 (Tabler)',
+    styles: 'Tabler outline and filled; our twins for share, users and volume', sizes: 'One drawing on a 24 grid',
+    dist: 'Tabler SVG files; our three twins as SVG paths', guide: 'As Tabler; our twin rules in lucide-filled/README.md',
+  },
   lucide: {
     licence: 'ISC (icons derived from Feather: MIT)', licenceUrl: 'https://github.com/lucide-icons/lucide/blob/main/LICENSE', ok: true,
     release: '1.92.0, 2026-12-15', cadence: '110', contributors: '491',
@@ -105,10 +124,17 @@ export const facts = {
 };
 
 // The author's ranking, shown on the page as an opinion.
-export const opinion = `<b>1. Fluent UI System Icons.</b> The only set here drawn separately at 16 and at 20 px in both styles, with a filled twin on the same outline for every shape concept, about 2,900 icons per style, an MIT licence and a release every few weeks. Its 1 px line suits 13 px text. Against it: it reads as Windows 11, and its centring spread is mid-pack (0.23 / 0.19 px).
+export const opinion = `<b>Between Lucide with our fills and Tabler</b> (the two the owner kept): the measurements are close, and the choice is between Lucide's larger, more even drawing (with every filled twin ours to draw and maintain) and Tabler's catalogue (three times the outlines and 1,400 filled icons already drawn, at the same 2 px stroke). If our working set of icons is a few hundred and we are willing to own its twins, Lucide plus our fills is viable: the 36 drafts here kept their footprint to within 0.2 px and are as even in weight as the best complete sets. If breadth and less drawing matter more, Tabler, with our twins only where it lacks one. Either way, apply the plus and cross correction.
 
-<b>2. Phosphor.</b> Complete twins on identical outlines, the calmest look of the complete sets, and real weights (thin to bold) that let us tune the line to Inter. Against it: no release since March 2024, ten contributors, and the most off-centre icons in this sample (5 of 53 by more than half a pixel).
-
-<b>3. Material Symbols.</b> Complete twins, Apache-2.0, the largest catalogue, and a variable font whose fill, weight, grade and optical-size axes could drive state changes directly. Against it: an unmistakably Google look, the heaviest line of the complete sets, and the widest spread of shape sizes among them (57 to 91% of the box). Runners-up: MingCute (complete twins, tight sizing, but seven contributors and a paid tier beside the free one) and Tabler (closest to Lucide, very active, but 3 of 36 twins missing).
+<b>My earlier ranking among all the sets</b>, before the owner set aside Material ("too Google") and Fluent ("too Microsoft"): 1. Fluent, the only set drawn separately for 16 and 20 px with complete twins; 2. Phosphor, complete twins and real weights, but no release since March 2024; 3. Material Symbols, complete twins and a variable font. MingCute has complete free twins but a paid tier beside them.
 
 <b>On Lucide.</b> Measured, Lucide does not centre worse than the others (spread 0.11 / 0.14 px, one icon off by more than half a pixel: the play triangle). What sets it apart is proportion: its shapes fill more of the box than any other set (91%) and carry the most ink, while its cross and plus span only 59 and 66% of the box, so those read small and the shapes heavy; that matches the glyphs the reference redrew.`;
+
+// The Lucide-with-our-fills against Tabler comparison, shown in its own section.
+export const versus = `The owner's two remaining candidates. Both are drawn the same way: 2 px strokes with round caps and joins on a 24 grid, the stroke width a parameter. Lucide has no filled icons, so every twin here is ours; Tabler has 1,407 filled icons, about a quarter of its outlines, and lacked three of the 36 shapes on this page, which we drew by the same method.
+
+<b>Measured, they are close.</b> Centring is equally good (one icon off by more than half a pixel in each: the play triangle). Lucide draws its shapes larger and more evenly (91% of the box, range 84 to 93, against Tabler's 84%, range 66 to 93), so at the same nominal size Lucide looks about a size bigger and heavier (outline coverage 25% against 23%; filled 47% against 39%). Both draw the plus and cross at the same span (66 and 59% of the box), so the complaint about Lucide's small plus and cross applies equally to Tabler; "Lucide, adjusted" shows the fix. The spread of filled weight is the same (about 0.23 of the mean), as even as Phosphor's and MingCute's.
+
+<b>Catalogue and project.</b> Tabler has about 5,600 outlines against Lucide's about 2,200 (Iconify counts), and 1,407 filled icons against none. Lucide is busier: 110 releases and 491 contributors in its history against Tabler's 26 releases in the year and 121 contributors. Of Tabler's outlines, 25% have a filled twin: a third of the base icons, but only 7% of the modifier variants (the -off, -plus, -x, -check versions), 9% of brand logos and none of the letters, numbers, currency and math symbols; most of its square-, circle-, hexagon- and layout- framed icons have one. A desktop's working set would still need some twins drawn for Tabler, but far fewer than for Lucide.
+
+<b>Weight and animation.</b> Because both are strokes, the outline weight can be set to any value (the reference used 1.75 at 14 to 16 px) and changed per size; and an outline can be animated by drawing its strokes on (trimming the path), which filled icons cannot. The filled twins are areas at a fixed weight: ours are generated from the 2 px footprint and would be regenerated at another weight by the same construction (one parameter); Tabler's own filled icons are drawn at 2 px and would no longer match a thinner outline exactly. A state change from outline to filled is a cross-fade, not a stroke animation, in either set.`;

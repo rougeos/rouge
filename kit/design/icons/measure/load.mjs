@@ -4,11 +4,20 @@ import { join } from 'node:path';
 import { concepts, linear, sets } from './concepts.mjs';
 
 const cache = new Map();
+const localSets = ['lucide-ours', 'lucide-adj', 'tabler-ours'];
 export function loadSet(pkgDir, prefix) {
   if (!cache.has(prefix)) {
-    const dir = join(pkgDir, 'node_modules', '@iconify-json', prefix);
-    const json = JSON.parse(readFileSync(join(dir, 'icons.json'), 'utf8'));
-    const info = JSON.parse(readFileSync(join(dir, 'info.json'), 'utf8'));
+    let json, info;
+    if (localSets.includes(prefix)) {
+      // Built by ../lucide-filled/build.mjs into ICONS_LOCAL (default: <pkgDir>/../local).
+      const dir = process.env.ICONS_LOCAL || join(pkgDir, '..', 'local');
+      json = JSON.parse(readFileSync(join(dir, prefix + '.json'), 'utf8'));
+      info = { name: prefix, total: Object.keys(json.icons).length, license: { title: 'ISC / MIT' } };
+    } else {
+      const dir = join(pkgDir, 'node_modules', '@iconify-json', prefix);
+      json = JSON.parse(readFileSync(join(dir, 'icons.json'), 'utf8'));
+      info = JSON.parse(readFileSync(join(dir, 'info.json'), 'utf8'));
+    }
     cache.set(prefix, { json, info });
   }
   return cache.get(prefix);

@@ -108,6 +108,11 @@ for (const key of Object.keys(sets)) {
       summary: {
         concepts: present.length, fillable: fillable.length, twins: twins.length, twinsSameBox: same.length,
         offCentre,
+        // How far twins move from their outline: the largest edge difference of the ink boxes,
+        // and of the centres, over the twins (px at S). Coverage of the filled twins over shapes.
+        twinEdge: stats(twins.map((c) => Math.max(...rows[c].o.bbox.map((v, i) => Math.abs(v - rows[c].f.bbox[i]))))),
+        twinShift: stats(twins.map((c) => Math.hypot(rows[c].o.dx - rows[c].f.dx, rows[c].o.dy - rows[c].f.dy))),
+        twinCoverage: stats(twins.map((c) => rows[c].f.coverage)),
         dx: stats(pick(O, 'dx')), dy: stats(pick(O, 'dy')), gx: stats(pick(O, 'gx')), gy: stats(pick(O, 'gy')),
         extent: stats(pick(O, 'extent')), coverage: stats(pick(O, 'coverage')), crisp: stats(pick(O, 'crisp')),
         line: stats(pick(O, 'line')),

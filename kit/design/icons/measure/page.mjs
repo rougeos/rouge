@@ -9,7 +9,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { concepts, linear, sets } from './concepts.mjs';
 import { loadSet, resolveSet } from './load.mjs';
-import { facts, opinion } from './facts.mjs';
+import { facts, opinion, versus } from './facts.mjs';
+import { twins, adjusted, GAP, KNOCK } from '../lucide-filled/twins.mjs';
+import { tablerTwins } from '../lucide-filled/tabler.mjs';
 
 const [pkgDir, measurePath, templatePath, outPath] = process.argv.slice(2);
 const M = JSON.parse(readFileSync(measurePath, 'utf8'));
@@ -44,7 +46,9 @@ const strokes = {
 };
 
 // How many drawings each style has, counted from the Iconify set.
+const ourStyle = [(n) => !/-filled$/.test(n), (n) => /-filled$/.test(n)];
 const styleCount = {
+  'lucide-ours': ourStyle, 'lucide-adj': ourStyle, 'tabler-ours': ourStyle,
   lucide: [() => true, null],
   ph: [(n) => !/-(fill|thin|light|bold|duotone)$/.test(n), (n) => /-fill$/.test(n)],
   tabler: [(n) => !/-filled$/.test(n), (n) => /-filled$/.test(n)],
@@ -64,7 +68,16 @@ const styleCount = {
 const ALIGN = ['folder', 'file', 'image', 'search', 'settings', 'close', 'check', 'plus', 'chevron-right', 'trash',
   'edit', 'copy', 'star', 'heart', 'bell', 'user', 'lock', 'home', 'chat', 'play'];
 
-const out = { concepts, linear: [...linear], align: ALIGN, opinion, sets: [] };
+const out = {
+  concepts, linear: [...linear], align: ALIGN, opinion, versus, sets: [],
+  // Our twins: the judgement calls, the corrections of the adjusted variant, and the gaps used.
+  ours: {
+    gap: GAP, knock: KNOCK, shapes: Object.keys(twins),
+    notes: Object.fromEntries(Object.entries(twins).filter(([, t]) => t.note).map(([c, t]) => [c, t.note])),
+    tabler: Object.fromEntries(Object.entries(tablerTwins).map(([c, t]) => [c, t.note || ''])),
+    adjusted: Object.entries(adjusted).map(([c, a]) => [c, a.why]),
+  },
+};
 for (const key of Object.keys(sets)) {
   const s = sets[key];
   const v = { regular: table(resolveSet(pkgDir, key, { size: s.sized ? 20 : undefined })) };
@@ -87,7 +100,11 @@ for (const key of Object.keys(sets)) {
   out.sets.push({
     key, label: s.label, variants: v, stroke: strokes[key] ?? null,
     weights: key === 'ph' ? ['light', 'regular', 'bold'] : key === 'material-symbols' ? ['light', 'regular'] : strokes[key] ? ['light', 'regular', 'bold'] : null,
-    counts: { total: info.total, outline: names.filter((n) => isO(n, all)).length, filled: isF ? names.filter((n) => isF(n, all)).length : 0 },
+    // Our sets copy every Lucide or Tabler name (aliases included): count the upstream set instead,
+    // plus our twins.
+    counts: s.local
+      ? (() => { const up = loadSet(pkgDir, key === 'tabler-ours' ? 'tabler' : 'lucide'); const un = Object.keys(up.json.icons); const [uo, uf] = styleCount[key === 'tabler-ours' ? 'tabler' : 'lucide']; return { total: up.info.total, outline: un.filter((n) => uo(n)).length, filled: (uf ? un.filter((n) => uf(n)).length : 0) + Object.keys(key === 'tabler-ours' ? tablerTwins : twins).length }; })()
+      : { total: info.total, outline: names.filter((n) => isO(n, all)).length, filled: isF ? names.filter((n) => isF(n, all)).length : 0 },
     m: { 16: slim(16), 20: slim(20) },
     facts: facts[key],
   });
