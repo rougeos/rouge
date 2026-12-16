@@ -624,16 +624,16 @@ def t_motion():
             check(f"motion.{name}", len(fresh) > 0 and not faded and max(off, default=0) < 1,
                   {"new_rows": len(fresh), "faded": list(faded.items())[:3], "largest_offset_from_glide": round(max(off, default=0), 2)})
 
-        # A record the app inserts is a change with a reason: its row may play its entrance.
-        # Recorded, not required.
+        # A record the app inserts: its row appears whole and in place at once, its entrance
+        # class notwithstanding (D62: no entrance motion on list rows by default).
         a.inspect.call("scroll", id="tlist", y=0)
         ins.idle(3)
         a.action("t-insert")
         t0, seen = time.time(), None
         while time.time() - t0 < 1.0 and seen is None:
-            got = drawn("t--2001")
-            seen = got.get("t--2001")
-        check("motion.template-insert-shows", seen is not None, {"first_drawn": seen})
+            seen = drawn("t--2001").get("t--2001")
+        check("motion.template-insert-lands", seen is not None and seen["opacity"] == 1 and not seen["moving"] and seen["bounds"] == seen["target"],
+              {"first_drawn": seen})
     finally:
         a.stop()
 

@@ -81,8 +81,8 @@ function App() {
       <Row><text testID="counter" className="text-xs transition duration-300">{`Count ${count}`}</text></Row>
       {/* A panel changing size on a spring. */}
       <Row><view testID="panel-box" className={panel ? "h-6 w-[200px] rounded bg-blue-300 spring-snappy" : "h-6 w-[80px] rounded bg-blue-300 spring-snappy"} /></Row>
-      {/* A virtual list and a template list whose rows have an entrance: scrolling must not play
-          it; a record inserted by the app may. */}
+      {/* A virtual list and a template list whose rows have an entrance class: neither scrolling
+          nor an inserted record plays it (D62). */}
       <view className="flex flex-row gap-2">
         <view className="h-40 w-48">
           <VirtualList testID="vlist" className="h-40" items={ROWS} rowHeight={20} getKey={(i) => i}

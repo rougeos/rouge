@@ -160,6 +160,15 @@ joined from parts `{"cat": [...]}`; a format `{"fmt": "bytes" | "date" | "time" 
 JavaScript's, which is what a developer writing `{m.unread && …}` means. Formats are UTC and
 English until the framework has locales.
 
+## Motion
+
+A list's rows appear and leave at once, in both kinds of list: a row brought in by scrolling,
+one inserted or removed by a change of data, and its slot (D62: frame-exact first, motion only
+where it explains a change, `kit/design/README.md`). The backend drops the enter and exit of
+each row's root element, whatever its classes ask; the elements inside a row keep their own
+motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
+`motion.template-insert-lands`.
+
 ## Measuring and checking it
 
 The backend samples every frame it draws (the renderer's per-frame hook, which changes nothing
@@ -178,6 +187,9 @@ list the visible rows and which of them were empty slots. The inspect request `l
   render, commit and hand-off.
 - `tests/bench/lists.sh` runs every script in every mode, for both lists, at 800x600 and in a
   large window at scale 2; `tests/bench/lists_table.py` turns the results into tables.
+- `tests/bench/lists_mac.sh` measures the jump and glide scripts on macOS off screen (the
+  renderer's headless host on the GPU, no window, no system input), with the macOS build's
+  environment.
 - The conformance check `lists` (`tests/conformance/run.py`) fails when any frame of the wheel,
   fling and jump scripts shows an empty slot, for either list, and records the frame times of
   the same scrolls.

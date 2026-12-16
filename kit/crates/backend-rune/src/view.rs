@@ -136,6 +136,8 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 
 /// `flow`: the curve this node's size and place follow when it has none of its own.
 pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+    // Taken first, so a cached subtree cannot leave it set for the next element.
+    let row_root = crate::rows::take_row_root();
     let Some(n) = h.tree.nodes.get(&id) else { return el() };
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
@@ -145,18 +147,20 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        ver = mix(ver, row_root as u64);
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
         }
         // The memo's id becomes the element's key, so it is the node's own key.
-        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env, flow))
+        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env, flow, row_root))
     } else {
-        build_inner(h, id, inh, env, flow)
+        build_inner(h, id, inh, env, flow, row_root)
     }
 }
 
-fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+/// `row_root`: the element is the root of a list's row (rows::row_root).
+fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>, row_root: bool) -> El {
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
@@ -213,6 +217,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                     move |h: &Host, i| match h.tree.row(id, i) {
                         Some(c) => {
                             crate::rows::built(id, i, false);
+                            crate::rows::row_root();
                             build(h, c, &inh3, env, None)
                         }
                         None => crate::rows::missing(h, id, i, count, est, &inh3, env),
@@ -315,7 +320,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
-    let plan = kit_core::motion::plan(p, &st, flow);
+    let mut plan = kit_core::motion::plan(p, &st, flow);
+    if row_root {
+        // A list's row appears and leaves at once, whatever its classes ask (D62, docs/lists.md).
+        plan.enter = None;
+        plan.exit = None;
+    }
     e = motion::apply(e, &plan, p.matched.is_some());
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())

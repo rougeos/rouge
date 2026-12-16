@@ -241,6 +241,7 @@ fn build_late(list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
         let l = l.borrow();
         let late = l.as_ref()?;
         let c = *late.rows.get(&(list, i))?;
+        row_root();
         Some(build(&late.host, c, inh, env, None))
     })
 }
@@ -393,4 +394,18 @@ pub fn report(record: Option<bool>) -> Value {
             json!({"lists": recv.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| PROBE.lock().unwrap().last.clone())})
         }
     }
+}
+
+thread_local! {
+    static ROW_ROOT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The next element built is the root of a list's row: it appears and leaves without motion.
+pub fn row_root() {
+    ROW_ROOT.with(|r| r.set(true));
+}
+
+/// Whether the element being built is a row's root (and clears it).
+pub fn take_row_root() -> bool {
+    ROW_ROOT.with(|r| r.replace(false))
 }

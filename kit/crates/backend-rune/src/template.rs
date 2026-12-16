@@ -106,7 +106,10 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                 crate::rows::built(id, i, false);
                 match h.tree.row(id, i) {
                     // A row the interface renders itself (the escape hatch) takes the slot.
-                    Some(c) => build(h, c, &inh, env, None),
+                    Some(c) => {
+                        crate::rows::row_root();
+                        build(h, c, &inh, env, None)
+                    }
                     None => row(h, id, i, &inh, env).unwrap_or_else(|| el().h(est).w_full()),
                 }
             },
@@ -151,7 +154,10 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
         };
         // The slot's own element takes the row's key in the list; the row's root keeps its id
         // (for tests, agents and accessibility) inside it.
-        Some(col().w_full().child(build(&sc.host, root, inh, env, None)))
+        crate::rows::row_root();
+        let row = build(&sc.host, root, inh, env, None);
+        // The slot itself neither moves nor fades (the renderer's default would fade it).
+        Some(col().w_full().motion(rune::Spring::NONE).transition(rune::Transition::none()).child(row))
     })
 }
 
