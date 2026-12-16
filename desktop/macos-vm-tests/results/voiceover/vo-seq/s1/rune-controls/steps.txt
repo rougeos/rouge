@@ -1,0 +1,15 @@
+01-home	ctrl+opt+home
+02-switch	right*11
+03-switch-activate	ctrl+opt+space
+04-slider	right*3
+05-slider-in	ctrl+opt+shift+down
+06-slider-vo-up	ctrl+opt+up
+07-slider-vo-right	ctrl+opt+right
+08-slider-vo-down	ctrl+opt+down
+09-slider-out	ctrl+opt+shift+up
+10-button	right*3
+11-button-activate	ctrl+opt+space
+12-popup	right*3
+13-popup-activate	ctrl+opt+space
+14-popup-next	ctrl+opt+right
+15-status	right*2

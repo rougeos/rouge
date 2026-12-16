@@ -1,0 +1,32 @@
+## rune-hosted controls (pid 42885)
+$ vmt get 42885 controls-status AXTitle
+  "switch=true slider=40 presses=0 size=Medium"
+$ vmt act 42885 ntv-button AXPress
+  result=0
+$ vmt act 42885 ntv-switch AXPress
+  result=0
+$ vmt act 42885 ntv-slider AXIncrement
+  result=0
+$ vmt get 42885 controls-status AXTitle
+  "switch=false slider=45 presses=1 size=Medium"
+$ vmt set 42885 ntv-slider AXValue n:70
+  settable=true result=0 now=70
+$ vmt get 42885 controls-status AXTitle
+  "switch=false slider=70 presses=1 size=Medium"
+$ vmt act 42885 ntv-popup AXShowMenu
+  result=0
+## rune-hosted text (pid 42944)
+$ vmt set 42944 ntv-single AXValue s:Set on the AppKit field
+  settable=true result=0 now="Set on the AppKit field"
+$ vmt get 42944 rune-single AXValue
+  "Native and Rune share this text"
+$ vmt set 42944 ntv-single AXSelectedTextRange r:2,3
+  settable=false result=0 now=range(0,0)
+$ vmt get 42944 ntv-single AXSelectedText
+  nil
+$ vmt set 42944 ntv-single AXFocused b:1
+  settable=true result=0 now=1
+$ vmt focused 42944
+  AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune share this text" frame=(1028,615,405,18) sel=range(0,23) focused
+$ vmt get 42944 pair-status AXValue
+  "Same state, two fields. Return pressed 0 times. Focus: Some(1)"

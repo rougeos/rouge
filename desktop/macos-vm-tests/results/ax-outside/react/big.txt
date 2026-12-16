@@ -1,0 +1,123 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="React on Rune" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="rr-root" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="n178" settable=[Focused,Value] params=9
+        AXTabGroup id="n13" settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="1" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press] settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-big" settable=[Focused,Value] params=9
+          AXGroup/AXApplicationGroup id="n176" settable=[Focused,Value] params=9
+            AXStaticText id="n14" value="10000 rows from SQLite; click a row to bump its va" settable=[Focused,Value] params=9
+            AXScrollArea id="big-list" actions=[ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-1" title="Item 1 919" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n15" value="Item 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n16" value="919" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-2" title="Item 2 838" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n19" value="Item 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n20" value="838" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r26" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-3" title="Item 3 757" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n23" value="Item 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n24" value="757" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r30" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-4" title="Item 4 676" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n27" value="Item 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n28" value="676" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r34" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-5" title="Item 5 595" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n31" value="Item 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n32" value="595" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r38" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-6" title="Item 6 514" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n35" value="Item 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n36" value="514" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r42" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-7" title="Item 7 433" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n39" value="Item 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n40" value="433" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r46" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-8" title="Item 8 352" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n43" value="Item 8" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n44" value="352" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r50" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-9" title="Item 9 271" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n47" value="Item 9" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n48" value="271" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r54" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-10" title="Item 10 190" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n51" value="Item 10" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n52" value="190" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r58" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-11" title="Item 11 109" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n55" value="Item 11" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n56" value="109" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r62" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-12" title="Item 12 28" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n59" value="Item 12" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n60" value="28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r66" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-13" title="Item 13 947" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n63" value="Item 13" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n64" value="947" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r70" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-14" title="Item 14 866" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n67" value="Item 14" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n68" value="866" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r74" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-15" title="Item 15 785" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n71" value="Item 15" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n72" value="785" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r78" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-16" title="Item 16 704" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n75" value="Item 16" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n76" value="704" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r82" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-17" title="Item 17 623" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n79" value="Item 17" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n80" value="623" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r86" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-18" title="Item 18 542" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n83" value="Item 18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n84" value="542" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r90" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-19" title="Item 19 461" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n87" value="Item 19" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n88" value="461" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r94" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-20" title="Item 20 380" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n91" value="Item 20" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n92" value="380" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r98" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-21" title="Item 21 299" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n95" value="Item 21" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n96" value="299" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r102" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-22" title="Item 22 218" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n99" value="Item 22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n100" value="218" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r106" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-23" title="Item 23 137" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n103" value="Item 23" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n104" value="137" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r110" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-24" title="Item 24 57" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n107" value="Item 24" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n108" value="57" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="r114" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="item-25" title="Item 25 975" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXStaticText id="n111" value="Item 25" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n112" value="975" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+focused: AXGroup id=item-24
+AXGroup id="item-24" title="Item 24 57" frame=(476,838,968,28) focused

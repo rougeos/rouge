@@ -1,0 +1,17 @@
+## react basics (pid 43005)
+$ vmt act 43005 inc AXPress
+  result=0
+$ vmt get 43005 count AXTitle
+  "Count: 1"
+$ vmt set 43005 name AXValue s:Ada
+  settable=true result=0 now="Ada"
+$ vmt get 43005 greeting AXValue
+  "Hello, Ada! (3 characters)"
+$ vmt set 43005 name AXSelectedTextRange r:1,2
+  settable=true result=0 now=range(1,2)
+$ vmt get 43005 name AXSelectedText
+  "da"
+$ vmt act 43005 #mango AXScrollToVisible
+  result=0
+## react big (pid 43064)
+  mounted rows:        0

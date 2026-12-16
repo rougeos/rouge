@@ -1,0 +1,7 @@
+01-home	ctrl+opt+home
+02-plus	right*9
+03-plus-activate	ctrl+opt+space
+04-count	ctrl+opt+left
+05-name	click:name
+06-type-q	q
+07-type-r	r

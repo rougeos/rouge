@@ -1,0 +1,15 @@
+Tue Dec 15 13:13:18 PST 2026
+(
+        {
+        InputSourceKind = "Keyboard Layout";
+        "KeyboardLayout ID" = 0;
+        "KeyboardLayout Name" = "U.S.";
+    },
+        {
+        "Bundle ID" = "com.apple.CharacterPaletteIM";
+        InputSourceKind = "Non Keyboard Input Method";
+    }
+)
+Error: Could not find key 'AppleSelectedInputSources' in domain 'com.apple.HIToolbox'.
+Error: Could not find key 'AppleKeyboardUIMode' in domain 'kCFPreferencesAnyApplication'.
+Error: Domain 'com.apple.VoiceOver4/default' not found.

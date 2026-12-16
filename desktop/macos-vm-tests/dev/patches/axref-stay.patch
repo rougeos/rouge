@@ -1,0 +1,31 @@
+--- a/app/axref/src/main.rs
++++ b/app/axref/src/main.rs
+@@ -19,7 +19,10 @@
+     let out = std::path::PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| ".".into()));
+     let mtm = MainThreadMarker::new().expect("main thread");
+     let app = NSApplication::sharedApplication(mtm);
+-    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
++    // AXREF_STAY=1 (added for the VM tests): a regular app whose window stays open, for testing
++    // from outside (VoiceOver, keyboard, the outside accessibility tree). No dump, no exit.
++    let stay = std::env::var("AXREF_STAY").is_ok_and(|v| v == "1");
++    app.setActivationPolicy(if stay { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory });
+     let rect = |x: f64, y: f64, w: f64, h: f64| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
+     let win = unsafe {
+         NSWindow::initWithContentRect_styleMask_backing_defer(mtm.alloc(), rect(60.0, 60.0, 420.0, 330.0),
+@@ -75,6 +78,16 @@
+     };
+     add(&pu, "ref-popup");
+     win.orderFrontRegardless();
++    if stay {
++        win.makeKeyAndOrderFront(None);
++        #[allow(deprecated)]
++        app.activateIgnoringOtherApps(true);
++        let center = objc2_foundation::NSNotificationCenter::defaultCenter();
++        let block = block2::RcBlock::new(|_n: std::ptr::NonNull<objc2_foundation::NSNotification>| std::process::exit(0));
++        unsafe { let _ = center.addObserverForName_object_queue_usingBlock(Some(objc2_app_kit::NSWindowWillCloseNotification), Some(&win), None, &block); }
++        app.run();
++        return;
++    }
+ 
+     let w2 = win.clone();
+     let block = block2::RcBlock::new(move |_t: std::ptr::NonNull<objc2_foundation::NSTimer>| {

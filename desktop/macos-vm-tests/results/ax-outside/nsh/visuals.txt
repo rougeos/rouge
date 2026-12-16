@@ -1,0 +1,22 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="NSH demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXTabGroup params=2
+    AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="Soft shadow" params=2
+  AXButton id="transition" desc="Toggle transition" actions=[Press] settable=[Focused] params=2
+  AXButton id="spin" desc="Toggle animation" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="Translucent panel, backdrop-blur-xl" params=2
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="NSH demo" params=10
+focused: AXWindow id=
+AXWindow/AXStandardWindow title="NSH demo" frame=(360,92,1000,792) focused

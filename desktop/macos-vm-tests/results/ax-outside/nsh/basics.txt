@@ -1,0 +1,112 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="NSH demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXTabGroup params=2
+    AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="Counter" params=2
+  AXButton id="dec" desc="Decrement" actions=[Press] settable=[Focused] params=2
+  AXStaticText id="count" value="0" params=2
+  AXButton id="inc" desc="Increment" actions=[Press] settable=[Focused] params=2
+  AXButton id="local-inc" desc="Local increment" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="double: 0, parity: even" params=2
+  AXStaticText value="Text field and derived state" params=2
+  AXTextField desc="Name" actions=[ShowMenu] settable=[Focused,Value] params=10 samples=["AXRangeForLine": "range(0,9)", "AXBoundsForRange": "error -25201", "AXLineForIndex": 0, "AXStringForRange": "error -25201", "AXAttributedStringForRange": "error -25201"]
+  AXStaticText id="upper" value="Upper:  (0 characters)" params=2
+  AXStaticText value="Async load" params=2
+  AXStaticText id="async" value="loaded for count 0 at 1:19:12 PM" params=2
+  AXStaticText value="List" params=2
+  AXButton id="list-add" desc="Add item" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="• first" params=2
+  AXStaticText value="• second" params=2
+  AXStaticText value="10,000 rows (virtualised List)" params=2
+  AXScrollArea id="big-list" params=2
+    AXStaticText value="Row 1" params=2
+    AXStaticText value="Row 2" params=2
+    AXStaticText value="Row 3" params=2
+    AXStaticText value="Row 4" params=2
+    AXStaticText value="Row 5" params=2
+    AXStaticText value="Row 6" params=2
+    AXStaticText value="Row 7" params=2
+    AXStaticText value="Row 8" params=2
+    AXStaticText value="Row 9" params=2
+    AXStaticText value="Row 10" params=2
+    AXStaticText value="Row 11" params=2
+    AXStaticText value="Row 12" params=2
+    AXStaticText value="Row 13" params=2
+    AXStaticText value="Row 14" params=2
+    AXStaticText value="Row 15" params=2
+    AXStaticText value="Row 16" params=2
+    AXStaticText value="Row 17" params=2
+    AXStaticText value="Row 18" params=2
+    AXStaticText value="Row 19" params=2
+    AXStaticText value="Row 20" params=2
+    AXStaticText value="Row 21" params=2
+    AXStaticText value="Row 22" params=2
+    AXStaticText value="Row 23" params=2
+    AXStaticText value="Row 24" params=2
+    AXStaticText value="Row 25" params=2
+    AXStaticText value="Row 26" params=2
+    AXStaticText value="Row 27" params=2
+    AXStaticText value="Row 28" params=2
+    AXStaticText value="Row 29" params=2
+    AXStaticText value="Row 30" params=2
+    AXStaticText value="Row 31" params=2
+    AXStaticText value="Row 32" params=2
+    AXStaticText value="Row 33" params=2
+    AXStaticText value="Row 34" params=2
+    AXStaticText value="Row 35" params=2
+    AXStaticText value="Row 36" params=2
+    AXStaticText value="Row 37" params=2
+    AXStaticText value="Row 38" params=2
+    AXStaticText value="Row 39" params=2
+    AXStaticText value="Row 40" params=2
+    AXStaticText value="Row 41" params=2
+    AXStaticText value="Row 42" params=2
+    AXStaticText value="Row 43" params=2
+    AXStaticText value="Row 44" params=2
+    AXStaticText value="Row 45" params=2
+    AXStaticText value="Row 46" params=2
+    AXStaticText value="Row 47" params=2
+    AXStaticText value="Row 48" params=2
+    AXStaticText value="Row 49" params=2
+    AXStaticText value="Row 50" params=2
+    AXStaticText value="Row 51" params=2
+    AXStaticText value="Row 52" params=2
+    AXStaticText value="Row 53" params=2
+    AXStaticText value="Row 54" params=2
+    AXStaticText value="Row 55" params=2
+    AXStaticText value="Row 56" params=2
+    AXStaticText value="Row 57" params=2
+    AXStaticText value="Row 58" params=2
+    AXStaticText value="Row 59" params=2
+    AXStaticText value="Row 60" params=2
+    AXStaticText value="Row 61" params=2
+    AXStaticText value="Row 62" params=2
+    AXStaticText value="Row 63" params=2
+    AXStaticText value="Row 64" params=2
+    AXStaticText value="Row 65" params=2
+    AXStaticText value="Row 66" params=2
+    AXStaticText value="Row 67" params=2
+    AXStaticText value="Row 68" params=2
+    AXStaticText value="Row 69" params=2
+    AXStaticText value="Row 70" params=2
+    AXStaticText value="Row 71" params=2
+    AXStaticText value="Row 72" params=2
+    AXStaticText value="Row 73" params=2
+    AXStaticText value="Row 74" params=2
+    AXStaticText value="Row 75" params=2
+    AXStaticText value="Row 76" params=2
+    AXScrollBar value="0" params=1
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="NSH demo" params=10
+focused: AXWindow id=
+AXWindow/AXStandardWindow title="NSH demo" frame=(360,92,1000,792) focused

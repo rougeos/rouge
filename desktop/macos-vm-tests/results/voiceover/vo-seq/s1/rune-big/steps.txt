@@ -1,0 +1,12 @@
+01-home	ctrl+opt+home
+02-list	right*9
+03-in	ctrl+opt+shift+down
+04-row1	ctrl+opt+right
+05-row10	right*9
+06-row30	right*20
+07-row60	right*30
+08-row72	right*12
+09-row75	right*3
+10-row80	right*5
+11-row100	right*20
+12-row130	right*30

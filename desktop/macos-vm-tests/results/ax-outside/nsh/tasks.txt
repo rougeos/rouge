@@ -1,0 +1,39 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="NSH demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXTabGroup params=2
+    AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press] settable=[Focused] params=2
+  AXTextField desc="New task" actions=[ShowMenu] settable=[Focused,Value] params=10 samples=["AXAttributedStringForRange": "error -25201", "AXStringForRange": "error -25201", "AXLineForIndex": 0, "AXBoundsForRange": "error -25201", "AXRangeForLine": "range(0,8)"]
+  AXButton id="task-add" desc="Add" actions=[Press] settable=[Focused] params=2
+  AXButton id="task-add-10k" desc="+10,000" actions=[Press] settable=[Focused] params=2
+  AXStaticText id="task-summary" value="5 tasks, 5 open · reruns 0 · rows made 0" params=2
+  AXScrollArea id="task-list" params=2
+    AXCheckBox id="task-1-done" desc="Done: Read the vision" value="0" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Read the vision" params=2
+    AXButton id="task-1-delete" desc="Delete Read the vision" actions=[Press] settable=[Focused] params=2
+    AXCheckBox id="task-2-done" desc="Done: Try NSH on GTK 4" value="0" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Try NSH on GTK 4" params=2
+    AXButton id="task-2-delete" desc="Delete Try NSH on GTK 4" actions=[Press] settable=[Focused] params=2
+    AXCheckBox id="task-3-done" desc="Done: Measure memory" value="0" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Measure memory" params=2
+    AXButton id="task-3-delete" desc="Delete Measure memory" actions=[Press] settable=[Focused] params=2
+    AXCheckBox id="task-4-done" desc="Done: Test hot reload" value="0" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Test hot reload" params=2
+    AXButton id="task-4-delete" desc="Delete Test hot reload" actions=[Press] settable=[Focused] params=2
+    AXCheckBox id="task-5-done" desc="Done: Write the verdict" value="0" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Write the verdict" params=2
+    AXButton id="task-5-delete" desc="Delete Write the verdict" actions=[Press] settable=[Focused] params=2
+    AXScrollBar value="0" params=1
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="NSH demo" params=10
+focused: AXWindow id=
+AXWindow/AXStandardWindow title="NSH demo" frame=(360,92,1000,792) focused

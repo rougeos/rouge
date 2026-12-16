@@ -1,0 +1,111 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="React on Rune" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="rr-root" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="n3016" settable=[Focused,Value] params=9
+        AXTabGroup id="n13" settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="1" actions=[Press] settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-bench" settable=[Focused,Value] params=9
+          AXScrollArea id="bench-list" actions=[ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+            AXButton id="bench-1" title="Row 1 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n14" value="Row 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n15" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-2" title="Row 2 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n17" value="Row 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n18" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-3" title="Row 3 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n20" value="Row 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n21" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-4" title="Row 4 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n23" value="Row 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n24" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-5" title="Row 5 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n26" value="Row 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n27" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-6" title="Row 6 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n29" value="Row 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n30" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-7" title="Row 7 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n32" value="Row 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n33" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-8" title="Row 8 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n35" value="Row 8" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n36" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-9" title="Row 9 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n38" value="Row 9" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n39" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-10" title="Row 10 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n41" value="Row 10" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n42" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-11" title="Row 11 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n44" value="Row 11" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n45" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-12" title="Row 12 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n47" value="Row 12" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n48" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-13" title="Row 13 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n50" value="Row 13" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n51" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-14" title="Row 14 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n53" value="Row 14" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n54" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-15" title="Row 15 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n56" value="Row 15" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n57" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-16" title="Row 16 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n59" value="Row 16" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n60" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-17" title="Row 17 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n62" value="Row 17" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n63" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-18" title="Row 18 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n65" value="Row 18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n66" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-19" title="Row 19 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n68" value="Row 19" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n69" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-20" title="Row 20 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n71" value="Row 20" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n72" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-21" title="Row 21 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n74" value="Row 21" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n75" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-22" title="Row 22 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n77" value="Row 22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n78" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-23" title="Row 23 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n80" value="Row 23" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n81" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-24" title="Row 24 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n83" value="Row 24" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n84" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-25" title="Row 25 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n86" value="Row 25" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n87" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-26" title="Row 26 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n89" value="Row 26" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n90" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-27" title="Row 27 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n92" value="Row 27" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n93" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-28" title="Row 28 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n95" value="Row 28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n96" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-29" title="Row 29 1" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n98" value="Row 29" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n99" value="1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXButton id="bench-30" title="Row 30 0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+              AXStaticText id="n101" value="Row 30" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXStaticText id="n102" value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+focused: AXButton id=bench-29
+AXButton id="bench-29" title="Row 29 1" frame=(476,842,968,24) focused

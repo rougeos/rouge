@@ -1,0 +1,686 @@
+{
+ "drag-top": {
+  "axref-scroll": [
+   {
+    "samples": 703,
+    "rate_hz": 281.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 17,
+    "at_release_pt": 17,
+    "settle_after_release_s": 0.263
+   },
+   {
+    "samples": 668,
+    "rate_hz": 268.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 17,
+    "at_release_pt": 17,
+    "settle_after_release_s": 0.268
+   },
+   {
+    "samples": 684,
+    "rate_hz": 274.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 17,
+    "at_release_pt": 17,
+    "settle_after_release_s": 0.255
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 497,
+    "rate_hz": 184.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "at_release_pt": -0.0,
+    "settle_after_release_s": 0.001
+   },
+   {
+    "samples": 494,
+    "rate_hz": 183.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "at_release_pt": -0.0,
+    "settle_after_release_s": 0.005
+   },
+   {
+    "samples": 493,
+    "rate_hz": 182.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "at_release_pt": -0.0,
+    "settle_after_release_s": 0.002
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 452,
+    "rate_hz": 167.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": 91.7,
+    "at_release_pt": 91.7,
+    "settle_after_release_s": 0.614
+   },
+   {
+    "samples": 471,
+    "rate_hz": 174.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": 91.7,
+    "at_release_pt": 91.7,
+    "settle_after_release_s": 0.585
+   },
+   {
+    "samples": 467,
+    "rate_hz": 173.0,
+    "start": 0.0,
+    "end": 0.0,
+    "peak_overshoot_pt": 91.7,
+    "at_release_pt": 91.7,
+    "settle_after_release_s": 0.608
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 745,
+    "rate_hz": 298.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 12,
+    "at_release_pt": 12,
+    "settle_after_release_s": 0.294
+   },
+   {
+    "samples": 738,
+    "rate_hz": 295.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 12,
+    "at_release_pt": 12,
+    "settle_after_release_s": 0.295
+   },
+   {
+    "samples": 745,
+    "rate_hz": 298.0,
+    "start": 0,
+    "end": 0,
+    "peak_overshoot_pt": 12,
+    "at_release_pt": 12,
+    "settle_after_release_s": 0.303
+   }
+  ]
+ },
+ "flick-top": {
+  "axref-scroll": [
+   {
+    "samples": 954,
+    "rate_hz": 273.0,
+    "start": 2270,
+    "end": 0,
+    "peak_overshoot_pt": 94,
+    "reached_top_s": 0.192,
+    "settle_after_top_s": 0.668
+   },
+   {
+    "samples": 956,
+    "rate_hz": 273.0,
+    "start": 2267,
+    "end": 0,
+    "peak_overshoot_pt": 182,
+    "reached_top_s": 0.11,
+    "settle_after_top_s": 0.714
+   },
+   {
+    "samples": 958,
+    "rate_hz": 274.0,
+    "start": 2272,
+    "end": 0,
+    "peak_overshoot_pt": 43,
+    "reached_top_s": 0.301,
+    "settle_after_top_s": 0.597
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 597,
+    "rate_hz": 162.0,
+    "start": 2000.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "reached_top_s": 0.377,
+    "settle_after_top_s": 0.0
+   },
+   {
+    "samples": 594,
+    "rate_hz": 161.0,
+    "start": 2000.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "reached_top_s": 0.381,
+    "settle_after_top_s": 0.0
+   },
+   {
+    "samples": 593,
+    "rate_hz": 160.0,
+    "start": 2000.0,
+    "end": 0.0,
+    "peak_overshoot_pt": -0.0,
+    "reached_top_s": 0.394,
+    "settle_after_top_s": 0.0
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 529,
+    "rate_hz": 143.0,
+    "start": 2653.0,
+    "end": 0.0,
+    "peak_overshoot_pt": 238.3,
+    "reached_top_s": 0.362,
+    "settle_after_top_s": 2.382
+   },
+   {
+    "samples": 520,
+    "rate_hz": 140.0,
+    "start": 2906.6,
+    "end": 0.0,
+    "peak_overshoot_pt": 229.6,
+    "reached_top_s": 0.402,
+    "settle_after_top_s": 2.318
+   },
+   {
+    "samples": 530,
+    "rate_hz": 143.0,
+    "start": 2652.5,
+    "end": 0.0,
+    "peak_overshoot_pt": 238.3,
+    "reached_top_s": 0.355,
+    "settle_after_top_s": 2.368
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 1008,
+    "rate_hz": 288.0,
+    "start": 2000,
+    "end": 0,
+    "peak_overshoot_pt": 95,
+    "reached_top_s": 0.232,
+    "settle_after_top_s": 0.684
+   },
+   {
+    "samples": 1036,
+    "rate_hz": 296.0,
+    "start": 2000,
+    "end": 0,
+    "peak_overshoot_pt": 85,
+    "reached_top_s": 0.241,
+    "settle_after_top_s": 0.669
+   },
+   {
+    "samples": 1031,
+    "rate_hz": 295.0,
+    "start": 2000,
+    "end": 0,
+    "peak_overshoot_pt": 108,
+    "reached_top_s": 0.212,
+    "settle_after_top_s": 0.68
+   }
+  ]
+ },
+ "flick-mid": {
+  "axref-scroll": [
+   {
+    "samples": 939,
+    "rate_hz": 268.0,
+    "start": 2236,
+    "end": 2699,
+    "finger_distance_pt": 82,
+    "coast_distance_pt": 381,
+    "coast_duration_s": 0.593,
+    "momentum_events_s": 1.514
+   },
+   {
+    "samples": 931,
+    "rate_hz": 266.0,
+    "start": 2268,
+    "end": 3017,
+    "finger_distance_pt": 106,
+    "coast_distance_pt": 643,
+    "coast_duration_s": 0.729,
+    "momentum_events_s": 1.514
+   },
+   {
+    "samples": 937,
+    "rate_hz": 268.0,
+    "start": 2253,
+    "end": 3965,
+    "finger_distance_pt": 106,
+    "coast_distance_pt": 1606,
+    "coast_duration_s": 0.951,
+    "momentum_events_s": 1.514
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 525,
+    "rate_hz": 142.0,
+    "start": 2000.0,
+    "end": 3049.0,
+    "finger_distance_pt": 0.0,
+    "coast_distance_pt": 1049.0,
+    "coast_duration_s": 1.391,
+    "momentum_events_s": null
+   },
+   {
+    "samples": 527,
+    "rate_hz": 143.0,
+    "start": 2000.0,
+    "end": 3049.0,
+    "finger_distance_pt": 0.0,
+    "coast_distance_pt": 1049.0,
+    "coast_duration_s": 1.365,
+    "momentum_events_s": null
+   },
+   {
+    "samples": 521,
+    "rate_hz": 141.0,
+    "start": 2000.0,
+    "end": 3049.0,
+    "finger_distance_pt": 0.0,
+    "coast_distance_pt": 1049.0,
+    "coast_duration_s": 1.392,
+    "momentum_events_s": null
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 500,
+    "rate_hz": 135.0,
+    "start": 2693.7,
+    "end": 3797.5,
+    "finger_distance_pt": 25.3,
+    "coast_distance_pt": 1078.5,
+    "coast_duration_s": 1.363,
+    "momentum_events_s": null
+   },
+   {
+    "samples": 502,
+    "rate_hz": 136.0,
+    "start": 2699.7,
+    "end": 3778.1,
+    "finger_distance_pt": 27.9,
+    "coast_distance_pt": 1050.5,
+    "coast_duration_s": 1.391,
+    "momentum_events_s": null
+   },
+   {
+    "samples": 497,
+    "rate_hz": 134.0,
+    "start": 2654.7,
+    "end": 3749.8,
+    "finger_distance_pt": 26.1,
+    "coast_distance_pt": 1069.0,
+    "coast_duration_s": 1.389,
+    "momentum_events_s": null
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 1032,
+    "rate_hz": 295.0,
+    "start": 2000,
+    "end": 2696,
+    "finger_distance_pt": 10,
+    "coast_distance_pt": 686,
+    "coast_duration_s": 0.772,
+    "momentum_events_s": 1.511
+   },
+   {
+    "samples": 1029,
+    "rate_hz": 294.0,
+    "start": 2000,
+    "end": 2553,
+    "finger_distance_pt": 31,
+    "coast_distance_pt": 522,
+    "coast_duration_s": 0.765,
+    "momentum_events_s": 1.514
+   },
+   {
+    "samples": 1024,
+    "rate_hz": 293.0,
+    "start": 2000,
+    "end": 2763,
+    "finger_distance_pt": 30,
+    "coast_distance_pt": 733,
+    "coast_duration_s": 0.832,
+    "momentum_events_s": 1.517
+   }
+  ]
+ },
+ "wheel-down": {
+  "axref-scroll": [
+   {
+    "samples": 362,
+    "rate_hz": 303.0,
+    "start": 2699,
+    "end": 2709,
+    "distance_pt": 10,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 346,
+    "rate_hz": 289.0,
+    "start": 3017,
+    "end": 3027,
+    "distance_pt": 10,
+    "duration_s": 0.004
+   },
+   {
+    "samples": 362,
+    "rate_hz": 302.0,
+    "start": 3965,
+    "end": 3975,
+    "distance_pt": 10,
+    "duration_s": 0.002
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 256,
+    "rate_hz": 183.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.39
+   },
+   {
+    "samples": 256,
+    "rate_hz": 183.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.382
+   },
+   {
+    "samples": 255,
+    "rate_hz": 182.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.397
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 249,
+    "rate_hz": 177.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.391
+   },
+   {
+    "samples": 245,
+    "rate_hz": 174.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.381
+   },
+   {
+    "samples": 248,
+    "rate_hz": 176.0,
+    "start": 0.0,
+    "end": 40.0,
+    "distance_pt": 40.0,
+    "duration_s": 0.368
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 282,
+    "rate_hz": 235.0,
+    "start": 2696,
+    "end": 2706,
+    "distance_pt": 10,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 349,
+    "rate_hz": 291.0,
+    "start": 2553,
+    "end": 2563,
+    "distance_pt": 10,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 349,
+    "rate_hz": 291.0,
+    "start": 2763,
+    "end": 2773,
+    "distance_pt": 10,
+    "duration_s": 0.003
+   }
+  ]
+ },
+ "key-pagedown": {
+  "axref-scroll": [
+   {
+    "samples": 368,
+    "rate_hz": 307.0,
+    "start": 2709,
+    "end": 2709,
+    "distance_pt": 0,
+    "duration_s": 0.001
+   },
+   {
+    "samples": 338,
+    "rate_hz": 282.0,
+    "start": 3027,
+    "end": 3027,
+    "distance_pt": 0,
+    "duration_s": 0.002
+   },
+   {
+    "samples": 340,
+    "rate_hz": 284.0,
+    "start": 3975,
+    "end": 3975,
+    "distance_pt": 0,
+    "duration_s": 0.003
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 239,
+    "rate_hz": 171.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.254
+   },
+   {
+    "samples": 239,
+    "rate_hz": 171.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.252
+   },
+   {
+    "samples": 242,
+    "rate_hz": 172.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.244
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 230,
+    "rate_hz": 164.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.246
+   },
+   {
+    "samples": 234,
+    "rate_hz": 166.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.239
+   },
+   {
+    "samples": 233,
+    "rate_hz": 166.0,
+    "start": 0.0,
+    "end": 599.4,
+    "distance_pt": 599.4,
+    "duration_s": 0.244
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 329,
+    "rate_hz": 275.0,
+    "start": 2706,
+    "end": 3257,
+    "distance_pt": 551,
+    "duration_s": 0.208
+   },
+   {
+    "samples": 341,
+    "rate_hz": 284.0,
+    "start": 2563,
+    "end": 3114,
+    "distance_pt": 551,
+    "duration_s": 0.204
+   },
+   {
+    "samples": 338,
+    "rate_hz": 282.0,
+    "start": 2773,
+    "end": 3324,
+    "distance_pt": 551,
+    "duration_s": 0.208
+   }
+  ]
+ },
+ "key-down": {
+  "axref-scroll": [
+   {
+    "samples": 284,
+    "rate_hz": 285.0,
+    "start": 2709,
+    "end": 2709,
+    "distance_pt": 0,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 284,
+    "rate_hz": 285.0,
+    "start": 3027,
+    "end": 3027,
+    "distance_pt": 0,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 284,
+    "rate_hz": 285.0,
+    "start": 3975,
+    "end": 3975,
+    "distance_pt": 0,
+    "duration_s": 0.002
+   }
+  ],
+  "rune-scroll": [
+   {
+    "samples": 292,
+    "rate_hz": 292.0,
+    "start": 3694.3,
+    "end": 3694.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.002
+   },
+   {
+    "samples": 285,
+    "rate_hz": 286.0,
+    "start": 3694.3,
+    "end": 3694.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.0
+   },
+   {
+    "samples": 286,
+    "rate_hz": 287.0,
+    "start": 3694.3,
+    "end": 3694.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.003
+   }
+  ],
+  "rune-bounce": [
+   {
+    "samples": 281,
+    "rate_hz": 281.0,
+    "start": 4442.3,
+    "end": 4442.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.002
+   },
+   {
+    "samples": 285,
+    "rate_hz": 286.0,
+    "start": 4431.3,
+    "end": 4431.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.003
+   },
+   {
+    "samples": 283,
+    "rate_hz": 284.0,
+    "start": 4472.3,
+    "end": 4472.3,
+    "distance_pt": 0.0,
+    "duration_s": 0.003
+   }
+  ],
+  "nsh": [
+   {
+    "samples": 288,
+    "rate_hz": 289.0,
+    "start": 3257,
+    "end": 3297,
+    "distance_pt": 40,
+    "duration_s": 0.168
+   },
+   {
+    "samples": 289,
+    "rate_hz": 290.0,
+    "start": 3114,
+    "end": 3154,
+    "distance_pt": 40,
+    "duration_s": 0.17
+   },
+   {
+    "samples": 289,
+    "rate_hz": 289.0,
+    "start": 3324,
+    "end": 3364,
+    "distance_pt": 40,
+    "duration_s": 0.164
+   }
+  ]
+ }
+}

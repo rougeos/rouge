@@ -1,0 +1,48 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="React on Rune" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="rr-root" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="n48" settable=[Focused,Value] params=9
+        AXTabGroup id="n13" settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="1" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press] settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-tasks" settable=[Focused,Value] params=9
+          AXGroup/AXApplicationGroup id="n46" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n44" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n17" settable=[Focused,Value] params=9
+                AXTextField id="task-new" title="New task" actions=[Press] settable=[Focused,Value] params=9 samples=["AXBoundsForRange": "error -25212", "AXAttributedStringForRange": "error -25212", "AXLineForIndex": "error -25212", "AXStringForRange": "error -25212", "AXRangeForLine": "error -25212"]
+                AXButton id="task-add" title="Add" actions=[Press] settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n25" settable=[Focused,Value] params=9
+                AXRadioButton/AXTabButton id="filter-all" title="all" value="1" actions=[Press] settable=[Focused,Value] params=9
+                AXRadioButton/AXTabButton id="filter-open" title="open" value="0" actions=[Press] settable=[Focused,Value] params=9
+                AXRadioButton/AXTabButton id="filter-done" title="done" value="0" actions=[Press] settable=[Focused,Value] params=9
+                AXGroup/AXApplicationStatus id="open-count" title="3 open" settable=[Focused,Value] params=9
+              AXList id="task-list" settable=[Focused,Value] params=9
+                AXGroup id="task-1" title="Write the view in TSX" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXCheckBox id="check-1" title="Done: Write the view in TSX" value="1" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+                    AXStaticText id="n26" value="✓" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n28" value="Write the view in TSX" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="task-2" title="Compile the classes" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXCheckBox id="check-2" title="Done: Compile the classes" value="1" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+                    AXStaticText id="n30" value="✓" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXStaticText id="n32" value="Compile the classes" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="task-3" title="Run it on Rune" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXCheckBox id="check-3" title="Done: Run it on Rune" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+                  AXStaticText id="n35" value="Run it on Rune" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="task-4" title="Measure it" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXCheckBox id="check-4" title="Done: Measure it" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+                  AXStaticText id="n38" value="Measure it" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXGroup id="task-5" title="Write it up" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+                  AXCheckBox id="check-5" title="Done: Write it up" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+                  AXStaticText id="n41" value="Write it up" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText id="n45" value="Select a task to edit it." settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

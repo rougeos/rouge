@@ -1,0 +1,129 @@
+{
+ "which": "nsh",
+ "runs": [
+  {
+   "kind": "class",
+   "run": 0,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 1,
+   "count_after": 1,
+   "state_kept": true,
+   "check": [
+    "/3 AXStaticText id=\"count\" value=\"1\" frame=(445,231,12,32)"
+   ],
+   "local": [],
+   "same_process": true,
+   "log": "t App.tsx (14ms), 1 device\n"
+  },
+  {
+   "kind": "class",
+   "run": 1,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 2,
+   "count_after": 2,
+   "state_kept": true,
+   "check": [
+    "/3 AXStaticText id=\"count\" value=\"2\" frame=(445,231,15,32)"
+   ],
+   "local": [],
+   "same_process": true,
+   "log": "p.tsx (7ms), 1 device\n"
+  },
+  {
+   "kind": "class",
+   "run": 2,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 3,
+   "count_after": 3,
+   "state_kept": true,
+   "check": [
+    "/3 AXStaticText id=\"count\" value=\"3\" frame=(445,231,16,32)"
+   ],
+   "local": [],
+   "same_process": true,
+   "log": "x (7ms), 1 device\n"
+  },
+  {
+   "kind": "handler",
+   "run": 0,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 4,
+   "count_after": 4,
+   "state_kept": true,
+   "check": 5,
+   "local": [],
+   "same_process": true,
+   "log": "ms), 1 device\n"
+  },
+  {
+   "kind": "handler",
+   "run": 1,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 6,
+   "count_after": 6,
+   "state_kept": true,
+   "check": 7,
+   "local": [],
+   "same_process": true,
+   "log": " 1 device\n"
+  },
+  {
+   "kind": "handler",
+   "run": 2,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 8,
+   "count_after": 8,
+   "state_kept": true,
+   "check": 9,
+   "local": [],
+   "same_process": true,
+   "log": "evice\n"
+  },
+  {
+   "kind": "state",
+   "run": 0,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 10,
+   "count_after": 10,
+   "state_kept": true,
+   "check": null,
+   "local": [],
+   "same_process": true,
+   "log": "e\n"
+  },
+  {
+   "kind": "state",
+   "run": 1,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 11,
+   "count_after": 11,
+   "state_kept": true,
+   "check": null,
+   "local": [],
+   "same_process": true,
+   "log": ""
+  },
+  {
+   "kind": "state",
+   "run": 2,
+   "save_to_ax_ms": null,
+   "worker_save_to_frame_ms": null,
+   "count_before": 12,
+   "count_after": 12,
+   "state_kept": true,
+   "check": null,
+   "local": [],
+   "same_process": true,
+   "log": ""
+  }
+ ],
+ "window_after_s": 290.75
+}

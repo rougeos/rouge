@@ -1,0 +1,6 @@
+01-home	ctrl+opt+home
+02-row1	right*7
+03-row20	right*19
+04-row40	right*20
+05-row60	right*20
+06-row80	right*20

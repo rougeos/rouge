@@ -1,0 +1,7 @@
+01-home	ctrl+opt+home
+02-area	right*10
+03-in	ctrl+opt+shift+down
+04-r1	ctrl+opt+right
+05-r10	right*9
+06-r40	right*30
+07-r80	right*40

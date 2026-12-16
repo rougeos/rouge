@@ -1,0 +1,4 @@
+observing 9.0 s
+1.539 AXFocusedUIElementChanged AXRadioButton/AXTabButton id="tab-basics" desc="basics" frame=(372,132,74,29) focused
+2.186 AXFocusedUIElementChanged AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" frame=(450,132,69,29) focused
+2.853 AXFocusedUIElementChanged AXRadioButton/AXTabButton id="tab-text" desc="text" frame=(523,132,60,29) focused

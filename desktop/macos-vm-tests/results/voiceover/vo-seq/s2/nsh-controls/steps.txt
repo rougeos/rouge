@@ -1,0 +1,17 @@
+01-home	ctrl+opt+home
+02-switch	right*10
+03-switch-activate	ctrl+opt+space
+04-check	ctrl+opt+right
+05-check-activate	ctrl+opt+space
+06-slider	ctrl+opt+right
+07-slider-in	ctrl+opt+shift+down
+08-slider-vo-up	ctrl+opt+up
+09-slider-vo-down	ctrl+opt+down
+10-slider-out	ctrl+opt+shift+up
+11-combo	right*2
+12-combo-activate	ctrl+opt+space
+13-pw-click	click:#Password
+14-pw-a	a
+15-notes-click	click:#Notes
+16-notes-up	up
+17-notes-down	down

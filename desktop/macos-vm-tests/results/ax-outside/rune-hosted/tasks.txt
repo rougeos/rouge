@@ -1,0 +1,50 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="Rune demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXTabGroup id="tabs" settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="1" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="screen-tasks" settable=[Focused,Value] params=9
+      AXHeading title="Tasks" value="1" settable=[Focused,Value] params=9
+      AXCheckBox/AXSwitch id="native-fields" title="Fields: AppKit" value="1" actions=[Press] settable=[Focused,Value] params=9
+      AXStaticText id="task-summary" value="6 open of 6 · ~/rouge-test/build/run/" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="new-task-native" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="new-task-native-host" settable=[Focused,Value] params=9
+      AXRadioGroup id="filters" title="Filter" settable=[Focused,Value] params=9
+        AXRadioButton id="filter-all" title="all" value="1" actions=[Press] settable=[Focused,Selected,Value] params=9
+        AXRadioButton id="filter-open" title="open" value="0" actions=[Press] settable=[Focused,Selected,Value] params=9
+        AXRadioButton id="filter-done" title="done" value="0" actions=[Press] settable=[Focused,Selected,Value] params=9
+      AXList id="task-list" settable=[Focused,Value] params=9
+        AXGroup id="task-1" title="Done: Write the Rune spike report Write the Rune s" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-1" title="Done: Write the Rune spike report" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="Write the Rune spike report" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+        AXGroup id="task-2" title="Done: Measure the CPU painter Measure the CPU pain" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-2" title="Done: Measure the CPU painter" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="Measure the CPU painter" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+        AXGroup id="task-3" title="Done: Check AT-SPI with the dump tool Check AT-SPI" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-3" title="Done: Check AT-SPI with the dump tool" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="Check AT-SPI with the dump tool" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+        AXGroup id="task-4" title="Done: Try fcitx5 pinyin input Try fcitx5 pinyin in" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-4" title="Done: Try fcitx5 pinyin input" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="Try fcitx5 pinyin input" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+        AXGroup id="task-5" title="Done: مراجعة النص العربي مراجعة النص العربي" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-5" title="Done: مراجعة النص العربي" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="مراجعة النص العربي" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+        AXGroup id="task-6" title="Done: 日本語のテキストを確認する 日本語のテキストを確認する" actions=[ScrollToVisible,Press] settable=[Focused,Selected,Value] params=9
+          AXCheckBox id="check-6" title="Done: 日本語のテキストを確認する" value="0" actions=[ScrollToVisible,Press] settable=[Focused,Value] params=9
+          AXStaticText value="日本語のテキストを確認する" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="detail" settable=[Focused,Value] params=9
+        AXStaticText value="Select a task" settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXTextField id="ntv-new-task" desc="New task" actions=[ShowMenu,Confirm] settable=[Focused,Value] params=10 samples=["AXAttributedStringForRange": "error -25201", "AXLineForIndex": 0, "AXStringForRange": "error -25201", "AXBoundsForRange": "error -25201", "AXRangeForLine": "range(0,22)"]
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

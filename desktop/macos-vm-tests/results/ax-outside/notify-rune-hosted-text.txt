@@ -1,0 +1,12 @@
+observing 9.0 s
+1.544 AXFocusedUIElementChanged AXTextArea id="rtl-field" title="Arabic text" value="مرحبا بالعالم" frame=(476,425,460,28) sel=range(13,0) focused
+2.207 AXFocusedUIElementChanged AXTextArea id="ime-field" title="Input method text" value="" frame=(476,496,460,28) focused
+2.854 AXFocusedUIElementChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this text" frame=(578,610,427,28) sel=range(31,0) focused
+3.503 AXValueChanged AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune share this texta" frame=(1028,615,405,18) sel=range(0,0)
+3.508 AXValueChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this texta" frame=(578,610,427,28) sel=range(32,0) focused
+3.509 AXValueChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this texta" frame=(578,610,427,28) sel=range(32,0) focused
+3.510 AXSelectedTextChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this texta" frame=(578,610,427,28) sel=range(32,0) focused
+3.551 AXValueChanged AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune share this textab" frame=(1028,615,405,18) sel=range(0,0)
+3.554 AXValueChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this textab" frame=(578,610,427,28) sel=range(33,0) focused
+3.554 AXValueChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this textab" frame=(578,610,427,28) sel=range(33,0) focused
+3.555 AXSelectedTextChanged AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this textab" frame=(578,610,427,28) sel=range(33,0) focused

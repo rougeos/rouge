@@ -1,0 +1,25 @@
+observing 9.0 s
+1.543 AXFocusedUIElementChanged AXWindow/AXStandardWindow title="AppKit reference" frame=(60,748,420,362)
+1.552 AXFocusedUIElementChanged AXTextField/AXSecureTextField id="ref-secure" value="" frame=(159,831,282,26) sel=range(0,0) focused
+1.558 AXCreated AXWindow/AXUnknown id="SafariPlatformSupportAutoCompleteWindow" frame=(153,861,312,237)
+1.558 AXCreated AXWindow/AXStandardWindow frame=(153,861,312,237)
+1.562 AXValueChanged AXTextField/AXSecureTextField id="ref-secure" value="" frame=(159,831,282,26) sel=range(0,0) focused
+1.564 AXFocusedUIElementChanged AXTable id="CompletionListTableView" desc="Auto-Complete 1 Result" frame=(152,867,106,25) focused
+1.587 AXRowCountChanged AXTable id="CompletionListTableView" desc="Auto-Complete 1 Result" frame=(152,867,106,25) focused
+2.188 AXFocusedUIElementChanged AXWindow/AXStandardWindow title="AppKit reference" frame=(60,748,420,362)
+2.195 AXUIElementDestroyed 
+2.196 AXFocusedUIElementChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line." frame=(160,870,280,70) sel=range(32,0) focused
+2.843 AXSelectedTextChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	" frame=(160,870,280,70) sel=range(33,0) focused
+2.847 AXValueChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	" frame=(160,870,280,70) sel=range(33,0) focused
+3.509 AXSelectedTextChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	a" frame=(160,870,280,70) sel=range(34,0) focused
+3.512 AXValueChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	a" frame=(160,870,280,70) sel=range(34,0) focused
+3.556 AXSelectedTextChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	ab" frame=(160,870,280,70) sel=range(35,0) focused
+3.559 AXValueChanged AXTextArea id="ref-multi" value="A multi-line field.
+Second line.	ab" frame=(160,870,280,70) sel=range(35,0) focused
+4.287 AXValueChanged AXButton/AXSwitch id="ref-switch" desc="Native switch" value=0 frame=(159,953,52,28)

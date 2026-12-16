@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run a shell command in the macOS test VM through rex and print its output.
+# Needs REX_VM (the rex host label) and optionally REX_VM_SESSION (default rouge-test).
+# Usage: vmx 'command'   (runs under sh -c in the VM)
+set -e
+: "${REX_VM:?set REX_VM to the rex host label of the test VM}"
+S="${REX_VM_SESSION:-rouge-test}"
+out=$(rex -S "$REX_VM" --timeout 600s run -s "$S" --wait --keep-open --focus=false --label vmx --json -- sh -c "$1")
+win=$(printf '%s' "$out" | sed -n 's/.*"window_id": *"\([^"]*\)".*/\1/p' | head -1)
+blk=$(printf '%s' "$out" | tr -d '\n ' | sed -n 's/.*"block_ids":\["\([^"]*\)".*/\1/p')
+rex -S "$REX_VM" capture -s "$S" -b "$blk" --trim --unwrap
+[ -n "$win" ] && rex -S "$REX_VM" window close -s "$S" "$win" >/dev/null 2>&1 || true

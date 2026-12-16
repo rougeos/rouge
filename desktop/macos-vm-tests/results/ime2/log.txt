@@ -1,0 +1,59 @@
+## rune
+pinyin source: com.apple.inputmethod.SCIM.ITABC
+pinyin value: ""
+pinyin caret: sel=(6,0) bounds=rect(617.47216796875,616.0,7.794921875,16.0) element=AXTextField id="rune
+pinyin popup: id=3612 owner=rune-demo layer=20 bounds=572,638,397,28
+pinyin committed: "你好"
+japanese source: com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+japanese value: ""
+japanese caret: sel=(3,0) bounds=rect(614.0,616.0,13.0,16.0) element=AXTextField id="rune-single" title="R
+japanese popup: id=3614 owner=rune-demo layer=20 bounds=580,637,156,140
+japanese candidates: id=3615 owner=rune-demo layer=20 bounds=572,637,304,292;
+japanese committed: ""
+## hosted
+pinyin source: com.apple.inputmethod.SCIM.ITABC
+pinyin value: "nihao"
+pinyin caret: sel=(5,0) bounds=rect(1054.314453125,616.0,7.6044921875,16.0) element=AXTextField id="ntv-
+pinyin committed: "nihao "
+japanese source: com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+japanese value: "g　おnおhいn"
+japanese caret: sel=(2,0) bounds=rect(1036.845703125,616.0,12.898832684824924,16.0) element=AXTextField id
+japanese candidates: 
+japanese committed: "g　　おnおhいn"
+## react
+pinyin source: com.apple.inputmethod.SCIM.ITABC
+pinyin value: ""
+pinyin caret: sel=(6,0) bounds=rect(535.7392578125,329.0,8.39453125,20.0) element=AXTextField id="name" 
+pinyin popup: id=3641 owner=node layer=20 bounds=488,354,397,28
+pinyin committed: "你好"
+japanese source: com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+japanese value: ""
+japanese caret: sel=(3,0) bounds=rect(532.0,329.0,14.0,20.0) element=AXTextField id="name" title="Name" va
+japanese popup: id=3645 owner=node layer=20 bounds=660,351,416,146
+japanese popup: id=3643 owner=node layer=20 bounds=504,354,156,140
+japanese candidates: id=3647 owner=node layer=20 bounds=800,351,416,298;id=3646 owner=node layer=20 bounds=496,354,304,292;
+japanese committed: ""
+## nsh
+pinyin source: com.apple.inputmethod.SCIM.ITABC
+pinyin value: "nihao"
+pinyin caret: sel=(5,0) bounds=rect(431.98828125,376.0,8.12109375,17.0) element=AXTextField desc="Name" 
+pinyin committed: "nihao "
+japanese source: com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+japanese value: "日本語"
+japanese caret: sel=(0,3) bounds=rect(405.0,359.0,0.0,17.0) element=AXTextField desc="Name" value="日本語" fr
+japanese popup: id=3664 owner=nshdemo layer=20 bounds=553,396,416,146
+japanese popup: id=3662 owner=nshdemo layer=20 bounds=397,399,156,140
+japanese candidates: id=3666 owner=nshdemo layer=20 bounds=693,396,416,298;id=3665 owner=nshdemo layer=20 bounds=389,399,304,292;
+japanese committed: "日本五"
+## axref
+pinyin source: com.apple.inputmethod.SCIM.ITABC
+pinyin value: "Native and Rune sharnihao this text"
+pinyin caret: sel=(25,0) bounds=rect(320.2734375,802.0,7.6044921875,16.0) element=AXTextField id="ref-si
+pinyin committed: "Native and Rune sharnihao  this text"
+japanese source: com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+japanese value: "Native and Rune sharnihao日本語 this text"
+japanese caret: sel=(25,3) bounds=rect(320.2734375,802.0,7.6044921875,16.0) element=AXTextField id="ref-si
+japanese popup: id=3681 owner=axref layer=20 bounds=475,820,416,146
+japanese popup: id=3679 owner=axref layer=20 bounds=319,823,156,140
+japanese candidates: id=3683 owner=axref layer=20 bounds=616,812,416,298;id=3682 owner=axref layer=20 bounds=312,823,304,292;
+japanese committed: "Native and Rune sharnihao日本ご this text"

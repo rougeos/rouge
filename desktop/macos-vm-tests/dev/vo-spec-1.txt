@@ -1,0 +1,79 @@
+# VoiceOver interaction sequences (vo-seq.sh). VO = Control-Option.
+# --- Rune, own controls (DEMO_NATIVE=0) ---
+@ rune tasks
+home ctrl+opt+home
+taskgroup right*13
+interact ctrl+opt+shift+down
+activate ctrl+opt+space
+next ctrl+opt+right
+stopinteract ctrl+opt+shift+up
+filter ctrl+opt+left ctrl+opt+left
+filterin ctrl+opt+shift+down
+filternext ctrl+opt+right
+filteractivate ctrl+opt+space
+filterout ctrl+opt+shift+up
+field click:new-task
+type-h h
+type-i i
+type-space space
+type-x x
+arrow-left left
+opt-left opt+left
+shift-right shift+right
+select-all cmd+a
+delete delete
+@ rune controls
+home ctrl+opt+home
+switch right*11
+switch-activate ctrl+opt+space
+slider right*3
+slider-in ctrl+opt+shift+down
+slider-vo-up ctrl+opt+up
+slider-vo-right ctrl+opt+right
+slider-vo-down ctrl+opt+down
+slider-out ctrl+opt+shift+up
+button right*3
+button-activate ctrl+opt+space
+popup right*3
+popup-activate ctrl+opt+space
+popup-next ctrl+opt+right
+- escape
+status right*2
+@ rune text
+home ctrl+opt+home
+area right*8
+in ctrl+opt+shift+down
+r1 right*20
+r2 ctrl+opt+right
+r3 ctrl+opt+right
+r4 ctrl+opt+right
+r5 ctrl+opt+right
+r6 ctrl+opt+right
+r7 ctrl+opt+right
+r8 ctrl+opt+right
+r9 ctrl+opt+right
+r10 ctrl+opt+right
+r11 ctrl+opt+right
+r12 ctrl+opt+right
+r13 ctrl+opt+right
+r14 ctrl+opt+right
+pw-click click:rune-secure
+pw-a a
+pw-b b
+multi-click click:rune-multi
+multi-up up
+multi-down down
+multi-cmd-up cmd+up
+@ rune big
+home ctrl+opt+home
+list right*9
+in ctrl+opt+shift+down
+row1 ctrl+opt+right
+row10 right*9
+row30 right*20
+row60 right*30
+row72 right*12
+row75 right*3
+row80 right*5
+row100 right*20
+row130 right*30

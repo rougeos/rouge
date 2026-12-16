@@ -1,0 +1,59 @@
+## nsh controls (pid 43120)
+$ vmt get 43120 status AXValue
+  "switch off · checkbox off · volume 40 · size medium · presses 0 · password 7 chars · notes 22 chars"
+$ vmt act 43120 press-me AXPress
+  result=0
+$ vmt act 43120 switch AXPress
+  result=0
+$ vmt act 43120 #Volume AXIncrement
+  result=0
+$ vmt get 43120 status AXValue
+  "switch on · checkbox off · volume 41 · size medium · presses 1 · password 7 chars · notes 22 chars"
+$ vmt set 43120 #Volume AXValue n:70
+  settable=false result=0 now=41
+$ vmt get 43120 status AXValue
+  "switch on · checkbox off · volume 41 · size medium · presses 1 · password 7 chars · notes 22 chars"
+$ vmt act 43120 #Size AXPress
+  result=0
+/0/2 AXStaticText value="Large" frame=(381,361,182,32)
+$ vmt set 43120 #Password AXValue s:secret
+  settable=true result=0 now=""
+## nsh basics (pid 43191)
+$ vmt set 43191 #Name AXValue s:Ada
+  settable=true result=0 now="Ada"
+$ vmt get 43191 upper AXValue
+  "Upper:  (0 characters)"
+$ vmt set 43191 #Name AXSelectedTextRange r:1,2
+  settable=false result=0 now=range(0,0)
+$ vmt get 43191 #Name AXSelectedText
+  nil
+$ vmt set 43191 #Name AXFocused b:1
+  settable=true result=0 now=1
+$ vmt focused 43191
+  AXTextField desc="Name" value="Ada" frame=(404,375,412,19) sel=range(0,3) focused
+  mounted rows:       76
+$ vmt get 43191 big-list *
+  AXCustomActions = nil
+  AXParent = element(AXWindow id= title=NSH demo desc=)
+  AXFocused = 0
+  AXRoleDescription = "scroll area"
+  AXHelp = nil
+  AXIdentifier = "big-list"
+  AXDescription = nil
+  AXHorizontalScrollBar = nil
+  AXTopLevelUIElement = element(AXWindow id= title=NSH demo desc=)
+  AXSize = size(468.0,630.0)
+  AXWindow = element(AXWindow id= title=NSH demo desc=)
+  AXHidden = 0
+  AXRole = "AXScrollArea"
+  AXSubrole = nil
+  AXEnabled = 1
+  AXSelectedChildren = nil
+  AXValue = nil
+  AXLinkedUIElements = nil
+  AXChildrenInNavigationOrder = array(77)
+  AXPosition = point(868.0,230.0)
+  AXFrame = rect(868.0,230.0,468.0,630.0)
+  AXVerticalScrollBar = element(AXScrollBar id= title= desc=)
+  actions = []
+  parameterized = ["AXCellForColumnAndRow", "AXReplaceRangeWithText"]

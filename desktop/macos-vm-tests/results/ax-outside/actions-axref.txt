@@ -1,0 +1,23 @@
+## axref x (pid 43251)
+$ vmt act 43251 ref-switch AXPress
+  result=0
+$ vmt get 43251 ref-switch AXValue
+  0
+$ vmt set 43251 ref-slider AXValue n:70
+  settable=true result=0 now=70
+$ vmt act 43251 ref-slider AXIncrement
+  result=0
+$ vmt get 43251 ref-slider AXValue
+  75
+$ vmt set 43251 ref-single AXValue s:Set from outside
+  settable=true result=0 now="Set from outside"
+$ vmt set 43251 ref-single AXSelectedTextRange r:2,3
+  settable=true result=0 now=range(2,3)
+$ vmt get 43251 ref-single AXSelectedText
+  "t f"
+$ vmt param 43251 ref-single AXStringForRange r:0,8
+  result=0 value="Set from"
+$ vmt set 43251 ref-single AXFocused b:1
+  settable=true result=0 now=1
+$ vmt focused 43251
+  AXTextField id="ref-single" value="Set from outside" frame=(159,797,282,26) sel=range(2,3) focused

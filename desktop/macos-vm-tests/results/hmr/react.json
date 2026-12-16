@@ -1,0 +1,129 @@
+{
+ "which": "react",
+ "runs": [
+  {
+   "kind": "class",
+   "run": 0,
+   "save_to_ax_ms": 75.8,
+   "worker_save_to_frame_ms": null,
+   "count_before": 1,
+   "count_after": 1,
+   "state_kept": true,
+   "check": [
+    "/0/0/0/1/0/0/1/1 AXGroup/AXApplicationStatus id=\"count\" title=\"Count: 1\" frame=(537,214,96,32)"
+   ],
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}\n"
+  },
+  {
+   "kind": "class",
+   "run": 1,
+   "save_to_ax_ms": 49.0,
+   "worker_save_to_frame_ms": null,
+   "count_before": 2,
+   "count_after": 2,
+   "state_kept": true,
+   "check": [
+    "/0/0/0/1/0/0/1/1 AXGroup/AXApplicationStatus id=\"count\" title=\"Count: 2\" frame=(537,214,98,32)"
+   ],
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}\n"
+  },
+  {
+   "kind": "class",
+   "run": 2,
+   "save_to_ax_ms": 101.2,
+   "worker_save_to_frame_ms": null,
+   "count_before": 3,
+   "count_after": 3,
+   "state_kept": true,
+   "check": [
+    "/0/0/0/1/0/0/1/1 AXGroup/AXApplicationStatus id=\"count\" title=\"Count: 3\" frame=(537,214,99,32)"
+   ],
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}\n"
+  },
+  {
+   "kind": "handler",
+   "run": 0,
+   "save_to_ax_ms": 80.7,
+   "worker_save_to_frame_ms": null,
+   "count_before": 4,
+   "count_after": 4,
+   "state_kept": true,
+   "check": 6,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}\n"
+  },
+  {
+   "kind": "handler",
+   "run": 1,
+   "save_to_ax_ms": 79.9,
+   "worker_save_to_frame_ms": null,
+   "count_before": 7,
+   "count_after": 7,
+   "state_kept": true,
+   "check": 9,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":1}\n"
+  },
+  {
+   "kind": "handler",
+   "run": 2,
+   "save_to_ax_ms": 59.3,
+   "worker_save_to_frame_ms": null,
+   "count_before": 10,
+   "count_after": 10,
+   "state_kept": true,
+   "check": 12,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":4,\"stale\":0,\"ms\":0}\n"
+  },
+  {
+   "kind": "state",
+   "run": 0,
+   "save_to_ax_ms": 78.4,
+   "worker_save_to_frame_ms": null,
+   "count_before": 13,
+   "count_after": 0,
+   "state_kept": false,
+   "check": null,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":2}\n"
+  },
+  {
+   "kind": "state",
+   "run": 1,
+   "save_to_ax_ms": 77.9,
+   "worker_save_to_frame_ms": null,
+   "count_before": 1,
+   "count_after": 0,
+   "state_kept": false,
+   "check": null,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":1}\n"
+  },
+  {
+   "kind": "state",
+   "run": 2,
+   "save_to_ax_ms": 62.7,
+   "worker_save_to_frame_ms": null,
+   "count_before": 1,
+   "count_after": 0,
+   "state_kept": false,
+   "check": null,
+   "local": null,
+   "same_process": true,
+   "log": "{\"event\":\"refresh\",\"updated\":3,\"stale\":1,\"ms\":1}\n"
+  }
+ ],
+ "window_after_s": 1.1
+}

@@ -1,0 +1,12 @@
+01-home	ctrl+opt+home
+02-row	right*12
+03-interact	ctrl+opt+shift+down
+04-in1	ctrl+opt+right
+05-in2	ctrl+opt+right
+06-activate	ctrl+opt+space
+07-out	ctrl+opt+shift+up
+08-field	click:task-new
+09-type-h	h
+10-type-i	i
+11-opt-left	opt+left
+12-shift-right	shift+right

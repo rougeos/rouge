@@ -1,0 +1,16 @@
+## axref-scroll: inner scroller (750, 738, 300, 220)
+axref-scroll 10-notches: inner scroller (750, 738, 300, 220); outer moved 0 pt
+axref-scroll 70-notches: inner scroller (750, 738, 300, 220); outer moved 0 pt
+axref-scroll flick after: inner scroller (750, 738, 300, 220); outer moved 0 pt
+## rune: inner scroller (1124, 629, 320, 220)
+rune 10-notches: inner scroller (1124, 629, 320, 220); outer moved 0 pt
+rune 70-notches: inner scroller (1124, 629, 320, 220); outer moved 0 pt
+rune flick after: inner scroller (1124, -66, 320, 220); outer moved 695 pt
+## rune-bounce: inner scroller (1124, 629, 320, 220)
+rune-bounce 10-notches: inner scroller (1124, 629, 320, 220); outer moved 0 pt
+rune-bounce 70-notches: inner scroller (1124, 629, 320, 220); outer moved 0 pt
+rune-bounce flick after: inner scroller (1124, -66, 320, 220); outer moved 695 pt
+## nsh: inner scroller (885, 529, 442, 238)
+nsh 10-notches: inner scroller (885, 529, 442, 238); outer moved 0 pt
+nsh 70-notches: inner scroller (885, 529, 442, 238); outer moved 0 pt
+nsh flick after: inner scroller (885, 529, 442, 238); outer moved 0 pt

@@ -1,0 +1,12 @@
+01-single	click:ntv-single
+02-type-h	h
+03-type-i	i
+04-opt-left	opt+left
+05-shift-right	shift+right
+06-pw-click	click:ntv-secure
+07-pw-a	a
+08-multi-click	click:ntv-multi
+09-multi-up	up
+10-multi-down	down
+11-rune-field	click:rune-single
+12-rune-type-z	z

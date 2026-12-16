@@ -1,0 +1,13 @@
+01-home	ctrl+opt+home
+02-area	right*12
+03-in	ctrl+opt+shift+down
+04-in1	ctrl+opt+right
+05-in2	ctrl+opt+right
+06-in3	ctrl+opt+right
+07-activate	ctrl+opt+space
+08-out	ctrl+opt+shift+up
+09-field	click:#New task
+10-type-h	h
+11-type-i	i
+12-opt-left	opt+left
+13-shift-right	shift+right

@@ -1,0 +1,5 @@
+com.apple.CharacterPaletteIM
+com.apple.inputmethod.AinuIM.Ainu
+com.apple.inputmethod.Kotoeri.KanaTyping.Japanese
+com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+com.apple.keylayout.US

@@ -1,0 +1,86 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="React on Rune" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="rr-root" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="n112" settable=[Focused,Value] params=9
+        AXTabGroup id="n13" settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="1" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press] settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-motion" settable=[Focused,Value] params=9
+          AXGroup/AXApplicationGroup id="n110" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n55" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n33" settable=[Focused,Value] params=9
+                AXStaticText id="n14" value="SPRING AND LAYOUT" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n18" settable=[Focused,Value] params=9
+                  AXButton id="toggle-spring" title="Spring" actions=[Press] settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="pill" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n32" settable=[Focused,Value] params=9
+                  AXButton id="shuffle" title="Shuffle" actions=[Press] settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n31" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="chip-1" settable=[Focused,Value] params=9
+                      AXStaticText id="n21" value="1" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="chip-2" settable=[Focused,Value] params=9
+                      AXStaticText id="n23" value="2" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="chip-3" settable=[Focused,Value] params=9
+                      AXStaticText id="n25" value="3" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="chip-4" settable=[Focused,Value] params=9
+                      AXStaticText id="n27" value="4" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="chip-5" settable=[Focused,Value] params=9
+                      AXStaticText id="n29" value="5" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n41" settable=[Focused,Value] params=9
+                AXStaticText id="n34" value="ENTER AND EXIT" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n39" settable=[Focused,Value] params=9
+                  AXButton id="toast-add" title="Add" actions=[Press] settable=[Focused,Value] params=9
+                  AXButton id="toast-remove" title="Remove" actions=[Press] settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n40" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n54" settable=[Focused,Value] params=9
+                AXStaticText id="n42" value="SCREENS AND SHARED ELEMENT" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n49" settable=[Focused,Value] params=9
+                  AXButton id="next" title="Next" actions=[Press] settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n48" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="screen-a" settable=[Focused,Value] params=9
+                      AXStaticText id="n45" value="Screen A" settable=[Focused,Value] params=9
+                      AXStaticText id="n46" value="Press Next to push screen B" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n53" settable=[Focused,Value] params=9
+                  AXButton id="expand" title="Expand" actions=[Press] settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="hero-small" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n109" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n67" settable=[Focused,Value] params=9
+                AXStaticText id="n56" value="LOOPS AND BACKDROP BLUR" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n60" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="spinner" settable=[Focused,Value] params=9
+                  AXButton id="block-js" title="Block JS 2 s" actions=[Press] settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n66" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n61" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n62" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n63" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="glass" settable=[Focused,Value] params=9
+                    AXStaticText id="n64" value="Backdrop blur" settable=[Focused,Value] params=9
+              AXGroup/AXApplicationGroup id="n108" settable=[Focused,Value] params=9
+                AXStaticText id="n68" value="ON THE UI THREAD (Q74): SCROLL-LINKED AND DRAG" settable=[Focused,Value] params=9
+                AXGroup/AXApplicationGroup id="n107" settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n102" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="feed-header" settable=[Focused,Value] params=9
+                      AXStaticText id="n69" value="Scroll me" settable=[Focused,Value] params=9
+                    AXScrollArea id="feed" actions=[ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+                      AXStaticText id="n71" value="Feed line 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n72" value="Feed line 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n73" value="Feed line 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n74" value="Feed line 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n75" value="Feed line 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n76" value="Feed line 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                      AXStaticText id="n77" value="Feed line 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                  AXGroup/AXApplicationGroup id="n106" settable=[Focused,Value] params=9
+                    AXGroup/AXApplicationGroup id="drag-card" settable=[Focused,Value] params=9
+                      AXStaticText id="n103" value="Drag me" settable=[Focused,Value] params=9
+                    AXStaticText id="drag-label" value="Left: revealed" settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

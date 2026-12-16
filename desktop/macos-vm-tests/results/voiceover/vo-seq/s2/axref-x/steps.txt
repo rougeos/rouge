@@ -1,0 +1,9 @@
+01-single	click:ref-single
+02-type-h	h
+03-opt-left	opt+left
+04-shift-right	shift+right
+05-pw-click	click:ref-secure
+06-pw-a	a
+07-slider	click:#Native slider
+08-slider-vo-up	ctrl+opt+up
+09-popup-activate	ctrl+opt+space

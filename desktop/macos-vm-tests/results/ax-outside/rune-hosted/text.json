@@ -1,0 +1,2785 @@
+[
+  {
+    "settable" : [
+      "AXFullScreen",
+      "AXPosition",
+      "AXSections",
+      "AXMain",
+      "AXMinimized",
+      "AXSize"
+    ],
+    "attributes" : {
+      "AXMain" : true,
+      "AXFrame" : "rect(460,110,1000,760)",
+      "AXDocument" : null,
+      "AXPosition" : "point(460,110)",
+      "AXMinimizeButton" : "element",
+      "AXCancelButton" : null,
+      "AXTitleUIElement" : null,
+      "AXSections" : "array(2)",
+      "AXDefaultButton" : null,
+      "AXFocused" : false,
+      "AXFullScreenButton" : "element",
+      "AXTitle" : "Rune demo",
+      "AXToolbarButton" : null,
+      "AXSubrole" : "AXStandardWindow",
+      "AXProxy" : null,
+      "AXMinimized" : false,
+      "AXCloseButton" : "element",
+      "AXFullScreen" : false,
+      "AXModal" : false,
+      "AXGrowArea" : null,
+      "AXRole" : "AXWindow",
+      "AXRoleDescription" : "standard window",
+      "AXActivationPoint" : "point(490,126)",
+      "AXZoomButton" : "element",
+      "AXSize" : "size(1000,760)"
+    },
+    "depth" : 0,
+    "actions" : [
+      "AXRaise"
+    ],
+    "parameterized" : [
+      "AXReplaceRangeWithText"
+    ],
+    "children" : 7
+  },
+  {
+    "actions" : [
+
+    ],
+    "attributes" : {
+      "AXEnabled" : true,
+      "AXMaxValue" : null,
+      "AXHelp" : null,
+      "AXLinkedUIElements" : null,
+      "AXRoleDescription" : "group",
+      "AXPlaceholderValue" : null,
+      "AXSubrole" : null,
+      "AXFrame" : "rect(460,110,1000,760)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSize" : "size(1000,760)",
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXTitle" : null,
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXValue" : null,
+      "AXPosition" : "point(460,110)",
+      "AXIdentifier" : null,
+      "AXRole" : "AXGroup"
+    },
+    "depth" : 1,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 3,
+    "parameterized" : [
+      "AXRangeForLine",
+      "AXLineForIndex",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXRangeForPosition",
+      "AXStyleRangeForIndex",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "attributes" : {
+      "AXFocused" : false,
+      "AXOrientation" : "AXHorizontalOrientation",
+      "AXSubrole" : null,
+      "AXRoleDescription" : "tab group",
+      "AXTitle" : null,
+      "AXLinkedUIElements" : null,
+      "AXRequired" : false,
+      "AXIdentifier" : "tabs",
+      "AXMinValue" : null,
+      "AXMaxValue" : null,
+      "AXEnabled" : true,
+      "AXSelectedChildren" : null,
+      "AXValue" : null,
+      "AXHelp" : null,
+      "AXSize" : "size(968,27)",
+      "AXTabs" : "array(8)",
+      "AXPlaceholderValue" : null,
+      "AXFrame" : "rect(476,126,968,27)",
+      "AXPosition" : "point(476,126)",
+      "AXRole" : "AXTabGroup"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 8,
+    "actions" : [
+
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 2
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXPress"
+    ],
+    "depth" : 3,
+    "attributes" : {
+      "AXFrame" : "rect(476,126,61,27)",
+      "AXSelectedChildren" : null,
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(61,27)",
+      "AXValue" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSubrole" : "AXTabButton",
+      "AXMinValue" : null,
+      "AXRole" : "AXRadioButton",
+      "AXEnabled" : true,
+      "AXHelp" : null,
+      "AXTitle" : "Basics",
+      "AXIdentifier" : "tab-basics",
+      "AXPlaceholderValue" : null,
+      "AXPosition" : "point(476,126)",
+      "AXRoleDescription" : "tab",
+      "AXRequired" : false,
+      "AXMaxValue" : null
+    },
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXRequired" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSubrole" : "AXTabButton",
+      "AXLinkedUIElements" : null,
+      "AXHelp" : null,
+      "AXMaxValue" : null,
+      "AXValue" : false,
+      "AXSize" : "size(57,27)",
+      "AXPosition" : "point(541,126)",
+      "AXIdentifier" : "tab-tasks",
+      "AXRoleDescription" : "tab",
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXRole" : "AXRadioButton",
+      "AXTitle" : "Tasks",
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXFrame" : "rect(541,126,57,27)",
+      "AXEnabled" : true
+    },
+    "depth" : 3,
+    "actions" : [
+      "AXPress"
+    ]
+  },
+  {
+    "attributes" : {
+      "AXSize" : "size(94,27)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXMinValue" : null,
+      "AXRequired" : false,
+      "AXHelp" : null,
+      "AXFocused" : false,
+      "AXTitle" : "10,000 rows",
+      "AXMaxValue" : null,
+      "AXPosition" : "point(603,126)",
+      "AXSelectedChildren" : null,
+      "AXValue" : false,
+      "AXRoleDescription" : "tab",
+      "AXSubrole" : "AXTabButton",
+      "AXFrame" : "rect(603,126,94,27)",
+      "AXIdentifier" : "tab-big",
+      "AXRole" : "AXRadioButton",
+      "AXLinkedUIElements" : null
+    },
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "actions" : [
+      "AXPress"
+    ]
+  },
+  {
+    "attributes" : {
+      "AXMinValue" : null,
+      "AXTitle" : "Text",
+      "AXFocused" : false,
+      "AXRole" : "AXRadioButton",
+      "AXRoleDescription" : "tab",
+      "AXValue" : true,
+      "AXMaxValue" : null,
+      "AXPosition" : "point(701,126)",
+      "AXSubrole" : "AXTabButton",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXIdentifier" : "tab-text",
+      "AXFrame" : "rect(701,126,48,27)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXHelp" : null,
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(48,27)"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 3,
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "actions" : [
+      "AXPress"
+    ]
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXPosition" : "point(753,126)",
+      "AXPlaceholderValue" : null,
+      "AXHelp" : null,
+      "AXFocused" : false,
+      "AXSubrole" : "AXTabButton",
+      "AXMinValue" : null,
+      "AXIdentifier" : "tab-visual",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRole" : "AXRadioButton",
+      "AXTitle" : "Visual",
+      "AXRequired" : false,
+      "AXEnabled" : true,
+      "AXLinkedUIElements" : null,
+      "AXSelectedChildren" : null,
+      "AXValue" : false,
+      "AXRoleDescription" : "tab",
+      "AXFrame" : "rect(753,126,59,27)",
+      "AXSize" : "size(59,27)",
+      "AXMaxValue" : null
+    },
+    "actions" : [
+      "AXPress"
+    ],
+    "children" : 0
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXRole" : "AXRadioButton",
+      "AXHelp" : null,
+      "AXSize" : "size(72,27)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXPlaceholderValue" : null,
+      "AXFrame" : "rect(816,126,72,27)",
+      "AXSubrole" : "AXTabButton",
+      "AXRoleDescription" : "tab",
+      "AXMinValue" : null,
+      "AXEnabled" : true,
+      "AXIdentifier" : "tab-controls",
+      "AXFocused" : false,
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXLinkedUIElements" : null,
+      "AXMaxValue" : null,
+      "AXTitle" : "Controls",
+      "AXValue" : false,
+      "AXPosition" : "point(816,126)"
+    },
+    "actions" : [
+      "AXPress"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3
+  },
+  {
+    "actions" : [
+      "AXPress"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXFrame" : "rect(893,126,90,27)",
+      "AXPosition" : "point(893,126)",
+      "AXSubrole" : "AXTabButton",
+      "AXMinValue" : null,
+      "AXRoleDescription" : "tab",
+      "AXValue" : false,
+      "AXSelectedChildren" : null,
+      "AXRole" : "AXRadioButton",
+      "AXPlaceholderValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXRequired" : false,
+      "AXTitle" : "Many fields",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXFocused" : false,
+      "AXIdentifier" : "tab-many",
+      "AXMaxValue" : null,
+      "AXHelp" : null,
+      "AXEnabled" : true,
+      "AXSize" : "size(90,27)"
+    },
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "actions" : [
+      "AXPress"
+    ],
+    "depth" : 3,
+    "attributes" : {
+      "AXHelp" : null,
+      "AXLinkedUIElements" : null,
+      "AXFrame" : "rect(987,126,56,27)",
+      "AXSelectedChildren" : null,
+      "AXIdentifier" : "tab-scroll",
+      "AXSize" : "size(56,27)",
+      "AXRole" : "AXRadioButton",
+      "AXPosition" : "point(987,126)",
+      "AXRequired" : false,
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXValue" : false,
+      "AXMinValue" : null,
+      "AXTitle" : "Scroll",
+      "AXFocused" : false,
+      "AXSubrole" : "AXTabButton",
+      "AXMaxValue" : null,
+      "AXRoleDescription" : "tab"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0
+  },
+  {
+    "children" : 41,
+    "attributes" : {
+      "AXMaxValue" : null,
+      "AXValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXIdentifier" : "screen-text",
+      "AXPlaceholderValue" : null,
+      "AXMinValue" : null,
+      "AXRole" : "AXScrollArea",
+      "AXFrame" : "rect(476,165,968,689)",
+      "AXEnabled" : true,
+      "AXFocused" : false,
+      "AXRequired" : false,
+      "AXTitle" : null,
+      "AXHelp" : null,
+      "AXSubrole" : null,
+      "AXRoleDescription" : "scroll area",
+      "AXSelectedChildren" : null,
+      "AXSize" : "size(968,689)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXPosition" : "point(476,165)"
+    },
+    "depth" : 2,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+
+    ]
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXTitle" : null,
+      "AXRole" : "AXStaticText",
+      "AXSubrole" : null,
+      "AXMinValue" : null,
+      "AXFocused" : false,
+      "AXPosition" : "point(476,165)",
+      "AXFrame" : "rect(476,165,100,15)",
+      "AXRoleDescription" : "text",
+      "AXValue" : "Latin",
+      "AXSize" : "size(100,15)",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXRequired" : false,
+      "AXHelp" : null,
+      "AXMaxValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSelectedChildren" : null,
+      "AXIdentifier" : null
+    },
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXIdentifier" : "sample-Latin",
+      "AXRole" : "AXStaticText",
+      "AXLinkedUIElements" : null,
+      "AXEnabled" : true,
+      "AXRoleDescription" : "text",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSelectedChildren" : null,
+      "AXPlaceholderValue" : null,
+      "AXMinValue" : null,
+      "AXFrame" : "rect(588,165,279,16)",
+      "AXFocused" : false,
+      "AXSubrole" : null,
+      "AXValue" : "The quick brown fox jumps over the lazy dog.",
+      "AXMaxValue" : null,
+      "AXRequired" : false,
+      "AXSize" : "size(279,16)",
+      "AXPosition" : "point(588,165)",
+      "AXTitle" : null,
+      "AXHelp" : null
+    },
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXMinValue" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXPlaceholderValue" : null,
+      "AXTitle" : null,
+      "AXIdentifier" : null,
+      "AXHelp" : null,
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXLinkedUIElements" : null,
+      "AXRole" : "AXStaticText",
+      "AXMaxValue" : null,
+      "AXSize" : "size(100,15)",
+      "AXFrame" : "rect(476,187,100,15)",
+      "AXPosition" : "point(476,187)",
+      "AXFocused" : false,
+      "AXRoleDescription" : "text",
+      "AXSubrole" : null,
+      "AXValue" : "Arabic",
+      "AXEnabled" : true
+    },
+    "depth" : 3
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "attributes" : {
+      "AXRole" : "AXStaticText",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXLinkedUIElements" : null,
+      "AXSubrole" : null,
+      "AXPosition" : "point(588,187)",
+      "AXFocused" : false,
+      "AXSize" : "size(185,16)",
+      "AXFrame" : "rect(588,187,185,16)",
+      "AXMaxValue" : null,
+      "AXHelp" : null,
+      "AXRoleDescription" : "text",
+      "AXValue" : "مرحبا بالعالم، هذا نص عربي للاختبار.",
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXMinValue" : null,
+      "AXTitle" : null,
+      "AXIdentifier" : "sample-Arabic"
+    },
+    "children" : 0
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXEnabled" : true,
+      "AXIdentifier" : null,
+      "AXValue" : "Hebrew",
+      "AXPlaceholderValue" : null,
+      "AXMinValue" : null,
+      "AXHelp" : null,
+      "AXMaxValue" : null,
+      "AXSubrole" : null,
+      "AXFrame" : "rect(476,210,100,15)",
+      "AXSelectedChildren" : null,
+      "AXPosition" : "point(476,210)",
+      "AXRole" : "AXStaticText",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRoleDescription" : "text",
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(100,15)",
+      "AXFocused" : false,
+      "AXRequired" : false,
+      "AXTitle" : null
+    },
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXValue" : "שלום עולם, זהו טקסט בעברית.",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXTitle" : null,
+      "AXMinValue" : null,
+      "AXMaxValue" : null,
+      "AXSubrole" : null,
+      "AXRole" : "AXStaticText",
+      "AXSize" : "size(171,16)",
+      "AXPosition" : "point(588,209)",
+      "AXHelp" : null,
+      "AXIdentifier" : "sample-Hebrew",
+      "AXFocused" : false,
+      "AXSelectedChildren" : null,
+      "AXFrame" : "rect(588,209,171,16)",
+      "AXRoleDescription" : "text",
+      "AXRequired" : false,
+      "AXLinkedUIElements" : null,
+      "AXOrientation" : "AXUnknownOrientation"
+    },
+    "depth" : 3
+  },
+  {
+    "children" : 0,
+    "attributes" : {
+      "AXSubrole" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSelectedChildren" : null,
+      "AXFrame" : "rect(476,232,100,15)",
+      "AXIdentifier" : null,
+      "AXMaxValue" : null,
+      "AXMinValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXValue" : "Mixed",
+      "AXRoleDescription" : "text",
+      "AXHelp" : null,
+      "AXRole" : "AXStaticText",
+      "AXFocused" : false,
+      "AXSize" : "size(100,15)",
+      "AXPosition" : "point(476,232)",
+      "AXLinkedUIElements" : null,
+      "AXRequired" : false,
+      "AXEnabled" : true,
+      "AXTitle" : null
+    },
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "depth" : 3,
+    "attributes" : {
+      "AXMinValue" : null,
+      "AXSubrole" : null,
+      "AXTitle" : null,
+      "AXIdentifier" : "sample-Mixed",
+      "AXFocused" : false,
+      "AXSize" : "size(285,16)",
+      "AXEnabled" : true,
+      "AXRequired" : false,
+      "AXRoleDescription" : "text",
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXValue" : "Rouge يدعم العربية and English in one line (123).",
+      "AXLinkedUIElements" : null,
+      "AXFrame" : "rect(588,231,285,16)",
+      "AXPosition" : "point(588,231)",
+      "AXSelectedChildren" : null,
+      "AXPlaceholderValue" : null,
+      "AXMaxValue" : null,
+      "AXRole" : "AXStaticText"
+    },
+    "children" : 0,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRoleDescription" : "text",
+      "AXSubrole" : null,
+      "AXSize" : "size(100,15)",
+      "AXFrame" : "rect(476,254,100,15)",
+      "AXEnabled" : true,
+      "AXSelectedChildren" : null,
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXTitle" : null,
+      "AXIdentifier" : null,
+      "AXMaxValue" : null,
+      "AXValue" : "Chinese",
+      "AXPlaceholderValue" : null,
+      "AXRole" : "AXStaticText",
+      "AXPosition" : "point(476,254)",
+      "AXRequired" : false,
+      "AXLinkedUIElements" : null
+    }
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXMaxValue" : null,
+      "AXRole" : "AXStaticText",
+      "AXFocused" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSize" : "size(169,16)",
+      "AXSubrole" : null,
+      "AXFrame" : "rect(588,254,169,16)",
+      "AXRequired" : false,
+      "AXMinValue" : null,
+      "AXSelectedChildren" : null,
+      "AXEnabled" : true,
+      "AXLinkedUIElements" : null,
+      "AXRoleDescription" : "text",
+      "AXPlaceholderValue" : null,
+      "AXPosition" : "point(588,254)",
+      "AXTitle" : null,
+      "AXValue" : "你好，世界。这是中文文本。",
+      "AXHelp" : null,
+      "AXIdentifier" : "sample-Chinese"
+    },
+    "depth" : 3,
+    "children" : 0,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXSize" : "size(100,15)",
+      "AXRole" : "AXStaticText",
+      "AXRequired" : false,
+      "AXTitle" : null,
+      "AXEnabled" : true,
+      "AXPlaceholderValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXFocused" : false,
+      "AXValue" : "Japanese",
+      "AXIdentifier" : null,
+      "AXSelectedChildren" : null,
+      "AXPosition" : "point(476,276)",
+      "AXRoleDescription" : "text",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXFrame" : "rect(476,276,100,15)",
+      "AXHelp" : null,
+      "AXMinValue" : null,
+      "AXMaxValue" : null,
+      "AXSubrole" : null
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0
+  },
+  {
+    "children" : 0,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "attributes" : {
+      "AXRoleDescription" : "text",
+      "AXFrame" : "rect(588,276,220,16)",
+      "AXTitle" : null,
+      "AXMaxValue" : null,
+      "AXPosition" : "point(588,276)",
+      "AXRole" : "AXStaticText",
+      "AXSize" : "size(220,16)",
+      "AXSelectedChildren" : null,
+      "AXHelp" : null,
+      "AXMinValue" : null,
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXLinkedUIElements" : null,
+      "AXEnabled" : true,
+      "AXValue" : "こんにちは世界。日本語のテキスト。",
+      "AXFocused" : false,
+      "AXIdentifier" : "sample-Japanese",
+      "AXPlaceholderValue" : null,
+      "AXOrientation" : "AXUnknownOrientation"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "children" : 0,
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "attributes" : {
+      "AXFrame" : "rect(476,299,100,15)",
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXMaxValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(100,15)",
+      "AXSubrole" : null,
+      "AXMinValue" : null,
+      "AXIdentifier" : null,
+      "AXFocused" : false,
+      "AXHelp" : null,
+      "AXEnabled" : true,
+      "AXRoleDescription" : "text",
+      "AXPosition" : "point(476,299)",
+      "AXTitle" : null,
+      "AXValue" : "Korean",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRole" : "AXStaticText"
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "attributes" : {
+      "AXHelp" : null,
+      "AXSelectedChildren" : null,
+      "AXValue" : "안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사",
+      "AXMinValue" : null,
+      "AXEnabled" : true,
+      "AXPlaceholderValue" : null,
+      "AXFrame" : "rect(588,298,280,16)",
+      "AXTitle" : null,
+      "AXIdentifier" : "sample-Korean",
+      "AXRole" : "AXStaticText",
+      "AXMaxValue" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(280,16)",
+      "AXPosition" : "point(588,298)",
+      "AXRoleDescription" : "text",
+      "AXFocused" : false
+    },
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXMinValue" : null,
+      "AXHelp" : null,
+      "AXPlaceholderValue" : null,
+      "AXFrame" : "rect(476,321,100,15)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSelectedChildren" : null,
+      "AXRole" : "AXStaticText",
+      "AXMaxValue" : null,
+      "AXSize" : "size(100,15)",
+      "AXPosition" : "point(476,321)",
+      "AXEnabled" : true,
+      "AXIdentifier" : null,
+      "AXRoleDescription" : "text",
+      "AXValue" : "Devanagari",
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXTitle" : null
+    },
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "children" : 0,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 3,
+    "attributes" : {
+      "AXRole" : "AXStaticText",
+      "AXValue" : "नमस्ते दुनिया। यह हिन्दी पाठ है।",
+      "AXTitle" : null,
+      "AXSize" : "size(158,16)",
+      "AXLinkedUIElements" : null,
+      "AXIdentifier" : "sample-Devanagari",
+      "AXFrame" : "rect(588,320,158,16)",
+      "AXSubrole" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRequired" : false,
+      "AXMaxValue" : null,
+      "AXPosition" : "point(588,320)",
+      "AXFocused" : false,
+      "AXHelp" : null,
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXMinValue" : null,
+      "AXRoleDescription" : "text",
+      "AXEnabled" : true
+    }
+  },
+  {
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXTitle" : null,
+      "AXRoleDescription" : "text",
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXMaxValue" : null,
+      "AXHelp" : null,
+      "AXRole" : "AXStaticText",
+      "AXSubrole" : null,
+      "AXMinValue" : null,
+      "AXSize" : "size(100,15)",
+      "AXFocused" : false,
+      "AXPosition" : "point(476,343)",
+      "AXFrame" : "rect(476,343,100,15)",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXIdentifier" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXValue" : "Thai",
+      "AXLinkedUIElements" : null
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXSelectedChildren" : null,
+      "AXSize" : "size(198,16)",
+      "AXSubrole" : null,
+      "AXTitle" : null,
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXMinValue" : null,
+      "AXRoleDescription" : "text",
+      "AXFrame" : "rect(588,343,198,16)",
+      "AXIdentifier" : "sample-Thai",
+      "AXRole" : "AXStaticText",
+      "AXMaxValue" : null,
+      "AXPosition" : "point(588,343)",
+      "AXLinkedUIElements" : null,
+      "AXFocused" : false,
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXRequired" : false,
+      "AXValue" : "สวัสดีชาวโลก นี่คือข้อความภาษาไทย"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "children" : 0,
+    "attributes" : {
+      "AXFrame" : "rect(476,366,100,15)",
+      "AXHelp" : null,
+      "AXMaxValue" : null,
+      "AXSelectedChildren" : null,
+      "AXMinValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXRoleDescription" : "text",
+      "AXValue" : "Emoji",
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXSubrole" : null,
+      "AXRequired" : false,
+      "AXIdentifier" : null,
+      "AXSize" : "size(100,15)",
+      "AXRole" : "AXStaticText",
+      "AXPosition" : "point(476,366)",
+      "AXTitle" : null,
+      "AXOrientation" : "AXUnknownOrientation"
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "children" : 0,
+    "depth" : 3,
+    "attributes" : {
+      "AXSize" : "size(120,17)",
+      "AXPosition" : "point(588,365)",
+      "AXSelectedChildren" : null,
+      "AXMinValue" : null,
+      "AXEnabled" : true,
+      "AXFrame" : "rect(588,365,120,17)",
+      "AXPlaceholderValue" : null,
+      "AXHelp" : null,
+      "AXRoleDescription" : "text",
+      "AXRequired" : false,
+      "AXFocused" : false,
+      "AXIdentifier" : "sample-Emoji",
+      "AXRole" : "AXStaticText",
+      "AXValue" : "Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️",
+      "AXLinkedUIElements" : null,
+      "AXSubrole" : null,
+      "AXTitle" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXMaxValue" : null
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 0,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "attributes" : {
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRoleDescription" : "text",
+      "AXSize" : "size(968,15)",
+      "AXPosition" : "point(476,396)",
+      "AXMinValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXRequired" : false,
+      "AXValue" : "Right-to-left field",
+      "AXHelp" : null,
+      "AXSelectedChildren" : null,
+      "AXRole" : "AXStaticText",
+      "AXFocused" : false,
+      "AXIdentifier" : null,
+      "AXFrame" : "rect(476,396,968,15)",
+      "AXSubrole" : null,
+      "AXMaxValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXTitle" : null,
+      "AXEnabled" : true
+    },
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "children" : 0,
+    "text_samples" : {
+      "AXStringForRange" : "مرح",
+      "AXBoundsForRange" : "rect(905,431,20,16)",
+      "AXLineForIndex" : 0,
+      "AXAttributedStringForRange" : "attributed(مرح)",
+      "AXRangeForLine" : "range(0,13)"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible",
+      "AXPress"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXSelectedTextRange",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "attributes" : {
+      "AXMinValue" : null,
+      "AXInsertionPointLineNumber" : 0,
+      "AXRole" : "AXTextArea",
+      "AXPosition" : "point(476,425)",
+      "AXSelectedTextRange" : "range(13,0)",
+      "AXSelectedChildren" : null,
+      "AXHelp" : null,
+      "AXNumberOfCharacters" : 13,
+      "AXFrame" : "rect(476,425,460,28)",
+      "AXIdentifier" : "rtl-field",
+      "AXValue" : "مرحبا بالعالم",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXTitle" : "Arabic text",
+      "AXEnabled" : true,
+      "AXRoleDescription" : "text entry area",
+      "AXPlaceholderValue" : null,
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXFocused" : false,
+      "AXMaxValue" : null,
+      "AXSelectedText" : "",
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(460,28)"
+    }
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "children" : 0,
+    "attributes" : {
+      "AXSize" : "size(968,15)",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXMinValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXHelp" : null,
+      "AXRoleDescription" : "text",
+      "AXIdentifier" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXMaxValue" : null,
+      "AXFrame" : "rect(476,467,968,15)",
+      "AXValue" : "Input-method field",
+      "AXFocused" : false,
+      "AXTitle" : null,
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXRole" : "AXStaticText",
+      "AXSelectedChildren" : null,
+      "AXPosition" : "point(476,467)"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible",
+      "AXPress"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 0,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 3,
+    "text_samples" : {
+      "AXBoundsForRange" : "error -25212",
+      "AXLineForIndex" : "error -25212",
+      "AXRangeForLine" : "error -25212",
+      "AXStringForRange" : "error -25212",
+      "AXAttributedStringForRange" : "error -25212"
+    },
+    "attributes" : {
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXRole" : "AXTextArea",
+      "AXEnabled" : true,
+      "AXTitle" : "Input method text",
+      "AXValue" : "",
+      "AXRoleDescription" : "text entry area",
+      "AXFrame" : "rect(476,496,460,28)",
+      "AXPosition" : "point(476,496)",
+      "AXIdentifier" : "ime-field",
+      "AXLinkedUIElements" : null,
+      "AXSelectedChildren" : null,
+      "AXPlaceholderValue" : "Type with an input method",
+      "AXRequired" : false,
+      "AXMaxValue" : null,
+      "AXSize" : "size(460,28)",
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSubrole" : null
+    }
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXSelectedChildren" : null,
+      "AXRequired" : false,
+      "AXLinkedUIElements" : null,
+      "AXPlaceholderValue" : null,
+      "AXRole" : "AXHeading",
+      "AXMaxValue" : null,
+      "AXTitle" : "Rune-drawn and AppKit fields on the same state",
+      "AXHelp" : null,
+      "AXValue" : 2,
+      "AXRoleDescription" : "heading",
+      "AXFrame" : "rect(476,539,968,15)",
+      "AXIdentifier" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSubrole" : null,
+      "AXSize" : "size(968,15)",
+      "AXMinValue" : null,
+      "AXEnabled" : true,
+      "AXPosition" : "point(476,539)",
+      "AXFocused" : false
+    },
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "attributes" : {
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXFocused" : false,
+      "AXRole" : "AXStaticText",
+      "AXSelectedChildren" : null,
+      "AXMinValue" : null,
+      "AXPosition" : "point(476,568)",
+      "AXLinkedUIElements" : null,
+      "AXPlaceholderValue" : null,
+      "AXHelp" : null,
+      "AXRoleDescription" : "text",
+      "AXValue" : "Same state, two fields. Return pressed 0 times. Focus: None",
+      "AXMaxValue" : null,
+      "AXFrame" : "rect(476,568,968,15)",
+      "AXSize" : "size(968,15)",
+      "AXTitle" : null,
+      "AXIdentifier" : "pair-status",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXEnabled" : true
+    }
+  },
+  {
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXFocused" : false,
+      "AXMaxValue" : null,
+      "AXRoleDescription" : "text",
+      "AXEnabled" : true,
+      "AXMinValue" : null,
+      "AXIdentifier" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSize" : "size(90,15)",
+      "AXPosition" : "point(476,608)",
+      "AXSubrole" : null,
+      "AXRequired" : false,
+      "AXSelectedChildren" : null,
+      "AXHelp" : null,
+      "AXPlaceholderValue" : null,
+      "AXValue" : "Single line",
+      "AXTitle" : null,
+      "AXFrame" : "rect(476,608,90,15)",
+      "AXRole" : "AXStaticText",
+      "AXLinkedUIElements" : null
+    }
+  },
+  {
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "attributes" : {
+      "AXFocused" : false,
+      "AXHelp" : null,
+      "AXFrame" : "rect(578,593,427,15)",
+      "AXMaxValue" : null,
+      "AXMinValue" : null,
+      "AXTitle" : null,
+      "AXRoleDescription" : "text",
+      "AXSelectedChildren" : null,
+      "AXIdentifier" : null,
+      "AXRequired" : false,
+      "AXLinkedUIElements" : null,
+      "AXPosition" : "point(578,593)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSize" : "size(427,15)",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXRole" : "AXStaticText",
+      "AXValue" : "Rune",
+      "AXSubrole" : null
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible",
+      "AXPress"
+    ],
+    "children" : 0,
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXSelectedTextRange",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXRoleDescription" : "text field",
+      "AXLinkedUIElements" : null,
+      "AXTitle" : "Rune single-line",
+      "AXEnabled" : true,
+      "AXValue" : "Native and Rune share this text",
+      "AXPlaceholderValue" : null,
+      "AXMaxValue" : null,
+      "AXIdentifier" : "rune-single",
+      "AXSelectedChildren" : null,
+      "AXInsertionPointLineNumber" : 0,
+      "AXPosition" : "point(578,610)",
+      "AXFocused" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXHelp" : null,
+      "AXSelectedText" : "",
+      "AXRequired" : false,
+      "AXSelectedTextRange" : "range(31,0)",
+      "AXMinValue" : null,
+      "AXSubrole" : null,
+      "AXRole" : "AXTextField",
+      "AXFrame" : "rect(578,610,427,28)",
+      "AXNumberOfCharacters" : 31,
+      "AXSize" : "size(427,28)"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "text_samples" : {
+      "AXRangeForLine" : "range(0,31)",
+      "AXStringForRange" : "Nat",
+      "AXLineForIndex" : 0,
+      "AXBoundsForRange" : "rect(588,616,21,16)",
+      "AXAttributedStringForRange" : "attributed(Nat)"
+    }
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXSubrole" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXHelp" : null,
+      "AXRoleDescription" : "text",
+      "AXSelectedChildren" : null,
+      "AXRole" : "AXStaticText",
+      "AXValue" : "AppKit",
+      "AXMaxValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(427,15)",
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXIdentifier" : null,
+      "AXEnabled" : true,
+      "AXPosition" : "point(1017,593)",
+      "AXPlaceholderValue" : null,
+      "AXRequired" : false,
+      "AXFrame" : "rect(1017,593,427,15)",
+      "AXTitle" : null
+    },
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 1,
+    "attributes" : {
+      "AXSize" : "size(427,28)",
+      "AXRequired" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXEnabled" : true,
+      "AXHelp" : null,
+      "AXSubrole" : "AXApplicationGroup",
+      "AXMinValue" : null,
+      "AXIdentifier" : "native-single",
+      "AXRole" : "AXGroup",
+      "AXSelectedChildren" : null,
+      "AXValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXLinkedUIElements" : null,
+      "AXPosition" : "point(1017,610)",
+      "AXTitle" : null,
+      "AXRoleDescription" : "group",
+      "AXFocused" : false,
+      "AXFrame" : "rect(1017,610,427,28)",
+      "AXMaxValue" : null
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3
+  },
+  {
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "attributes" : {
+      "AXFrame" : "rect(1027,616,407,16)",
+      "AXTitle" : null,
+      "AXEnabled" : true,
+      "AXRoleDescription" : "group",
+      "AXValue" : null,
+      "AXSubrole" : "AXApplicationGroup",
+      "AXLinkedUIElements" : null,
+      "AXMinValue" : null,
+      "AXRequired" : false,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXIdentifier" : "native-single-host",
+      "AXRole" : "AXGroup",
+      "AXSelectedChildren" : null,
+      "AXFocused" : false,
+      "AXSize" : "size(407,16)",
+      "AXMaxValue" : null,
+      "AXPosition" : "point(1027,616)",
+      "AXPlaceholderValue" : null,
+      "AXHelp" : null
+    },
+    "depth" : 4,
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3,
+    "children" : 0,
+    "attributes" : {
+      "AXEnabled" : true,
+      "AXSize" : "size(90,15)",
+      "AXPosition" : "point(476,663)",
+      "AXRoleDescription" : "text",
+      "AXSubrole" : null,
+      "AXLinkedUIElements" : null,
+      "AXIdentifier" : null,
+      "AXTitle" : null,
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXMaxValue" : null,
+      "AXFocused" : false,
+      "AXMinValue" : null,
+      "AXRequired" : false,
+      "AXRole" : "AXStaticText",
+      "AXValue" : "Password",
+      "AXFrame" : "rect(476,663,90,15)"
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "children" : 0,
+    "attributes" : {
+      "AXIdentifier" : null,
+      "AXMinValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXRoleDescription" : "text",
+      "AXEnabled" : true,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXLinkedUIElements" : null,
+      "AXSize" : "size(427,15)",
+      "AXTitle" : null,
+      "AXHelp" : null,
+      "AXValue" : "Rune",
+      "AXFrame" : "rect(578,648,427,15)",
+      "AXRequired" : false,
+      "AXFocused" : false,
+      "AXSelectedChildren" : null,
+      "AXSubrole" : null,
+      "AXMaxValue" : null,
+      "AXRole" : "AXStaticText",
+      "AXPosition" : "point(578,648)"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXEnabled" : true,
+      "AXRole" : "AXTextField",
+      "AXSize" : "size(427,28)",
+      "AXValue" : null,
+      "AXRoleDescription" : "secure text field",
+      "AXIdentifier" : "rune-secure",
+      "AXHelp" : null,
+      "AXSubrole" : "AXSecureTextField",
+      "AXMinValue" : null,
+      "AXRequired" : false,
+      "AXFrame" : "rect(578,665,427,28)",
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXMaxValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXPosition" : "point(578,665)",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXTitle" : "Rune password"
+    },
+    "text_samples" : {
+      "AXBoundsForRange" : "error -25212",
+      "AXStringForRange" : "error -25212",
+      "AXRangeForLine" : "error -25212",
+      "AXAttributedStringForRange" : "error -25212",
+      "AXLineForIndex" : "error -25212"
+    },
+    "actions" : [
+      "AXScrollToVisible",
+      "AXPress"
+    ]
+  },
+  {
+    "depth" : 3,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "attributes" : {
+      "AXIdentifier" : null,
+      "AXSize" : "size(427,15)",
+      "AXPlaceholderValue" : null,
+      "AXEnabled" : true,
+      "AXMinValue" : null,
+      "AXSelectedChildren" : null,
+      "AXMaxValue" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXHelp" : null,
+      "AXRole" : "AXStaticText",
+      "AXRoleDescription" : "text",
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXSubrole" : null,
+      "AXValue" : "AppKit",
+      "AXFrame" : "rect(1017,648,427,15)",
+      "AXTitle" : null,
+      "AXPosition" : "point(1017,648)",
+      "AXRequired" : false
+    },
+    "children" : 0
+  },
+  {
+    "attributes" : {
+      "AXFocused" : false,
+      "AXFrame" : "rect(1017,665,427,28)",
+      "AXRoleDescription" : "group",
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXMaxValue" : null,
+      "AXValue" : null,
+      "AXSubrole" : "AXApplicationGroup",
+      "AXIdentifier" : "native-secure",
+      "AXEnabled" : true,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXLinkedUIElements" : null,
+      "AXPosition" : "point(1017,665)",
+      "AXMinValue" : null,
+      "AXSize" : "size(427,28)",
+      "AXRole" : "AXGroup",
+      "AXRequired" : false,
+      "AXTitle" : null,
+      "AXHelp" : null
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 1,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "depth" : 3
+  },
+  {
+    "attributes" : {
+      "AXMaxValue" : null,
+      "AXSize" : "size(407,16)",
+      "AXTitle" : null,
+      "AXEnabled" : true,
+      "AXMinValue" : null,
+      "AXPosition" : "point(1027,671)",
+      "AXRole" : "AXGroup",
+      "AXHelp" : null,
+      "AXRoleDescription" : "group",
+      "AXSubrole" : "AXApplicationGroup",
+      "AXFrame" : "rect(1027,671,407,16)",
+      "AXValue" : null,
+      "AXIdentifier" : "native-secure-host",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXLinkedUIElements" : null,
+      "AXRequired" : false,
+      "AXFocused" : false,
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "depth" : 4,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 0
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXFrame" : "rect(476,739,90,15)",
+      "AXRole" : "AXStaticText",
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXMaxValue" : null,
+      "AXRequired" : false,
+      "AXSubrole" : null,
+      "AXPlaceholderValue" : null,
+      "AXValue" : "Multi-line",
+      "AXHelp" : null,
+      "AXTitle" : null,
+      "AXEnabled" : true,
+      "AXSelectedChildren" : null,
+      "AXIdentifier" : null,
+      "AXSize" : "size(90,15)",
+      "AXMinValue" : null,
+      "AXRoleDescription" : "text",
+      "AXPosition" : "point(476,739)"
+    },
+    "depth" : 3
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXSubrole" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXEnabled" : true,
+      "AXSize" : "size(427,15)",
+      "AXPosition" : "point(578,703)",
+      "AXSelectedChildren" : null,
+      "AXRequired" : false,
+      "AXIdentifier" : null,
+      "AXMaxValue" : null,
+      "AXFrame" : "rect(578,703,427,15)",
+      "AXRoleDescription" : "text",
+      "AXFocused" : false,
+      "AXLinkedUIElements" : null,
+      "AXMinValue" : null,
+      "AXHelp" : null,
+      "AXPlaceholderValue" : null,
+      "AXTitle" : null,
+      "AXRole" : "AXStaticText",
+      "AXValue" : "Rune"
+    },
+    "children" : 0,
+    "depth" : 3,
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXSelectedTextRange",
+      "AXValue"
+    ],
+    "actions" : [
+      "AXScrollToVisible",
+      "AXPress"
+    ],
+    "text_samples" : {
+      "AXStringForRange" : "A m",
+      "AXLineForIndex" : 0,
+      "AXRangeForLine" : "range(0,20)",
+      "AXBoundsForRange" : "rect(588,726,24,16)",
+      "AXAttributedStringForRange" : "attributed(A m)"
+    },
+    "children" : 0,
+    "attributes" : {
+      "AXNumberOfCharacters" : 32,
+      "AXSubrole" : null,
+      "AXRole" : "AXTextArea",
+      "AXPlaceholderValue" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXSelectedText" : "",
+      "AXFocused" : false,
+      "AXInsertionPointLineNumber" : 1,
+      "AXEnabled" : true,
+      "AXRequired" : false,
+      "AXSelectedTextRange" : "range(32,0)",
+      "AXLinkedUIElements" : null,
+      "AXHelp" : null,
+      "AXSize" : "size(427,70)",
+      "AXMaxValue" : null,
+      "AXPosition" : "point(578,720)",
+      "AXValue" : "A multi-line field.\nSecond line.",
+      "AXSelectedChildren" : null,
+      "AXIdentifier" : "rune-multi",
+      "AXMinValue" : null,
+      "AXRoleDescription" : "text entry area",
+      "AXFrame" : "rect(578,720,427,70)",
+      "AXTitle" : "Rune multi-line"
+    }
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "attributes" : {
+      "AXRequired" : false,
+      "AXIdentifier" : null,
+      "AXEnabled" : true,
+      "AXFocused" : false,
+      "AXTitle" : null,
+      "AXSubrole" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXRole" : "AXStaticText",
+      "AXSelectedChildren" : null,
+      "AXLinkedUIElements" : null,
+      "AXRoleDescription" : "text",
+      "AXValue" : "AppKit",
+      "AXSize" : "size(427,15)",
+      "AXPlaceholderValue" : null,
+      "AXPosition" : "point(1017,703)",
+      "AXMaxValue" : null,
+      "AXFrame" : "rect(1017,703,427,15)",
+      "AXMinValue" : null,
+      "AXHelp" : null
+    },
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "actions" : [
+      "AXScrollToVisible"
+    ],
+    "children" : 1,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXFrame" : "rect(1017,720,427,70)",
+      "AXSize" : "size(427,70)",
+      "AXPlaceholderValue" : null,
+      "AXSelectedChildren" : null,
+      "AXValue" : null,
+      "AXMinValue" : null,
+      "AXFocused" : false,
+      "AXRequired" : false,
+      "AXLinkedUIElements" : null,
+      "AXSubrole" : "AXApplicationGroup",
+      "AXIdentifier" : "native-multi",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXTitle" : null,
+      "AXRole" : "AXGroup",
+      "AXPosition" : "point(1017,720)",
+      "AXHelp" : null,
+      "AXEnabled" : true,
+      "AXMaxValue" : null,
+      "AXRoleDescription" : "group"
+    },
+    "depth" : 3,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ]
+  },
+  {
+    "attributes" : {
+      "AXPlaceholderValue" : null,
+      "AXRole" : "AXGroup",
+      "AXValue" : null,
+      "AXTitle" : null,
+      "AXSize" : "size(407,58)",
+      "AXHelp" : null,
+      "AXSelectedChildren" : null,
+      "AXLinkedUIElements" : null,
+      "AXRequired" : false,
+      "AXFocused" : false,
+      "AXSubrole" : "AXApplicationGroup",
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXMinValue" : null,
+      "AXIdentifier" : "native-multi-host",
+      "AXMaxValue" : null,
+      "AXPosition" : "point(1027,726)",
+      "AXEnabled" : true,
+      "AXFrame" : "rect(1027,726,407,58)",
+      "AXRoleDescription" : "group"
+    },
+    "children" : 0,
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "depth" : 4,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "actions" : [
+      "AXScrollToVisible"
+    ]
+  },
+  {
+    "actions" : [
+
+    ],
+    "depth" : 2,
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXAttributedStringForRange",
+      "AXStringForRange",
+      "AXBoundsForRange",
+      "AXStyleRangeForIndex",
+      "AXRangeForPosition",
+      "AXReplaceRangeWithText",
+      "AXRangeForIndex"
+    ],
+    "children" : 0,
+    "attributes" : {
+      "AXSize" : "size(1,1)",
+      "AXFrame" : "rect(460,110,1,1)",
+      "AXIdentifier" : null,
+      "AXMinValue" : null,
+      "AXSubrole" : "AXApplicationStatus",
+      "AXRequired" : false,
+      "AXRoleDescription" : "group",
+      "AXLinkedUIElements" : null,
+      "AXRole" : "AXGroup",
+      "AXTitle" : null,
+      "AXFocused" : false,
+      "AXSelectedChildren" : null,
+      "AXValue" : null,
+      "AXPlaceholderValue" : null,
+      "AXMaxValue" : null,
+      "AXPosition" : "point(460,110)",
+      "AXHelp" : null,
+      "AXOrientation" : "AXUnknownOrientation",
+      "AXEnabled" : true
+    },
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ]
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXBoundsForRange",
+      "AXStringForRange",
+      "AXAttributedStringForRange",
+      "AXRangeForPosition",
+      "AXRangeForIndex",
+      "AXStyleRangeForIndex",
+      "AXReplaceRangeWithText",
+      "AXRTFForRange"
+    ],
+    "attributes" : {
+      "AXFocused" : false,
+      "AXEnabled" : true,
+      "AXFrame" : "rect(1028,615,405,18)",
+      "AXDescription" : "Native single-line",
+      "AXPlaceholderValue" : "Type here",
+      "AXInsertionPointLineNumber" : 0,
+      "AXNumberOfCharacters" : 31,
+      "AXVisibleCharacterRange" : "range(0,31)",
+      "AXSize" : "size(405,18)",
+      "AXPosition" : "point(1028,615)",
+      "AXRoleDescription" : "text field",
+      "AXHelp" : null,
+      "AXSelectedTextRange" : "range(0,0)",
+      "AXSelectedText" : null,
+      "AXRole" : "AXTextField",
+      "AXValue" : "Native and Rune share this text",
+      "AXIdentifier" : "ntv-single"
+    },
+    "depth" : 1,
+    "actions" : [
+      "AXShowMenu",
+      "AXConfirm"
+    ],
+    "text_samples" : {
+      "AXRangeForLine" : "range(0,31)",
+      "AXStringForRange" : "Nat",
+      "AXLineForIndex" : 0,
+      "AXAttributedStringForRange" : "attributed(Nat)",
+      "AXBoundsForRange" : "rect(1028,615,21,16)"
+    },
+    "children" : 0
+  },
+  {
+    "text_samples" : {
+      "AXBoundsForRange" : "rect(0,1200,0,0)"
+    },
+    "actions" : [
+      "AXShowMenu",
+      "AXConfirm"
+    ],
+    "depth" : 1,
+    "parameterized" : [
+      "AXReplaceRangeWithText",
+      "AXBoundsForRange"
+    ],
+    "settable" : [
+      "AXFocused",
+      "AXValue"
+    ],
+    "attributes" : {
+      "AXHelp" : null,
+      "AXPlaceholderValue" : "Password",
+      "AXFrame" : "rect(1028,670,405,18)",
+      "AXSubrole" : "AXSecureTextField",
+      "AXRoleDescription" : "secure text field",
+      "AXSelectedTextRange" : "range(0,0)",
+      "AXValue" : "",
+      "AXDescription" : "Native password",
+      "AXValueDescription" : "",
+      "AXPosition" : "point(1028,670)",
+      "AXFocused" : false,
+      "AXEnabled" : true,
+      "AXSize" : "size(405,18)",
+      "AXRole" : "AXTextField",
+      "AXIdentifier" : "ntv-secure"
+    },
+    "children" : 0
+  },
+  {
+    "actions" : [
+      "AXScrollLeftByPage",
+      "AXScrollRightByPage",
+      "AXScrollUpByPage",
+      "AXScrollDownByPage"
+    ],
+    "parameterized" : [
+      "AXReplaceRangeWithText",
+      "AXScrollToShowDescendant"
+    ],
+    "settable" : [
+      "AXMakeScreenRectVisible",
+      "AXFocused"
+    ],
+    "attributes" : {
+      "AXSize" : "size(407,58)",
+      "AXFrame" : "rect(1027,727,407,58)",
+      "AXContentSize" : "size(407,58)",
+      "AXContents" : "array(1)",
+      "AXHorizontalScrollBar" : null,
+      "AXRole" : "AXScrollArea",
+      "AXHelp" : null,
+      "AXPosition" : "point(1027,727)",
+      "AXMakeScreenRectVisible" : null,
+      "AXFocused" : false,
+      "AXRoleDescription" : "scroll area",
+      "AXVerticalScrollBar" : null
+    },
+    "depth" : 1,
+    "children" : 1
+  },
+  {
+    "settable" : [
+      "AXFocused",
+      "AXSelectedText",
+      "AXSelectedTextRange",
+      "AXSelectedTextRanges",
+      "AXVisibleCharacterRange",
+      "AXValue"
+    ],
+    "depth" : 2,
+    "attributes" : {
+      "AXHelp" : null,
+      "AXValue" : "A multi-line field.\nSecond line.",
+      "AXRoleDescription" : "text entry area",
+      "AXSharedTextUIElements" : "array(1)",
+      "AXSharedCharacterRange" : "range(0,32)",
+      "AXInsertionPointLineNumber" : 1,
+      "AXFocused" : false,
+      "AXSelectedText" : "",
+      "AXPosition" : "point(1027,727)",
+      "AXNumberOfCharacters" : 32,
+      "AXTextInputMarkedRange" : "range(32,0)",
+      "AXFrame" : "rect(1027,727,407,58)",
+      "AXSelectedTextRanges" : "array(1)",
+      "AXVisibleCharacterRange" : "range(0,32)",
+      "AXDescription" : "Native multi-line",
+      "AXSize" : "size(407,58)",
+      "AXSelectedTextRange" : "range(32,0)",
+      "AXRole" : "AXTextArea",
+      "AXIdentifier" : "ntv-multi"
+    },
+    "parameterized" : [
+      "AXLineForIndex",
+      "AXRangeForLine",
+      "AXBoundsForRange",
+      "AXStringForRange",
+      "AXAttributedStringForRange",
+      "AXRangeForPosition",
+      "AXRangeForIndex",
+      "AXStyleRangeForIndex",
+      "AXSharedTextElementForIndex",
+      "AXReplaceRangeWithText",
+      "AXRTFForRange"
+    ],
+    "actions" : [
+      "AXShowMenu"
+    ],
+    "text_samples" : {
+      "AXRangeForLine" : "range(0,20)",
+      "AXAttributedStringForRange" : "attributed(A m)",
+      "AXStringForRange" : "A m",
+      "AXLineForIndex" : 0,
+      "AXBoundsForRange" : "rect(1027,727,23,16)"
+    },
+    "children" : 0
+  },
+  {
+    "actions" : [
+      "AXPress"
+    ],
+    "attributes" : {
+      "AXEnabled" : true,
+      "AXSize" : "size(16,16)",
+      "AXHelp" : null,
+      "AXTitle" : null,
+      "AXFrame" : "rect(468,118,16,16)",
+      "AXRoleDescription" : "close button",
+      "AXRole" : "AXButton",
+      "AXFocused" : false,
+      "AXEdited" : false,
+      "AXPosition" : "point(468,118)",
+      "AXSubrole" : "AXCloseButton"
+    },
+    "parameterized" : [
+      "AXReplaceRangeWithText"
+    ],
+    "children" : 0,
+    "settable" : [
+
+    ],
+    "depth" : 1
+  },
+  {
+    "actions" : [
+      "AXPress",
+      "AXZoomWindow",
+      "AXShowMenu"
+    ],
+    "depth" : 1,
+    "parameterized" : [
+      "AXReplaceRangeWithText"
+    ],
+    "settable" : [
+
+    ],
+    "children" : 1,
+    "attributes" : {
+      "AXHelp" : "this button also has an action to zoom the window",
+      "AXFrame" : "rect(514,118,16,16)",
+      "AXEnabled" : true,
+      "AXPosition" : "point(514,118)",
+      "AXSize" : "size(16,16)",
+      "AXRole" : "AXButton",
+      "AXFocused" : false,
+      "AXTitle" : null,
+      "AXRoleDescription" : "full screen button",
+      "AXSubrole" : "AXFullScreenButton"
+    }
+  },
+  {
+    "children" : 0,
+    "settable" : [
+
+    ],
+    "attributes" : {
+      "AXHelp" : null,
+      "AXRoleDescription" : "group",
+      "AXPosition" : "point(515,119)",
+      "AXFrame" : "rect(515,119,14,14)",
+      "AXFocused" : false,
+      "AXRole" : "AXGroup",
+      "AXSize" : "size(14,14)"
+    },
+    "depth" : 2,
+    "parameterized" : [
+      "AXReplaceRangeWithText"
+    ],
+    "actions" : [
+
+    ]
+  },
+  {
+    "parameterized" : [
+      "AXReplaceRangeWithText"
+    ],
+    "attributes" : {
+      "AXSize" : "size(16,16)",
+      "AXSubrole" : "AXMinimizeButton",
+      "AXFocused" : false,
+      "AXHelp" : null,
+      "AXEnabled" : true,
+      "AXFrame" : "rect(491,118,16,16)",
+      "AXRole" : "AXButton",
+      "AXPosition" : "point(491,118)",
+      "AXTitle" : null,
+      "AXRoleDescription" : "minimize button"
+    },
+    "settable" : [
+
+    ],
+    "children" : 0,
+    "depth" : 1,
+    "actions" : [
+      "AXPress"
+    ]
+  }
+]

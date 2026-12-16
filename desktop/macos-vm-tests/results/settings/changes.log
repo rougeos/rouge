@@ -1,0 +1,15 @@
+13:13:34 VoiceOver on (cmd+F5)
+13:14:09 VoiceOver started (open VoiceOver.app); welcome dialog: pressed Use VoiceOver
+13:18:14 VoiceOver off (fn+cmd+F5)
+13:25:43 VoiceOver on (Fn-Cmd-F5)
+13:26:38 welcome panel: Use VoiceOver
+13:48:26 VoiceOver off (Fn-Cmd-F5)
+13:50:45 Full Keyboard Access on (defaults write -g AppleKeyboardUIMode -int 2)
+13:51:44 Full Keyboard Access restored (defaults delete -g AppleKeyboardUIMode; it was unset)
+13:51:45 input sources enabled: Pinyin - Simplified, Japanese Romaji (TISEnableInputSource)
+13:53:47 input sources disabled again (TISDisableInputSource)
+13:54:35 input sources: Pinyin mode stayed enabled after TISDisableInputSource; restored AppleEnabledInputSources to the saved list with defaults write (US + CharacterPaletteIM)
+14:15:53 input sources enabled for the second pass: Pinyin - Simplified, Japanese Romaji
+14:17:10 input sources disabled again and the enabled list written back (US + CharacterPaletteIM)
+14:21:15 removed an empty ~/.rustup folder created at 13:05:37 by the Rust toolchain set-up (rune-build step)
+16:54:23 removed ~/Library/Caches/vmt (a system ML bundle cache made when our input tool tried Vision text recognition)

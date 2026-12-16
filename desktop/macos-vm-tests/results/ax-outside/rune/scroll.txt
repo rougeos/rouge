@@ -1,0 +1,513 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="Rune demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXTabGroup id="tabs" settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="1" actions=[Press] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="screen-scroll" settable=[Focused,Value] params=9
+      AXStaticText value="1000 rows. Rune as shipped on macOS." settable=[Focused,Value] params=9
+      AXScrollArea id="scroll-main" actions=[ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+        AXList id="scroll-list" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-0" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-1" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="919" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-2" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="838" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-3" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="757" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-4" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="676" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-5" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="595" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-6" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="514" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-7" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 8" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="433" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-8" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 9" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="352" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-9" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 10" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="271" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-10" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 11" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="190" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-11" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 12" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="109" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-12" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 13" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-13" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 14" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="947" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-14" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 15" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="866" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-15" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 16" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="785" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-16" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 17" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="704" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-17" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="623" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-18" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 19" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="542" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-19" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 20" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="461" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-20" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 21" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="380" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-21" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="299" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-22" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 23" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="218" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-23" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 24" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="137" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-24" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 25" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="56" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-25" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 26" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="975" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-26" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 27" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="894" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-27" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="813" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-28" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 29" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="732" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-29" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 30" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="651" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-30" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 31" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="570" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-31" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 32" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="489" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-32" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 33" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="408" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-33" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 34" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="327" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-34" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 35" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="246" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-35" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 36" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="165" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-36" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 37" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="84" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-37" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 38" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-38" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 39" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="922" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-39" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 40" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="841" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-40" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 41" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="760" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-41" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 42" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="679" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-42" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 43" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="598" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-43" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 44" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="517" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-44" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 45" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="436" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-45" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 46" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="355" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-46" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 47" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="274" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-47" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 48" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="193" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-48" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 49" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="112" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-49" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 50" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="31" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-50" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 51" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="950" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-51" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 52" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="869" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-52" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 53" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="788" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-53" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 54" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="707" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-54" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 55" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="626" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-55" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 56" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="545" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-56" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 57" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="464" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-57" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 58" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="383" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-58" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 59" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="302" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-59" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 60" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="221" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-60" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 61" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="140" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-61" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 62" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="59" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-62" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 63" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="978" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-63" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 64" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="897" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-64" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 65" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="816" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-65" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 66" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="735" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-66" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 67" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="654" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-67" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 68" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="573" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-68" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 69" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="492" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-69" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 70" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="411" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-70" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 71" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="330" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup id="srow-71" actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 72" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="249" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+      AXStaticText value="Nested: a 50-row list inside a 40-row list" settable=[Focused,Value] params=9
+      AXScrollArea id="nested-outer" actions=[ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+        AXList id="nested-outer-list" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="919" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="838" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="757" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="676" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="595" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="514" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 8" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="433" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 9" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="352" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 10" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="271" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 11" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="190" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 12" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="109" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 13" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 14" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="947" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 15" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="866" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXScrollArea id="nested-inner" actions=[ScrollToVisible,ScrollUpByPage,ScrollDownByPage] settable=[Focused,Value] params=9
+            AXList id="nested-inner-list" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 1" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="0" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 2" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="919" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="838" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 4" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="757" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 5" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="676" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 6" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="595" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 7" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="514" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 8" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="433" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 9" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="352" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 10" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="271" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 11" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="190" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 12" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="109" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 13" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 14" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="947" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 15" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="866" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 16" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="785" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 17" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="704" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="623" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 19" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="542" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 20" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="461" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 21" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="380" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="299" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 23" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="218" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 24" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="137" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 25" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="56" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 26" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="975" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 27" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="894" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="813" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 29" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="732" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 30" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="651" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 31" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="570" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 32" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="489" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 33" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="408" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 34" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="327" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 35" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="246" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 36" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="165" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 37" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="84" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 38" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 39" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="922" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 40" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="841" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 41" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="760" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 42" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="679" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 43" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="598" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 44" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="517" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 45" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="436" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 46" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="355" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 47" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="274" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 48" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="193" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 49" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="112" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+              AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+                AXStaticText value="Row 50" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+                AXStaticText value="31" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 16" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="785" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 17" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="704" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 18" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="623" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 19" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="542" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 20" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="461" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 21" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="380" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 22" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="299" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 23" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="218" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 24" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="137" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 25" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="56" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 26" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="975" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 27" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="894" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 28" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="813" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 29" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="732" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 30" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="651" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 31" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="570" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 32" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="489" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 33" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="408" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 34" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="327" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 35" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="246" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 36" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="165" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 37" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="84" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 38" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="3" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 39" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="922" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+          AXGroup actions=[ScrollToVisible] settable=[Focused,Selected,Value] params=9
+            AXStaticText value="Row 40" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+            AXStaticText value="841" actions=[ScrollToVisible] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

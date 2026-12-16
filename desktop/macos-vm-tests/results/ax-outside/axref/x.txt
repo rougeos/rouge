@@ -1,0 +1,21 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="AppKit reference" actions=[Raise] settable=[Position,Sections,Main] params=1
+  AXStaticText id="ref-label" value="Name" params=10
+  AXTextField id="ref-single" value="Native and Rune share this text" actions=[ShowMenu,Confirm] settable=[Focused,SelectedText,SelectedTextRange,VisibleCharacterRange,Value] params=10 samples=["AXAttributedStringForRange": "attributed(Nat)", "AXRangeForLine": "range(0,31)", "AXBoundsForRange": "rect(166,802,21,16)", "AXStringForRange": "Nat", "AXLineForIndex": 0]
+  AXTextField/AXSecureTextField id="ref-secure" actions=[ShowMenu,Confirm] settable=[Focused,Value] params=2 samples=["AXBoundsForRange": "rect(0,1200,0,0)"]
+  AXScrollArea actions=[ScrollLeftByPage,ScrollRightByPage,ScrollUpByPage,ScrollDownByPage] settable=[MakeScreenRectVisible,Focused] params=2
+    AXTextArea id="ref-multi" value="A multi-line field.
+Second line." actions=[ShowMenu] settable=[Focused,SelectedText,SelectedTextRange,SelectedTextRanges,VisibleCharacterRange,Value] params=11 samples=["AXBoundsForRange": "rect(165,870,20,14)", "AXAttributedStringForRange": "attributed(A m)", "AXRangeForLine": "range(0,20)", "AXStringForRange": "A m", "AXLineForIndex": 0]
+    AXScrollBar value="0" settable=[Value,Hidden] params=1
+  AXButton/AXSwitch id="ref-switch" desc="Native switch" value="1" actions=[Press] settable=[Focused] params=1
+  AXSlider id="ref-slider" desc="Native slider" value="40" actions=[Increment,Decrement] settable=[Focused,Value] params=1
+    AXValueIndicator value="40" settable=[Value] params=1
+  AXButton id="ref-button" title="Native button" actions=[Press] settable=[Focused] params=1
+  AXPopUpButton id="ref-popup" desc="Native size" value="Medium" actions=[ShowMenu,Press] settable=[Focused] params=1
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXZoomButton actions=[Press,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="AppKit reference" params=10
+focused: AXTextField id=ref-single
+AXTextField id="ref-single" value="Native and Rune share this text" frame=(159,797,282,26) sel=range(0,31) focused

@@ -1,0 +1,49 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="Rune demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXTabGroup id="tabs" settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-text" title="Text" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-visual" title="Visual" value="1" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-controls" title="Controls" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-many" title="Many fields" value="0" actions=[Press] settable=[Focused,Value] params=9
+      AXRadioButton/AXTabButton id="tab-scroll" title="Scroll" value="0" actions=[Press] settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="screen-visual" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="card" settable=[Focused,Value] params=9
+        AXStaticText value="Gradient card" settable=[Focused,Value] params=9
+        AXStaticText value="radius 22, shadow blur 60" settable=[Focused,Value] params=9
+      AXButton id="toggle-spring" title="Spring" actions=[Press] settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="pill" settable=[Focused,Value] params=9
+      AXButton id="shuffle" title="Shuffle" actions=[Press] settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="chips" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="chip-1" settable=[Focused,Value] params=9
+          AXStaticText value="1" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="chip-2" settable=[Focused,Value] params=9
+          AXStaticText value="2" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="chip-3" settable=[Focused,Value] params=9
+          AXStaticText value="3" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="chip-4" settable=[Focused,Value] params=9
+          AXStaticText value="4" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="chip-5" settable=[Focused,Value] params=9
+          AXStaticText value="5" settable=[Focused,Value] params=9
+      AXButton id="next" title="Next" actions=[Press] settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="stage" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-a" settable=[Focused,Value] params=9
+          AXStaticText value="Screen A" settable=[Focused,Value] params=9
+          AXStaticText value="Press Next to push screen B" settable=[Focused,Value] params=9
+      AXButton id="spin" title="Start motion" actions=[Press] settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="spinner" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="blur-stage" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="blob-a" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="blob-b" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="blob-c" settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="glass" settable=[Focused,Value] params=9
+          AXStaticText value="Backdrop blur" settable=[Focused,Value] params=9
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

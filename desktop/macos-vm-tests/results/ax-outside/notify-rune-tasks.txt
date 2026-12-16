@@ -1,0 +1,9 @@
+observing 9.0 s
+2.209 AXFocusedUIElementChanged AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+3.501 AXValueChanged AXTextField id="new-task" title="New task" value="a" frame=(488,239,436,28) sel=range(1,0) focused
+3.502 AXValueChanged AXTextField id="new-task" title="New task" value="a" frame=(488,239,436,28) sel=range(1,0) focused
+3.568 AXValueChanged AXTextField id="new-task" title="New task" value="ab" frame=(488,239,436,28) sel=range(2,0) focused
+3.569 AXValueChanged AXTextField id="new-task" title="New task" value="ab" frame=(488,239,436,28) sel=range(2,0) focused
+3.570 AXSelectedTextChanged AXTextField id="new-task" title="New task" value="ab" frame=(488,239,436,28) sel=range(2,0) focused
+4.290 AXValueChanged AXCheckBox id="check-1" title="Done: Write the Rune spike report" value=1 frame=(496,318,18,18)
+4.291 AXValueChanged AXStaticText id="task-summary" value="5 open of 6 · ~/rouge-test/build/run/rune-tasks.db" frame=(476,202,968,15)

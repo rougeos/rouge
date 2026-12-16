@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copy a file from the macOS test VM to this machine through rex (base64 over the terminal).
+# Usage: vmget REMOTE LOCAL
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+"$here/vmx" "echo BEGIN64; base64 -i $1 | fold -w 76; echo END64" \
+  | sed -n '/^BEGIN64$/,/^END64$/p' | sed '1d;$d' | tr -d '\r\n ' | base64 -d > "$2"
+ls -l "$2" | awk '{print $5, $NF}'

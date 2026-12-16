@@ -1,0 +1,54 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="React on Rune" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXGroup settable=[Focused,Value] params=9
+    AXGroup/AXApplicationGroup id="rr-root" settable=[Focused,Value] params=9
+      AXGroup/AXApplicationGroup id="n50" settable=[Focused,Value] params=9
+        AXTabGroup id="n13" settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-basics" title="Basics" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-tasks" title="Tasks" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-big" title="10,000 rows" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-text" title="Text" value="1" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-motion" title="Motion" value="0" actions=[Press] settable=[Focused,Value] params=9
+          AXRadioButton/AXTabButton id="tab-bench" title="Bench" value="0" actions=[Press] settable=[Focused,Value] params=9
+        AXGroup/AXApplicationGroup id="screen-text" settable=[Focused,Value] params=9
+          AXGroup/AXApplicationGroup id="n48" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n16" settable=[Focused,Value] params=9
+              AXStaticText id="n14" value="Latin" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Latin" value="The quick brown fox jumps over the lazy dog." settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n19" settable=[Focused,Value] params=9
+              AXStaticText id="n17" value="Arabic" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Arabic" value="مرحبا بالعالم، هذا نص عربي للاختبار." settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n22" settable=[Focused,Value] params=9
+              AXStaticText id="n20" value="Hebrew" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Hebrew" value="שלום עולם, זהו טקסט בעברית." settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n25" settable=[Focused,Value] params=9
+              AXStaticText id="n23" value="Mixed" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Mixed" value="Rouge يدعم العربية and English in one line (123)." settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n28" settable=[Focused,Value] params=9
+              AXStaticText id="n26" value="Chinese" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Chinese" value="你好，世界。这是中文文本。" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n31" settable=[Focused,Value] params=9
+              AXStaticText id="n29" value="Japanese" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Japanese" value="こんにちは世界。日本語のテキスト。" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n34" settable=[Focused,Value] params=9
+              AXStaticText id="n32" value="Korean" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Korean" value="안녕하세요 세계. 한국어 텍스트입니다. 가나다라마바사" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n37" settable=[Focused,Value] params=9
+              AXStaticText id="n35" value="Devanagari" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Devanagari" value="नमस्ते दुनिया। यह हिन्दी पाठ है।" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n40" settable=[Focused,Value] params=9
+              AXStaticText id="n38" value="Thai" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Thai" value="สวัสดีชาวโลก นี่คือข้อความภาษาไทย" settable=[Focused,Value] params=9
+            AXGroup/AXApplicationGroup id="n43" settable=[Focused,Value] params=9
+              AXStaticText id="n41" value="Emoji" settable=[Focused,Value] params=9
+              AXStaticText id="sample-Emoji" value="Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️" settable=[Focused,Value] params=9
+            AXStaticText id="n44" value="Right-to-left field" settable=[Focused,Value] params=9
+            AXTextField id="rtl-field" title="Arabic text" value="مرحبا بالعالم" actions=[Press] settable=[Focused,SelectedTextRange,Value] params=9 samples=["AXStringForRange": "مرح", "AXRangeForLine": "range(0,13)", "AXAttributedStringForRange": "attributed(مرح)", "AXBoundsForRange": "rect(902,574,21,20)", "AXLineForIndex": 0]
+            AXStaticText id="n46" value="Input-method field" settable=[Focused,Value] params=9
+            AXTextField id="ime-field" title="Input method text" actions=[Press] settable=[Focused,Value] params=9 samples=["AXRangeForLine": "error -25212", "AXBoundsForRange": "error -25212", "AXLineForIndex": "error -25212", "AXAttributedStringForRange": "error -25212", "AXStringForRange": "error -25212"]
+    AXGroup/AXApplicationStatus settable=[Focused,Value] params=9
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+none

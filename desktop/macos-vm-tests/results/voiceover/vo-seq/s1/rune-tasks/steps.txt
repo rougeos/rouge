@@ -1,0 +1,21 @@
+01-home	ctrl+opt+home
+02-taskgroup	right*13
+03-interact	ctrl+opt+shift+down
+04-activate	ctrl+opt+space
+05-next	ctrl+opt+right
+06-stopinteract	ctrl+opt+shift+up
+07-filter	ctrl+opt+left ctrl+opt+left
+08-filterin	ctrl+opt+shift+down
+09-filternext	ctrl+opt+right
+10-filteractivate	ctrl+opt+space
+11-filterout	ctrl+opt+shift+up
+12-field	click:new-task
+13-type-h	h
+14-type-i	i
+15-type-space	space
+16-type-x	x
+17-arrow-left	left
+18-opt-left	opt+left
+19-shift-right	shift+right
+20-select-all	cmd+a
+21-delete	delete

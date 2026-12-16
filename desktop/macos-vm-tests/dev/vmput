@@ -1,0 +1,15 @@
+#!/bin/sh
+# Copy a local file into the macOS test VM through rex (base64 in chunks).
+# Usage: vmput LOCAL REMOTE   (REMOTE is a path in the VM; ~ is expanded there)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+src="$1"; dst="$2"
+b=$(base64 < "$src" | tr -d '\n')
+n=${#b}; i=0; chunk=60000
+"$here/vmx" "mkdir -p \"\$(dirname $dst)\"; : > $dst.b64" >/dev/null
+while [ "$i" -lt "$n" ]; do
+  part=$(printf '%s' "$b" | cut -c $((i+1))-$((i+chunk)))
+  "$here/vmx" "printf '%s' '$part' >> $dst.b64" >/dev/null
+  i=$((i+chunk))
+done
+"$here/vmx" "base64 -d -i $dst.b64 -o $dst && rm $dst.b64 && wc -c < $dst"

@@ -1,0 +1,39 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="NSH demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXTabGroup params=2
+    AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press] settable=[Focused] params=2
+  AXStaticText value="Arabic" params=2
+  AXStaticText id="text-Arabic" value="مرحبا بالعالم، هذا نص عربي." params=2
+  AXStaticText value="Hebrew" params=2
+  AXStaticText id="text-Hebrew" value="שלום עולם, זהו טקסט בעברית." params=2
+  AXStaticText value="Mixed" params=2
+  AXStaticText id="text-Mixed" value="Rouge 1.0 يعمل على Linux و aarch64 (מצוין!)" params=2
+  AXStaticText value="Chinese" params=2
+  AXStaticText id="text-Chinese" value="你好，世界。这是简体中文。" params=2
+  AXStaticText value="Japanese" params=2
+  AXStaticText id="text-Japanese" value="こんにちは世界。日本語のテキスト。" params=2
+  AXStaticText value="Korean" params=2
+  AXStaticText id="text-Korean" value="안녕하세요 세계. 한국어 텍스트입니다." params=2
+  AXStaticText value="Devanagari" params=2
+  AXStaticText id="text-Devanagari" value="नमस्ते दुनिया। यह हिन्दी पाठ है।" params=2
+  AXStaticText value="Thai" params=2
+  AXStaticText id="text-Thai" value="สวัสดีชาวโลก นี่คือข้อความภาษาไทย" params=2
+  AXStaticText value="Emoji" params=2
+  AXStaticText id="text-Emoji" value="👋🏽 🇫🇷 👨‍👩‍👧‍👦 🧪✨ ❤️‍🔥" params=2
+  AXTextField desc="Right-to-left field" value="שלום עולם" actions=[ShowMenu] settable=[Focused,Value] params=10 samples=["AXStringForRange": "שלו", "AXLineForIndex": 0, "AXBoundsForRange": "rect(435,665,34,21)", "AXAttributedStringForRange": "attributed(שלו)", "AXRangeForLine": "range(0,9)"]
+  AXTextField desc="Left-to-right field" value="Hello" actions=[ShowMenu] settable=[Focused,Value] params=10 samples=["AXStringForRange": "Hel", "AXLineForIndex": 0, "AXAttributedStringForRange": "attributed(Hel)", "AXBoundsForRange": "rect(878,666,26,21)", "AXRangeForLine": "range(0,5)"]
+  AXStaticText id="rtl-echo" value="RTL value: שלום עולם | LTR value: Hello" params=2
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="NSH demo" params=10
+focused: AXWindow id=
+AXWindow/AXStandardWindow title="NSH demo" frame=(360,92,1000,792) focused

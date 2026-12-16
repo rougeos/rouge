@@ -1,0 +1,45 @@
+## rune controls (pid 42701)
+$ vmt get 42701 controls-status AXTitle
+  "switch=true slider=40 presses=0 size=Medium"
+$ vmt act 42701 rune-button AXPress
+  result=0
+$ vmt act 42701 rune-switch AXPress
+  result=0
+$ vmt act 42701 rune-slider AXIncrement
+  result=0
+$ vmt get 42701 controls-status AXTitle
+  "switch=false slider=45 presses=1 size=Medium"
+$ vmt set 42701 rune-slider AXValue n:70
+  settable=true result=0 now=45
+$ vmt get 42701 controls-status AXTitle
+  "switch=false slider=45 presses=1 size=Medium"
+## rune text (pid 42763)
+$ vmt set 42763 rune-single AXValue s:Set from outside
+  settable=true result=0 now="Set from outside"
+$ vmt get 42763 pair-status AXValue
+  "Same state, two fields. Return pressed 0 times. Focus: None"
+$ vmt get 42763 rune-single AXValue
+  "Set from outside"
+$ vmt set 42763 rune-single AXSelectedTextRange r:2,3
+  settable=true result=0 now=range(2,3)
+$ vmt get 42763 rune-single AXSelectedText
+  "t f"
+$ vmt get 42763 rune-single AXSelectedTextRange
+  range(2,3)
+$ vmt param 42763 rune-single AXStringForRange r:0,8
+  result=0 value="Set from"
+$ vmt param 42763 rune-single AXBoundsForRange r:0,3
+  result=0 value=rect(588.0,616.0,20.1728515625,16.0)
+$ vmt param 42763 rune-single AXRangeForPosition p:600,420
+  result=0 value=range(0,1)
+$ vmt set 42763 rune-single AXFocused b:1
+  settable=true result=0 now=1
+$ vmt focused 42763
+  AXTextField id="rune-single" title="Rune single-line" value="Set from outside" frame=(578,610,427,28) sel=range(2,3) focused
+## rune big (pid 42829)
+$ vmt find 42829 Row 7
+  mounted rows:       72
+  last mounted: Row 00071
+$ vmt act 42829 #Row 00071 AXScrollToVisible
+  result=0
+  mounted rows after:      120; last now: Row 00119

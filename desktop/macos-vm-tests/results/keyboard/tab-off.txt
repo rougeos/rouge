@@ -1,0 +1,79 @@
+## rune tasks (Full Keyboard Access off)
+tab 1: none
+tab 2: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 3: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 4: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 5: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 6: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 7: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 8: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 9: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+tab 10: AXTextField id="new-task" title="New task" value="" frame=(488,239,436,28) focused
+## rune controls (Full Keyboard Access off)
+tab 1: none
+tab 2: none
+tab 3: none
+tab 4: none
+tab 5: none
+tab 6: none
+tab 7: none
+tab 8: none
+tab 9: none
+tab 10: none
+## rune-hosted text (Full Keyboard Access off)
+tab 1: none
+tab 2: AXTextArea id="ime-field" title="Input method text" value="" frame=(476,496,460,28) focused
+tab 3: AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this text" frame=(578,610,4
+tab 4: AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune share this text" frame=(1028,615,
+tab 5: AXTextField/AXSecureTextField id="rune-secure" title="Rune password" frame=(578,665,427,28) focused
+tab 6: AXTextField/AXSecureTextField id="ntv-secure" desc="Native password" value="" frame=(1028,670,405,18) sel=rang
+tab 7: AXTextArea id="rune-multi" title="Rune multi-line" value="A multi-line field.
+Second line." frame=(578,720,427,70) sel=range(32,0) focused
+tab 8: AXTextArea id="ntv-multi" desc="Native multi-line" value="A multi-line field.
+Second line." frame=(1027,727,407,58) sel=range(32,0) focused
+tab 9: AXTextArea id="rtl-field" title="Arabic text" value="مرحبا بالعالم" frame=(476,425,460,28) sel=range(13,0) foc
+tab 10: AXTextArea id="ime-field" title="Input method text" value="" frame=(476,496,460,28) focused
+## react tasks (Full Keyboard Access off)
+tab 1: none
+tab 2: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 3: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 4: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 5: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 6: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 7: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 8: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 9: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+tab 10: AXTextField id="task-new" title="New task" value="" frame=(492,186,292,36) focused
+## nsh tasks (Full Keyboard Access off)
+tab 1: AXRadioButton/AXTabButton id="tab-basics" desc="basics" frame=(372,132,74,29) focused
+tab 2: AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" frame=(450,132,69,29) focused
+tab 3: AXRadioButton/AXTabButton id="tab-text" desc="text" frame=(523,132,60,29) focused
+tab 4: AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" frame=(587,132,78,29) focused
+tab 5: AXRadioButton/AXTabButton id="tab-motion" desc="motion" frame=(669,132,77,29) focused
+tab 6: AXRadioButton/AXTabButton id="tab-controls" desc="controls" frame=(750,132,87,29) focused
+tab 7: AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" frame=(841,132,69,29) focused
+tab 8: AXRadioButton/AXTabButton id="tab-fields" desc="fields" frame=(914,132,71,29) focused
+tab 9: AXTextField desc="New task" value="" frame=(388,194,793,19) sel=range(0,0) focused
+tab 10: AXButton id="task-add" desc="Add" frame=(1201,187,58,33) focused
+## nsh controls (Full Keyboard Access off)
+tab 1: AXRadioButton/AXTabButton id="tab-basics" desc="basics" frame=(372,132,74,29) focused
+tab 2: AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" frame=(450,132,69,29) focused
+tab 3: AXRadioButton/AXTabButton id="tab-text" desc="text" frame=(523,132,60,29) focused
+tab 4: AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" frame=(587,132,78,29) focused
+tab 5: AXRadioButton/AXTabButton id="tab-motion" desc="motion" frame=(669,132,77,29) focused
+tab 6: AXRadioButton/AXTabButton id="tab-controls" desc="controls" frame=(750,132,87,29) focused
+tab 7: AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" frame=(841,132,69,29) focused
+tab 8: AXRadioButton/AXTabButton id="tab-fields" desc="fields" frame=(914,132,71,29) focused
+tab 9: AXCheckBox/AXSwitch id="switch" desc="Wi-Fi" value=0 frame=(376,230,468,24) focused
+tab 10: AXCheckBox id="checkbox" desc="Remember me" value=0 frame=(376,266,468,20) focused
+## axref x (Full Keyboard Access off)
+tab 1: AXTextField/AXSecureTextField id="ref-secure" value="" frame=(159,831,282,26) sel=range(0,0) focused
+tab 2: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line." frame=(160,870,280,70) sel=range(32,0) foc
+tab 3: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.	" frame=(160,870,280,70) sel=range(33,0) fo
+tab 4: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.		" frame=(160,870,280,70) sel=range(34,0) f
+tab 5: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.			" frame=(160,870,280,70) sel=range(35,0) 
+tab 6: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.				" frame=(160,870,280,70) sel=range(36,0)
+tab 7: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.					" frame=(160,870,280,70) sel=range(37,0
+tab 8: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.						" frame=(160,870,280,70) sel=range(38,
+tab 9: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.							" frame=(160,870,280,70) sel=range(39
+tab 10: AXTextArea id="ref-multi" value="A multi-line field.\nSecond line.								" frame=(160,870,280,70) sel=range(4

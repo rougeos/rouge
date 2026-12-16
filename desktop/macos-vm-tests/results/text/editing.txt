@@ -1,0 +1,59 @@
+Rune field (single)	focused	(click 791 624)	AXTextField id="rune-single" title="Rune single-line" value="Native and Rune share this te
+Rune field (single)	type	cmd+a text:hello brave world	"hello brave world"/	range(17,0)
+Rune field (single)	shift-left-x3	shift+left shift+left shift+left	"hello brave world"/	range(14,3)
+Rune field (single)	opt-left	opt+left	"hello brave world"/	range(14,0)
+Rune field (single)	cmd-left	cmd+left	"hello brave world"/	range(0,0)
+Rune field (single)	opt-shift-right	opt+shift+right	"hello brave world"/	range(0,5)
+Rune field (single)	copy-end-paste	cmd+c cmd+right cmd+v	"hellohello brave world"/	range(10,0)
+Rune field (single)	undo	cmd+z	"hello brave world"/	range(5,0)
+Rune field (single)	redo	cmd+shift+z	"hellohello brave world"/	range(10,0)
+Rune field (single)	cut-word	opt+shift+left cmd+x	" brave world"/	range(0,0)
+Rune field (single)	undo-cut	cmd+z	"hellohello brave world"/	range(0,10)
+Rune field (multi): field rune-multi not found
+Rune field (password)	focused	(click 791 679)	AXTextField/AXSecureTextField id="rune-secure" title="Rune password" frame=(578,665,427,28
+Rune field (password)	type	cmd+a text:pass1	nil/	nil
+Rune field (password)	secure input		secureEventInput=true
+Hosted NSTextField in Rune	focused	(click 1230 624)	AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune share this te
+Hosted NSTextField in Rune	type	cmd+a text:hello brave world	"hello brave world"/	range(17,0)
+Hosted NSTextField in Rune	shift-left-x3	shift+left shift+left shift+left	"hello brave world"/	range(14,3)
+Hosted NSTextField in Rune	opt-left	opt+left	"hello brave world"/	range(12,0)
+Hosted NSTextField in Rune	cmd-left	cmd+left	"hello brave world"/	range(0,0)
+Hosted NSTextField in Rune	opt-shift-right	opt+shift+right	"hello brave world"/	range(0,5)
+Hosted NSTextField in Rune	copy-end-paste	cmd+c cmd+right cmd+v	"hello brave worldhello"/	range(22,0)
+Hosted NSTextField in Rune	undo	cmd+z	"hello brave worldhello"/	range(22,0)
+Hosted NSTextField in Rune	redo	cmd+shift+z	"hello brave worldhello"/	range(22,0)
+Hosted NSTextField in Rune	cut-word	opt+shift+left cmd+x	"hello brave "/	range(12,0)
+Hosted NSTextField in Rune	undo-cut	cmd+z	"hello brave "/	range(12,0)
+Hosted NSTextView in Rune: field ntv-multi not found
+Hosted NSSecureTextField in Rune	focused	(click 1230 679)	AXTextField/AXSecureTextField id="ntv-secure" desc="Native password" value="" frame=(1028,
+Hosted NSSecureTextField in Rune	type	cmd+a text:pass1	""/	range(5,0)
+Hosted NSSecureTextField in Rune	secure input		secureEventInput=true
+React field	focused	(click 652 340)	AXTextField id="name" title="Name" value="" frame=(492,322,320,36) focused
+React field	type	cmd+a text:hello brave world	"hello brave world"/	range(17,0)
+React field	shift-left-x3	shift+left shift+left shift+left	"hello brave world"/	range(14,3)
+React field	opt-left	opt+left	"hello brave world"/	range(14,0)
+React field	cmd-left	cmd+left	"hello brave world"/	range(0,0)
+React field	opt-shift-right	opt+shift+right	"hello brave world"/	range(0,5)
+React field	copy-end-paste	cmd+c cmd+right cmd+v	"hellohello brave world"/	range(10,0)
+React field	undo	cmd+z	"hello brave world"/	range(5,0)
+React field	redo	cmd+shift+z	"hellohello brave world"/	range(10,0)
+React field	cut-word	opt+shift+left cmd+x	" brave world"/	range(0,0)
+React field	undo-cut	cmd+z	"hellohello brave world"/	range(0,10)
+NSH field (single): field #Name not found
+NSH field (multi): field #Notes not found
+NSH field (password): field #Password not found
+AppKit reference (single)	focused	(click 300 810)	AXTextField id="ref-single" value="Native and Rune share this text" frame=(159,797,282,26)
+AppKit reference (single)	type	cmd+a text:hello brave world	"Native and Rune sharehello brave world this text"/	range(38,0)
+AppKit reference (single)	shift-left-x3	shift+left shift+left shift+left	"Native and Rune sharehello brave world this text"/	range(35,3)
+AppKit reference (single)	opt-left	opt+left	"Native and Rune sharehello brave world this text"/	range(33,0)
+AppKit reference (single)	cmd-left	cmd+left	"Native and Rune sharehello brave world this text"/	range(0,0)
+AppKit reference (single)	opt-shift-right	opt+shift+right	"Native and Rune sharehello brave world this text"/	range(0,6)
+AppKit reference (single)	copy-end-paste	cmd+c cmd+right cmd+v	"Native and Rune sharehello brave world this text"/	range(44,0)
+AppKit reference (single)	undo	cmd+z	"Native and Rune sharehello brave world this text"/	range(44,0)
+AppKit reference (single)	redo	cmd+shift+z	"Native and Rune sharehello brave world this text"/	range(44,0)
+AppKit reference (single)	cut-word	opt+shift+left cmd+x	"Native and Rune sharehello brave world this text"/	range(39,5)
+AppKit reference (single)	undo-cut	cmd+z	"Native and Rune sharehello brave world this text"/	range(39,5)
+AppKit reference (multi): field ref-multi not found
+AppKit reference (password)	focused	(click 300 844)	AXTextField/AXSecureTextField id="ref-secure" value="" frame=(159,831,282,26) sel=range(0,
+AppKit reference (password)	type	cmd+a text:pass1	""/	range(5,0)
+AppKit reference (password)	secure input		secureEventInput=true

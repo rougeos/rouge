@@ -1,0 +1,65 @@
+windows: 1 (AXWindows: 1)
+AXWindow/AXStandardWindow title="NSH demo" actions=[Raise] settable=[FullScreen,Position,Sections,Main,Minimized,Size] params=1
+  AXTabGroup params=2
+    AXRadioButton/AXTabButton id="tab-basics" desc="basics" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-tasks" desc="tasks" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-text" desc="text" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-visuals" desc="visuals" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-motion" desc="motion" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-controls" desc="controls" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-scroll" desc="scroll" actions=[Press] settable=[Focused] params=2
+    AXRadioButton/AXTabButton id="tab-fields" desc="fields" actions=[Press] settable=[Focused] params=2
+  AXHeading id="heading" value="Controls" params=2
+  AXCheckBox/AXSwitch id="switch" desc="Wi-Fi" value="0" actions=[Press] settable=[Focused] params=2
+  AXCheckBox id="checkbox" desc="Remember me" value="0" actions=[Press] settable=[Focused] params=2
+  AXSlider desc="Volume" value="40" actions=[Increment,Decrement,Press] settable=[Focused] params=2
+  AXStaticText value="40" params=2
+  AXComboBox desc="Size" value="Medium" actions=[Press] settable=[Focused] params=2
+    AXStaticText value="Medium" params=2
+    AXStaticText value="▾" params=2
+  AXButton id="press-me" desc="Press me" actions=[Press] settable=[Focused] params=2
+  AXTextField/AXSecureTextField desc="Password" value="" actions=[ShowMenu] settable=[Focused,Value] params=2 samples=["AXBoundsForRange": "rect(0,1200,0,0)"]
+  AXScrollArea actions=[ScrollLeftByPage,ScrollRightByPage,ScrollUpByPage,ScrollDownByPage] settable=[MakeScreenRectVisible,Focused] params=2
+    AXTextArea desc="Notes" value="First line
+Second line" actions=[ShowMenu] settable=[Focused,SelectedText,SelectedTextRange,SelectedTextRanges,VisibleCharacterRange,Value] params=11 samples=["AXStringForRange": "Fir", "AXAttributedStringForRange": "attributed(Fir)", "AXBoundsForRange": "rect(389,476,16,17)", "AXRangeForLine": "range(0,11)", "AXLineForIndex": 0]
+  AXStaticText id="status" value="switch off · checkbox off · volume 40 · size mediu" params=2
+  AXStaticText value="Scroll view, 30 rows" params=2
+  AXScrollArea id="scroll" params=2
+    AXStaticText value="Scroll row 1" params=2
+    AXStaticText value="Scroll row 2" params=2
+    AXStaticText value="Scroll row 3" params=2
+    AXStaticText value="Scroll row 4" params=2
+    AXStaticText value="Scroll row 5" params=2
+    AXStaticText value="Scroll row 6" params=2
+    AXStaticText value="Scroll row 7" params=2
+    AXStaticText value="Scroll row 8" params=2
+    AXStaticText value="Scroll row 9" params=2
+    AXStaticText value="Scroll row 10" params=2
+    AXStaticText value="Scroll row 11" params=2
+    AXStaticText value="Scroll row 12" params=2
+    AXStaticText value="Scroll row 13" params=2
+    AXStaticText value="Scroll row 14" params=2
+    AXStaticText value="Scroll row 15" params=2
+    AXStaticText value="Scroll row 16" params=2
+    AXStaticText value="Scroll row 17" params=2
+    AXStaticText value="Scroll row 18" params=2
+    AXStaticText value="Scroll row 19" params=2
+    AXStaticText value="Scroll row 20" params=2
+    AXStaticText value="Scroll row 21" params=2
+    AXStaticText value="Scroll row 22" params=2
+    AXStaticText value="Scroll row 23" params=2
+    AXStaticText value="Scroll row 24" params=2
+    AXStaticText value="Scroll row 25" params=2
+    AXStaticText value="Scroll row 26" params=2
+    AXStaticText value="Scroll row 27" params=2
+    AXStaticText value="Scroll row 28" params=2
+    AXStaticText value="Scroll row 29" params=2
+    AXStaticText value="Scroll row 30" params=2
+    AXScrollBar value="0" params=1
+  AXButton/AXCloseButton actions=[Press] params=1
+  AXButton/AXFullScreenButton actions=[Press,ZoomWindow,ShowMenu] params=1
+    AXGroup params=1
+  AXButton/AXMinimizeButton actions=[Press] params=1
+  AXStaticText value="NSH demo" params=10
+focused: AXWindow id=
+AXWindow/AXStandardWindow title="NSH demo" frame=(360,92,1000,792) focused

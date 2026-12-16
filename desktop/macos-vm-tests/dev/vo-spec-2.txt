@@ -1,0 +1,106 @@
+# VoiceOver interaction sequences, part 2: hosted fields in Rune, React, Native Shell, AppKit.
+@ rune-hosted text
+single click:ntv-single
+type-h h
+type-i i
+opt-left opt+left
+shift-right shift+right
+pw-click click:ntv-secure
+pw-a a
+multi-click click:ntv-multi
+multi-up up
+multi-down down
+rune-field click:rune-single
+rune-type-z z
+@ rune-hosted controls
+home ctrl+opt+home
+slider right*2
+slider-in ctrl+opt+shift+down
+slider-vo-up ctrl+opt+up
+slider-vo-down ctrl+opt+down
+slider-out ctrl+opt+shift+up
+switch ctrl+opt+left
+switch-activate ctrl+opt+space
+popup right*3
+popup-activate ctrl+opt+space
+- escape
+@ react tasks
+home ctrl+opt+home
+row right*12
+interact ctrl+opt+shift+down
+in1 ctrl+opt+right
+in2 ctrl+opt+right
+activate ctrl+opt+space
+out ctrl+opt+shift+up
+field click:task-new
+type-h h
+type-i i
+opt-left opt+left
+shift-right shift+right
+@ react basics
+home ctrl+opt+home
+plus right*9
+plus-activate ctrl+opt+space
+count ctrl+opt+left
+name click:name
+type-q q
+type-r r
+@ react big
+home ctrl+opt+home
+row1 right*7
+row20 right*19
+row40 right*20
+row60 right*20
+row80 right*20
+@ nsh tasks
+home ctrl+opt+home
+area right*12
+in ctrl+opt+shift+down
+in1 ctrl+opt+right
+in2 ctrl+opt+right
+in3 ctrl+opt+right
+activate ctrl+opt+space
+out ctrl+opt+shift+up
+field click:#New task
+type-h h
+type-i i
+opt-left opt+left
+shift-right shift+right
+@ nsh controls
+home ctrl+opt+home
+switch right*10
+switch-activate ctrl+opt+space
+check ctrl+opt+right
+check-activate ctrl+opt+space
+slider ctrl+opt+right
+slider-in ctrl+opt+shift+down
+slider-vo-up ctrl+opt+up
+slider-vo-down ctrl+opt+down
+slider-out ctrl+opt+shift+up
+combo right*2
+combo-activate ctrl+opt+space
+- escape
+pw-click click:#Password
+pw-a a
+notes-click click:#Notes
+notes-up up
+notes-down down
+@ nsh scroll
+home ctrl+opt+home
+area right*10
+in ctrl+opt+shift+down
+r1 ctrl+opt+right
+r10 right*9
+r40 right*30
+r80 right*40
+@ axref x
+single click:ref-single
+type-h h
+opt-left opt+left
+shift-right shift+right
+pw-click click:ref-secure
+pw-a a
+slider click:#Native slider
+slider-vo-up ctrl+opt+up
+popup-activate ctrl+opt+space
+- escape

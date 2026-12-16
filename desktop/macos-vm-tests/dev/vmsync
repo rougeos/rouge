@@ -1,0 +1,10 @@
+#!/bin/sh
+# Copy a results folder from the macOS test VM into this folder's results/ (tar over rex).
+# Home paths are replaced with ~ in text files by the caller (scrub step in the README).
+# Usage: vmsync SUBDIR   (relative to ~/rouge-test/results in the VM)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+dest="$here/../results"
+"$here/vmx" "cd ~/rouge-test/results && tar -czf ~/rouge-test/tmp/sync.tgz $1" >/dev/null
+"$here/vmget" '~/rouge-test/tmp/sync.tgz' "$here/../../../build/sync.tgz"
+mkdir -p "$dest" && tar -xzf "$here/../../../build/sync.tgz" -C "$dest"

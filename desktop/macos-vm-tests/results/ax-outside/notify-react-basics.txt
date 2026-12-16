@@ -1,0 +1,13 @@
+observing 9.0 s
+1.546 AXFocusedUIElementChanged AXTextField id="name" title="Name" value="" frame=(492,322,320,36) focused
+2.205 AXFocusedUIElementChanged AXTextField id="filter" title="Filter" value="" frame=(937,322,160,36) focused
+2.844 AXFocusedUIElementChanged AXTextField id="name" title="Name" value="" frame=(492,322,320,36) focused
+3.498 AXValueChanged AXTextField id="name" title="Name" value="a" frame=(492,322,320,36) sel=range(1,0) focused
+3.499 AXValueChanged AXTextField id="name" title="Name" value="a" frame=(492,322,320,36) sel=range(1,0) focused
+3.518 AXValueChanged AXStaticText id="greeting" value="Hello, a! (1 characters)" frame=(492,370,320,20)
+3.557 AXValueChanged AXTextField id="name" title="Name" value="ab" frame=(492,322,320,36) sel=range(2,0) focused
+3.558 AXValueChanged AXTextField id="name" title="Name" value="ab" frame=(492,322,320,36) sel=range(2,0) focused
+3.559 AXSelectedTextChanged AXTextField id="name" title="Name" value="ab" frame=(492,322,320,36) sel=range(2,0) focused
+3.569 AXValueChanged AXStaticText id="greeting" value="Hello, ab! (2 characters)" frame=(492,370,320,20)
+4.301 AXTitleChanged AXGroup/AXApplicationStatus id="count" title="Count: 1" frame=(537,216,96,28)
+4.302 AXAnnouncementRequested AXWindow/AXStandardWindow title="React on Rune" frame=(460,110,1000,760)

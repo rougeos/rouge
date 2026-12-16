@@ -1,0 +1,65 @@
+## Rune field
+pinyin composing: value="" caret: sel=(6,0) bounds=rect(617.47216796875,616.0,7.794921875,16.0) element=AXTextFiel
+pinyin popups: id=2861 owner=rune-demo layer=20 bounds=572,638,397,28;
+pinyin committed: value="你好"
+japanese composing: value="nihon"
+japanese converting: value="nihon  " caret: sel=(7,0) bounds=rect(625.64794921875,616.0,3.65625,16.0) element=AXTextField id
+japanese popups: 
+japanese committed: value="nihon  "
+accent popups: id=2863 owner=rune-demo layer=20 bounds=602,556,261,54;
+accent: value="eeeeeeeeeeeeeeeeeeé"
+emoji popups: id=2865 owner=Emoji & Symbols layer=20 bounds=416,632,346,470;id=2864 owner=Emoji & Symbols layer=20 bounds=588,616,2,16;
+emoji: value=""
+context menu items: Cut;Copy;Paste;
+## Hosted NSTextField in Rune
+pinyin composing: value="nihao" caret: sel=(5,0) bounds=rect(1054.314453125,616.0,7.6044921875,16.0) element=AXTextFiel
+pinyin popups: 
+pinyin committed: value="nihao "
+japanese composing: value="nihon"
+japanese converting: value="nihon  " caret: sel=(7,0) bounds=rect(1065.91162109375,616.0,3.580078125,16.0) element=AXTextFie
+japanese popups: 
+japanese committed: value="nihon  "
+accent popups: id=2886 owner=rune-demo layer=20 bounds=1020,556,261,54;
+accent: value="é"
+emoji popups: id=2888 owner=Emoji & Symbols layer=20 bounds=857,632,346,470;id=2887 owner=Emoji & Symbols layer=20 bounds=1029,616,2,16;
+emoji: value=""
+context menu items: 
+## React field
+pinyin composing: value="nihao" caret: sel=(5,0) bounds=rect(531.8017578125,329.0,8.39453125,20.0) element=AXTextField 
+pinyin popups: 
+pinyin committed: value="nihao "
+japanese composing: value="nihon"
+japanese converting: value="nihon  " caret: sel=(7,0) bounds=rect(544.5439453125,329.0,3.9375,20.0) element=AXTextField id="
+japanese popups: 
+japanese committed: value="nihon  "
+accent popups: id=2903 owner=node layer=20 bounds=496,268,261,54;
+accent: value="eeeeeeeeeeeeeeeeeeé"
+emoji popups: id=2905 owner=Emoji & Symbols layer=20 bounds=332,348,346,470;id=2904 owner=Emoji & Symbols layer=20 bounds=504,328,2,20;
+emoji: value=""
+context menu items: Cut;Copy;Paste;
+## NSH field
+pinyin composing: value="nihao" caret: sel=(5,0) bounds=rect(431.98828125,376.0,8.12109375,17.0) element=AXTextField de
+pinyin popups: 
+pinyin committed: value="nihao "
+japanese composing: value="nihon"
+japanese converting: value="nihon  " caret: sel=(7,0) bounds=rect(444.3408203125,376.0,3.787109375,17.0) element=AXTextField
+japanese popups: 
+japanese committed: value="nihon  "
+accent popups: 
+accent: value="nihon  "
+emoji popups: id=2924 owner=Emoji & Symbols layer=20 bounds=800,330,320,481;
+emoji: value="nihon  "
+context menu items: 
+## AppKit reference
+pinyin composing: value="Native and Rune sharnihao this text" caret: sel=(25,0) bounds=rect(320.2734375,802.0,7.6044921875,16.0) element=AXTextField 
+pinyin popups: 
+pinyin committed: value="Native and Rune sharnihao  this text"
+japanese composing: value="Native and Rune sharnihaonihon this text"
+japanese converting: value="Native and Rune sharnihaonihon   this text" caret: sel=(32,0) bounds=rect(364.78955078125,802.0,3.580078125,16.0) element=AXTextFie
+japanese popups: 
+japanese committed: value="Native and Rune sharnihaonihon   this text"
+accent popups: id=2941 owner=axref layer=20 bounds=157,742,261,54;
+accent: value="é"
+emoji popups: 
+emoji: value="grinning"
+context menu items: 

@@ -1,0 +1,37 @@
+controls: initial            appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-wide +0.05s            appkit=(493,440,278,18) rune-placeholder=(492,441,188,16)
+probe-wide +0.2s             appkit=(493,440,394,18) rune-placeholder=(492,441,188,16)
+probe-wide +0.7s             appkit=(493,440,386,18) rune-placeholder=(492,441,188,16)
+probe-wide undone            appkit=(493,440,186,18) rune-placeholder=(492,441,388,16)
+probe-fade +0.05s            appkit=(493,440,185,18) rune-placeholder=(492,441,188,16)
+probe-fade +0.2s             appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-fade +0.7s             appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-fade undone            appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-transform +0.05s       appkit=(499,442,172,16) rune-placeholder=(492,441,188,16)
+probe-transform +0.2s        appkit=(512,446,146,14) rune-placeholder=(492,441,188,16)
+probe-transform +0.7s        appkit=(511,446,148,14) rune-placeholder=(492,441,188,16)
+probe-transform undone       appkit=(493,440,185,17) rune-placeholder=(512,438,150,30)
+probe-popover +0.05s         appkit=(493,440,186,18) rune-placeholder=(492,440,188,16)
+probe-popover +0.2s          appkit=(493,440,186,18) rune-placeholder=(492,440,188,16)
+probe-popover +0.7s          appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-popover undone         appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-glass +0.05s           appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-glass +0.2s            appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-glass +0.7s            appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+probe-glass undone           appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+scroll: before               appkit=(495,567,382,18) rune-placeholder=(494,568,384,16)
+scroll: 3 notches            appkit=() rune-placeholder=()
+scroll: during flick         appkit=() rune-placeholder=()
+scroll: after flick          appkit=() rune-placeholder=()
+scroll: after flick (1)      appkit=() rune-placeholder=()
+resized 760x600              appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+resized 1300x900             appkit=(493,440,186,18) rune-placeholder=(492,441,188,16)
+tab 0: AXTextField id="rune-single" title="Rune single-line" value="Native and Rune sha
+tab 1: AXTextField id="ntv-single" desc="Native single-line" value="Native and Rune sha
+tab 2: AXTextField/AXSecureTextField id="rune-secure" title="Rune password" frame=(578,
+tab 3: AXTextField/AXSecureTextField id="ntv-secure" desc="Native password" value="" fr
+tab 4: AXTextArea id="rune-multi" title="Rune multi-line" value="A multi-line field.\nS
+tab 5: AXTextArea id="ntv-multi" desc="Native multi-line" value="A multi-line field.\nS
+tab 6: AXTextArea id="rtl-field" title="Arabic text" value="مرحبا بالعالم" frame=(476,4
+shift-tab 1: AXTextArea id="ntv-multi" desc="Native multi-line" value="A multi-line field.\nS
+shift-tab 2: AXTextArea id="rune-multi" title="Rune multi-line" value="A multi-line field.\nS
