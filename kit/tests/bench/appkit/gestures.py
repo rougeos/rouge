@@ -65,6 +65,11 @@ g = G(); g.finger(ramp(-600, 1500), hold=0.25); save("fast-drag", g)
 g = G(); g.finger(ramp(-160, 2000)); g.momentum(0, -33); save("flick-glide", g)
 g = G(); g.finger(ramp(-120, 3000)); g.momentum(0, -50); save("flick-glide-fast", g)
 g = G(); g.finger(ramp(240, 2400)); g.momentum(0, 40); save("flick-into-top", g, start=1500)
+# The same flick with room to glide out: how far AppKit takes it.
+g = G(); g.finger(ramp(240, 2400)); g.momentum(0, 40); save("flick-far", g, start=3000)
+# The same flick nearer the top: the momentum it is sent reaches the top (the platform's glide
+# with our edges turns it into our stretch there).
+g = G(); g.finger(ramp(240, 2400)); g.momentum(0, 40); save("flick-near-top", g, start=900)
 g = G(); g.finger(ramp(240, 240), hold=0.3); save("drag-past-top", g)
 g = G(); g.finger(ramp(120, 240), hold=0.1); g.wait(0.12); g.finger(ramp(60, 240), hold=0.2); save("regrab-bounce", g)
 g = G(); g.finger(ramp(-160, 2000)); g.momentum(0, -33, stop_after=0.25); g.wait(0.02); g.finger(ramp(-160, 2000)); g.momentum(0, -33); save("second-flick", g)

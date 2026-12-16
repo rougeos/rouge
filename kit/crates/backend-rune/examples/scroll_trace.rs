@@ -2,7 +2,9 @@
 //! offset every frame, as the macOS pure-renderer mode would see it: finger phases go in, the
 //! system's momentum events are dropped (crates/backend-rune/src/platform.rs), and the renderer's
 //! own momentum and elastic edges do the rest. Used to fit our scrolling physics to traces
-//! recorded from AppKit (kit/apps/canvas/README.md, "On the Mac").
+//! recorded from AppKit (kit/apps/canvas/README.md, "On the Mac"). With
+//! `SCROLL_MODE=system-glide`, the system's momentum events are followed instead, as in that mode
+//! (docs/scrolling.md).
 //!
 //!   cargo run --release -p kit-backend-rune --example scroll_trace -- GESTURE.json [FPS]
 //!
@@ -45,6 +47,10 @@ fn main() {
     if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
     if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
     if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
+    // SCROLL_MODE=own (the default: the system's momentum dropped) or system-glide (the
+    // system's momentum followed, with our stretch and return where it reaches an end).
+    let system_glide = std::env::var("SCROLL_MODE").as_deref() == Ok("system-glide");
+    p.system_momentum = system_glide;
     rune::set_scroll_physics(p);
 
     let mut rt = Runtime::new((), view, VIEW, Env::new(true, 2.0));
@@ -55,10 +61,13 @@ fn main() {
     }
     rt.frame(0.0);
     rt.pointer_move(VIEW.0 / 2.0, VIEW.1 / 2.0);
+    // The runtime's clock when the trace starts.
+    let mut clock0 = 0.0;
     if start > 0.0 {
         rt.update(move |_, tx| tx.scroll_to_instant("list", 0.0, start as f32));
         for _ in 0..30 {
             rt.frame(dt);
+            clock0 += dt;
         }
     }
     let offset = |rt: &Runtime<()>| rt.scroll_offset_f64("list").map(|o| o.1).unwrap_or(f64::NAN);
@@ -85,8 +94,25 @@ fn main() {
                 rt.wheel_event(w);
                 continue;
             }
-            if e["momentum"].as_i64().unwrap_or(0) != 0 {
-                continue; // the system's momentum: dropped in our mode
+            let momentum = e["momentum"].as_i64().unwrap_or(0);
+            if momentum != 0 {
+                if !system_glide {
+                    continue; // the system's momentum: dropped in our mode
+                }
+                // CGMomentumPhase: 1 begin, 2 continue, 3 end.
+                let phase = match momentum {
+                    1 => GesturePhase::Began,
+                    3 => GesturePhase::Ended,
+                    _ => GesturePhase::Moved,
+                };
+                // With the event's own time (the runtime's clock, which the frames advance): the
+                // speed the glide arrives at an end with is measured between events, which would
+                // otherwise be the frames they were fed at.
+                let at = clock0 + lead + e["t"].as_f64().unwrap_or(0.0);
+                rt.wheel_event(
+                    WheelEvent::new(dx, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true).momentum(true).time(Some(at)),
+                );
+                continue;
             }
             let phase = match e["phase"].as_i64().unwrap_or(0) {
                 128 | 1 => GesturePhase::Began,

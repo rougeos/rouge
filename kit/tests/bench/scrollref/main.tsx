@@ -3,7 +3,9 @@
 // one scroll view that fills the window. KIT_SCROLLREF picks the layout: "vertical" (default),
 // "horizontal" (columns of 28 points), or "nested" (a horizontal strip at rows 5 to 10 inside
 // the vertical list). The scroll views' testIDs are "list" and "inner", the recorder's keys.
-import { render } from "@rouge-kit/react";
+// KIT_SCROLLREF_MODE: a scrolling mode to switch to at start ("system-glide"; the others are
+// KIT_PLATFORM_SCROLLING's).
+import { render, request } from "@rouge-kit/react";
 
 const layout = process.env.KIT_SCROLLREF || "vertical";
 const N = Number(process.env.KIT_SCROLLREF_ROWS || 300);
@@ -44,3 +46,4 @@ function App() {
 }
 
 render(<App />);
+if (process.env.KIT_SCROLLREF_MODE) request({ op: "scrolling", mode: process.env.KIT_SCROLLREF_MODE });

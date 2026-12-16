@@ -11,7 +11,10 @@
 //!   `momentumPhase` into the ordinary began/moved/ended phase, and with its own momentum on the
 //!   renderer takes the momentum's "began" for a new touch, which stops its own coast and lets
 //!   macOS's momentum pan the view 1:1 instead (read from the renderer's source; see
-//!   kit/apps/canvas/README.md, "On the Mac");
+//!   kit/apps/canvas/README.md, "On the Mac"). A third mode, for comparison
+//!   (`ScrollingMode::SystemGlide`, `Request::Scrolling`), passes the momentum through and has
+//!   the renderer follow it after the lift, with its own stretch and return where it reaches an
+//!   end (`ScrollPhysics::system_momentum`);
 //! - text: the renderer's own rasteriser with the weights it uses on Linux
 //!   (`FontSmoothing::WindfoilChromium`), not its reproduction of CoreText's smoothing;
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
@@ -22,7 +25,8 @@
 //! waits for a frame of our own (`Chrome`, `.window_drag()` and borderless windows exist for it).
 
 use kit_core::backend::{Behavior, PlatformBehavior, ScrollPhysics};
-use std::sync::atomic::{AtomicBool, Ordering};
+use kit_core::protocol::ScrollingMode;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
 #[cfg(target_os = "macos")]
@@ -38,7 +42,8 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     });
     let own = p.scrolling == Behavior::Own;
-    PLATFORM_SCROLLING.store(!own, Ordering::Relaxed);
+    let mode = if own { ScrollingMode::Own } else { ScrollingMode::Platform };
+    SCROLLING.store(mode as u8, Ordering::Relaxed);
     if own {
         app = app.trackpad_momentum(true);
     }
@@ -75,28 +80,39 @@ fn dismiss_menu(_: &mut Host, _: PopupMenuRequest, tx: &mut Tx) {
     tx.resolve_popup_menu(None);
 }
 
-/// Whose trackpad scrolling the window uses: the platform's (true) or ours. Set at start from
+/// Whose trackpad scrolling the window uses (`ScrollingMode as u8`). Set at start from
 /// `PlatformBehavior::scrolling`, and at run time by `Request::Scrolling` (measurements).
-static PLATFORM_SCROLLING: AtomicBool = AtomicBool::new(false);
+static SCROLLING: AtomicU8 = AtomicU8::new(ScrollingMode::Own as u8);
 
-pub(crate) fn set_platform_scrolling(platform: bool, tx: &mut Tx) {
-    PLATFORM_SCROLLING.store(platform, Ordering::Relaxed);
-    tx.set_trackpad_momentum(!platform);
-    scroll_record::mode(platform);
+/// Switches the window's trackpad scrolling. The platform's glide with our ends is the
+/// renderer's own scrolling told to follow the system's momentum after a lift
+/// (`ScrollPhysics::system_momentum`, a process-wide setting, as the physics are).
+pub(crate) fn set_scrolling(mode: ScrollingMode, tx: &mut Tx) {
+    SCROLLING.store(mode as u8, Ordering::Relaxed);
+    let mut physics = rune::scroll_physics();
+    physics.system_momentum = mode == ScrollingMode::SystemGlide;
+    rune::set_scroll_physics(physics);
+    tx.set_trackpad_momentum(mode != ScrollingMode::Platform);
+    scroll_record::mode(mode);
 }
 
-pub(crate) fn platform_scrolling() -> bool {
-    PLATFORM_SCROLLING.load(Ordering::Relaxed)
+pub(crate) fn scrolling() -> ScrollingMode {
+    match SCROLLING.load(Ordering::Relaxed) {
+        m if m == ScrollingMode::SystemGlide as u8 => ScrollingMode::SystemGlide,
+        m if m == ScrollingMode::Platform as u8 => ScrollingMode::Platform,
+        _ => ScrollingMode::Own,
+    }
 }
 
 fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
-    let platform = PLATFORM_SCROLLING.load(Ordering::Relaxed);
+    let mode = scrolling();
     #[cfg(target_os = "macos")]
     let os_momentum = os_momentum(ev);
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
-    scroll_record::event(ev, os_momentum, platform);
-    let drop = os_momentum && !platform;
+    scroll_record::event(ev, os_momentum, mode);
+    // Ours drops the system's momentum; the other two hand it to the renderer, which follows it.
+    let drop = os_momentum && mode == ScrollingMode::Own;
     if drop {
         tx.live_only();
     }
@@ -219,8 +235,17 @@ pub(crate) fn classic_scrolling() -> rune::ScrollPhysics {
     p.rubber_dim = CLASSIC_STRETCH_LIMIT;
     p.momentum_decay = CLASSIC_DECAY;
     p.rebound_rate = CLASSIC_RETURN_RATE;
+    p.rebound_carry = CLASSIC_CARRY;
     p
 }
+
+/// How much of a glide's speed carries into the stretch where it crosses an end: the motion past
+/// it is `carry v t e^(-rate t)`, deepest `carry v / (rate e)`. An NSScrollView whose glide
+/// reaches its top at about 1000 pt/s stretches 8 whole points (tests/data/scroll
+/// glide-into-top.json): 0.26 to 0.29 at the return's rate; WebKit's published 0.31 stretches 10.
+/// An earlier fit on traces sampled every 2 ms pointed nearer 0.31 (docs/backend.md): a real
+/// trackpad's glide into an end decides.
+const CLASSIC_CARRY: f32 = 0.27;
 
 /// The stretch while dragging past an end: `c x / (1 + c x / D)` for `x` points of finger travel
 /// past it. AppKit draws, in whole points, 9 for 120 pt (tests/data/scroll/regrab-bounce.json),

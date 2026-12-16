@@ -302,10 +302,10 @@ impl Backend for RuneBackend {
                 }
                 json!(true)
             }
-            Request::Scrolling { platform } => {
+            Request::Scrolling { mode } => {
                 if let Some(h) = HANDLE.get() {
                     h.update_if(move |_: &mut Host, tx: &mut Tx| {
-                        platform::set_platform_scrolling(platform, tx);
+                        platform::set_scrolling(mode, tx);
                         false
                     })
                 }

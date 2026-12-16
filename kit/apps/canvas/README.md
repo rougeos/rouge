@@ -253,16 +253,20 @@ Snapshots on the Mac use the renderer's own offscreen host (no window appears). 
 
 ### Scrolling: compare
 
-The entry "Scrolling: compare" shows two lists side by side: the left one scrolls with our physics, the right one with the platform's (on macOS, the system's momentum, with no stretch at the ends). The window switches between the two as the pointer moves over each list.
+The entry "Scrolling: compare" shows three lists side by side, and the window switches as the pointer moves over each:
 
-To record what your hands do, open the canvas with a recording file, scroll in both lists, then stop it and analyse the file:
+- "Ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
+- "The platform's glide, our edges": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
+- "The platform's": the system's momentum, stopping dead at the ends.
+
+To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
 
 ```sh
 KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the three lists in every drawn frame. The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;

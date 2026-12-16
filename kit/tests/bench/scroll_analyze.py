@@ -15,7 +15,9 @@
 # - frames: presented against due at the display's own rate (the recorder's enc and pr lines),
 #   the longest gap between two presented frames, frames skipped and frames the system dropped.
 # With --replay (the scroll_trace example), the finger events are replayed through our physics
-# headless, so a gesture done in the platform's list can be compared with ours for the same fingers.
+# headless, so a gesture done in the platform's list can be compared with ours for the same fingers
+# (a gesture done in the system-glide mode, the platform's glide with our edges, is replayed in that
+# mode, its momentum events included).
 import json, math, os, subprocess, sys, tempfile
 
 
@@ -140,19 +142,23 @@ def analyze(g, frs, nxt_t):
     }
 
 
-def replay(g, trace_bin, start):
-    """Our physics, headless, for the same finger events (positive offsets downwards)."""
+def replay(g, trace_bin, start, mode=None):
+    """Our physics, headless, for the same finger events (positive offsets downwards). A gesture
+    done in the system-glide mode is replayed in that mode, with the system's momentum events."""
     hw = lambda e: e.get("hw", e["t"])
     t0 = hw(g["finger"][0])
     code = {"began": 1, "moved": 2, "ended": 4}
     events = [{"t": hw(e) - t0, "dy": e["dy"], "phase": code.get(e["phase"], 2), "momentum": 0} for e in g["finger"]]
+    if mode == "system-glide":
+        mcode = {"began": 1, "moved": 2, "ended": 3}  # CGMomentumPhase
+        events += [{"t": hw(e) - t0, "dy": e["dy"], "phase": 0, "momentum": mcode.get(e["phase"], 2)} for e in g["momentum"]]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump({"name": "replay", "start": start, "events": events}, f)
-    env = dict(os.environ, SCROLL_PHYSICS="classic")
+    env = dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE=mode or "own")
     out = subprocess.run([trace_bin, f.name, "120"], env=env, capture_output=True, text=True)
     os.unlink(f.name)
     s = json.loads(out.stdout)["samples"]
-    lift = 0.1 + events[-1]["t"]
+    lift = 0.1 + max(e["t"] for e in events if e["momentum"] == 0)
     at_lift = next((y for t, y in s if t >= lift), s[-1][1])
     moving = [t for (t, y), (t2, y2) in zip(s, s[1:]) if t >= lift and abs(y2 - y) > 0.01]
     return {"distance": round(s[-1][1] - at_lift, 1), "duration": round((moving[-1] - lift) if moving else 0, 3),
@@ -171,7 +177,7 @@ def main():
         r["mode"] = g["finger"][0].get("mode")
         if trace_bin and r["key"]:
             before = [f for f in frs if f["t"] <= g["finger"][0]["t"] and r["key"] in f["y"]]
-            r["glide_ours_replayed"] = replay(g, trace_bin, before[-1]["y"][r["key"]] if before else 0.0)
+            r["glide_ours_replayed"] = replay(g, trace_bin, before[-1]["y"][r["key"]] if before else 0.0, r["mode"])
         report.append(r)
         print(json.dumps({"gesture": i, **r}))
     if "--json" in sys.argv:

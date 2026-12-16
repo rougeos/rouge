@@ -926,14 +926,16 @@ def t_one_pass():
 def t_scroll_record():
     """The scroll recorder in the canvas, started as the owner starts it (dev mode on kit/ with
     KIT_SCROLL_RECORD) with "Scrolling: compare" opened from the sidebar: a fling over each of its
-    two lists must leave scroll events (`ev`), drawn frames with the offsets of both lists (`fr`),
-    the scrolling mode (`mode`) and every frame the window ended (`enc`) in the recording
+    three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
+    (`fr`), the three scrolling modes the window switched to over them (`mode`: own,
+    system-glide, platform) and every frame the window ended (`enc`) in the recording
     (crates/backend-rune/src/scroll_record.rs). The display's refresh rate and present times
     (`enc`'s `hz`, `pr`) are reported, not required: a headless session has neither; macOS
     gives both."""
     import shutil, signal
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     run = os.path.join(RUN, "scroll-record")
+    KEYS = ("scroll-own", "scroll-system-glide", "scroll-platform")
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(run)
     sock = os.path.join(run, "inspect.sock")
@@ -968,7 +970,7 @@ def t_scroll_record():
                 all_ = nodes(call("tree").get("ok") or [], [])
             except Exception:
                 continue
-            lists = {k: next((n for n in all_ if str(n.get("id", "")).endswith(k)), None) for k in ("scroll-own", "scroll-platform")}
+            lists = {k: next((n for n in all_ if str(n.get("id", "")).endswith(k)), None) for k in KEYS}
             if all(lists.values()):
                 break
         o = window_rect(p.pid)
@@ -983,11 +985,13 @@ def t_scroll_record():
         kinds = {}
         for l in lines:
             kinds[l["k"]] = kinds.get(l["k"], 0) + 1
-        both = [l for l in lines if l["k"] == "fr" and {"scroll-own", "scroll-platform"} <= set(l.get("y", {}))]
-        moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in ("scroll-own", "scroll-platform")}
+        both = [l for l in lines if l["k"] == "fr" and set(KEYS) <= set(l.get("y", {}))]
+        moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in KEYS}
+        modes = sorted({l.get("mode") for l in lines if l["k"] == "mode"} - {None})
         hz = [l["hz"] for l in lines if l["k"] == "enc" and l.get("hz")]
-        ok = kinds.get("ev", 0) > 0 and len(both) > 0 and kinds.get("mode", 0) > 0 and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0
-        check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_both": len(both), "moved": moved, "hz": hz[-1] if hz else None,
+        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and modes == ["own", "platform", "system-glide"]
+              and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0)
+        check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_all": len(both), "moved": moved, "modes": modes, "hz": hz[-1] if hz else None,
                                            "keys": [l["found"] for l in lines if l["k"] == "keys"][-1:]})
     finally:
         os.killpg(p.pid, signal.SIGTERM)
@@ -1105,7 +1109,14 @@ def t_scroll_replay():
     a drag, APPKIT_LAG) and in whole points at scale 1 (an offset rounded towards zero), so at
     every frame it drew after the fingers lifted, ours (aligned within a frame of that lag) must
     round to what it drew within half a point, with the same resting place within half a point
-    and the deepest stretch within a point."""
+    and the deepest stretch within a point.
+
+    A fixture with "mode": "system-glide" goes through the platform's glide with our edges (the
+    system's momentum events followed): there the frames compared are those from the moment the
+    glide crosses the end (each side's own; the momentum AppKit is sent in the VM is scripted, and
+    AppKit glides farther than it, so the fixture's start puts the end where the events arrive at
+    the speed AppKit arrived at), for the stretch and return AppKit draws there. A fixture with
+    "expect" instead of AppKit's frames states where ours must rest and how deep it may stretch."""
     import glob, tempfile
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
@@ -1127,9 +1138,18 @@ def t_scroll_replay():
         fx = json.load(open(path))
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": fx["name"], "start": fx["start"], "events": fx["events"]}, f)
-        r = subprocess.run([tool, f.name, "120"], capture_output=True, text=True, timeout=60, env=dict(os.environ, SCROLL_PHYSICS="classic"))
+        mode = fx.get("mode", "own")
+        r = subprocess.run([tool, f.name, "120"], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE=mode))
         os.unlink(f.name)
         s = json.loads(r.stdout)["samples"]
+        if "expect" in fx:
+            # No AppKit recording: what the mode must do (where it rests, how deep it stretches).
+            want = fx["expect"]
+            got = {"end": round(s[-1][1], 2), "stretch": round(min(0, min(y for _, y in s)), 2)}
+            ok = abs(got["end"] - want["end"]) <= 0.5 and abs(got["stretch"] - want["stretch"]) <= 1.0
+            check(f"scroll.replay.{fx['name']}", ok, {"mode": mode, "ours": got, "expected": want})
+            continue
         ak = fx["appkit"]
         # Compared after the fingers lift; a mouse wheel has no fingers, so every frame.
         lift = max((e["t"] for e in fx["events"] if e["phase"] in (4, 8)), default=0.0)
@@ -1141,9 +1161,17 @@ def t_scroll_replay():
             return 0.0 if lo - 0.5 < v <= hi + 0.5 else (v - hi if v > hi else v - lo)
         # The shape, not the latency: the best alignment within a frame of AppKit's lag (each
         # side's own frame timing moves its curve by up to a frame; latency is measured apart).
+        base, since = APPKIT_LAG, lift
+        if mode == "system-glide":
+            ak_cross = next((t for t, y in ak if t >= lift and y <= 0), None)
+            our_cross = next((t - lead for t, y in s if t - lead >= lift and y <= 0), None)
+            if ak_cross is not None and our_cross is not None:
+                base, since = ak_cross - our_cross, ak_cross
+            else:
+                since = float("inf")  # no crossing on one side: resting place and stretch only
         best = None
-        for shift in (APPKIT_LAG + k / 1000 for k in range(-17, 18)):
-            after = [(t, y, ours_at(s, t - shift)) for t, y in ak if t >= lift]
+        for shift in (base + k / 1000 for k in range(-17, 18)):
+            after = [(t, y, ours_at(s, t - shift)) for t, y in ak if t >= since]
             w = max(after, key=lambda x: abs(off(x[1], x[2]))) if after else None
             score = sum(abs(off(y, v)) for _, y, v in after)
             if best is None or score < best[0]:
@@ -1153,7 +1181,7 @@ def t_scroll_replay():
         stretch_ak = min(0, min(y for _, y in ak))
         stretch_ours = min(0, min(y for _, y in s))
         ok = abs(end_diff) <= 0.5 and abs(stretch_ours - stretch_ak) <= 1.0 and (worst is None or off(worst[1], worst[2]) == 0.0)
-        check(f"scroll.replay.{fx['name']}", ok, {
+        check(f"scroll.replay.{fx['name']}", ok, {"mode": mode,
             "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
             "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
             "aligned_ms": round(best[2] * 1000)})
