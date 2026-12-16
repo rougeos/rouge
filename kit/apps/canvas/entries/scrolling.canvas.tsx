@@ -33,7 +33,7 @@ function List({ title, about, mode }: { title: string; about: string; mode: Mode
     <view className="flex flex-col grow min-w-0 h-full gap-1">
       <view className="flex flex-col w-full px-1 gap-0.5">
         <text className="text-xs font-semibold text-primary truncate">{title}</text>
-        <text className="text-xs text-secondary whitespace-normal w-full h-12">{about}</text>
+        <text className="text-xs text-secondary whitespace-normal w-full h-14">{about}</text>
       </view>
       <view onHoverChange={onHover} className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
         <scroll testID={`scroll-${mode}`} className="grow min-h-0">
