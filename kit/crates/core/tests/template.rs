@@ -65,9 +65,11 @@ fn a_node_for_a_record() {
 fn selected_and_expanded_bound_to_fields() {
     let t = TNode::decode(&json!({"kind": "view", "bind": {"selected": {"f": "sel"}, "expanded": {"f": "open"}}})).unwrap();
     let p = t.props_for(&json!({"sel": true, "open": false}), 0.0).unwrap();
-    assert!(p.selected && !p.expanded);
+    assert!(p.selected && p.expanded == Some(false) && !p.states().open, "collapsed");
     let p = t.props_for(&json!({"sel": false, "open": true}), 0.0).unwrap();
-    assert!(!p.selected && p.expanded);
+    assert!(!p.selected && p.expanded == Some(true) && p.states().open);
+    assert_eq!(t.props_for(&json!({"open": null}), 0.0).unwrap().expanded, None, "a null field: a leaf");
+    assert_eq!(t.props_for(&json!({}), 0.0).unwrap().expanded, None, "a missing field: a leaf");
 }
 
 #[test]

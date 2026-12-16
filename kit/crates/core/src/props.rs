@@ -113,8 +113,9 @@ pub struct Props {
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
     pub disabled: bool,
-    /// A popup or a region this element controls is open (ARIA's `expanded`).
-    pub expanded: bool,
+    /// A popup or a region this element controls is open (ARIA's `expanded`, three-valued as
+    /// ARIA's is): absent when the element does not expand (a leaf), false when collapsed.
+    pub expanded: Option<bool>,
     pub selected: bool,
     /// The item keyboard or pointer tracking is on, in a menu or a list.
     pub highlighted: bool,
@@ -218,7 +219,7 @@ impl Props {
     /// The component states that select a style's state parts.
     pub fn states(&self) -> crate::style::States {
         crate::style::States {
-            open: self.expanded,
+            open: self.expanded == Some(true),
             checked: self.checked == Some(true),
             selected: self.selected,
             highlighted: self.highlighted,

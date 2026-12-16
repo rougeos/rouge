@@ -47,6 +47,7 @@ export interface BaseProps {
   /** A toggle button's state (reported as checked; selects `checked:` styles). */
   "aria-pressed"?: boolean;
   /** A popup or region this element controls is open (selects `open:` styles). */
+  /** Absent for an element that does not expand; false when collapsed (reported as such). */
   "aria-expanded"?: boolean;
   /** Selected, in a list or a set of options (selects `selected:` styles). */
   "aria-selected"?: boolean;

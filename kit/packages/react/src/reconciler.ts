@@ -196,7 +196,9 @@ export function toWire(type: string, p: Props, share = false): Props {
   // Component states: they select the style's state variants and are reported to assistive
   // technology. A toggle button's pressed state is its checked state.
   if (p["aria-pressed"] != null && w.checked == null) w.checked = !!p["aria-pressed"];
-  if (p["aria-expanded"] ?? p.expanded) w.expanded = true;
+  // Three-valued, as ARIA's: absent for an element that does not expand, false when collapsed.
+  const expanded = p["aria-expanded"] ?? p.expanded;
+  if (expanded != null) w.expanded = !!expanded;
   if (p["aria-selected"] ?? p.selected) w.selected = true;
   if (p.highlighted) w.highlighted = true;
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;

@@ -257,7 +257,8 @@ pub struct TNode {
     pub bind_checked: Option<Expr>,
     /// The selected state (a list's selected row: `selected` styles, reported as selected).
     pub bind_selected: Option<Expr>,
-    /// The expanded state (a disclosure row's: `open` styles, reported as expanded).
+    /// The expanded state (a disclosure row's: `open` styles when true, reported as expanded or
+    /// collapsed); null or missing for a row that does not expand.
     pub bind_expanded: Option<Expr>,
     /// Shown only while this is truthy.
     pub bind_shown: Option<Expr>,
@@ -357,7 +358,9 @@ impl TNode {
             p.selected = truthy(&e.eval(rec, now_ms));
         }
         if let Some(e) = &self.bind_expanded {
-            p.expanded = truthy(&e.eval(rec, now_ms));
+            // A field that is null or missing: the row does not expand (a leaf).
+            let v = e.eval(rec, now_ms);
+            p.expanded = if v.is_null() { None } else { Some(truthy(&v)) };
         }
         if let Some(e) = &self.bind_glyph {
             p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();

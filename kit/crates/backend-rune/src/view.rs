@@ -432,9 +432,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 "grid" => rune::HasPopup::Grid,
                 _ => rune::HasPopup::Menu,
             })
-            .expanded(p.expanded)
-    } else if p.expanded {
-        e = e.expanded(true)
+            .expanded(p.expanded == Some(true))
+    } else if let Some(x) = p.expanded {
+        // Collapsed is reported as such; an element that does not expand reports neither.
+        e = e.expanded(x)
     }
     if p.invalid {
         e = e.invalid(true)

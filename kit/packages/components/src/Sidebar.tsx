@@ -106,7 +106,8 @@ interface Rec {
   depth: Depth;
   gutter: boolean;
   expandable: boolean;
-  expanded: boolean;
+  /** Null for a row that does not expand (a leaf). */
+  expanded: boolean | null;
   chevron: IconData;
   /** The disclosure button's name: expand or collapse. */
   disclose: string;
@@ -199,7 +200,7 @@ export function Sidebar({
     return {
       key: f.key, header: !it, item: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
-      depth: DEPTHS[Math.min(f.depth, 4)]!, gutter, expandable: !!it?.children?.length, expanded: !!it && open.has(it.id),
+      depth: DEPTHS[Math.min(f.depth, 4)]!, gutter, expandable: !!it?.children?.length, expanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
       disclose: it && open.has(it.id) ? strs.collapse : strs.expand, selected: isSel,
       tone: it?.disabled ? "disabled" : isSel ? (look === "accent" && focused ? "focused" : "selected") : "rest",

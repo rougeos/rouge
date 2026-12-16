@@ -249,7 +249,7 @@ pub fn node_json(tree: &Tree, ov: &Overrides, key: &str, env: &Env) -> Result<Va
     let ts = inh.text_style();
     let path: Vec<Value> = chain(tree, id).into_iter().map(|a| brief(tree, a)).collect();
     let mut states = vec![];
-    for (on, name) in [(p.checked == Some(true), "checked"), (p.disabled, "disabled"), (p.expanded, "open"), (p.selected, "selected"), (p.highlighted, "highlighted"), (p.invalid, "invalid")] {
+    for (on, name) in [(p.checked == Some(true), "checked"), (p.disabled, "disabled"), (p.expanded == Some(true), "open"), (p.selected, "selected"), (p.highlighted, "highlighted"), (p.invalid, "invalid")] {
         if on {
             states.push(name);
         }

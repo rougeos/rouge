@@ -483,6 +483,9 @@ def sidebar_checks(a):
     check("sidebar.a11y", sb.get("role") == "tree" and sb.get("label") == "Places" and home.get("role") == "treeitem"
           and home.get("label") == "Home" and "selected" in states("sb-home") and "selected" not in states("sb-inbox"),
           [sb.get("role"), sb.get("label"), home.get("role"), home.get("label"), states("sb-home"), states("sb-inbox")])
+    # Expanded is three-valued: a collapsed row reports collapsed, a leaf neither.
+    check("sidebar.collapsed-and-leaf", "collapsed" in states("sb-docs") and not {"collapsed", "expanded"} & set(states("sb-home")),
+          [states("sb-docs"), states("sb-home")])
     heads = [n.get("label") for n in walk(a.tree()) if n.get("role") == "heading"]
     check("sidebar.headers", "Favorites" in heads and "Mailboxes" in heads, heads)
     click(a, "sb-inbox")

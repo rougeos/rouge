@@ -83,7 +83,8 @@ field read gives a placeholder. What the function returns is walked, components 
 - our elements (`view`, `text`) become template nodes with their props;
 - a field used as a `<text>`'s content, inside a template string, or as `testID`, `aria-label`,
   `aria-checked`, `aria-selected` or `aria-expanded`, becomes a **binding** (a selected or
-  expanded state selects the `selected` or `open` styles and is reported as such);
+  expanded state selects the `selected` or `open` styles and is reported as such; an expanded
+  field that is null or missing makes a leaf, which reports neither expanded nor collapsed);
 - a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
