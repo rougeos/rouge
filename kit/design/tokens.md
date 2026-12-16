@@ -70,7 +70,7 @@ Roles: primary for labels and content; secondary for supporting text, resting ic
 | `accent-active` | `#956c00` | `#805100` | 30% black |
 | `on-accent` | white | white | Icon on the primary icon button; the check and the radio dot (the ink on the accent is a choice put to the owner: canvas "Marks on the accent: choose") |
 | `knob` | white | white | The switch thumb |
-| `focus-ring` | `#b47a00` (the accent darkened; 3.7:1 on white) | `#f0b100` (the light accent, lighter than the dark accent so the ring shows on an accented control) | 2 px opaque ring, no offset; at least 3:1 against the surfaces it sits on (the reference's accent at 50% was 1.4:1) |
+| `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset. The owner's choice (2026-12-16): an opaque, darker ring tried for contrast (`#b47a00`, 3.7:1 on white) was "way too strong". At 50% it is 1.4:1 on white and 2.5:1 on the dark window, below the 3:1 usually asked of a focus indicator; accepted for now, to be looked at again in the accessibility pass (D56) |
 | `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight |
 | `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |
 | `on-inverse` | white | `#1a1a1a` | Text on the inverse |

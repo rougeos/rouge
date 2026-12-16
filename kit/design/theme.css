@@ -67,11 +67,10 @@
   --color-on-accent: #ffffff;
   --color-knob: #ffffff;  /* the switch thumb, on and off */
 
-  /* Focus ring: 2 px, no offset, opaque, at least 3:1 against the surfaces it sits on (the
-     accent at half strength was 1.4:1 on white). Light: the accent darkened to #b47a00 (3.7:1 on
-     white, 3.2:1 on fill-2); dark: the light accent #f0b100 (about 9:1 on the dark window), lighter than the dark accent so a ring shows on an accented control.
-     A second candidate is in the canvas ("Focus ring: choose"). */
-  --color-focus-ring: light-dark(#b47a00, #f0b100);
+  /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
+     an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The
+     stronger candidates stay in the canvas for comparison ("Focus ring: compare"). */
+  --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
 
   /* Selected text: the accent at 35%. */
   --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));

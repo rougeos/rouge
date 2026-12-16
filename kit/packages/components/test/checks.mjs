@@ -237,7 +237,11 @@ export function checkFolder(dir) {
     for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
     for (const mode of ["light", "dark"]) {
       const pic = readPng(join(dir, `${slug}.${mode}.png`), 2);
-      const ringColour = mode === "light" ? [180, 122, 0] : [240, 177, 0];
+      // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
+      // it, taken here as the picture's background.
+      const under = at(pic, 2, 2).slice(0, 3);
+      const accent = mode === "light" ? [240, 177, 0] : [208, 135, 0];
+      const ringColour = accent.map((c, i) => Math.round((c + under[i]) / 2));
       if (slug === "components-focus--focus-ring") {
         // Every focusable control, forced focused, draws the one ring: same width, offset, colour.
         const bg = at(pic, 2, 2).slice(0, 3);
