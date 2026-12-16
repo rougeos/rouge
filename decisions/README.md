@@ -193,3 +193,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D65](D065-tiwi-itself-with-a-patch-and-a-tiwi-macro-in-rust.md) | Tiwi itself, with a patch, in TypeScript; a tiwi macro in Rust | decided | 2026-12-15 |
 | [D66](D066-the-shell-is-rust-eventually-prototyped-in-typescript.md) | The desktop shell is written in Rust eventually, and prototyped in TypeScript | decided | 2026-12-15 |
 | [D67](D067-rune-changes-are-patches-on-our-own-fork.md) | Changes to Rune are carried as patches on our own fork | decided | 2026-12-15 |
+| [D68](D068-lucide-with-our-own-filled-twins.md) | The icon set is Lucide, with filled twins and overrides we draw ourselves, for now | decided | 2026-12-15 |

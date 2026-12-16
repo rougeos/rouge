@@ -1,0 +1,53 @@
+---
+id: D68
+title: The icon set is Lucide, with filled twins and overrides we draw ourselves, for now
+status: decided
+date: 2026-12-15
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+specs:
+  - specs/13-app-framework.md
+---
+
+# D68: The icon set is Lucide, with filled twins and overrides we draw ourselves, for now
+
+The component library and the desktop use the Lucide icon set. Lucide has no filled icons, so we draw a filled twin for each icon that needs one, and we replace individual Lucide icons with our own drawings where they fall short.
+
+**Status:** decided on 2026-12-15 by the owner, "for now".
+
+## Context
+
+D62 asked for a new icon set in place of plain Lucide: the owner's complaints were that Lucide has no filled icons and that the alignment between its icons is poor, which had led the reference app to redraw a number of them. Fourteen open sets were then compared, measured at 16 px on 53 concepts (`kit/design/icons/README.md`), and filled twins were drawn for Lucide's 36 shape concepts as a trial (`kit/design/icons/lucide-filled/`).
+
+## Options considered
+
+- **Material Symbols** and **Fluent UI System Icons:** complete filled pairs, and Fluent is drawn separately at small sizes. Ruled out by the owner on character: "Material is too Google, and Fluent is too Microsoft coded".
+- **MingCute:** the owner liked it. Its free tier (two styles, Apache-2.0) can be shipped; its paid tier and its animated pack forbid redistribution in tools, templates or source files, so they cannot be given to third-party developers or kept in a public repository. A letter asking its makers about a platform licence was drafted for the owner.
+- **Tabler:** "aren't half bad actually. And the range of icons is great." A quarter of its icons have a filled twin.
+- **Phosphor** and the others: not chosen.
+- **Lucide with filled twins we draw (chosen).**
+
+## Why
+
+The owner's words: "I think Lucide is still my favorite of the others, but we would need to draw the filled versions ourselves", and, after seeing the trial twins: "I like Lucide with our fills. Let's go with that for now. Knowing that we'll override some of them".
+
+What the comparison measured, for the record: Lucide's centring is in the middle of the field, not worse than the others; what sets it apart is proportion (its shapes fill 91% of the icon box, the most of any set, while its plus and cross span about 60%). The trial twins keep the outline's footprint to within 0.2 px at 16 px.
+
+## Costs and accepted consequences
+
+- Every filled icon is ours to draw and maintain. The trial's estimate: about 300 twins take two to four days of drafting with rendered review, then a designer's pass; about one in six needs a real decision.
+- Overrides are ours to keep in step with Lucide's style as it evolves; an override takes precedence over Lucide's drawing of the same name.
+- Lucide is ISC licensed; its notice travels with the icons. Our twins and overrides are derived from it.
+- "For now": the choice may change, for instance if a platform licence for another set is obtained. The icon component does not depend on the set.
+
+## Supersedes and superseded by
+
+Answers Q81. Completes the icon item of D62.
+
+## Where the detail lives
+
+- [kit/design/icons/README.md](../kit/design/icons/README.md)
+- [kit/design/icons/lucide-filled/README.md](../kit/design/icons/lucide-filled/README.md)
+- [specs/13-app-framework.md](../specs/13-app-framework.md), section 8

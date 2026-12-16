@@ -43,7 +43,7 @@ The owner's words, by item. Fonts: "Yes for Inter. For mono let's do Fira Code w
 - No hover change removes the costliest gap between the reference look and the renderer, and departs from the reference. Rows in menus and lists still show which item the pointer is on; that is selection tracking, not a hover style.
 - A select with two placements and a configurable accent are extra work in the first components.
 - The window frame is designed before the shell exists, so it is judged in the canvas first.
-- The icon set is open until the owner picks one (Q81).
+- The icon set was chosen the same day: D68.
 
 ## Supersedes and superseded by
 

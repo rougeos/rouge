@@ -70,7 +70,7 @@ Web-only choices that need a decision for a native platform:
 - **Hover:** controls do not change on hover, as on macOS; to be judged in use. This replaces the reference's "hover changes ink" and removes the first rung's hover use for controls. A row under the pointer in a menu or list is still highlighted: that is tracking the selection, not a hover style.
 - **Corners:** curvature-continuous corners are part of the look and must be supported by the renderer.
 - **Window frame:** ours, designed now, in the manner of the macOS frame: three window controls at the top left in the accent colour, each a step lower in brightness so they can be told apart.
-- **Icons:** Lucide is to be replaced. The owner wants filled variants and consistent alignment between icons, and will pick from a comparison of sets (Q81).
+- **Icons (D68):** Lucide, with filled twins we draw ourselves and our own drawings replacing individual Lucide icons where they fall short (an override takes precedence over Lucide's icon of the same name). For now. The twins and the first corrections are in [icons/lucide-filled/](icons/lucide-filled/README.md).
 - **Behaviour:** the core of Apple's interface guidelines for macOS from before the Liquid Glass redesign is the reference for how controls, menus, dialogs and windows behave. Usability comes before effect.
 
 The files in this folder were written before these decisions; where they describe hover changes, Lucide, system fonts or instant popups, the decisions above take precedence until the files are revised.
