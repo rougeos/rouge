@@ -994,11 +994,113 @@ def t_scroll_record():
         p.wait(10)
 
 
-TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+REDRAW_ENTRY = """import { entry } from "@rouge-kit/canvas";
+
+const ROWS = Array.from({ length: 40 }, (_, i) => i);
+
+export const Redraw = entry("Redraw", () => (
+  <view className="flex flex-col gap-2 h-64">
+    <text testID="redraw-version" className="text-sm">Version 1</text>
+    <scroll testID="redraw-list" className="grow min-h-0">
+      <view className="flex flex-col">
+        {ROWS.map((i) => <text key={i} className="h-7 text-sm">Row {i}</text>)}
+      </view>
+    </scroll>
+  </view>
+), { size: [240, 300] });
+"""
+
+
+def t_redraw():
+    """Changes reach the screen with no input: in the canvas's real window (on macOS opened
+    behind, never clicked, as open-mac --background does), an inspect scroll is drawn within three
+    frames and 250 ms, and a hot update of the shown entry is in the committed tree (which only a
+    frame commits) within 2 s of the save. Runs on Linux in the sway session and on macOS as is.
+    On macOS a window covered whole draws nothing until it is uncovered, then at once."""
+    import shutil, signal, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "redraw")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    # Not under tests/ (dev mode does not watch it); inside kit/ so the entry resolves the
+    # workspace's packages; build/ is ignored by git.
+    os.makedirs(os.path.join(kit, "build"), exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="redraw-", dir=os.path.join(kit, "build"))
+    src = os.path.join(scratch, "redraw.canvas.tsx")
+    open(src, "w").write(REDRAW_ENTRY)
+    sock = os.path.join(run, "inspect.sock")
+    rec = os.path.join(run, "rec.jsonl")
+    env = dict(os.environ, KIT_SCROLL_RECORD=rec, KIT_SCROLL_RECORD_KEYS="redraw-list", KIT_CANVAS_DARK="0", KIT_INSPECT=sock,
+               RUNE_OPEN_INACTIVE="1", XDG_STATE_HOME=os.path.join(run, "state"))
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", scratch],
+                         cwd=kit, env=env, stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+
+    def nodes():
+        acc, stack = [], [call("tree").get("ok") or []]
+        while stack:
+            n = stack.pop()
+            for c in n if isinstance(n, list) else [n]:
+                acc.append(c)
+                stack.append(c.get("children") or [])
+        return acc
+
+    def lines(k):
+        return [json.loads(l) for l in open(rec) if f'"k":"{k}"' in l] if os.path.exists(rec) else []
+    seen = {}
+    try:
+        entry = None
+        for _ in range(600):
+            try:
+                entry = next((n for n in nodes() if str(n.get("id", "")).startswith("entry:") and (n.get("label") or "").endswith("Redraw")), None)
+                if entry:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        call("act", id=entry["id"], action="press")
+        for _ in range(100):
+            if any(n.get("id") == "redraw-list" for n in nodes()):
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        # An inspect scroll: drawn within three frames.
+        enc0 = max((e["seq"] for e in lines("enc")), default=0)
+        t0 = time.time()
+        call("scroll", id="redraw-list", y=40.0)
+        fr = None
+        while time.time() - t0 < 2.0 and not fr:
+            fr = next((f for f in lines("fr") if f["enc"] > enc0 and f["y"].get("redraw-list") == 40.0), None)
+            time.sleep(0.01)
+        seen["scroll"] = {"ms": round((time.time() - t0) * 1000), "frames": fr["enc"] - enc0 if fr else None}
+        # A hot update: in the committed tree within 2 s of the save.
+        open(src, "w").write(REDRAW_ENTRY.replace("Version 1", "Version 2"))
+        t0 = time.time()
+        shown = False
+        while time.time() - t0 < 5.0 and not shown:
+            try:
+                shown = any((n.get("label") or "") == "Version 2" for n in nodes())
+            except Exception:
+                pass
+            time.sleep(0.02)
+        seen["hot_update"] = {"ms": round((time.time() - t0) * 1000) if shown else None}
+        log = open(os.path.join(run, "canvas.log")).read()
+        seen["hmr"] = [json.loads(l).get("saveToFrameMs") for l in log.splitlines() if '"hmr"' in l and l.startswith("{")]
+        ok = (seen["scroll"]["frames"] is not None and seen["scroll"]["frames"] <= 3 and seen["scroll"]["ms"] <= 250
+              and seen["hot_update"]["ms"] is not None and seen["hot_update"]["ms"] <= 2000)
+        check("canvas.redraw", ok, seen)
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()
