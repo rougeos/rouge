@@ -14,7 +14,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find, centre, pointer  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, failures  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
 
 
 def double_click(a, id):
@@ -190,6 +190,124 @@ def files_checks(a):
     check("files.path-bar-single-press", title()[0] == "sam", title())
 
 
+def messages_checks(a):
+    """The Messages prototype (messages/Messages.tsx)."""
+    states = lambda id: node(a, id).get("states") or []
+
+    def thread():
+        lst = node(a, "messages-thread")
+        return [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+
+    def options():
+        lst = node(a, "messages-list")
+        return [n for n in walk(lst) if n.get("role") == "option"] if lst else []
+
+    def subtitle():
+        t = node(a, "messages-title")
+        # The title block's texts, less the title itself (the heading, or the first).
+        texts = [n.get("label") for n in walk(t) if n.get("role") in ("text", "heading") and n.get("label")] if t else []
+        return texts[1] if len(texts) > 1 else None
+
+    def lists_now(key):
+        cur = a.inspect.call("lists") or {}
+        return next((l for l in cur.get("lists") or [] if l.get("id") == key), None)
+
+    def record_frames(act, settle=0.6):
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(settle)
+        a.inspect.idle(5)
+        return a.inspect.call("lists", record=False)["frames"]
+
+    # The long conversation is open at its end; the roles and names.
+    rows = thread()
+    ok, seen = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.opens-at-end", bool(rows) and rows[-1]["id"] == "messages-m-600" and ok, [rows[-1]["id"] if rows else None, seen])
+    lst, first, field, send = node(a, "messages-list"), node(a, "messages-list-1"), node(a, "messages-field"), node(a, "messages-send")
+    check("messages.a11y", lst.get("role") == "listbox" and lst.get("label") == "Conversations" and first.get("role") == "option"
+          and first.get("label") == "Maya Okafor" and "selected" in states("messages-list-1")
+          and rows and rows[-1].get("label", "").split(": ")[0] in ("Maya Okafor", "You")
+          and field.get("role") == "textbox" and field.get("label") == "Message" and send.get("role") == "button" and "disabled" in states("messages-send"),
+          [lst.get("role"), lst.get("label"), first.get("label"), states("messages-list-1"), rows[-1].get("label") if rows else None,
+           field.get("role"), field.get("label"), states("messages-send")])
+    # Unread counts are announced with the name; opening the conversation reads it, and its
+    # thread is at its end from its first frame (no frame elsewhere).
+    check("messages.unread-announced", node(a, "messages-list-2").get("label") == "Theo Lindqvist, 2 unread", node(a, "messages-list-2").get("label"))
+    frames = record_frames(lambda: click(a, "messages-list-2"))
+    th = [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
+    new = [l for l in th if th and l.get("list") == th[-1].get("list")]
+    places = sorted({(l["first"], l["last"], round(l["offset"])) for l in new})
+    rows = thread()
+    ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and new[0]["offset"] > 0, {"frames": len(new), "places": places[:4]})
+    check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
+          node(a, "messages-list-2").get("label"))
+    # Sending: the thread and the conversation list follow, and the other side starts typing.
+    click(a, "messages-list-4")
+    click(a, "messages-field")
+    typed("See you at seven")
+    check("messages.send-enabled", "disabled" not in states("messages-send"), states("messages-send"))
+    key("Return")
+    rows, opts = thread(), options()
+    ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.send-adds-and-reorders", rows and rows[-1].get("label") == "You: See you at seven" and ok
+          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send") and subtitle() == "Typing…",
+          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send"), subtitle()])
+    time.sleep(2.0)
+    rows = thread()
+    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ") and subtitle() is None
+          and node(a, "messages-list-4").get("label") == "Jonah Becker",
+          [rows[-1].get("label") if rows else None, subtitle(), node(a, "messages-list-4").get("label")])
+    # Scrolled up in the long conversation, a reply arriving leaves the view where it is: the same
+    # messages in the same places.
+    def in_sight():
+        lb = bounds(a, "messages-thread")
+        return sorted((r["id"], round(r["bounds"][1])) for r in thread() if r.get("bounds") and lb
+                      and r["bounds"][1] >= lb[1] and r["bounds"][1] + r["bounds"][3] <= lb[1] + lb[3])
+    click(a, "messages-list-1")
+    click(a, "messages-field")
+    typed("One more thing")
+    key("Return")
+    a.inspect.call("scroll", id="messages-thread", y=2000)
+    time.sleep(0.5)
+    seen_before = in_sight()
+    time.sleep(2.0)
+    seen_after = in_sight()
+    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after and subtitle() is None,
+          {"before": seen_before[:3], "after": seen_after[:3], "subtitle": subtitle()})
+    # Return in an empty field sends nothing.
+    before = len([o for o in options()])
+    key("Return")
+    check("messages.empty-return-sends-nothing", "disabled" in states("messages-send") and len(options()) == before, states("messages-send"))
+    # The search filters the conversations by name and by what was said.
+    click(a, "messages-search")
+    typed("lindqvist")
+    ids = [o.get("id") for o in options()]
+    check("messages.search-by-name", ids == ["messages-list-2"], ids)
+    key("Escape")
+    typed("oranges")
+    ids = [o.get("id") for o in options()]
+    check("messages.search-by-message", 0 < len(ids) < 16 and "messages-list-1" in ids, ids)
+    key("Escape")
+    typed("zebra")
+    empty = node(a, "messages-list-empty")
+    check("messages.search-no-matches", not options() and empty.get("label") == "No Matches", [len(options()), empty.get("label")])
+    key("Escape")
+    check("messages.search-cleared", len(options()) == 16, len(options()))
+
+
+def messages():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        messages_checks(a)
+    finally:
+        a.stop()
+
+
 def files():
     a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
     try:
@@ -204,6 +322,7 @@ def files():
 
 def main():
     files()
+    messages()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
