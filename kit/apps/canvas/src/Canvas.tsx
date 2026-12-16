@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { addKeyListener, instantly, native, request, type HostNode, type ZoomEvent } from "@rouge-kit/react";
 import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
-import { saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
+import { loadSettings, saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
 import { useControl } from "./control.ts";
 import { TextInput, Select, SegmentedControl, IconButton, Tooltip } from "@rouge-kit/components";
@@ -226,9 +226,10 @@ export function useEntries(initial: EntryFile[]) {
   return { loaded, version };
 }
 
-export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settings }) {
+export function Canvas({ files }: { files: EntryFile[] }) {
   const { loaded, version } = useEntries(files);
-  const [settings, setSettings] = useState<Settings>(initial);
+  // Read when the Canvas mounts: at launch, and again when a hot update remounts it (state.ts).
+  const [settings, setSettings] = useState<Settings>(loadSettings);
   const set = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), []);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
