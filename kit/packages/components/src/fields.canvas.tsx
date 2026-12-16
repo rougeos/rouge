@@ -54,10 +54,11 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
   </Preview>
 ), { group: "Components/Text input", size: "content" });
 
-// The text caret (kit/docs/caret.md): the field really focused (a forced focus paints the ring
-// only; a caret needs the field's own focus), so the caret blinks as it does in an app. The second
-// entry draws the same field magnified eight times, where the round ends and the full-line height
-// can be seen; the canvas's light and dark switch shows both appearances.
+// The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
+// the ring only, and `autoFocus` applies in a dialog only, so the entry asks for a click; then the
+// caret blinks as it does in an app. The second entry draws the same field magnified eight times,
+// where the round ends and the full-line height can be seen; the canvas's light and dark switch
+// shows both appearances.
 const CaretStage = tiwi.view`flex flex-col items-start gap-3 p-6`;
 const CaretField = tiwi.view`w-[180px]`;
 const Magnified = tiwi.view`flex flex-row items-center justify-center w-[1440px] h-[240px] overflow-hidden`;
@@ -65,15 +66,15 @@ const Magnifier = tiwi.view`w-[180px] scale-800`;
 
 export const TextCaret = entry("Text caret", () => (
   <CaretStage>
-    <Text $tone="secondary">Focused: 2 pt wide, round ends, the full line; solid while typing, then fading out and in once a second</Text>
-    <CaretField><TextInput label="Title" defaultValue="Quarterly report" autoFocus /></CaretField>
+    <Text $tone="secondary">Click the field: 2 pt wide, round ends, the full line; solid while typing, then fading out and in once a second</Text>
+    <CaretField><TextInput label="Title" defaultValue="Quarterly report" /></CaretField>
   </CaretStage>
 ), { group: "Components/Text input", size: "content" });
 
 export const TextCaretMagnified = entry("Text caret, magnified", () => (
   <CaretStage>
-    <Text $tone="secondary">The same field at eight times its size</Text>
-    <Magnified><Magnifier><TextInput label="Title" defaultValue="Caret" autoFocus /></Magnifier></Magnified>
+    <Text $tone="secondary">The same field at eight times its size: click it</Text>
+    <Magnified><Magnifier><TextInput label="Title" defaultValue="Caret" /></Magnifier></Magnified>
   </CaretStage>
 ), { group: "Components/Text input", size: "content" });
 

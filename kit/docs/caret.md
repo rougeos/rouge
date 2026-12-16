@@ -90,12 +90,34 @@ interface's `input`) draws the caret the tokens describe; nothing in an app sets
   danger caret) still wins. macOS draws it in the accent: which one we use is the owner's to
   decide (`--caret-ink` takes a colour token).
 - A system that asks for a caret that does not blink, or for reduced motion, gets a solid caret.
+- In the canvas (Components / Text input / "Text caret", and the same field magnified eight
+  times), click the field to see the caret: a field takes focus there only from a click.
 - Not built: macOS's 250 ms fade when the caret first appears (focus, the window becoming key, a
   selection collapsing). It is an entrance animation, which the design rules leave out unless the
   owner asks for it.
 
 The core holds the caret as a plain description (`kit_core::theme::caret()`, read from the
 tokens); the renderer backend maps it to the renderer. The same caret is drawn on Linux and macOS.
+
+## How it is checked
+
+- `crates/core/tests/caret.rs`: the tokens give the measured caret, and the cycle's opacity at the
+  times AppKit's was sampled.
+- `packages/components/test/behaviour.sh` (`caret.*`): types into a real field in the headless
+  session and takes pictures of the field through the inspect interface (`snapshot`), about one
+  every 2 to 5 ms for three seconds after the last key. It checks that the caret is solid in every
+  picture taken while typing; that it is 2 pt wide (summed coverage 2.0), 18 pt tall in an 18 pt
+  line box, with end rows lighter than the middle (round ends); that every picture's opacity is one
+  the cycle takes in the window the picture was taken in (widened by 0.1 s, so a slow machine
+  loosens the check and never fails it); that some pictures show in-between levels; and that it
+  hides. On Linux it drew, after the last key: 0.75, 0.5, 0.25 at 37.5 ms steps, hidden for
+  236 ms, the same steps back, solid for 537 ms, a period of 1.000 s, as measured on macOS.
+- The renderer's own unit tests for the cycle (in our fork) were type-checked; they were not run
+  (the test build needs more memory than the build machine has to spare).
+
+The renderer's inspect socket has a virtual clock, but in kit's app host advancing it did not move
+the clock the caret blinks by (that clock kept following wall time), so the check reads wall time
+with the tolerance above instead.
 
 ## Differences from macOS that remain
 

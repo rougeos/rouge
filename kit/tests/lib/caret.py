@@ -1,49 +1,22 @@
-"""The text caret, read from pictures: a small PNG reader, the caret's cycle from the design
-tokens, and where the caret is in a picture of its field (kit/docs/caret.md).
+"""The text caret, read from pictures: the caret's cycle from the design tokens, and where the
+caret is in a picture of its field (kit/docs/caret.md).
 
 The checks that use it compare what is drawn with the cycle the tokens describe, allowing for the
 time a picture takes: a picture taken between t0 and t1 seconds after the last key may show any
 opacity the cycle takes in that window (widened by `slack`), so a loaded machine makes a check
 looser, never wrong."""
-import os, re, struct, zlib
+import os, re
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
 def read_png(path):
-    """(width, height, rows of (r, g, b, a) tuples) for an 8-bit RGB or RGBA PNG."""
-    data = open(path, "rb").read()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
-    pos, idat, w = 8, b"", None
-    while pos < len(data):
-        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        body = data[pos + 8:pos + 8 + n]
-        pos += 12 + n
-        if kind == b"IHDR":
-            w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
-            assert depth == 8 and ctype in (2, 6), f"PNG depth {depth}, colour type {ctype}"
-            bpp = 4 if ctype == 6 else 3
-        elif kind == b"IDAT":
-            idat += body
-    raw, stride, rows, prev = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp)
-    for y in range(h):
-        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        for i in range(stride):
-            a = line[i - bpp] if i >= bpp else 0
-            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
-            if f == 1:
-                line[i] = (line[i] + a) & 255
-            elif f == 2:
-                line[i] = (line[i] + b) & 255
-            elif f == 3:
-                line[i] = (line[i] + (a + b) // 2) & 255
-            elif f == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        prev = line
-        rows.append([tuple(line[x * bpp:x * bpp + bpp]) + ((255,) if bpp == 3 else ()) for x in range(w)])
-    return w, h, rows
+    """(width, height, rows of (r, g, b, a) tuples) for a PNG."""
+    from PIL import Image
+    im = Image.open(path).convert("RGBA")
+    w, h = im.size
+    px = list(im.getdata())
+    return w, h, [px[y * w:(y + 1) * w] for y in range(h)]
 
 
 def tokens():

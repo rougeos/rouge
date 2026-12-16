@@ -210,14 +210,22 @@ def caret_checks(a):
     k = C.tokens()
     shots = os.path.join(KIT, "tests", "results", "caret")
     os.makedirs(shots, exist_ok=True)
+    for old in os.listdir(shots):
+        if old.startswith("field-"):
+            os.remove(os.path.join(shots, old))
     count = [0]
 
-    def shot():
+    def shot(keep=True):
+        # The pictures taken while typing are kept (tests/results/caret); the cycle's are read
+        # and removed, about a thousand of them, and their opacities kept in samples.json.
         count[0] += 1
-        p = os.path.join(shots, f"field-{count[0]:03}.png")
+        p = os.path.join(shots, f"field-{count[0]:04}.png")
         t0 = time.monotonic()
         a.inspect.call("snapshot", path=p, id="field")
-        return t0, time.monotonic(), C.read_png(p)[2]
+        t1, rows = time.monotonic(), C.read_png(p)[2]
+        if not keep:
+            os.remove(p)
+        return t0, t1, rows
 
     def send(text):
         t0 = time.monotonic()
@@ -262,7 +270,7 @@ def caret_checks(a):
     samples, wrong, between = [], [], 0
     ys = range(span[0] + 3, span[1] - 2)
     while time.monotonic() - ke < 3.0:
-        t0, t1, rows = shot()
+        t0, t1, rows = shot(keep=False)
         seen = sum(C.coverage(rows[y][x], bg, ink) for y in ys for x in around) / (len(ys) * width)
         lo, hi = t0 - ke - slack, t1 - ks + slack
         allowed = C.possible(lo, hi, k)
@@ -271,7 +279,11 @@ def caret_checks(a):
             wrong.append({"at": round(t0 - ke, 3), "seen": round(seen, 2), "allowed": sorted(allowed)})
         if 0.15 < seen < 0.85:
             between += 1
-    check("caret.follows-cycle", samples and not wrong, wrong[:3] or samples[:12])
+    with open(os.path.join(shots, "samples.json"), "w") as f:
+        json.dump({"after_last_key": samples}, f)
+    # Where the opacity changed, for reading the cycle as drawn.
+    changes = [s for i, s in enumerate(samples) if i == 0 or abs(s[1] - samples[i - 1][1]) > 0.1]
+    check("caret.follows-cycle", samples and not wrong, wrong[:3] or changes[:14])
     check("caret.fades", between >= 1, {"pictures": len(samples), "between": between})
     hidden = [s for s in samples if s[1] < 0.05]
     check("caret.hides", bool(hidden), hidden[:3])
