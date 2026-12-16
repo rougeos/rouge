@@ -23,6 +23,9 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
+#[cfg(feature = "web")]
+mod web;
+
 /// The backend this module is built with: the one place that chooses it.
 fn backend() -> &'static impl Backend {
     &kit_backend_rune::BACKEND

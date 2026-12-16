@@ -106,7 +106,13 @@ export interface VListProps extends BaseProps {
   onRange?: (first: number, last: number) => void;
 }
 
+/** A picture another producer draws and replaces over time (a web view's page): `source` names it. */
+export interface SurfaceProps extends BaseProps {
+  source: string;
+}
+
 export interface Intrinsics {
+  surface: SurfaceProps;
   view: BaseProps;
   text: BaseProps;
   input: InputProps;

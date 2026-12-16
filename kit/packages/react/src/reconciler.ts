@@ -8,7 +8,7 @@ import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -127,7 +127,7 @@ function toWire(type: string, p: Props): Props {
     if (p.multiline) w.multiline = true;
     if (p.autoFocus) w.autofocus = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;

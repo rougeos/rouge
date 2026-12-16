@@ -58,3 +58,18 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Who uses it**: `kit-backend-rune` (`src/platform.rs`), from the core's
   `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Surfaces: premultiplied BGRA frames
+
+- **What**: `NativeSurface::set_premultiplied(true)` declares that the surface's BGRA frames
+  carry premultiplied alpha. The frame shader then divides the colour by alpha before
+  converting it to linear light, and premultiplies again; other formats and the default
+  (straight alpha) are unchanged. About 80 lines in `crates/rune-media/src/native_surface/`,
+  with a unit test of the uniform and a changelog entry.
+- **Why**: the web view (docs/web-view.md). Chromium hands its frames over as premultiplied
+  BGRA, as compositors do; read as straight alpha, every translucent pixel is darkened twice.
+  With the patch, a colour chart page matches the browser's own compositing to within one level
+  in 255.
+- **Who uses it**: `crates/backend-rune/src/surface.rs`, for every surface a producer presents
+  premultiplied frames to.
+- **Upstream**: small and opt-in; a candidate to offer upstream.

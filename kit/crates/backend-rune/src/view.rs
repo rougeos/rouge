@@ -135,8 +135,11 @@ fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
-    if n.inputs_below == 0 && n.kind != Kind::VList {
+    if n.inputs_below == 0 && n.kind != Kind::VList && n.kind != Kind::Surface {
         let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
+        // A surface's popup, cursor and caret are element properties its producer changes
+        // outside the tree; any such change invalidates what was built (they are rare).
+        ver = mix(ver, crate::surface::revision());
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
@@ -231,6 +234,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 })
                 .child(list)
         }
+        Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
         Kind::Text | Kind::Raw => {
             let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
             paint::apply_text(e, &st, &inh2, dark)

@@ -15,6 +15,14 @@ kit-core.workspace = true
 kit-backend-rune.workspace = true
 napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
 napi-derive = "=3.8.0"
+# Web views (prototype, docs/web-view.md): the `web` feature, because the engine's binaries must
+# be fetched to build it (crates/web-cef/fetch.sh).
+kit-web = { workspace = true, optional = true }
+kit-web-cef = { path = "../web-cef", optional = true }
+serde_json = { workspace = true, optional = true }
+
+[features]
+web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

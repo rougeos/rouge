@@ -10,3 +10,9 @@ publish.workspace = true
 kit-core.workspace = true
 rune.workspace = true
 serde_json.workspace = true
+
+# Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandQueue", "MTLCommandBuffer", "MTLCommandEncoder", "MTLBlitCommandEncoder", "MTLTexture", "MTLResource", "MTLTypes", "MTLPixelFormat", "objc2-io-surface"] }

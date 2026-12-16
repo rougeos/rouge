@@ -14,6 +14,7 @@ mod live;
 mod motion;
 mod paint;
 mod platform;
+pub mod surface;
 mod view;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -30,7 +31,7 @@ use view::Host;
 // Shared between the threads
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
-static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
+pub(crate) static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
 
 enum Start {
     Waiting,
@@ -255,5 +256,27 @@ impl Backend for RuneBackend {
         if let Some(h) = HANDLE.get() {
             h.quit()
         }
+    }
+
+    fn surface(&self, name: &str) -> Result<Arc<dyn kit_core::surface::SurfaceHost>, String> {
+        Ok(surface::get(name))
+    }
+
+    fn drop_surface(&self, name: &str) {
+        surface::remove(name)
+    }
+
+    fn post_ui(&self) -> Option<kit_core::surface::PostUi> {
+        Some(Arc::new(|task: kit_core::surface::UiTask| {
+            if let Some(h) = HANDLE.get() {
+                let task = std::sync::Mutex::new(Some(task));
+                h.update_if(move |_h: &mut Host, _tx: &mut Tx| {
+                    if let Some(t) = task.lock().unwrap().take() {
+                        t()
+                    }
+                    false
+                });
+            }
+        }))
     }
 }

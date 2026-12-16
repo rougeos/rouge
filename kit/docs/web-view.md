@@ -1,0 +1,130 @@
+# The web view (prototype)
+
+A web page drawn by Chromium in its own processes, shown as an ordinary element of our scene:
+laid out by our layout, clipped, rounded (continuous corners included), faded, transformed and
+animated like any other element, with our own elements drawn above it. Pointer, wheel and keys
+over it go to the page. This is the first proof of D69 (specs/13-app-framework.md, section 14):
+the frames come from the Chromium Embedded Framework's off-screen mode for now, a stand-in for
+our own embedding of Chromium, which will hand over the same kind of shared texture.
+
+Status: a prototype. It works on macOS (Apple Silicon); Linux is not wired yet (below).
+
+## Layers
+
+```
+React            <WebView src=…>  (packages/react/src/WebView.tsx)
+                   └─ <surface source=NAME>  an element of ours, plus calls to the engine
+node-host        webOpen / webNavigate / webCommand / webClose  (crates/node-host/src/web.rs,
+                   feature `web`; the one line that chooses the engine)
+core             Kind::Surface, prop `source`  (protocol: "surface")
+                 kit_core::surface: SurfaceHost (what a producer may do to a surface) and
+                   SurfaceClient (what the surface reports back: size and input)
+kit-web          WebEngine, WebView, WebEvent: the engine interface, naming no engine
+backend-rune     the surface element on Rune's NativeSurface (crates/backend-rune/src/surface.rs)
+kit-web-cef      the engine over the Embedded Framework (crates/web-cef): the only crate that
+                   names it; replaced by our own embedding later
+```
+
+Nothing of the Embedded Framework appears outside `crates/web-cef`, and nothing of Rune
+outside `crates/backend-rune`. A surface is not specific to the web: anything that produces
+frames in another process (a video decoder, a remote desktop, another app's window) can
+present to one.
+
+### The surface element
+
+`<surface source="NAME">` draws the latest frame presented to the surface named NAME. The
+producer gets the surface from the backend (`Backend::surface(name)`) and calls
+`present(layer, frame)` with a frame it lends for the call:
+
+- `FrameHandle::IoSurface` (macOS), `FrameHandle::Dmabuf` planes (Linux), or `Bgra` bytes
+  (the software path);
+- `Alpha::Premultiplied` or `Straight`: Chromium's output is premultiplied BGRA in sRGB.
+
+Two layers: `Main`, the page, and `Popup`, which the engine draws for a `<select>` list or a
+date picker; the popup is placed where the engine says (`popup(rect)`) and drawn as a child of
+the surface element, so it is clipped and transformed with the page.
+
+**Resize policy.** One texel per device pixel, anchored at the top left, never stretched. While
+the element's size and the frame's size disagree (the engine is one to three frames behind a
+continuous resize), the last frame holds still at its own size: a growing view shows the
+element's background at the right and bottom edges for those frames, a shrinking one crops.
+Stretching would make the text jump in size on every step of a resize, which is worse than a
+thin margin that lasts a few frames.
+
+**Device scale.** The element reports its size in points and the scale of its display; the
+engine renders `points × scale` pixels.
+
+**Input.** The element takes pointer (move, leave, buttons with click counts, the secondary
+button), wheel (precise trackpad deltas with their phases, or line deltas), keys (with the text
+they type) and focus, and hands them to the producer through `SurfaceClient::input` on the
+drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
+scrolls itself. Tab is the page's while it has focus; when the page gives focus up
+(`focus_next`), focus moves to our next or previous element. The page's cursor is shown over the
+element. The caret rectangle for input methods is placed where the page says.
+
+## Threads and processes
+
+- Chromium's own processes: GPU, network, storage, one renderer per site, utilities. They are
+  started from `kit-web-helper`, an executable of ours (`crates/web-cef/src/bin/helper.rs`).
+- Our process: the Embedded Framework's UI thread is our main thread on macOS, which is also
+  Rune's drawing thread. Its message loop is run from there (`external_message_pump`): the
+  framework asks for work after a delay, and the work is queued on the main dispatch queue, so it
+  runs from the main run loop between the window toolkit's events, never inside its event
+  handler (running it there re-enters winit, which panics, and stalls drawing). Elsewhere a timer
+  thread posts the work to the drawing thread (`EngineConfig::post_ui`).
+- Frames arrive on the UI thread (`OnAcceleratedPaint`) and are handed to the surface there.
+  On macOS the IOSurface is kept, not copied: we retain it and mark it in use
+  (`IOSurfaceIncrementUseCount`) until the renderer releases the frame. Chromium does not
+  always wait for that mark: now and then it hands over a buffer we still hold an earlier frame
+  on. Such a frame is copied (one GPU blit into a pool of our own) instead of kept.
+  `KIT_SURFACE_COPY=1` copies every frame, for comparison.
+- Navigation, history and scripts can be called from any thread (JavaScript's); they are posted
+  to the UI thread.
+
+## Running it
+
+```sh
+crates/web-cef/fetch.sh               # the pinned distribution, checked, into build/cef
+export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when building
+cargo build --release -p kit-web-cef -p web-probe --bins
+export KIT_CEF_DIR=$CEF_PATH/Release KIT_WEB_HELPER=target/release/kit-web-helper
+target/release/web-probe show         # the browser-like scene; `measure` runs the measurements
+```
+
+The React demo (`apps/web-demo`) needs the native module built with `--features web`.
+Building the Embedded Framework's wrapper library needs CMake and Ninja.
+
+On macOS, the process that hosts the engine must not be signed with the hardened runtime by
+another team: under the official Node binary (signed that way) Chromium aborts in a background
+thread about a second after start, with no message; under a copy of the same binary signed ad
+hoc it runs. A shipped app is its own signed bundle, so this concerns development only, but the
+launcher must account for it (and the reason should be found).
+
+## Linux: what a test on real hardware must check
+
+- Does the engine deliver `OnAcceleratedPaint` with dmabuf planes (`shared_texture_enabled`)
+  on the GPU at hand, under Wayland, and with which format and modifier?
+- Does Rune's Linux surface import those planes (Vulkan external memory, or GL with
+  EGL_EXT_image_dma_buf_import_modifiers), and is its one copy per frame visible in frame time?
+- Who waits for whom: the planes are valid for the callback only; is the copy done before the
+  callback returns, or does it need a sync file?
+- Colour (the colour chart page), device scale 1 and 2, resize, popups, as on macOS.
+- Without a GPU the engine falls back to software frames (`OnPaint`, BGRA bytes), which the
+  surface already takes.
+
+## What is missing
+
+- **Linux.** The surface accepts dmabuf frames in its interface, but the backend does not import
+  them yet (Rune's `NativeSurface` takes dmabuf planes with one GPU copy; wiring it is small).
+  Not tested: no Linux machine with a GPU was available.
+- **Windows.** Not started (shared D3D11 textures; Rune's surface has them).
+- **Focus leaving the page.** Tab cycles inside the page: the Embedded Framework's off-screen
+  mode did not ask us to take focus back in our tests.
+- **Accessibility.** The page's accessibility tree is not delivered to ours.
+- **Drag and drop, context menus, file choosers, dialogs (`alert`), permissions, downloads,
+  new windows** (opened in the same view for now).
+- **Input methods.** Composition and commit are forwarded; not tested with a real input method.
+- **Frame pacing.** The engine draws at the rate we set (60 by default), not in step with our
+  display; external begin frames would tie the two.
+- **Shutdown.** The engine must be shut down before the process exits (`webShutdown`); the React
+  launcher does not do it yet.

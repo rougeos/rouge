@@ -17,6 +17,7 @@ pub mod props;
 pub mod protocol;
 pub mod role;
 pub mod style;
+pub mod surface;
 pub mod theme;
 pub mod tree;
 

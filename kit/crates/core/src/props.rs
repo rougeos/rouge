@@ -121,6 +121,8 @@ pub struct Props {
     pub horizontal: bool,
     /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
     pub measure: bool,
+    /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
+    pub source: Option<String>,
 }
 
 impl Props {

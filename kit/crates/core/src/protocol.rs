@@ -20,6 +20,8 @@ pub enum Kind {
     Scroll,
     VList,
     Raw,
+    /// Pictures from outside the tree (`source` names them): [`crate::surface`].
+    Surface,
 }
 
 impl Kind {
@@ -31,6 +33,7 @@ impl Kind {
             "scroll" => Kind::Scroll,
             "vlist" => Kind::VList,
             "raw" => Kind::Raw,
+            "surface" => Kind::Surface,
             _ => return None,
         })
     }
@@ -43,6 +46,7 @@ impl Kind {
             Kind::Scroll => "scroll",
             Kind::VList => "vlist",
             Kind::Raw => "raw",
+            Kind::Surface => "surface",
         }
     }
 }

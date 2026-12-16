@@ -1,0 +1,14 @@
+[package]
+name = "web-probe"
+version = "0.0.1"
+description = "Drives web views through the framework (core, Rune backend, web engine) and measures the frame path, input, memory and start-up"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-core.workspace = true
+kit-backend-rune.workspace = true
+kit-web.workspace = true
+kit-web-cef = { path = "../../../crates/web-cef" }
+serde_json.workspace = true

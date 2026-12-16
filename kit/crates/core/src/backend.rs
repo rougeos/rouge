@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::protocol::{Batch, Event, Request};
+use crate::surface::{PostUi, SurfaceHost};
 
 /// Where a backend sends events. Called on the backend's drawing thread; must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -155,4 +156,18 @@ pub trait Backend: Sync {
 
     /// Closes the window.
     fn quit(&self);
+
+    /// The host for surface elements whose `source` is `name` ([`crate::surface`]), made on
+    /// first use. A backend without surfaces says so.
+    fn surface(&self, name: &str) -> Result<Arc<dyn SurfaceHost>, String> {
+        Err(format!("this backend draws no surfaces ({name})"))
+    }
+
+    /// Forgets a surface's host; elements naming it draw nothing.
+    fn drop_surface(&self, _name: &str) {}
+
+    /// Runs tasks on the drawing thread, for producers tied to it.
+    fn post_ui(&self) -> Option<PostUi> {
+        None
+    }
 }
