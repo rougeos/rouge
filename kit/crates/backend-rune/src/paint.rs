@@ -234,6 +234,12 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         widest = w;
         e = e.border(w, border_color());
     }
+    // A border takes room in layout, as a CSS border does (the core's styles mean what the
+    // classes mean on the web): padding and content lie inside it. Rune's border alone draws
+    // over the padding, which put a bordered field's text one border width too high.
+    if widest > 0.0 {
+        e = e.border_layout()
+    }
     if s.bstyle == Some(BorderStyle::Dashed) && widest > 0.0 {
         e = e.border_dash(3.0 * widest, 3.0 * widest)
     }

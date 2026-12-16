@@ -245,6 +245,21 @@ try {
     check("motion.press-stays-put", moved.length === 0 && JSON.stringify(pressed.end.bounds) === JSON.stringify(rest.bounds) && heldColour === token && back === restColour,
       { rest: rest.bounds, moved: moved.slice(0, 3), colours: [restColour, heldColour, back], accentActive: token });
   });
+
+  // A field's text and a button's label, same font and line height, sit at the same place: each
+  // centred in its box to a quarter of a device pixel at scale 2.
+  await attempt("text-placement", async () => {
+    await c.open("Demo/Components/Field");
+    const empty = await c.measure("cell=Empty/ >> kind=input", { scale: 2 });
+    const filled = await c.measure("cell=Filled/ >> kind=input", { scale: 2 });
+    await c.open("Demo/Components/Button");
+    const button = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
+    const plain = await c.measure("cell=Plain/Rest >> role=button", { scale: 2 });
+    const ys = [empty, filled, button, plain].map((m) => m.ink?.offCenter?.y);
+    check("text-placement.field-and-button", ys.every((y) => y != null && Math.abs(y) <= 0.25),
+      { offCenterY_px: { fieldEmpty: ys[0], fieldFilled: ys[1], buttonPrimary: ys[2], buttonPlain: ys[3] } });
+  });
+
   await attempt("cli", async () => {
     await c.open("Demo/Components/Button");
     let p = kit("measure", "cell=Primary/Rest >> role=button", "--json");

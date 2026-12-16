@@ -63,12 +63,6 @@ const Slot = tiwi.view`
   ${{ side: { leading: "left-2 text-tertiary", trailing: "right-0.75" }, off: "opacity-40" }}
 `;
 
-// TEMPORARY, the one place: the renderer sets a field's text higher in its line than a text
-// element's (measured by test/checks.mjs: 1 pt at 13/18, 1.5 pt at 14/20), so a field is padded
-// that much more above than below. The fix is underway in the backend or the renderer; when it
-// lands, delete this table and the `style` line that uses it.
-const FIELD_TEXT_DROP = { regular: { pt: 4, pb: 2 }, large: { pt: 5, pb: 3 }, extraLarge: { pt: 6.5, pb: 3.5 } } as const;
-
 export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, disabled, secure, autoFocus, leading, trailing, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
   const field = (
@@ -78,7 +72,6 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       $invalid={invalid}
       $lead={!!leading}
       $trail={!!trailing}
-      style={FIELD_TEXT_DROP[size]}
       role="textbox"
       aria-label={label}
       aria-invalid={invalid}

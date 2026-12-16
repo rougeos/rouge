@@ -115,6 +115,29 @@ export function rowCentring(tree) {
   return out;
 }
 
+/**
+ * A single-line field's text, without a leading icon: when the first ink near the field's left
+ * edge is followed by a clear gap, the region starts after the gap (the icon would otherwise
+ * count in the text's band and pull its centre).
+ */
+export function textPart(pic, box) {
+  const fill = fillOf(pic, box);
+  const [x0, y0, x1, y1] = devBox(pic, [box[0] + 1, box[1] + 2, box[2] - 2, box[3] - 4]);
+  const inkAt = (x) => { for (let y = y0; y < y1; y++) if (dist(at(pic, x, y), fill) > 40) return true; return false; };
+  const s = pic.scale;
+  let x = x0;
+  while (x < x1 && !inkAt(x)) x++;
+  if (x >= x1 || x - x0 > 14 * s) return box; // no ink, or text starting well in: no icon
+  const first = x;
+  while (x < x1 && inkAt(x)) x++;
+  const gapStart = x;
+  while (x < x1 && !inkAt(x)) x++;
+  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap.
+  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return box;
+  const from = (gapStart + x) / 2 / s;
+  return [from, box[1], box[0] + box[2] - from, box[3]];
+}
+
 export function checkFolder(dir) {
   const rows = [], failures = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
@@ -142,7 +165,10 @@ export function checkFolder(dir) {
         } else if (n.role === "textbox" && box[3] <= 32) {
           // A single-line field: its text (value or placeholder) centred vertically, like a label.
           // Only the left part is measured, away from a trailing button in the field.
-          const c = labelCentring(pic, [box[0], box[1], Math.min(box[2], 110), box[3]], Math.min(box[3] / 2, 8));
+          // After a leading icon the region starts mid-gap, away from the rounded corner: no inset.
+          const field = [box[0], box[1], Math.min(box[2], 110), box[3]];
+          const part = textPart(pic, field);
+          const c = labelCentring(pic, part, part === field ? Math.min(box[3] / 2, 8) : 1);
           if (c) {
             row.label = c;
             // The renderer draws a placeholder about 0.3 pt higher than a value in the same field

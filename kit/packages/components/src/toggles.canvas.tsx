@@ -64,12 +64,12 @@ export const Settings = entry("In a settings list", () => (
   <Preview>
     <view className="flex flex-col w-[360px]">
       {[["Wi-Fi", true], ["Bluetooth", false], ["Do not disturb", false]].map(([name, on]) => (
-        <view key={name as string} className="flex flex-row items-center justify-between min-h-9 py-1.5 border-b border-line-0">
+        <view key={name as string} className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
           <Text>{name as string}</Text>
           <Switch label={name as string} defaultChecked={on as boolean} />
         </view>
       ))}
-      <view className="flex flex-row items-center justify-between min-h-9 py-1.5 border-b border-line-0">
+      <view className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
         <Text>Appearance</Text>
         <SegmentedControl label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Auto" }]} />
       </view>

@@ -14,7 +14,7 @@ export const TextLadder = entry("Text", () => (
       { columnWidth: 150 },
     )}
     <Row $gap="4">
-      <view className="w-40 border border-line-1 px-2 h-6.5 flex items-center">
+      <view className="w-40 border border-line-1 px-1.75 h-6.5 flex items-center">
         <Text $truncate>A label much too long for the box it is in</Text>
       </view>
       <Text $mono>const x = 0; // Fira Code, no ligatures: != =&gt; ===</Text>
@@ -32,7 +32,7 @@ export const RowsAndColumns = entry("Row and Column", () => (
     <Row $gap="2">
       {["One", "Two", "Three"].map((t) => <view key={t} className="h-6.5 px-2 bg-fill-2 rounded-lg corner-continuous flex items-center"><Text>{t}</Text></view>)}
     </Row>
-    <view className="w-32 border border-line-1 p-1">
+    <view className="w-32 border border-line-1 p-0.75">
       <Row $gap="2"><Text $truncate>A row never grows wider than its space</Text><Text $tone="secondary">⌘K</Text></Row>
     </view>
   </Row>

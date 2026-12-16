@@ -15,10 +15,13 @@ import { x, minus, maximize2 } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
+// The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
+// the content by half a point). The bar's separator is a border, so the bar adds a point above
+// to keep its controls and title centred on the whole bar.
 const Shadow = tiwi.view`rounded-xl corner-continuous ${{ active: "shadow-dialog", inactive: "shadow-lg" }}`;
-const Frame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-xl corner-continuous bg-surface-1 border-[0.5px] border-line-2`;
+const Frame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-xl corner-continuous bg-surface-1 ring-[0.5px] ring-line-2`;
 const Bar = tiwi.view`
-  flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 px-3 gap-3
+  flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 px-3 pt-px gap-3
   ${{ toolbar: { no: "h-[38px]", yes: "h-[52px]" }, $defaultVariants: { toolbar: "no" } }}
 `;
 const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;

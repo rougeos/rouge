@@ -43,7 +43,7 @@ export const Desktop = entry("Windows on a desktop", () => (
         }
       >
         <view className="flex flex-row h-full">
-          <view className="w-44 h-full bg-surface-2 border-r border-line-0 p-2 flex flex-col gap-0.5">
+          <view className="w-44 h-full bg-surface-2 border-r border-line-0 py-2 pl-2 pr-1.75 flex flex-col gap-0.5">
             {["Recents", "Documents", "Downloads", "Pictures"].map((t, i) => (
               <SideRow key={t} $on={i === 1}>
                 <Text>{t}</Text>
