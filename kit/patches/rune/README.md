@@ -127,14 +127,16 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   curve (`kit/design/tokens.md`, "Corners"). Apple's curve, which Rune drew, sits further in
   and reaches 1.53 r along each edge; its pill is flattened at the ends, and a ring around it
   was uneven.
-- **Precompiled shaders**: the macOS Metal libraries (`*.metallib`) were not regenerated (no
-  Metal compiler was available). Rune checks each library against the WGSL it was built from and
-  compiles the WGSL at run time when they differ (the `metal-wgsl-compiler` feature, on by
-  default), so the new curve is drawn on macOS too, at the cost of compiling those shaders at
-  first use and a "precompiled fallback" diagnostic, until `scripts/precompile-metal-shaders.sh`
-  is run on a Mac with Xcode. Rune's own freshness test of the libraries fails on macOS until
-  then. **Known gap**: the precompiled Windows shaders (DXBC) are not regenerated either; to do
-  when Windows becomes a target.
+- **Precompiled shaders**: the macOS and iOS Metal libraries (`*.metallib`) and their tables are
+  regenerated for the new shader source (2026-12-16, with Xcode's Metal compiler on a Mac), so
+  the GPU path on macOS uses precompiled shaders again and Rune's own freshness test of the
+  libraries passes. The shader source is printed by a small standalone program, not by Rune's
+  `scripts/precompile-metal-shaders.sh`, which compiles Rune's whole test suite at full
+  optimisation to do it and ran a 32 GB Mac out of memory. **Known gap**: the precompiled Windows
+  shaders (DXBC) are not regenerated; to do when Windows becomes a target.
+- **In the pin since** 2026-12-16 (`5c1ddd2d7`, three commits). Before that date this section
+  described a patch that existed only in a working copy: the framework drew Rune's own
+  continuous corner until then.
 - **Who uses it**: every element with `corner-continuous` (`kit-backend-rune`).
 - **Upstream**: changes what the continuous corner means; ours only.
 
