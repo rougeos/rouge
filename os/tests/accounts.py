@@ -560,8 +560,9 @@ def part_o():
            json.dumps(sg, indent=1))
     pp = rr.get("propagation") or {}
     record("O22", "A folder held by another user's namespaces is closed at sign-out (Q144)",
-           "u13 keeps two user and mount namespaces holding copies of u12's mounts (made before and after u12 signs "
-           "in); while they live: u12's sign-out succeeds, reading a known file through either copy then fails, no "
+           "u13 keeps two user and mount namespaces, made before and after u12 signs in (the second holds copies "
+           "of u12's mounts and reads a known file through them); while they live: u12's sign-out succeeds, reading "
+           "the file through either namespace then fails, no "
            "mapping of u12's has a crypt target or shows a key (dmsetup table --showkeys) and the name is free; the "
            "next sign-in succeeds with the file intact; sign-out again succeeds; the wipe succeeds, the image is gone "
            "and its volume-key check is revoked; once the namespaces end, nothing of u12's is mapped",

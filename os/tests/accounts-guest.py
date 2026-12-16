@@ -1055,7 +1055,8 @@ def cmd_rereview():
         ok, reply, _ = fe("wipe", "u11")
         res["segment"]["wipe"] = [ok, reply.get("error")]
     # (5) Q144 (spec 26 section 6.6): another user's namespaces, one made
-    # before u12 signs in and one after, hold copies of u12's mounts. Sign-out
+    # before u12 signs in (it gets no copy) and one after, which holds
+    # copies of u12's mounts. Sign-out
     # still closes the folder: what the holders read fails, no mapping keeps
     # a crypt target (the volume key), the next sign-in and sign-out work,
     # the wipe succeeds, and nothing is left mapped once the holders end.
@@ -1116,7 +1117,10 @@ def cmd_rereview():
             prop["written"] = str(e)
         sleepers["after"] = ns()
         look("signed_in")
-        prop["held_reads_before"] = all(prop["signed_in"].get(f"{n}_read") == content for n in ("before", "after"))
+        # The namespace made before the sign-in does not get the folder's
+        # mounts (unshare makes its copies private), as run 49717331294
+        # showed; it is kept as a control. The one made after holds them.
+        prop["held_reads_before"] = prop["signed_in"].get("after_read") == content
         ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
         prop["signout1_reply"] = {k: reply.get(k) for k in ("shut_down", "not_shut_down", "detached", "retired", "holders")}
