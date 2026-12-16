@@ -47,6 +47,14 @@ What the check allows for, all measured in the virtual machine:
 | regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -9.18 / -9 | -6.65 / -7 |
 | wheel-5 (five mouse-wheel notches, no smooth scrolling) | 250 / 250 | none | every frame within half a point (10 pt a notch, at once; the renderer's default, 40 pt eased over 200 ms, reached 383) |
 
+The wheel row holds on macOS only. There each scroll event carries the system's line count
+(`scrollingDeltaY`), already scaled by its wheel acceleration, and AppKit scrolls 10 points a
+line at once; our own scrolling does the same there. Elsewhere a notch arrives as one line with
+no acceleration, so 10 points would crawl: the renderer's own wheel stays (120 points a line on
+Linux, eased) until the wheel is designed with our compositor. The fixture's notches were posted
+as one line each, 60 ms apart; what a real mouse delivers (fractional and accelerated line
+counts) is not measured yet.
+
 A diagonal fixture (more horizontal than vertical over a vertical-only list) is not kept yet.
 AppKit locks the gesture to its dominant axis, so the list does not move; ours moved it 120 pt.
 The fix is a renderer change (a scroll physics option that leaves a vertical-only list still

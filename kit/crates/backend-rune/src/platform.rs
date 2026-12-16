@@ -42,9 +42,12 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if own {
         app = app.trackpad_momentum(true);
     }
-    if p.scroll_physics == ScrollPhysics::Classic {
-        // A mouse-wheel line is AppKit's: 10 points, shown at once (measured against an
-        // NSScrollView fed the same notches: 10 pt per line, no easing).
+    if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::Classic {
+        // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
+        // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
+        // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
+        // unaccelerated, so the renderer's own wheel stays (120 points a line on Linux, eased)
+        // until the wheel is designed with our compositor.
         app = app.wheel_line(CLASSIC_WHEEL_LINE).wheel_glide(false);
     }
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder

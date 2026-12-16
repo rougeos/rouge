@@ -299,6 +299,7 @@ trace.
 | Stretch while dragging | `c` 0.079, `D` 290 pt | measured (WebKit: a constant 1/20) | 120, 240 and 480 pt of pull: AppKit draws 9, 17 and 33 pt (whole points); `c` 0.077 to 0.082 with `D` 200 to 450 fit all three, no constant does; ours 9.2, 17.8, 33.5 |
 | Return rate | 11.25 per second | measured (WebKit: 12.5) | held drags released 17 and 9 pt past the top: with AppKit's drawing 20 ms behind its events (measured on a drag) and its offsets in whole points, every frame fits 11 to 11.75, none fits 12.5, and no return from rest fits at any rate; ours within 0.5 pt of every frame AppKit drew (scroll-replay check) |
 | Speed carried into the stretch | 0.31 | WebKit (amplitude) | peak overshoot per unit of speed at the edge: AppKit 10.8 to 12.1 ms, ours 10.0 to 11.2 ms; shape residual 1.3 to 5.3 pt |
+| Mouse-wheel line (macOS only) | 10 points, at once | measured | five one-line notches: AppKit and ours both 10 pt a notch, no easing (replay fixture wheel-5); on other platforms the renderer's own wheel (120 pt a line on Linux, eased) until the wheel is designed with our compositor |
 | Momentum deceleration | 4.0 per second | measured | flick at 3000 pt/s in mid-list: AppKit travels 812 pt, ours 816; residual 28 pt |
 
 For comparison, the renderer's own defaults gave:
