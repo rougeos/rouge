@@ -67,6 +67,30 @@ export const Icons = entry("Icons", () => (
   </Column>
 ), { group: "Components/Foundations", size: "content" });
 
+// Every icon that has a filled twin: the outline and the twin side by side at 14, 16, 20 and 24 px,
+// at the controls' stroke, for reviewing the twins (kit/design/icons/lucide-filled/). Look at it
+// with `--appearance both` for light and dark.
+const twinned = [...new Set(Object.values(icons))]
+  .filter((i): i is icons.FilledIcon => typeof i === "object" && !!(i as icons.Icon).f)
+  .sort((a, b) => a.name.localeCompare(b.name));
+export const IconTwins = entry("Icon twins", () => (
+  <Row $gap="6" $align="start" className="flex-wrap w-[1240px]">
+    {twinned.map((i) => (
+      <Column key={i.name} $gap="1" className="w-[290px]">
+        <Text $size="xs" $tone="tertiary" $truncate>{i.name}</Text>
+        <Row $gap="2">
+          {[14, 16, 20, 24].map((s) => (
+            <Row key={s} $gap="1">
+              <Icon icon={i} size={s} label={`${i.name}@${s}`} />
+              <Icon icon={i} filled size={s} label={`${i.name}-filled@${s}`} />
+            </Row>
+          ))}
+        </Row>
+      </Column>
+    ))}
+  </Row>
+), { group: "Components/Foundations", size: "content" });
+
 // The corner check: the same shape with circular and with continuous corners, outlined, large, so
 // the snapshot test can compare the curve with a circular arc (test/measure.test.mjs).
 export const Corners = entry("Corners", () => (

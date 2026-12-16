@@ -52,7 +52,12 @@ export function construct(steps, gap = GAP) {
   return p;
 }
 const round = (d) => d.replace(/-?\d*\.\d+(e-?\d+)?/g, (n) => String(Math.round(+n * 1000) / 1000));
-const pathData = (p) => round(p.toSVGString());
+// Plain SVG has no even-odd flag here: a path Skia could not rewrite with non-zero winding would
+// draw its holes filled, so it stops the build.
+const pathData = (p) => {
+  if (p.getFillType() !== CK.FillType.Winding) throw new Error('a twin could not be rewritten with non-zero winding; reorder its steps');
+  return round(p.toSVGString());
+};
 // Moves a path: rewrite its commands (verb, then points; a conic's last number is its weight).
 const NPTS = { 0: 1, 1: 1, 2: 2, 3: 2, 4: 3, 5: 0 };
 const shift = (d, [x, y]) => {

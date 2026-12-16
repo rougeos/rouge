@@ -22,7 +22,7 @@ Path data on a 24 unit grid, in SVG path syntax: `o`, the outline, stroked with 
 | Source | Where | What |
 |---|---|---|
 | Our overrides | `kit/design/icons/overrides/<name>.svg`, `<name>.filled.svg` | Our own drawings, replacing Lucide's icon of the same name. Today: `plus` and `x` (longer strokes), `message-circle` (the bubble raised to the grid's centre, outline and filled). |
-| Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (36 today). Improve a twin by changing its construction in `twins.mjs`, not its output. |
+| Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (92 today: the 36 of the first trial, then every shape among the icons the reference app uses). Improve a twin by changing its construction in `twins.mjs`, not its output. |
 | Lucide | `lucide-static`, at the version pinned in `scripts/generate.mjs` | Every other outline. |
 
 The SVG files and the manifest are the source of truth; `src/index.ts` is derived from them and is not edited by hand. Other generators (the Rust interface's, later) read the same files.
