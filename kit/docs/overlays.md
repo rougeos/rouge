@@ -42,7 +42,7 @@ order above the content.
 
 ### `dismiss` (a bit in `ev`) and the `dismiss` event
 
-With the dismiss bit (512), the core sends `{"t": "dismiss", "id", "why": "outside"|"escape"|"anchor"}`
+With the dismiss bit (1024), the core sends `{"t": "dismiss", "id", "why": "outside"|"escape"|"anchor"}`
 when the overlay should close: a press outside it (and outside its anchor; the press is not
 passed through to what is below, so it does not also activate a control), Escape while focus is
 inside it, or its anchor leaving the tree or scrolling out of view. Only the topmost overlay

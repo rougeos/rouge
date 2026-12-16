@@ -153,6 +153,7 @@ export function Frame({ item, settings, version, onError, onReady, testID = "can
   const pad = item.entry.padding ?? (big ? 0 : 24);
   const center = item.entry.center ?? (free || item.entry.size === "popup" || settings.size === "popup");
   const [pw, ph] = size ?? FREE_PATTERN;
+  const fit = (settings.size === "preferred" ? item.entry.size : settings.size) === "content";
   const body = (
     <>
       {bg === "checker" ? <Checker w={pw} h={ph} /> : null}
@@ -162,6 +163,17 @@ export function Frame({ item, settings, version, onError, onReady, testID = "can
       </view>
     </>
   );
+  if (fit) {
+    // `content`: the frame takes the entry's size (plus the padding), so nothing is clipped.
+    const s = settings.scale;
+    return (
+      <view testID={testID} className="flex flex-col self-center shrink-0" style={s === 1 ? undefined : { scale: s }}>
+        <view className={bg === "sunken" ? "flex flex-col bg-surface-3" : "flex flex-col bg-surface-1"} style={{ pt: pad, pr: pad, pb: pad, pl: pad }}>
+          <EntryHost key={item.id} item={item} version={version} onError={onError} onReady={onReady} />
+        </view>
+      </view>
+    );
+  }
   if (!size) {
     return (
       <view testID={testID} className={bg === "sunken" ? "flex flex-col grow w-full h-full bg-surface-3" : "flex flex-col grow w-full h-full bg-surface-1"} style={{ clip: true }}>

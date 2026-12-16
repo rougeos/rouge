@@ -21,14 +21,14 @@ const Bar = tiwi.view`
   flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 px-3 gap-3
   ${{ toolbar: { no: "h-[38px]", yes: "h-[52px]" }, $defaultVariants: { toolbar: "no" } }}
 `;
-const Title = tiwi.text`text-xs font-semibold text-primary truncate ${{ inactive: "text-tertiary", fixed: "shrink-0" }}`;
+const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;
 const Light = tiwi.view`
-  flex items-center justify-center size-3 rounded-full text-black/55 focus-visible:ring-2 ring-focus-ring
+  flex items-center justify-center size-3 rounded-full focus-visible:ring-2 ring-focus-ring
   ${{
     kind: {
-      close: "bg-[#f0b100] dark:bg-[#d08700] active:bg-[#c59100] dark:active:bg-[#aa6f00]",
-      minimise: "bg-[#c59100] dark:bg-[#aa6f00] active:bg-[#9e7500] dark:active:bg-[#895900]",
-      zoom: "bg-[#9e7500] dark:bg-[#895900] active:bg-[#7d5c00] dark:active:bg-[#6c4600]",
+      close: "text-[#6b4a00] dark:text-[#3d2700] bg-[#f0b100] dark:bg-[#d08700] active:bg-[#c59100] dark:active:bg-[#aa6f00]",
+      minimise: "text-[#553a00] dark:text-[#2e1d00] bg-[#c59100] dark:bg-[#aa6f00] active:bg-[#9e7500] dark:active:bg-[#895900]",
+      zoom: "text-[#3a2800] dark:text-[#1f1300] bg-[#9e7500] dark:bg-[#895900] active:bg-[#7d5c00] dark:active:bg-[#6c4600]",
     },
     inactive: "bg-fill-4 dark:bg-fill-4",
   }}
@@ -70,16 +70,20 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
         </view>
         {toolbar ? (
           <>
-            <Title $inactive={!active} $fixed>{title}</Title>
-            <view className="flex flex-row items-center gap-1 flex-1 min-w-0 justify-end">{toolbar}</view>
+            {/* The title takes all the room up to the toolbar's items before it is cut. */}
+            <Title $inactive={!active}>{title}</Title>
+            <view className="flex-1 min-w-0" />
+            <view className="flex flex-row items-center gap-1 shrink-0">{toolbar}</view>
           </>
         ) : (
           <>
-            <view className="flex-1 min-w-0 flex flex-row justify-center">
-              <Title $inactive={!active}>{title}</Title>
-            </view>
-            {/* Balances the controls so the title is centred on the window. */}
-            <view className="w-[52px] shrink-0" />
+            {/* Centred on the window while it fits: the right spacer starts as wide as the
+                controls (52 + the bar gap), and gives that room up first (shrink-100) when the title
+                is long, so a long title runs to the window's edge before it is cut. */}
+            <view className="flex-1 min-w-0" />
+            <Title $inactive={!active}>{title}</Title>
+            <view className="w-[52px] shrink-100 min-w-0" />
+            <view className="flex-1 min-w-0" />
           </>
         )}
       </Bar>

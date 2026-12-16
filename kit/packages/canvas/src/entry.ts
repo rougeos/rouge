@@ -4,9 +4,11 @@
 import type { ReactNode } from "react";
 import type { Fixture } from "./fake.ts";
 
-/** Stage sizes by name, in points: [width, height]. `free` fills the stage. */
+/** Stage sizes by name, in points: [width, height]. `free` fills the stage; `content` makes the
+ *  stage the entry's own size plus the padding, so nothing in it is clipped. */
 export const STAGE_SIZES = {
   free: null,
+  content: null,
   popup: [320, 240],
   phone: [390, 780],
   "800x600": [800, 600],

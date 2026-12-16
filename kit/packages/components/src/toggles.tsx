@@ -56,7 +56,7 @@ export function Switch({ checked, defaultChecked = false, onChange, label, ...p 
   const forced = useForced(p.forceState);
   return (
     <SwitchTrack {...pressable({ ...p, label, role: "switch", onPress: () => set(!on) }, forced)} aria-checked={on}>
-      <SwitchThumb $on={on} />
+      <SwitchThumb $on={on} testID={p.testID && `${p.testID}-thumb`} />
     </SwitchTrack>
   );
 }
@@ -68,6 +68,7 @@ const CheckBox = tiwi.view`
   flex items-center justify-center size-3.5 shrink-0 rounded-[4px] corner-continuous
   bg-surface-1 dark:bg-fill-3 border border-line-2 text-on-accent
   active:bg-fill-3 dark:active:bg-fill-4 checked:bg-accent checked:border-accent checked:active:bg-accent-active checked:active:border-accent-active
+  dark:checked:bg-accent dark:checked:active:bg-accent-active
   focus-visible:ring-2 ring-focus-ring
 `;
 
@@ -101,6 +102,7 @@ const RadioCircle = tiwi.view`
   flex items-center justify-center size-3.5 shrink-0 rounded-full
   bg-surface-1 dark:bg-fill-3 border border-line-2
   active:bg-fill-3 dark:active:bg-fill-4 checked:bg-accent checked:border-accent checked:active:bg-accent-active checked:active:border-accent-active
+  dark:checked:bg-accent dark:checked:active:bg-accent-active
   focus-visible:ring-2 ring-focus-ring
 `;
 const RadioDot = tiwi.view`size-1.5 rounded-full bg-white`;
@@ -149,7 +151,10 @@ function RadioRow<V extends string>({ option, on, disabled, force, onPick }: { o
 
 // ---------------------------------------------------------------- SegmentedControl
 
-const SegTrack = tiwi.view`flex flex-row items-stretch self-start h-6.5 p-0.5 gap-0.5 rounded-lg corner-continuous bg-fill-2 shrink-0 disabled:opacity-disabled ${{ equal: "self-stretch" }}`;
+// The box keeps the track at its own width in a column and centred on a row's centre line (a
+// track that set its own alignment would override the row's).
+const SegBox = tiwi.view`flex flex-row shrink-0`;
+const SegTrack = tiwi.view`flex flex-row items-stretch h-6.5 p-0.5 gap-0.5 rounded-lg corner-continuous bg-fill-2 shrink-0 disabled:opacity-disabled ${{ equal: "flex-1" }}`;
 const Segment = tiwi.view`
   flex flex-row items-center justify-center gap-1.5 px-2.5 rounded-md corner-continuous
   text-xs text-secondary active:bg-fill-2
@@ -183,11 +188,13 @@ export interface SegmentedControlProps<V extends string> {
 export function SegmentedControl<V extends string>({ options, value, defaultValue, onChange, label, disabled, equal, forceState, testID }: SegmentedControlProps<V>) {
   const [v, set] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
   return (
+    <SegBox>
     <SegTrack $equal={equal} role="radiogroup" aria-label={label} focusGroup disabled={disabled} testID={testID}>
       {options.map((o) => (
         <SegmentItem key={o.value} option={o} on={v === o.value} disabled={disabled} equal={equal} force={forceState?.[o.value]} onPick={() => set(o.value)} />
       ))}
     </SegTrack>
+    </SegBox>
   );
 }
 

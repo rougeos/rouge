@@ -101,6 +101,32 @@ def main():
         a.action("switch", "focus")
         key("space")
         check("switch.space", out(a, "switch") == "false", out(a, "switch"))
+        # Motion, sampled from what is drawn: the thumb travels on its spring when the app's
+        # state changes, and a pressed control keeps its size and place.
+        def sample(ids, span=0.5):
+            seen, t0 = [], time.time()
+            while time.time() - t0 < span:
+                seen.append(a.inspect.call("drawn", ids=ids))
+                time.sleep(0.012)
+            return seen
+        before = a.inspect.call("drawn", id="switch-thumb")["bounds"][0]
+        a.action("switch", "focus")
+        subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", "space"], check=True, timeout=10)
+        xs = [d["switch-thumb"]["bounds"][0] for d in sample(["switch-thumb"]) if d.get("switch-thumb")]
+        after = xs[-1] if xs else None
+        between = [x for x in xs if after is not None and min(before, after) + 0.5 < x < max(before, after) - 0.5]
+        check("switch.thumb-moves-on-spring", after is not None and abs(after - before) > 10 and len(between) >= 2,
+              {"from": before, "to": after, "frames_between": len(between)})
+        sx, sy = centre(a, "btn")
+        rest = a.inspect.call("drawn", id="btn")["bounds"]
+        pointer("move", int(sx), int(sy))
+        pointer("down")
+        pressed = [d["btn"]["bounds"] for d in sample(["btn"], 0.3) if d.get("btn")]
+        pointer("up")
+        moved = [b for b in pressed if max(abs(p - q) for p, q in zip(b, rest)) > 0.01]
+        check("press.stays-put", pressed and not moved, {"rest": rest, "moved": moved[:2]})
+        time.sleep(0.3)
+
         click(a, "checkbox")
         check("checkbox.click", out(a, "checkbox") == "true", out(a, "checkbox"))
         a.action("checkbox", "focus")

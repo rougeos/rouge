@@ -33,7 +33,9 @@ export function SnapshotCanvas({ files, only }: { files: EntryFile[]; only?: str
     fileErrors: loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
     ...(item ? { id: item.id, title: item.title, group: item.group, file: item.rel, size, ready: !!ready[item.id], error: errors[item.id] || null } : {}),
   };
-  const settings = { ...DEFAULTS, size: frameSize(item ?? ({ entry: {} } as any), DEFAULTS) ? "preferred" as const : "800x600" as const };
+  // A `content` entry is pictured at its own size: the frame is not given one.
+  const content = item?.entry.size === "content";
+  const settings = { ...DEFAULTS, size: content || frameSize(item ?? ({ entry: {} } as any), DEFAULTS) ? "preferred" as const : "800x600" as const };
   return (
     <view className="flex flex-col w-full h-full bg-surface-1">
       <view className="flex flex-row" style={{ h: 4 }}>
@@ -41,7 +43,7 @@ export function SnapshotCanvas({ files, only }: { files: EntryFile[]; only?: str
         <view testID="snap-next" role="button" aria-label="Next entry" onPress={() => setAt((a) => a + 1)} style={{ w: 4, h: 4 }} />
       </view>
       {item ? (
-        <view className="flex flex-row" style={{ w: size[0], h: size[1] }}>
+        <view className="flex flex-row items-start" style={content ? undefined : { w: size[0], h: size[1] }}>
           <Frame key={item.id} item={item} settings={settings} version={version} onError={onError} onReady={onReady} />
         </view>
       ) : null}

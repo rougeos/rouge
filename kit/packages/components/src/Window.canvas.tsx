@@ -21,14 +21,14 @@ function Body({ lines }: { lines: number }) {
 export const Desktop = entry("Windows on a desktop", () => (
   <view className="w-full h-full bg-linear-to-br from-[#3d4a5c] via-[#5b4a6b] to-[#8a6a52]">
     <view className="absolute left-10 top-8">
-      <WindowFrame title="Notes" active={false} width={420} height={300}><Body lines={6} /></WindowFrame>
+      <WindowFrame title="Notes (inactive)" active={false} width={420} height={300}><Body lines={6} /></WindowFrame>
     </view>
     <view className="absolute left-[520px] top-14">
-      <WindowFrame title="A long title that does not fit in the title bar of this window" active={false} width={360} height={240} showGlyphs><Body lines={4} /></WindowFrame>
+      <WindowFrame title="Inactive, pointer over its controls: a long title runs to the edge before it is cut" active={false} width={360} height={240} showGlyphs><Body lines={4} /></WindowFrame>
     </view>
     <view className="absolute left-48 top-48">
       <WindowFrame
-        title="Files"
+        title="Files (active)"
         width={620}
         height={380}
         toolbar={
@@ -62,5 +62,7 @@ export const Controls = entry("Window controls", () => (
     <WindowFrame title="Active" width={320} height={90} />
     <WindowFrame title="Pointer over controls" width={320} height={90} showGlyphs />
     <WindowFrame title="Inactive" active={false} width={320} height={90} />
+    <WindowFrame title="Inactive, pointer over controls" active={false} width={320} height={90} showGlyphs />
+    <WindowFrame title="A long title runs past the centre to the edge before it is cut" width={320} height={90} />
   </view>
-), { group: "Components/Window frame", size: [420, 420], background: "sunken" });
+), { group: "Components/Window frame", size: "content", background: "sunken" });

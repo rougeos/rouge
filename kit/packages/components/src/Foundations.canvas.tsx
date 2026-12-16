@@ -22,7 +22,7 @@ export const TextLadder = entry("Text", () => (
       <Text $weight="semibold">Semibold</Text>
     </Row>
   </Column>
-), { group: "Components/Foundations", size: [720, 300] });
+), { group: "Components/Foundations", size: "content" });
 
 export const RowsAndColumns = entry("Row and Column", () => (
   <Row $gap="6" $align="start">
@@ -36,7 +36,7 @@ export const RowsAndColumns = entry("Row and Column", () => (
       <Row $gap="2"><Text $truncate>A row never grows wider than its space</Text><Text $tone="secondary">⌘K</Text></Row>
     </view>
   </Row>
-), { group: "Components/Foundations", size: [640, 160] });
+), { group: "Components/Foundations", size: "content" });
 
 const shown = ["folder", "folderOpen", "file", "fileText", "image", "search", "settings", "trash2", "pencil", "copy", "share", "star", "heart", "bell", "user", "users", "lock", "house", "calendar", "clock", "play", "pause", "mic", "send", "messageCircle", "panelLeft", "appWindow", "squareTerminal", "batteryFull", "volume2", "sun", "moon", "eye", "funnel", "info", "triangleAlert"] as const;
 const lines = ["plus", "x", "check", "minus", "chevronDown", "chevronRight", "arrowLeft", "ellipsis", "link", "refreshCw", "download", "paperclip"] as const;
@@ -64,7 +64,7 @@ export const Icons = entry("Icons", () => (
       <Icon icon={icons.folder} size={48} stroke={1} />
     </Row>
   </Column>
-), { group: "Components/Foundations", size: [760, 320] });
+), { group: "Components/Foundations", size: "content" });
 
 // The corner check: the same shape with circular and with continuous corners, outlined, large, so
 // the snapshot test can compare the curve with a circular arc (test/measure.test.mjs).
@@ -76,7 +76,7 @@ export const Corners = entry("Corners", () => (
       <view testID="pill-continuous" role="image" aria-label="pill-continuous" className="w-[200px] h-[52px] rounded-full corner-continuous bg-inverse" />
     </Row>
   </Preview>
-), { group: "Components/Foundations", size: [720, 200] });
+), { group: "Components/Foundations", size: "content" });
 
 // Icons against a reference renderer: each icon labelled, at 14 and 16 px, so test/icons-vs-resvg.mjs
 // can compare our rendering with resvg's rendering of the same SVG at the same size and scale.
@@ -90,4 +90,4 @@ export const IconReference = entry("Icons against resvg", () => (
       </Row>
     ))}
   </Column>
-), { group: "Components/Foundations", size: [720, 120] });
+), { group: "Components/Foundations", size: "content" });

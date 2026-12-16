@@ -22,7 +22,7 @@ export const Switches = entry("Switch", () => (
     )}
     <text className="text-xs text-tertiary whitespace-normal mt-4">The reference's switch. Pressed: no change. Moves on the toggle spring (0.25 s, bounce 0.3).</text>
   </Preview>
-), { group: "Components/Switch", size: [520, 180] });
+), { group: "Components/Switch", size: "content" });
 
 export const Checkboxes = entry("Checkbox", () => (
   <Preview>
@@ -34,7 +34,7 @@ export const Checkboxes = entry("Checkbox", () => (
     )}
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours (the reference has no checkbox): a 14 px box, radius 4 continuous, surface-1 with a line-2 edge; on and mixed in the accent with a white mark (stroke 3 on the grid, about 1.75 px at 12 px); pressed: fill-3 off, accent-active on. The label is part of the target.</text>
   </Preview>
-), { group: "Components/Checkbox", size: [640, 240] });
+), { group: "Components/Checkbox", size: "content" });
 
 export const Radios = entry("Radio group", () => (
   <Preview>
@@ -45,7 +45,7 @@ export const Radios = entry("Radio group", () => (
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: 14 px circles in 26 px rows; on, the accent with a 6 px white dot. Arrow keys move the selection; Tab enters at the selected option.</text>
   </Preview>
-), { group: "Components/Radio group", size: [600, 200] });
+), { group: "Components/Radio group", size: "content" });
 
 export const Segmented = entry("Segmented control", () => (
   <Preview>
@@ -58,22 +58,24 @@ export const Segmented = entry("Segmented control", () => (
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects.</text>
   </Preview>
-), { group: "Components/Segmented control", size: [600, 300] });
+), { group: "Components/Segmented control", size: "content" });
 
 export const Settings = entry("In a settings list", () => (
   <Preview>
     <view className="flex flex-col w-[360px]">
       {[["Wi-Fi", true], ["Bluetooth", false], ["Do not disturb", false]].map(([name, on]) => (
-        <view key={name as string} className="flex flex-row items-center justify-between h-9 border-b border-line-0">
+        <view key={name as string} className="flex flex-row items-center justify-between min-h-9 py-1.5 border-b border-line-0">
           <Text>{name as string}</Text>
           <Switch label={name as string} defaultChecked={on as boolean} />
         </view>
       ))}
-      <view className="flex flex-row items-center justify-between h-9">
+      <view className="flex flex-row items-center justify-between min-h-9 py-1.5 border-b border-line-0">
         <Text>Appearance</Text>
         <SegmentedControl label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Auto" }]} />
       </view>
-      <Checkbox defaultChecked>Show in menu bar</Checkbox>
+      <view className="flex flex-row items-center min-h-9 py-1.5">
+        <Checkbox defaultChecked>Show in menu bar</Checkbox>
+      </view>
     </view>
   </Preview>
-), { group: "Components/Switch", size: [440, 240] });
+), { group: "Components/Switch", size: "content" });

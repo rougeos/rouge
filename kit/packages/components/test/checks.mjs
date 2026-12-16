@@ -81,6 +81,40 @@ function nodes(tree) {
   return out;
 }
 
+const CONTROLS = new Set(["button", "switch", "checkbox", "radio", "radiogroup", "textbox", "slider"]);
+const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasControl);
+
+/** Nodes that reach outside the stage (the tree's root box): the picture would clip them. */
+export function overflow(tree, tol = 0.5) {
+  const [fx, fy, fw, fh] = tree.bounds, out = [];
+  (function walk(n) {
+    const [x, y, w, h] = n.bounds;
+    if (w > 0 && h > 0 && (x < fx - tol || y < fy - tol || x + w > fx + fw + tol || y + h > fy + fh + tol)) out.push(n);
+    for (const c of n.children ?? []) walk(c);
+  })(tree);
+  return out;
+}
+
+/**
+ * A label beside its control (siblings side by side in a row) shares the control's centre line:
+ * the difference between their vertical centres, in points, for each such pair.
+ */
+export function rowCentring(tree) {
+  const out = [];
+  (function walk(n) {
+    const kids = n.children ?? [];
+    for (const t of kids.filter((k) => k.role === "text")) {
+      for (const c of kids.filter((k) => k !== t && hasControl(k))) {
+        const [tx, ty, tw, th] = t.bounds, [cx, cy, cw, ch] = c.bounds;
+        const apart = tx + tw <= cx + 0.5 || cx + cw <= tx + 0.5;
+        if (apart) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
+      }
+    }
+    for (const k of kids) walk(k);
+  })(tree);
+  return out;
+}
+
 export function checkFolder(dir) {
   const rows = [], failures = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
@@ -88,6 +122,8 @@ export function checkFolder(dir) {
     if (!slug.startsWith("components-")) continue;
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
+    for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
+    for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
     for (const mode of ["light", "dark"]) {
       const pic = readPng(join(dir, `${slug}.${mode}.png`), 2);
       const ringColour = mode === "light" ? [247, 216, 128] : [112, 76, 9];

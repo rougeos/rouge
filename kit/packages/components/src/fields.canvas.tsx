@@ -30,7 +30,7 @@ export const TextInputs = entry("Text input", () => (
       { columnWidth: 150 },
     )}
   </Preview>
-), { group: "Components/Text input", size: [840, 320] });
+), { group: "Components/Text input", size: "content" });
 
 export const InputSizes = entry("Text input sizes, beside buttons", () => (
   <Preview>
@@ -46,7 +46,7 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
       { columnWidth: 380 },
     )}
   </Preview>
-), { group: "Components/Text input", size: [560, 180] });
+), { group: "Components/Text input", size: "content" });
 
 export const TextAreas = entry("Text area", () => (
   <Preview>
@@ -56,7 +56,7 @@ export const TextAreas = entry("Text area", () => (
       <view className="w-[200px]"><TextArea label="Notes" size="regular" placeholder="Notes" disabled /></view>
     </view>
   </Preview>
-), { group: "Components/Text area", size: [800, 160] });
+), { group: "Components/Text area", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <view className="flex flex-col gap-3">
@@ -71,4 +71,4 @@ export const Shortcuts = entry("Keyboard shortcut", () => (
       <Shortcut shortcut="Mod+Shift+P" platform="mac" />
     </view>
   </view>
-), { group: "Components/Keyboard shortcut", size: [700, 220] });
+), { group: "Components/Keyboard shortcut", size: "content" });

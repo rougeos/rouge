@@ -28,7 +28,7 @@ export const Buttons = entry("Button", () => (
       { columnWidth: 96, labelWidth: 96 },
     )}
   </Preview>
-), { group: "Components/Button", size: [680, 300] });
+), { group: "Components/Button", size: "content" });
 
 export const ButtonSizes = entry("Button sizes", () => (
   <Preview>
@@ -39,7 +39,7 @@ export const ButtonSizes = entry("Button sizes", () => (
       { columnWidth: 120 },
     )}
   </Preview>
-), { group: "Components/Button", size: [640, 240] });
+), { group: "Components/Button", size: "content" });
 
 export const IconButtons = entry("Icon button", () => (
   <Preview>
@@ -57,7 +57,7 @@ export const IconButtons = entry("Icon button", () => (
       { columnWidth: 72 },
     )}
   </Preview>
-), { group: "Components/Icon button", size: [560, 300] });
+), { group: "Components/Icon button", size: "content" });
 
 export const IconButtonSizes = entry("Icon button sizes", () => (
   <Preview>
@@ -68,7 +68,7 @@ export const IconButtonSizes = entry("Icon button sizes", () => (
       { columnWidth: 72 },
     )}
   </Preview>
-), { group: "Components/Icon button", size: [480, 260] });
+), { group: "Components/Icon button", size: "content" });
 
 // The owner's choice: with no hover, a borderless icon button gives no sign of being a control
 // until it is pressed. Three resting treatments, each exactly specified.
@@ -98,7 +98,7 @@ export const IconButtonResting = entry("Icon button at rest: choose", () => (
       <text className="text-xs text-secondary whitespace-normal">C. Primary ink at rest instead of secondary, no fill; fill-3 pressed. The star is a selected toggle in all three (fill-2, primary ink, its filled twin).</text>
     </view>
   </Preview>
-), { group: "Components/Icon button", size: [640, 320] });
+), { group: "Components/Icon button", size: "content" });
 
 export const Groups = entry("Button group and toolbar group", () => (
   <Preview>
@@ -121,4 +121,4 @@ export const Groups = entry("Button group and toolbar group", () => (
       </ToolbarGroup>
     </view>
   </Preview>
-), { group: "Components/Button", size: [480, 220] });
+), { group: "Components/Button", size: "content" });

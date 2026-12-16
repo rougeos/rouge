@@ -30,7 +30,7 @@ function Choice<T extends string | number>({ label, value, options, onChange, id
   );
 }
 
-const SIZES: [SizeChoice, string][] = [["preferred", "Entry's"], ["free", "Free"], ["popup", "Popup"], ["phone", "Phone"], ["800x600", "800×600"], ["1280x800", "1280×800"], ["1920x1080", "1920×1080"]];
+const SIZES: [SizeChoice, string][] = [["preferred", "Entry's"], ["free", "Free"], ["content", "Content"], ["popup", "Popup"], ["phone", "Phone"], ["800x600", "800×600"], ["1280x800", "1280×800"], ["1920x1080", "1920×1080"]];
 const BACKGROUNDS: [BackgroundChoice, string][] = [["preferred", "Entry's"], ["window", "Window"], ["sunken", "Sunken"], ["checker", "Checker"], ["image", "Image"]];
 const SCALES: [Settings["scale"], string][] = [[0.5, "50%"], [1, "100%"], [1.5, "150%"], [2, "200%"], [4, "400%"]];
 

@@ -10,7 +10,7 @@ import { Icon, IconContext } from "./Icon.tsx";
 import { useForced } from "./preview.tsx";
 
 const Field = tiwi.input`
-  w-full min-w-0 rounded-lg corner-continuous border
+  w-full min-w-0 shrink rounded-lg corner-continuous border
   bg-surface-2 border-line-0 text-primary-solid focus:border-line-2
   placeholder:text-tertiary selection:bg-selection
   disabled:opacity-disabled
@@ -22,11 +22,9 @@ const Field = tiwi.input`
     },
     invalid: "border-danger focus:border-danger caret-danger",
     size: {
-      // The renderer sets a field's text about 1 pt higher in its line than a text element's
-      // (measured: test/checks.mjs), so the padding puts 1 pt more above than below.
-      regular: "h-6.5 px-2 text-xs pt-[4px] pb-[2px]",
-      large: "h-7 px-2 text-xs pt-[5px] pb-[3px]",
-      extraLarge: "h-8 px-2 text-sm pt-[6.5px] pb-[3.5px]",
+      regular: "h-6.5 px-2 text-xs",
+      large: "h-7 px-2 text-xs",
+      extraLarge: "h-8 px-2 text-sm",
     },
     lead: "pl-7",
     trail: "pr-7",
@@ -65,6 +63,12 @@ const Slot = tiwi.view`
   ${{ side: { leading: "left-2 text-tertiary", trailing: "right-0.75" }, off: "opacity-40" }}
 `;
 
+// TEMPORARY, the one place: the renderer sets a field's text higher in its line than a text
+// element's (measured by test/checks.mjs: 1 pt at 13/18, 1.5 pt at 14/20), so a field is padded
+// that much more above than below. The fix is underway in the backend or the renderer; when it
+// lands, delete this table and the `style` line that uses it.
+const FIELD_TEXT_DROP = { regular: { pt: 4, pb: 2 }, large: { pt: 5, pb: 3 }, extraLarge: { pt: 6.5, pb: 3.5 } } as const;
+
 export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, disabled, secure, autoFocus, leading, trailing, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
   const field = (
@@ -74,6 +78,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       $invalid={invalid}
       $lead={!!leading}
       $trail={!!trailing}
+      style={FIELD_TEXT_DROP[size]}
       role="textbox"
       aria-label={label}
       aria-invalid={invalid}
@@ -94,7 +99,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
   if (!leading && !trailing) return field;
   const icon = size === "extraLarge" ? 16 : 14;
   return (
-    <view className="w-full min-w-0">
+    <view className="w-full min-w-0 shrink">
       {field}
       <IconContext.Provider value={{ size: icon, stroke: 1.75 }}>
         {leading ? (
@@ -110,7 +115,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
 }
 
 const Area = tiwi.input`
-  w-full min-w-0 rounded-lg corner-continuous border px-2 py-1.5 pr-2
+  w-full min-w-0 shrink rounded-lg corner-continuous border px-2 py-1.5 pr-2
   bg-surface-2 border-line-0 text-primary-solid focus:border-line-3
   placeholder:text-tertiary selection:bg-selection disabled:opacity-disabled
   ${{
