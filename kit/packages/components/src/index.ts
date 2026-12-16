@@ -11,3 +11,5 @@ export { WindowFrame, type WindowFrameProps } from "./Window.tsx";
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
 export { SCALE, CANDIDATES, CONTROL_SIZES, DEFAULT_SIZE, ScaleContext, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";
+export { Menu, ContextMenu, Select, type MenuProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
+export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";

@@ -8,24 +8,14 @@ import { Column, Row, Text } from "./layout.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Checkbox, RadioGroup, SegmentedControl, Switch } from "./toggles.tsx";
 import { TextInput } from "./fields.tsx";
-import { CANDIDATES, CONTROL_SIZES, SCALE, ScaleContext, controlStyle, type ControlMetrics, type ControlSize, type Scale } from "./scale.ts";
-import { Icon } from "./Icon.tsx";
+import { Select } from "./menus.tsx";
+
+const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
+import { CANDIDATES, CONTROL_SIZES, SCALE, ScaleContext, type ControlSize, type Scale } from "./scale.ts";
 
 const Stage = tiwi.view`flex flex-col gap-8 p-6`;
 const Field = tiwi.view`w-36`;
 const Name = tiwi.view`w-[300px] shrink-0`;
-
-// A stand-in for the select's trigger (the select itself comes with the overlays): the base
-// button's fill and radius from the table, the value, and an up-down chevron at the trailing side.
-const Trigger = tiwi.view`flex flex-row items-center justify-between w-28 corner-continuous bg-fill-2 text-primary`;
-function SelectStandIn({ m, testID }: { m: ControlMetrics; testID: string }) {
-  return (
-    <Trigger style={controlStyle(m)} role="button" aria-label="Select (stand-in)" testID={testID}>
-      <text className="truncate">Medium</text>
-      <view className="text-secondary"><Icon icon={icons.chevronsUpDown} size={m.icon} /></view>
-    </Trigger>
-  );
-}
 
 // The small size's text, compared inside each candidate (owner, 2026-12-15): the candidate's own
 // small row, then the same row at the other text sizes asked for (13 against 12, and 11 in C).
@@ -74,7 +64,7 @@ export const ControlSizes = entry("Control sizes", () => (
                   <Field><TextInput size={size} label={`Search, ${key} ${size}`} placeholder="Search" leading={icons.search} testID={id("field")} /></Field>
                   <SegmentedControl size={size} label={`View, ${key} ${size}`} defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }]} testID={id("segments")} />
                   <Checkbox size={size} defaultChecked testID={id("checkbox")}>Check</Checkbox>
-                  <SelectStandIn m={m} testID={id("select")} />
+                  <Select size={size} label={`Size, ${key} ${tag}`} options={SIZES} defaultValue="medium" width={112} testID={id("select")} />
                   <RadioGroup size={size} label={`Option, ${key} ${size}`} defaultValue="a" options={[{ value: "a", label: "Radio" }]} testID={id("radio")} />
                   <Switch size={size} defaultChecked testID={id("switch")}>Switch</Switch>
                 </Row>
@@ -85,6 +75,6 @@ export const ControlSizes = entry("Control sizes", () => (
         </ScaleContext.Provider>
       );
     })}
-    <text className="text-xs text-tertiary whitespace-normal w-[900px]">Every control here is the real component reading the scale table (scale.ts), except the select trigger, a stand-in until the select exists. The switch keeps one size (38 by 20), as AppKit's did at every size before macOS 26; its row follows the size. Under each candidate, its small row again at 12 / 16 text, to compare with the candidate's own small text (13 / 18 in A and B, 11 / 14 in C).</text>
+    <text className="text-xs text-tertiary whitespace-normal w-[900px]">Every control here is the real component reading the scale table (scale.ts). The switch keeps one size (38 by 20), as AppKit's did at every size before macOS 26; its row follows the size. Under each candidate, its small row again at 12 / 16 text, to compare with the candidate's own small text (13 / 18 in A and B, 11 / 14 in C).</text>
   </Stage>
 ), { group: "Components/Control sizes", size: "content" });

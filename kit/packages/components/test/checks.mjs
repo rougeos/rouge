@@ -187,22 +187,39 @@ export function rowCentring(tree) {
  * edge is followed by a clear gap, the region starts after the gap (the icon would otherwise
  * count in the text's band and pull its centre).
  */
-export function textPart(pic, box) {
+export function textPart(pic, box, trailing = false) {
   const fill = fillOf(pic, box);
   const [x0, y0, x1, y1] = devBox(pic, [box[0] + 1, box[1] + 2, box[2] - 2, box[3] - 4]);
   const inkAt = (x) => { for (let y = y0; y < y1; y++) if (dist(at(pic, x, y), fill) > 40) return true; return false; };
   const s = pic.scale;
+  // With `trailing`, a trailing chevron (a select's): ink near the right edge, 4 to 18 points wide, after a gap of
+  // 4 points or more (wider than the space between words). The region then ends in that gap.
+  let end = box[0] + box[2];
+  if (trailing) {
+    let r = x1 - 1;
+    while (r > x0 && !inkAt(r)) r--;
+    if (r > x0 && x1 - r <= 14 * s) {
+      const last = r;
+      while (r > x0 && inkAt(r)) r--;
+      const gapEnd = r;
+      while (r > x0 && !inkAt(r)) r--;
+      const w = last - gapEnd, gap = gapEnd - r;
+      if (w >= 4 * s && w <= 18 * s && gap >= 4 * s && r > x0) end = (gapEnd + r) / 2 / s;
+    }
+  }
+  // Without a leading icon the region keeps clear of the left corner's curve.
+  const trimmed = end === box[0] + box[2] ? box : [box[0] + Math.min(box[3] / 2, 8), box[1], end - box[0] - Math.min(box[3] / 2, 8), box[3]];
   let x = x0;
   while (x < x1 && !inkAt(x)) x++;
-  if (x >= x1 || x - x0 > 14 * s) return box; // no ink, or text starting well in: no icon
+  if (x >= x1 || x - x0 > 14 * s) return trimmed; // no ink, or text starting well in: no icon
   const first = x;
   while (x < x1 && inkAt(x)) x++;
   const gapStart = x;
   while (x < x1 && !inkAt(x)) x++;
   // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap.
-  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return box;
+  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return trimmed;
   const from = (gapStart + x) / 2 / s;
-  return [from, box[1], box[0] + box[2] - from, box[3]];
+  return [from, box[1], end - from, box[3]];
 }
 
 export function checkFolder(dir) {
@@ -261,11 +278,15 @@ export function checkFolder(dir) {
         const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
         const what = `${slug.replace("components-", "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
+        // A trigger whose popup is open is measured closed in its own entry: the popup's edge and
+        // shadow, 2 pt away, fall inside the box the label is measured in.
+        if ((n.states ?? []).includes("expanded")) continue;
         // Text buttons and segments: a label (wider than tall); icon buttons: square.
         const square = Math.abs(box[2] - box[3]) < 0.5;
         if (n.role === "button" && !square && box[3] <= 32) {
           // After a leading icon, only the label is measured (textPart), as in a field.
-          const part = textPart(pic, box);
+          // A popup's trigger (collapsed or expanded) ends in a chevron, measured apart.
+          const part = textPart(pic, box, (n.states ?? []).includes("collapsed"));
           const c = labelCentring(pic, part, part === box ? Math.min(box[3] / 2, 8) : 1);
           if (c) {
             row.label = c;

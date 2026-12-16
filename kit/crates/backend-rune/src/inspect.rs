@@ -67,6 +67,7 @@ fn our_role(rune: &str) -> String {
         "defaultbutton" => "button".into(),
         "radiobutton" => "radio".into(),
         "menuitemcheckbox" | "menuitemradio" => "menuitem".into(),
+        "listboxoption" | "menulistoption" => "option".into(),
         other => {
             let r = Role::parse(other);
             r.name().into()

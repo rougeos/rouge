@@ -119,9 +119,10 @@ Props are defined by what they mean, not by any renderer's types.
 | `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |
 | `focus_group` | Arrow keys move focus among the focusable nodes inside; Tab enters at the selected one and leaves the group. |
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
-| `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). |
+| `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048. |
+| `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
@@ -186,6 +187,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
 | `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
+| `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
+| `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `closed` | |

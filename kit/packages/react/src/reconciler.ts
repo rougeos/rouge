@@ -131,7 +131,7 @@ function flush(force = false) {
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
-  ["onKeyDown", 512],
+  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048],
 ];
 
 export function toWire(type: string, p: Props): Props {
@@ -165,6 +165,7 @@ export function toWire(type: string, p: Props): Props {
   if (p.cancelAction) w.cancel_action = true;
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
+  if (p.overlay) w.overlay = p.overlay;
   if (type === "text") {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
@@ -324,6 +325,8 @@ function dispatch(json: string) {
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
+      case "dismiss": p.onDismiss?.(); break;
+      case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "row": p.onRowAction?.(m.key, m.action); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);

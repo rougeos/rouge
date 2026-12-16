@@ -120,6 +120,10 @@ pub mod listen {
     pub const ZOOM: u32 = 256;
     /// The keys named in the `keys` prop, while the element or a descendant has focus.
     pub const KEY: u32 = 512;
+    /// An overlay asks to close ([`super::Event::Dismiss`]).
+    pub const DISMISS: u32 = 1024;
+    /// A secondary press (right-click, Control-click) over the node ([`super::Event::Context`]).
+    pub const CONTEXT: u32 = 2048;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -275,6 +279,14 @@ pub enum Event {
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
+    /// removing it; nothing closes by itself.
+    #[serde(rename = "dismiss")]
+    Dismiss { id: NodeId },
+    /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
+    /// context menu opens.
+    #[serde(rename = "context")]
+    Context { id: NodeId, x: f32, y: f32 },
 }
 
 impl Event {

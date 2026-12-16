@@ -14,6 +14,7 @@ pub mod bindings;
 pub mod describe;
 pub mod inspect;
 pub mod motion;
+pub mod overlay;
 pub mod overrides;
 pub mod props;
 pub mod protocol;

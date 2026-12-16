@@ -58,6 +58,148 @@ def walk(n, acc=None):
     return acc
 
 
+def focused(a):
+    return [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+
+
+def inside(a, root, ids):
+    r = find(a.tree(), root)
+    sub = {n.get("id") for n in walk(r)} if r else set()
+    return bool(ids) and all(i in sub for i in ids)
+
+
+def bounds(a, id):
+    return (find(a.tree(), id) or {}).get("bounds")
+
+
+def overlays(a):
+    """Menus, selects, the context menu, the tooltip and the dialog (docs/overlays.md)."""
+    # Menu: a press opens it; the trigger reports expanded and the popup is a menu.
+    check("a11y.menu-trigger-collapsed", "collapsed" in node(a, "menu").get("states", []), node(a, "menu").get("states"))
+    click(a, "menu")
+    m = node(a, "menu-menu")
+    check("menu.opens", m.get("role") == "menu" and "expanded" in node(a, "menu").get("states", []), [m.get("role"), node(a, "menu").get("states")])
+    check("a11y.menu-items", [n.get("role") for n in walk(m) if n.get("role") == "menuitem"].__len__() == 5
+          and "disabled" in node(a, "menu-menu-off").get("states", []), [node(a, "menu-menu-new").get("role"), node(a, "menu-menu-off").get("states")])
+    tb, mb = bounds(a, "menu"), bounds(a, "menu-menu")
+    check("menu.below-trigger", tb and mb and abs(mb[1] - (tb[1] + tb[3] + 2)) < 0.6 and abs(mb[0] - tb[0]) < 0.6, [tb, mb])
+    # Arrows move the highlight and skip the disabled item; Return chooses.
+    key("Down")
+    key("Down")
+    key("Return")
+    check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
+    check("menu.focus-returns", "menu" in focused(a), focused(a))
+    # Type-ahead.
+    click(a, "menu")
+    typed("du")
+    key("Return")
+    check("menu.type-ahead", out(a, "menu") == "duplicate", out(a, "menu"))
+    # The pointer highlights; a press on an item chooses it.
+    click(a, "menu")
+    x, y = centre(a, "menu-menu-delete")
+    pointer("move", int(x), int(y))
+    time.sleep(0.25)
+    # The highlight follows the pointer: Return now chooses the item under it.
+    key("Return")
+    check("menu.pointer-highlights", out(a, "menu") == "delete", out(a, "menu"))
+    click(a, "menu")
+    click(a, "menu-menu-new")
+    check("menu.click-chooses", out(a, "menu") == "new", out(a, "menu"))
+    # Escape, Tab and a press outside close it; the outside press does not reach what is below.
+    click(a, "menu")
+    key("Escape")
+    check("menu.escape-closes", not find(a.tree(), "menu-menu") and out(a, "cancels") == "1", [bool(find(a.tree(), "menu-menu")), out(a, "cancels")])
+    click(a, "menu")
+    key("Tab")
+    check("menu.tab-closes", not find(a.tree(), "menu-menu"), bool(find(a.tree(), "menu-menu")))
+    bx, by = centre(a, "btn")  # read first: the content below a modal overlay leaves the tree
+    before = out(a, "presses")
+    click(a, "menu")
+    pointer("move", int(bx), int(by))
+    pointer("click")
+    time.sleep(0.25)
+    check("menu.outside-press-closes", not find(a.tree(), "menu-menu") and out(a, "presses") == before, [bool(find(a.tree(), "menu-menu")), before, out(a, "presses")])
+
+    # Select, below: opens below with the chosen item highlighted; a press chooses.
+    click(a, "sel")
+    l = node(a, "sel-list")
+    tb, lb = bounds(a, "sel"), l.get("bounds")
+    check("select.opens-below", l.get("role") == "listbox" and tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5, [tb, lb])
+    check("a11y.select-option-selected", "selected" in node(a, "sel-list-medium").get("states", []) and node(a, "sel-list-small").get("role") == "option",
+          [node(a, "sel-list-medium").get("states"), node(a, "sel-list-small").get("role")])
+    click(a, "sel-list-large")
+    check("select.click-chooses", out(a, "sel") == "large" and not find(a.tree(), "sel-list"), out(a, "sel"))
+    # The keyboard: Space opens, arrows move from the chosen item, Return chooses.
+    a.action("sel", "focus")
+    key("space")
+    key("Up")
+    key("Return")
+    check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
+    check("select.focus-returns", "sel" in focused(a), focused(a))
+    # Over: the chosen row lies over the trigger, its centre on the trigger's centre. The session
+    # is at scale 1, where the list's hairline edge is a whole point, not the half point the
+    # placement counts: within that half point here, exact at scale 2.
+    click(a, "selo")
+    tb, rb, lb = bounds(a, "selo"), bounds(a, "selo-list-medium"), bounds(a, "selo-list")
+    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb, lb])
+    key("Down")
+    key("Return")
+    check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
+
+    # Context menu: a secondary press opens it at the pointer.
+    x, y = centre(a, "ctx")
+    ob = bounds(a, "ctx")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    time.sleep(0.3)
+    cb = bounds(a, "ctx-menu")
+    # The pointer in window points: the area's centre, as the pointer was placed (whole pixels).
+    wx, wy = ob[0] + ob[2] / 2, ob[1] + ob[3] / 2
+    check("context.opens-at-pointer", cb is not None and abs(cb[0] - wx) < 1.5 and abs(cb[1] - wy) < 1.5, [wx, wy, cb])
+    key("Down")
+    key("Return")
+    check("context.chooses", out(a, "ctx") == "cut" and not find(a.tree(), "ctx-menu"), out(a, "ctx"))
+
+    # Tooltip: shown after the pointer rests, gone when it leaves.
+    x, y = centre(a, "tip-btn")
+    pointer("move", int(x), int(y))
+    time.sleep(0.3)
+    early = bool(find(a.tree(), "tip-tip"))
+    time.sleep(0.8)
+    t = node(a, "tip-tip")
+    tb, bb = t.get("bounds"), bounds(a, "tip")
+    check("tooltip.after-delay", not early and t.get("role") == "tooltip" and t.get("label") == "Help" and tb and bb and abs(tb[1] + tb[3] + 2 - bb[1]) < 0.6,
+          [early, t.get("role"), tb, bb])
+    pointer("move", 10, 10)
+    time.sleep(0.25)
+    check("tooltip.leaves", not find(a.tree(), "tip-tip"), bool(find(a.tree(), "tip-tip")))
+
+    # Dialog: focus moves in and stays in; Return confirms, Escape cancels; focus comes back;
+    # what is behind cannot be pressed.
+    bx, by = centre(a, "btn")
+    before = out(a, "presses")
+    click(a, "dlg-open")
+    d = node(a, "dlg")
+    check("dialog.opens", d.get("role") == "dialog" and d.get("label") == "Rename", [d.get("role"), d.get("label")])
+    check("dialog.focus-inside", inside(a, "dlg", focused(a)), focused(a))
+    stops = []
+    for _ in range(4):
+        key("Tab")
+        stops += focused(a)
+    check("dialog.tab-stays-inside", inside(a, "dlg", stops), stops)
+    pointer("move", int(bx), int(by))
+    pointer("click")
+    time.sleep(0.25)
+    still = bool(find(a.tree(), "dlg"))
+    key("Return")
+    check("dialog.behind-inert", out(a, "presses") == before and still, [before, out(a, "presses"), still])
+    check("dialog.return-confirms", out(a, "dlg") == "confirm" and not find(a.tree(), "dlg"), out(a, "dlg"))
+    check("dialog.focus-returns", "dlg-open" in focused(a), focused(a))
+    click(a, "dlg-open")
+    key("Escape")
+    check("dialog.escape-cancels", out(a, "dlg") == "cancel" and not find(a.tree(), "dlg") and out(a, "cancels") == "1", [out(a, "dlg"), out(a, "cancels")])
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
@@ -204,6 +346,7 @@ def main():
         key("Return")
         typed("two")
         check("textarea.multiline", out(a, "area") == "7", [out(a, "area"), out(a, "defaults")])
+        overlays(a)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

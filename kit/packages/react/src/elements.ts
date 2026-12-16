@@ -92,6 +92,39 @@ export interface BaseProps {
   onHoverOut?: () => void;
   /** A zoom asked for over this element: a pinch, or Control with the wheel. */
   onZoom?: (e: ZoomEvent) => void;
+  /** Drawn in the window's overlay layer, above the content, placed against an anchor
+   *  (docs/overlays.md). */
+  overlay?: OverlaySpec;
+  /** A modal overlay asks to close (a press outside it, or Escape); remove it to close it. */
+  onDismiss?: () => void;
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  onContextMenu?: (at: { x: number; y: number }) => void;
+}
+
+/** Where an overlay goes and how it behaves (docs/overlays.md). */
+export interface OverlaySpec {
+  /** The key (`testID`) of the element it is placed against. */
+  anchor?: string;
+  /** Or a point in the window, in points. */
+  at?: [number, number];
+  /** Default: bottom. `start` and `end` follow the reading direction. */
+  side?: "top" | "bottom" | "start" | "end";
+  /** Default: start. */
+  align?: "start" | "center" | "end";
+  /** Distance from the anchor, in points. */
+  gap?: number;
+  /** Distance kept from the window's edges (default 8). */
+  margin?: number;
+  /** At most as long as the room on its side; a long list inside scrolls. */
+  fit?: boolean;
+  /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
+  modal?: boolean;
+  /** With `modal`: whether a press outside dismisses (default true). */
+  outside?: boolean;
+  /** Focus goes back to the anchor when it closes (default true). */
+  restore?: boolean;
+  /** Pointer and keyboard pass through it (a tooltip). */
+  passive?: boolean;
 }
 
 /** A zoom step (protocol event `zoom`). */

@@ -10,6 +10,9 @@ export const strings = {
   zoom: "Zoom",
   /** A field's clear button (announced). */
   clear: "Clear",
+  /** A dialog's two buttons, when the caller names neither. */
+  ok: "OK",
+  cancel: "Cancel",
   /** Key names in shortcut hints, where the platform writes them as words. */
   keys: {
     Space: "Space",

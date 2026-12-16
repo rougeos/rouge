@@ -3,7 +3,8 @@
 // Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
 // classic macOS; the border does not change. An invalid field keeps its danger border under the
 // ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the solid ink (fields are opaque surfaces), the placeholder tertiary, selected
-// text the accent at 35%. Escape in a field stops at the field.
+// text the accent at 35%. A field with `onCancel` keeps Escape; without, Escape goes on to the
+// window (a dialog's Cancel, as on macOS).
 import { useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
@@ -37,7 +38,7 @@ export interface TextInputProps {
   onChange?: (text: string) => void;
   /** Return in the field. */
   onSubmit?: (text: string) => void;
-  /** Escape in the field (it stops there either way). */
+  /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   onCancel?: () => void;
   /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
   variant?: "base" | "light";
@@ -111,7 +112,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       placeholder={placeholder}
       onChangeText={clearable ? change : onChange}
       onSubmit={onSubmit}
-      keys={["Escape"]}
+      keys={onCancel ? ["Escape"] : undefined}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel?.(); }}
       disabled={disabled}
       secure={secure}
@@ -171,7 +172,7 @@ export function TextArea({ label, value, defaultValue, placeholder, onChange, on
       placeholder={placeholder}
       onChangeText={onChange}
       onSubmit={onSubmit}
-      keys={["Escape"]}
+      keys={onCancel ? ["Escape"] : undefined}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel?.(); }}
       disabled={disabled}
       autoFocus={autoFocus}

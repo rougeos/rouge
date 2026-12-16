@@ -18,6 +18,7 @@ use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, 
 use crate::icons;
 use crate::live::{Slot, scalar, shared};
 use crate::motion;
+use crate::overlay;
 use kit_core::motion::Curve;
 use crate::paint::{self, color, spring};
 use crate::{STATS, emit, now_ms};
@@ -427,6 +428,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.invalid {
         e = e.invalid(true)
     }
+    // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
+    // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
+    if p.selected || p.role == Some(kit_core::role::Role::Option) {
+        e = e.a11y_selected(p.selected)
+    }
     if p.default_action {
         e = e.default_button()
     }
@@ -451,7 +457,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // A text field handles keys such as Escape itself; its own `keys` come first.
         let handler = move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
             let Some(key) = key_name(&k.key) else { return false };
-            if !keys.iter().any(|x| *x == key) {
+            // `*` stands for any character typed (type-to-select in a menu or a list).
+            let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
+            if !keys.iter().any(|x| *x == key || (x == "*" && typed)) {
                 return false;
             }
             emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
@@ -509,13 +517,28 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             true
         });
     }
+    if p.listens(listen::CONTEXT) {
+        e = e.on_secondary_press(move |_h: &mut Host, at: rune::PointerPress, tx: &mut Tx| {
+            emit(Event::Context { id, x: at.x, y: at.y });
+            tx.live_only();
+        });
+    }
     if matches!(n.kind, Kind::View | Kind::Scroll) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         for &c in &n.children {
-            e = e.child(build(h, c, &inh2, env, flow))
+            e = child(h, e, c, &inh2, env, flow)
         }
     }
     e
+}
+
+/// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
+fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+    let built = build(h, c, inh, env, flow);
+    match h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref()) {
+        Some(o) => overlay::attach(parent, built, o, c),
+        None => parent.child(built),
+    }
 }
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
@@ -529,8 +552,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
-        root = root.child(build(h, c, &inh, env, flow))
+        root = child(h, root, c, &inh, env, flow)
     }
+    // The overlay layer, above the content (overlay.rs); the busy layer above both.
+    root = root.child(overlay::layer());
     if crate::busy::shown() {
         root = root.child(crate::busy::layer(env.dark));
     }

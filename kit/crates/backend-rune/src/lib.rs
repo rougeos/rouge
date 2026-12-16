@@ -18,6 +18,7 @@ mod icons;
 mod inspect;
 mod live;
 mod motion;
+mod overlay;
 mod paint;
 mod platform;
 mod scroll_record;

@@ -34,6 +34,7 @@ delegate_noop!(State: ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ZwlrVirtualPointerV1);
 
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -69,6 +70,11 @@ fn main() {
                     ptr.button(t(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
                     ptr.frame();
                     ptr.button(t(), BTN_LEFT, wl_pointer::ButtonState::Released);
+                }
+                ["rclick"] => {
+                    ptr.button(t(), BTN_RIGHT, wl_pointer::ButtonState::Pressed);
+                    ptr.frame();
+                    ptr.button(t(), BTN_RIGHT, wl_pointer::ButtonState::Released);
                 }
                 ["scroll", dy] => {
                     let dy: f64 = dy.parse().unwrap_or(0.0);

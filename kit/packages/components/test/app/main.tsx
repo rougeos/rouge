@@ -4,7 +4,17 @@
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { search } from "@rouge-kit/icons";
-import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, WindowFrame } from "../../src/index.ts";
+import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry } from "../../src/index.ts";
+
+const MENU: MenuEntry[] = [
+  { value: "new", label: "New Folder" },
+  { value: "off", label: "Offline", disabled: true },
+  { value: "rename", label: "Rename" },
+  { separator: true },
+  { value: "duplicate", label: "Duplicate" },
+  { value: "delete", label: "Delete", destructive: true },
+];
+const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
 
 function Out({ id, v }: { id: string; v: unknown }) {
   return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
@@ -26,6 +36,12 @@ function App() {
   const [cancels, setCancels] = useState(0);
   const [closes, setCloses] = useState(0);
   const [search2, setSearch2] = useState("");
+  const [menu, setMenu] = useState("");
+  const [sel, setSel] = useState("medium");
+  const [selo, setSelo] = useState("medium");
+  const [ctx, setCtx] = useState("");
+  const [dlg, setDlg] = useState(false);
+  const [dlgOut, setDlgOut] = useState("");
   return (
     <view className="flex flex-col gap-3 p-6 bg-surface-1 w-full h-full">
       <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
@@ -46,6 +62,21 @@ function App() {
       <view className="w-64"><TextInput testID="field" label="Name" placeholder="Name" value={text} onChange={setText} onSubmit={setSubmitted} onCancel={() => setCancelled((n) => n + 1)} /></view>
       <view className="w-64"><TextInput testID="search" label="Search" clearable value={search2} onChange={setSearch2} /></view>
       <view className="w-64"><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></view>
+      <view className="flex flex-row gap-3 items-center">
+        <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
+        <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
+        <Select testID="selo" label="Size, over" options={SIZES} value={selo} onChange={setSelo} placement="over" width={110} />
+        <Tooltip label="Help" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
+        <Button testID="dlg-open" onPress={() => setDlg(true)}>Rename…</Button>
+        <ContextMenu testID="ctx" label="Edit" entries={[{ value: "cut", label: "Cut" }, { value: "copy", label: "Copy" }]} onAction={setCtx}>
+          <view className="w-24 h-7 bg-fill-2 rounded-lg" />
+        </ContextMenu>
+      </view>
+      {dlg ? (
+        <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>
+          <TextInput testID="dlg-field" label="Name" defaultValue="Report" />
+        </Dialog>
+      ) : null}
       <view className="flex flex-col">
         <Out id="out-presses" v={presses} />
         <Out id="out-defaults" v={defaults} />
@@ -62,6 +93,11 @@ function App() {
         <Out id="out-cancels" v={cancels} />
         <Out id="out-closes" v={closes} />
         <Out id="out-search" v={search2} />
+        <Out id="out-menu" v={menu} />
+        <Out id="out-sel" v={sel} />
+        <Out id="out-selo" v={selo} />
+        <Out id="out-ctx" v={ctx} />
+        <Out id="out-dlg" v={dlgOut} />
       </view>
     </view>
   );

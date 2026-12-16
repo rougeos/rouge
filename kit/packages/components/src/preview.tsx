@@ -34,3 +34,9 @@ export function useForced(force: readonly ForcedState[] | undefined) {
     open: !!on?.includes("open"),
   };
 }
+
+/** Whether this is a preview. An overlay shown open in a preview is not modal, so it does not
+ *  take the canvas's own controls (or a snapshot's reading of the window) away. */
+export function useInPreview() {
+  return useContext(PreviewContext);
+}

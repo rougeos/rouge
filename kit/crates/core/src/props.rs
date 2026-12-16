@@ -183,6 +183,8 @@ pub struct Props {
     pub popup: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
+    /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
+    pub overlay: Option<crate::overlay::Overlay>,
 }
 
 impl Props {
