@@ -8,7 +8,7 @@ metadata fill stopped after 68000 files: [Errno 28] No space left on device: '/v
 [13:41:04.255] round 1: write churn2 failed rc=1
 [13:41:04.256] round 1: write churn3 failed rc=1
 mkdir: cannot create directory ‘/var/tmp/adf-scratch/mnt-alice/small1’: Input/output error
-/Users/user/Code/rouge/build/accounts-disk-full/e2-allocated-full.sh: line 31: /var/tmp/adf-scratch/mnt-alice/small1/1: Input/output error
+./e2-allocated-full.sh: line 31: /var/tmp/adf-scratch/mnt-alice/small1/1: Input/output error
 [13:41:04.257] small write failed
 [13:41:04.258] inner snapshot failed
 sync: error syncing '/var/tmp/adf-scratch/mnt-alice/keep': Input/output error
@@ -16,7 +16,7 @@ sync: error syncing '/var/tmp/adf-scratch/mnt-alice/keep': Input/output error
 rm: cannot remove '/var/tmp/adf-scratch/mnt-alice/churn*': Read-only file system
 [13:41:07.269] round 1: inner ro=1 image allocated 2048 MiB, inner avail  1777 MiB
 [13:41:07.271] loop/btrfs errors in kernel log: 0
-/Users/user/Code/rouge/build/accounts-disk-full/e2-allocated-full.sh: line 43: /var/tmp/adf-scratch/mnt-alice/last: Input/output error
+./e2-allocated-full.sh: line 43: /var/tmp/adf-scratch/mnt-alice/last: Input/output error
 sync: error opening '/var/tmp/adf-scratch/mnt-alice/last': Input/output error
 [13:41:07.358] umount rc=0
 [13:41:10.256] keep intact
