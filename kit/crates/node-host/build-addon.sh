@@ -13,10 +13,14 @@ if [ "${1:-}" = check ]; then
   exit
 fi
 cargo build --release -p kit-node-host
-mkdir -p "$target/addon"
+out=${KIT_ADDON:-$target/addon/kit_node_host.node}
+mkdir -p "$(dirname "$out")"
 case "$(uname -s)" in
   Darwin) lib=libkit_node_host.dylib ;;
   *) lib=libkit_node_host.so ;;
 esac
-cp "$target/release/$lib" "$target/addon/kit_node_host.node"
-ls -la "$target/addon/kit_node_host.node"
+# Copied aside and moved into place, never written over: a running app that has the old file
+# loaded keeps it (writing over a loaded library kills the process on macOS).
+cp "$target/release/$lib" "$out.new.$$"
+mv -f "$out.new.$$" "$out"
+ls -la "$out"

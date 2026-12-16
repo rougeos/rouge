@@ -61,7 +61,7 @@ export KIT_INSPECT=$MAC_RUN/inspect.sock KIT_TITLE=Canvas
 (( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 
-log=$KIT_MAC_BUILD/canvas.log
+log=$MAC_LOG
 cd "$KIT"
 nohup node packages/canvas/node/cli.mjs dev "${folders[@]}" > "$log" 2>&1 < /dev/null &
 echo $! > "$pidfile"

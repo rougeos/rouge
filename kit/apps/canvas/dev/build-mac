@@ -38,8 +38,10 @@ if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
   cargo build --release -p kit-node-host "${args[@]}" >/dev/null || status=$?
   cp "$KIT_MAC_BUILD/Cargo.lock.pinned" Cargo.lock
   (( status == 0 )) || mdie "native module build failed"
-  mkdir -p "$CARGO_TARGET_DIR/addon"
-  cp "$CARGO_TARGET_DIR/release/libkit_node_host.dylib" "$KIT_ADDON"
+  mkdir -p "$(dirname "$KIT_ADDON")"
+  # Copied aside and moved into place: a canvas that has the old file loaded keeps it.
+  cp "$CARGO_TARGET_DIR/release/libkit_node_host.dylib" "$KIT_ADDON.new.$$"
+  mv -f "$KIT_ADDON.new.$$" "$KIT_ADDON"
 else
   crates/node-host/build-addon.sh >/dev/null
 fi

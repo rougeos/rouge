@@ -24,13 +24,20 @@ if [[ -z ${KIT_MAC_BUILD:-} ]]; then
   }
   REPO_MAIN=$(dirname "$common")
   KIT_MAC_BUILD=$REPO_MAIN/build/kit-mac
+  # A git worktree other than the main checkout shares the toolchain and cargo's target folder
+  # (so dependencies are built once) but gets a native module, a run folder, a state folder and
+  # a log of its own, named after it: building or running from a worktree never replaces the
+  # module, or stops the canvas, that the main checkout has open.
+  top=$(git -C "$KIT" rev-parse --path-format=absolute --show-toplevel)
+  [[ $top == "$REPO_MAIN" ]] || MAC_KEY=-$(basename "$top")
   MAC_TOOLS=${MAC_TOOLS:-$REPO_MAIN/build/macos-rune}
 else
   MAC_TOOLS=${MAC_TOOLS:-$KIT_MAC_BUILD}
 fi
 # Exported, so the scripts these call (build-mac from open-mac) resolve the same folders.
-export KIT_MAC_BUILD MAC_TOOLS
-mkdir -p "$KIT_MAC_BUILD"/{target,tmp,npm-cache,node-gyp,state,home,run} "$MAC_TOOLS"/{rustup,cargo}
+MAC_KEY=${MAC_KEY:-}
+export KIT_MAC_BUILD MAC_TOOLS MAC_KEY
+mkdir -p "$KIT_MAC_BUILD"/{target,tmp,npm-cache,node-gyp,home} "$KIT_MAC_BUILD/state$MAC_KEY" "$KIT_MAC_BUILD/run$MAC_KEY" "$MAC_TOOLS"/{rustup,cargo}
 
 export RUSTUP_HOME=$MAC_TOOLS/rustup
 export CARGO_HOME=$MAC_TOOLS/cargo
@@ -43,15 +50,18 @@ export npm_config_cache=$KIT_MAC_BUILD/npm-cache
 export npm_config_devdir=$KIT_MAC_BUILD/node-gyp
 export npm_config_update_notifier=false
 # The canvas's selection and stage settings (default ~/.local/state/kit-canvas/).
-export XDG_STATE_HOME=$KIT_MAC_BUILD/state
+export XDG_STATE_HOME=$KIT_MAC_BUILD/state$MAC_KEY
 # rustup's proxies (cargo, rustc) honour RUSTUP_HOME and CARGO_HOME and read kit/rust-toolchain.toml.
 for d in /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do [[ -d $d ]] && PATH=$d:$PATH; done
 export PATH=$CARGO_HOME/bin:$PATH
-export KIT_ADDON=$CARGO_TARGET_DIR/addon/kit_node_host.node
+# The main checkout's module is in addon-main/ (not addon/, which scripts from before this
+# arrangement write to from any worktree).
+export KIT_ADDON=$CARGO_TARGET_DIR/addon${MAC_KEY:--main}/kit_node_host.node
 
 # Where open-mac keeps its pid, log and inspect socket. Unix socket paths are limited to 104
 # bytes on macOS, so the socket goes in a short folder of our own when the checkout's path is long.
-MAC_RUN=$KIT_MAC_BUILD/run
+MAC_RUN=$KIT_MAC_BUILD/run$MAC_KEY
+MAC_LOG=$KIT_MAC_BUILD/canvas$MAC_KEY.log
 
 mlog() { printf '[canvas-mac] %s\n' "$*" >&2; }
 mdie() { mlog "$*"; exit 1; }

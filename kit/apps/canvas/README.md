@@ -220,6 +220,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 - **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
 - **Log:** `build/kit-mac/canvas.log`.
 - **Inspect socket:** `build/kit-mac/run/inspect.sock`.
+- **From a git worktree** other than the main checkout, the scripts share the toolchain and cargo's target folder but use a native module, run folder, state folder and log of their own, named after the worktree (the main checkout's module is in `addon-main/`; a worktree's in `addon-<name>/`, `run-<name>/`, `state-<name>/`, `canvas-<name>.log`), so a build or a canvas started from a worktree never replaces or stops the one the main checkout has open. The native module is always moved into place, never written over, so a rebuild does not kill a canvas that has the old one loaded.
 
 **What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
 
