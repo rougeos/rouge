@@ -5,6 +5,8 @@
 //! Conditional parts are resolved here, every time a backend builds a node:
 //! - `dark` merges when the appearance is dark, and colours may be light and dark pairs (from
 //!   CSS `light-dark()` theme tokens), so switching appearance needs no JavaScript render;
+//! - `inactive` merges while the window is not the active one (its selections turn grey, as
+//!   on the Mac), or inside an element marked `inactive` (a preview of an inactive window);
 //! - `sm` .. `xxl` merge by window width (Tailwind's breakpoints);
 //! - the component states `open`, `checked`, `selected`, `highlighted` and `invalid`, then
 //!   `disabled`, merge when the element is in that state ([`States`]);
@@ -520,6 +522,8 @@ pub struct Style {
     pub invalid: Option<Box<Style>>,
     pub disabled: Option<Box<Style>>,
     pub dark: Option<Box<Style>>,
+    /// The window is not the active one.
+    pub inactive: Option<Box<Style>>,
     pub sm: Option<Box<Style>>,
     pub md: Option<Box<Style>>,
     pub lg: Option<Box<Style>>,
@@ -554,13 +558,13 @@ impl Style {
             blur bblur rot scale off clip ring size weight lh lhr tracking color italic mono liga align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
-            dark sm md lg xl xxl);
+            dark inactive sm md lg xl xxl);
     }
 
     /// The style in effect now, in the order Tailwind's CSS applies variants: base, then the
     /// component states in a fixed order (open, checked, selected, highlighted, invalid,
-    /// disabled), then the breakpoints up to the window width, then dark (each of these last
-    /// two resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
+    /// disabled), then the breakpoints up to the window width, then inactive, then dark (each of
+    /// these resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
     /// lengths become points. Interaction states stay as nested parts for the backend to paint.
     pub fn resolve(&self, env: &Env, states: States) -> Style {
         let mut s = self.clone();
@@ -580,6 +584,9 @@ impl Style {
             if env.width >= *min && let Some(p) = part {
                 s.merge(&p.resolve(env, states))
             }
+        }
+        if env.inactive && let Some(d) = &self.inactive {
+            s.merge(&d.resolve(env, states));
         }
         if env.dark && let Some(d) = &self.dark {
             s.merge(&d.resolve(env, states));
@@ -624,7 +631,7 @@ impl Style {
     /// resolved style changes with the window's size and not only at a breakpoint.
     pub fn uses_window(&self) -> bool {
         let own = [self.w, self.h, self.min_w, self.max_w, self.min_h, self.max_h].iter().any(|l| matches!(l, Some(Length::Window { .. })));
-        own || [&self.dark, &self.sm, &self.md, &self.lg, &self.xl, &self.xxl, &self.open, &self.checked, &self.selected, &self.highlighted, &self.invalid, &self.disabled]
+        own || [&self.dark, &self.inactive, &self.sm, &self.md, &self.lg, &self.xl, &self.xxl, &self.open, &self.checked, &self.selected, &self.highlighted, &self.invalid, &self.disabled]
             .iter()
             .any(|p| p.as_ref().is_some_and(|p| p.uses_window()))
     }
@@ -645,6 +652,8 @@ pub struct States {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Env {
     pub dark: bool,
+    /// The window is not the active one (or the element is inside one marked `inactive`).
+    pub inactive: bool,
     /// Window width in points.
     pub width: f32,
     /// Window height in points.
@@ -652,11 +661,11 @@ pub struct Env {
 }
 
 impl Env {
-    /// A number that changes only when a resolved style could: the breakpoint and the
-    /// appearance. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// A number that changes only when a resolved style could: the breakpoint, the
+    /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 2 + self.dark as u64
+        bp * 4 + self.dark as u64 + 2 * self.inactive as u64
     }
 }
 

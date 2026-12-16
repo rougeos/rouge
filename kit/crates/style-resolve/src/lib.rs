@@ -56,7 +56,7 @@ fn n(v: f64) -> Value {
 }
 
 const VARIANTS: &[(&str, &str)] = &[
-    ("dark", "dark"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("2xl", "xxl"),
+    ("dark", "dark"), ("inactive", "inactive"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("2xl", "xxl"),
     ("disabled", "disabled"), ("aria-disabled", "disabled"), ("open", "open"), ("aria-expanded", "open"),
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
@@ -66,7 +66,7 @@ const VARIANTS: &[(&str, &str)] = &[
 /// Nesting order, outermost first (as in resolve.mjs).
 fn rank(p: &str) -> u8 {
     match p {
-        "dark" => 0,
+        "dark" | "inactive" => 0,
         "sm" | "md" | "lg" | "xl" | "xxl" => 1,
         "open" | "checked" | "selected" | "highlighted" | "invalid" | "disabled" => 2,
         "placeholder" | "selection" => 4,
@@ -1077,7 +1077,7 @@ fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
 }
 
-const NESTED: &[&str] = &["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "sm", "md", "lg", "xl", "xxl"];
+const NESTED: &[&str] = &["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
 
 /// `pickInContext`: what `both` sets that the part sets itself or that differs from the context.
 pub fn pick(both: &Value, own: &Value, base: &Value) -> Value {

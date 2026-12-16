@@ -120,6 +120,9 @@ pub struct Props {
     pub highlighted: bool,
     /// The element's value is not valid.
     pub invalid: bool,
+    /// Draw this element and everything in it as in a window that is not the active one
+    /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
+    pub inactive: bool,
     pub focusable: Option<bool>,
     /// Event listeners present, as [`crate::protocol::listen`] bits.
     pub ev: u32,

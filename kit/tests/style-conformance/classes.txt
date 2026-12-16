@@ -284,6 +284,8 @@ checked:translate-x-4
 selected:bg-accent
 aria-selected:text-white
 highlighted:bg-accent highlighted:text-white
+selected:bg-accent inactive:selected:bg-fill-3
+dark:inactive:text-secondary inactive:dark:bg-fill-2
 invalid:border-red-500
 aria-invalid:ring-2 aria-invalid:ring-red-500
 dark:checked:bg-accent

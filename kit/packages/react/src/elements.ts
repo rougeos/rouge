@@ -51,6 +51,10 @@ export interface BaseProps {
   "aria-selected"?: boolean;
   /** The value is not valid (selects `invalid:` styles). */
   "aria-invalid"?: boolean;
+  /** Draw this element and its contents as in a window that is not the active one (selects
+   *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
+   *  needs nothing: the backend follows its activation. */
+  inactive?: boolean;
   /** The kind of popup this element opens. */
   "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
   /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */

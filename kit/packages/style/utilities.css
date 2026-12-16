@@ -48,3 +48,6 @@
    Tailwind's own; all of them follow the component's state here, not a CSS selector. */
 @custom-variant selected (&[aria-selected="true"]);
 @custom-variant highlighted (&[data-highlighted]);
+/* The window is not the active one (or the element is inside one drawn inactive): resolved by
+   the backend from the window's activation, as dark: is from the appearance. */
+@custom-variant inactive (&:where([data-inactive] *, [data-inactive]));

@@ -31,6 +31,8 @@ pub struct Host {
     built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
+    /// The window is not the active one (the platform's window activation), for `inactive:`.
+    pub window_inactive: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
@@ -168,6 +170,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
+    // An element marked inactive draws itself and its subtree as in an inactive window.
+    let env = if p.inactive { Env { inactive: true, ..env } } else { env };
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
@@ -559,11 +563,13 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width, height };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
     h.env.set(Some(env));
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
-    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE);
+    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
+        // The window's activation: `inactive:` styles follow it, with no JavaScript render.
+        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)

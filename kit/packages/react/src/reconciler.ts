@@ -200,6 +200,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-selected"] ?? p.selected) w.selected = true;
   if (p.highlighted) w.highlighted = true;
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
+  if (p.inactive) w.inactive = true;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
