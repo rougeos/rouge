@@ -23,6 +23,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Layout.** Each user's folder holds exactly `apps`, `config` and `user`; nothing writes to the folder itself.
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.
 - **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
+- **Global menus.** The desktop supports the proposed cross-desktop protocol for global, macOS-style app menus early, so that built-in apps have them (D151). Whether that is the default, and whether the user picks between a macOS-like and a Windows- or GNOME-like layout, is not decided; the owner leans towards macOS by default (Q149).
 - **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
 - **Safe agent work.** The OS makes it safe for agents to do work. Continuous snapshotting of the user's files, on btrfs, is one of the means: what an agent changes can be seen and undone.
 - **Backup.** Off-machine backup is a launch feature: as simple as Time Machine, built on filesystem snapshots.
