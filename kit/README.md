@@ -35,12 +35,12 @@ the working name are listed at the end of this page.
 
 ## Process model
 
-One Node process per app, one JavaScript context. The drawing loop runs on the main thread
-(macOS requires it) and the app's JavaScript runs on the same thread: Node's event loop is run
-from inside the drawing loop, so the window never shows a state the app has not produced, and a
-busy script stalls drawing until it returns (docs/threads.md). The worker model, the app in a
-worker thread so a busy script never stalls a frame, is an option per app (`kit-react start
---worker`) and what dev mode uses for now. On Linux, with the native module built against the patched renderer
+One Node process per app. The drawing loop runs on the main thread (macOS requires it) and the
+app's JavaScript in a worker thread, so a busy script never stalls a frame or a scroll; each
+React commit reaches the interface in one pass (D76, docs/threads.md). Running the app's
+JavaScript on the interface thread instead (Node's event loop run from inside the drawing loop)
+is an option (`kit-react start --interface`) that works on Linux; on macOS it does not draw a
+real window's first frame yet. On Linux, with the native module built against the patched renderer
 (`patches/rune/README.md`), the single-context variant runs the drawing loop on a thread of the
 native module's own and the app on the main thread, saving the second JavaScript context
 (`kit-react start --single`).

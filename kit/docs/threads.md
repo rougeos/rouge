@@ -8,17 +8,18 @@ section 4; Q85).
 
 | Model | Drawing loop | App's JavaScript | How to ask for it |
 | --- | --- | --- | --- |
-| **Interface thread** (default) | the process's main thread | the same thread: Node's event loop is run from inside the drawing loop | nothing; `launch({ thread: "interface" })` |
-| Worker | the main thread | a worker thread with its own event loop | `kit-react start --worker`, `launch({ thread: "worker" })`, `KIT_THREAD=worker` |
+| **Worker** (default) | the main thread | a worker thread with its own event loop | nothing; `launch({ thread: "worker" })` |
+| Interface thread (option; Linux) | the process's main thread | the same thread: Node's event loop is run from inside the drawing loop | `kit-react start --interface`, `launch({ thread: "interface" })`, `KIT_THREAD=interface` |
 | Single context (Linux, comparison only) | a thread of the native module's own | Node's main thread | `kit-react start --single` |
 
-The owner's decision for the trial (2026-12-15): "Let's try on the UI thread for now." The
-interface cannot run ahead of the app by construction; the worker model stays available as an
-explicit option per app.
-
-Dev mode (`kit-react dev`, the canvas) still runs the app in a worker: Vite runs there, and its
-module runner would have to talk to the interface thread across threads first (below, "Not done
-yet").
+The owner's decision (D76, 2026-12-16, superseding the trial of D71): "It's okay if we keep
+the JS in a worker thread. That's technically what happens in Chrome. Blocked JS doesn't block
+scrolling for example. We just need to make sure the JS code updated the UI in one pass, and not
+do async list load or anything like that." The worker model is the default for built apps, dev
+mode and the canvas, on every platform. The interface-thread model stays as an option: it works
+on Linux, and on macOS it does not draw a real window's first frame (below, "Not done yet").
+The conformance suite runs in the default model; one run in the interface model on Linux is an
+optional job (`KIT_THREAD=interface tests/conformance/run.sh`).
 
 ## The interface-thread model
 
@@ -67,7 +68,7 @@ a pause; a loader that flashes for 300 ms would be worse than the pause.
 
 The thread that is stuck cannot draw, so who draws the loader depends on the model.
 
-- **App on the interface thread (the default).** A stuck script holds the thread that draws. No
+- **App on the interface thread (an option).** A stuck script holds the thread that draws. No
   frame is drawn while it runs, so the window cannot show a state the app has not produced, or an
   empty slot. The window's last frame stays on screen, because the compositor or window server
   holds its buffer, and input waits in the queue. Someone outside the stuck thread must draw the
@@ -119,8 +120,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   for 3 s (`tests/bench/threads/main.tsx`). It checks that:
   - the busy state is noticed within the limit;
   - it ends when the handler returns, with the handler's new state shown;
-  - in the default model, no frame is drawn while the script is stuck;
-  - with `KIT_THREAD=worker`, a jump in the React list during the handler draws the window busy
+  - in the interface model, no frame is drawn while the script is stuck;
+  - in the worker model (the default), a jump in the React list during the handler draws the window busy
     until the app answers.
 
 ### For the shell work: the compositor's part
@@ -148,7 +149,7 @@ average 0.9 to 1.4. "Gap" is the longest time between two drawn frames; "work" i
 time (update and encode, median and worst), which in the interface model includes the app's
 JavaScript that ran in it.
 
-| Script | Interface thread (default) | Worker | Single context |
+| Script | Interface thread (option) | Worker | Single context |
 | --- | --- | --- | --- |
 | A press that changes state: until the new state is in the tree | 26 ms; gap 8 ms | 24 ms; gap 6 ms | 23 ms; gap 16 ms |
 | A press with a 50 ms handler | 75 ms; gap 60 ms; work up to 53 ms | 50 ms; gap 53 ms | 55 ms; gap 54 ms |
@@ -228,9 +229,23 @@ The places:
 
 ## Not done yet
 
-- **macOS.** `here.rs` builds for macOS. The watcher reads the kqueue with `select`, and the
-  drawing loop already runs on the main thread there. See the report of this change for what
-  was run.
+- **macOS, the interface model with a real window (left as found, D76).** In the macOS test VM,
+  screen unlocked and the window in front, the window opened but its first frame was not drawn:
+  it came 30.9 s after launch in one run (after a later wake), and not within 12 s in two cold
+  launches with no input, even after activating the app; the worker model's came 99 to 106 ms
+  after launch every time. The trace (`KIT_HERE_TRACE=1`): the app loads (`start`, `app
+  loaded`, one `pump`), then the watcher polls the loop's descriptor with a 30 s timeout again
+  and again (woken by its re-arm pipe, the loop descriptor never reported ready) and no further
+  pump runs, so the first commit never reaches the window. With the VM's screen locked the same
+  build drew its first frame at 123 ms (and then no more frames, as every window there). The
+  suspect is the watcher's handshake in `here.rs` on macOS (`select` on the kqueue descriptor,
+  whose registrations libuv applies only inside `uv_run`), not the renderer, whose wake gate is
+  cleared before it drains updates; not proven.
+- **Dev mode on the interface thread (not kept, D76).** A version that ran Vite in a worker of
+  its own feeding the app's module runner on the interface thread worked on Linux with the same
+  edit-to-screen times as the worker model, but the canvas control API's hot-update check failed
+  there under load, one save behind: its wait for a saved entry file was satisfied by the
+  canvas's reload before the new module had been fetched. Dropped with the model.
 - **Dev mode and the canvas** run the app in a worker. For the interface model, Vite would
   stay in a worker and the app would load its modules from it through Vite's module runner,
   with a transport across threads (a `MessagePort`), so file watching and transforms never run

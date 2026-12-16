@@ -2,18 +2,19 @@
 //
 //   launch({ bundle })              the production bundle
 //   launch({ dev, css })            dev mode: Vite and React Fast Refresh (dev-worker.mjs)
-//   launch({ bundle, thread })      thread: "interface" (the default), "worker" or "single"
+//   launch({ bundle, thread })      thread: "worker" (the default), "interface" or "single"
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
-// - "interface", the default for a production bundle: on the interface thread. The drawing loop
-//   runs on this, the main thread (macOS requires it of every window), and Node's event loop is
-//   run from inside it (crates/node-host/src/here.rs), so the window never shows a state the app
-//   has not produced. A busy script stalls drawing until it returns. `launch` must be called
-//   before any await on real I/O, because Node's loop must not be running already.
-// - "worker": the drawing loop on the main thread, the app in a worker thread with its own event
-//   loop; drawing goes on while a script is busy, and waits for the app where it must (rows).
-//   The default in dev mode for now (Vite runs in the worker). KIT_THREAD=worker asks for it.
+// - "worker", the default (D76): the drawing loop on the main thread, the app in a worker thread
+//   with its own event loop; drawing goes on while a script is busy (scrolling included), and
+//   waits for the app where it must (rows). Each React commit reaches the interface in one pass.
+// - "interface", an option (KIT_THREAD=interface, `kit-react start --interface`): on the
+//   interface thread. The drawing loop runs on this, the main thread, and Node's event loop is
+//   run from inside it (crates/node-host/src/here.rs), so a busy script stalls drawing until it
+//   returns. Works on Linux; on macOS it does not draw a real window's first frame
+//   (docs/threads.md). `launch` must be called before any await on real I/O. Production bundles
+//   only.
 // - "single" (Linux, the native module built against the patched renderer,
 //   patches/rune/README.md): the drawing loop on a thread of the native module's own and the app
 //   here, on the main thread; kept for comparison.
@@ -44,8 +45,8 @@ function defaultFonts() {
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
 export async function launch({ bundle, dev, css, size = "1000x760", single = false, thread, backendArgs = [], devOptions = {} }) {
-  // KIT_THREAD is a preference for production bundles; dev mode runs in a worker for now.
-  thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "interface";
+  // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
+  thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const [w, h] = size.split("x").map(Number);
   const launchedAt = Date.now();
   process.env.KIT_LAUNCHED_AT = String(launchedAt);

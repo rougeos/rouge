@@ -730,15 +730,15 @@ def t_busy():
     """The busy state (docs/threads.md): a handler that blocks for 3 s (tests/bench/threads).
     The app's not answering is noticed within the limit, through an inspect request answered off
     the interface thread, and ends when the handler returns, with its new state shown. With the
-    app on the interface thread (the default), no frame is drawn while it is stuck: the window
-    keeps its last frame and shows nothing the app has not produced. With the app in a worker
-    (KIT_THREAD=worker), a jump in the React list during the handler waits for rows past the
+    app on the interface thread (KIT_THREAD=interface), no frame is drawn while it is stuck: the
+    window keeps its last frame and shows nothing the app has not produced. With the app in a
+    worker (the default), a jump in the React list during the handler waits for rows past the
     limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers."""
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     bundle = os.path.join(RUN, "threads.mjs")
     subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
                     "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
-    model = os.environ.get("KIT_THREAD") or "interface"
+    model = os.environ.get("KIT_THREAD") or "worker"
     a = App(bundle=bundle, size="900x700", n=6)
     try:
         a.wait_first_frame()
