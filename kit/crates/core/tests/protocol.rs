@@ -47,8 +47,11 @@ fn round_trips_through_the_encoder() {
             Op::ScrollTo { id: 1, x: 0.0, y: 4.0 },
             Op::Blur,
         ],
+        ..Default::default()
     };
     assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    let answered = Batch { seq: 4, answers: Some(9), trace: Some(json!({"recv": 1.5})), ..Default::default() };
+    assert_eq!(decode_batch(&encode_batch(&answered)).unwrap(), answered);
 }
 
 #[test]
@@ -78,6 +81,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
     assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
     assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));

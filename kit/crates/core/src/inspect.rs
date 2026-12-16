@@ -124,6 +124,19 @@ pub trait Inspector: Send + Sync {
     fn resize(&self, _width: f32, _height: f32) -> Result<(), String> {
         Err("this backend cannot resize its window".into())
     }
+    /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,
+    /// the current state: for each list, the rows the last presented frame showed and which of
+    /// them were empty slots. With `record: true`, starts recording every presented frame (its
+    /// time, and the empty slots it showed per list) and the waits for rows; `record: false`
+    /// stops and returns the recording (`docs/lists.md`, "Checking it").
+    fn lists(&self, _record: Option<bool>) -> Result<Value, String> {
+        Err("this backend cannot report its lists".into())
+    }
+    /// Scrolls the scroll area or list with this id to `y` points from its top: at once
+    /// (`glide_ms` none), or gliding there over about `glide_ms` milliseconds, as a fling does.
+    fn scroll(&self, _id: &str, _y: f32, _glide_ms: Option<f32>) -> Result<(), String> {
+        Err("this backend cannot scroll by id".into())
+    }
 }
 
 /// Answers one request line.
@@ -193,6 +206,13 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                     out.insert(id, serde_json::to_value(d).map_err(|e| e.to_string())?);
                 }
                 Ok(Value::Object(out))
+            }
+            "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
+            "scroll" => {
+                let id = s("id").ok_or("scroll needs an id")?;
+                let y = v.get("y").and_then(Value::as_f64).ok_or("scroll needs y")? as f32;
+                ins.scroll(&id, y, v.get("glide").and_then(Value::as_f64).map(|g| g as f32))?;
+                Ok(json!(true))
             }
             o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }

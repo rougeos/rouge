@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::props::Props;
 use crate::protocol::{Kind, Op};
+use crate::template::{ListData, TNode};
 use crate::{NodeId, ROOT};
 
 pub struct Node {
@@ -76,6 +77,8 @@ pub struct Tree {
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
+    /// Template lists: their template and records (`template.rs`).
+    pub lists: HashMap<NodeId, ListData>,
 }
 
 fn key_for(id: NodeId, p: &Props) -> String {
@@ -139,6 +142,7 @@ impl Tree {
                 self.effects.push(Effect::InputRemoved(id));
             }
             self.rows.borrow_mut().remove(&id);
+            self.lists.remove(&id);
             for c in n.children {
                 self.delete(c)
             }
@@ -161,6 +165,9 @@ impl Tree {
                     self.inputs.insert(id, state);
                     self.effects.push(Effect::InputCreated(id));
                 }
+                if kind == Kind::TList {
+                    self.set_template(id, &raw);
+                }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
                 self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
@@ -168,6 +175,7 @@ impl Tree {
             }
             Op::Patch { id, changes } => {
                 let mut raw = std::mem::take(&mut self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?.raw);
+                let template_changed = changes.contains_key("template") || changes.contains_key("key");
                 for (k, v) in changes {
                     if v.is_null() {
                         raw.remove(&k);
@@ -188,6 +196,18 @@ impl Tree {
                     self.effects.push(Effect::InputConfigured(id));
                 }
                 n.props = props;
+                if n.kind == Kind::TList && template_changed {
+                    let raw = n.raw.clone();
+                    self.set_template(id, &raw);
+                }
+                self.bump(id);
+                Ok(true)
+            }
+            Op::Records { id, start, delete, records } => {
+                if self.nodes.get(&id).is_none_or(|n| n.kind != Kind::TList) {
+                    return Err(format!("records: not a template list {id}"));
+                }
+                self.lists.entry(id).or_default().splice(start, delete, records);
                 self.bump(id);
                 Ok(true)
             }
@@ -252,6 +272,22 @@ impl Tree {
                 Ok(false)
             }
         }
+    }
+
+    fn set_template(&mut self, id: NodeId, raw: &Map<String, Value>) {
+        let l = self.lists.entry(id).or_default();
+        l.template = match raw.get("template").map(TNode::decode) {
+            Some(Ok(t)) => Some(t),
+            Some(Err(e)) => {
+                self.warnings.push(format!("template list {id}: {e}"));
+                None
+            }
+            None => None,
+        };
+        l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
+        l.version += 1;
+        let v = l.version;
+        l.changed.iter_mut().for_each(|c| *c = v);
     }
 
     /// The effects queued since the last call, in order.

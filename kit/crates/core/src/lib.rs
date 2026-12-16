@@ -21,6 +21,7 @@ pub mod review;
 pub mod role;
 pub mod style;
 pub mod surface;
+pub mod template;
 pub mod theme;
 pub mod tree;
 

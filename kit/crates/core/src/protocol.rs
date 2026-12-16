@@ -19,6 +19,8 @@ pub enum Kind {
     Input,
     Scroll,
     VList,
+    /// A list whose rows the core builds from a template and records (`docs/lists.md`).
+    TList,
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
@@ -34,6 +36,7 @@ impl Kind {
             "input" => Kind::Input,
             "scroll" => Kind::Scroll,
             "vlist" => Kind::VList,
+            "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
             "icon" => Kind::Icon,
@@ -48,6 +51,7 @@ impl Kind {
             Kind::Input => "input",
             Kind::Scroll => "scroll",
             Kind::VList => "vlist",
+            Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
             Kind::Icon => "icon",
@@ -77,10 +81,12 @@ pub enum Op {
     Blur,
     /// Scroll a scroll area to an offset in points.
     ScrollTo { id: NodeId, x: f32, y: f32 },
+    /// Replace `delete` records of a template list from `start` with `records` (a splice).
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Batch {
     pub seq: u64,
     /// Ask for a [`Event::Presented`] once the frame containing this batch is on screen.
@@ -90,6 +96,13 @@ pub struct Batch {
     /// app's first render or a hot reload should.
     pub animate: bool,
     pub ops: Vec<Op>,
+    /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
+    /// the rows it asked for are in this batch or in an earlier one. Sent even when the batch has
+    /// no ops, so a frame waiting for rows learns that nothing more is coming.
+    pub answers: Option<u64>,
+    /// Diagnostics: timings the interface measured for this commit (`docs/lists.md`). Not part
+    /// of what is drawn; a backend may record it or ignore it.
+    pub trace: Option<Value>,
 }
 
 /// Which events a node's client listens for (the `ev` prop), as bits.
@@ -139,6 +152,8 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
+    let answers = v.get("answers").and_then(Value::as_u64);
+    let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
@@ -157,10 +172,19 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
+            "rd" => Op::Records {
+                id: id_at(a, 1)?,
+                start: u64_at(a, 2) as usize,
+                delete: u64_at(a, 3) as usize,
+                records: match a.get(4) {
+                    Some(Value::Array(r)) => r.clone(),
+                    _ => return Err("rd: records must be an array".into()),
+                },
+            },
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops })
+    Ok(Batch { seq, notify, animate, ops, answers, trace })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -180,9 +204,17 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
+            Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
         })
         .collect();
-    json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops}).to_string()
+    let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
+    if let Some(a) = b.answers {
+        v["answers"] = json!(a);
+    }
+    if let Some(t) = &b.trace {
+        v["trace"] = t.clone();
+    }
+    v.to_string()
 }
 
 /// What the core reports back to the interface.
@@ -214,6 +246,16 @@ pub enum Event {
     /// The rows a virtual list shows, from `first` up to `last` (exclusive).
     #[serde(rename = "range")]
     Range { id: NodeId, first: usize, last: usize },
+    /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
+    /// for them (D70: no frame shows an empty slot that should have content). The interface
+    /// renders rows `first` up to `last` (exclusive) at once, ahead of other work, and marks the
+    /// batch that brings them with `answers: req`.
+    #[serde(rename = "rows")]
+    Rows { id: NodeId, first: usize, last: usize, req: u64 },
+    /// A row of a template list was acted on: `key` is its record's key, `action` the number the
+    /// template gave the handler (`docs/lists.md`).
+    #[serde(rename = "row")]
+    Row { id: NodeId, key: String, action: u32 },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },
