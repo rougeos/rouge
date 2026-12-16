@@ -201,6 +201,82 @@ def overlays(a):
     check("dialog.escape-cancels", out(a, "dlg") == "cancel" and not find(a.tree(), "dlg") and out(a, "cancels") == "1", [out(a, "dlg"), out(a, "cancels")])
 
 
+def caret_checks(a):
+    """The text caret (kit/docs/caret.md), read from pictures of a focused field over time: its
+    width, its round ends and full-line height, solid while typing, and the cycle after the last
+    key, opacity with fades in held steps. Each picture is compared with what the cycle allows
+    in the window it was taken in, so a slow machine loosens the check instead of failing it."""
+    import caret as C
+    k = C.tokens()
+    shots = os.path.join(KIT, "tests", "results", "caret")
+    os.makedirs(shots, exist_ok=True)
+    count = [0]
+
+    def shot():
+        count[0] += 1
+        p = os.path.join(shots, f"field-{count[0]:03}.png")
+        t0 = time.monotonic()
+        a.inspect.call("snapshot", path=p, id="field")
+        return t0, time.monotonic(), C.read_png(p)[2]
+
+    def send(text):
+        t0 = time.monotonic()
+        subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
+        return t0, time.monotonic()
+
+    slack, line = 0.1, 18  # seconds allowed around each picture; the field's line box at scale 1
+    click(a, "field")
+    key("End")
+    # Typing: solid in every picture taken less than fade-in + on after a key. The last key is a
+    # space, so no glyph shares the caret's columns afterwards.
+    typing, ink, bg, cols, last = [], None, None, [], None
+    keys = list("caret ")
+    for ch in keys:
+        ks, ke = send(ch)
+        time.sleep(0.12)
+        t0, t1, rows = shot()
+        bg = rows[len(rows) // 2][len(rows[0]) - 12]
+        found = C.find_caret(rows, bg, line - 3, line + 2)
+        if found:
+            cols, last = found, rows
+            mid = (C.column_span(rows, cols[0], bg)[0] + C.column_span(rows, cols[0], bg)[1]) // 2
+            ink = ink or max((rows[mid][x] for x in cols), key=lambda p: max(abs(p[i] - bg[i]) for i in range(3)))
+        typing.append((round(t1 - ks, 3), bool(found)))
+    early = [s for s in typing if s[0] < k["fade-in"] + k["on"] - slack]
+    check("caret.solid-while-typing", early and all(found for _, found in early), typing)
+    if not cols or ink is None:
+        check("caret.found", False, "no caret in the field's picture")
+        return
+    # The shape, from the last picture taken while typing (solid then).
+    rows = last
+    span = C.column_span(rows, cols[0], bg)
+    mid = (span[0] + span[1]) // 2
+    around = range(max(cols[0] - 2, 0), min(cols[-1] + 3, len(rows[0])))
+    width = sum(C.coverage(rows[mid][x], bg, ink) for x in around)
+    check("caret.width", abs(width - k["width"]) <= 0.3, {"columns": cols, "drawn width": round(width, 2), "token": k["width"]})
+    height = span[1] - span[0] + 1
+    check("caret.full-line", abs(height - line * k["extent"]) <= 1, {"height": height, "line": line})
+    ends = [sum(C.coverage(rows[y][x], bg, ink) for x in around) for y in span]
+    check("caret.round-ends", all(e < width - 0.15 for e in ends), {"ends": [round(e, 2) for e in ends], "middle": round(width, 2)})
+    # The cycle after the last key, sampled for three seconds.
+    samples, wrong, between = [], [], 0
+    ys = range(span[0] + 3, span[1] - 2)
+    while time.monotonic() - ke < 3.0:
+        t0, t1, rows = shot()
+        seen = sum(C.coverage(rows[y][x], bg, ink) for y in ys for x in around) / (len(ys) * width)
+        lo, hi = t0 - ke - slack, t1 - ks + slack
+        allowed = C.possible(lo, hi, k)
+        samples.append((round(t0 - ke, 3), round(seen, 2)))
+        if min(abs(seen - v) for v in allowed) > 0.08:
+            wrong.append({"at": round(t0 - ke, 3), "seen": round(seen, 2), "allowed": sorted(allowed)})
+        if 0.15 < seen < 0.85:
+            between += 1
+    check("caret.follows-cycle", samples and not wrong, wrong[:3] or samples[:12])
+    check("caret.fades", between >= 1, {"pictures": len(samples), "between": between})
+    hidden = [s for s in samples if s[1] < 0.05]
+    check("caret.hides", bool(hidden), hidden[:3])
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
@@ -388,6 +464,8 @@ def main():
         typed("two")
         check("textarea.multiline", out(a, "area") == "7", [out(a, "area"), out(a, "defaults")])
         overlays(a)
+
+        caret_checks(a)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
