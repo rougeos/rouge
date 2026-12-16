@@ -1,0 +1,49 @@
+// The fixture for comparing threading models (tests/bench/threads.py, docs/lists.md "Threading
+// models"): a press that changes state, presses whose handlers take 50 ms and 500 ms, a
+// controlled text field, an element whose width follows the window, and a React list beside a
+// template list, to see what a slow handler holds up.
+import { render, TemplateList, VirtualList } from "@rouge-kit/react";
+import { useState } from "react";
+
+const ROWS = Array.from({ length: 10000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+
+function busy(ms: number) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    // A handler that takes this long, as a slow script would.
+  }
+}
+
+function Button({ id, onPress }: { id: string; onPress: () => void }) {
+  return (
+    <view testID={id} role="button" aria-label={id} onPress={onPress} className="h-7 px-3 rounded bg-gray-200 items-center justify-center">
+      <text className="text-xs">{id}</text>
+    </view>
+  );
+}
+
+function App() {
+  const [count, setCount] = useState(0);
+  const [text, setText] = useState("");
+  return (
+    <view className="flex flex-col gap-2 p-3 w-full h-full">
+      <view className="flex flex-row gap-2 items-center">
+        <Button id="press" onPress={() => setCount((c) => c + 1)} />
+        <Button id="slow-50" onPress={() => { busy(50); setCount((c) => c + 1); }} />
+        <Button id="slow-500" onPress={() => { busy(500); setCount((c) => c + 1); }} />
+        <text testID="count" aria-label={`Count ${count}`} className="text-xs">{`Count ${count}`}</text>
+      </view>
+      <input testID="field" aria-label={`Field ${text}`} value={text} onChangeText={setText} className="h-7 w-64 px-2 rounded bg-white" />
+      <text testID="echo" aria-label={`Echo ${text}`} className="text-xs">{`Echo ${text}`}</text>
+      <view testID="bar" className="h-2 w-full bg-blue-300" />
+      <view className="flex flex-row gap-2 grow min-h-0">
+        <VirtualList testID="rlist" className="h-full w-64" items={ROWS} rowHeight={28} getKey={(r) => r.id}
+          renderRow={(r) => <view testID={`r-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
+        <TemplateList testID="tlist" className="h-full w-64" items={ROWS} keyField="id" rowHeight={28}
+          row={(r) => <view testID={`t-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
+      </view>
+    </view>
+  );
+}
+
+render(<App />);
