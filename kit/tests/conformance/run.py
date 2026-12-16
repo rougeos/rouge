@@ -1224,6 +1224,30 @@ def frame_work(path):
     return out
 
 
+def group_cpu(pgid):
+    """Linux: CPU time (ms) of every thread of the processes in a process group, by thread name
+    (summed over threads of the same name); {} elsewhere."""
+    out = {}
+    if not os.path.isdir("/proc"):
+        return out
+    hz = os.sysconf("SC_CLK_TCK")
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            st = open(f"/proc/{pid}/stat").read()
+            if int(st.rsplit(")", 1)[1].split()[2]) != pgid:
+                continue
+            for tid in os.listdir(f"/proc/{pid}/task"):
+                t = open(f"/proc/{pid}/task/{tid}/stat").read()
+                name = t[t.index("(") + 1:t.rindex(")")]
+                f = t.rsplit(")", 1)[1].split()
+                out[name] = out.get(name, 0) + (int(f[11]) + int(f[12])) * 1000 / hz
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
 def t_sidebar():
     """Scrolling the canvas's sidebar with the pointer resting on its rows (the owner's report of
     missed frames): two flings of the entry list, down and back, in dev mode on kit/. Scrolling
@@ -1231,8 +1255,10 @@ def t_sidebar():
     list moves (KIT_TRACE's trace-in and trace-batch lines). Frames drawn against due at 60 Hz
     (the inspect frame counter, read every 5 ms) are reported, not required: they depend on the
     machine (the Linux build machine paints on the CPU; the macOS test VM missed 0 to 2 of about
-    125 per fling, idle or loaded). With a native module built with `frame-profile`, frame_work
-    says how long each frame's work took and how much of it was painting (frame_work())."""
+    125 per fling, idle or loaded). On Linux each fling also reports its threads' CPU time, and
+    per frame drawn, and the test session's compositor's; with a native module built with `frame-profile` on the GPU painter,
+    frame_work says how long each frame's work took by stage (frame_work(); the CPU painter
+    writes no frame log)."""
     import shutil, signal
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     run = os.path.join(RUN, "sidebar")
@@ -1269,8 +1295,15 @@ def t_sidebar():
         time.sleep(1.0)
         before = open(logp).read().count("\n")
         samples, late, flings = [], [], []
+        # The test session's compositor (tests/lib/session.sh), its own process group.
+        try:
+            compositor = int(open(os.path.join(os.environ.get("SESS_STATE", ""), "sway.pid")).read())
+        except (OSError, ValueError):
+            compositor = None
         for px in (20, -20):
             t0 = time.time()
+            cpu0 = group_cpu(p.pid)
+            comp0 = sum(group_cpu(compositor).values()) if compositor else 0
             pointer("swipe", px, 6, 8)
             s = []
             while time.time() - t0 < 2.5:
@@ -1284,7 +1317,16 @@ def t_sidebar():
             drawn = moving[-1][1] - moving[0][1]
             due = round(span * 60)
             gaps = [moving[i][0] - moving[i - 1][0] for i in range(1, len(moving))]
-            flings.append({"drawn": drawn, "due": due, "ms": round(span * 1000), "longest_gap_ms": round(max(gaps) * 1000, 1)})
+            cpu = group_cpu(p.pid)
+            busy = sorted(((round(v - cpu0.get(k, 0)), k) for k, v in cpu.items()), reverse=True)
+            fling = {"drawn": drawn, "due": due, "ms": round(span * 1000), "longest_gap_ms": round(max(gaps) * 1000, 1)}
+            if busy:
+                # The 2.5 s window's CPU by thread (the fling and its tail), and per frame drawn.
+                fling["cpu_ms_by_thread"] = {k: v for v, k in busy[:5] if v > 0}
+                fling["cpu_ms_per_frame"] = {k: round(v / max(drawn, 1), 1) for v, k in busy[:3] if v > 0}
+            if compositor:
+                fling["compositor_cpu_ms"] = round(sum(group_cpu(compositor).values()) - comp0)
+            flings.append(fling)
             time.sleep(0.5)
         lines = open(logp).read().splitlines()[before:]
         js = [l for l in lines if '"trace-in"' in l or '"trace-batch"' in l]
