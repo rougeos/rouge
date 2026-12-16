@@ -41,14 +41,27 @@ def presented(t0, t1):
     enc = [e for e in ENC if t0 <= e["t"] <= t1]
     if not enc:
         return None
-    hz = next((e["hz"] for e in reversed(enc) if e.get("hz")), None)
-    shown = sorted(PR[e["seq"]] for e in enc if e["outcome"] == "drawn" and PR.get(e["seq"]) is not None)
-    if not hz or len(shown) < 2:
-        return {"hz": hz, "presented": len(shown)}
-    gaps = [b - a for a, b in zip(shown, shown[1:])]
-    return {"hz": round(hz, 1), "presented": len(shown), "due": round((shown[-1] - shown[0]) * hz) + 1,
-            "longest_gap_ms": round(max(gaps) * 1000, 1), "skipped": sum(1 for e in enc if e["outcome"] == "skipped"),
-            "dropped_by_system": sum(1 for e in enc if e["outcome"] == "drawn" and e["seq"] in PR and PR[e["seq"]] is None)}
+    # The display's rate as each frame ran (a window moved between displays changes it; the
+    # first frames of a window can carry a rate read before it is on screen): all of them, and
+    # the one most frames ran at.
+    rates = {}
+    for e in enc:
+        if e.get("hz"):
+            rates[round(e["hz"])] = rates.get(round(e["hz"]), 0) + 1
+    hz = max(rates, key=rates.get) if rates else None
+    drawn = [e for e in enc if e["outcome"] == "drawn"]
+    shown = sorted(PR[e["seq"]] for e in drawn if PR.get(e["seq"]) is not None)
+    out = {"hz": hz, "rates": rates, "drawn": len(drawn), "presented": len(shown),
+           "skipped": sum(1 for e in enc if e["outcome"] == "skipped"),
+           "no_present_time": sum(1 for e in drawn if e["seq"] in PR and PR[e["seq"]] is None)}
+    # Present times where the system gives them; else when each frame was ended (a virtual
+    # machine's display gives none), which says less about what reached the screen.
+    times, basis = (shown, "presented") if len(shown) >= 2 else (sorted(e["t"] for e in drawn), "ended")
+    if not hz or len(times) < 2:
+        return out
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    out.update({"basis": basis, "due": round((times[-1] - times[0]) * hz) + 1, "longest_gap_ms": round(max(gaps) * 1000, 1)})
+    return out
 
 
 def gestures(evs):
