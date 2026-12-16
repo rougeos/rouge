@@ -24,18 +24,18 @@ serde_json = "1"
 # The source is one URL and one revision, repeated on the seven lines of this block and the
 # next (Cargo has no variables). To move the pin, replace the revision on all seven and run
 # `cargo update -p rune`; nothing else in the tree names them.
-rune = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311", features = ["tooling"] }
+rune = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47", features = ["tooling"] }
 
 # The renderer's forks of these crates, as its root Cargo.toml lists them at the pinned commit.
 # Cargo does not inherit [patch.crates-io] from a dependency, so every workspace that builds the
 # renderer repeats them, at the same URL and revision.
 [patch.crates-io]
-wgpu = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
-wgpu-hal = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
-naga = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
-winit = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
-sctk-adwaita = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
-parley_engine = { git = "https://github.com/rougeos/rune", rev = "58feeadbe82d29fe577e05ef46c3ae3ad7983311" }
+wgpu = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
+wgpu-hal = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
+naga = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
+winit = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
+sctk-adwaita = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
+parley_engine = { git = "https://github.com/rougeos/rune", rev = "78297903e5fbce71785a471eb85b2b09565dea47" }
 
 # The renderer's own release profile, as the proofs used, so sizes and speed compare.
 [profile.release]

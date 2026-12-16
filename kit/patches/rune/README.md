@@ -59,6 +59,42 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
+### Scrolling: release velocity from the events' own times
+
+- **What**: the trackpad's begin, move and end are stamped with the input event's own time
+  (`input_clock`, on macOS the event's timestamp) in place of the time the main thread got to
+  them.
+- **Why**: events queued behind a frame used to share one time, which skewed the velocity a
+  flick is released with, and so the length of the glide.
+- **Upstream**: a fix; a candidate to offer upstream.
+
+### Scrolling: a gesture across the only scrollable axis moves nothing
+
+- **What**: `ScrollPhysics::cross_axis_inert` (on in the AppKit preset, off in Rune's own). A
+  trackpad gesture that moves mostly along an axis nothing under the pointer can scroll scrolls
+  nothing, in place of scrolling the other axis by its smaller share.
+- **Why**: AppKit locks a gesture to its dominant axis; measured against it in the macOS test VM,
+  a diagonal drag over a vertical list moved ours 320 pt and AppKit's 200 pt (kit/docs/scrolling.md).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: the platform's glide with the renderer's own edges
+
+- **What**: `ScrollPhysics::system_momentum` (off in both presets). With the renderer's own
+  trackpad scrolling on, a lift inside the content starts no glide of the renderer's: the
+  platform's momentum events (macOS's momentum phase, told apart in the window host) move the
+  list point for point. Where that glide would cross an end it stops there and hands the
+  physics its speed, so the stretch and the return are the renderer's own; the rest of that
+  momentum is ignored, as is momentum after a lift past an end. A touch stops the glide. A small
+  state machine, `runtime/scroll/system_glide.rs`.
+- **Why**: the owner asked for scrolling that matches macOS ("We need to get that 100% right").
+  The glide after a flick is the system's own curve, which we can follow exactly; the edges are
+  where the platform mode stops dead and ours is fitted to AppKit. This mode joins the two.
+- **Tests**: unit tests come with the patch. They were never run: compiling Rune's test binary
+  runs out of memory on our build machines. The behaviour is checked by the framework's replay
+  fixtures (`glide-into-top`, `glide-to-top` in `kit/tests/data/scroll`).
+- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), for the scrolling mode `system-glide`.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
 ### Surfaces: premultiplied BGRA frames
 
 - **What**: `NativeSurface::set_premultiplied(true)` declares that the surface's BGRA frames
