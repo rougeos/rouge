@@ -33,6 +33,7 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -1777,6 +1778,181 @@ def cmd_homed_ran():
     return {"ran": ran, "started": started, "procs": procs, "journal": j[:500], "home_socket": sock}
 
 
+# D158: one account never reads or writes another account's files, even
+# after the owner opens them up (chmod 777, an ACL naming the other user).
+
+def _acl_bytes(entries):
+    """A POSIX ACL in the kernel's xattr form (version 2): (tag, perm, id)."""
+    import struct
+    return struct.pack("<I", 2) + b"".join(struct.pack("<HHI", t, p, i) for t, p, i in entries)
+
+
+def _open_up(path, other_uid, is_dir):
+    """As the owner: mode 777 (666 for a file) and an ACL naming other_uid
+    with every right (setfacl if the image has it, else the system call)."""
+    out = {}
+    try:
+        os.chmod(path, 0o777 if is_dir else 0o666)
+        out["chmod"] = "ok"
+    except OSError as e:
+        out["chmod"] = errno.errorcode.get(e.errno, str(e))
+    acl = _acl_bytes([(0x01, 7, 0xFFFFFFFF), (0x02, 7, other_uid), (0x04, 7, 0xFFFFFFFF),
+                      (0x10, 7, 0xFFFFFFFF), (0x20, 7, 0xFFFFFFFF)])
+    names = ["system.posix_acl_access"] + (["system.posix_acl_default"] if is_dir else [])
+    for n in names:
+        try:
+            os.setxattr(path, n, acl)
+            out[n] = "ok"
+        except OSError as e:
+            out[n] = errno.errorcode.get(e.errno, str(e))
+    return out
+
+
+def _as_user_groups(user, fn):
+    """as_user, but with the user's own supplementary groups (initgroups),
+    as a session of theirs would have."""
+    import pwd
+    uid = S["users"][user]["uid"]
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(r)
+        try:
+            os.initgroups(pwd.getpwuid(uid).pw_name, uid)
+            os.setgid(uid)
+            os.setuid(uid)
+            res = fn()
+            os.write(w, json.dumps({"ok": True, "res": res, "groups": os.getgroups()}).encode())
+            os._exit(0)
+        except BaseException as e:  # noqa: BLE001 - reported to the parent
+            os.write(w, json.dumps({"ok": False, "error": repr(e)}).encode())
+            os._exit(1)
+    os.close(w)
+    data = b""
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        data += chunk
+    os.close(r)
+    os.waitpid(pid, 0)
+    try:
+        return json.loads(data)
+    except ValueError:
+        return {"ok": False, "error": "child gave no answer"}
+
+
+def _attempts(d):
+    """Every way of reading or writing under d: what each gave (ok or the errno)."""
+    def t(fn):
+        try:
+            fn()
+            return "ok"
+        except OSError as e:
+            return errno.errorcode.get(e.errno, str(e))
+    f = os.path.join(d, ".d158")
+    return {
+        "list": t(lambda: os.listdir(d)),
+        "stat_file": t(lambda: os.stat(f)),
+        "open_read": t(lambda: os.close(os.open(f, os.O_RDONLY))),
+        "open_write": t(lambda: os.close(os.open(f, os.O_WRONLY | os.O_APPEND))),
+        "create": t(lambda: os.close(os.open(os.path.join(d, ".d158-other"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))),
+        "mkdir": t(lambda: os.mkdir(os.path.join(d, ".d158-dir"))),
+        "rename": t(lambda: os.rename(f, f + "-moved")),
+        "unlink": t(lambda: os.unlink(f)),
+        "chdir": t(lambda: os.chdir(d)),
+    }
+
+
+def cmd_crossuser(owner, other):
+    for u in (owner, other):
+        cmd_prep(u, "in")
+    other_uid = S["users"][other]["uid"]
+    home = f"/home/{owner}"
+    dirs = [home] + [f"{home}/{x}" for x in ("apps", "config", "user")]
+    have_setfacl = shutil.which("setfacl") is not None
+    before = {d: os.stat(d).st_mode & 0o7777 for d in dirs}
+
+    def open_up():
+        done = {}
+        for d in dirs:
+            f = os.path.join(d, ".d158")
+            try:
+                with open(f, "w") as fh:
+                    fh.write("owner's\n")
+            except OSError as e:
+                done[f] = {"create": errno.errorcode.get(e.errno, str(e))}
+            else:
+                done[f] = _open_up(f, other_uid, False)
+            done[d] = _open_up(d, other_uid, True)
+        return done
+
+    opened = as_user(owner, open_up)
+    seen = _as_user_groups(other, lambda: {d: _attempts(d) for d in dirs})
+    # What the owner set is checked to be in place (so the test means something).
+    rc_acl = subprocess.run(["getfacl", "-p"] + dirs, capture_output=True, text=True) if have_setfacl else None
+    modes = {}
+    for d in dirs:
+        for p in (d, os.path.join(d, ".d158")):
+            try:
+                st = os.stat(p)
+                modes[p] = oct(st.st_mode & 0o7777)
+                modes[p + " acl"] = "yes" if os.getxattr(p, "system.posix_acl_access") else "no"
+            except OSError as e:
+                modes.setdefault(p, errno.errorcode.get(e.errno, str(e)))
+    leaks = {d: {k: v for k, v in r.items() if v == "ok"} for d, r in (seen.get("res") or {}).items()}
+    leaks = {d: v for d, v in leaks.items() if v}
+
+    def close_down():
+        for d in dirs:
+            f = os.path.join(d, ".d158")
+            for p, m in ((f, 0o600), (d, before[d])):
+                for n in ("system.posix_acl_access", "system.posix_acl_default"):
+                    try:
+                        os.removexattr(p, n)
+                    except OSError:
+                        pass
+                try:
+                    os.chmod(p, m)
+                except OSError:
+                    pass
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
+        return True
+
+    as_user(owner, close_down)
+    return {"opened_up": opened, "other": seen, "modes_while_open": modes, "leaks": leaks,
+            "setfacl_in_image": have_setfacl, "getfacl": rc_acl.stdout[-3000:] if rc_acl else None,
+            "judged_ok": bool(seen.get("ok")) and not leaks and bool(seen.get("res"))}
+
+
+def cmd_sharedwritable():
+    """Places on a file system that survives a restart where two unprivileged
+    accounts could both write: recorded, not changed (D158 finding)."""
+    keep = {"btrfs", "ext4", "xfs", "vfat", "erofs", "composefs", "overlay", "squashfs"}
+    mnts = []
+    for l in subprocess.run(["findmnt", "-rn", "-o", "TARGET,FSTYPE,SOURCE,OPTIONS"], capture_output=True,
+                            text=True).stdout.splitlines():
+        f = l.split(" ")
+        if len(f) >= 2 and f[1] in keep and not f[0].startswith("/home/"):
+            mnts.append(f)
+    found = {}
+    for f in mnts:
+        tgt = f[0].replace("\\x20", " ")
+        r = subprocess.run(["find", tgt, "-xdev", "(", "-path", "/home/*", "-prune", ")", "-o", "!", "-type", "l",
+                            "(", "-perm", "-0002", "-o", "-perm", "-0020", ")", "-printf", "%M %u:%g %p\\n"],
+                           capture_output=True, text=True, timeout=600)
+        lines = [x for x in r.stdout.splitlines() if x]
+        if lines:
+            found[tgt] = lines[:200]
+    mem = subprocess.run(["findmnt", "-rn", "-o", "TARGET,FSTYPE", "/etc", "/var", "/tmp", "/var/tmp", "/home"],
+                         capture_output=True, text=True).stdout
+    return {"persistent_mounts": [" ".join(f[:3]) for f in mnts], "group_or_world_writable": found,
+            "etc_var_tmp": mem}
+
+
 def cmd_prep(user, how):
     if how == "in" and not is_open(user):
         ok, which, reply = signin(user, passwords_of(user))
@@ -2719,6 +2895,10 @@ def main():
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":
         res = cmd_homed_ran()
+    elif cmd == "crossuser":
+        res = cmd_crossuser(*args)
+    elif cmd == "sharedwritable":
+        res = cmd_sharedwritable()
     elif cmd == "prep":
         res = cmd_prep(*args)
     elif cmd == "calibrate":

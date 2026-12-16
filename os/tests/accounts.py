@@ -398,6 +398,20 @@ def part_o():
             b.ag("prep", "u2", "in")
         b.ag("write", u)
         b.ag("write", u)
+    # D158: with both signed in, u2 cannot read or write anything of u1's,
+    # even after u1 opens it all up.
+    x = b.ag("crossuser", "u1", "u2", timeout=600)["result"]
+    record("O26", "One account cannot read or write another's folder (D158)",
+           "with u1 and u2 signed in, after u1 sets mode 777 (666 on files) and an ACL naming u2 on the tops "
+           "of apps, config and user and on a file in each (and tries the same on the folder's top), u2 cannot "
+           "list, stat, open, create, make a directory in, rename or delete anything under /home/u1, its top "
+           "included",
+           x.get("judged_ok") is True, json.dumps(x, indent=1)[:12000])
+    sw = b.ag("sharedwritable", timeout=1200)["result"]
+    record("O27", "Recorded (D158 finding): places that survive a restart where two accounts could both write",
+           "recorded, not judged: group- or world-writable entries on the persistent file systems (users' "
+           "folders excluded), and what /etc, /var and /tmp are mounted as",
+           "recorded", json.dumps(sw, indent=1)[:12000])
     b.ag("prep", "u1", "out")
     b.ag("prep", "u2", "out")
     # A password change and the administrator flag, before the reboot.
