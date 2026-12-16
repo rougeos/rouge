@@ -6,12 +6,16 @@
 // It draws a frame only: moving, resizing and stacking windows are the window manager's.
 //
 // Values that are ours, to judge in the canvas: controls 12 px, 8 px apart, 12 px from the left
-// edge, centred in a 38 px title bar (52 px with a toolbar); the accent at 100, 82 and 66%
-// brightness; inactive controls fill-4; radius 12 continuous; a 0.5 px line-2 hairline; the
-// dialog shadow when active, a softer one when inactive.
+// edge, centred in a 38 px title bar (52 px with a toolbar); the accent itself, then the accent
+// under black at 18% and 34% (derived from the accent token, so a configured accent reaches
+// them); inactive controls fill-4; radius 12 continuous; a 0.5 px line-2 hairline; the dialog
+// shadow when active, a softer one when inactive. Each control answers presses in a 20 px square
+// around its 12 px light. The controls are not Tab stops (as on macOS); assistive technology
+// reaches them as buttons. Zoom's glyph is the plus, as classic macOS drew zoom (the diagonal
+// arrows are full screen).
 import { useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { x, minus, maximize2 } from "@rouge-kit/icons";
+import { x, minus, plus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
@@ -25,17 +29,14 @@ const Bar = tiwi.view`
   ${{ toolbar: { no: "h-[38px]", yes: "h-[52px]" }, $defaultVariants: { toolbar: "no" } }}
 `;
 const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;
+// The hit area: a 20 px square, transparent, around the light.
+const Hit = tiwi.view`flex items-center justify-center size-5`;
 const Light = tiwi.view`
-  flex items-center justify-center size-3 rounded-full focus-visible:ring-2 ring-focus-ring
-  ${{
-    kind: {
-      close: "text-[#6b4a00] dark:text-[#3d2700] bg-[#f0b100] dark:bg-[#d08700] active:bg-[#c59100] dark:active:bg-[#aa6f00]",
-      minimise: "text-[#553a00] dark:text-[#2e1d00] bg-[#c59100] dark:bg-[#aa6f00] active:bg-[#9e7500] dark:active:bg-[#895900]",
-      zoom: "text-[#3a2800] dark:text-[#1f1300] bg-[#9e7500] dark:bg-[#895900] active:bg-[#7d5c00] dark:active:bg-[#6c4600]",
-    },
-    inactive: "bg-fill-4 dark:bg-fill-4",
-  }}
+  flex items-center justify-center size-3 rounded-full bg-accent text-black/55 active:bg-accent-active
+  ${{ inactive: "bg-fill-4 active:bg-fill-4" }}
 `;
+// A step lower in brightness: the accent under black.
+const Dim = tiwi.view`absolute inset-0 rounded-full ${{ step: { one: "bg-black/18", two: "bg-black/34" } }}`;
 
 export interface WindowFrameProps {
   title: string;
@@ -57,19 +58,25 @@ export interface WindowFrameProps {
 export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimise, onZoom, showGlyphs, width = 480, height = 320, testID }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const glyphs = over || !!showGlyphs;
-  const light = (kind: "close" | "minimise" | "zoom", label: string, icon: typeof x, onPress?: () => void) => (
-    <Light $kind={kind} $inactive={!active && !glyphs} role="button" aria-label={label} focusable onPress={onPress} testID={testID && `${testID}-${kind}`}>
-      {glyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : null}
-    </Light>
-  );
+  const light = (kind: "close" | "minimise" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
+    const off = !active && !glyphs;
+    return (
+      <Hit role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
+        <Light $inactive={off}>
+          {!off && kind !== "close" ? <Dim $step={kind === "minimise" ? "one" : "two"} /> : null}
+          {glyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : null}
+        </Light>
+      </Hit>
+    );
+  };
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
-    <Frame role="dialog" aria-label={title} testID={testID}>
+    <Frame role="window" aria-label={title} testID={testID}>
       <Bar $toolbar={toolbar ? "yes" : "no"}>
-        <view className="flex flex-row items-center gap-2 shrink-0" onHoverChange={setOver} role="group" aria-label="Window controls">
+        <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label="Window controls">
           {light("close", "Close", x, onClose)}
           {light("minimise", "Minimise", minus, onMinimise)}
-          {light("zoom", "Zoom", maximize2, onZoom)}
+          {light("zoom", "Zoom", plus, onZoom)}
         </view>
         {toolbar ? (
           <>

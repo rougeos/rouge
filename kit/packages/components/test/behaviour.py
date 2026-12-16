@@ -48,8 +48,16 @@ def node(a, id):
     return find(a.tree(), id) or {}
 
 
+def walk(n, acc=None):
+    acc = [] if acc is None else acc
+    acc.append(n)
+    for c in n.get("children", []):
+        walk(c, acc)
+    return acc
+
+
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x760")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -61,14 +69,18 @@ def main():
         want = {
             "btn": ("button", "Press me"), "btn-default": ("button", "Default"), "btn-disabled": ("button", "Disabled"),
             "icon-btn": ("button", "Search"), "switch": ("switch", "Wi-Fi"), "checkbox": ("checkbox", "Remember me"),
-            "radios": ("radiogroup", "Size"), "radio-a": ("radio", "Small"), "segments": ("radiogroup", "View"),
-            "segment-one": ("radio", "One"), "field": ("textbox", "Name"), "area": ("textbox", "Notes"),
+            "radios": ("radiogroup", "Size"), "radios-a": ("radio", "Small"), "segments": ("radiogroup", "View"),
+            "segments-one": ("radio", "One"), "field": ("textbox", "Name"), "area": ("textbox", "Notes"),
+            "btn-cancel": ("button", "Cancel"), "mixed": ("checkbox", "Some"), "win": ("window", "Window"),
+            "win-close": ("button", "Close"), "win-zoom": ("button", "Zoom"),
         }
         seen = {k: (find(t, k) or {}).get("role") and ((find(t, k) or {})["role"], (find(t, k) or {}).get("label")) for k in want}
         check("a11y.roles-and-names", all(seen[k] == v for k, v in want.items()), seen)
         check("a11y.disabled-state", "disabled" in node(a, "btn-disabled").get("states", []), node(a, "btn-disabled").get("states"))
-        check("a11y.radio-checked", "checked" in node(a, "radio-a").get("states", []) and "checked" not in node(a, "radio-b").get("states", []),
-              [node(a, "radio-a").get("states"), node(a, "radio-b").get("states")])
+        check("a11y.mixed", "mixed" in json.dumps(node(a, "mixed").get("states", [])), node(a, "mixed").get("states"))
+        check("a11y.default-button", "default" in json.dumps(node(a, "btn-default").get("states", [])), node(a, "btn-default").get("states"))
+        check("a11y.radio-checked", "checked" in node(a, "radios-a").get("states", []) and "checked" not in node(a, "radios-b").get("states", []),
+              [node(a, "radios-a").get("states"), node(a, "radios-b").get("states")])
 
         # Button: activation on release inside, not when released outside.
         click(a, "btn")
@@ -85,15 +97,28 @@ def main():
         click(a, "icon-btn")
         check("icon-button.click", out(a, "icon") == "1", out(a, "icon"))
 
-        # Keyboard: Space and Return press the focused button; Return elsewhere presses the default.
+        # Keyboard (classic macOS): Space presses the focused button; Return presses the default
+        # button whatever has focus; Escape presses the cancel button.
         a.action("btn", "focus")
         key("space")
         check("button.space", out(a, "presses") == "2", out(a, "presses"))
         key("Return")
-        check("button.return-on-focused", out(a, "presses") == "3" and out(a, "defaults") == "0", [out(a, "presses"), out(a, "defaults")])
+        check("button.return-goes-to-default", out(a, "presses") == "2" and out(a, "defaults") == "1", [out(a, "presses"), out(a, "defaults")])
         a.action("switch", "focus")
         key("Return")
-        check("button.default-action", out(a, "defaults") == "1", out(a, "defaults"))
+        check("button.default-action", out(a, "defaults") == "2", out(a, "defaults"))
+        key("Escape")
+        check("button.escape-presses-cancel", out(a, "cancels") == "1", out(a, "cancels"))
+
+        # Window controls: pressable, not Tab stops.
+        click(a, "win-close")
+        check("window.close-click", out(a, "closes") == "1", out(a, "closes"))
+        a.action("btn", "focus")
+        stops = []
+        for _ in range(3):
+            key("shift+Tab")
+            stops += [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+        check("window.controls-not-tab-stops", not any(str(s).startswith("win-") for s in stops), stops)
 
         # Switch and checkbox.
         click(a, "switch")
@@ -134,16 +159,16 @@ def main():
         check("checkbox.space", out(a, "checkbox") == "false", out(a, "checkbox"))
 
         # Radio group: a click selects; arrows move the selection.
-        click(a, "radio-b")
+        click(a, "radios-b")
         check("radio.click", out(a, "radio") == "b", out(a, "radio"))
-        a.action("radio-b", "focus")
+        a.action("radios-b", "focus")
         key("Down")
         check("radio.arrow-selects", out(a, "radio") == "c", out(a, "radio"))
 
         # Segmented control: arrows move focus, Space selects.
-        click(a, "segment-two")
+        click(a, "segments-two")
         check("segmented.click", out(a, "seg") == "two", out(a, "seg"))
-        a.action("segment-two", "focus")
+        a.action("segments-two", "focus")
         key("Right")
         check("segmented.arrow-moves-focus-only", out(a, "seg") == "two", out(a, "seg"))
         key("space")
@@ -155,9 +180,20 @@ def main():
         check("field.typing", out(a, "text") == "Hello", out(a, "text"))
         key("Return")
         # The field uses Return, so the default button does not also run.
-        check("field.return-submits", out(a, "submitted") == "Hello" and out(a, "defaults") == "1", [out(a, "submitted"), out(a, "defaults")])
+        check("field.return-submits", out(a, "submitted") == "Hello" and out(a, "defaults") == "2", [out(a, "submitted"), out(a, "defaults")])
         key("Escape")
-        check("field.escape-cancels", out(a, "cancelled") == "1", out(a, "cancelled"))
+        check("field.escape-cancels", out(a, "cancelled") == "1" and out(a, "cancels") == "1", [out(a, "cancelled"), out(a, "cancels")])
+
+        # Clear button: absent while empty, shown with text, not a Tab stop, clears.
+        check("clear.hidden-when-empty", not find(a.tree(), "search-clear"), bool(find(a.tree(), "search-clear")))
+        click(a, "search")
+        typed("abc")
+        check("clear.shown-with-text", bool(find(a.tree(), "search-clear")), out(a, "search"))
+        key("Tab")
+        focused = [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+        check("clear.not-a-tab-stop", "search-clear" not in focused, focused)
+        click(a, "search-clear")
+        check("clear.clears", out(a, "search") == "" and not find(a.tree(), "search-clear"), out(a, "search"))
         click(a, "area")
         typed("one")
         key("Return")

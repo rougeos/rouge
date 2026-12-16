@@ -9,7 +9,7 @@ const ids = Array.from({ length: N }, (_, i) => i);
 
 export const ManyControls = entry("500 buttons and 500 switches", () => (
   <view className="flex flex-row flex-wrap gap-1" testID="perf-controls">
-    {ids.map((i) => <Button key={`b${i}`} size="compact">{`Item ${i}`}</Button>)}
+    {ids.map((i) => <Button key={`b${i}`} size="small">{`Item ${i}`}</Button>)}
     {ids.map((i) => <Switch key={`s${i}`} label={`Setting ${i}`} defaultChecked={i % 2 === 0} />)}
   </view>
 ), { group: "Components/Performance", size: "1920x1080" });

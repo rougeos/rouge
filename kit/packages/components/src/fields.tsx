@@ -1,34 +1,29 @@
 // TextInput and TextArea (components.md, sections 7 and 8).
 //
-// Fields show focus by their border (line-0 to line-2; a multi-line frame to line-3), never by a
-// ring. Text is the solid ink (fields are opaque surfaces), the placeholder tertiary, selected
+// Fields show focus with the same ring as every control (focus.ts), however focus arrived, as on
+// classic macOS; the border does not change. An invalid field keeps its danger border under the
+// ring (the ring's colour when invalid is a choice put to the owner: `invalidRing`). Text is the solid ink (fields are opaque surfaces), the placeholder tertiary, selected
 // text the accent at 35%. Escape in a field stops at the field.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import type { Icon as IconData } from "@rouge-kit/icons";
+import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced } from "./preview.tsx";
+import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
 
 const Field = tiwi.input`
-  w-full min-w-0 shrink rounded-lg corner-continuous border
-  bg-surface-2 border-line-0 text-primary-solid focus:border-line-2
-  placeholder:text-tertiary selection:bg-selection
+  w-full min-w-0 shrink corner-continuous border
+  bg-surface-2 border-line-0 text-primary-solid focus:ring-2 ring-focus-ring
+  placeholder:text-placeholder selection:bg-selection
   disabled:opacity-disabled
   ${{
     variant: {
       base: "",
-      primary: "caret-accent",
-      light: "bg-fill-2 border-transparent text-primary focus:bg-surface-2 focus:border-line-2",
+      light: "bg-fill-2 border-transparent focus:bg-surface-2",
     },
-    invalid: "border-danger focus:border-danger caret-danger",
-    size: {
-      regular: "h-6.5 px-2 text-xs",
-      large: "h-7 px-2 text-xs",
-      extraLarge: "h-8 px-2 text-sm",
-    },
-    lead: "pl-7",
-    trail: "pr-7",
-    $defaultVariants: { variant: "base", size: "regular" },
+    invalid: "border-danger caret-danger",
+    invalidRing: { accent: "", danger: "ring-danger/50" },
+    $defaultVariants: { variant: "base" },
   }}
 `;
 
@@ -43,42 +38,75 @@ export interface TextInputProps {
   onSubmit?: (text: string) => void;
   /** Escape in the field (it stops there either way). */
   onCancel?: () => void;
-  variant?: "base" | "primary" | "light";
-  size?: "regular" | "large" | "extraLarge";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
+  variant?: "base" | "light";
+  /** The control scale (scale.ts). */
+  size?: ControlSize;
   invalid?: boolean;
   disabled?: boolean;
   secure?: boolean;
   autoFocus?: boolean;
   /** An icon inside the field, before the text (a search glass). */
   leading?: IconData;
-  /** A control or icon inside the field, after the text (a clear button). */
+  /** A control or icon inside the field, after the text. */
   trailing?: ReactNode;
+  /** A clear button inside the field, after the text: shown only while there is text, pressed
+   *  with the pointer only (not a Tab stop, as on macOS; Escape or Command-A and Delete clear
+   *  from the keyboard). Clearing calls `onChange("")`. */
+  clearable?: boolean;
   /** Previews only: show the field focused. */
   forceState?: ("focus")[];
+  /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
+   *  on an invalid field. Default: the accent, as on every control. */
+  invalidRing?: "accent" | "danger";
   testID?: string;
 }
 
 const Slot = tiwi.view`
   absolute top-0 bottom-0 flex flex-row items-center
-  ${{ side: { leading: "left-2 text-tertiary", trailing: "right-0.75" }, off: "opacity-40" }}
+  ${{ side: { leading: "left-2 text-tertiary", trailing: "right-1" }, off: "opacity-disabled" }}
 `;
+// The clear accessory (ours): a fill-4 disc the size of the scale's icon with an 8 pt cross,
+// in a hit area the field's height square.
+const Clear = tiwi.view`flex items-center justify-center`;
+const ClearDisc = tiwi.view`flex items-center justify-center rounded-full bg-fill-4 text-secondary`;
 
-export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, disabled, secure, autoFocus, leading, trailing, forceState, testID }: TextInputProps) {
+// Side padding from the scale; vertical padding centres the line in the field, inside its
+// 1 pt border (borders take room in layout, as in CSS).
+function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: boolean) {
+  const pad = (m.height - 2 - m.line) / 2;
+  const s = controlStyle(m, { gap: false });
+  return { ...s, pt: pad, pb: pad, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
+}
+
+export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
+  const m = useMetrics(size);
+  // With a clear button the field's text is known here, so the button can hide when it is empty.
+  const [own, setOwn] = useState(defaultValue ?? "");
+  const text = value ?? own;
+  const change = (t: string) => { if (value === undefined) setOwn(t); onChange?.(t); };
+  if (clearable && !trailing && text !== "" && !disabled) {
+    trailing = (
+      <Clear role="button" aria-label="Clear" focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
+        <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
+      </Clear>
+    );
+  }
+  const reserve = !!trailing || !!clearable;
   const field = (
     <Field
       $variant={variant}
-      $size={size}
       $invalid={invalid}
-      $lead={!!leading}
-      $trail={!!trailing}
+      $invalidRing={invalid ? invalidRing : "accent"}
+      style={fieldStyle(m, !!leading, reserve)}
       role="textbox"
       aria-label={label}
       aria-invalid={invalid}
-      value={value}
-      defaultValue={defaultValue}
+      value={clearable ? text : value}
+      defaultValue={clearable ? undefined : defaultValue}
       placeholder={placeholder}
-      onChangeText={onChange}
+      onChangeText={clearable ? change : onChange}
       onSubmit={onSubmit}
       keys={["Escape"]}
       onKeyDown={(e) => { if (e.key === "Escape") onCancel?.(); }}
@@ -90,13 +118,13 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
     />
   );
   if (!leading && !trailing) return field;
-  const icon = size === "extraLarge" ? 16 : 14;
+  const icon = m.icon;
   return (
     <view className="w-full min-w-0 shrink">
       {field}
       <IconContext.Provider value={{ size: icon, stroke: 1.75 }}>
         {leading ? (
-          <Slot $side="leading" $off={disabled}>
+          <Slot $side="leading" $off={disabled} style={{ abs: [m.pad, 0, null, 0] }}>
             <Icon icon={leading} />
           </Slot>
         ) : null}
@@ -108,31 +136,28 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
 }
 
 const Area = tiwi.input`
-  w-full min-w-0 shrink rounded-lg corner-continuous border px-2 py-1.5 pr-2
-  bg-surface-2 border-line-0 text-primary-solid focus:border-line-3
-  placeholder:text-tertiary selection:bg-selection disabled:opacity-disabled
-  ${{
-    variant: { base: "", primary: "caret-accent" },
-    size: { regular: "text-xs", large: "text-sm" },
-    $defaultVariants: { variant: "base", size: "large" },
-  }}
+  w-full min-w-0 shrink corner-continuous border py-1.5
+  bg-surface-2 border-line-0 text-primary-solid focus:ring-2 ring-focus-ring
+  placeholder:text-placeholder selection:bg-selection disabled:opacity-disabled
+  ${{ invalid: "border-danger caret-danger" }}
 `;
 
-export interface TextAreaProps extends Omit<TextInputProps, "leading" | "trailing" | "size" | "variant" | "secure" | "invalid"> {
-  variant?: "base" | "primary";
-  size?: "regular" | "large";
-  /** Height bounds in lines; between them it grows with its content, then scrolls. Default 1 and 16. */
+export interface TextAreaProps extends Omit<TextInputProps, "leading" | "trailing" | "clearable" | "size" | "variant" | "secure" | "invalidRing"> {
+  /** The control scale's text size (scale.ts); the area's height follows its lines. */
+  size?: ControlSize;
+  /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and 16. */
   minLines?: number;
   maxLines?: number;
 }
 
-export function TextArea({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "large", minLines = 3, maxLines = 16, disabled, autoFocus, forceState, testID }: TextAreaProps) {
+export function TextArea({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, size = "regular", minLines = 3, maxLines = 16, invalid, disabled, autoFocus, forceState, testID }: TextAreaProps) {
   const forced = useForced(forceState);
-  const line = size === "large" ? 20 : 18;
+  const m = useMetrics(size);
+  const line = m.line;
   return (
     <Area
-      $variant={variant}
-      $size={size}
+      $invalid={invalid}
+      aria-invalid={invalid}
       multiline
       role="textbox"
       aria-label={label}
@@ -147,7 +172,7 @@ export function TextArea({ label, value, defaultValue, placeholder, onChange, on
       autoFocus={autoFocus}
       forceState={forced.forceState}
       testID={testID}
-      style={{ min_h: minLines * line + 14, max_h: maxLines * line + 14 }}
+      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, min_h: minLines * line + 14, max_h: maxLines * line + 14 }}
     />
   );
 }

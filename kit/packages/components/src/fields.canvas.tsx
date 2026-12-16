@@ -1,10 +1,10 @@
 // Text fields and key shortcuts.
 import { entry, variants } from "@rouge-kit/canvas";
-import { search, x } from "@rouge-kit/icons";
+import { search } from "@rouge-kit/icons";
 import { TextInput, TextArea } from "./fields.tsx";
-import { IconButton, Button } from "./Button.tsx";
+import { Button } from "./Button.tsx";
 import { Shortcut } from "./Shortcut.tsx";
-import { Text } from "./layout.tsx";
+import { Column, Text } from "./layout.tsx";
 import { Preview } from "./preview.tsx";
 
 const states: Record<string, { forceState?: "focus"[]; disabled?: boolean; value?: string }> = {
@@ -19,14 +19,19 @@ export const TextInputs = entry("Text input", () => (
     {variants(
       {
         Base: { variant: "base" as const },
-        Primary: { variant: "primary" as const },
         Light: { variant: "light" as const },
         Invalid: { invalid: true },
         "Leading icon": { leading: search },
-        "Trailing button": { trailing: <IconButton icon={x} label="Clear" size="tiny" /> },
+        "Clear button": { clearable: true },
       },
       states,
-      (row, s) => <TextInput label="Name" placeholder="Name" {...row} {...s} />,
+      // A visible label above, as a form gives one; the placeholder is a hint, not the label.
+      (row, s) => (
+        <Column $gap="1">
+          <Text $tone="secondary">Title</Text>
+          <TextInput label="Title" placeholder="Untitled report" {...row} {...s} />
+        </Column>
+      ),
       { columnWidth: 150 },
     )}
   </Preview>
@@ -35,7 +40,7 @@ export const TextInputs = entry("Text input", () => (
 export const InputSizes = entry("Text input sizes, beside buttons", () => (
   <Preview>
     {variants(
-      { Regular: "regular" as const, Large: "large" as const, "Extra large": "extraLarge" as const },
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
       undefined,
       (size) => (
         <view className="flex flex-row items-center gap-2 w-[360px]">
@@ -53,7 +58,8 @@ export const TextAreas = entry("Text area", () => (
     <view className="flex flex-row gap-4">
       <view className="w-[260px]"><TextArea label="Message" placeholder="Write a message" /></view>
       <view className="w-[260px]"><TextArea label="Message" value={"Lines of text that wrap inside the field, to show its line height and its padding against the frame."} forceState={["focus"]} /></view>
-      <view className="w-[200px]"><TextArea label="Notes" size="regular" placeholder="Notes" disabled /></view>
+      <view className="w-[200px]"><TextArea label="Notes" placeholder="Notes" disabled /></view>
+      <view className="w-[200px]"><TextArea label="Notes" value="Not saved: too long." invalid /></view>
     </view>
   </Preview>
 ), { group: "Components/Text area", size: "content" });

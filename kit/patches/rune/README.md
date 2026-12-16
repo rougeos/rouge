@@ -73,3 +73,31 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Who uses it**: `crates/backend-rune/src/surface.rs`, for every surface a producer presents
   premultiplied frames to.
 - **Upstream**: small and opt-in; a candidate to offer upstream.
+
+### Continuous corners: the superellipse corner
+
+- **What**: `corner_continuous` (negative radii) draws a superellipse corner in place of Apple's
+  continuous corner: at a nominal radius r, a quarter of |x|^n + |y|^n = 1 with n = 2^1.5,
+  spanning 1.25 r along each edge (clamped to half the shorter side); a pill (r at least half
+  the shorter side) spans that half with n = 2^1.1. The distance is the superellipse norm's
+  level over its gradient's length, so borders and rings a pixel or two wide stay even. The
+  change is `sd_continuous` in each of its copies (the WGSL of `rune-render`, `rune-paint`,
+  `rune-fx`, `rune-light` and `rune-media`; the CPU painter; `rune-light`'s CPU path;
+  `rune-ref`), the constants `rune-paint`'s build step reads from `clip.wgsl` (`CONTINUOUS_K`,
+  now the curve's reach of 1.25, `CONTINUOUS_N`, `CONTINUOUS_PILL_N`), the ring's radius in
+  `runtime/paint/build/primitives.rs` (a continuous corner's nominal radius grows by the ring's
+  offset over 1.25; a pill's by the offset), and the two test oracles.
+- **Why**: the owner asked for corners whose curvature is continuous and that match the look's
+  curve (`kit/design/tokens.md`, "Corners"). Apple's curve, which Rune drew, sits further in
+  and reaches 1.53 r along each edge; its pill is flattened at the ends, and a ring around it
+  was uneven.
+- **Precompiled shaders**: the macOS Metal libraries (`*.metallib`) were not regenerated (no
+  Metal compiler was available). Rune checks each library against the WGSL it was built from and
+  compiles the WGSL at run time when they differ (the `metal-wgsl-compiler` feature, on by
+  default), so the new curve is drawn on macOS too, at the cost of compiling those shaders at
+  first use and a "precompiled fallback" diagnostic, until `scripts/precompile-metal-shaders.sh`
+  is run on a Mac with Xcode. Rune's own freshness test of the libraries fails on macOS until
+  then. **Known gap**: the precompiled Windows shaders (DXBC) are not regenerated either; to do
+  when Windows becomes a target.
+- **Who uses it**: every element with `corner-continuous` (`kit-backend-rune`).
+- **Upstream**: changes what the continuous corner means; ours only.

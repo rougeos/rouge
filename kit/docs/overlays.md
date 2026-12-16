@@ -16,7 +16,9 @@ backend's business (for Rune, `docs/backend.md`).
   (an overlay asks, it does not close itself).
 - Focus: moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back, without a ring, to where it was when it closes.
-- The leaving popup stays drawn until its exit motion ends.
+- Frame-perfect (owner; D70): an overlay appears complete and placed in the first frame it is
+  drawn, and is gone in the frame after it is removed. No entrance or exit motion, and never a
+  frame with an empty, unsized or misplaced popup.
 - Component states sent from React to the core: expanded, selected, highlighted, invalid (done:
   `docs/protocol.md`, "Props").
 
@@ -57,18 +59,16 @@ and Shift+Tab cycle inside it. With `restore`, focus goes back to the node that 
 without the keyboard ring, when the scope unmounts, unless the user has moved focus elsewhere
 since.
 
-### `cancel_action` (a prop)
+### `cancel_action` (a prop; built)
 
 The pair of `default_action`: Escape presses the node while focus is in the window (or in the
 modal overlay it belongs to), unless a field or an inner overlay uses Escape first. A dialog's
-Cancel button carries it.
+Cancel button carries it. `docs/protocol.md` has it.
 
-### Exit motion
+### No motion
 
-An overlay given an `exit` style (`exit-fade`, `exit-scale`) is kept drawn after the client
-removes it, until the exit motion ends; it no longer takes input. (The enter and exit classes
-exist; what is new is that removal waits for them. Until the fix for changes made by app code
-lands, the motion may jump.)
+Overlays carry no enter or exit styles. Removal is immediate. The press that opens one and the
+frame that shows it are measured (press to first frame) and held to a budget.
 
 ### Highlight tracking (menus and lists)
 
@@ -86,5 +86,7 @@ and sends `{"t": "highlight", "id", "item"}`. Return and Space press the highlig
 `modal_trap`, `autofocus` and `focus_return`; `cancel_action` to `on_escape` on the window's key
 layer; highlight tracking to `key_layer` with the arrow keys and Rune's hover tracking. What the
 renderer does not offer: the `over` side (placing a descendant over the anchor) needs the
-popup's own layout before placement; it can be done in the backend with one measure pass
-(`measure` the target's offset, then anchor with that offset) at the cost of a frame.
+popup's own layout before placement. A measure pass in the backend would cost a frame with the
+popup misplaced, which D70 forbids; it needs the renderer's anchored placement to take an offset
+read from a descendant's layout in the same layout pass (an `anchored_target(key)` in Rune's
+portal placement). Until then the `over` placement is not offered.

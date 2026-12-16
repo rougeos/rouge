@@ -78,13 +78,21 @@ fn convert(v: &Value) -> InspectNode {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let b = v.get("bounds").and_then(Value::as_array);
     let at = |i: usize| b.and_then(|b| b.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let raw = s("role").unwrap_or_default();
+    let mut states: Vec<String> = v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    // The window's default button: a button, with a state that says so.
+    if raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton") {
+        if !states.iter().any(|x| x == "default") { states.push("default".into()) }
+    }
+    // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
+    let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
     InspectNode {
         id: s("key"),
-        role: our_role(&s("role").unwrap_or_default()),
+        role,
         label: s("name"),
         value: s("value"),
         bounds: [at(0), at(1), at(2), at(3)],
-        states: v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+        states,
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
     }
 }

@@ -10,6 +10,9 @@ pub struct Theme {
     pub vars: HashMap<String, String>,
     /// Utility name -> its declarations, in order.
     pub utilities: HashMap<String, Vec<(String, String)>>,
+    /// Tokens that are not colours and still differ in dark: custom properties in a
+    /// `@media (prefers-color-scheme: dark)` block (the theme's disabled fade).
+    pub dark: HashMap<String, String>,
 }
 
 fn strip_comments(s: &str) -> String {
@@ -56,7 +59,23 @@ impl Theme {
             }
             if css[i..].starts_with("@keyframes") || css[i..].starts_with("@media") {
                 let open = match css[i..].find('{') { Some(o) => i + o, None => break };
-                i = matching(&css, open) + 1;
+                let close = matching(&css, open);
+                let query: String = css[i + 6..open].chars().filter(|c| !c.is_whitespace()).collect();
+                if css[i..].starts_with("@media") && query == "(prefers-color-scheme:dark)" {
+                    let body = &css[open + 1..close];
+                    let mut k = 0;
+                    while let Some(at) = body[k..].find("--") {
+                        let st = k + at;
+                        let Some(c) = body[st..].find(':') else { break };
+                        let end = body[st + c..].find([';', '}']).map(|e| st + c + e).unwrap_or(body.len());
+                        let name = body[st..st + c].trim().to_string();
+                        if !name.contains(' ') {
+                            self.dark.insert(name, body[st + c + 1..end].split_whitespace().collect::<Vec<_>>().join(" "));
+                        }
+                        k = end;
+                    }
+                }
+                i = close + 1;
                 continue;
             }
             if css[i..].starts_with("--") && (i == 0 || matches!(b[i - 1], b'{' | b';' | b' ' | b'\n' | b'\t')) {

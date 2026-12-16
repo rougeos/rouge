@@ -1,0 +1,15 @@
+// The one focus treatment (kit/design/tokens.md, "focus-ring"): a 2 px ring in the accent at 50%
+// (light and dark values in theme.css, `--color-focus-ring`), no offset, following the shape's
+// corners. Every focusable component writes exactly one of these two class strings in its
+// template; test/style-rules.test.mjs fails on any other focus style, and test/checks.mjs
+// measures the drawn ring (colour, width, offset) on every focusable control.
+//
+// Style templates are compiled from their literal text, so the strings are repeated in the
+// templates rather than interpolated; these constants are what the rules test compares them with.
+
+/** Controls (buttons, toggles, segments): the ring shows for keyboard focus only. A segment adds
+ *  `ring-inset`, so its ring is drawn inside it and does not cover the track's edge. */
+export const FOCUS_RING = "focus-visible:ring-2 ring-focus-ring";
+
+/** Text fields: the same ring, shown however focus arrived (a click too), as on classic macOS. */
+export const FIELD_FOCUS_RING = "focus:ring-2 ring-focus-ring";

@@ -1,0 +1,74 @@
+// The one focus treatment (focus.ts) on every focusable component, each forced focused, for
+// test/checks.mjs to measure the drawn ring (colour, width, offset) on all of them; and the choice
+// of ring colour for an invalid field.
+import { entry } from "@rouge-kit/canvas";
+import { Preview } from "./preview.tsx";
+import { tiwi } from "@rouge-kit/style";
+import * as icons from "@rouge-kit/icons";
+import { Column, Row, Text } from "./layout.tsx";
+import { Button, IconButton } from "./Button.tsx";
+import { Switch, Checkbox, RadioGroup, SegmentedControl } from "./toggles.tsx";
+import { TextInput, TextArea } from "./fields.tsx";
+
+const Stage = tiwi.view`flex flex-col gap-6 p-6`;
+const Cell = tiwi.view`flex flex-col items-start gap-2`;
+const Wide = tiwi.view`w-[200px]`;
+
+export const FocusRing = entry("Focus ring", () => (
+  <Preview><Stage>
+    <Row $gap="6" $align="start">
+      <Cell><Text $tone="secondary">Button</Text><Button forceState={["focus"]}>Save</Button></Cell>
+      <Cell><Text $tone="secondary">Primary</Text><Button variant="primary" forceState={["focus"]}>Save</Button></Cell>
+      <Cell><Text $tone="secondary">Icon button</Text><IconButton icon={icons.settings} label="Settings" forceState={["focus"]} /></Cell>
+      <Cell><Text $tone="secondary">Switch</Text><Switch label="Wi-Fi" defaultChecked forceState={["focus"]} /></Cell>
+      <Cell><Text $tone="secondary">Checkbox</Text><Checkbox label="Remember" defaultChecked forceState={["focus"]}>Remember</Checkbox></Cell>
+    </Row>
+    <Row $gap="6" $align="start">
+      <Cell><Text $tone="secondary">Radio</Text><RadioGroup label="Size" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "Small" }]} /></Cell>
+      <Cell><Text $tone="secondary">Segmented control</Text><SegmentedControl label="View" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "List" }]} /></Cell>
+    </Row>
+    <Row $gap="6" $align="start">
+      <Cell><Text $tone="secondary">Text input</Text><Wide><TextInput label="Name" value="Quarterly report" forceState={["focus"]} /></Wide></Cell>
+      <Cell><Text $tone="secondary">Text area</Text><Wide><TextArea label="Notes" value="Two lines of text in the area." minLines={2} forceState={["focus"]} /></Wide></Cell>
+    </Row>
+  </Stage></Preview>
+), { group: "Components/Focus", size: "content" });
+
+// Invalid and focused: the danger border stays under the ring either way; the choice is the ring.
+export const InvalidFocus = entry("Text input: invalid and focused", () => (
+  <Preview><Stage>
+    <Row $gap="6" $align="start">
+      {([
+        ["A · accent ring (as every control)", "accent"],
+        ["B · danger ring (danger at 50%)", "danger"],
+      ] as const).map(([name, ring]) => (
+        <Column key={ring} $gap="2">
+          <Text $weight="medium">{name}</Text>
+          <Wide><TextInput label={`Email, ${ring} ring`} value="name@example" invalid invalidRing={ring} forceState={["focus"]} /></Wide>
+          <Wide><TextInput label={`Email, ${ring} ring, not focused`} value="name@example" invalid invalidRing={ring} /></Wide>
+        </Column>
+      ))}
+    </Row>
+  </Stage></Preview>
+), { group: "Components/Focus", size: "content" });
+
+// Focus ring: choose. The same 2 pt ring on a button and a field shape, in three colours; contrast
+// against white (light) and the window (dark) in each label. A is the token today.
+const RING_CHOICES = [
+  ["Before · accent at 50%", "1.4:1 light, 2.5:1 dark", "ring-[rgb(240_177_0/0.5)] dark:ring-[rgb(208_135_0/0.5)]"],
+  ["A · accent darkened (#b47a00; dark: the light accent #f0b100)", "3.7:1 light, about 9:1 dark", "ring-[#b47a00] dark:ring-[#f0b100]"],
+  ["B · accent-active (#956c00; dark: a paler yellow #ffd666)", "4.8:1 light, about 12:1 dark", "ring-[#956c00] dark:ring-[#ffd666]"],
+] as const;
+const ShapeButton = tiwi.view`flex flex-row items-center h-6.5 px-2 rounded-lg corner-continuous bg-fill-2 ring-2 ring-focus-ring`;
+const ShapeField = tiwi.view`flex flex-row items-center w-40 h-6.5 px-2 rounded-lg corner-continuous border bg-surface-2 border-line-0 ring-2 ring-focus-ring`;
+export const RingChoice = entry("Focus ring: choose", () => (
+  <Preview><Stage>
+    {RING_CHOICES.map(([name, contrast, cls]) => (
+      <Row key={name} $gap="6">
+        <Column $gap="0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{contrast}</Text></Column>
+        <ShapeButton className={cls}><Text>Save</Text></ShapeButton>
+        <ShapeField className={cls}><Text $tone="secondary">Name</Text></ShapeField>
+      </Row>
+    ))}
+  </Stage></Preview>
+), { group: "Components/Focus", size: "content" });

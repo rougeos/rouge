@@ -33,7 +33,7 @@ let notifyNext = false;
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
 
-export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
+export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
 const presentedWaiters = new Map<number, (ms: number) => void>();
 const commitListeners = new Set<(seq: number) => void>();
 
@@ -129,7 +129,8 @@ export function toWire(type: string, p: Props): Props {
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
   const checked = p["aria-checked"] ?? p.checked;
-  if (checked != null) w.checked = !!checked;
+  if (checked === "mixed") { w.checked = true; w.mixed = true; }
+  else if (checked != null) w.checked = !!checked;
   if (p.disabled || p["aria-disabled"]) w.disabled = true;
   if (p.focusable != null) w.focusable = !!p.focusable;
   // Component states: they select the style's state variants and are reported to assistive
@@ -143,6 +144,7 @@ export function toWire(type: string, p: Props): Props {
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;
+  if (p.cancelAction) w.cancel_action = true;
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
   if (type === "text") {
@@ -398,6 +400,7 @@ const hostConfig: any = {
   getPublicInstance: (i: Instance) => i,
   prepareForCommit: () => {
     commitStart = performance.now();
+    stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
     return null;
   },

@@ -33,7 +33,7 @@ export const Buttons = entry("Button", () => (
 export const ButtonSizes = entry("Button sizes", () => (
   <Preview>
     {variants(
-      { Compact: "compact" as const, Regular: "regular" as const, Large: "large" as const, "Extra large": "extraLarge" as const },
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
       { Base: { variant: "base" as const }, Primary: { variant: "primary" as const }, Icon: { variant: "base" as const, icon: plus }, Pill: { variant: "base" as const, pill: true } },
       (size, col) => <Button size={size} {...col}>Continue</Button>,
       { columnWidth: 120 },
@@ -62,7 +62,7 @@ export const IconButtons = entry("Icon button", () => (
 export const IconButtonSizes = entry("Icon button sizes", () => (
   <Preview>
     {variants(
-      { Tiny: "tiny" as const, Small: "small" as const, Regular: "regular" as const, Large: "large" as const, "Extra large": "extraLarge" as const },
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
       { Base: {}, Pressed: { forceState: ["press"] as ForcedState[] }, Primary: { variant: "primary" as const }, Round: { round: true } },
       (size, col) => <IconButton icon={plus} label="Add" size={size} {...col} />,
       { columnWidth: 72 },
@@ -86,7 +86,7 @@ export const IconButtonResting = entry("Icon button at rest: choose", () => (
           <IconButton icon={panelLeft} label="Sidebar" {...row} {...col} />
           <IconButton icon={search} label="Search" {...row} />
           <IconButton icon={share} label="Share" {...row} />
-          <IconButton icon={star} label="Favourite" {...row} selected filled />
+          <IconButton icon={star} label="Favourite" {...row} checked iconFilled />
           <IconButton icon={ellipsis} label="More" {...row} />
         </ToolbarGroup>
       ),
@@ -104,13 +104,14 @@ export const Groups = entry("Button group and toolbar group", () => (
   <Preview>
     <view className="flex flex-col gap-6">
       <ButtonGroup>
-        <Button variant="light">Cancel</Button>
+        <Button variant="light" isCancel>Cancel</Button>
         <Button>Duplicate</Button>
-        <Button variant="primary" isDefault>Save</Button>
+        <Button isDefault>Save</Button>
       </ButtonGroup>
+      {/* A destructive action is never the default: Return keeps the safe choice. */}
       <ButtonGroup>
-        <Button size="extraLarge" variant="light">Cancel</Button>
-        <Button size="extraLarge" variant="primary" isDefault>Delete</Button>
+        <Button size="large">Delete</Button>
+        <Button size="large" isDefault isCancel>Cancel</Button>
       </ButtonGroup>
       <ToolbarGroup label="Formatting">
         <IconButton icon={plus} label="New" />

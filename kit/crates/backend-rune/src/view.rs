@@ -402,7 +402,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
-    if let Some(c) = p.checked {
+    if p.mixed {
+        e = e.checked_mixed()
+    } else if let Some(c) = p.checked {
         e = e.checked(c)
     }
     if p.disabled {
@@ -426,6 +428,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.default_action {
         e = e.default_button()
+    }
+    // Escape presses the cancel button, unless an open popup or a field uses Escape first.
+    if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
+        e = e.on_escape(move |_h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id });
+            tx.live_only();
+        });
     }
     if p.focus_group {
         e = e.focus_group();
@@ -454,12 +463,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.focusable(f)
     }
     if p.listens(listen::PRESS) {
-        // Return presses a focused button; on a switch, checkbox or radio it is left to the
-        // window's default action, as on macOS (Space toggles those).
-        if !matches!(p.role, Some(Role::Switch | Role::Checkbox | Role::Radio)) {
+        // Classic macOS: Return belongs to the window's default button whatever has focus, and
+        // Space presses the focused control. Only a link, a menu item or a list option takes
+        // Return itself (a field with a submit handler and multi-line text decide in the field).
+        if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
         }
-        e = e.focusable(true).on_press(move |_h: &mut Host, tx: &mut Tx| {
+        // Pressable things are Tab stops unless the app says otherwise (`focusable: false`: the
+        // window controls, a field's clear button; still pressed by pointer and assistive
+        // technology).
+        if p.focusable != Some(false) {
+            e = e.focusable(true)
+        }
+        e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
             emit(Event::Press { id });
             tx.live_only();
         });

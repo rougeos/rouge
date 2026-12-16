@@ -217,6 +217,8 @@ impl Resolver {
     fn spacing(&self, v: &str) -> Option<f64> {
         if v == "px" { return Some(1.0) }
         if let Some(a) = arbitrary(v) { return eval_num(&a).filter(|n| n.unit == "px" || n.unit.is_empty()).map(|n| n.n) }
+        // A named value from the theme (`h-control-regular`: `--spacing-control-regular`).
+        if v.starts_with(|c: char| c.is_ascii_alphabetic()) { return self.named_px(&format!("--spacing-{v}")) }
         let k: f64 = v.parse().ok()?;
         if (k * 4.0).fract() != 0.0 || k < 0.0 { return None }
         let unit = eval_num(self.theme.var("--spacing")?)?;
@@ -839,6 +841,21 @@ impl Resolver {
                 Some(g) => g.1.push((cls.into(), ds)),
                 None => groups.push((key, vec![(cls.into(), ds)])),
             }
+            // An opacity token with a dark value: the same class under `dark:` with that value,
+            // first in its group so a `dark:` class the author wrote still wins.
+            let dark = (!path.contains(&"dark") && utility.starts_with("opacity-"))
+                .then(|| self.theme.dark.get(&format!("--{utility}")))
+                .flatten()
+                .and_then(|v| eval_num(v))
+                .map(|t| if t.unit == "%" { t.n / 100.0 } else { t.n });
+            if let Some(o) = dark {
+                let dkey = std::iter::once("dark").chain(path.iter().copied()).collect::<Vec<_>>().join(".");
+                let item = (cls.to_string(), vec![D::Set("opacity", n(o))]);
+                match groups.iter_mut().find(|g| g.0 == dkey) {
+                    Some(g) => g.1.insert(0, item),
+                    None => groups.push((dkey, vec![item])),
+                }
+            }
         }
         groups.sort_by_key(|g| if g.0.is_empty() { 0 } else { g.0.split('.').count() });
         let mut style = Map::new();
@@ -926,12 +943,12 @@ impl Resolver {
             if boxed && (touched("ring_w") || touched("ring_color")) {
                 let w = vars.get("ring_w").and_then(|v| v.as_f64());
                 if let Some(w) = w && w > 0.0 {
-                    if vars.get("ring_inset").is_some() {
-                        issues.push(Issue { cls: first.clone(), message: "not supported: inset rings".into() });
-                    } else if vars.get("ring_offset").and_then(|v| v.as_f64()).is_some_and(|o| o > 0.0) {
+                    // An inset ring is drawn inside the edge: offset by minus its width.
+                    let inset = vars.get("ring_inset").is_some();
+                    if vars.get("ring_offset").and_then(|v| v.as_f64()).is_some_and(|o| o > 0.0) {
                         issues.push(Issue { cls: first.clone(), message: "not supported: ring offsets".into() });
                     } else { match vars.get("ring_color") {
-                        Some(c) => { part.insert("ring".into(), json!([w, 0.0, c])); }
+                        Some(c) => { part.insert("ring".into(), json!([w, if inset { -w } else { 0.0 }, c])); }
                         None => issues.push(Issue { cls: first.clone(), message: "not supported: a shadow or ring in currentColor (give it a colour)".into() }),
                     } }
                 }

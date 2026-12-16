@@ -12,7 +12,7 @@ export type CompiledStyle = Readonly<Record<string, unknown>>;
 
 export type Role =
   | "button" | "checkbox" | "switch" | "list" | "listitem" | "heading" | "link" | "tab" | "tablist" | "tabpanel"
-  | "textbox" | "status" | "dialog" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
+  | "textbox" | "status" | "dialog" | "window" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
   | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip";
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
@@ -40,7 +40,8 @@ export interface BaseProps {
   id?: string;
   role?: Role;
   "aria-label"?: string;
-  "aria-checked"?: boolean;
+  /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
+  "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
   /** A toggle button's state (reported as checked; selects `checked:` styles). */
   "aria-pressed"?: boolean;
@@ -60,6 +61,8 @@ export interface BaseProps {
   focusFollows?: boolean;
   /** The window's default action: Return presses it unless the focused control uses Return. */
   defaultAction?: boolean;
+  /** The window's cancel action: Escape presses it unless a popup or the focused field uses Escape. */
+  cancelAction?: boolean;
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
