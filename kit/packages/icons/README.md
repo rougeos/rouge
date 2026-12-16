@@ -1,0 +1,45 @@
+# @rouge-kit/icons
+
+The icon set of the app framework (D68): every icon of [Lucide](https://lucide.dev) at a pinned version, with filled twins we draw ourselves and our own drawings where Lucide's fall short. One export per icon, so an app pays only for the icons it imports.
+
+```tsx
+import { folder, chevronDown } from "@rouge-kit/icons";
+import { Icon } from "@rouge-kit/components";
+
+<Icon icon={folder} filled />      // the filled twin: folder has one
+<Icon icon={chevronDown} />
+<Icon icon={chevronDown} filled /> // a type error: chevronDown has no filled twin
+```
+
+## What an icon is
+
+Path data on a 24 unit grid, in SVG path syntax: `o`, the outline, stroked with round caps and joins at the width the containing control chooses; and `f`, when the icon has one, the filled twin, filled with non-zero winding and drawn without a stroke. An icon with a filled twin has the type `FilledIcon`, so asking for a missing twin fails when the code is type-checked; nothing falls back silently to the outline.
+
+## Where each drawing comes from
+
+`manifest.json` lists every icon with the source of its outline and of its filled twin. Three sources, in order of precedence for a name:
+
+| Source | Where | What |
+|---|---|---|
+| Our overrides | `kit/design/icons/overrides/<name>.svg`, `<name>.filled.svg` | Our own drawings, replacing Lucide's icon of the same name. Today: `plus` and `x` (longer strokes), `message-circle` (the bubble raised to the grid's centre, outline and filled). |
+| Our filled twins | `kit/design/icons/lucide-filled/svg/`, built from `twins.mjs` | Filled forms of Lucide's shapes, constructed from Lucide's own geometry (36 today). Improve a twin by changing its construction in `twins.mjs`, not its output. |
+| Lucide | `lucide-static`, at the version pinned in `scripts/generate.mjs` | Every other outline. |
+
+The SVG files and the manifest are the source of truth; `src/index.ts` is derived from them and is not edited by hand. Other generators (the Rust interface's, later) read the same files.
+
+## Names
+
+Names are Lucide's (`chevron-down`), exported in camel case (`chevronDown`; a name starting with a digit gets a leading `i`, a reserved word a trailing `Icon`: `deleteIcon`). Names are stable: an override keeps the name of the icon it replaces, and Lucide's older names, which it keeps as aliases, are exported too and point at the same icon. Moving to a new Lucide version is a deliberate change: update the pin, run the generator, and check the twins against the new outlines.
+
+## Generating
+
+```sh
+npm install                    # brings lucide-static at the pinned version
+npm run generate -w @rouge-kit/icons
+```
+
+The generator stops with a list of problems rather than writing a partial set: an outline it cannot read, a twin named in `twins.mjs` whose output is missing, two names with the same export.
+
+## Licence
+
+Lucide's drawings, and the twins and overrides derived from them, are under Lucide's ISC licence, in `LICENSE-lucide` and at the top of `src/index.ts`. The rest of the package is under the framework's licence.

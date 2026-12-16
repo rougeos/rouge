@@ -8,7 +8,7 @@ import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", icon: "icon" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -99,6 +99,7 @@ function flush() {
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
+  ["onKeyDown", 512],
 ];
 
 function toWire(type: string, p: Props): Props {
@@ -117,6 +118,19 @@ function toWire(type: string, p: Props): Props {
   if (checked != null) w.checked = !!checked;
   if (p.disabled || p["aria-disabled"]) w.disabled = true;
   if (p.focusable != null) w.focusable = !!p.focusable;
+  // Component states: they select the style's state variants and are reported to assistive
+  // technology. A toggle button's pressed state is its checked state.
+  if (p["aria-pressed"] != null && w.checked == null) w.checked = !!p["aria-pressed"];
+  if (p["aria-expanded"] ?? p.expanded) w.expanded = true;
+  if (p["aria-selected"] ?? p.selected) w.selected = true;
+  if (p.highlighted) w.highlighted = true;
+  if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
+  if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
+  if (p.focusGroup) w.focus_group = true;
+  if (p.focusFollows) w.focus_follows = true;
+  if (p.defaultAction) w.default_action = true;
+  if (p.keys?.length) w.keys = p.keys;
+  if (p.forceState?.length) w.force = p.forceState;
   if (type === "text") {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
@@ -126,6 +140,11 @@ function toWire(type: string, p: Props): Props {
     if (p.secure) w.secure = true;
     if (p.multiline) w.multiline = true;
     if (p.autoFocus) w.autofocus = true;
+  }
+  if (type === "icon") {
+    if (p.glyph) w.glyph = p.glyph;
+    if (p.stroke != null) w.stroke = p.stroke;
+    if (p.filled) w.filled = true;
   }
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
   if (p.layout) w.layout = true;
@@ -244,6 +263,7 @@ function dispatch(json: string) {
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "range": instantly(() => p.onRange?.(m.first, m.last)); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);
@@ -260,7 +280,7 @@ function dispatch(json: string) {
 
 function create(type: string, props: Props): HostNode {
   const kind = KINDS[type];
-  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll or vlist)`);
+  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
   node.wire = toWire(type, props);

@@ -62,6 +62,9 @@ fn our_role(rune: &str) -> String {
         "scrollview" => "scroll".into(),
         "image" => "image".into(),
         "genericcontainer" | "group" | "window" | "pane" => "group".into(),
+        "defaultbutton" => "button".into(),
+        "radiobutton" => "radio".into(),
+        "menuitemcheckbox" | "menuitemradio" => "menuitem".into(),
         other => {
             let r = Role::parse(other);
             r.name().into()

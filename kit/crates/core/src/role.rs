@@ -28,6 +28,11 @@ pub enum Role {
     Radio,
     Option,
     ListBox,
+    RadioGroup,
+    Slider,
+    Menu,
+    MenuItem,
+    Tooltip,
     /// Not exposed to assistive technology.
     None,
     /// A generic container; also what an unknown role becomes.
@@ -60,6 +65,11 @@ impl Role {
             "radio" => Role::Radio,
             "option" => Role::Option,
             "listbox" => Role::ListBox,
+            "radiogroup" => Role::RadioGroup,
+            "slider" => Role::Slider,
+            "menu" => Role::Menu,
+            "menuitem" => Role::MenuItem,
+            "tooltip" => Role::Tooltip,
             "none" => Role::None,
             _ => Role::Group,
         }
@@ -91,6 +101,11 @@ impl Role {
             Role::Radio => "radio",
             Role::Option => "option",
             Role::ListBox => "listbox",
+            Role::RadioGroup => "radiogroup",
+            Role::Slider => "slider",
+            Role::Menu => "menu",
+            Role::MenuItem => "menuitem",
+            Role::Tooltip => "tooltip",
             Role::None => "none",
             Role::Group => "group",
         }

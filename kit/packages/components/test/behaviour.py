@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Behaviour and accessibility of the components, with real pointer and keyboard input in a
+headless session, read back through our inspect interface (test/app/main.tsx is the app).
+
+    packages/components/test/behaviour.sh     # builds the app, starts a session, runs this
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
+"""
+import json, os, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from kitapp import App, find, centre, pointer  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, seen):
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    if not ok:
+        failures.append(name)
+
+
+def key(*names):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", *names], check=True, timeout=10)
+    time.sleep(0.25)
+
+
+def typed(text):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
+    time.sleep(0.3)
+
+
+def out(a, name):
+    n = find(a.tree(), f"out-{name}")
+    return n and n.get("label")
+
+
+def click(a, id):
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.25)
+
+
+def node(a, id):
+    return find(a.tree(), id) or {}
+
+
+def main():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x760")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+
+        # Accessibility: roles, names and states.
+        t = a.tree()
+        want = {
+            "btn": ("button", "Press me"), "btn-default": ("button", "Default"), "btn-disabled": ("button", "Disabled"),
+            "icon-btn": ("button", "Search"), "switch": ("switch", "Wi-Fi"), "checkbox": ("checkbox", "Remember me"),
+            "radios": ("radiogroup", "Size"), "radio-a": ("radio", "Small"), "segments": ("radiogroup", "View"),
+            "segment-one": ("radio", "One"), "field": ("textbox", "Name"), "area": ("textbox", "Notes"),
+        }
+        seen = {k: (find(t, k) or {}).get("role") and ((find(t, k) or {})["role"], (find(t, k) or {}).get("label")) for k in want}
+        check("a11y.roles-and-names", all(seen[k] == v for k, v in want.items()), seen)
+        check("a11y.disabled-state", "disabled" in node(a, "btn-disabled").get("states", []), node(a, "btn-disabled").get("states"))
+        check("a11y.radio-checked", "checked" in node(a, "radio-a").get("states", []) and "checked" not in node(a, "radio-b").get("states", []),
+              [node(a, "radio-a").get("states"), node(a, "radio-b").get("states")])
+
+        # Button: activation on release inside, not when released outside.
+        click(a, "btn")
+        check("button.click", out(a, "presses") == "1", out(a, "presses"))
+        x, y = centre(a, "btn")
+        pointer("move", int(x), int(y))
+        pointer("down")
+        pointer("move", int(x), int(y) + 60)
+        pointer("up")
+        time.sleep(0.25)
+        check("button.release-outside-cancels", out(a, "presses") == "1", out(a, "presses"))
+        click(a, "btn-disabled")
+        check("button.disabled-ignores-click", out(a, "disabled") == "0", out(a, "disabled"))
+        click(a, "icon-btn")
+        check("icon-button.click", out(a, "icon") == "1", out(a, "icon"))
+
+        # Keyboard: Space and Return press the focused button; Return elsewhere presses the default.
+        a.action("btn", "focus")
+        key("space")
+        check("button.space", out(a, "presses") == "2", out(a, "presses"))
+        key("Return")
+        check("button.return-on-focused", out(a, "presses") == "3" and out(a, "defaults") == "0", [out(a, "presses"), out(a, "defaults")])
+        a.action("switch", "focus")
+        key("Return")
+        check("button.default-action", out(a, "defaults") == "1", out(a, "defaults"))
+
+        # Switch and checkbox.
+        click(a, "switch")
+        check("switch.click", out(a, "switch") == "true" and "checked" in node(a, "switch").get("states", []), [out(a, "switch"), node(a, "switch").get("states")])
+        a.action("switch", "focus")
+        key("space")
+        check("switch.space", out(a, "switch") == "false", out(a, "switch"))
+        click(a, "checkbox")
+        check("checkbox.click", out(a, "checkbox") == "true", out(a, "checkbox"))
+        a.action("checkbox", "focus")
+        key("space")
+        check("checkbox.space", out(a, "checkbox") == "false", out(a, "checkbox"))
+
+        # Radio group: a click selects; arrows move the selection.
+        click(a, "radio-b")
+        check("radio.click", out(a, "radio") == "b", out(a, "radio"))
+        a.action("radio-b", "focus")
+        key("Down")
+        check("radio.arrow-selects", out(a, "radio") == "c", out(a, "radio"))
+
+        # Segmented control: arrows move focus, Space selects.
+        click(a, "segment-two")
+        check("segmented.click", out(a, "seg") == "two", out(a, "seg"))
+        a.action("segment-two", "focus")
+        key("Right")
+        check("segmented.arrow-moves-focus-only", out(a, "seg") == "two", out(a, "seg"))
+        key("space")
+        check("segmented.space-selects", out(a, "seg") == "three", out(a, "seg"))
+
+        # Text field: typing, Return submits, Escape cancels and stops at the field.
+        click(a, "field")
+        typed("Hello")
+        check("field.typing", out(a, "text") == "Hello", out(a, "text"))
+        key("Return")
+        # The field uses Return, so the default button does not also run.
+        check("field.return-submits", out(a, "submitted") == "Hello" and out(a, "defaults") == "1", [out(a, "submitted"), out(a, "defaults")])
+        key("Escape")
+        check("field.escape-cancels", out(a, "cancelled") == "1", out(a, "cancelled"))
+        click(a, "area")
+        typed("one")
+        key("Return")
+        typed("two")
+        check("textarea.multiline", out(a, "area") == "7", [out(a, "area"), out(a, "defaults")])
+    finally:
+        a.stop()
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

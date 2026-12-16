@@ -485,6 +485,13 @@ pub struct Style {
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,
+    // Text fields (not inherited)
+    /// The insertion caret's colour.
+    pub caret: Option<ColorValue>,
+    /// The placeholder's colour.
+    pub ph: Option<ColorValue>,
+    /// The selected text's background.
+    pub sel: Option<ColorValue>,
     // Motion
     pub motion: Option<Motion>,
     /// The curve the entrance and exit play on, when it is one no spring draws (ease-in,
@@ -545,7 +552,7 @@ impl Style {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur rot scale off clip ring size weight lh lhr tracking color italic mono liga align truncate
-            wrap_text lines select motion presence enter exit loop_ group);
+            wrap_text lines select caret ph sel motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
             dark sm md lg xl xxl);
     }
@@ -581,6 +588,28 @@ impl Style {
             *l = l.in_window(env.width, env.height)
         }
         s
+    }
+
+    /// A resolved style painted as if in the interaction states `f` forces: the press part
+    /// merged into the base; for focus, the focus part merged and the focus ring returned, to be
+    /// drawn as a ring that always shows (keyboard focus's ring when there is one).
+    pub fn forced(&self, f: crate::props::Forced) -> (Style, Option<Ring>) {
+        let mut s = self.clone();
+        let mut ring = None;
+        if f.focus {
+            if let Some(p) = &self.focus {
+                let mut p = (**p).clone();
+                ring = p.ring.take();
+                s.merge(&p);
+            }
+            if let Some(r) = self.focus_visible.as_ref().and_then(|p| p.ring) {
+                ring = Some(r);
+            }
+        }
+        if f.press && let Some(p) = &self.press {
+            s.merge(p)
+        }
+        (s, ring)
     }
 
     /// Whether a length here, or in a conditional part, is relative to the window, so the

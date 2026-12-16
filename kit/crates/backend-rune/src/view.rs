@@ -10,11 +10,12 @@ use kit_core::NodeId;
 use kit_core::props::{Axis, BindTarget};
 use kit_core::protocol::{Batch, Event, Kind, listen};
 use kit_core::role::Role;
-use kit_core::style::{Direction, Env, Inherited, Style, single_line_input_padding};
+use kit_core::style::{Direction, Env, Inherited, Length, Style, single_line_input_padding};
 use kit_core::theme;
 use kit_core::tree::{Effect, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
+use crate::icons;
 use crate::live::{Slot, scalar, shared};
 use crate::motion;
 use kit_core::motion::Curve;
@@ -162,7 +163,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(s) = &p.style {
         st.merge(s)
     }
-    let mut st = st.resolve(&env, p.states());
+    let (mut st, forced_ring) = st.resolve(&env, p.states()).forced(p.forced());
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     if n.kind == Kind::Input
@@ -239,6 +240,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
             paint::apply_text(e, &st, &inh2, dark)
         }
+        Kind::Icon => {
+            // The glyph's box is its style's size (the containing control sets it), or the text size.
+            let size = match st.w {
+                Some(Length::Points(w)) => w,
+                _ => ts.size,
+            };
+            let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+            match &p.glyph {
+                Some(g) => rune::icon(icons::drawing(g, p.stroke.unwrap_or(2.0), p.filled), size).color(color(c)),
+                None => el().size(size, size),
+            }
+        }
         Kind::Input => {
             let fallback;
             let edit = match h.editors.get(&id) {
@@ -251,14 +264,26 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let mut e = text_input(edit, paint::text_style(&ts));
             e = paint::apply_text(e, &st, &inh2, dark);
             if let Some(ph) = &p.placeholder {
-                let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark));
-                e = e.placeholder(ph.as_str(), color(c).alpha(theme::PLACEHOLDER_ALPHA));
+                let c = match &st.ph {
+                    Some(c) => color(c.resolve(dark)),
+                    None => color(inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark))).alpha(theme::PLACEHOLDER_ALPHA),
+                };
+                e = e.placeholder(ph.as_str(), c);
+            }
+            if let Some(c) = &st.caret {
+                e = e.caret_color(color(c.resolve(dark)))
+            }
+            if let Some(c) = &st.sel {
+                e = e.selection_color(color(c.resolve(dark)))
             }
             if p.secure {
                 e = e.secure()
             }
             if !p.multiline {
                 e = e.single_line()
+            } else {
+                // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
+                e = e.return_inserts_newline(true)
             }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
                 let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
@@ -285,6 +310,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.test_id(n.key.clone())
     }
     e = paint::apply(e, &st, dark);
+    if let Some(r) = forced_ring {
+        // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
+        e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
+    }
     let plan = kit_core::motion::plan(p, &st, flow);
     e = motion::apply(e, &plan, p.matched.is_some());
     if let Some(m) = &p.matched {
@@ -365,11 +394,58 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.disabled {
         e = e.disabled(true)
     }
+    if let Some(kind) = p.popup.as_deref() {
+        e = e
+            .has_popup(match kind {
+                "listbox" => rune::HasPopup::Listbox,
+                "dialog" => rune::HasPopup::Dialog,
+                "tree" => rune::HasPopup::Tree,
+                "grid" => rune::HasPopup::Grid,
+                _ => rune::HasPopup::Menu,
+            })
+            .expanded(p.expanded)
+    } else if p.expanded {
+        e = e.expanded(true)
+    }
+    if p.invalid {
+        e = e.invalid(true)
+    }
+    if p.default_action {
+        e = e.default_button()
+    }
+    if p.focus_group {
+        e = e.focus_group();
+        if p.focus_follows {
+            e = e.focus_follows()
+        } else {
+            e = e.no_focus_follows()
+        }
+    }
+    if let Some(keys) = p.keys.clone().filter(|k| !k.is_empty())
+        && p.listens(listen::KEY)
+    {
+        // A text field handles keys such as Escape itself; its own `keys` come first.
+        let handler = move |_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx| {
+            let Some(key) = key_name(&k.key) else { return false };
+            if !keys.iter().any(|x| *x == key) {
+                return false;
+            }
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+            tx.live_only();
+            true
+        };
+        e = if n.kind == Kind::Input { e.on_key_preview(handler) } else { e.on_key(handler) };
+    }
     if let Some(f) = p.focusable {
         e = e.focusable(f)
     }
     if p.listens(listen::PRESS) {
-        e = e.focusable(true).press_on_return().on_press(move |_h: &mut Host, tx: &mut Tx| {
+        // Return presses a focused button; on a switch, checkbox or radio it is left to the
+        // window's default action, as on macOS (Space toggles those).
+        if !matches!(p.role, Some(Role::Switch | Role::Checkbox | Role::Radio)) {
+            e = e.press_on_return()
+        }
+        e = e.focusable(true).on_press(move |_h: &mut Host, tx: &mut Tx| {
             emit(Event::Press { id });
             tx.live_only();
         });
@@ -436,8 +512,16 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// Keys no focused element used go to the client as window-level shortcuts (`Event::Key`).
 /// The key is not consumed, so the renderer's own default (scrolling on Page Down) still runs.
 pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    let Some(key) = key_name(&k.key) else { return false };
+    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+    tx.live_only();
+    false
+}
+
+/// Our name for a key (docs/protocol.md, `key`), or `None` for keys we do not name.
+fn key_name(k: &rune::Key) -> Option<String> {
     use rune::Key;
-    let key = match &k.key {
+    Some(match k {
         Key::Text(t) => t.clone(),
         Key::Command(c) => c.to_string(),
         Key::Up => "ArrowUp".into(),
@@ -453,11 +537,8 @@ pub fn on_key(_h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
         Key::End => "End".into(),
         Key::PageUp => "PageUp".into(),
         Key::PageDown => "PageDown".into(),
-        _ => return false,
-    };
-    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
-    tx.live_only();
-    false
+        _ => return None,
+    })
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {

@@ -65,6 +65,34 @@ pub struct Drag {
     pub spring: Option<[f32; 2]>,
 }
 
+/// What an `icon` element draws: path data on a square grid of `v` units (SVG path syntax). The
+/// outline `o` is stroked with round caps and joins at the element's stroke width; the filled
+/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Glyph {
+    /// The grid's size, in units (24 for most sets).
+    #[serde(default = "grid24")]
+    pub v: u32,
+    /// The outline: strokes.
+    pub o: String,
+    /// The filled twin: fill only.
+    #[serde(default)]
+    pub f: Option<String>,
+}
+fn grid24() -> u32 {
+    24
+}
+
+/// Interaction states an element is painted in whatever the pointer and keyboard do, for
+/// previews (the canvas) and snapshots. A shipping app does not set them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Forced {
+    /// Painted as pressed.
+    pub press: bool,
+    /// Painted as focused from the keyboard: the focus style and the focus ring.
+    pub focus: bool,
+}
+
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Props {
@@ -123,6 +151,29 @@ pub struct Props {
     pub measure: bool,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
+    // The icon element
+    /// What an `icon` element draws.
+    pub glyph: Option<Glyph>,
+    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
+    pub stroke: Option<f32>,
+    /// Draw the icon's filled form, when it has one.
+    pub filled: bool,
+    // Keyboard
+    /// Keys this element handles while it or a descendant has focus: names as in the `key` event
+    /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
+    /// nothing else.
+    pub keys: Option<Vec<String>>,
+    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
+    pub focus_group: bool,
+    /// In a focus group, moving focus also presses the element focused (selection follows focus).
+    pub focus_follows: bool,
+    /// The window's default action: Return presses it unless the focused control uses Return.
+    pub default_action: bool,
+    /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
+    /// technology; with `expanded`, whether it is open.
+    pub popup: Option<String>,
+    /// Interaction states painted regardless of input (`press`, `focus`), for previews.
+    pub force: Option<Vec<String>>,
 }
 
 impl Props {
@@ -145,6 +196,12 @@ impl Props {
             invalid: self.invalid,
             disabled: self.disabled,
         }
+    }
+
+    /// The interaction states painted regardless of input.
+    pub fn forced(&self) -> Forced {
+        let has = |s: &str| self.force.as_ref().is_some_and(|f| f.iter().any(|x| x == s));
+        Forced { press: has("press"), focus: has("focus") }
     }
 
     /// Whether a style here has lengths relative to the window.

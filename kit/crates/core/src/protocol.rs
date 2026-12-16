@@ -22,6 +22,8 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A glyph drawn from path data ([`crate::props::Glyph`]), sized and coloured by its style.
+    Icon,
 }
 
 impl Kind {
@@ -34,6 +36,7 @@ impl Kind {
             "vlist" => Kind::VList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "icon" => Kind::Icon,
             _ => return None,
         })
     }
@@ -47,6 +50,7 @@ impl Kind {
             Kind::VList => "vlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Icon => "icon",
         }
     }
 }
@@ -101,6 +105,8 @@ pub mod listen {
     pub const MEASURE: u32 = 128;
     /// Zoom gestures over the node ([`super::Event::Zoom`]).
     pub const ZOOM: u32 = 256;
+    /// The keys named in the `keys` prop, while the element or a descendant has focus.
+    pub const KEY: u32 = 512;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -220,6 +226,10 @@ pub enum Event {
     /// on macOS, Control elsewhere).
     #[serde(rename = "key")]
     Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
+    /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
+    #[serde(rename = "keydown")]
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,

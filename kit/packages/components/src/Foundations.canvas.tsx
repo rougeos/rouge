@@ -1,0 +1,93 @@
+// Foundations: text, rows and columns, icons, and the corner check.
+import { entry, variants } from "@rouge-kit/canvas";
+import * as icons from "@rouge-kit/icons";
+import { Row, Column, Text } from "./layout.tsx";
+import { Icon } from "./Icon.tsx";
+import { Preview } from "./preview.tsx";
+
+export const TextLadder = entry("Text", () => (
+  <Column $gap="4">
+    {variants(
+      { "xs 13/18": "xs" as const, "sm 14/20": "sm" as const, "base 16/24": "base" as const, "lg 18/28": "lg" as const, "xl 20/28": "xl" as const },
+      { Primary: "primary" as const, Secondary: "secondary" as const, Tertiary: "tertiary" as const },
+      (size, tone) => <Text $size={size} $tone={tone}>Hamburgefonstiv</Text>,
+      { columnWidth: 150 },
+    )}
+    <Row $gap="4">
+      <view className="w-40 border border-line-1 px-2 h-6.5 flex items-center">
+        <Text $truncate>A label much too long for the box it is in</Text>
+      </view>
+      <Text $mono>const x = 0; // Fira Code, no ligatures: != =&gt; ===</Text>
+      <Text $weight="medium">Medium</Text>
+      <Text $weight="semibold">Semibold</Text>
+    </Row>
+  </Column>
+), { group: "Components/Foundations", size: [720, 300] });
+
+export const RowsAndColumns = entry("Row and Column", () => (
+  <Row $gap="6" $align="start">
+    <Column $gap="2">
+      {["One", "Two", "Three"].map((t) => <view key={t} className="h-6.5 px-2 bg-fill-2 rounded-lg corner-continuous flex items-center"><Text>{t}</Text></view>)}
+    </Column>
+    <Row $gap="2">
+      {["One", "Two", "Three"].map((t) => <view key={t} className="h-6.5 px-2 bg-fill-2 rounded-lg corner-continuous flex items-center"><Text>{t}</Text></view>)}
+    </Row>
+    <view className="w-32 border border-line-1 p-1">
+      <Row $gap="2"><Text $truncate>A row never grows wider than its space</Text><Text $tone="secondary">⌘K</Text></Row>
+    </view>
+  </Row>
+), { group: "Components/Foundations", size: [640, 160] });
+
+const shown = ["folder", "folderOpen", "file", "fileText", "image", "search", "settings", "trash2", "pencil", "copy", "share", "star", "heart", "bell", "user", "users", "lock", "house", "calendar", "clock", "play", "pause", "mic", "send", "messageCircle", "panelLeft", "appWindow", "squareTerminal", "batteryFull", "volume2", "sun", "moon", "eye", "funnel", "info", "triangleAlert"] as const;
+const lines = ["plus", "x", "check", "minus", "chevronDown", "chevronRight", "arrowLeft", "ellipsis", "link", "refreshCw", "download", "paperclip"] as const;
+
+export const Icons = entry("Icons", () => (
+  <Column $gap="4">
+    {[14, 16].map((size) => (
+      <Column key={size} $gap="2">
+        <Text $tone="secondary">{size} px, stroke 1.75: outline, then the filled twin</Text>
+        <Row $gap="3" className="flex-wrap">
+          {shown.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
+        </Row>
+        <Row $gap="3" className="flex-wrap">
+          {shown.map((n) => <Icon key={n} icon={icons[n]} filled size={size} />)}
+        </Row>
+        <Row $gap="3">
+          {lines.map((n) => <Icon key={n} icon={icons[n]} size={size} />)}
+        </Row>
+      </Column>
+    ))}
+    <Row $gap="4">
+      <view className="text-accent"><Icon icon={icons.star} filled size={16} /></view>
+      <view className="text-danger"><Icon icon={icons.triangleAlert} size={16} /></view>
+      <view className="text-tertiary"><Icon icon={icons.info} size={16} /></view>
+      <Icon icon={icons.folder} size={48} stroke={1} />
+    </Row>
+  </Column>
+), { group: "Components/Foundations", size: [760, 320] });
+
+// The corner check: the same shape with circular and with continuous corners, outlined, large, so
+// the snapshot test can compare the curve with a circular arc (test/measure.test.mjs).
+export const Corners = entry("Corners", () => (
+  <Preview>
+    <Row $gap="6" $align="start">
+      <view testID="corner-circular" role="image" aria-label="corner-circular" className="w-[200px] h-[120px] rounded-[40px] bg-inverse" />
+      <view testID="corner-continuous" role="image" aria-label="corner-continuous" className="w-[200px] h-[120px] rounded-[40px] corner-continuous bg-inverse" />
+      <view testID="pill-continuous" role="image" aria-label="pill-continuous" className="w-[200px] h-[52px] rounded-full corner-continuous bg-inverse" />
+    </Row>
+  </Preview>
+), { group: "Components/Foundations", size: [720, 200] });
+
+// Icons against a reference renderer: each icon labelled, at 14 and 16 px, so test/icons-vs-resvg.mjs
+// can compare our rendering with resvg's rendering of the same SVG at the same size and scale.
+const compared = ["settings", "search", "folder", "x", "plus", "check", "chevronDown", "trash2", "share", "link", "calendar", "messageCircle"] as const;
+export const IconReference = entry("Icons against resvg", () => (
+  <Column $gap="4">
+    {[14, 16].map((size) => (
+      <Row key={size} $gap="4">
+        {compared.map((n) => <Icon key={n} icon={icons[n]} size={size} label={`${n}@${size}`} />)}
+        {compared.map((n) => icons[n].f ? <Icon key={`${n}-f`} icon={icons[n] as icons.FilledIcon} filled size={size} label={`${n}-filled@${size}`} /> : null)}
+      </Row>
+    ))}
+  </Column>
+), { group: "Components/Foundations", size: [720, 120] });

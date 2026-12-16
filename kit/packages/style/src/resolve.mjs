@@ -42,9 +42,13 @@ const VARIANTS = {
   active: "press",
   focus: "focus",
   "focus-visible": "focus_visible",
+  placeholder: "placeholder",
+  selection: "selection",
 };
 /** Nesting order of a path, outermost first: as Tailwind's CSS applies them, later wins. */
-const RANK = { dark: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, focus: 3, focus_visible: 3 };
+const RANK = { dark: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
+/** Pseudo-element variants of a text field: the one property each may set, and where it goes. */
+const PSEUDO = { placeholder: ["color", "ph"], selection: ["fill", "sel"] };
 /** What each interaction state can change: the backend paints these without rebuilding the node. */
 export const STATE_PROPS = {
   hover: new Set(["fill", "bc", "scale"]),
@@ -60,7 +64,7 @@ function variantError(v) {
   if (v.startsWith("peer")) return "peer-* variants need sibling state, which is not available";
   if (v.startsWith("group-")) return "only group-hover is mapped";
   if (["first", "last", "odd", "even", "only"].includes(v)) return "structural variants (first:, odd: ...) are not mapped; use the index in code";
-  if (["before", "after", "placeholder", "selection", "marker", "file"].includes(v)) return "pseudo-elements";
+  if (["before", "after", "marker", "file"].includes(v)) return "pseudo-elements";
   if (["motion-safe", "motion-reduce"].includes(v)) return "reduced motion is applied by the platform";
   if (v === "starting" || v.startsWith("data-")) return "enter and exit styles are our enter-* and exit-* classes";
   return "this variant is not mapped";
@@ -670,6 +674,7 @@ export const PROPS = {
   "font-variation-settings": (v) => (v.trim() === "normal" ? IGNORE : no(`font variations ${v.trim()}`)),
   "text-align": (v) => { const m = { left: "start", start: "start", center: "center", right: "end", end: "end" }[v.trim()]; return m ? r({ align: m }) : no(`text-align ${v.trim()}`); },
   color: color("color"),
+  "caret-color": color("caret"),
   "text-overflow": (v) => (v.trim() === "ellipsis" ? r({ truncate: true }) : v.trim() === "clip" ? r({ truncate: false }) : no(`text-overflow ${v.trim()}`)),
   "white-space": (v) => (v.trim() === "nowrap" ? IGNORE : v.trim() === "normal" ? r({ wrap_text: true }) : no(`white-space ${v.trim()}`)),
   "overflow-wrap": () => no("breaking inside words is not mapped"),
@@ -827,6 +832,8 @@ export async function createResolver({ cssFile, css } = {}) {
       const d = utilityDecls(utility);
       if (d.error) { err(cls, d.error); continue; }
       if (d.unsupported) { err(cls, `not supported: ${d.unsupported}`); continue; }
+      if (path.some((p) => RANK[p] === 4) && path[path.length - 1] !== "placeholder" && path[path.length - 1] !== "selection") { err(cls, "placeholder: and selection: must be the last variant"); continue; }
+      if (path.filter((p) => RANK[p] >= 3).length > 1) { err(cls, `two states at once (${path.filter((p) => RANK[p] >= 3).join(", ")})`); continue; }
       const states = path.filter((p) => RANK[p] === 3);
       if (states.length > 1) { err(cls, `two interaction states at once (${states.join(", ")})`); continue; }
       path.sort((a, b) => RANK[a] - RANK[b]);
@@ -917,6 +924,17 @@ export async function createResolver({ cssFile, css } = {}) {
             delete part[k];
           }
         }
+      }
+      // A text field's pseudo-elements: their one property moves onto the field (placeholder
+      // colour, selection colour), in the state or appearance part it was written under.
+      const pseudo = path.length && PSEUDO[path[path.length - 1]];
+      if (pseudo) {
+        const [from, to] = pseudo;
+        for (const k of Object.keys(part)) {
+          if (k === from) { part[to] = part[from]; delete part[from]; }
+          else { err(items[0].cls, `"${k}" cannot be set on ${path[path.length - 1]}: (only ${from === "fill" ? "a background colour" : "a text colour"})`); delete part[k]; }
+        }
+        path.pop();
       }
       let target = style;
       for (const p of path) target = target[p] ??= {};

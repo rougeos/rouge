@@ -9,6 +9,8 @@
     "packages/style",
     "packages/live-query",
     "apps/demo",
+    "packages/icons",
+    "packages/components",
     "packages/canvas",
     "apps/canvas"
   ],

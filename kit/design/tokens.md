@@ -110,6 +110,8 @@ Line heights are lengths, never ratios, so every box built on them lands on whol
 
 **Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.
 
+**With Inter, no nudge.** The nudge corrects the reference's system font, whose capitals sit low in a centred line. Inter's do not: at 13 / 18 its cap band (cap top to baseline) is centred in the line box to within a device pixel, so the nudge would put labels 0.5 to 0.75 px high (measured in our snapshots at scale 2). With Inter, buttons use even padding (4 / 4 at 26 px, 5 / 5 at 28 px, 6 / 6 at 32 px) and labels are not nudged; the paddings below are the reference's.
+
 ## Spacing and sizing
 
 The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 16, 24, 32, 40 px all appear. Sizes that matter:

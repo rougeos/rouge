@@ -61,6 +61,7 @@ const VARIANTS: &[(&str, &str)] = &[
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
     ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("focus", "focus"), ("focus-visible", "focus_visible"),
+    ("placeholder", "placeholder"), ("selection", "selection"),
 ];
 /// Nesting order, outermost first (as in resolve.mjs).
 fn rank(p: &str) -> u8 {
@@ -68,7 +69,16 @@ fn rank(p: &str) -> u8 {
         "dark" => 0,
         "sm" | "md" | "lg" | "xl" | "xxl" => 1,
         "open" | "checked" | "selected" | "highlighted" | "invalid" | "disabled" => 2,
+        "placeholder" | "selection" => 4,
         _ => 3,
+    }
+}
+/// A text field's pseudo-element variants: the one property each may set, and where it goes.
+fn pseudo(p: &str) -> Option<(&'static str, &'static str)> {
+    match p {
+        "placeholder" => Some(("color", "ph")),
+        "selection" => Some(("fill", "sel")),
+        _ => None,
     }
 }
 fn state_props(s: &str) -> Option<&'static [&'static str]> {
@@ -85,7 +95,7 @@ fn variant_error(v: &str) -> &'static str {
     else if v.starts_with("peer") { "peer-* variants need sibling state, which is not available" }
     else if v.starts_with("group-") { "only group-hover is mapped" }
     else if ["first", "last", "odd", "even", "only"].contains(&v) { "structural variants (first:, odd: ...) are not mapped; use the index in code" }
-    else if ["before", "after", "placeholder", "selection", "marker", "file"].contains(&v) { "pseudo-elements" }
+    else if ["before", "after", "marker", "file"].contains(&v) { "pseudo-elements" }
     else if ["motion-safe", "motion-reduce"].contains(&v) { "reduced motion is applied by the platform" }
     else if v == "starting" || v.starts_with("data-") { "enter and exit styles are our enter-* and exit-* classes" }
     else { "this variant is not mapped" }
@@ -550,6 +560,11 @@ impl Resolver {
             if c == Col::Current { return no("currentColor is not tracked") }
             return ok(vec![Set("fill", c.to_json())]);
         }
+        if let Some(v) = after("caret-") {
+            let c = self.color_ns(None, v).ok_or_else(bad)?;
+            if c == Col::Current { return no("currentColor is not tracked") }
+            return ok(vec![Set("caret", c.to_json())]);
+        }
         if let Some(v) = after("text-") && !u.starts_with("text-shadow") {
             match v {
                 "left" | "start" => return ok(vec![Set("align", json!("start"))]),
@@ -814,8 +829,8 @@ impl Resolver {
                     continue;
                 }
             };
-            if path.iter().filter(|p| rank(p) == 3).count() > 1 {
-                issues.push(Issue { cls: cls.into(), message: "two interaction states at once".into() });
+            if path.iter().filter(|p| rank(p) >= 3).count() > 1 {
+                issues.push(Issue { cls: cls.into(), message: "two states at once".into() });
                 continue;
             }
             path.sort_by_key(|p| rank(p));
@@ -983,6 +998,19 @@ impl Resolver {
                     if !allowed.contains(&k.as_str()) {
                         issues.push(Issue { cls: first.clone(), message: format!("\"{k}\" cannot change on {state} (supported: {})", allowed.join(", ")) });
                         part.remove(&k);
+                    }
+                }
+            }
+            // A text field's pseudo-elements: their one property moves onto the field.
+            let mut path = path;
+            if let Some((from, to)) = path.last().and_then(|p| pseudo(p)) {
+                let which = path.pop().unwrap_or_default();
+                for k in part.keys().cloned().collect::<Vec<_>>() {
+                    let v = part.remove(&k).unwrap();
+                    if k == from {
+                        part.insert(to.to_string(), v);
+                    } else {
+                        issues.push(Issue { cls: first.clone(), message: format!("\"{k}\" cannot be set on {which}: (only {})", if from == "fill" { "a background colour" } else { "a text colour" }) });
                     }
                 }
             }

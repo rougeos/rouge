@@ -7,6 +7,10 @@
 @utility spring-snappy { --ui-spring: 0.3 0.1; }
 @utility spring-bouncy { --ui-spring: 0.55 0.45; }
 @utility spring-slow { --ui-spring: 0.9 0.2; }
+/* The design's named springs (theme.css, --spring-*): toggling (the switch), growing, collapsing. */
+@utility spring-toggle { --ui-spring: 0.25 0.3; }
+@utility spring-expand { --ui-spring: 0.35 0.25; }
+@utility spring-settle { --ui-spring: 0.35 0.15; }
 
 /* Enter and exit transitions: played when the element mounts or unmounts. */
 @utility enter-fade { --ui-enter: fade; }

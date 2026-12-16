@@ -190,6 +190,11 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
         const file = `${name}.${mode}.png`;
         await call(sock, { op: "snapshot", path: join(out, file), id: "canvas-frame" });
         shots[mode] = file;
+        // The frame's accessibility tree with bounds, so checks can measure elements in the picture.
+        if (mode === "light") {
+          const frame = findNode(await call(sock, { op: "tree" }), "canvas-frame");
+          if (frame) writeFileSync(join(out, `${name}.tree.json`), JSON.stringify(frame));
+        }
       }
       const after = await info(sock);
       const error = after?.error || (!cur.ready && !cur.error ? "its fixture never became ready" : cur.error) || null;

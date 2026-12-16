@@ -13,7 +13,7 @@ export type CompiledStyle = Readonly<Record<string, unknown>>;
 export type Role =
   | "button" | "checkbox" | "switch" | "list" | "listitem" | "heading" | "link" | "tab" | "tablist" | "tabpanel"
   | "textbox" | "status" | "dialog" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
-  | "radio" | "option" | "listbox" | "group" | "none";
+  | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip";
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
@@ -42,6 +42,29 @@ export interface BaseProps {
   "aria-label"?: string;
   "aria-checked"?: boolean;
   "aria-disabled"?: boolean;
+  /** A toggle button's state (reported as checked; selects `checked:` styles). */
+  "aria-pressed"?: boolean;
+  /** A popup or region this element controls is open (selects `open:` styles). */
+  "aria-expanded"?: boolean;
+  /** Selected, in a list or a set of options (selects `selected:` styles). */
+  "aria-selected"?: boolean;
+  /** The value is not valid (selects `invalid:` styles). */
+  "aria-invalid"?: boolean;
+  /** The kind of popup this element opens. */
+  "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
+  /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */
+  highlighted?: boolean;
+  /** Arrow keys move focus among the focusable elements inside; Tab enters at the selected one. */
+  focusGroup?: boolean;
+  /** In a focus group, moving focus also presses the element focused (selection follows focus). */
+  focusFollows?: boolean;
+  /** The window's default action: Return presses it unless the focused control uses Return. */
+  defaultAction?: boolean;
+  /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
+  keys?: string[];
+  onKeyDown?: (e: KeyDownEvent) => void;
+  /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
+  forceState?: ("press" | "focus")[];
   disabled?: boolean;
   focusable?: boolean;
   /** Spring for layout and paint changes: [duration in s, bounce]. */
@@ -81,6 +104,35 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
+/** A key named in `keys`, pressed while the element or a descendant had focus. */
+export interface KeyDownEvent {
+  key: string;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+  ctrl: boolean;
+  target: HostNode;
+}
+
+/** What an <icon> draws: path data on a square grid (SVG path syntax). */
+export interface Glyph {
+  /** The grid's size in units. Default 24. */
+  v?: number;
+  /** The outline, stroked with round caps and joins. */
+  o: string;
+  /** The filled twin, fill only (non-zero winding), when there is one. */
+  f?: string;
+}
+
+export interface IconProps extends BaseProps {
+  glyph: Glyph;
+  /** The outline's stroke width in grid units. Default 2. */
+  stroke?: number;
+  /** Draw the filled twin, when the glyph has one. */
+  filled?: boolean;
+}
+
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;
@@ -118,4 +170,5 @@ export interface Intrinsics {
   input: InputProps;
   scroll: ScrollProps;
   vlist: VListProps;
+  icon: IconProps;
 }

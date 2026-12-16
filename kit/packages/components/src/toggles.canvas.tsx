@@ -1,0 +1,79 @@
+// Switch, checkbox, radio group and segmented control in every state.
+import { entry, variants } from "@rouge-kit/canvas";
+import { alignLeft, alignCenter, alignRight, list, layoutGrid } from "@rouge-kit/icons";
+import { Switch, Checkbox, RadioGroup, SegmentedControl } from "./toggles.tsx";
+import { Text } from "./layout.tsx";
+import { Preview, type ForcedState } from "./preview.tsx";
+
+const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean }> = {
+  Rest: {},
+  Pressed: { forceState: ["press"] },
+  Focus: { forceState: ["focus"] },
+  Disabled: { disabled: true },
+};
+
+export const Switches = entry("Switch", () => (
+  <Preview>
+    {variants(
+      { Off: false, On: true },
+      states,
+      (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
+      { columnWidth: 80 },
+    )}
+    <text className="text-xs text-tertiary whitespace-normal mt-4">The reference's switch. Pressed: no change. Moves on the toggle spring (0.25 s, bounce 0.3).</text>
+  </Preview>
+), { group: "Components/Switch", size: [520, 180] });
+
+export const Checkboxes = entry("Checkbox", () => (
+  <Preview>
+    {variants(
+      { Off: { checked: false }, On: { checked: true }, Mixed: { mixed: true } },
+      states,
+      (row, s) => <Checkbox {...row} {...s}>Remember</Checkbox>,
+      { columnWidth: 110 },
+    )}
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours (the reference has no checkbox): a 14 px box, radius 4 continuous, surface-1 with a line-2 edge; on and mixed in the accent with a white mark (stroke 3 on the grid, about 1.75 px at 12 px); pressed: fill-3 off, accent-active on. The label is part of the target.</text>
+  </Preview>
+), { group: "Components/Checkbox", size: [640, 240] });
+
+export const Radios = entry("Radio group", () => (
+  <Preview>
+    <view className="flex flex-row gap-10">
+      <RadioGroup label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Automatic" }]} />
+      <RadioGroup label="Forced" defaultValue="b" forceState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", disabled: true }]} />
+      <RadioGroup label="Disabled" defaultValue="x" disabled options={[{ value: "x", label: "On" }, { value: "y", label: "Off" }]} />
+    </view>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: 14 px circles in 26 px rows; on, the accent with a 6 px white dot. Arrow keys move the selection; Tab enters at the selected option.</text>
+  </Preview>
+), { group: "Components/Radio group", size: [600, 200] });
+
+export const Segmented = entry("Segmented control", () => (
+  <Preview>
+    <view className="flex flex-col gap-4">
+      <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }, { value: "columns", label: "Columns" }]} />
+      <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List", icon: list }, { value: "grid", label: "Grid", icon: layoutGrid }]} />
+      <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Centre", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
+      <SegmentedControl label="Forced" defaultValue="a" forceState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
+      <SegmentedControl label="Disabled" defaultValue="a" disabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
+    </view>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects.</text>
+  </Preview>
+), { group: "Components/Segmented control", size: [600, 300] });
+
+export const Settings = entry("In a settings list", () => (
+  <Preview>
+    <view className="flex flex-col w-[360px]">
+      {[["Wi-Fi", true], ["Bluetooth", false], ["Do not disturb", false]].map(([name, on]) => (
+        <view key={name as string} className="flex flex-row items-center justify-between h-9 border-b border-line-0">
+          <Text>{name as string}</Text>
+          <Switch label={name as string} defaultChecked={on as boolean} />
+        </view>
+      ))}
+      <view className="flex flex-row items-center justify-between h-9">
+        <Text>Appearance</Text>
+        <SegmentedControl label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Auto" }]} />
+      </view>
+      <Checkbox defaultChecked>Show in menu bar</Checkbox>
+    </view>
+  </Preview>
+), { group: "Components/Switch", size: [440, 240] });

@@ -9,6 +9,7 @@
 //!
 //! `docs/backend.md` describes the boundary with the core.
 
+mod icons;
 mod inspect;
 mod live;
 mod motion;

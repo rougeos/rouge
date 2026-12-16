@@ -69,7 +69,7 @@ function createElement(type: ComponentType, props: Props) {
 }
 
 /** The elements styled components can be built on. */
-export type StyledElement = "view" | "text" | "input" | "scroll";
+export type StyledElement = "view" | "text" | "input" | "scroll" | "icon";
 export type ElementBuilders = { [K in StyledElement]: TiwiBuilder<Intrinsics[K], HostNode> };
 export interface KitTiwi extends TiwiFunction, ElementBuilders {}
 
@@ -80,5 +80,6 @@ export const tiwi: KitTiwi = Object.assign(base, {
   text: any("text"),
   input: any("input"),
   scroll: any("scroll"),
+  icon: any("icon"),
 }) as KitTiwi;
 export default tiwi;
