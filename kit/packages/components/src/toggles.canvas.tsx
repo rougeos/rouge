@@ -20,7 +20,7 @@ export const Switches = entry("Switch", () => (
       (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
       { columnWidth: 80 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4">Pressed: the track one rung darker (fill-5, or accent-active when on); the colour changes at once. The thumb moves on the toggle spring (0.25 s, bounce 0.3).</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4">Pressed: the track one rung darker (fill-5, or accent-active when on), on the press curve. Turned on or off, the thumb moves on the toggle spring (0.25 s, bounce 0.3) and the track fades between the off fill and the accent over the same 0.25 s, without bounce.</text>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
 

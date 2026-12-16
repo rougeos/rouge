@@ -6,7 +6,8 @@ headless session, read back through our inspect interface (test/app/main.tsx is 
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, os, subprocess, sys, time
+import json, os, subprocess, sys, tempfile, time
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -286,6 +287,46 @@ def main():
         between = [x for x in xs if after is not None and min(before, after) + 0.5 < x < max(before, after) - 0.5]
         check("switch.thumb-moves-on-spring", after is not None and abs(after - before) > 10 and len(between) >= 2,
               {"from": before, "to": after, "frames_between": len(between)})
+        # The track's colour fades with the thumb, both ways, toggled from the keyboard: pictures
+        # of the track taken through the inspect interface while it moves show colours between
+        # the off fill and the accent, each a mix of the two (not another colour on the way).
+        def track_fade():
+            tb = a.inspect.call("drawn", id="switch")["bounds"]
+            d = tempfile.mkdtemp(prefix="kit-switch-")
+
+            def shot(name):
+                p = os.path.join(d, name)
+                a.inspect.call("snapshot", path=p, rect=list(tb))
+                im = Image.open(p).convert("RGB")
+                # The track's top strip at its middle: above the thumb, whichever end it is at.
+                return im.getpixel((im.width // 2, 1))
+            time.sleep(0.6)
+            start = shot("start.png")
+            # Shoot from the moment the key goes in: the fade lasts a quarter of a second.
+            press = subprocess.Popen([os.path.join(KIT, "tests", "lib", "input.sh"), "key", "space"])
+            seen, t0 = [], time.time()
+            while time.time() - t0 < 0.6:
+                seen.append(shot(f"f{len(seen)}.png"))
+            press.wait(timeout=10)
+            time.sleep(0.4)
+            end = shot("end.png")
+            span = sum(abs(x - y) for x, y in zip(start, end))
+
+            # The renderer mixes in a perceptual colour space, so a colour on the way is not on
+            # the straight sRGB line and a channel may dip a little past an end; what is measured
+            # is distance. A colour farther from the start than the end is (a spring's bounce
+            # carrying the fill past the off grey or past the accent) is an overshoot.
+            dist = lambda c, o: sum(abs(c[i] - o[i]) for i in range(3))
+
+            def between(c):
+                return min(dist(c, start), dist(c, end)) > 0.08 * span and dist(c, start) < span
+            out_of_range = [c for c in seen if dist(c, start) > span + 6]
+            return {"from": start, "to": end, "span": span, "frames": len(seen), "between": sum(1 for c in seen if between(c)), "overshoot": out_of_range[:3]}
+        a.action("switch", "focus")
+        on = track_fade()
+        off = track_fade()
+        check("switch.track-fades", on["span"] > 60 and on["between"] >= 2 and off["between"] >= 2 and not on["overshoot"] and not off["overshoot"], {"on": on, "off": off})
+
         sx, sy = centre(a, "btn")
         rest = a.inspect.call("drawn", id="btn")["bounds"]
         pointer("move", int(sx), int(sy))
