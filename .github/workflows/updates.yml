@@ -4,7 +4,10 @@
 #      one whose kernel layer changed (modules signed with another key, the
 #      same change on disk as a kernel update);
 #   F  lab/update.sh against an image that does not boot: the machine must
-#      come back on the previous image with nobody involved.
+#      come back on the previous image with nobody involved;
+#   S  updates in sequence, back to an image the machine ran before (A, B,
+#      C, then A's files again), with what bootc keeps under state/deploy
+#      after each step (spec 08 section 10.1).
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 name: updates
@@ -25,6 +28,10 @@ on:
         default: ''
       fail:
         description: Also run lab/update.sh against images that do not boot
+        type: boolean
+        default: true
+      measure:
+        description: Also measure the bytes of an update (M tests)
         type: boolean
         default: true
   push:
@@ -140,6 +147,13 @@ jobs:
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
         sudo chown -R "$(id -u)" /var/tmp/registry
+        # a2: A's files under another config (one label more), as a rebuild
+        # that changes nothing in the system looks: the same composefs
+        # digest as A, another manifest and config (S tests).
+        skopeo copy -q oci:/var/tmp/registry:a oci:/var/tmp/oci/a-reg
+        python3 os/tests/make-variant.py /var/tmp/oci/a-reg /var/tmp/oci/a2 --label test.rebuild=1 | tee out/variant-a2.txt
+        skopeo copy -q oci:/var/tmp/oci/a2 oci:/var/tmp/registry:a2
+        rm -rf /var/tmp/oci/a-reg /var/tmp/oci/a2
         for t in a ours kernel; do
           d=$(jq -r --arg t "$t" '.manifests[] | select(.annotations["org.opencontainers.image.ref.name"] == $t) | .digest' /var/tmp/registry/index.json)
           echo "== $t: $d"
@@ -151,8 +165,15 @@ jobs:
       run: |
         fail=""
         [ "${{ github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true' }}" = true ] && fail="--fail hang,noroot"
+        measure="--measure ours,kernel"
+        [ "${{ github.event_name == 'workflow_dispatch' && !inputs.measure }}" = true ] && measure=""
+        # S: A, B, C, then A's files under another manifest (the case found
+        # on hardware); the same with A's own manifest; and A, B, then A's
+        # files again while A is still the rollback (observed only).
         sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
-          --layout /var/tmp/registry --out out/results --measure ours,kernel $fail 2>&1 | tee out/updates.log && rc=0 || rc=$?
+          --layout /var/tmp/registry --out out/results $measure $fail \
+          --sequence ABCA=ours,kernel,a2 --sequence ABCA-same-manifest=ours,kernel,a \
+          --sequence 'ABA=ours,a2?,a?' 2>&1 | tee out/updates.log && rc=0 || rc=$?
         cat out/results/results.md >> "$GITHUB_STEP_SUMMARY" || true
         exit "$rc"
     - name: Delete the keys

@@ -16,12 +16,18 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                on the same disk, firmware variables and TPM). The image at
                TAG does not boot. Pass: the script reports the failure and
                the machine runs A again, with nobody involved.
+  S (sequence) for each --sequence NAME=TAG,TAG...: from a fresh copy of A,
+               `bootc switch` to each image in turn with a restart after
+               each, recording what /sysroot/state/deploy holds after every
+               switch and restart. Built for the update back to an image a
+               machine ran before (spec 08 section 10.1).
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
 
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
-        --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]]
+        --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
+        [--sequence NAME=TAG[?][,TAG[?]...]]...
 """
 import argparse
 import json
@@ -197,6 +203,86 @@ def t_measure(tag):
            "\n".join(ev), **extra)
 
 
+# Each folder under /sysroot/state/deploy, with the role bootc gives the
+# deployment of that digest, or "UNREFERENCED" when no deployment has it.
+STATE_CMD = ("python3 -c 'import json,os,subprocess; "
+             "s=json.loads(subprocess.run([\"bootc\",\"status\",\"--json\"],capture_output=True).stdout)[\"status\"]; "
+             "r={s[k][\"composefs\"][\"verity\"]: k for k in (\"booted\",\"staged\",\"rollback\") if s.get(k)}; "
+             "[print(\"STATE\", n, r.get(n, \"UNREFERENCED\")) for n in sorted(os.listdir(\"/sysroot/state/deploy\"))]'")
+
+
+def state_deploy(v, names):
+    """The folders under state/deploy, one line each: short digest, the
+    image it came from (as far as the test knows), and its role."""
+    _, out = v.run(STATE_CMD)
+    rows = [l.split()[1:] for l in out.splitlines() if l.startswith("STATE ")]
+    return "state/deploy: " + "; ".join(f"{d[:12]} ({names.get(d, '?')}, {role})" for d, role in rows), rows
+
+
+def t_sequence(spec):
+    """From a fresh copy of A, `bootc switch` to each image in turn, restarting
+    after each, and record what state/deploy holds at every step. A step
+    written TAG? is observed only: whether bootc takes it or refuses it is
+    recorded, and the sequence goes on from whatever then runs."""
+    name, steps = spec.split("=", 1)
+    tid = f"S-{name}"
+    m = Machine(tid, overlay(tid))
+    ev, ok, extra = [], True, {"steps": []}
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        names = {a: "a"}
+        line, _ = state_deploy(v, names)
+        ev.append(f"A: {a}\n{line}")
+        for step in [s for s in steps.split(",") if s]:
+            observe = step.endswith("?")
+            tag = step.rstrip("?")
+            before = booted_digest(v)
+            v.run(INSECURE)
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
+            took = "rc=0" in sw
+            line, rows = state_deploy(v, names)
+            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}\n{sw}\n{line}")
+            rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
+                   "state_after_switch": rows}
+            if not took:
+                extra["steps"].append(rec)
+                if not observe:
+                    ok = False
+                    break
+                continue
+            _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
+            staged = st.strip().splitlines()[-1] if st.strip() else ""
+            names.setdefault(staged, tag)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            if p is None:
+                ev.append("no login after the restart")
+                ok = False
+                extra["steps"].append(rec)
+                break
+            v.login(60)
+            b = booted_digest(v)
+            line, rows = state_deploy(v, names)
+            ev.append(f"restart: booted {b[:12]} ({names.get(b, '?')}), was {before[:12]}\n{line}")
+            rec.update(staged=staged, booted=b, state_after_restart=rows)
+            extra["steps"].append(rec)
+            if b != staged:
+                ok = False
+                break
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Updates in sequence from A: {steps.replace(',', ', ')}",
+           "Each switch stages and the image it staged runs after a restart (steps marked ? are only observed); "
+           "state/deploy recorded after each switch and restart", "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
 def control(machine, ctl, stop):
     """Serve LAB_TYPE and LAB_POWER_CYCLE requests from lab/update.sh."""
     while not stop.is_set():
@@ -280,6 +366,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--measure", default="")
     ap.add_argument("--fail", default="")
+    ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -293,6 +380,8 @@ def main():
             t_fail(tag)
         for tag in [t for t in A.measure.split(",") if t]:
             t_measure(tag)
+        for spec in A.sequence:
+            t_sequence(spec)
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)
