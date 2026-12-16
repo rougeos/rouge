@@ -249,9 +249,8 @@ export function Sidebar({
     if (i < 0 || !list) return;
     // The list fills its wrapper, which is measured (`measure`) for this.
     const [r, s] = await Promise.all([wrapRef.current ? native.rect(wrapRef.current) : null, native.scroll(list)]);
-    if (!r) return;
-    // A list that has never scrolled reports no offset: it is at the top.
-    const y = s ? s[1] : 0;
+    if (!r || !s) return;
+    const y = s[1];
     const top = i * rowHeight;
     if (top < y) native.scrollTo(list, 0, top);
     else if (top + rowHeight > y + r[3]) native.scrollTo(list, 0, top + rowHeight - r[3]);

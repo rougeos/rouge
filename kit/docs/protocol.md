@@ -228,8 +228,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | Request | Returns |
 | --- | --- |
 | `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
-| `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, or `null`. |
-| `{"op":"scroll","id":N}` | A scroll view's offset `[x, y]`, or `null`. |
+| `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
+| `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |

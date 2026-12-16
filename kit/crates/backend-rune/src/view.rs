@@ -195,6 +195,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.scroll_value.is_some() || p.listens(listen::SCROLL) {
                 let name = p.scroll_value.clone();
                 let report = p.listens(listen::SCROLL);
+                // Answers the `scroll` request with the top before the first scroll.
+                shared().scrolls.entry(id).or_insert([0.0, 0.0]);
                 s = s.on_scroll_offset(move |pos| {
                     let mut sh = shared();
                     sh.scrolls.insert(id, pos.offset);
@@ -237,6 +239,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .virtual_rows_version(n.ver);
             let list = crate::rows::anchoring(list, id);
             let list_key = n.key.clone();
+            shared().scrolls.entry(id).or_insert([0.0, 0.0]);
             col()
                 .scroll(ScrollSpec::default())
                 .min_h(0.0)
