@@ -33,6 +33,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Telemetry and error reporting.** A system that reports errors happening on users' machines, so that they can be caught and fixed. For later; what it collects and how users consent is open (D138, Q129).
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Browser.** We build our own browser, Chromium-based, in the manner of Arc, with our app framework, for this OS and for macOS and Windows; the framework ships the Chromium-based web view it needs (D69). Long term.
+- **Media and DRM.** Full DRM support for media playback. The goal is full Netflix support in the browser, and the same for the other major platforms (D145). How far this can be met, in particular at full quality, is open (Q143).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions
