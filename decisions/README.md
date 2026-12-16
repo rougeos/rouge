@@ -128,6 +128,14 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D132](D132-performance-like-cachyos.md) | Performance tuning takes inspiration from CachyOS | decided | 2026-12-12 |
 | [D133](D133-lab-test-keys.md) | Lab machines trust one long-lived test key; the real keys wait for the signing job | decided | 2026-12-14 |
 | [D134](D134-own-account-service.md) | We own the account service end to end; systemd-homed is replaced | decided | 2026-12-14 |
+| [D135](D135-sleep-choices.md) | Sleep and power: targets accepted, key in memory during sleep, a closed lid sleeps, power fixes in our kernel | decided | 2026-12-14 |
+| [D136](D136-certified-for-rouge.md) | There will be a "certified for Rouge" programme for hardware | decided | 2026-12-14 |
+| [D137](D137-hardware-profiles.md) | One image, with a profile per machine, instead of an image per hardware configuration | refined by D142 | 2026-12-14 |
+| [D138](D138-telemetry-and-error-reporting.md) | Rouge will have telemetry and error reporting | decided | 2026-12-14 |
+| [D139](D139-open-source-product-standard.md) | Open source, held to the standard of a commercial product; cloud services may be closed | decided | 2026-12-14 |
+| [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
+| [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | refined | 2026-12-15 |
+| [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
 
 ### Agents and safety
 
@@ -169,3 +177,10 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |
 | [D52](D052-ui-languages-tsx-and-checked-rust.md) | UI is written in TSX or Rust; separate UI languages are disfavoured | decided | 2026-12-14 |
 | [D53](D053-native-text-controls-on-macos.md) | On macOS, text handling uses the platform's native controls | decided | 2026-12-14 |
+| [D54](D054-no-gtk-dependency-optimise-for-speed.md) | The framework does not depend on GTK and is optimised for speed | decided | 2026-12-14 |
+| [D55](D055-linux-platform-pieces-are-ours.md) | On our platform, controls and accessibility are built by us, not inherited | decided | 2026-12-14 |
+| [D56](D056-accessibility-on-macos-is-required.md) | Accessibility on macOS is required of the framework | decided | 2026-12-15 |
+| [D57](D057-styled-components-with-tailwind-classes.md) | Styling is written as styled components with Tailwind classes, in TypeScript and in Rust | decided | 2026-12-15 |
+| [D58](D058-our-own-developer-interface-over-rune.md) | Our own developer interface, with Rune as the renderer underneath | decided | 2026-12-15 |
+| [D59](D059-node-runs-the-react-side-for-now.md) | Node is the runtime for the React side, for now | decided | 2026-12-15 |
+| [D60](D060-a-component-library-from-a-reference-look.md) | A rich component library, starting from the look of a reference app | decided | 2026-12-15 |

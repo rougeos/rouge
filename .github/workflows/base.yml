@@ -9,16 +9,18 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from; base/week4 is this week's work.
+  # that every branch can restore from; base/week5 is this week's work;
+  # base/layers is the image layers' work (spec 29); base/updates-revert is
+  # the fix for an update back to an earlier image (spec 08 section 10.1).
   push:
-    branches: [main, base/week3, base/week4, base/accounts-own]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
+    branches: [main, base/week3, base/week4, base/week5, base/layers, base/updates-revert, base/accounts-own]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml]
+    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -48,6 +50,10 @@ on:
         type: choice
         options: [short, full]
         default: short
+      lab-disk:
+        description: Seal the TEST image with the lab key (D133) and publish it installed on a disk, for the hardware lab
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -94,7 +100,11 @@ jobs:
         echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
         # freedesktop-sdk's own elements: their keys depend only on the junction
         # and the options our project passes to it.
-        echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(h os/elements/freedesktop-sdk.bst os/elements/plugins os/project.conf)" >> "$GITHUB_ENV"
+        # Our local plugins (os/plugins, declared in project.conf) do not
+        # change them, so their declaration is left out of the hash.
+        hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
+                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
+        echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
@@ -267,6 +277,35 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+
+  # What an update downloads, and lab/update.sh against images that do not
+  # boot (spec 29).
+  updates:
+    needs: image
+    if: github.event_name != 'workflow_dispatch' || inputs.integrity
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/updates.yml
+    with:
+      run-id: ${{ github.run_id }}
+
+  # The hardware lab's disk (lab/README.md, spec 25): the TEST image sealed
+  # with the lab's long-lived test key (D133), on every push to main and to
+  # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
+  lab:
+    needs: image
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/lab.yml
+    # The lab-signing environment's secrets reach a called workflow only
+    # when the caller passes secrets on (they arrived empty without this).
+    secrets: inherit
+    with:
+      run-id: ${{ github.run_id }}
 
   accounts:
     needs: image

@@ -6,6 +6,11 @@
 # Copyright (c) 2018 the gnome-build-meta developers). Read at Dakota commit
 # 4266df9 (2026-12-11). Changes: dependencies limited to freedesktop-sdk, and the
 # filesystem tools bootc install needs.
+#
+# One patch of ours (os/files/bootc/patches), applied before the build: an
+# update back to an image the machine ran before failed on a dropped
+# deployment's leftover state directory (spec 08 section 10.1). Drop it
+# when upstream fixes this.
 kind: make
 
 sources:
@@ -1734,8 +1739,12 @@ sources:
     name: zstd-sys
     version: 2.2.0+zstd.1.6.0
     sha: c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160
+- kind: local
+  path: files/bootc/patches
+  directory: rouge-patches
 build-depends:
 - freedesktop-sdk.bst:components/go-md2man.bst
+- freedesktop-sdk.bst:components/patch.bst
 - freedesktop-sdk.bst:components/openssl.bst
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/rust.bst
@@ -1754,6 +1763,10 @@ depends:
 - freedesktop-sdk.bst:components/dosfstools.bst
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+
+config:
+  configure-commands:
+  - patch -p1 --no-backup-if-mismatch -i rouge-patches/0001-composefs-remove-stale-state-dir.patch
 
 variables:
   make-install-args: >-

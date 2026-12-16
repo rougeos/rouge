@@ -1,0 +1,13 @@
+{
+  "max_layers": 100,
+  "big_component_bytes": 16777216,
+  "split_component_bytes": 268435456,
+  "split_depth": 4,
+  "tiers": [
+    {"name": "firmware", "prefixes": ["freedesktop-sdk:components/linux-firmware", "freedesktop-sdk:components/sof-firmware"], "bins": 4},
+    {"name": "base", "prefixes": ["freedesktop-sdk:"], "bins": 40},
+    {"name": "kernel", "prefixes": ["rouge:kernel/", "freedesktop-sdk:components/linux.bst", "freedesktop-sdk:components/linux-module-cert"], "bins": 2},
+    {"name": "rouge", "prefixes": ["rouge:"], "bins": 8},
+    {"name": "generated", "prefixes": ["gen:"], "bins": 8}
+  ]
+}

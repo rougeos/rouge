@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Update tests through a registry, under QEMU (spec 29).
+
+The installed TEST image (A) boots under Secure Boot with the test keys; the
+host serves sealed images from one OCI layout with os/tests/oci-registry.py,
+which the VM reaches at 10.0.2.2 through QEMU's user network.
+
+  M (measure)  for each TAG given with --measure: from a fresh copy of A,
+               `bootc switch` to the image at TAG; record the bytes received
+               on the VM's network card, the bytes the registry sent per blob,
+               and the time; restart and check that the new image runs.
+  F (failure)  for each TAG given with --fail: run lab/update.sh against the
+               VM exactly as on the lab machine (SSH through a forwarded
+               port; the console typed on through LAB_TYPE; the power cut
+               through LAB_POWER_CYCLE, which kills QEMU and starts it again
+               on the same disk, firmware variables and TPM). The image at
+               TAG does not boot. Pass: the script reports the failure and
+               the machine runs A again, with nobody involved.
+  S (sequence) for each --sequence NAME=TAG,TAG...: from a fresh copy of A,
+               `bootc switch` to each image in turn with a restart after
+               each, recording what /sysroot/state/deploy holds after every
+               switch and restart. Built for the update back to an image a
+               machine ran before (spec 08 section 10.1).
+
+Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
+the virt-firmware package (as os/tests/integrity.py).
+
+    os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
+        --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
+        [--sequence NAME=TAG[?][,TAG[?]...]]...
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+import vmtest  # noqa: E402
+
+A = None
+RESULTS = []
+REGISTRY = "10.0.2.2:5000"
+SSH_PORT = 2222
+# The registry is plain HTTP; the TEST image's /etc is in memory, so this
+# lasts until the next boot.
+INSECURE = ("mkdir -p /etc/containers/registries.conf.d && printf '[[registry]]\\nlocation = \"%s\"\\ninsecure = true\\n' "
+            f"{REGISTRY} > /etc/containers/registries.conf.d/50-rouge-test.conf")
+
+
+def sh(*cmd, check=True):
+    r = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if check and r.returncode:
+        raise RuntimeError(f"{cmd} failed: {r.stdout}")
+    return r.stdout
+
+
+def record(tid, title, criterion, result, evidence, **extra):
+    r = {"id": tid, "title": title, "criterion": criterion, "result": result, "evidence": evidence}
+    r.update(extra)
+    RESULTS.append(r)
+    with open(os.path.join(A.out, "results.json"), "w") as f:
+        json.dump(RESULTS, f, indent=1)
+    with open(os.path.join(A.out, "results.md"), "w") as f:
+        f.write("| Test | Result | What |\n| --- | --- | --- |\n")
+        for x in RESULTS:
+            f.write(f"| {x['id']} | **{x['result']}** | {x['title']} |\n")
+        for x in RESULTS:
+            f.write(f"\n### {x['id']}: {x['title']} ({x['result']})\n\n{x['criterion']}\n\n```\n{x['evidence']}\n```\n")
+    print(f"[{tid}] {r['result']}: {title}", flush=True)
+
+
+def overlay(name):
+    path = os.path.join(A.work, f"{name}.qcow2")
+    if os.path.exists(path):
+        os.unlink(path)
+    sh("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", os.path.abspath(A.disk), path)
+    return path
+
+
+class Machine:
+    """One VM on one disk, with firmware variables and a TPM that outlive
+    QEMU, so that it can lose power and start again like a real machine."""
+
+    def __init__(self, tid, disk):
+        self.tid, self.disk = tid, disk
+        self.log = os.path.join(A.out, f"serial-{tid}.log")
+        if os.path.exists(self.log):
+            os.unlink(self.log)
+        self.vars = os.path.join(A.work, f"vars-{tid}.fd")
+        shutil.copyfile(A.enrolled_vars, self.vars)
+        self.tpm = os.path.join(A.work, f"tpm-{tid}")
+        shutil.rmtree(self.tpm, ignore_errors=True)
+        self.vm = None
+        self.starts = 0
+
+    def start(self):
+        code, _ = vmtest.firmware_x86(True)
+        self.vm = vmtest.VM(self.disk, self.log, vars_file=self.vars, code=code, secure_boot=True,
+                            tpm_dir=self.tpm, memory=6144,
+                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22")
+        self.vm.start()
+        self.starts += 1
+        return self.vm
+
+    def power_cycle(self):
+        self.vm.power_cut()
+        time.sleep(3)
+        self.start()
+
+    def stop(self):
+        if self.vm:
+            self.vm.stop()
+
+
+def rx_bytes_cmd():
+    return "d=$(ip -4 route show default | awk '{print $5; exit}'); cat /sys/class/net/$d/statistics/rx_bytes"
+
+
+def registry_since(offset):
+    with open(A.reglog) as f:
+        f.seek(offset)
+        return [json.loads(l) for l in f if l.strip()]
+
+
+def layout_blobs(tag):
+    """The image at TAG in the registry layout: manifest, config, layers."""
+    index = json.load(open(os.path.join(A.layout, "index.json")))
+    d = [m for m in index["manifests"] if m.get("annotations", {}).get("org.opencontainers.image.ref.name") == tag][0]
+    man = json.load(open(os.path.join(A.layout, "blobs", "sha256", d["digest"].split(":")[1])))
+    return d["digest"], man
+
+
+def booted_digest(v):
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"status\"][\"booted\"][\"composefs\"][\"verity\"])'")
+    return out.strip().splitlines()[-1] if out.strip() else ""
+
+
+def t_measure(tag):
+    tid = f"M-{tag}"
+    m = Machine(tid, overlay(tid))
+    ev, ok, extra = [], True, {}
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        ev.append(f"A: {a}")
+        v.run(INSECURE)
+        off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
+        _, rx0 = v.run(rx_bytes_cmd())
+        t0 = time.time()
+        rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -25; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
+        secs = time.time() - t0
+        _, rx1 = v.run(rx_bytes_cmd())
+        reqs = registry_since(off)
+        rx = int(rx1.strip().splitlines()[-1]) - int(rx0.strip().splitlines()[-1])
+        sent = sum(r["bytes"] for r in reqs)
+        _, man = layout_blobs(tag)
+        layer_sizes = {l["digest"]: l["size"] for l in man["layers"]}
+        fetched = {r["digest"]: r["bytes"] for r in reqs if r["kind"] == "blob" and r["method"] == "GET"}
+        rows = []
+        for i, l in enumerate(man["layers"]):
+            got = fetched.get(l["digest"], 0)
+            rows.append(f"layer {i} {l['digest'][7:19]} {l['size']:>12} B compressed  fetched {got:>12} B")
+        total = sum(layer_sizes.values())
+        extra = {"tag": tag, "rx_bytes": rx, "registry_bytes": sent, "seconds": round(secs),
+                 "image_compressed_bytes": total, "layers": len(man["layers"]),
+                 "layers_fetched": sum(1 for d in layer_sizes if fetched.get(d)),
+                 "layer_table": [{"digest": l["digest"], "size": l["size"], "fetched": fetched.get(l["digest"], 0)}
+                                 for l in man["layers"]]}
+        ev += [f"switch output:\n{sw}", f"switch: {secs:.0f} s; VM received {rx} B ({rx / 2**20:.1f} MiB); "
+               f"registry sent {sent} B ({sent / 2**20:.1f} MiB); whole image {total} B ({total / 2**20:.1f} MiB) "
+               f"in {len(man['layers'])} layers"] + rows
+        ok &= "rc=0" in sw
+        _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
+        staged = st.strip().splitlines()[-1] if st.strip() else ""
+        mk = v.mark()
+        v.send("\nsystemctl reboot\n")
+        p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+        if p is None:
+            ok = False
+            ev.append("no login after the restart")
+        else:
+            v.login(60)
+            b = booted_digest(v)
+            ev.append(f"staged {staged}\nbooted after restart {b}")
+            ok &= bool(staged) and b == staged and b != a
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Update A -> {tag} through the registry: bytes and time",
+           "bootc switch succeeds, the new image runs after a restart; bytes recorded", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
+# Each folder under /sysroot/state/deploy, with the role bootc gives the
+# deployment of that digest, or "UNREFERENCED" when no deployment has it.
+STATE_CMD = ("python3 -c 'import json,os,subprocess; "
+             "s=json.loads(subprocess.run([\"bootc\",\"status\",\"--json\"],capture_output=True).stdout)[\"status\"]; "
+             "r={s[k][\"composefs\"][\"verity\"]: k for k in (\"booted\",\"staged\",\"rollback\") if s.get(k)}; "
+             "[print(\"STATE\", n, r.get(n, \"UNREFERENCED\")) for n in sorted(os.listdir(\"/sysroot/state/deploy\"))]'")
+
+
+def state_deploy(v, names):
+    """The folders under state/deploy, one line each: short digest, the
+    image it came from (as far as the test knows), and its role."""
+    _, out = v.run(STATE_CMD)
+    rows = [l.split()[1:] for l in out.splitlines() if l.startswith("STATE ")]
+    return "state/deploy: " + "; ".join(f"{d[:12]} ({names.get(d, '?')}, {role})" for d, role in rows), rows
+
+
+def t_sequence(spec):
+    """From a fresh copy of A, `bootc switch` to each image in turn, restarting
+    after each, and record what state/deploy holds at every step. A step
+    written TAG? is observed only: whether bootc takes it or refuses it is
+    recorded, and the sequence goes on from whatever then runs."""
+    name, steps = spec.split("=", 1)
+    tid = f"S-{name}"
+    m = Machine(tid, overlay(tid))
+    ev, ok, extra = [], True, {"steps": []}
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        names = {a: "a"}
+        line, _ = state_deploy(v, names)
+        ev.append(f"A: {a}\n{line}")
+        for step in [s for s in steps.split(",") if s]:
+            observe = step.endswith("?")
+            tag = step.rstrip("?")
+            before = booted_digest(v)
+            v.run(INSECURE)
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
+            took = "rc=0" in sw
+            line, rows = state_deploy(v, names)
+            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}\n{sw}\n{line}")
+            rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
+                   "state_after_switch": rows}
+            if not took:
+                extra["steps"].append(rec)
+                if not observe:
+                    ok = False
+                    break
+                continue
+            _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
+            staged = st.strip().splitlines()[-1] if st.strip() else ""
+            names.setdefault(staged, tag)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            if p is None:
+                ev.append("no login after the restart")
+                ok = False
+                extra["steps"].append(rec)
+                break
+            v.login(60)
+            b = booted_digest(v)
+            line, rows = state_deploy(v, names)
+            ev.append(f"restart: booted {b[:12]} ({names.get(b, '?')}), was {before[:12]}\n{line}")
+            rec.update(staged=staged, booted=b, state_after_restart=rows)
+            extra["steps"].append(rec)
+            if b != staged:
+                ok = False
+                break
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Updates in sequence from A: {steps.replace(',', ', ')}",
+           "Each switch stages and the image it staged runs after a restart (steps marked ? are only observed); "
+           "state/deploy recorded after each switch and restart", "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
+def control(machine, ctl, stop):
+    """Serve LAB_TYPE and LAB_POWER_CYCLE requests from lab/update.sh."""
+    while not stop.is_set():
+        for name in sorted(os.listdir(ctl)):
+            p = os.path.join(ctl, name)
+            if name.startswith("type."):
+                line = open(p).read().rstrip("\n")
+                os.unlink(p)
+                try:
+                    machine.vm.send("\n" + line + "\n")
+                except OSError as e:
+                    print(f"type failed: {e}", flush=True)
+            elif name == "power":
+                print(f"[{machine.tid}] power cut and restore at {time.strftime('%H:%M:%S')}", flush=True)
+                machine.power_cycle()
+                os.unlink(p)
+        time.sleep(0.5)
+
+
+def t_fail(tag):
+    tid = f"F-{tag}"
+    m = Machine(tid, overlay(tid))
+    ev, ok, extra = [], True, {}
+    ctl = tempfile.mkdtemp(prefix="lab-ctl-", dir=A.work)
+    helpers = os.path.join(A.work, "helpers")
+    os.makedirs(helpers, exist_ok=True)
+    with open(os.path.join(helpers, "type"), "w") as f:
+        f.write(f"#!/bin/sh\nprintf '%s\\n' \"$*\" > {ctl}/type.$(date +%s%N)\n")
+    with open(os.path.join(helpers, "power"), "w") as f:
+        f.write(f"#!/bin/sh\ntouch {ctl}/power\nwhile [ -e {ctl}/power ]; do sleep 1; done\n")
+    for h in ("type", "power"):
+        os.chmod(os.path.join(helpers, h), 0o755)
+    v = m.start()
+    stop = threading.Event()
+    th = None
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        ev.append(f"A (running before the update): {a}")
+        v.run(INSECURE)
+        th = threading.Thread(target=control, args=(m, ctl, stop), daemon=True)
+        th.start()
+        env = dict(os.environ, LAB_HOST="127.0.0.1", LAB_SSH_PORT=str(SSH_PORT),
+                   LAB_TYPE=os.path.join(helpers, "type"), LAB_POWER_CYCLE=os.path.join(helpers, "power"))
+        t0 = time.time()
+        r = subprocess.run(["bash", os.path.join(ROOT, "lab", "update.sh"), f"{REGISTRY}/rouge-test:{tag}"],
+                           env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=2400)
+        secs = time.time() - t0
+        ev.append(f"lab/update.sh exit status {r.returncode} after {secs:.0f} s; QEMU started {m.starts} times\n{r.stdout}")
+        stop.set()
+        th.join(5)
+        # The machine as it is now, read on its serial console.
+        mk = m.vm.mark()
+        m.vm.send("\n")
+        m.vm.login(300)
+        b = booted_digest(m.vm)
+        _, st = m.vm.run("bootc status 2>&1 | head -30; bootctl list --no-pager 2>/dev/null | grep -E 'title|id:|default|selected' | head -20; "
+                         "bootctl status 2>/dev/null | grep -iE 'current entry|default entry|oneshot' ; systemctl is-system-running")
+        ev.append(f"after: booted {b}\n{st}")
+        power_cycled = m.starts > 1
+        extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a}
+        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a)
+        m.vm.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        stop.set()
+        m.stop()
+    record(tid, f"lab/update.sh to an image that does not boot ({tag})",
+           "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
+           "with no person involved", "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
+def main():
+    global A
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--disk", required=True)
+    ap.add_argument("--keys", required=True)
+    ap.add_argument("--layout", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--measure", default="")
+    ap.add_argument("--fail", default="")
+    ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
+    A = ap.parse_args()
+    os.makedirs(A.out, exist_ok=True)
+    A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
+    A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
+    A.reglog = os.path.join(A.out, "registry-log.jsonl")
+    reg = subprocess.Popen([sys.executable, os.path.join(HERE, "oci-registry.py"), "--layout", A.layout,
+                            "--port", "5000", "--log", A.reglog])
+    time.sleep(1)
+    try:
+        for tag in [t for t in A.fail.split(",") if t]:
+            t_fail(tag)
+        for tag in [t for t in A.measure.split(",") if t]:
+            t_measure(tag)
+        for spec in A.sequence:
+            t_sequence(spec)
+    finally:
+        reg.terminate()
+        shutil.rmtree(A.work, ignore_errors=True)
+    bad = [r for r in RESULTS if r["result"] != "pass"]
+    print(f"{len(RESULTS)} results, {len(bad)} failed")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

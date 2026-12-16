@@ -981,6 +981,12 @@ Each certificate kept is a path for other signed code to run before ours. The TP
 
 So the guarantee holds with Microsoft's keys present **only if** user folders are bound to the TPM. Without that binding, the user could type their password into a patched system.
 
+**Found on hardware (2026-12-14, [25](25-hardware-lab.md) section 5): some firmware accepts a key change only from a person at the machine.** On the lab's Dell desktop (Alienware Aurora ACT1250, firmware 1.12.0), a change to the Secure Boot key lists or mode is accepted only if a code shown on screen is typed at the next start, within a countdown. If it is not, the firmware reverts to its factory settings. So on such machines:
+
+- enrollment through the firmware's key lists cannot be silent, remote or unattended;
+- an installer that enrolls keys must tell the user to expect the prompt, and must cope with the revert if the user misses it;
+- whether enrollment should go through the firmware's key lists at all on such machines, or through another route such as shim with its own key list, is open (Q130).
+
 ### 7.2 Is Secure Boot mandatory?
 
 - **Without Secure Boot, there is no guarantee.** Nothing the OS shows can be trusted, because a modified OS can show anything. What still holds:
@@ -1049,6 +1055,8 @@ A downloaded update is checked four times before it can affect the machine. Each
 
 - Steps 1–2 reject it. Nothing is staged, the running system is unchanged, and the update is retried later.
 - A tampered layer that somehow got staged fails at boot. The previous version stays bootable, and boot counting returns to it automatically.
+
+**Not built yet: check 2.** The first updates over a network, on the lab machine ([25](25-hardware-lab.md) section 6.3), stage an image with no check of our signature. They rely on TLS to the registry and on who may push to it, and then on check 4 at boot. With Secure Boot off, as on that machine for now, check 4 does not hold against someone who can write the disk. This is acceptable for a lab channel carrying TEST images and not for a product channel (Q132).
 
 **Freeze attacks.** Someone who controls the network can withhold updates. Releases can carry an expiry date in their signed metadata, so that a machine that sees no newer release for a long time tells the user. That is a later addition (**proposal**).
 

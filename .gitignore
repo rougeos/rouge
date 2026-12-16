@@ -7,3 +7,5 @@ build/
 
 # Agent worktrees and local harness state
 .claude/
+__pycache__/
+*.pyc

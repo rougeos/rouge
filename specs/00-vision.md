@@ -18,7 +18,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 
 ## Refinements from the owner
 
-- **Audience and targets.** A product for others to install, probably open source. Both x86_64 and aarch64.
+- **Audience and targets.** A product for others to install. The OS is open source, but the goal is the reliability and quality of a commercial product; the cloud services that go with it might not be open (D139). Both x86_64 and aarch64.
 - **Users.** Multi-user. Settings belong to a user, except for an explicit shared config store, kept as small as possible, for what cannot sensibly belong to one user, such as Bluetooth pairings and Wi-Fi. The OS is verified but not encrypted; each user's folder is encrypted and unlocked by their password at sign-in.
 - **Layout.** Each user's folder holds exactly `apps`, `config` and `user`; nothing writes to the folder itself.
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.
@@ -29,7 +29,8 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Integrity.** Everything the machine runs from its disk, outside the users' folders and the shared config, is verified to be exactly what was shipped. This is a hard guarantee, not a best effort.
 
 - **Sleep and power.** Proper sleep support on laptops is paramount, and power management is the one thing the project does not compromise on. A laptop sleeps when its lid closes, loses little battery while asleep, and wakes at once with everything working. Poor sleep is one of the main reasons people dislike Windows laptops (D119).
-- **Performance.** Take inspiration from CachyOS for performance optimization: compilation flags and scheduler tuning, to give the best possible user experience (D132). Where speed and battery or sleep pull apart, sleep and power win (D119).
+- **Performance.** Take inspiration from CachyOS for performance optimization: compilation flags and scheduler tuning, to give the best possible user experience (D132). The goal is an OS that starts as quickly as possible and leaves no performance on the table (D140). Where speed and battery or sleep pull apart, sleep and power win (D119).
+- **Telemetry and error reporting.** A system that reports errors happening on users' machines, so that they can be caught and fixed. For later; what it collects and how users consent is open (D138, Q129).
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
