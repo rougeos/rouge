@@ -260,7 +260,44 @@ Measurements: section 13.
 
 ## 13. Results
 
-All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys. **They are for the code before the second reviews' fixes** (the service of the image of base run 49513126860, which is the service at cd6a0d5); the full run on the fixed code is pending and will be added here.
+All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys.
+
+**Full run on the final code** (accounts run 49717331294, on the image of base run 49688300642, whose tree is that of 097587f on `base/accounts-own-2`; the test code is that tree plus a fix to the workflow's verdict for O22's "recorded"). Every part passed; fail conditions 1 to 5 and X counted 0 in every part. Every power cut was counted under the rule of section 12 (the service's own log read while frozen).
+
+| Part | Counts |
+| --- | --- |
+| O | O1 to O21 and O23 pass; O22 recorded (below) |
+| A | 1000/1000 rounds, 3200 requests, 0 failed; probe 902,671 attempts, 0 in the window; median password change 6.3 s, sign-in 1.3 s, sign-out 0.09 s |
+| B-power | 100/100 landed in 108 attempts (34 password changes, 22 sign-ins, 22 record changes, 22 sign-outs); the 8 others were cuts with no request in flight (`info-cut-not-in-flight`), 0 failed freezes; recovery key 108/108 |
+| B-restart | 100/100 in 100; in-flight requests 100 completed, 0 failed; recovery key 100/100 |
+| B-frontend | 100/100 in 124; recovery key 124/124 |
+| C | pass: sign-in while the partition was full refused, after freeing space 1/1; recovery key 2/2 |
+| D | 200/200 pairs, 0 refused or failed |
+| E | 100/100 sign-outs with programs running in every one; device closed in at most 0.03 s, programs ended in at most 5.17 s |
+| F | 100/100 restarts (50 with the records emptied, 10 power cuts); 50/50 taken back in, administrator flag right at once |
+
+Part P (landed: old opens / new opens / both / neither; inconclusive and `ImageMismatch` 0 in every job; recovery key opened after every one):
+
+| Point | P-kill-1 | P-kill-2 | P-power-1 | P-power-2 | P-power-3 |
+| --- | --- | --- | --- | --- | --- |
+| after step 1 | 11: 11/0/0/0 | 11: 11/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 |
+| after step 2 | 11: 11/0/0/0 | 11: 11/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 | 7: 7/0/0/0 |
+| after step 3 | 11: 11/0/0/0 | 11: 11/0/0/0 | 6: 6/0/0/0 | 6: 6/0/0/0 | 6: 6/0/0/0 |
+| after step 4 (commit) | 11: 0/11/0/0 | 11: 0/11/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| after steps 5, 6, 7 (each) | 11: 0/11/0/0 | 11: 0/11/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| inside step 7 (aimed) | 11: 0/11/0/0 | 11: 0/11/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 | 6: 0/6/0/0 |
+| random moment | 87: 87/0/0/0 | 87: 87/0/0/0 | 50: 50/0/0/0 | 50: 50/0/0/0 | 50: 50/0/0/0 |
+| total | 175 (175 attempts) | 175 (175) | 100 (100) | 100 (100) | 100 (100) |
+
+Interrupted password changes in this run: 300 by power cut in Part P plus 34 in B-power, 350 by SIGKILL in Part P plus 34 in B-frontend, 34 by restart in B-restart: 752. None left both passwords opening, none left neither, none at an exact point left the wrong one, and none gave `ImageMismatch`.
+
+**O21:** the sign-in refused the edited header (`ImageMismatch … (the data segment: offset)`) and no device was mapped. What libcryptsetup itself would do with that header is not shown: `cryptsetup open --volume-key-file` failed at the device-mapper reload ("No such file or directory", exit 5; probably no null cipher in this kernel, not checked), and the volume-key dump came back empty.
+**O22 (recorded):** while another user's processes held user and mount namespaces made before and after u12's sign-in, u12's sign-out, next sign-in and the administrator's wipe all failed (`close home-u12: Device or resource busy … holders: …:sleep`); after those processes ended, `home-u12` was still in the device-mapper list. A local user can keep another user's folder decrypted and block their sign-in and wipe (section 15, question 7). `systemd-userdbd` runs (socket and service active) and our `io.rouge.Accounts` is in `/run/systemd/userdb`.
+**O23:** as section 6.1 says: after the old slot was destroyed during a held change, start-up kept slots 1 and 2 and the intent; a password change was refused with `NeedsRepair`; both passwords refused as `BadPassword`; the recovery key signed in; `repair` with a password refused, with the recovery key done; the new password then signed in, the cut change's did not, two slots (1 and 3), no intent; a second repair refused as intact.
+
+The short run of base run 49688300642 (same image) passed every part as well.
+
+**Earlier runs.** The numbers below are for the code before the second reviews' fixes (the service of the image of base run 49513126860, which is the service at cd6a0d5); the full run on the fixed code is pending and will be added here.
 
 **Ordinary path** (run 49542166157): O1 to O19 pass.
 - O2: `getent`, `id` and `id -Gn` know both users through userdb, `u1` is in `wheel` and `u2` is not, and the shadow entry is `!*`. The header shows argon2id (512 MiB, 4 threads) for the password slot, PBKDF2 for the recovery slot, and the `rouge-account` token.
@@ -519,18 +556,18 @@ Security re-review:
 
 | # | Finding | Status | Test that failed before |
 | --- | --- | --- | --- |
-| 1 | The machine area opens for any system booted on the machine, and a record can name UID 0 | Fixed in part: IDs and names checked on every parse and before userdb serves (section 3). The area's key derivation is unchanged; binding it to the boot policy is outside this service (section 18.3) | Unit `a_record_cannot_name_a_system_account`, `a_system_id_is_never_served`. O20 (VM; not yet run) |
+| 1 | The machine area opens for any system booted on the machine, and a record can name UID 0 | Fixed in part: IDs and names checked on every parse and before userdb serves (section 3). The area's key derivation is unchanged; binding it to the boot policy is outside this service (section 18.3) | Unit `a_record_cannot_name_a_system_account`, `a_system_id_is_never_served`. O20 (VM): passed in runs 49688300642 and 49717331294 |
 | 2 | An older copy of the machine area brings back old accounts and passwords | Stated (section 18.3, section 15 question 5). The area's folder is made root's alone at every boot, so a local user cannot do it while the system runs | **No test** of the rollback; the boot script change runs at every boot of every VM test |
-| 3 | The LUKS2 data segment is not bound | Fixed: the segment is checked at every load (section 6.5). Whether libcryptsetup 2.8.9 itself activates a null-cipher segment with the volume key is recorded by O21 (pending) | Unit `a_real_header_with_a_changed_segment_is_refused` (real libcryptsetup 2.8.9 on aarch64: on cd6a0d5 the edited header loaded and was used), `only_our_data_segment_is_accepted`. O21 (VM; not yet run) |
+| 3 | The LUKS2 data segment is not bound | Fixed: the segment is checked at every load (section 6.5). Whether libcryptsetup 2.8.9 itself activates a null-cipher segment with the volume key was not shown by O21 (section 13) | Unit `a_real_header_with_a_changed_segment_is_refused` (real libcryptsetup 2.8.9 on aarch64: on cd6a0d5 the edited header loaded and was used), `only_our_data_segment_is_accepted`. O21 (VM): passed |
 | 4 | A former holder of a secret can write the folder, not only read it | Stated (section 18.3); re-keying is section 15, question 6 | — |
-| 5 | Another user's namespaces can keep a folder decrypted after sign-out | Not fixed. O22 records `dmsetup ls`, the other user's mount tables and each result (pending); section 15, question 7 | — |
-| 6 | The global userdb cap counts root | Fixed (section 9). Whether `systemd-userdbd` runs: recorded by O22 | Unit `users_at_every_cap_do_not_lock_out_root` |
-| 7 | A wipe destroys slots of whatever file is at the name, a hard link included | Fixed: an image with more than one name is refused; a wipe destroys slots only in the image its intent names (section 6.4) | Unit `a_hard_linked_image_is_not_an_image`, `a_wipe_touches_no_other_image`. O15 extended with a hard link (VM; not yet run) |
+| 5 | Another user's namespaces can keep a folder decrypted after sign-out | Not fixed. O22 recorded it: sign-out, the next sign-in and the wipe all fail while the other user's namespaces live, and the device stays after they end (section 13); section 15, question 7 | — |
+| 6 | The global userdb cap counts root | Fixed (section 9). `systemd-userdbd` runs (O22) | Unit `users_at_every_cap_do_not_lock_out_root` |
+| 7 | A wipe destroys slots of whatever file is at the name, a hard link included | Fixed: an image with more than one name is refused; a wipe destroys slots only in the image its intent names (section 6.4) | Unit `a_hard_linked_image_is_not_an_image`, `a_wipe_touches_no_other_image`. O15 extended with a hard link (VM): passed |
 | 8 | libcryptsetup's external token plugins not disabled | Fixed (section 9) | **No test** |
 | 9 | Copies of secrets in freed memory | Fixed in part (section 9): the request buffer, the recovery key, the PAM helper. `mlock` is not used | **No test**: read in code |
 | 10 | Old header copies and undone creations | Stated (section 18.3) | — |
 | 11 | A hostile file system | Stated (section 18.3) | — |
-| 12 | The unit has no hardening | Built (section 9) | The O-tests on the hardened unit (pending). The options were added together, not one at a time |
+| 12 | The unit has no hardening | Built (section 9) | The O-tests and the full stress test pass on the hardened unit (runs 49688300642, 49717331294). One option, `RestrictSUIDSGID`, broke every creation (base run 49633797294) and was dropped (section 9). The others were not tried one at a time |
 | — | User names logged raw; helper programs through `PATH` | Fixed (section 9) | — |
 | — | `clear_stale` on any `home-<name>` device; the folder root's contents not checked at sign-in | Unchanged | — |
 
@@ -545,9 +582,9 @@ A re-check of the fixes above. "Search" is the exhaustive search of section 6.1,
 | # | Finding | Status | Test that failed before |
 | --- | --- | --- | --- |
 | 1 | A wipe of an account whose record cannot be read revokes nothing and skips the last-administrator check | Fixed: identity and administrator flag from the header copy; with neither, stated (section 6.4) | Unit `a_wipe_with_an_unreadable_record_revokes_from_the_header` (fails without the header fallback: not revoked) |
-| 2 | Power cuts still counted after the service had replied, or before the request reached it | Fixed in the harness: the verdict comes from the service's own log, read while it is frozen (section 12). Run 49542166157 re-counted as far as its logs allow (section 13) | `test_harness.py`, 11 new tests |
+| 2 | Power cuts still counted after the service had replied, or before the request reached it | Fixed in the harness: the verdict comes from the service's own log, read while it is frozen (section 12). Run 49542166157 re-counted as far as its logs allow (section 13). In the full run 49717331294, B-power needed 108 attempts for 100 (8 cuts with no request in flight), Part P none extra, 0 failed freezes | `test_harness.py`, 11 new tests |
 | 3 | Directory barriers only for the process that made them; images listing drops errors; the stop skips a user in need of repair | Fixed | First-start search: with the parents synced only by the process that made the directory, 194,869 states and 48,276 violations ("op killed at 2; start-up and the operation again cut at 31: an image whose account is gone and cannot be taken back in"); after, 6,848 states, 0. The listing and the stop: read in code, no test |
-| 4 | `NeedsRepair` is a dead end; section 6.1 said the new password gives `ImageMismatch` | Fixed: `repair` with the recovery key (section 6.1); the wording corrected (`BadPassword`) | Unit `the_recovery_key_repairs_an_account_in_need_of_repair`, search `every_reachable_state_of_a_repair_keeps_the_recovery_key` (34 states with the old slot wiped, 32 with it gone, 0 violations; 38 and 35 completed start-ups end repaired); O23 in the VM. New code: no "before" |
+| 4 | `NeedsRepair` is a dead end; section 6.1 said the new password gives `ImageMismatch` | Fixed: `repair` with the recovery key (section 6.1); the wording corrected (`BadPassword`) | Unit `the_recovery_key_repairs_an_account_in_need_of_repair`, search `every_reachable_state_of_a_repair_keeps_the_recovery_key` (34 states with the old slot wiped, 32 with it gone, 0 violations; 38 and 35 completed start-ups end repaired); O23 in the VM (passed, run 49717331294). New code: no "before" |
 | 5 | The model leaves out the images folder and the area's creation; the spec overstated the search | Fixed: both modelled; what the search does not cover is stated (section 6.1); "with recovery run first" corrected | The search's own counts below |
 | 6 | Evidence | Below | — |
 
