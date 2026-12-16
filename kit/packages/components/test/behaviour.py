@@ -438,7 +438,7 @@ def submenu_checks(a):
     key("Right")
     key("Down")
     key("Return")
-    check("submenu.keys-in-and-choose", k_open and out(a, "arr") == "centre" and not find(a.tree(), "arr-menu"), [k_open, out(a, "arr")])
+    check("submenu.keys-in-and-choose", k_open and out(a, "arr") == "center" and not find(a.tree(), "arr-menu"), [k_open, out(a, "arr")])
     click(a, "arr")
     pointer("move", 5, 5)
     key("Down")

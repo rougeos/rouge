@@ -17,7 +17,7 @@ const MENU: MenuEntry[] = [
 const ARRANGE: MenuEntry[] = [
   { value: "front", label: "Bring to Front" },
   { value: "align", label: "Align", submenu: [
-    { value: "start", label: "Start Edges" }, { value: "centre", label: "Centres" }, { value: "end", label: "End Edges" },
+    { value: "start", label: "Start Edges" }, { value: "center", label: "Centers" }, { value: "end", label: "End Edges" },
     { value: "top", label: "Top Edges" }, { value: "bottom", label: "Bottom Edges" },
   ] },
   { value: "distribute", label: "Distribute", submenu: [{ value: "h", label: "Horizontally" }, { value: "v", label: "Vertically" }] },

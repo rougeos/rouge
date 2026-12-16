@@ -27,7 +27,7 @@ export const Sliders = entry("Slider", () => (
       (k, s) => <Slider label="Volume" {...k} {...s} />,
       { columnWidth: 160 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Ours (the reference has no slider), after classic macOS: a 4 pt fill-3 track filled with the accent up to the knob (no fill with tick marks); a white knob (in light a 0.5 pt edge at black 14% and a 1 pt drop; in dark shadow-sm), the scale's box plus 4 pt; tick marks 1 x 4 pt in fill-5, 2 pt below the knob. Pressed: the knob greys to #e6e6e6. A press on the track moves the knob there; a press on the knob grabs it. Arrows step, Page keys ten steps, Home and End go to the ends; the focus ring is on the knob.</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Ours (the reference has no slider), after classic macOS: a 4 pt fill-3 track filled with the accent up to the knob (no fill with tick marks); a white knob (in light a 0.5 pt edge at black 14% and a 1 pt drop; in dark shadow-sm), the scale's box plus 4 pt; tick marks 1 x 4 pt in fill-5, 2 pt below the knob. Pressed: the knob grays to #e6e6e6. A press on the track moves the knob there; a press on the knob grabs it. Arrows step, Page keys ten steps, Home and End go to the ends; the focus ring is on the knob.</text>
   </Preview>
 ), { group: "Components/Slider", size: "content" });
 
@@ -44,7 +44,7 @@ export const SliderSizes = entry("Slider sizes", () => (
 ), { group: "Components/Slider", size: "content" });
 
 /** For the behaviour checks: a continuous slider, a stepped one and one with ticks only. */
-export const SliderBehaviour = entry("Slider: behaviour", () => (
+export const SliderBehaviour = entry("Slider: behavior", () => (
   <view className="flex flex-col gap-4 w-[240px]">
     <Slider label="Continuous" testID="slider-c" defaultValue={0.5} />
     <Slider label="Stepped" testID="slider-s" min={0} max={100} step={1} defaultValue={50} />

@@ -38,7 +38,7 @@ export const Marks = entry("Marks on the accent: choose", () => (
         <Square $ink={ink}><Icon icon={icons.plus} size={14} stroke={1.75} /></Square>
       </Row>
     ))}
-    <Text $tone="tertiary">Automatic is a rule, not a colour: with the default yellow it draws as dark ink.</Text>
+    <Text $tone="tertiary">Automatic is a rule, not a color: with the default yellow it draws as dark ink.</Text>
   </Stage></Preview>
 ), { group: "Components/Choices", size: "content" });
 

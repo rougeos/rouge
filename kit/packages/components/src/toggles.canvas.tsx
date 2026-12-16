@@ -52,7 +52,7 @@ export const Segmented = entry("Segmented control", () => (
     <view className="flex flex-col gap-4">
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }, { value: "columns", label: "Columns" }]} />
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List", icon: list }, { value: "grid", label: "Grid", icon: layoutGrid }]} />
-      <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Centre", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
+      <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Center", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
       <SegmentedControl label="Forced" defaultValue="a" forceOptionState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
       <SegmentedControl label="Disabled" defaultValue="a" disabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
     </view>

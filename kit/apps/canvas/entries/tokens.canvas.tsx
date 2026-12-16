@@ -26,7 +26,7 @@ function Row({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export const Colours = entry("Colours", () => (
+export const Colours = entry("Colors", () => (
   <view className="flex flex-col gap-6">
     <Row title="Surfaces">
       <Swatch name="surface-1" note="content" className="bg-surface-1" />
