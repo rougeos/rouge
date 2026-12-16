@@ -3,6 +3,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Basics } from "./Basics";
 import { Tasks } from "./Tasks";
 import { BigList } from "./BigList";
+import { BigListTemplate } from "./BigListTemplate";
 import { TextScreen } from "./TextScreen";
 import { Motion } from "./Motion";
 import { Bench } from "./Bench";
@@ -12,6 +13,7 @@ const TABS: [string, string, ComponentType][] = [
   ["basics", "Basics", Basics],
   ["tasks", "Tasks", Tasks],
   ["big", "10,000 rows", BigList],
+  ["template", "Template rows", BigListTemplate],
   ["text", "Text", TextScreen],
   ["motion", "Motion", Motion],
   ["bench", "Bench", Bench],

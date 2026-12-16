@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Button, Card, Field } from "../../demo/src/ui";
 import { Tasks } from "../../demo/src/Tasks";
 import { BigList } from "../../demo/src/BigList";
+import { BigListTemplate } from "../../demo/src/BigListTemplate";
 import { migrate } from "../../demo/src/db";
 
 export const Buttons = entry("Button", () =>
@@ -61,6 +62,14 @@ export const TasksLive = entry("Tasks, live updates", () => (
 ), { group: "Demo/Screens", size: "1280x800", padding: 16, db: migrate });
 
 export const BigListScreen = entry("10,000 rows", () => <BigList />, {
+  group: "Demo/Screens",
+  size: "800x600",
+  padding: 16,
+  db: migrate,
+});
+
+// The same list with rows the core builds from a template (kit/docs/lists.md).
+export const BigListTemplateScreen = entry("10,000 rows, template", () => <BigListTemplate />, {
   group: "Demo/Screens",
   size: "800x600",
   padding: 16,
