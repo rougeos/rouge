@@ -42,11 +42,13 @@ function List({ title, mode }: { title: string; mode: Mode }) {
 }
 
 // The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
-// scroll bar"): a long list (8,400 points, as in the measurements against AppKit), one that
-// barely overflows, a horizontal strip, and a list without a bar (scrollBar={false}). The stage's
+// scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
+// bar (scrollBar={false}). The lists are a fixed 364 points (13 rows) tall, so each is what its
+// title says at any window size: "Just over" is one row longer than it shows. The stage's
 // appearance gives the light and the dark bar (`kit-canvas stage dark`; snapshots take both).
-const LONG = Array.from({ length: 300 }, (_, i) => i);
+const LONG = Array.from({ length: 100 }, (_, i) => i);
 const SHORT = Array.from({ length: 14 }, (_, i) => i);
+const LIST = "h-[364px] shrink-0";
 const WIDE = Array.from({ length: 40 }, (_, i) => i);
 
 function Row({ i }: { i: number }) {
@@ -59,24 +61,24 @@ function Row({ i }: { i: number }) {
 
 function Pane({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <view className="flex flex-col grow min-w-0 h-full gap-1">
+    <view className="flex flex-col grow min-w-0 gap-1">
       <text className="text-xs font-medium text-secondary px-1">{title}</text>
-      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">{children}</view>
+      <view className="flex flex-col rounded-lg border border-line-0 bg-surface-1">{children}</view>
     </view>
   );
 }
 
 export const Bar = entry("Scroll bar", () => (
   <view className="flex flex-col w-full h-full gap-4 p-4">
-    <view className="flex flex-row grow min-h-0 gap-4">
-      <Pane title="Long (300 rows)">
-        <scroll testID="bar-long" className="grow min-h-0">{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+    <view className="flex flex-row shrink-0 gap-4">
+      <Pane title="Long (100 rows)">
+        <scroll testID="bar-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
       </Pane>
-      <Pane title="Just over">
-        <scroll testID="bar-short" className="grow min-h-0">{SHORT.map((i) => <Row key={i} i={i} />)}</scroll>
+      <Pane title="Just over (14 rows in 13)">
+        <scroll testID="bar-short" className={LIST}>{SHORT.map((i) => <Row key={i} i={i} />)}</scroll>
       </Pane>
       <Pane title="No bar">
-        <scroll testID="bar-none" scrollBar={false} className="grow min-h-0">{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+        <scroll testID="bar-none" scrollBar={false} className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
       </Pane>
     </view>
     <view className="flex flex-col h-16 rounded-lg border border-line-0 bg-surface-1">
