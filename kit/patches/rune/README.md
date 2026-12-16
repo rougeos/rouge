@@ -1,45 +1,26 @@
 # Patches we carry on Rune
 
-Rune is the renderer behind `crates/backend-rune` (specs/13-app-framework.md, section 10). It
-is a git dependency pinned by commit in `kit/Cargo.toml`; its source is never committed here.
+Rune is the renderer behind `crates/backend-rune` (specs/13-app-framework.md, section 10). Its
+source is never committed here. `kit/Cargo.toml` pins it by commit from our own fork,
+`rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
+We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, below. The patches
-are to be carried as commits on a branch of our own fork of Rune, rebased on upstream from time
-to time; that branch will be their source of truth. Until it exists, the patch files here are
-applied to a local checkout by `apply.sh`. When it exists: point `kit/Cargo.toml` at the fork
-(one URL and one revision, see the comment there), delete the `.patch` files and `apply.sh`,
-and keep the notes.
+This folder is the record of what each patch is for: one note per patch.
 
-## How a build uses them
+## Moving to a newer upstream
 
-- **Without the patches** (the default, and what a fresh clone builds): Cargo fetches Rune at
-  the pinned commit from git. Everything builds and runs; only what a patch adds is missing.
-- **With the patches**: `patches/rune/apply.sh` makes a checkout of the pinned commit in
-  `kit/.rune/rune`, applies every patch here with `git apply`, and writes
-  `kit/.cargo/config.toml` with a `[patch."https://github.com/anomalyco/rune"]` entry that
-  points the `rune` crate at that checkout. Both folders are gitignored. `apply.sh off` removes
-  the redirection; `apply.sh status` says which one is in force.
+1. In a clone of the fork: fetch upstream, rebase `patched` onto the chosen upstream commit,
+   fix any patch that no longer applies, and push the branch (a rebase needs a forced push of
+   that branch; keep the old tip under a dated tag first, so older pins of ours still resolve).
+2. In `kit/Cargo.toml`: put the new tip's revision on the seven lines that name the renderer,
+   and run `cargo update -p rune`.
+3. Build, and run the unit tests and the conformance suite.
 
-Rune's other crates (`rune-text`, `rune-render` and the rest) come along with `rune` as path
-dependencies of the checkout, so only `rune` needs the entry. The `[patch.crates-io]` block in
-`kit/Cargo.toml` (wgpu, wgpu-hal, naga, winit, sctk-adwaita, parley_engine, from Rune's
-repository at the same commit) is Rune's own requirement for its forks and stays in both modes.
-
-While the redirection is on, Cargo rewrites `Cargo.lock` to record Rune's crates as local
-paths. Do not commit that state: `apply.sh` keeps a copy of the committed lock file and
-`apply.sh off` restores it.
-
-The checkout sits inside `kit/` but is excluded from our Cargo workspace (`exclude` in
-`kit/Cargo.toml`); without that, Cargo would treat it as a member and resolve its
-`workspace = true` dependencies against our workspace instead of Rune's.
-
-To move the pin or the source: change the URL or revision on the seven lines of the
-renderer's block in `kit/Cargo.toml` (all the same), run `cargo update -p rune`, rerun
-`apply.sh` and fix any patch that no longer applies.
+Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 ## The patches
 
-### 0001-linux-event-loop-off-main-thread.patch
+### Linux: the event loop off the main thread
 
 - **What**: on Linux, when `RUNE_ANY_THREAD` is set, Rune builds its event loop with winit's
   `with_any_thread(true)`, so the loop may run on a thread other than the process's main
@@ -52,6 +33,6 @@ renderer's block in `kit/Cargo.toml` (all the same), run `cargo update -p rune`,
   allow an event loop off the main thread; macOS does not, so there the two-context model is the
   only one.
 - **Who uses it**: `kit-backend-rune`'s `run_detached` sets the variable; `kit-react start
-  --single` asks for it. Without the patch, Rune refuses to start and the launcher reports
-  that the native module needs the patched renderer.
+  --single` asks for it. Against an unpatched Rune, the renderer refuses to start and the launcher
+  reports that the native module needs the patched renderer.
 - **Upstream**: a small, opt-in change; a candidate to offer upstream when we contribute.

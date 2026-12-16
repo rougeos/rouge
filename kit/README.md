@@ -63,13 +63,7 @@ cargo build --release -p vinput        # the virtual pointer, for the tests
 npm install                            # the JavaScript workspace
 ```
 
-With the patched renderer (the single-context variant):
-
-```sh
-patches/rune/apply.sh                  # checkout in .rune/, redirection in .cargo/ (both gitignored)
-crates/node-host/build-addon.sh
-patches/rune/apply.sh off              # back to the pinned commit from git; restores Cargo.lock
-```
+The renderer comes from our fork with the patches we carry (`patches/rune/README.md`), so the single-context variant works in every build.
 
 ## Run the demo
 

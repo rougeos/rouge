@@ -2,8 +2,7 @@
 # Builds the Node-API module (release, the renderer's own profile) and copies it to
 # target/addon/kit_node_host.node, where the React package looks for it (or set KIT_ADDON).
 #   crates/node-host/build-addon.sh [check]
-# Builds against the pinned renderer, or against the patched checkout when
-# patches/rune/apply.sh has made one (see patches/rune/README.md).
+# Builds against the renderer pinned in kit/Cargo.toml (our fork; see patches/rune/README.md).
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$kit"

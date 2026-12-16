@@ -8,4 +8,4 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 dst=${KIT_HOME:-$HOME/kit/src}
 mkdir -p "$dst"
 rsync -a --exclude node_modules --exclude target --exclude dist --exclude results --exclude run \
-  --exclude sess --exclude '*.db*' --exclude .rune --exclude .cargo "$here/" "$dst/"
+  --exclude sess --exclude '*.db*' "$here/" "$dst/"

@@ -66,7 +66,7 @@ const server = await createServer({
   appType: "custom",
   logLevel: "warn",
   // The root is the workspace, so watch only sources: not the Rust build output or test state.
-  server: { middlewareMode: true, ws: false, watch: { ignored: ["**/target/**", "**/tests/**", "**/.rune/**", "**/dist/**", "**/crates/**"] } },
+  server: { middlewareMode: true, ws: false, watch: { ignored: ["**/target/**", "**/tests/**", "**/dist/**", "**/crates/**"] } },
   oxc: { jsx: { runtime: "automatic", importSource: JSX_SOURCE, development: true } },
   plugins: [styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },
