@@ -52,6 +52,10 @@ Consequences accepted with that:
 - The set is a public interface: icon names are stable, a corrected drawing replaces the old one under the same name, and removals follow the framework's deprecation rules.
 - Licence: Lucide's ISC notice ships with the package; our twins and overrides are derived works published under the framework's licence.
 
+## Refinement, 2026-12-15: which filled twins are drawn first
+
+The first pass covers every icon the reference app (D60) uses, not the whole of Lucide: "Let's draw the [filled] versions for all the icons used in [the reference app] as a first pass, but not the full set for now." Icons that are pure strokes with nothing to fill get no twin, by design.
+
 ## Supersedes and superseded by
 
 Answers Q81. Completes the icon item of D62.

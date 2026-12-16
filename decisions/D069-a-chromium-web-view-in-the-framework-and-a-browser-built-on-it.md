@@ -71,6 +71,10 @@ One limit is not ours to remove: the resolution streaming services grant. Netfli
 
 Shown the desk study's finding, the owner: "I'm fine with option 4." The browser is built on our own embedding of Chromium, without first testing whether the Embedded Framework could be made to work. Protected-media signing and licensing are set aside for now ("Widevine: table for now"). The first thing to prove is the part every path shares: "let's make sure we can draw frames in Rune coming from Chromium."
 
+## Refinement, 2026-12-15: no web apps as a kind of app, for now
+
+Q83 asked whether a Chromium loaded once by the OS could also be a runtime for apps written in HTML and React. The owner's answer: "No Chromium apps for now. We just want a web view so that we can implement a browser or for some apps that may need a web view." The evaluation stays in spec 02 section 10.31 in case the question returns.
+
 ## Supersedes and superseded by
 
 Nothing. Does not change D58: apps are still drawn by the native renderer.

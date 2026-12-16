@@ -12,6 +12,9 @@ The framework used to build the desktop shell, the apps we ship, and third-party
 - **The component library's look starts from a reference app's core components (D60),** with first choices made (D62), and the classic macOS interface guidelines as the reference for how things behave (D63).
 - **A canvas app is where prototypes and the design system are reviewed (D61).**
 - **Consistency before responsiveness (D70).** Where the framework must choose between a late frame and a frame that does not match the app's state, the frame is late: "I prefer a synchronous design that sometimes slowdows, than an async design where the UI is responsive but can be inconsistent." How far this reaches in the React interface is Q85.
+- **The app's JavaScript runs on the interface thread, for now (D71),** as a trial: "Let's try on the UI thread for now." A worker stays an explicit option. **A window whose app is not answering shows its last frame under a loader (D72).**
+- **Our look on every platform, for now (D74);** one repository, for now (D73); no web apps as a kind of app, for now (D69 as refined).
+- **American spelling in everything a developer writes against** (owner, 2026-12-15: "American spelling."): prop, type, function and class names use `color`, `center`, `onMinimize`. Prose in specs and docs is not affected. A check keeps other spellings out of exported names.
 - **The Rust interface is React-like, for now (D64).** The desktop shell is written in Rust eventually and may be prototyped in TypeScript (D66).
 - **Tiwi itself, with a patch we carry, on the TypeScript side; a `tiwi` macro on the Rust side (D65).**
 - **Changes to Rune are patches on our own fork (D67).**
@@ -60,6 +63,9 @@ From the proof in section 10.22 of spec 02, made into a product:
 
 - Real React with a custom reconciler; intrinsic elements `view`, `text`, `input`, `scroll`, `image` and a virtual list; `testID`, `role` and `aria-*` props that become our ids, roles and labels.
 - The app runs in one Node process (D59): the renderer's event loop on the main thread and the app's JavaScript on a worker, so drawing and animation continue while JavaScript is busy. On Linux a small patch to Rune removes the second JavaScript context (section 10); it is the first patch we carry.
+- **Changed by D71 (2026-12-15):** the default becomes the app's JavaScript on the interface thread, the renderer's own thread. On Linux this is the single-context variant, which exists; on macOS Node's event loop has to be driven from the renderer's run loop, which is being built. The worker layout described above stays as an option per app, and is what runs on macOS until then. Under D71 a wait for rows is an ordinary synchronous call.
+- **A stuck script (D72):** after a delay to be chosen, the window shows its last drawn frame as a picture under a loader and takes no input until the app answers. When the interface thread itself is stuck the loader has to be drawn by something else: our compositor on our OS (it holds the last buffer, and detects the stall by a ping the app answers from its interface thread), a second thread in the process on macOS if the renderer can present from one. The framework's part (the watchdog, the snapshot, the loader, a check with a handler that blocks) is being built; the compositor's part is a requirement on the shell.
+- **Live queries stay on the JavaScript side, for now** (owner, 2026-12-15: a query run by the core "introduces a lot of complexity"). A list fed by a live query passes through JavaScript when its data changes; scrolling a template list still does not.
 - Vite for development, with React Fast Refresh keeping state (11 to 27 ms per edit in the proof).
 - Styling compiled at build time (section 7); live queries on SQLite as a hook (spec 10).
 - A small runtime seam stays, so another JavaScript runtime can be added later; only Node is built and tested.
@@ -200,7 +206,7 @@ In the OS image the framework is a BuildStream element like everything else of o
 
 ## 13. Open
 
-- Q84: how Chromium is embedded as the web view. Q85: how far D70 reaches, and the threading of the React side. Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q82: one repository or several. Q76: the remaining details of D57. Q74: UI-thread code. Q72: a different renderer on macOS.
+- Q84: how Chromium is embedded as the web view. Q85: what remains of it, how restricted a template row may be. Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q76: the remaining details of D57. Q74: UI-thread code.
 - Not designed: packaging an app (a Node app as a Flatpak, spec 03), the debugger and developer tools, internationalisation of the component library, and the accessibility pass (D56).
 
 ## 14. The web view and the browser (D69; long term)
