@@ -1,0 +1,6 @@
+{"test": "motion", "engine": "electron-sw", "round": 0, "secs": 8.0, "cpu_pct": 9.7, "raf_fps": 56.0, "cpu_ms_per_raf_frame": 1.73, "load": [2.26, 2.96, 2.87], "at": "2026-12-15T19:00:39"}
+{"test": "motion", "engine": "chromium-diff-lean", "round": 0, "secs": 8.0, "cpu_pct": 15.3, "raf_fps": 57.1, "cpu_ms_per_raf_frame": 2.69, "load": [2.29, 2.92, 2.86], "at": "2026-12-15T19:01:04"}
+{"test": "motion", "engine": "ehost-diff-sw", "round": 0, "secs": 8.0, "cpu_pct": 14.0, "raf_fps": 61.4, "cpu_ms_per_raf_frame": 2.28, "load": [2.07, 2.81, 2.83], "at": "2026-12-15T19:01:30"}
+{"test": "motion", "engine": "electron-sw", "round": 1, "secs": 8.0, "cpu_pct": 18.0, "raf_fps": 56.2, "cpu_ms_per_raf_frame": 3.2, "load": [2.1, 2.75, 2.8], "at": "2026-12-15T19:01:52"}
+{"test": "motion", "engine": "chromium-diff-lean", "round": 1, "secs": 8.01, "cpu_pct": 19.0, "raf_fps": 58.6, "cpu_ms_per_raf_frame": 3.25, "load": [1.78, 2.62, 2.76], "at": "2026-12-15T19:02:18"}
+{"test": "motion", "engine": "ehost-diff-sw", "round": 1, "secs": 8.0, "cpu_pct": 21.1, "raf_fps": 56.2, "cpu_ms_per_raf_frame": 3.75, "load": [2.28, 2.67, 2.77], "at": "2026-12-15T19:02:44"}

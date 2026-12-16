@@ -1448,6 +1448,33 @@ On branch `spike/tiwi`, in `desktop/tiwi-spike/`. A proof of D57: styled compone
 
 Added to branch `spike/macos-vm-tests` when the test VM's screen was unlocked again. Native Shell's development server never updates the running window on macOS: it reports each rebuild, but the window keeps the old code, even after the edited screen is remounted (the cause was not looked for, and may lie in how the proof starts its demo). A multi-line AppKit text view hosted in Rune edits correctly in every key tested, except that undo does nothing; the hosted single-line field has the same fault.
 
+### 10.31 A web engine shared by every app, measured (2026-12-15; Q83)
+
+The owner asked whether Chromium, loaded once by the OS instead of once per app as in Electron, would make HTML and React apps fast and light enough to be the app runtime. The same demo was built as a web app and run in one shared Chromium, in a minimal shared host, in WebKitGTK and in Electron, against our own figures. Write-up, method and raw data: `desktop/web-runtime-eval/`. Everything was measured without a GPU (800x600, software compositing, aarch64), so it says nothing about frame rates on real hardware.
+
+| | Ours on Node | Rust on Rune | Electron, one per app | Shared Chromium | Minimal shared host |
+| --- | --- | --- | --- | --- | --- |
+| Engine with no app (MB) | none | none | none | 263 to 286 | 193 |
+| First app (MB) | 80 to 95 | 40 to 52 | 330 to 389 | 463 to 477 | 343 to 353 |
+| Each further app, 1,000 rows on screen (MB) | 21 to 25 | 9 to 14 | 154 to 199 | 71 to 84 | 75 to 83 |
+| Each further app, a small screen (MB) | same | same | 118 to 120 | 24 to 25 | 27 to 28 |
+| Ten apps (MB) | about 300 (arithmetic) | about 150 (arithmetic) | 1,749 to 2,140 | 1,087 to 1,227 | 1,004 to 1,110 |
+| New app with the engine running (ms) | 53 to 73 | 25 | 422 (cold engine) | 153 to 308 | window in 13 to 21, paint in 58 to 139 |
+| Click to frame, median (ms) | 3.4 | not measured | 12 to 14 | 9 to 12 | 10 to 11 |
+
+What it shows:
+
+- **Sharing the engine works as hoped for small apps:** a further small app costs about what ours costs on Node, and a window opens in tens of milliseconds when a host of our own is asked directly (Chromium's own launcher takes 150 to 300 ms because it starts a second browser to pass the request on).
+- **Each app keeps its own renderer process, and that is the floor.** No setting removed it; the only mode that shares renderers puts same-origin apps on one thread. Per-app memory then grows with the page: three to eight times ours with 1,000 rows on screen.
+- **The engine's fixed cost, 190 to 290 MB, is paid at login** whether or not a web app is open.
+- **Code outside the interface is extra:** a Node process per app adds about 27 MB each; one shared service is cheap but holds every app's system access in one process.
+- **Precedents agree:** every system that lasted (LG's webOS, Android's WebView, WebView2, ChromeOS web apps) shares the engine's code and gives each app its own renderer. The one that put every app in one engine instance (Palm's webOS) ran out of memory.
+- **Shipping the engine is large, permanent work:** a from-source build of 8.5 to 10 hours on a standard hosted runner (over the six-hour job limit), a new major release every two weeks with weekly security fixes, 360 to 460 MB installed. Bit-for-bit builds are achieved by two distributions.
+
+Not measured: anything on a GPU, presented frames, memory pressure, a host of our own built on Chromium directly (an Electron-based minimal host stood in).
+
+**Where this leaves Q83:** it does not change D58 unless the owner says so. Since D69 puts Chromium in the image for the browser anyway, the engine's fixed cost is already accepted there; web apps run in that shared engine become a possible second kind of app at little extra cost. Whether to offer that is the owner's.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.

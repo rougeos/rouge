@@ -59,6 +59,14 @@ The owner also set what the browser needs from the engine and what we write ours
 
 Not yet established, and the first things to verify (Q84): whether the Chromium Embedded Framework provides extensions, protected media and the Chrome developer tools together with off-screen rendering into a shared texture on all three platforms; what licensing protected media requires of a browser vendor; and what playback quality a Linux browser can get. If the Embedded Framework cannot provide these together, the same choice (a texture composited by our renderer) would need our own embedding of Chromium, which is the costliest path.
 
+## Refinement, 2026-12-15: if the Embedded Framework falls short, our own embedding
+
+The owner, before the desk study reported: "If CEF is not an option for what we want, we'll do option 4", and: "I want no compromise in user experience." So the requirements above are not traded against the cost of the embedding: if the Chromium Embedded Framework cannot provide them with off-screen rendering, we embed Chromium ourselves and still composite its output as a texture in our own scene.
+
+The desk study then found that the stock Embedded Framework does not provide Chrome's extension support together with off-screen rendering (verified from its documentation; one workaround is untested). Unless a short proof finds otherwise, the browser is therefore built on our own embedding of Chromium's `chrome/` layer. Accepted with that: a patch set carried across every Chromium release, by a team whose size others put at one to two weeks of work per upgrade on the eight-week branch and far more to follow every release; and a commercial step for protected media on macOS and Windows (signing).
+
+One limit is not ours to remove: the resolution streaming services grant. Netflix serves Linux browsers 1080p at most, and its 4K path on Windows cannot pass through a texture (spec 13, section 14; D145 and Q143).
+
 ## Supersedes and superseded by
 
 Nothing. Does not change D58: apps are still drawn by the native renderer.

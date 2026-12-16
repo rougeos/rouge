@@ -208,7 +208,15 @@ In the OS image the framework is a BuildStream element like everything else of o
 3. **On our OS, stitched by our compositor:** Chromium draws its own Wayland surface in its own process, and our compositor places it inside the app's window under a protocol of ours. No texture copies and full process isolation, and it is the natural partner of a Chromium shared by the whole system (Q83). It exists only on our OS, so macOS and Windows still need 1 or 2.
 4. **Our own embedding of Chromium's content layer,** as the large Chromium-based browsers do. The most control and by far the most work; a fork to carry.
 
-**Chosen by the owner (D69, refined): way 1,** off-screen rendering into a texture composited by our renderer, on every platform. Way 3 stays a possible fast path on our OS later.
+**Chosen by the owner (D69, refined): way 1,** off-screen rendering into a texture composited by our renderer, on every platform. Way 3 stays a possible fast path on our OS later. And, the same day: "If CEF is not an option for what we want, we'll do option 4. I want no compromise in user experience." So the output is always a texture in our scene; what produces it is the Embedded Framework if it can meet the requirements below, and our own embedding of Chromium if it cannot.
+
+**What the desk study found** (`desktop/web-runtime-eval/README.md`, addendum; each claim there is marked verified with its source, or inference):
+
+- **The stock Embedded Framework cannot give off-screen rendering and Chrome's extension support together.** Off-screen views run only in its reduced mode; extensions, the developer tools' own windows and Chrome's browser interface exist only in its Chrome mode, which requires the framework's own windows. Verified from its documentation. One thing is untested: whether an extension installed through a hidden Chrome-mode window still acts on an off-screen view of the same profile.
+- **Shared-texture output exists** on all three platforms (a D3D11 handle, an IOSurface, a dmabuf), proven on Windows and macOS and less so on Linux; one GPU copy per frame; an existing Rust binding already imports these textures into the graphics library our renderer uses.
+- **The embedder forwards** pointer, keyboard and focus, input-method composition, drag and drop, and draws page popups (such as a select's list) from a second texture; it receives the page's accessibility tree and must expose it itself.
+- **Protected media:** Netflix serves every Linux browser 1080p at most. 4K on Windows needs a hardware-secured path that Chromium presents as a system surface outside its compositor, so it cannot arrive as a texture (inference from that design). On macOS no Chromium browser gets more than 1080p. On Windows and macOS the build must be signed for Widevine: a paid certification or an agreement with Widevine's owner. Linux needs no signing.
+- **Our own embedding** is what the nearest precedents did: one recent Chromium-based browser runs Chromium's browser process as a separate host driven over its internal messaging, with its own interface outside; the Arc browser has an in-house layer over Chromium whose details are not public. It means building on Chromium's `chrome/` layer (extensions, the Web Store flow and the media module's updater live there), taking each view's compositor output as a texture, replacing the pieces of Chrome's own interface we need, and carrying a patch set across every release. Others report one to two weeks per upgrade on the eight-week branch, and "at least two full teams" to follow every release.
 
 **The browser** needs more than a view. The owner's split (D69, refined):
 
@@ -221,7 +229,11 @@ In the OS image the framework is a BuildStream element like everything else of o
 | Sync | | All of it |
 | Developer tools | The Chrome developer tools | |
 
-To verify first (Q84): that the Chromium Embedded Framework gives extensions, protected media and the developer tools together with off-screen rendering into a shared texture, on Linux, macOS and Windows; what a browser vendor must sign or license for protected media; and what playback quality is reachable on Linux. If it cannot, the same choice needs our own embedding of Chromium (way 4's cost with way 1's compositing).
+**Where that leaves the choice (Q84):** by the owner's rule the browser goes to our own embedding unless a short proof finds that extensions work fully with off-screen views in the Embedded Framework after all. The web view for ordinary apps (a sign-in page, documentation) needs none of the browser's extras and could use either.
+
+**The first proof,** a day or two: (1) the blocking check above, extensions under an off-screen view; if it fails, size the embedding on the `chrome/` layer; (2) Widevine's software level under off-screen rendering on Linux, with Netflix, and the resolution it negotiates; (3) the frame path on a real GPU: latency, the per-frame copy, 60 and 120 fps, resizing, fractional scaling; (4) memory and start-up of the second to tenth view (a small page cost 27 to 28 MB and about 75 ms in the shared-engine measurements).
+
+**Where "no compromise" meets a limit we do not control:** 4K from Netflix. On Linux no browser gets it; on Windows it would need the protected video shown as a system overlay above our window, outside our scene, for that one element; on macOS only Safari gets it. This is the same question as Q143 (D145).
 
 **Costs** are in D69: an engine to build from source in the image, to update every few weeks, and to ship inside the framework on the other platforms.
 
