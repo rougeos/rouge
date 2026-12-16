@@ -16,6 +16,8 @@ use kit_core::tree::{Effect, Tree};
 use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
 
 use crate::live::{Slot, scalar, shared};
+use crate::motion;
+use kit_core::motion::Curve;
 use crate::paint::{self, color, spring};
 use crate::{STATS, emit, now_ms};
 
@@ -46,6 +48,12 @@ impl Host {
         for fx in self.tree.take_effects() {
             self.effect(fx, tx);
         }
+        // Rune animates a commit only when input in the window caused it, or when asked; a
+        // batch from the interface is neither, so it says. What then moves is each element's
+        // own choice (motion.rs). Unmarked batches stay instant, as Rune treats them.
+        if b.animate {
+            tx.animated();
+        }
         if b.notify {
             let seq = b.seq;
             tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
@@ -64,7 +72,9 @@ impl Host {
         match fx {
             Effect::Focus(key) => tx.focus(key, true),
             Effect::Blur => tx.blur(),
-            Effect::ScrollTo(key, x, y) => tx.scroll_to(key, x, y),
+            // A scroll asked for by the app jumps, as it did before batches could be animated
+            // (`tx.scroll_to` glides in an animated commit).
+            Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);
@@ -100,25 +110,45 @@ fn mix(a: u64, b: u64) -> u64 {
     (a ^ b.wrapping_mul(0x9E37_79B9_7F4A_7C15)).rotate_left(17).wrapping_mul(0xBF58_476D_1CE4_E5B9)
 }
 
-fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
+fn curve_hash(c: Option<Curve>) -> u64 {
+    match c {
+        None => 0,
+        Some(Curve::Spring { duration, bounce }) => mix(1 + duration.to_bits() as u64, bounce.to_bits() as u64),
+        Some(Curve::Ease { duration, bezier }) => bezier.iter().fold(2 + duration.to_bits() as u64, |h, x| mix(h, x.to_bits() as u64)),
+    }
+}
+
+/// The curve a node asks for itself, from its props and its style before resolution (enough to
+/// tell its siblings what to follow; kit_core::motion::flow).
+fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
+    let p = &n.props;
+    let mut st = Style::default();
+    for s in [&p.tw, &p.style].into_iter().flatten() {
+        st.motion = s.motion.or(st.motion);
+    }
+    kit_core::motion::own_curve(p, &st)
+}
+
+/// `flow`: the curve this node's size and place follow when it has none of its own.
+fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let Some(n) = h.tree.nodes.get(&id) else { return el() };
     // A subtree with no text input and no virtual list is reused while its version, the
-    // breakpoint, the appearance and what it inherits are unchanged. (An input's editor lives
-    // outside the tree's versions, so subtrees with inputs are rebuilt.)
+    // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
+    // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
     if n.inputs_below == 0 && n.kind != Kind::VList {
-        let mut ver = mix(mix(n.ver, env.bucket()), inh.hash());
+        let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
         // Window-relative lengths depend on the exact size, not only on the breakpoint.
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
         }
         // The memo's id becomes the element's key, so it is the node's own key.
-        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env))
+        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env, flow))
     } else {
-        build_inner(h, id, inh, env)
+        build_inner(h, id, inh, env, flow)
     }
 }
 
-fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
+fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
@@ -182,8 +212,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
                         }
                     },
                     move |h: &Host, i| match h.tree.row(id, i) {
-                        Some(c) => build(h, c, &inh3, env),
-                        None => el().h(est).w_full(),
+                        Some(c) => build(h, c, &inh3, env, None),
+                        // A row not supplied yet: an empty slot, which neither moves nor fades.
+                        None => el().h(est).w_full().motion(Spring::NONE).transition(rune::Transition::none()),
                     },
                 )
                 .virtual_rows_version(n.ver);
@@ -250,12 +281,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
         e = e.test_id(n.key.clone())
     }
     e = paint::apply(e, &st, dark);
-    if let Some([d, b]) = p.spring {
-        e = e.motion(Spring::new(d, b))
-    }
-    if p.layout && p.spring.is_none() && st.motion.is_none() {
-        e = e.motion(spring(theme::LAYOUT_SPRING))
-    }
+    let plan = kit_core::motion::plan(p, &st, flow);
+    e = motion::apply(e, &plan, p.matched.is_some());
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -372,8 +399,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
         });
     }
     if matches!(n.kind, Kind::View | Kind::Scroll) {
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         for &c in &n.children {
-            e = e.child(build(h, c, &inh2, env))
+            e = e.child(build(h, c, &inh2, env, flow))
         }
     }
     e
@@ -385,9 +413,11 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width, height };
     let inh = Inherited::default();
-    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)));
+    // The window's background lands at once when the appearance changes (motion.rs).
+    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE);
+    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
-        root = root.child(build(h, c, &inh, env))
+        root = root.child(build(h, c, &inh, env, flow))
     }
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();

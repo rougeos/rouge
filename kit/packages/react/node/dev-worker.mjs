@@ -36,16 +36,40 @@ const extraPlugins = workerData.plugins ? await (await import(workerData.plugins
 let pendingSave = null;
 let timer = null;
 let runner;
+let kit = null; // the renderer module the app runs on (loaded with the app)
+
+// Times the save: the next commit carries it. Armed when the update is about to be committed,
+// not later: a host that reloads modules itself (the canvas, for entry files) commits before
+// the refresh below runs, and arming after that commit timed whatever commit came next.
+function armSaveTiming() {
+  const save = pendingSave;
+  if (!save || !kit) return;
+  pendingSave = null;
+  // A save that changes nothing on screen (an entry the canvas does not show) commits nothing:
+  // it is reported as such rather than timed against some later, unrelated commit.
+  const commits = kit.stats.commits;
+  let done = false;
+  kit.notifyOnNextCommit().then(({ ms }) => {
+    if (done) return;
+    done = true;
+    out({ event: "hmr", file: save.file, saveToFrameMs: Math.round(ms - save.mtime), notifyToFrameMs: Math.round(ms - save.t) });
+  });
+  setTimeout(() => {
+    if (done || kit.stats.commits !== commits) return;
+    done = true;
+    out({ event: "hmr", file: save.file, saveToFrameMs: null, unchanged: true });
+  }, 50);
+}
+
 globalThis.__scheduleRefresh = () => {
+  armSaveTiming();
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    const { notifyOnNextCommit } = await runner.import(JSX_SOURCE);
-    const save = pendingSave;
+    kit ??= await runner.import(JSX_SOURCE);
+    armSaveTiming();
     const t = Date.now();
-    notifyOnNextCommit().then(({ ms }) => {
-      if (save) out({ event: "hmr", file: save.file, saveToFrameMs: Math.round(ms - save.mtime), notifyToFrameMs: Math.round(ms - save.t) });
-    });
-    const r = RefreshRuntime.performReactRefresh();
+    // A hot reload lands at once: a remounted component must not replay its entrance.
+    const r = kit.instantly(() => RefreshRuntime.performReactRefresh());
     out({ event: "refresh", updated: r?.updatedFamilies?.size ?? 0, stale: r?.staleFamilies?.size ?? 0, ms: Date.now() - t });
   }, 0);
 };
@@ -90,4 +114,7 @@ server.watcher.on("change", saved);
 server.watcher.on("add", saved);
 runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: false } });
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
+// Loaded first: an entry module may not finish loading while the app runs (the canvas's does
+// not), and the save timing needs it from the first reload.
+kit = await runner.import(JSX_SOURCE);
 await runner.import("/" + entry.replace(root + "/", ""));

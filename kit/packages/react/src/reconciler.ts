@@ -49,11 +49,36 @@ export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
   });
 }
 
+// ------------------------------------------------------------------ motion
+// Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
+// element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
+// kinds of commit land at once instead: the first one (the app appearing), the commits of a hot
+// reload (a remounted tree must not replay its entrances), and the rows a virtual list renders
+// while it scrolls (they must not fly in).
+
+let committed = false;
+let instantDepth = 0;
+
+/**
+ * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
+ * The commit happens before `instantly` returns.
+ */
+export function instantly<T>(fn: () => T): T {
+  instantDepth++;
+  try {
+    return reconciler.flushSyncFromReconciler(fn);
+  } finally {
+    instantDepth--;
+  }
+}
+
 function flush() {
   if (ops.length === 0) return;
   seq++;
   const t0 = performance.now();
-  const batch = JSON.stringify({ seq, notify: notifyNext, ops });
+  const animate = committed && instantDepth === 0;
+  committed = true;
+  const batch = JSON.stringify({ seq, notify: notifyNext, animate, ops });
   notifyNext = false;
   host.apply(batch);
   const dt = performance.now() - t0;
@@ -217,7 +242,7 @@ function dispatch(json: string) {
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
-      case "range": p.onRange?.(m.first, m.last); break;
+      case "range": instantly(() => p.onRange?.(m.first, m.last)); break;
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
     }
   } catch (e) {

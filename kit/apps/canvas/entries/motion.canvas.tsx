@@ -1,18 +1,47 @@
-// The motion tokens (kit/design/tokens.md, "Motion"): press Play (or Space) and each dot moves
-// across, or back, with that duration and curve. The dot is pushed by a spacer whose width
-// changes, which the renderer animates as layout.
-// Known gap: changes that come from the app's JavaScript land at once today, so these dots jump
-// instead of moving; the loops below are animated by the renderer itself and do play
-// (kit/apps/canvas/README.md, "Not done").
-import { entry } from "@rouge-kit/canvas";
-import { addKeyListener } from "@rouge-kit/react";
-import { useEffect, useState, type ReactNode } from "react";
+// The motion tokens (kit/design/tokens.md, "Motion"). Each entry plays by itself: a timer in the
+// entry changes its state every couple of seconds, and the classes decide what moves, as in an
+// app. Replay (or Space) starts the cycle again from rest; Pause holds it.
+import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { addKeyListener, instantly } from "@rouge-kit/react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-function Play({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+/**
+ * A state that flips every `ms` while playing: the entry's motion runs from an ordinary state
+ * change made by a timer. `replay` lands back at rest at once, then plays again.
+ */
+function useCycle(ms: number) {
+  // A snapshot holds still, in the "on" state, so it shows the popup, the inserted row and the
+  // moved dots.
+  const [on, setOn] = useState(isSnapshot());
+  const [playing, setPlaying] = useState(!isSnapshot());
+  const [run, setRun] = useState(0);
+  useEffect(() => {
+    if (!playing) return;
+    const first = setTimeout(() => setOn(true), 300);
+    const t = setInterval(() => setOn((v) => !v), ms);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, [playing, ms, run]);
+  const replay = useCallback(() => {
+    instantly(() => setOn(false));
+    setPlaying(true);
+    setRun((n) => n + 1);
+  }, []);
+  useEffect(() => addKeyListener((k) => { if (k.key === " ") replay(); }), [replay]);
+  return { on, playing, replay, pause: () => setPlaying((p) => !p) };
+}
+
+function Controls({ cycle, note }: { cycle: ReturnType<typeof useCycle>; note?: string }) {
   return (
-    <view testID="motion-play" role="button" aria-label="Play" onPress={onToggle}
-      className="flex items-center justify-center self-start h-[26px] px-3 rounded-lg bg-fill-2 active:bg-fill-4 mb-2">
-      <text className="text-xs text-primary">{on ? "Play back" : "Play"}</text>
+    <view className="flex flex-row items-center gap-2 mb-2">
+      <view testID="motion-replay" role="button" aria-label="Replay" onPress={cycle.replay}
+        className="flex items-center justify-center h-[26px] px-3 rounded-lg bg-fill-2 active:bg-fill-4">
+        <text className="text-xs text-primary">Replay</text>
+      </view>
+      <view testID="motion-pause" role="button" aria-label={cycle.playing ? "Pause" : "Play"} onPress={cycle.pause}
+        className="flex items-center justify-center h-[26px] px-3 rounded-lg bg-fill-2 active:bg-fill-4">
+        <text className="text-xs text-primary">{cycle.playing ? "Pause" : "Play"}</text>
+      </view>
+      {note && <text className="text-xs text-tertiary">{note}</text>}
     </view>
   );
 }
@@ -31,13 +60,14 @@ function Track({ label, note, children }: { label: string; note: string; childre
 
 const Dot = () => <view className="size-4 rounded-full bg-accent" />;
 
-// Each spacer is written out with its own classes so the compiler sees every one.
+// Each spacer is written out with its own classes so the compiler sees every one. The dot is
+// pushed by a spacer whose width changes, which the renderer animates as layout.
 export const Durations = entry("Durations and curves", () => {
-  const [on, setOn] = useState(false);
-  useEffect(() => addKeyListener((k) => { if (k.key === " ") setOn((v) => !v); }), []);
+  const cycle = useCycle(1600);
+  const on = cycle.on;
   return (
     <view className="flex flex-col gap-2">
-      <Play on={on} onToggle={() => setOn((v) => !v)} />
+      <Controls cycle={cycle} />
       <Track label="hover · 100 ms" note="ease">
         <view className={on ? "h-4 w-[296px] transition duration-100 ease-in-out" : "h-4 w-0 transition duration-100 ease-in-out"} /><Dot />
       </Track>
@@ -64,12 +94,12 @@ export const Durations = entry("Durations and curves", () => {
 }, { group: "Design/Motion", size: [640, 400], center: true });
 
 export const Springs = entry("Springs", () => {
-  const [on, setOn] = useState(false);
-  useEffect(() => addKeyListener((k) => { if (k.key === " ") setOn((v) => !v); }), []);
-  const w = on ? 296 : 0;
+  const cycle = useCycle(1800);
+  const w = cycle.on ? 296 : 0;
+  const on = cycle.on;
   return (
     <view className="flex flex-col gap-2">
-      <Play on={on} onToggle={() => setOn((v) => !v)} />
+      <Controls cycle={cycle} />
       <Track label="spring-expand" note="0.35 s, bounce 0.25">
         <view spring={[0.35, 0.25]} style={{ w, h: 16 }} /><Dot />
       </Track>
@@ -88,6 +118,53 @@ export const Springs = entry("Springs", () => {
     </view>
   );
 }, { group: "Design/Motion", size: [640, 360], center: true });
+
+// A popup that fades and scales in, and fades out: `enter-scale exit-fade` with no motion of its
+// own plays on the default enter and exit curves (150 ms ease-out in, 120 ms ease-in out).
+export const Popup = entry("Popup in and out", () => {
+  const cycle = useCycle(1400);
+  return (
+    <view className="flex flex-col gap-2">
+      <Controls cycle={cycle} note="enter-scale exit-fade · 150 ms in, 120 ms out" />
+      <view className="flex flex-col items-start h-40 w-72">
+        <view className="flex items-center h-7 px-3 rounded-lg bg-fill-2">
+          <text className="text-xs text-primary">Options ▾</text>
+        </view>
+        {cycle.on && (
+          <view testID="motion-popup" className="flex flex-col w-48 mt-1 p-1 rounded-lg bg-surface-1 shadow-floating enter-scale exit-fade">
+            {["Rename", "Duplicate", "Move to…", "Delete"].map((t) => (
+              <view key={t} className="flex items-center h-7 px-2 rounded-md">
+                <text className="text-xs text-primary">{t}</text>
+              </view>
+            ))}
+          </view>
+        )}
+      </view>
+    </view>
+  );
+}, { group: "Design/Motion", size: [420, 280], center: true });
+
+// Layout animation: a row inserted at the top pushes the others down and a removed one lets
+// them close up (`layout` on each row, `enter-fade exit-fade`); a panel changes size on a spring.
+export const Layout = entry("Layout", () => {
+  const cycle = useCycle(1600);
+  const rows = cycle.on ? ["New message", "Design review", "Lunch", "Weekly sync"] : ["Design review", "Lunch", "Weekly sync"];
+  return (
+    <view className="flex flex-col gap-2">
+      <Controls cycle={cycle} note="layout rows · spring-snappy panel" />
+      <view className="flex flex-row items-start gap-6">
+        <view className="flex flex-col gap-1 w-48">
+          {rows.map((r) => (
+            <view key={r} testID={`motion-row-${r}`} layout className="flex items-center h-7 px-2 rounded-md bg-fill-1 enter-fade exit-fade">
+              <text className="text-xs text-primary">{r}</text>
+            </view>
+          ))}
+        </view>
+        <view testID="motion-panel" className={cycle.on ? "w-56 h-32 rounded-xl bg-fill-2 spring-snappy" : "w-28 h-20 rounded-xl bg-fill-2 spring-snappy"} />
+      </view>
+    </view>
+  );
+}, { group: "Design/Motion", size: [560, 280], center: true });
 
 export const Loops = entry("Loops", () => (
   <view className="flex flex-row items-center gap-10">

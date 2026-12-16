@@ -77,6 +77,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
+| `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 
 The Rune backend serves this socket itself and answers from Rune's inspect socket, which it
 opens next to ours (`<path>.renderer`). It maps Rune's accessibility roles to ours, Rune's keys
@@ -107,6 +108,77 @@ benchmark uses wtype, which is right for a platform test but slow and needs a co
 scroll by id, an appearance switch (today a test-only `request`), a way to choose the painter,
 and the counters `stats` gives. The next steps can add these as they are needed.
 
+## Motion
+
+The rule the framework promises is in `docs/protocol.md` ("Motion") and
+`crates/core/src/motion.rs`: a batch marked `animate` moves, and in it each element moves only
+as its own motion asks. This section is how the Rune backend keeps that rule, and the Rune
+behaviour it works with. Paths are in Rune's `crates/rune/src` at the pinned revision.
+
+### When Rune animates a change
+
+Rune animates a commit only if the commit has a cause. App windows turn on
+`motion_needs_cause` (`runtime/shared_state.rs`, `tooling.rs`). When a frame drains the
+pending updates (`runtime/frame/step.rs`, `runtime/frame/drain.rs`), a commit is *unprompted*
+if no input in the window caused it and no update closure asked for motion:
+`tx.unprompted = motion_needs_cause && why & CommitWhy::INPUT == 0 && !tx.asked_motion`. An
+unprompted commit is `Commit::Unprompted`: its layout and paint land at once, and in
+`runtime/commit/apply.rs` (`let cut = instant || tx.unprompted`) its mounts and unmounts
+happen at once too, so no enter or exit plays. `Tx::animated()` (`el/tx.rs`) sets
+`asked_motion` and makes the commit animated. Rune's own test
+`background_app_handle_update_remains_unprompted_unless_animated` pins this down: an
+`AppHandle::update` from outside the window stays unprompted unless it calls `tx.animated()`.
+
+That was the defect. The app's batches arrive through `AppHandle::update_if` from the
+JavaScript thread, so they are never input, and the backend never called `tx.animated()`. Even
+a batch that answered a click came too late to count as input: the press handler had already
+run as its own commit (`tx.live_only()`), and the batch was a later, unprompted one. Motion Rune
+runs by itself (hover and press states, loops, bindings, drag springs) was unaffected.
+
+Several closures drained in the same frame make one commit; `asked_motion` is OR-ed across them
+and `Tx::instant()` wins for the whole commit.
+
+### What an animated commit moves, by default and as we set it
+
+In an animated commit Rune moves every element unless told otherwise:
+
+- **Layout and paint** (frame, opacity, colours, transforms) on the element's `motion` spring,
+  `tok::motion::DEFAULT` (`SETTLE`, 0.3 s, no bounce) unless set (`runtime/types/tables.rs`,
+  `node_motion`). `El::motion` is inherited by the subtree; `Spring::NONE` lands changes at
+  once. Colours use `color_motion` if set, else the same spring. `El::frame_motion` moves the
+  frame alone on its own curve and is not inherited.
+- **Enter and exit**: every element's default transition is `Transition::opacity()`, a fade of
+  0.3 s in and 0.24 s out (`tokens::pair::SETTLE`). `Transition::none()` turns both off;
+  `Transition::identity()` keeps the springs and, because removals are forced to opacity 0, an
+  identity exit still fades. `El::transition_motion(enter, exit)` sets the two curves, springs
+  or tweens (`Anim`, `Anim::INSTANT` for none).
+- **Retargeting**: a new target mid-flight starts from the drawn value; a spring keeps its
+  velocity, a tween adds onto the running one.
+- **Scroll requests** glide (`Tx::scroll_to`) instead of jumping.
+- **Virtual rows**: rows `virtual_rows` mounts while scrolling never replay their transition.
+
+So turning on `tx.animated()` alone would move everything on the default spring and fade in
+every new element. The backend instead sets, on every element it builds (`src/motion.rs`, from
+`kit_core::motion::plan`):
+
+- `motion(spring)` from the element's own curve, else `Spring::NONE`; an ease curve is drawn
+  as a spring of the same duration, because `El::motion` takes a spring only.
+- `frame_motion(curve)` for an element without a curve that sits inside a moving box or beside
+  a sibling that moves (`kit_core::motion::flow`): Rune moves each element's frame on its own
+  spring, so a child or sibling on `Spring::NONE` would jump to its final place while the box
+  that pushes it is still moving.
+- `transition(Transition::none())` unless the element has an `enter` or `exit` style; then
+  `Transition::asymmetric(enter or identity, exit or identity)` with
+  `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
+  exit curves are the design's dialog curves, as tweens.
+- `matched_motion` on a default spring for a shared-element morph without a curve of its own
+  (a `Spring::NONE` motion would otherwise stop the flight).
+- The window root and empty virtual-list slots on `Spring::NONE` and no transition.
+
+And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
+calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
+both still jump.
+
 ## Where the proof leaned on Rune-only behaviour
 
 - **Memoised rebuilds.** Rune runs the whole view function on each change and memoises
@@ -126,8 +198,8 @@ and the counters `stats` gives. The next steps can add these as they are needed.
 - **Accessibility and inspection.** The accessibility tree and the actions on it are AccessKit
   inside Rune; our interface is a translation of Rune's dump.
 - **Transitions, springs, loops and shared-element morphs** are Rune's animation system; our
-  style properties name them by meaning (`enter: "slide-up"`, `motion: {d, b}`, `loop`), and
-  `paint.rs` maps them.
+  style properties name them by meaning (`enter: "slide-up"`, `motion: {d, b}`, `loop`);
+  `motion.rs` and `paint.rs` map them ("Motion", above).
 - **Start-up marks** (`request marks`) read Rune's own instrumentation.
 
 ## Left on Rune's side for now, and how each would move

@@ -77,6 +77,10 @@ pub struct Batch {
     pub seq: u64,
     /// Ask for a [`Event::Presented`] once the frame containing this batch is on screen.
     pub notify: bool,
+    /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
+    /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
+    /// app's first render or a hot reload should.
+    pub animate: bool,
     pub ops: Vec<Op>,
 }
 
@@ -119,11 +123,12 @@ fn u64_at(a: &[Value], i: usize) -> u64 {
     a.get(i).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Decodes one batch (`{"seq": N, "notify": bool, "ops": [...]}`).
+/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`).
 pub fn decode_batch(s: &str) -> Result<Batch, String> {
     let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
+    let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
@@ -145,7 +150,7 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, ops })
+    Ok(Batch { seq, notify, animate, ops })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -167,7 +172,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
         })
         .collect();
-    json!({"seq": b.seq, "notify": b.notify, "ops": ops}).to_string()
+    json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops}).to_string()
 }
 
 /// What the core reports back to the interface.

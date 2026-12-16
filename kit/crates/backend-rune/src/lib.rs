@@ -11,6 +11,7 @@
 
 mod inspect;
 mod live;
+mod motion;
 mod paint;
 mod platform;
 mod view;
@@ -231,6 +232,9 @@ impl Backend for RuneBackend {
                             Some(false) => rune::ColorScheme::Light,
                             None => rune::ColorScheme::System,
                         });
+                        // Lands at once, colours included, even if an animated batch is drawn
+                        // in the same frame (docs/protocol.md, "Motion").
+                        tx.instant();
                         true
                     })
                 }

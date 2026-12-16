@@ -75,6 +75,7 @@ Neither GPU path is faster than the CPU painter in this VM for the canvas's cont
 Measured at 1280×800, scale 1 (before the Retina mode):
 
 - An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
+- The other Design/Motion entries (durations and curves, springs, a popup in and out, layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
 - From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
 - The copy to the guest takes 20 to 80 ms of that.
 
@@ -250,8 +251,6 @@ The launcher (`packages/react/node/launch.mjs`) passes them to every app through
 
 ## Not done
 
-- **Motion from the app's code does not animate.** A change that the app's JavaScript makes (a toggle, a timer) lands at once, even with `transition` or `spring-*` classes. The renderer animates a change only when input in the window caused it, and the backend applies JavaScript's batches as changes from outside. Motion that the renderer runs itself (`animate-spin`, `animate-pulse`, drags) does play.
-  - A way for the core to mark a batch as caused by input, or as animated, is needed. The Design/Motion entries show durations and springs on a Play button (or Space) for when it lands.
 - The "image" background is a stand-in made of gradients and blurred shapes; there is no image element yet.
 - Continuous corners are not exposed by the style compiler; the Radii entry notes it.
 - Classes the compiler does not support, which the canvas avoids:
@@ -259,5 +258,4 @@ The launcher (`packages/react/node/launch.mjs`) passes them to every app through
   - `min-w-full`.
 - The demo's task row is not exported, so it is shown inside the Tasks screen and not alone.
 - In the VM, the Vulkan path needs the proposed renderer patch, and the earlier OpenGL panic is not explained (see "Rendering in the VM").
-- The dev worker's `hmr` log line (`saveToFrameMs`) is wrong for entry files: it is written at the next presented frame, which can be seconds later. Read the tree to time a reload, as the figures above were.
 - Snapshots run on Linux and macOS (see "On the Mac, natively").

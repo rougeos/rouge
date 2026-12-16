@@ -1,7 +1,7 @@
 // The canvas window: the list of entries on the left (with a filter and the stage settings
 // under it), the selected entry on the stage to the right.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { addKeyListener, native, request, type HostNode, type ZoomEvent } from "@rouge-kit/react";
+import { addKeyListener, instantly, native, request, type HostNode, type ZoomEvent } from "@rouge-kit/react";
 import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
 import { saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
@@ -193,9 +193,14 @@ export function useEntries(initial: EntryFile[]) {
     const load = (files: EntryFile[]) =>
       loadEntries(files).then((l) => {
         if (!live) return;
-        setLoaded(l);
-        setVersion((v) => v + 1);
+        // Dev mode times the save from here (the next commit carries it) ...
         (globalThis as any).__scheduleRefresh?.();
+        // ... and reloaded entries land at once: their remounted elements do not replay
+        // their entrances.
+        instantly(() => {
+          setLoaded(l);
+          setVersion((v) => v + 1);
+        });
       });
     load(initial);
     // The list of entry files changed, or one of them did (hot reload).

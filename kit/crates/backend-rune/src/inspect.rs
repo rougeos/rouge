@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use kit_core::inspect::{Action, InspectNode, Inspector};
+use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
 use kit_core::role::Role;
 use serde_json::{Value, json};
 
@@ -114,8 +114,9 @@ impl Inspector for RuneInspector {
     fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
         // The same override as the `appearance` request: the view runs again with it.
         let h = crate::HANDLE.get().ok_or("not running")?;
-        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
             s.dark_override = dark;
+            tx.instant();
             true
         });
         Ok(())
@@ -143,8 +144,52 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
+    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        // Rune's tree dump lists every drawn element with its presented rectangle, the target
+        // when it differs, and its opacity, scale and fill as drawn this frame. One dump answers
+        // every id, so they come from the same frame.
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
+                els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(drawn_of)
+            })
+            .collect())
+    }
+
     fn frames(&self) -> Result<u64, String> {
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
+    }
+}
+
+/// One element of Rune's tree dump as our [`Drawn`].
+fn drawn_of(e: &Value) -> Drawn {
+    let rect = |k: &str| {
+        e.get(k).and_then(Value::as_array).map(|a| {
+            let at = |i: usize| a.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            [at(0), at(1), at(2), at(3)]
+        })
+    };
+    let num = |k: &str, d: f64| e.get(k).and_then(Value::as_f64).unwrap_or(d) as f32;
+    let flag = |k: &str| e.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let bounds = rect("rect").unwrap_or_default();
+    // A fill Rune reports as fully transparent black is no fill.
+    let fill = e.get("fill").and_then(Value::as_str).filter(|f| !f.trim_start_matches('#').chars().all(|c| c == '0')).map(|f| {
+        let f = f.trim_start_matches('#').to_ascii_lowercase();
+        if f.len() == 6 { format!("#{f}ff") } else { format!("#{f}") }
+    });
+    Drawn {
+        bounds,
+        target: rect("target").unwrap_or(bounds),
+        // The element's own opacity times the opacity of its layer (an entrance's fade).
+        opacity: num("opacity", 1.0) * num("layerOpacity", 1.0),
+        scale: num("scale", 1.0),
+        fill,
+        // Rune lists a target only while the drawn rectangle differs from it.
+        moving: flag("moving") || rect("target").is_some(),
+        exiting: flag("exiting"),
     }
 }

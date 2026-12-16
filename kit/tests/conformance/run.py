@@ -295,11 +295,163 @@ def t_canvas():
         shutil.rmtree(broken, ignore_errors=True)
 
 
-TESTS = {"canvas": t_canvas, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_motion():
+    """Motion from app code (tests/conformance/motion/main.tsx): a change the app's own code
+    makes, on an element with a transition or spring class, animates: what is drawn passes
+    through values between the start and the end, and reaches the end. Elements that ask for no
+    motion land at once; the first render, an appearance switch and rows a virtual list brings
+    in while scrolling land at once. Sampled with the inspect interface's `drawn`."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "motion.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/conformance/motion/main.tsx",
+                    "--out", bundle, "--css", "tests/conformance/motion/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    a = App(bundle=bundle, size="600x800", n=5)
+    ins = a.inspect
+
+    def drawn(*ids):
+        return ins.call("drawn", ids=list(ids))
+
+    def run(press, ids, span=0.8):
+        """Press (or call), then sample what is drawn for `ids` for `span` seconds."""
+        t0 = time.time()
+        press()
+        out = []
+        while time.time() - t0 < span:
+            out.append((round((time.time() - t0) * 1000), drawn(*ids)))
+        ins.idle(5)
+        out.append(("end", drawn(*ids)))
+        return out
+
+    def series(samples, id, f):
+        return [(t, None if d[id] is None else round(f(d[id]), 3)) for t, d in samples]
+
+    def between(xs, lo, hi):
+        """Values strictly between the start and the end, with some margin."""
+        m = (hi - lo) * 0.03
+        return [x for _, x in xs if x is not None and lo + m < x < hi - m]
+
+    w = lambda d: d["bounds"][2]
+    y = lambda d: d["bounds"][1]
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        # First render: an element with an entrance, present from the first frame, is drawn whole.
+        first = drawn("at-start")["at-start"]
+        check("motion.first-render", first and first["opacity"] == 1 and not first["moving"], first)
+        ins.call("appearance", dark=False)
+        ins.idle(5)
+
+        s = run(lambda: a.action("toggle"), ["tween", "spring", "plain", "fader", "follower"])
+        tw, sp, pl = series(s, "tween", w), series(s, "spring", w), series(s, "plain", w)
+        # The sibling the tween pushes moves with it, instead of jumping to where it ends up.
+        fx = series(s, "follower", lambda d: d["bounds"][0])
+        x1 = fx[-1][1]
+        gap = x1 - tw[-1][1]  # the follower's x minus the tween's width, at rest
+        check("motion.sibling-follows", len(between(fx, x1 - 200, x1)) >= 2
+              and all(abs(f[1] - (t[1] + gap)) < 1.5 for f, t in zip(fx, tw)),
+              {"follower_x": fx[:10] + fx[-1:]})
+        mids = between(tw, 40, 240)
+        check("motion.transition", len(mids) >= 2 and all(b >= a_ - 0.01 for a_, b in zip(mids, mids[1:])) and tw[-1][1] == 240,
+              {"tween_width": tw[:12] + tw[-1:]})
+        check("motion.spring", len(between(sp, 40, 240)) >= 2 and sp[-1][1] == 240, {"spring_width": sp[:12] + sp[-1:]})
+        check("motion.none-asked-lands-at-once", not between(pl, 40, 240) and pl[-1][1] == 240, {"plain_width": pl[:4] + pl[-1:]})
+        op, sc = series(s, "fader", lambda d: d["opacity"]), series(s, "fader", lambda d: d["scale"])
+        check("motion.paint", len(between(op, 0.2, 1.0)) >= 2 and len(between(sc, 1.0, 1.1)) >= 2 and op[-1][1] == 0.2 and sc[-1][1] == 1.1,
+              {"opacity": op[:10] + op[-1:], "scale": sc[:10] + sc[-1:]})
+
+        # A spring that gets a new target mid-flight keeps going from where it is (and with its
+        # velocity) instead of jumping to either end.
+        a.action("toggle")  # back to narrow
+        time.sleep(0.12)
+        before = w(drawn("spring")["spring"])
+        s = run(lambda: a.action("toggle"), ["spring"])  # wide again, mid-flight
+        sp = series(s, "spring", w)
+        # The press takes a moment to land, so `before` is context only. Kept velocity shows as
+        # the width going on shrinking for a while after the new (wider) target lands, then
+        # turning; a jump or a restart would show as a sample at either end or a step of half
+        # the travel. (Samples are timed by the test, not by frames, so speeds are too noisy.)
+        # The first 250 ms after the press, where the turn happens (a stall in a loaded machine
+        # later on would read as a step).
+        mid = [x for t, x in sp[:-1] if t < 250]
+        steps = [abs(b - a_) for a_, b in zip(mid, mid[1:])]
+        check("motion.retarget", 40 < before < 240 and mid and mid[0] not in (40.0, 240.0) and min(mid) < mid[0]
+              and max(steps, default=0) < 100 and sp[-1][1] == 240,
+              {"before": round(before, 1), "after": sp[:8] + sp[-1:], "largest_step": round(max(steps, default=0), 1)})
+
+        # A change made by a timer, with no input in the window when it lands.
+        s = run(lambda: a.action("timer"), ["timed"], span=0.9)
+        tm = series(s, "timed", w)
+        check("motion.from-a-timer", len(between(tm, 40, 240)) >= 2 and tm[-1][1] == 240, {"timed_width": [x for x in tm if x[1] not in (40.0,)][:10]})
+
+        # Enter and exit: the popup scales and fades in, then fades out and is removed.
+        s = run(lambda: a.action("open"), ["popup"], span=0.5)
+        op, sc = series(s, "popup", lambda d: d["opacity"]), series(s, "popup", lambda d: d["scale"])
+        check("motion.enter", len(between(op, 0, 1)) >= 2 and len(between(sc, 0.9, 1.0)) >= 1 and op[-1][1] == 1,
+              {"opacity": op[:10] + op[-1:], "scale": sc[:10]})
+        s = run(lambda: a.action("open"), ["popup"], span=0.5)
+        op = series(s, "popup", lambda d: d["opacity"])
+        exiting = [t for t, d in s if d["popup"] and d["popup"]["exiting"]]
+        check("motion.exit", len(between(op, 0, 1)) >= 2 and exiting and op[-1][1] is None,
+              {"opacity": op[:10] + op[-1:]})
+
+        # Added in an animated commit without an entrance: drawn whole from its first frame.
+        s = run(lambda: a.action("add-plain"), ["added"], span=0.4)
+        seen = [d["added"] for _, d in s if d["added"]]
+        check("motion.no-entrance-appears-whole", seen and all(d["opacity"] == 1 and d["bounds"] == d["target"] for d in seen),
+              {"first_seen": seen and seen[0]})
+
+        # Layout: a row inserted above moves the rows below; removed, they close up.
+        s = run(lambda: a.action("insert"), ["item-a", "item-new"], span=0.6)
+        ya = series(s, "item-a", y)
+        y1 = ya[-1][1]  # one row (20 points) lower than where it was
+        check("motion.layout", len(between(ya, y1 - 20, y1)) >= 2 and ya[0][1] < y1, {"item_a_y": ya[:10] + ya[-1:]})
+        a.action("insert")
+        ins.idle(5)
+
+        # The appearance switch lands at once, even on an element with a transition: no colour
+        # between the light and the dark one is ever drawn.
+        light_fill = drawn("swatch")["swatch"]["fill"]
+        s = run(lambda: ins.call("appearance", dark=True), ["swatch"], span=0.5)
+        fills = [d["swatch"]["fill"] for _, d in s]
+        check("motion.appearance-lands-at-once", light_fill == "#ff0000ff" and set(fills) <= {"#ff0000ff", "#0000ffff"} and fills[-1] == "#0000ffff",
+              {"before": light_fill, "fills_drawn_after": sorted(set(fills))})
+        ins.call("appearance", dark=False)
+        ins.idle(5)
+
+        # Rows a virtual list brings in while scrolling do not play their entrance or fly in.
+        x, yy = centre(a, "vlist")
+        pointer("move", int(x), int(yy))
+        before = set(ids(a.tree(), "v-"))
+        for _ in range(30):
+            pointer("scroll", 10)
+        # While the list glides, every row is drawn short of its resting place by the same
+        # distance; a row that flew in on its own would be off by more than the others.
+        t0, fresh, off = time.time(), {}, []
+        while time.time() - t0 < 1.0:
+            now = ids(a.tree(), "v-")
+            new = [k for k in now if k not in before]
+            if not new:
+                continue
+            got = drawn(*now)
+            glide = [d["target"][1] - d["bounds"][1] for k, d in got.items() if d and k in before]
+            for k in new:
+                d = got.get(k)
+                if d and k not in fresh:
+                    fresh[k] = d
+                if d and glide:
+                    off.append(abs((d["target"][1] - d["bounds"][1]) - glide[0]))
+        faded = {k: d for k, d in fresh.items() if d["opacity"] < 1 or d["exiting"]}
+        check("motion.virtual-rows-land", len(fresh) > 0 and not faded and max(off, default=0) < 1,
+              {"new_rows": len(fresh), "faded": list(faded.items())[:3], "largest_offset_from_glide": round(max(off, default=0), 2)})
+    finally:
+        a.stop()
+
+
+TESTS = {"motion": t_motion, "canvas": t_canvas,"inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

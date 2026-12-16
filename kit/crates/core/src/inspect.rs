@@ -44,6 +44,27 @@ impl InspectNode {
     }
 }
 
+/// What is drawn for one node in the last frame, while it moves: the values an animation is
+/// passing through, not the ones it is heading for.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Drawn {
+    /// `[x, y, width, height]` in window points, as drawn.
+    pub bounds: [f32; 4],
+    /// Where its layout is heading: the bounds it will have at rest.
+    pub target: [f32; 4],
+    /// Its own opacity as drawn, its entrance or exit included (0 to 1).
+    pub opacity: f32,
+    /// Its scale as drawn, its entrance or exit included (1 at rest).
+    pub scale: f32,
+    /// Its fill colour as drawn, `#rrggbbaa`, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// Some property of it is still moving.
+    pub moving: bool,
+    /// It has been removed and is playing its exit.
+    pub exiting: bool,
+}
+
 /// What can be done to a node by id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -78,6 +99,11 @@ pub trait Inspector: Send + Sync {
     /// follows the system again (`None`). Stands in for the desktop's colour-scheme signal.
     fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
         Err("this backend cannot switch the appearance".into())
+    }
+    /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
+    /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
+    fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        Err("this backend cannot report what it draws".into())
     }
 }
 
@@ -128,6 +154,27 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "frames" => Ok(json!(ins.frames()?)),
+            "drawn" => {
+                // One node (`id`: its state or null), or several from the same frame (`ids`: an
+                // object by id).
+                if let Some(id) = s("id") {
+                    let one = ins.drawn(std::slice::from_ref(&id))?.into_iter().next().flatten();
+                    return serde_json::to_value(one).map_err(|e| e.to_string());
+                }
+                let ids: Vec<String> = v
+                    .get("ids")
+                    .and_then(Value::as_array)
+                    .ok_or("drawn needs an id or ids")?
+                    .iter()
+                    .map(|x| x.as_str().map(str::to_string).ok_or("drawn: ids are strings"))
+                    .collect::<Result<_, _>>()?;
+                let got = ins.drawn(&ids)?;
+                let mut out = serde_json::Map::new();
+                for (id, d) in ids.into_iter().zip(got) {
+                    out.insert(id, serde_json::to_value(d).map_err(|e| e.to_string())?);
+                }
+                Ok(Value::Object(out))
+            }
             o => Err(format!("unknown inspect op {o:?}")),
         }
     })();

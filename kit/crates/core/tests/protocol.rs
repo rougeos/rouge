@@ -39,6 +39,7 @@ fn round_trips_through_the_encoder() {
     let b = Batch {
         seq: 3,
         notify: false,
+        animate: true,
         ops: vec![
             Op::Create { id: 1, kind: Kind::Input, props: json!({"placeholder": "x"}).as_object().unwrap().clone() },
             Op::Value { id: 1, value: "é✓".into(), ack: 0 },
@@ -48,6 +49,13 @@ fn round_trips_through_the_encoder() {
         ],
     };
     assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+}
+
+#[test]
+fn a_batch_lands_at_once_unless_marked_animated() {
+    assert!(!decode_batch(r#"{"seq": 1, "ops": []}"#).unwrap().animate);
+    assert!(!decode_batch(r#"{"seq": 1, "animate": false, "ops": []}"#).unwrap().animate);
+    assert!(decode_batch(r#"{"seq": 1, "animate": true, "ops": []}"#).unwrap().animate);
 }
 
 #[test]

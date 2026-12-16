@@ -30,11 +30,43 @@ a Unix socket at that path (docs/backend.md).
 ## A batch
 
 ```json
-{"seq": 12, "notify": false, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
+{"seq": 12, "notify": false, "animate": true, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
 ```
 
 `seq` numbers commits. `notify: true` asks for a `presented` event once the frame containing
-this batch is on screen. The ops of a batch apply in order, all before the same frame.
+this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
+asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
+apply in order, all before the same frame.
+
+## Motion
+
+What moves is decided per element, as CSS transitions do; whether anything moves at all is
+decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with unit tests.
+
+- **The batch.** A batch with `animate: true` moves. Any other batch lands at once; motion an
+  earlier batch started keeps running, and a new target in a later batch retargets it from where
+  it is drawn (a spring keeps its velocity). The React renderer sends every commit as animated
+  except three: the first (the app appearing), the commits of a hot reload (a remounted
+  component must not replay its entrance), and the rows a virtual list renders in answer to a
+  `range` event (they must not fly in). App code can do the same with `instantly(fn)` from
+  `@rouge-kit/react`. What caused the commit (a press, a key, a timer, a live query, a network
+  reply) does not matter.
+- **The element.** In an animated batch, an element moves only if it asks: a `spring` prop, a
+  motion style (`motion`, from the `transition`, `duration-*`, `ease-*` and `spring-*` classes),
+  or the `layout` prop (on a default spring). Its size, place, colours, opacity and transforms
+  then move on that curve; everything else lands at once. The asking is not inherited, with one
+  exception that keeps a layout whole while it moves (`motion::flow`): an element without motion
+  of its own moves its size and place on the curve of the box it is in, or else of the first of
+  its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
+  to where it ends up. Its paint still lands at once.
+- **Entering and leaving.** An element with an `enter` style plays it when it is added in an
+  animated batch; one with an `exit` style plays it when it is removed, and is drawn until it
+  ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
+  curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
+  element without an `enter` appears whole, one without an `exit` is gone at once.
+- **What never moves:** the appearance switch (light to dark) lands at once, colours included; an
+  `input`'s text set from the client; the bindings (`bind`, `drag`, `scroll_value`), which follow
+  their source every frame anyway.
 
 ## Operations
 
@@ -70,8 +102,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256. |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
-| `spring` | `[duration, bounce]`: animate layout and paint changes with this spring. |
-| `layout` | Animate this node's position and size when layout moves it. |
+| `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
+| `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
 | `index` | A `vlist` child's row index. |

@@ -12,6 +12,7 @@
 pub mod backend;
 pub mod bindings;
 pub mod inspect;
+pub mod motion;
 pub mod props;
 pub mod protocol;
 pub mod role;

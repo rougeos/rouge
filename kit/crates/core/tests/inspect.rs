@@ -3,7 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::sync::{Arc, Mutex};
 
-use kit_core::inspect::{Action, InspectNode, Inspector, handle, serve};
+use kit_core::inspect::{Action, Drawn, InspectNode, Inspector, handle, serve};
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -70,6 +70,8 @@ fn answers_each_op() {
     assert!(handle(&f, r#"{"op":"appearance","dark":"yes"}"#)["error"].is_string());
     let t = f.tree().unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
+    // This stand-in reports no drawing: the default refuses.
+    assert!(handle(&f, r#"{"op":"drawn","id":"inc"}"#)["error"].is_string());
 }
 
 #[test]
@@ -85,4 +87,52 @@ fn serves_on_a_socket() {
     let v: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(v, json!({"ok": 42}));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A backend that reports what it draws.
+struct Moving;
+
+impl Inspector for Moving {
+    fn tree(&self) -> Result<InspectNode, String> {
+        Ok(InspectNode::default())
+    }
+    fn act(&self, _id: &str, _action: Action) -> Result<(), String> {
+        Ok(())
+    }
+    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>) -> Result<(), String> {
+        Ok(())
+    }
+    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+        Ok(())
+    }
+    fn frames(&self) -> Result<u64, String> {
+        Ok(0)
+    }
+    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        Ok(ids
+            .iter()
+            .map(|id| {
+                (id == "dot").then(|| Drawn {
+                    bounds: [10.0, 0.0, 16.0, 16.0],
+                    target: [100.0, 0.0, 16.0, 16.0],
+                    opacity: 0.5,
+                    scale: 1.0,
+                    fill: Some("#ff0000ff".into()),
+                    moving: true,
+                    exiting: false,
+                })
+            })
+            .collect())
+    }
+}
+
+#[test]
+fn reports_what_is_drawn_while_it_moves() {
+    let dot = json!({"bounds": [10.0, 0.0, 16.0, 16.0], "target": [100.0, 0.0, 16.0, 16.0], "opacity": 0.5, "scale": 1.0,
+        "fill": "#ff0000ff", "moving": true, "exiting": false});
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","id":"dot"}"#), json!({"ok": dot}));
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","id":"gone"}"#), json!({"ok": null}));
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","ids":["dot","gone"]}"#), json!({"ok": {"dot": dot, "gone": null}}));
+    assert!(handle(&Moving, r#"{"op":"drawn"}"#)["error"].is_string());
+    assert!(handle(&Moving, r#"{"op":"drawn","ids":[1]}"#)["error"].is_string());
 }

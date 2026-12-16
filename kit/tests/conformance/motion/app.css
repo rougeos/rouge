@@ -1,0 +1,9 @@
+/* The motion fixture's Tailwind entry (tests/conformance/motion/main.tsx). */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+
+@theme inline {
+  /* A colour that differs between light and dark, for the appearance check. */
+  --color-swatch: light-dark(#ff0000, #0000ff);
+}

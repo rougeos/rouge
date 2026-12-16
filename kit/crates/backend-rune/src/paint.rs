@@ -97,7 +97,7 @@ fn place(e: El, a: &Insets) -> El {
     e
 }
 
-fn transition(t: Transition) -> Option<rune::Transition> {
+pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
         Transition::Scale => rune::Transition::scale(0.85),
@@ -268,17 +268,7 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     {
         e = e.border(r.0, cv(&r.2, dark))
     }
-    // Motion
-    // A duration of zero is `transition-none`: no animation.
-    if let Some(m) = s.motion.as_ref().filter(|m| m.duration > 0.0) {
-        e = e.motion(Spring::new(m.duration.max(theme::MIN_MOTION_DURATION), m.bounce))
-    }
-    match (s.enter.and_then(transition), s.exit.and_then(transition)) {
-        (Some(a), Some(b)) => e = e.transition(rune::Transition::asymmetric(a, b)),
-        (Some(a), None) => e = e.transition(a),
-        (None, Some(b)) => e = e.transition(rune::Transition::asymmetric(rune::Transition::identity(), b)),
-        _ => {}
-    }
+    // Motion: springs, transitions, enters and exits are in motion.rs (kit_core::motion).
     if let Some(l) = &s.loop_ {
         let spec = match l.kind {
             LoopKind::Spin => LoopSpec::rotation(l.period),
