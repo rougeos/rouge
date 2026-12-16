@@ -104,3 +104,4 @@ After using the Files prototype in the canvas, the owner asked for three changes
 - **A unified window:** "The toolbar doesn't have a separator, the top background and sidebar background are just one background. The content section is rounded, and has a padding in all directions (small right/bottom)." A trial: the divided layout stays as a choice of the window component and in a compare entry.
 
 No reason was given beyond the wish to try them and the likeness to the reference app. The rounded content area is what makes scroll bar insets necessary (spec 13).
+- **Focus rings come from the keyboard only:** "focus rings should never appear on click (except for text inputs), they should only appear through keyboard selection", and "don't have a focus ring on the whole sidebar, only on a row". Given as rules, not trials, on the same day.
