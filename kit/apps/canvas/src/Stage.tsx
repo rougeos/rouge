@@ -1,8 +1,8 @@
 // The stage: one entry, in a frame of the chosen size, on the chosen background, at the chosen
 // scale, with its fake data. An entry that throws shows its error here; the canvas goes on.
-import { Component, memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { setDb, type LiveDb } from "@rouge-kit/live-query";
-import { StageContext, fixtureDb, fixtureKey, sizeOf, toDate, type Background } from "@rouge-kit/canvas";
+import { StageContext, fixtureDbSync, fixtureKey, sizeOf, toDate, type Background } from "@rouge-kit/canvas";
 import type { Item } from "./entries.ts";
 import type { Settings } from "./state.ts";
 
@@ -59,41 +59,42 @@ function EntryBody({ render }: { render: () => ReactNode }) {
 
 // ------------------------------------------------------------------ fake data
 
-function useFixture(item: Item): { ready: boolean; db: LiveDb | null } {
+function useFixture(item: Item): { db: LiveDb | null; error: Error | null } {
   const fx = item.entry.db;
   const key = `${item.id}\u0000${fixtureKey(fx)}`;
-  const [made, setMade] = useState<{ key: string; db: LiveDb } | null>(null);
-  useEffect(() => {
-    if (!fx) return;
-    let live = true;
-    let db: LiveDb | null = null;
-    fixtureDb(fx).then(
-      (d) => {
-        db = d;
-        if (live) setMade({ key, db: d });
-        else d.raw.close();
-      },
-      (e) => console.error(`canvas: the fixture of ${item.id} failed:`, e?.stack ?? e),
-    );
-    return () => {
-      live = false;
-      // Closed a moment later, once the entry's live queries have let go of it.
-      if (db) { const d = db; setTimeout(() => d.raw.close(), 2000); }
-    };
-  }, [key]);
-  if (!fx) return { ready: true, db: null };
-  if (!made || made.key !== key) return { ready: false, db: null };
-  return { ready: true, db: made.db };
+  // Made in this render, the one that switches to the entry, so its first frame is its content
+  // and no "preparing" frame is ever drawn (D70). A new key (the fixture's source edited) makes
+  // a new database the same way; the old one is closed a moment later, once the entry's live
+  // queries have let go of it.
+  const made = useRef<{ key: string; db: LiveDb | null; error: Error | null } | null>(null);
+  if (fx && made.current?.key !== key) {
+    const old = made.current?.db;
+    if (old) setTimeout(() => old.raw.close(), 2000);
+    try {
+      made.current = { key, db: fixtureDbSync(fx), error: null };
+    } catch (e) {
+      console.error(`canvas: the fixture of ${item.id} failed:`, (e as Error)?.stack ?? e);
+      made.current = { key, db: null, error: e as Error };
+    }
+  }
+  useEffect(() => () => {
+    const d = made.current?.db;
+    if (d) setTimeout(() => d.raw.close(), 2000);
+  }, []);
+  if (!fx) return { db: null, error: null };
+  return { db: made.current?.db ?? null, error: made.current?.error ?? null };
 }
 
 export function EntryHost({ item, version, onError, onReady }: { item: Item; version: number; onError?: (e: Error | null) => void; onReady?: (ready: boolean) => void }) {
-  const { ready, db } = useFixture(item);
+  const { db, error } = useFixture(item);
+  // Ready at once: a fixture is made in this render (an error is shown as the entry).
+  const ready = true;
   // Live queries without an explicit database read the current one: this entry's.
   if (db) setDb(db);
   const now = item.entry.now;
   const data = useMemo(() => ({ now: toDate(now), db }), [now instanceof Date ? now.getTime() : now, db]);
   useEffect(() => { onReady?.(ready); }, [ready, onReady]);
-  if (!ready) return <text className="text-xs text-tertiary m-4">Preparing the fixture…</text>;
+  if (error) return <ErrorView error={error} title="This entry's fixture failed" />;
   return (
     <StageContext.Provider value={data}>
       <Boundary key={item.id} version={version} onError={onError}>

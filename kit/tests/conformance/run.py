@@ -1100,6 +1100,91 @@ def t_redraw():
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+FIXTURE_ENTRIES = """import { entry } from "@rouge-kit/canvas";
+import { useLiveQuery } from "@rouge-kit/live-query";
+
+function Rows() {
+  const rows = useLiveQuery<{ id: number; v: string }>("SELECT id, v FROM t ORDER BY id", [], ["t"]);
+  return <view className="flex flex-col">{rows.map((r) => <text key={r.id} testID={`fx-row-${r.id}`} className="h-7 text-sm">{r.v}</text>)}</view>;
+}
+
+export const Plain = entry("Plain", () => <text testID="fx-plain" className="text-sm">Plain</text>, { size: [240, 200] });
+export const WithDb = entry("With a database", () => <Rows />, {
+  size: [240, 200],
+  db: "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO t (v) SELECT printf('Row %d', i) FROM n;",
+});
+"""
+
+
+def t_fixture_switch():
+    """Switching to a canvas entry with a fixture database (D70): the database is made in the same
+    pass as the switch, so the first frame that no longer shows the old entry already shows the
+    new entry's rows; no frame in between (an empty stage or a "preparing" text). Sampled with the
+    inspect interface's `drawn` and the frame counter, every frame of the switch seen."""
+    import shutil, signal, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "fixture-switch")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    os.makedirs(os.path.join(kit, "build"), exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="fixture-switch-", dir=os.path.join(kit, "build"))
+    open(os.path.join(scratch, "fixture.canvas.tsx"), "w").write(FIXTURE_ENTRIES)
+    sock = os.path.join(run, "inspect.sock")
+    env = dict(os.environ, KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"))
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", scratch],
+                         cwd=kit, env=env, stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10).get("ok")
+
+    def entries():
+        acc, stack = [], [call("tree") or []]
+        while stack:
+            n = stack.pop()
+            for c in n if isinstance(n, list) else [n]:
+                acc.append(c)
+                stack.append(c.get("children") or [])
+        return {(n.get("label") or ""): n["id"] for n in acc if str(n.get("id", "")).startswith("entry:")}
+    try:
+        ids = {}
+        for _ in range(600):
+            try:
+                ids = entries()
+                if any(k.endswith("With a database") for k in ids):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        plain = next(v for k, v in ids.items() if k.endswith("Plain"))
+        withdb = next(v for k, v in ids.items() if k.endswith("With a database"))
+        rounds = []
+        for _ in range(3):
+            call("act", id=plain, action="press")
+            call("idle", timeout=5)
+            time.sleep(0.3)
+            f0 = call("frames")
+            call("act", id=withdb, action="press")
+            t0, samples = time.time(), []
+            while time.time() - t0 < 3:
+                f = call("frames")
+                d = call("drawn", ids=["fx-plain", "fx-row-1"])
+                samples.append((f, bool(d.get("fx-plain")), bool(d.get("fx-row-1"))))
+                if d.get("fx-row-1") and samples[-1][0] > f0 + 1:
+                    break
+            # Every sample shows the old entry or the new one's rows, never neither; and the
+            # frame counter never moved by more than one between samples, so no frame went unseen.
+            between = [s for s in samples if not s[1] and not s[2]]
+            gaps = [b[0] - a[0] for a, b in zip(samples, samples[1:]) if b[0] - a[0] > 1]
+            first = next((s[0] - f0 for s in samples if s[2]), None)
+            rounds.append({"samples": len(samples), "frames_to_rows": first, "neither": len(between), "unseen_frame_gaps": gaps,
+                           "ms": round((time.time() - t0) * 1000)})
+        ok = all(r["neither"] == 0 and r["frames_to_rows"] is not None and not r["unseen_frame_gaps"] for r in rounds)
+        check("canvas.fixture-switch-one-frame", ok, rounds)
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def t_scroll_replay():
     """Our scrolling physics against AppKit's, gesture by gesture: each fixture in
     tests/data/scroll holds the scroll events an NSScrollView received for a gesture and the
@@ -1344,11 +1429,11 @@ def t_scroll_bar():
     scroll_bar.run(check)
 
 
-TESTS = {"scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"fixture-switch": t_fixture_switch, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

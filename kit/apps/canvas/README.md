@@ -159,7 +159,7 @@ Style entries with `className`, as in an app. The classes are compiled at build 
 
 | Helper | What it gives |
 | --- | --- |
-| `settings.db` + `useLiveQuery` | A new SQLite database per entry, filled from the fixture, which `@rouge-kit/live-query` uses as in a real app |
+| `settings.db` + `useLiveQuery` | A new SQLite database per entry, filled from the fixture, which `@rouge-kit/live-query` uses as in a real app. It is made in the same pass as the switch to the entry, so the entry's first frame is its content (D70; `--only fixture-switch` in the conformance suite checks it frame by frame): a slow fixture slows the switch instead of showing a placeholder |
 | `useFakeDb()` | That database, to change it from the entry (`db.run(sql, params, tables)`); live queries follow |
 | `useNow()`, `later(now, { days, hours, minutes, seconds })`, `toDate(x)` | Fake time: a fixed now, and times relative to it |
 | `useFakeRequest(value, { delay, fail })` | `{ status: "loading" \| "done" \| "error", data, error, retry }`. A `delay` of `Infinity` never settles; `fail: "message"` fails |

@@ -733,7 +733,7 @@ Scope:
 - `Canvas.tsx:303`: "… failed to load".
 - `Canvas.tsx:305`: "Loading entries…", "No entries found. Add a file named *.canvas.tsx."
 - `Stage.tsx:40`: "This entry failed".
-- `Stage.tsx:96`: "Preparing the fixture…".
+- `Stage.tsx`: "This entry's fixture failed" (the fixture is made synchronously; there is no "Preparing the fixture…" text any more).
 
 About 35 strings in all.
 

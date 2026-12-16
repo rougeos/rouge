@@ -1,7 +1,7 @@
 // Fake data for entries: what an app would otherwise get from its database, the clock and the
 // network. No JSX here, so this file runs under plain Node for the unit tests.
 import { LiveDb } from "@rouge-kit/live-query";
-import { openSqlite } from "@rouge-kit/react/platform";
+import { openSqliteSync } from "@rouge-kit/react/platform";
 
 // ------------------------------------------------------------------ database
 
@@ -9,14 +9,23 @@ import { openSqlite } from "@rouge-kit/react/platform";
 export type Fixture = string | ((db: LiveDb) => void);
 
 /**
- * A new in-memory SQLite database filled from the fixture. Live queries read it as they read an
- * app's database, and writes through `db.run` update them. It lives as long as the entry is open.
+ * A new in-memory SQLite database filled from the fixture, made in the caller's pass. Live
+ * queries read it as they read an app's database, and writes through `db.run` update them. It
+ * lives as long as the entry is open. The canvas makes it while rendering the switch to the
+ * entry, so the entry's first frame is its content (D70: a fixture of a few hundred rows and a
+ * generated 10,000 takes about 4 ms; a slower one slows the switch rather than showing a
+ * placeholder).
  */
-export async function fixtureDb(fixture: Fixture): Promise<LiveDb> {
-  const db = new LiveDb(await openSqlite(":memory:"));
+export function fixtureDbSync(fixture: Fixture): LiveDb {
+  const db = new LiveDb(openSqliteSync(":memory:"));
   if (typeof fixture === "string") db.raw.exec(fixture);
   else fixture(db);
   return db;
+}
+
+/** The same, as a promise (for code that awaits it). */
+export async function fixtureDb(fixture: Fixture): Promise<LiveDb> {
+  return fixtureDbSync(fixture);
 }
 
 /** A key that changes when the fixture's source changes, so an edit to it makes a new database. */

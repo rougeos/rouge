@@ -59,7 +59,16 @@ export interface SyncDb {
 
 /** node:sqlite on Node, bun:sqlite on Bun; statements are cached by SQL text. */
 export async function openSqlite(path: string): Promise<SyncDb> {
-  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  return wrapSqlite(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path);
+}
+
+/** The same, opened in the caller's pass: the module is a runtime built-in, loaded without an
+ *  await (a canvas entry's fixture database is built in the same pass as the switch to it). */
+export function openSqliteSync(path: string): SyncDb {
+  return wrapSqlite(createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite"), path);
+}
+
+function wrapSqlite(mod: any, path: string): SyncDb {
   const Ctor = isBun ? mod.Database : (mod.DatabaseSync ?? mod.Database);
   const raw = isBun ? new Ctor(path, { create: true }) : new Ctor(path);
   const cache = new Map<string, any>();

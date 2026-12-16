@@ -22,7 +22,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "error",
 });
-const { fixtureDb, fixtureKey, fakeRequest, toDate, later, DEFAULT_NOW, entry, isEntry, sizeOf } = await import(pathToFileURL(join(dir, "fake.mjs")).href);
+const { fixtureDb, fixtureDbSync, fixtureKey, fakeRequest, toDate, later, DEFAULT_NOW, entry, isEntry, sizeOf } = await import(pathToFileURL(join(dir, "fake.mjs")).href);
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 test("a fixture database from SQL, written to and read back", async () => {
@@ -37,6 +37,13 @@ test("a fixture database from SQL, written to and read back", async () => {
   assert.equal(calls, 1);
   assert.equal(e.result[0], before[0], "the unchanged row is the same object");
   assert.equal(e.result[1].v, "c");
+  db.raw.close();
+});
+
+test("a fixture database made in the caller's pass (no await), as the canvas makes it", () => {
+  const db = fixtureDbSync("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT); INSERT INTO t (v) VALUES ('a');");
+  assert.equal(typeof db.then, "undefined", "not a promise");
+  assert.equal(db.raw.get("SELECT v FROM t").v, "a");
   db.raw.close();
 });
 
