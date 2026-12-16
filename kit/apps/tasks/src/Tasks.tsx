@@ -117,7 +117,7 @@ function TasksBody({ s, empty, folder, now, offset, testID }: { s: ReturnType<ty
           onSelect={s.select}
           now={now}
           offset={offset}
-          emptyText={empty ? strings.noTasks : strings.noMatches}
+          emptyText={empty ? "" : strings.noMatches}
           testID={`${testID}-list`}
         />
       </SidePane>

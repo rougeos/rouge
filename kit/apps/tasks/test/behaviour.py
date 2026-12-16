@@ -143,8 +143,8 @@ def fixture_checks(folder):
         key("Up")
         key("Up")
         check("tasks.arrow-up", details_title(a).startswith("Keyboard navigation everywhere"), details_title(a))
-        # The broken file: its name and what is wrong.
-        click(a, "tasks-list-T015-notes-from-the-review.md")
+        # Home: the first row, the file that cannot be read: its name and what is wrong.
+        key("Home")
         prob = [n.get("label") for n in walk(node(a, "tasks-details-problem")) if n.get("label")]
         check("tasks.broken-file-details", details_title(a) == "T015-notes-from-the-review.md" and any("doing" in (p or "") for p in prob), [details_title(a), prob])
         # The parent link selects the parent.
@@ -152,10 +152,10 @@ def fixture_checks(folder):
         click(a, "tasks-details-parent")
         check("tasks.parent-link", details_title(a) == "Desktop shell prototype", details_title(a))
         # The body: a checklist half done, a code block, a long log (the details open at the top).
-        body = [n for n in walk(node(a, "tasks-details-body")) if (n.get("id") or "").startswith("tasks-details-body-")]
+        body = [n for n in walk(a.tree()) if (n.get("id") or "").startswith("tasks-details-body-")]
         checks = [n.get("label") for n in body if (n.get("label") or "").startswith(("Done:", "Not done:"))]
         check("tasks.checklist", checks[:3] == ["Done: Windows that stack, move and resize.", "Done: The menu bar with the frontmost app's menus.", "Not done: The dock (T007)."],
-              checks)
+              checks or [(n.get("id"), n.get("role"), n.get("label")) for n in body][:8])
 
         # The search: title, owner, id, body; then Escape clears it.
         click(a, "tasks-search")
