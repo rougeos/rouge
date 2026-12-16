@@ -687,7 +687,14 @@ export const PROPS = {
   "-webkit-box-orient": () => IGNORE,
   "text-decoration-line": () => no("underline and strike-through"),
   "text-transform": () => no("text-transform (transform the string in code)"),
-  "font-variant-numeric": () => no("numeric font variants"),
+  // Digits of equal width (tabular-nums) or the font's own (proportional-nums, normal-nums);
+  // the other numeric variants are not drawn.
+  "font-variant-numeric": (v) => {
+    const t = v.trim().split(/\s+/).filter(Boolean);
+    if (t.length === 1 && t[0] === "tabular-nums") return r({ tabular: true });
+    if (t.length === 1 && (t[0] === "proportional-nums" || t[0] === "normal")) return r({ tabular: false });
+    return no(`numeric font variants (${t.join(" ")})`);
+  },
   "-webkit-font-smoothing": () => IGNORE, "-moz-osx-font-smoothing": () => IGNORE,
   cursor: (v) => (v.trim() === "default" ? IGNORE : no("the cursor follows the element's role (only cursor-default is accepted)")),
   "user-select": (v) => r({ select: v.trim() !== "none" }),

@@ -142,7 +142,7 @@ const Disclosure = tiwi.view`w-[13px] h-full shrink-0 items-center justify-cente
 const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`;
 const Label = tiwi.text`grow min-w-0 truncate ms-0.75`;
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
-const Badge = tiwi.text`shrink-0 ms-1.5 me-1 text-tertiary ${{ on: "text-on-accent inactive:text-tertiary" }}`;
+const Badge = tiwi.text`shrink-0 ms-1.5 me-1 text-tertiary tabular-nums ${{ on: "text-on-accent inactive:text-tertiary" }}`;
 const Action = tiwi.view`
   w-[22px] h-[22px] shrink-0 items-center justify-center rounded-md corner-continuous
   text-secondary active:bg-fill-3 dark:active:bg-fill-4

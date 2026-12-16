@@ -54,7 +54,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
   exist for other surfaces.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
-  design's Fira Code); `truncate` is one line, clipped, with an ellipsis.
+  design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
+  `truncate` is one line, clipped, with an ellipsis.
 - `transition` and `transition-all` animate every change; property-scoped transitions are errors.
   `spring-*`, `enter-*`, `exit-*` and `loop-*` are ours (`utilities.css`).
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme

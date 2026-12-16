@@ -763,7 +763,10 @@ impl Resolver {
         if after("pointer-events-").is_some() { return no("pointer-events") }
         if ["uppercase", "lowercase", "capitalize", "normal-case"].contains(&u) { return no("text-transform (transform the string in code)") }
         if ["underline", "overline", "line-through", "no-underline"].contains(&u) { return no("underline and strike-through") }
-        if ["tabular-nums", "proportional-nums", "lining-nums", "oldstyle-nums", "slashed-zero", "ordinal", "normal-nums", "diagonal-fractions", "stacked-fractions"].contains(&u) { return no("numeric font variants") }
+        // Digits of equal width, or the font's own; the other numeric variants are not drawn.
+        if u == "tabular-nums" { return ok(vec![Set("tabular", json!(true))]) }
+        if u == "proportional-nums" || u == "normal-nums" { return ok(vec![Set("tabular", json!(false))]) }
+        if ["lining-nums", "oldstyle-nums", "slashed-zero", "ordinal", "normal-nums", "diagonal-fractions", "stacked-fractions"].contains(&u) { return no("numeric font variants") }
         if after("whitespace-").is_some() { return no(&format!("white-space {}", &u[11..])) }
         if after("break-").is_some() || after("wrap-").is_some() { return no("breaking inside words is not mapped") }
         if after("mask-").is_some() || after("mix-blend-").is_some() || after("grid").is_some() || after("col-").is_some() || after("row-").is_some() {

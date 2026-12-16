@@ -22,6 +22,15 @@ export const TextLadder = entry("Text", () => (
       <Text $weight="medium">Medium</Text>
       <Text $weight="semibold">Semibold</Text>
     </Row>
+    <Row $gap="6">
+      <view className="flex flex-col items-end" testID="digits-proportional">
+        {["1,111", "8,888", "4,070"].map((n) => <text key={n} className="text-xs text-primary">{n}</text>)}
+      </view>
+      <view className="flex flex-col items-end tabular-nums" testID="digits-tabular">
+        {["1,111", "8,888", "4,070"].map((n) => <text key={n} className="text-xs text-primary">{n}</text>)}
+      </view>
+      <Text $tone="tertiary">Digits: the font's own widths, then tabular-nums (equal widths, for counts and columns).</Text>
+    </Row>
   </Column>
 ), { group: "Components/Foundations", size: "content" });
 

@@ -373,8 +373,16 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if s.truncate == Some(true) {
         e = e.truncate()
     }
+    // OpenType features, in one call (a second would replace the first).
+    let mut feats: Vec<([u8; 4], u16)> = Vec::new();
     if inh.liga == Some(false) {
-        e = e.font_features([(*b"liga", 0), (*b"calt", 0)])
+        feats.extend([(*b"liga", 0), (*b"calt", 0)]);
+    }
+    if inh.tabular == Some(true) {
+        feats.push((*b"tnum", 1));
+    }
+    if !feats.is_empty() {
+        e = e.font_features(feats)
     }
     if s.wrap_text == Some(true) {
         e = e.wrap()

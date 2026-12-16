@@ -204,6 +204,9 @@ whitespace-pre
 uppercase
 underline
 tabular-nums
+text-xs tabular-nums proportional-nums
+normal-nums
+slashed-zero
 # --- motion (defect 3: an overshoot bezier keeps its bounce)
 transition
 transition-all
