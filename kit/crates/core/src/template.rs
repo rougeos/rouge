@@ -9,7 +9,7 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "hidden": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "shown": E, "glyph": E, "filled": E},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
 //!  "on": {"press": 3},
 //!  "children": [ ... ]}
@@ -19,6 +19,10 @@
 //! (text joined), `{"fmt": "bytes"|"date"|"time"|"datetime"|"number"|"relative", "of": E}`,
 //! `{"plural": E, "one": "# file", "other": "# files"}`, `{"not": E}`,
 //! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
+//!
+//! A template node is a `view`, a `text` or an `icon`. An icon's glyph (`{"v", "o", "f"}`, as the
+//! element's prop) may be bound, typically to a `case` choosing one glyph per value of a field;
+//! so may whether it is drawn filled.
 
 use std::collections::HashMap;
 
@@ -253,6 +257,10 @@ pub struct TNode {
     pub bind_checked: Option<Expr>,
     /// Shown only while this is truthy.
     pub bind_shown: Option<Expr>,
+    /// An icon's glyph (a glyph object, or null for none).
+    pub bind_glyph: Option<Expr>,
+    /// Whether an icon is drawn filled.
+    pub bind_filled: Option<Expr>,
     pub styles: Vec<StyleCase>,
     /// Action number to report when the node is pressed.
     pub on_press: Option<u32>,
@@ -284,8 +292,8 @@ impl TNode {
     pub fn decode(v: &Value) -> Result<TNode, String> {
         let w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
         let kind = match Kind::parse(&w.kind) {
-            Some(k @ (Kind::View | Kind::Text)) => k,
-            _ => return Err(format!("a template row may hold views and texts, not {:?}", w.kind)),
+            Some(k @ (Kind::View | Kind::Text | Kind::Icon)) => k,
+            _ => return Err(format!("a template row may hold views, texts and icons, not {:?}", w.kind)),
         };
         let props = Props::decode(&w.props)?;
         let b = |k: &str| w.bind.get(k).map(Expr::decode).transpose();
@@ -305,6 +313,8 @@ impl TNode {
             bind_text: b("text")?,
             bind_checked: b("checked")?,
             bind_shown: b("shown")?,
+            bind_glyph: b("glyph")?,
+            bind_filled: b("filled")?,
             styles,
             on_press: w.on.get("press").and_then(Value::as_u64).map(|n| n as u32),
             children: w.children.iter().map(TNode::decode).collect::<Result<_, _>>()?,
@@ -336,6 +346,12 @@ impl TNode {
         }
         if let Some(e) = &self.bind_checked {
             p.checked = Some(truthy(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_glyph {
+            p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();
+        }
+        if let Some(e) = &self.bind_filled {
+            p.filled = truthy(&e.eval(rec, now_ms));
         }
         for c in &self.styles {
             if let Some(s) = c.cases.get(&text_of(&c.by.eval(rec, now_ms))) {

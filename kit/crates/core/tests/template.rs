@@ -58,7 +58,24 @@ fn a_node_for_a_record() {
     assert_eq!(t.children[0].props_for(&read, 0.0).unwrap().text.as_deref(), Some("Hello"));
     assert!(t.children[1].props_for(&read, 0.0).is_none(), "the unread dot is hidden for a read message");
     assert!(t.children[1].props_for(&json!({"unread": true}), 0.0).is_some());
-    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views and texts");
+    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts and icons");
+}
+
+#[test]
+fn an_icon_chosen_by_a_field() {
+    let folder = json!({"v": 24, "o": "M3 7h18"});
+    let file = json!({"v": 24, "o": "M6 2h9l5 5v15H6z", "f": "M6 2h9l5 5v15H6z"});
+    let t = TNode::decode(&json!({"kind": "icon", "props": {"stroke": 1.5},
+        "bind": {"glyph": {"case": {"f": "kind"}, "cases": {"dir": {"lit": folder}, "file": {"lit": file}}, "else": {"lit": null}},
+                 "filled": {"f": "starred"}}}))
+    .unwrap();
+    let p = t.props_for(&json!({"kind": "dir"}), 0.0).unwrap();
+    assert_eq!(p.glyph.as_ref().map(|g| g.o.as_str()), Some("M3 7h18"));
+    assert!(!p.filled);
+    assert_eq!(p.stroke, Some(1.5));
+    let p = t.props_for(&json!({"kind": "file", "starred": true}), 0.0).unwrap();
+    assert!(p.glyph.as_ref().is_some_and(|g| g.f.is_some()) && p.filled);
+    assert!(t.props_for(&json!({"kind": "other"}), 0.0).unwrap().glyph.is_none(), "no glyph for an unknown kind");
 }
 
 #[test]

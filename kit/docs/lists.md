@@ -162,8 +162,10 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, shown}, styles: [{by, cases}],
-on: {press: n}, children}`. Expressions: a field path `{"f": "author.name"}`; a literal; text
+A template node: `{kind, props, bind: {id, label, text, checked, shown, glyph, filled}, styles:
+[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text` or `icon`. An icon's
+glyph may be bound (usually a choice of glyphs by a field: a component given the field with
+`.is(...)` that picks an icon per value becomes such a choice), and so may its fill. Expressions: a field path `{"f": "author.name"}`; a literal; text
 joined from parts `{"cat": [...]}`; a format `{"fmt": "bytes" | "date" | "time" | "datetime" |
 "number" | "relative", "of": E}`; plural text `{"plural": E, "one": "# file", "other": "# files"}`;
 `{"not": E}`, `{"eq": [E, E]}`; a choice `{"case": E, "cases": {...}, "else": E}`. Truthiness is
