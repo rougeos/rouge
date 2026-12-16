@@ -19,6 +19,11 @@ The backend lays out a list of `count` rows of an estimated height and builds th
 mounts, by index, during layout, on the drawing thread: the visible rows and up to two
 viewports either side, filled in over a few frames. Scrolling never runs the app's view.
 
+Choosing between the two lists comes down to one trade. A React list waits for the app's rows,
+so it stalls while the app is busy. In the `no-async-load` check, a fling during a 500 ms
+handler stalled it for about 350 ms (348 to 367 ms), with no blank row. A template list keeps
+scrolling meanwhile: its longest gap between frames in the same fling was 47 ms.
+
 ### A React list: rows waited for
 
 1. **Ahead of time.** When the visible rows change, the core sends `range`. `<VirtualList>` keeps

@@ -58,6 +58,7 @@ fn set_start(s: Start) {
 
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
+    rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         s(e)

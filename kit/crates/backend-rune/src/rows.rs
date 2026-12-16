@@ -336,6 +336,8 @@ struct Probe {
     /// (`KIT_WATCH_NODES`): what the next frame draws.
     last_seq: u64,
     watched: Value,
+    /// Fields edited since recording began: node id -> the text the edit left, and when.
+    edited: serde_json::Map<String, Value>,
 }
 
 /// Nodes whose props each recorded frame lists (`KIT_WATCH_NODES`, keys separated by commas):
@@ -344,6 +346,17 @@ struct Probe {
 static WATCH: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
     std::env::var("KIT_WATCH_NODES").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
 });
+
+/// An event to the app: while recording, a field's text as the user's edit left it (`Input`),
+/// which the field draws from the next frame on, before the app has answered.
+pub fn note_event(e: &Event) {
+    if let Event::Input { id, v, .. } = e {
+        let mut p = PROBE.lock().unwrap();
+        if p.recording {
+            p.edited.insert(id.to_string(), json!({"v": v, "at": now_ms()}));
+        }
+    }
+}
 
 /// A batch was applied, on the drawing thread: while recording, the watched nodes' props as the
 /// tree holds them now, which is what the next frame draws (a batch is applied whole, between
@@ -412,6 +425,7 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
         let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq});
         if !WATCH.is_empty() {
             fr["watched"] = p.watched.clone();
+            fr["edited"] = Value::Object(p.edited.clone());
         }
         p.frames.push(fr);
     }

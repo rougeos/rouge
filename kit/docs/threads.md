@@ -196,13 +196,27 @@ These are the places where a frame can show something the app's state does not h
 the app on the interface thread, the app handles each event when it is emitted, on the thread
 that draws, so none of them can last: a script that is slow stops the drawing instead.
 
-One case is not settled. The renderer may draw one frame between an input event and the
-batch the app queued in answer to it. The renderer runs queued updates "in the next turn"
-(its words), and it was not checked whether a redraw can come first. The typing measurement
-above still sees the field and the app's state differ in 1 or 2 samples of about 45 in this
-model. Those samples come from the accessibility tree, which the renderer publishes apart from
-frames, so they do not show that a drawn frame differed either. A check per drawn frame, or a
-hook in the renderer to apply a batch inside the event's own turn, would settle it.
+**Typing, measured on drawn frames.** `tests/bench/typing_frames.py` compares, in every frame
+drawn while typing, the field's text as the edits left it with the app's echo of it as the tree
+held it for that frame. Worker model, Linux build machine, load 1.3 to 2.5, three runs:
+
+| Script | What the frames show |
+| --- | --- |
+| 25 keys, 80 ms apart | 52 frames. For every key, one frame shows the key in the field before the app's echo; the next frame, 1.7 to 8.1 ms later, has both. 25 of 52 frames are "ahead". |
+| 5 keys during a 500 ms press handler | 9 or 10 frames. The field shows the keys for 469 to 495 ms before the app has them. |
+
+So the field always draws a key one frame before the app's answer. On a 60 Hz screen that frame
+is likely shown for one refresh, as React DOM shows it too.
+
+Closing the gap would make the frame after an edit wait for the batch that answers it, as a
+list waits for rows. The `input` event already carries a sequence number the batch could
+answer, and the wait limit would be a few milliseconds. The costs:
+- every key is drawn 2 to 8 ms later when the app is idle;
+- with a limit, a busy app still shows the key once the limit passes, so the gap closes only
+  for a quick app;
+- without a limit, typing freezes while the app is busy.
+
+Not built; the owner's to decide.
 
 The places:
 
