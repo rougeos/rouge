@@ -10,6 +10,7 @@ import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { strings } from "./strings.ts";
 
 const Field = tiwi.input`
   w-full min-w-0 shrink corner-continuous border
@@ -54,6 +55,8 @@ export interface TextInputProps {
    *  with the pointer only (not a Tab stop, as on macOS; Escape or Command-A and Delete clear
    *  from the keyboard). Clearing calls `onChange("")`. */
   clearable?: boolean;
+  /** The clear button's announced name (strings.ts holds the English default). */
+  clearLabel?: string;
   /** Previews only: show the field focused. */
   forceState?: ("focus")[];
   /** Pending the owner's choice (canvas: "Text input: invalid and focused"): the ring's colour
@@ -64,7 +67,7 @@ export interface TextInputProps {
 
 const Slot = tiwi.view`
   absolute top-0 bottom-0 flex flex-row items-center
-  ${{ side: { leading: "left-2 text-tertiary", trailing: "right-1" }, off: "opacity-disabled" }}
+  ${{ side: { leading: "inset-s-2 text-tertiary", trailing: "inset-e-1" }, off: "opacity-disabled" }}
 `;
 // The clear accessory (ours): a fill-4 disc the size of the scale's icon with an 8 pt cross,
 // in a hit area the field's height square.
@@ -79,7 +82,7 @@ function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: bool
   return { ...s, pt: pad, pb: pad, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
 }
 
-export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, forceState, testID }: TextInputProps) {
+export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
   const m = useMetrics(size);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
@@ -88,7 +91,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
   const change = (t: string) => { if (value === undefined) setOwn(t); onChange?.(t); };
   if (clearable && !trailing && text !== "" && !disabled) {
     trailing = (
-      <Clear role="button" aria-label="Clear" focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
+      <Clear role="button" aria-label={clearLabel ?? strings.clear} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
         <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
       </Clear>
     );
@@ -117,9 +120,9 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       testID={testID}
     />
   );
-  // A clearable field keeps the wrapper while it is empty: adding it when the clear button first
-  // appears would remount the input and drop focus after the first character typed.
-  if (!leading && !trailing && !clearable) return field;
+  // The field is always the wrapper's first child, whatever the accessories: adding or removing a
+  // wrapper when an accessory comes or goes (the clear button with the first character typed, an
+  // icon an app toggles) would remount the input and drop its focus and selection.
   const icon = m.icon;
   return (
     <view className="w-full min-w-0 shrink">
@@ -144,7 +147,7 @@ const Area = tiwi.input`
   ${{ invalid: "border-danger caret-danger" }}
 `;
 
-export interface TextAreaProps extends Omit<TextInputProps, "leading" | "trailing" | "clearable" | "size" | "variant" | "secure" | "invalidRing"> {
+export interface TextAreaProps extends Omit<TextInputProps, "leading" | "trailing" | "clearable" | "clearLabel" | "size" | "variant" | "secure" | "invalidRing"> {
   /** The control scale's text size (scale.ts); the area's height follows its lines. */
   size?: ControlSize;
   /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and 16. */

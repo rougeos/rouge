@@ -97,6 +97,11 @@ absolute left-auto right-0
 relative top-2
 top-2
 absolute start-0
+absolute start-2 end-1
+absolute top-0.5 start-3.5
+absolute inset-s-2 inset-e-0
+-start-1
+end-[3px]
 # --- paint
 bg-white
 bg-black

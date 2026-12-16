@@ -46,8 +46,8 @@ const SwitchTrack = tiwi.view`
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
 `;
 const SwitchThumb = tiwi.view`
-  absolute top-0.5 left-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob shadow-sm spring-toggle
-  ${{ on: "left-3.5" }}
+  absolute top-0.5 inset-s-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob shadow-sm spring-toggle
+  ${{ on: "inset-s-3.5" }}
 `;
 
 export interface SwitchProps extends ToggleProps {

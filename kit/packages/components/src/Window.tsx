@@ -17,6 +17,7 @@ import { useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { x, minus, plus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
+import { strings } from "./strings.ts";
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
 // The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
@@ -53,9 +54,14 @@ export interface WindowFrameProps {
   width?: number;
   height?: number;
   testID?: string;
+  /** The announced names of the controls and their group (strings.ts holds the English defaults). */
+  closeLabel?: string;
+  minimizeLabel?: string;
+  zoomLabel?: string;
+  controlsLabel?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, width = 480, height = 320, testID }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const glyphs = over || !!showGlyphs;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
@@ -73,10 +79,12 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
     <Frame role="window" aria-label={title} testID={testID}>
       <Bar $toolbar={toolbar ? "yes" : "no"}>
-        <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label="Window controls">
-          {light("close", "Close", x, onClose)}
-          {light("minimize", "Minimize", minus, onMinimize)}
-          {light("zoom", "Zoom", plus, onZoom)}
+        {/* The controls' top-left corner is physical, a design choice (D62), not a reading
+            direction: when right to left is mapped (Q86), this row must keep them at the left. */}
+        <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label={controlsLabel}>
+          {light("close", closeLabel, x, onClose)}
+          {light("minimize", minimizeLabel, minus, onMinimize)}
+          {light("zoom", zoomLabel, plus, onZoom)}
         </view>
         {toolbar ? (
           <>

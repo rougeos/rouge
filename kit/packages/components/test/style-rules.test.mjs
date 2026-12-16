@@ -122,3 +122,44 @@ test("no hover change in the components or the apps", () => {
   }
   assert.deepEqual(bad, [], `hover styles outside the allow-list:\n${bad.join("\n")}`);
 });
+
+// ---------------------------------------------------------------- localization (D75)
+
+/** The component sources: everything in src but the canvas entries. */
+const componentSources = () => files(components).filter((f) => !/\.canvas\.tsx$/.test(f));
+
+// Physical directions, where the meaning is leading or trailing: start and end instead (D75).
+const PHYSICAL = /^-?(ml|mr|pl|pr|left|right|text-left|text-right|rounded-[lr]|rounded-[tb][lr]|border-[lr]|scroll-[mp][lr]|inset-x)(-.+)?$/;
+// Where the thing is physical: [file, template, class, why]. None so far. (The window controls'
+// top-left corner is physical by design, but it is drawn by order in a row, not by a class.)
+const PHYSICAL_ALLOWED = [];
+
+test("start and end, not left and right, in component styling", () => {
+  const found = [];
+  const check = (f, where, cls) => {
+    const bare = cls.split(":").pop();
+    if (PHYSICAL.test(bare) && !PHYSICAL_ALLOWED.some(([file, name, c]) => f.endsWith(file) && where === name && c === bare)) found.push(`${relative(kit, f)} ${where}: ${cls}`);
+  };
+  for (const f of componentSources()) {
+    const src = readFileSync(f, "utf8");
+    for (const t of templates(src)) for (const cls of t.text.split(/[\s"'`{}:,]+/)) check(f, t.name, cls);
+    for (const m of src.matchAll(/className=["`]([^"`]*)["`]/g)) for (const cls of m[1].split(/\s+/)) check(f, "className", cls);
+  }
+  assert.deepEqual(found, [], `physical directions where start and end are meant:\n${found.join("\n")}`);
+});
+
+// Every string a component shows or announces by itself comes from strings.ts (D75).
+test("no fixed user-visible text in the components", () => {
+  const found = [];
+  for (const f of componentSources()) {
+    if (f.endsWith("strings.ts")) continue;
+    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    // Text given as an attribute that is shown or announced.
+    for (const m of src.matchAll(/\b(aria-label|aria-description|label|placeholder|title|alt)=(?:"([^"]*)"|\{\s*["'`]([^"'`]*)["'`]\s*\})/g)) found.push(`${relative(kit, f)}: ${m[1]}="${m[2] ?? m[3]}"`);
+    // Text written as a JSX child.
+    for (const m of src.matchAll(/>\s*([A-Za-z][A-Za-z ,.'!?-]*[A-Za-z.!?])\s*<\//g)) found.push(`${relative(kit, f)}: text "${m[1]}"`);
+    // Defaults given in code: `?? "Word"` or `|| "Word"`.
+    for (const m of src.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
+  }
+  assert.deepEqual(found, [], `user-visible text not from strings.ts:\n${found.join("\n")}`);
+});

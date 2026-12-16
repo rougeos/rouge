@@ -83,6 +83,8 @@ export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {
 /** The style of a row-height text control: height, radius, text, side padding, gap. */
 export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: boolean; gap?: boolean } = {}) {
   const s: Record<string, number> = { h: m.height, radius: opts.pill ? m.height / 2 : m.radius, size: m.text, lh: m.line };
+  // pl and pr are the core's padding names, which have no start and end forms yet (D75; the
+  // reading direction is open, Q86). Symmetric here, so nothing flips.
   if (opts.pad !== false) { s.pl = m.pad; s.pr = m.pad; }
   if (opts.gap !== false) s.gap = m.gap;
   return s;

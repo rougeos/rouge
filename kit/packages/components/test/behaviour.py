@@ -33,8 +33,10 @@ def typed(text):
 
 
 def out(a, name):
+    # The output's name is "out-<name>=<value>" (never empty, so it does not fall back to its text).
     n = find(a.tree(), f"out-{name}")
-    return n and n.get("label")
+    label = n and n.get("label")
+    return label[len(f"out-{name}="):] if label and label.startswith(f"out-{name}=") else label
 
 
 def click(a, id):
@@ -196,7 +198,7 @@ def main():
         check("clear.not-a-tab-stop", "search-clear" not in focused, focused)
         click(a, "search-clear")
         # An empty value has no label of its own, so the tree reports the element's text.
-        check("clear.clears", out(a, "search") in ("", "out-search=") and not find(a.tree(), "search-clear"), out(a, "search"))
+        check("clear.clears", out(a, "search") == "" and not find(a.tree(), "search-clear"), out(a, "search"))
         click(a, "area")
         typed("one")
         key("Return")

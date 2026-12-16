@@ -10,3 +10,4 @@ export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from "./
 export { WindowFrame, type WindowFrameProps } from "./Window.tsx";
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
 export { SCALE, CANDIDATES, CONTROL_SIZES, DEFAULT_SIZE, ScaleContext, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
+export { strings, type Strings } from "./strings.ts";

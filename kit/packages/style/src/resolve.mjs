@@ -527,8 +527,9 @@ export const PROPS = {
   "inset-block": inset("top", "bottom"),
   top: inset("top"), left: inset("left"), right: inset("right"), bottom: inset("bottom"),
   "inset-block-start": inset("top"), "inset-block-end": inset("bottom"),
-  "inset-inline-start": () => no("inline-start insets follow the reading direction, which is not mapped (use left-*)"),
-  "inset-inline-end": () => no("inline-end insets follow the reading direction, which is not mapped (use right-*)"),
+  // Inline-start and inline-end are left and right while the reading direction is left to right,
+  // as padding-inline-start and margin-inline-start already are (D75; right to left is open, Q86).
+  "inset-inline-start": inset("left"), "inset-inline-end": inset("right"),
   "z-index": () => no("z-index: elements paint in tree order"),
   overflow: (v) => (v.trim() === "hidden" || v.trim() === "clip" ? r({ clip: true }) : v.trim() === "visible" ? r({ clip: false }) : no("scrolling is the <scroll> element, not a class")),
   "overflow-x": () => no("clipping one axis only"),

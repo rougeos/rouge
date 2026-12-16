@@ -517,17 +517,16 @@ impl Resolver {
             }
         }
         for (p, sides) in [
-            ("inset-x-", &[0, 2][..]), ("inset-y-", &[1, 3]), ("inset-", &[0, 1, 2, 3]),
-            ("left-", &[0]), ("top-", &[1]), ("right-", &[2]), ("bottom-", &[3]),
+            // Inline-start and inline-end are left and right while the reading direction is
+            // left to right, as ps-/pe- and ms-/me- already are (D75; right to left is open, Q86).
+            ("inset-x-", &[0, 2][..]), ("inset-y-", &[1, 3]), ("inset-s-", &[0]), ("inset-e-", &[2]), ("inset-", &[0, 1, 2, 3]),
+            ("left-", &[0]), ("top-", &[1]), ("right-", &[2]), ("bottom-", &[3]), ("start-", &[0]), ("end-", &[2]),
         ] {
             if let Some(v) = after(p) && !u.starts_with("inset-shadow") && !u.starts_with("inset-ring") {
                 let mut e = self.edge(v).ok_or_else(bad)?;
                 if neg { e = match &e { Value::Number(x) => n(-x.as_f64().unwrap()), Value::String(s) => json!(format!("-{s}")), _ => e } }
                 return ok(vec![Inset(sides, e)]);
             }
-        }
-        if after("start-").is_some() || after("end-").is_some() || after("inset-s-").is_some() || after("inset-e-").is_some() {
-            return no("inline-start and inline-end insets follow the reading direction, which is not mapped (use left-* and right-*)");
         }
         if after("z-").is_some() { return no("z-index: elements paint in tree order") }
         if let Some(v) = after("opacity-") {

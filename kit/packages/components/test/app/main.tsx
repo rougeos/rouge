@@ -7,7 +7,7 @@ import { search } from "@rouge-kit/icons";
 import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, WindowFrame } from "../../src/index.ts";
 
 function Out({ id, v }: { id: string; v: unknown }) {
-  return <text testID={id} role="status" aria-label={String(v)} className="text-xs">{`${id}=${String(v)}`}</text>;
+  return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
 }
 
 function App() {
