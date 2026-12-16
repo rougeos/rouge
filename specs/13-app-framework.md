@@ -245,6 +245,32 @@ In the OS image the framework is a BuildStream element like everything else of o
 
 **The first proof (started 2026-12-15):** the part every path shares, frames from Chromium drawn by our renderer as an element of our own scene: a new element in the renderer for a texture produced by another process, a `WebView` element in the framework over it, with clipping, rounded corners, our interface drawn above it, resizing and input passed across; measured for latency and the cost of the per-frame copy, and for what each further view costs in memory and start-up. The Embedded Framework's off-screen mode stands in as the source of frames, since it hands over the same kind of shared texture that our own embedding will.
 
+**What the first proof found (2026-12-15, macOS; `kit/docs/web-view.md`).** The path works: Chromium draws a page in its own processes, our renderer shows those frames as an ordinary element of our scene, and input goes back to the page. Checked from the renderer's own pictures with input injected through our code path, in the macOS test VM.
+
+- **A `surface` element, not a web element.** The core has a new element kind for frames produced by someone else; the web view is one user of it, and video or another app's window could be others. Nothing in its interface names Chromium or the renderer. The engine sits behind an interface of ours (`kit-web`); the crate that names the Embedded Framework (`kit-web-cef`) is the replaceable stand-in for our own embedding.
+- **No new element was needed in the renderer.** Its existing shared-surface path (the one its video player uses) already imports a shared texture with no copy and honours clip, radius, continuous corners, opacity, transforms and elements drawn above. The one renderer change is small: frames can be declared premultiplied, as a browser's are; without it every translucent pixel was darkened twice. With it a colour chart page matches the browser's own compositing to within one level in 255.
+- **What works:** pages inside a rounded, clipped panel; our popover above the page; two views side by side; a page's own list popup delivered as a second texture and drawn as our overlay; a spring animating a view's size, opacity and scale; typing, clicks, the page's cursor, wheel and Tab inside the page.
+- **Resize policy:** one texel per device pixel, anchored top left, never stretched; during a resize the last frame holds still until a frame of the new size arrives.
+
+| Measure (VM, engine at 60 frames per second) | Result |
+| --- | --- |
+| Cost of handing a frame to our renderer, no copy (ms) | 0.07 median, 0.11 at the 95th percentile |
+| The same with a forced GPU copy (ms) | 3.1 median, 3.8 at the 95th percentile |
+| Pointer move to a frame with the hover change (ms) | 6.7 median, 11 at the 95th percentile |
+| Key to a frame with the character (ms) | 7 to 8 median |
+| Wheel to a frame after the page scrolled (ms) | 5 to 8 median |
+| Continuous resize: a frame of the exact new width after (ms) | 58 to 68 median |
+| Engine start-up (ms) | 70 to 85 |
+| First frame: first view, second view, each further small page (ms) | 160 to 280, 90 to 110, 27 to 45 |
+| Memory, small pages: 2, 3, 6, 11 views (MiB, all processes) | 372, 409, 518, 701 |
+| Memory, heavy pages: 2, 3, 6, 11 views (MiB, all processes) | 397, 568, 1028, 1782 |
+| Size of the engine to ship, macOS arm64 (MB) | 346 |
+
+- **Not measured:** the time from the engine's frame to the display (the VM's screen was locked, and a locked window presents nothing), so every latency above stops at the hand-over to our renderer; the comparison with an ordinary Chromium window; input latency with real input events.
+- **Not done: Linux.** The adapter's Linux branch has never been compiled and the backend's dmabuf import is a stub. It needs a machine with a real GPU.
+- **What the stand-in engine did not give us, and our own embedding must:** explicit ownership of frame buffers (it sometimes reuses one we still hold, so 1 or 2 frames in about 300 take a copy); frames paced by our display (its default is 30 per second, unrelated to ours); the page's accessibility tree; focus moving between the page and our Tab order (Tab never leaves the page); input methods (untested).
+- **Two constraints found on macOS:** the engine's work must run between the window toolkit's events, not inside its handlers (inside, drawing froze); and Chromium aborts about a second after start when the host process is the official Node binary, which is signed with the hardened runtime by another team (cause unknown; an ad-hoc-signed copy works, and a shipped app is its own signed bundle, so this is a development matter the launcher must handle).
+
 **Where "no compromise" meets a limit we do not control:** 4K from Netflix. On Linux no browser gets it; on Windows it would need the protected video shown as a system overlay above our window, outside our scene, for that one element; on macOS only Safari gets it. This is the same question as Q143 (D145).
 
 **Costs** are in D69: an engine to build from source in the image, to update every few weeks, and to ship inside the framework on the other platforms.
