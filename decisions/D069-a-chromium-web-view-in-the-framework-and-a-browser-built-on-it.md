@@ -42,6 +42,23 @@ The owner's choice, for the reasons in their words above: the browser must be Ch
 - A browser needs far more than a view: tabs across processes, profiles, extensions, downloads, permissions, protected media, sync, developer tools. Which of those come from the embedding layer and which we write is part of Q84.
 - This sits beside Q83 (whether a shared Chromium could also run apps): the same engine, shipped once, could serve both.
 
+## Refinement, 2026-12-15: off-screen rendering into a texture, and what the browser needs from the engine
+
+Shown four ways to embed Chromium (spec 13, section 14), the owner chose the first: "Yeah option 1 sounds like the only way." Chromium draws the page off screen and hands our renderer a texture, which is composited as an ordinary element of our interface on every platform. The other ways are not pursued for now; the compositor-stitched surface remains a possible fast path on our OS later.
+
+The owner also set what the browser needs from the engine and what we write ourselves:
+
+| Feature | Owner's requirement |
+| --- | --- |
+| Extensions | "we need Chromium support for that": the engine's own extension support |
+| Profiles | "we'll implement ourselves" |
+| Downloads | "we'll implement the UI, but browser support for the download itself would be nice" |
+| Protected media | "yes, we need full Netflix compat" |
+| Sync | "we'll implement ourselves" |
+| Developer tools | "we need the Chrome dev tools" |
+
+Not yet established, and the first things to verify (Q84): whether the Chromium Embedded Framework provides extensions, protected media and the Chrome developer tools together with off-screen rendering into a shared texture on all three platforms; what licensing protected media requires of a browser vendor; and what playback quality a Linux browser can get. If the Embedded Framework cannot provide these together, the same choice (a texture composited by our renderer) would need our own embedding of Chromium, which is the costliest path.
+
 ## Supersedes and superseded by
 
 Nothing. Does not change D58: apps are still drawn by the native renderer.

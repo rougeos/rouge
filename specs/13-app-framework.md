@@ -208,9 +208,20 @@ In the OS image the framework is a BuildStream element like everything else of o
 3. **On our OS, stitched by our compositor:** Chromium draws its own Wayland surface in its own process, and our compositor places it inside the app's window under a protocol of ours. No texture copies and full process isolation, and it is the natural partner of a Chromium shared by the whole system (Q83). It exists only on our OS, so macOS and Windows still need 1 or 2.
 4. **Our own embedding of Chromium's content layer,** as the large Chromium-based browsers do. The most control and by far the most work; a fork to carry.
 
-A likely shape is 1 everywhere with 3 as the fast path on our OS, but that is a guess until a proof measures it.
+**Chosen by the owner (D69, refined): way 1,** off-screen rendering into a texture composited by our renderer, on every platform. Way 3 stays a possible fast path on our OS later.
 
-**The browser** needs more than a view: tabs in separate processes, profiles, extensions, downloads, site permissions, protected media, sync, developer tools. How much of that the embedding layer provides, and whether extension support is good enough there, decides between 1 to 3 and 4 for the browser itself.
+**The browser** needs more than a view. The owner's split (D69, refined):
+
+| Feature | From the engine | Written by us |
+| --- | --- | --- |
+| Extensions | Chromium's own extension support | The interface around them |
+| Profiles | Isolated storage per profile | Profiles themselves |
+| Downloads | The download itself, if the embedding offers it | The interface |
+| Protected media | Full compatibility with Netflix | |
+| Sync | | All of it |
+| Developer tools | The Chrome developer tools | |
+
+To verify first (Q84): that the Chromium Embedded Framework gives extensions, protected media and the developer tools together with off-screen rendering into a shared texture, on Linux, macOS and Windows; what a browser vendor must sign or license for protected media; and what playback quality is reachable on Linux. If it cannot, the same choice needs our own embedding of Chromium (way 4's cost with way 1's compositing).
 
 **Costs** are in D69: an engine to build from source in the image, to update every few weeks, and to ship inside the framework on the other platforms.
 
