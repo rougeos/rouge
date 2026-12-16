@@ -1,5 +1,5 @@
 {
-  "max_layers": 100,
+  "max_layers": 110,
   "big_component_bytes": 16777216,
   "split_component_bytes": 268435456,
   "split_depth": 4,

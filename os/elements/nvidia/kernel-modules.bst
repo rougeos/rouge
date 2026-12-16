@@ -1,6 +1,7 @@
 # Nvidia's open GPU kernel modules (nvidia, nvidia-modeset, nvidia-drm,
 # nvidia-uvm), built from source against our kernel (kernel/linux.bst).
-# LAB PROOF ONLY for now: it goes into the TEST image on x86_64 (spec 28).
+# For now in the TEST image only, on x86_64, which is the lab's image
+# (spec 28); the product's Nvidia image (D142) is not built yet.
 #
 # Built unsigned, like every module of our kernel: the sealing step signs
 # every .ko under /usr/lib/modules/<version>, these included, with the

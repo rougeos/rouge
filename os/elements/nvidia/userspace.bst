@@ -1,6 +1,8 @@
 # The minimum of Nvidia's proprietary driver files needed to prove the card
 # works without a desktop, from the same release as nvidia/kernel-modules.bst
-# (620.85.02). LAB PROOF ONLY for now: TEST image, x86_64 (spec 28).
+# (620.85.02). For now in the TEST image only, on x86_64, which is the
+# lab's image (spec 28). Published in that image, unmodified and with the
+# licence, under D156.
 #
 # - the GSP firmware the open modules load (they do not work without it):
 #   /usr/lib/firmware/nvidia/620.85.02/

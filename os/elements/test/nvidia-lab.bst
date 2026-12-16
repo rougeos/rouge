@@ -1,6 +1,7 @@
-# TEST IMAGE ONLY, x86_64: the lab's Nvidia proof (spec 28). Nvidia's open
-# kernel modules and the minimum of its userspace, plus the modprobe
-# settings that decide whether they load at boot.
+# TEST IMAGE ONLY, x86_64: Nvidia's driver in the lab's image (spec 28
+# section 10). Nvidia's open kernel modules and the minimum of its
+# userspace, plus the modprobe settings that make the card use them rather
+# than nouveau.
 kind: manual
 
 sources:

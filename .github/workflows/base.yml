@@ -240,6 +240,27 @@ jobs:
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml /usr/libexec/rouge/crash-logs 2>/dev/null' | grep .; then
           echo "the product image carries test-only files" >&2; exit 1
         fi
+        # Nvidia's files (spec 28): in the x86_64 TEST image with our kernel,
+        # always beside Nvidia's licence (D156); never in the product image
+        # (the Nvidia image of D142 is not built yet).
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
+          sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-lab-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "Nvidia's files without its licence" >&2; exit 1; }
+        fi
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
+          echo "the product image carries Nvidia's files" >&2; exit 1
+        fi
+        # layerkeep's cut (spec 29): layers, components with a layer of their
+        # own, and large components that had to share a bin for lack of
+        # budget (big_but_shared), with every own layer listed for the record.
+        for v in rouge rouge-test; do
+          tar -xOf out/$v-${{ matrix.arch }}.oci.tar ./layerkeep/report.json > out/layerkeep-$v.json
+          jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
+            "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
+            out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
+          jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
+          rm out/layerkeep-$v.json
+        done
         for v in rouge rouge-test; do
           zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
           echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
