@@ -243,15 +243,15 @@ Each component goes to a layer by rules that depend only on the component itself
 - **Size:** a component of 16 MiB or more gets a layer of its own (chunkah's large components, with a fixed threshold instead of median plus 1.5 MAD).
 - **Name:** any other component goes to one of its class's bins, `hash(name) mod bins`, with a fixed number of bins per class (firmware 4, base 40, kernel 2, rouge 8, generated 8). chunkah derives its bin counts from the tier sizes; this does not.
 
-So one component changing, appearing or going away cannot move another: each component's layer depends on its own name and size, never on the rest of the image. **[agent's choice]** The one global rule: the budget of 100 layers. If more components pass the 16 MiB threshold than there are layers left after the bins (100 - 62 = 38), the smallest of them share bins; the report lists them (`big_but_shared`), and the parameters should then be raised. Bins left empty are not written.
+So one component changing, appearing or going away cannot move another: each component's layer depends on its own name and size, never on the rest of the image. **[agent's choice]** The one global rule: the budget of 110 layers (100 until the merge of Nvidia's elements, spec 28 section 8.2). If more components pass the 16 MiB threshold than there are layers left after the bins (110 - 62 = 48), the smallest of them share bins; the report lists them (`big_but_shared`), and the parameters should then be raised. Bins left empty are not written.
 
 What a component that grows past the threshold costs: it moves to a layer of its own once, and its old bin changes once; both would be fetched anyway since the component changed.
 
 ### 11.4 The budget, and the limits that bound it
 
-**[agent's choice]** 100 layers from the cut, plus the seal layer (section 12): 101. Universal Blue uses 120 to 128. The bounds:
+**[agent's choice]** 110 layers from the cut, plus the seal layer (section 12): 111. It was 100 until the TEST image, with Nvidia's two elements, had 39 large components for 38 places; raised to 110 at that merge, from that measurement (spec 28 section 8.2). Universal Blue uses 120 to 128. The bounds:
 
-- **Sealing mounts the image with podman** (overlayfs). containers-storage's overlay driver refuses more than 500 lower layers (`maxDepth = 500` in `drivers/overlay/overlay.go`, read on its main branch); Docker's overlay2 driver refuses more than 128 (`maxDepth = 128`, moby `daemon/graphdriver/overlay2/overlay.go`), which is where Universal Blue's 120 to 128 comes from. 101 stays under both, so the image also runs under Docker.
+- **Sealing mounts the image with podman** (overlayfs). containers-storage's overlay driver refuses more than 500 lower layers (`maxDepth = 500` in `drivers/overlay/overlay.go`, read on its main branch); Docker's overlay2 driver refuses more than 128 (`maxDepth = 128`, moby `daemon/graphdriver/overlay2/overlay.go`), which is where Universal Blue's 120 to 128 comes from. 111 stays under both, so the image also runs under Docker.
 - **bootc's composefs backend** has no layer limit of its own: it imports each layer into its repository and builds one composefs image.
 - **Registries:** the OCI distribution specification sets no layer limit; GHCR has none documented.
 - **Per-layer cost:** each layer is one request and a few hundred bytes of manifest; 100 layers make a manifest of about 60 KB with the plan annotations.

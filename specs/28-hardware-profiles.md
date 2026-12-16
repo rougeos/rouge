@@ -1,6 +1,6 @@
 # 28 — Hardware differences: which need their own image, and the first Nvidia proof
 
-**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Open: Nvidia's files in what we publish, and an image for older cards on the closed 580 driver (Q135). The Nvidia image itself is not built yet.
+**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Nvidia's files may be published, unmodified and with Nvidia's licence ([D156](../decisions/D156-nvidia-files-in-published-images.md), 2026-12-16), so the lab's TEST image built from `main` carries Nvidia's driver (section 10.6). Open: an image for older cards on the closed 580 driver (Q135). The product's Nvidia image itself is not built yet.
 
 D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
 
@@ -185,7 +185,7 @@ Both are composed from the same BuildStream artifacts. The base is built once. T
 BuildStream's cache means that every element the two images share is built once. What runs once per image:
 
 - **The final assembly:** the compose of the image's tree, with its integration commands (section 8.9), and the OCI export.
-- **The cut into layers**, whatever tool does it. Shared layers between the two images would save storage and download, but they are not a condition of this design: a content-based cutter such as chunkah does not guarantee them (the owner, 2026-12-15). Measured with layerkeep (spec 29) on the lab's TEST image, which holds Nvidia's elements, against the base image of the same build (CI run 49603069324, x86_64): 93 layers against 92. Nvidia's modules and userspace each get a layer of their own (36 MB and 108 MB). Shared layers whose content differs: the two generated layers holding the regenerated module index and `/etc/ld.so.cache`, which Nvidia's files change (section 8.9); and, from TEST-image differences rather than Nvidia's, the generated layer holding `os-release` and two bins of the `rouge` tier (`test/nvidia-lab.bst`, `test/autologin.bst`). The kernel's own layer is identical in both. One more differs because of the layer budget: with 62 bins, at most 38 components get a layer of their own; the base has 37 and the TEST image 39, so the smallest (`dictionaries.bst#usr/share/locale/ca`, 18 MB) moves into a shared bin in the image with Nvidia and is listed in layerkeep's report as `big_but_shared`. A real Nvidia image would hit the same limit. Raising `max_layers` or the size threshold in `os/files/oci/layers/config.json` would avoid it; not done here.
+- **The cut into layers**, whatever tool does it. Shared layers between the two images would save storage and download, but they are not a condition of this design: a content-based cutter such as chunkah does not guarantee them (the owner, 2026-12-15). Measured with layerkeep (spec 29) on the lab's TEST image, which holds Nvidia's elements, against the base image of the same build (CI run 49603069324, x86_64): 93 layers against 92. Nvidia's modules and userspace each get a layer of their own (36 MB and 108 MB). Shared layers whose content differs: the two generated layers holding the regenerated module index and `/etc/ld.so.cache`, which Nvidia's files change (section 8.9); and, from TEST-image differences rather than Nvidia's, the generated layer holding `os-release` and two bins of the `rouge` tier (`test/nvidia-lab.bst`, `test/autologin.bst`). The kernel's own layer is identical in both. One more differs because of the layer budget: with 62 bins, at most 38 components get a layer of their own; the base has 37 and the TEST image 39, so the smallest (`dictionaries.bst#usr/share/locale/ca`, 18 MB) moves into a shared bin in the image with Nvidia and is listed in layerkeep's report as `big_but_shared`. A real Nvidia image would hit the same limit. So, at the merge with `main`, the budget (`max_layers` in `os/files/oci/layers/config.json`) went from 100 to 110: room for 48 components of their own. Measured after the merge (base run 49923653103, x86_64, budget 110): the base image has 37 components of 16 MiB or more and 93 layers, the TEST image with Nvidia's elements 39 and 97 layers; nothing shares a bin for lack of budget (`big_but_shared` empty in both), and the two lists of components with a layer of their own differ only by `nvidia/kernel-modules.bst` and `nvidia/userspace.bst`. 110 leaves 9 components of room for the product's Nvidia image (desktop libraries, section 2) and our own growth, and with the seal layer, 111 layers stays under Docker's limit of 128 (spec 29 section 11.4). Raising the budget moves nothing in the base image: its 37 large components already had a layer each. The image job now prints these counts on every build (`layerkeep_rouge`, `layerkeep_rouge-test` in `image-x86_64.txt`), so a component pushed into a shared bin shows there.
 - **Sealing and signing** (section 8.3): module signing over the whole module tree, the initramfs, the UKI, and the digest check.
 - **The tests** of section 8.7.
 
@@ -250,7 +250,7 @@ The owner asked whether adding Nvidia changes anything beyond the added files: g
 | The composefs digest and the UKI | Differ by definition | Sealed separately (section 8.3) |
 | Other elements of the build | None depends on the Nvidia elements, so nothing else is rebuilt | |
 
-## 9. Nvidia's licence terms (reported, not decided)
+## 9. Nvidia's licence terms
 
 The userspace files and GSP firmware are covered by the "NVIDIA Driver License Agreement", shipped in the package as `LICENSE`. It is identical to `license.txt` on Nvidia's download server for 620.85.02 ([license.txt](https://download.nvidia.com/XFree86/Linux-x86_64/620.85.02/license.txt)). The terms that bear on us:
 
@@ -268,9 +268,9 @@ The kernel modules are built from Nvidia's open-source repository, dual-licensed
 - unmodified, each checked against Nvidia's package at build time;
 - with the agreement at `/usr/share/licenses/nvidia-driver/LICENSE`.
 
-That follows 1.1(d) as I read it, but it is the first time Nvidia's files appear in something we publish. Whether those tags stay, and whether the lab image built from `main` may carry Nvidia's files, is the owner's question (Q135). Until it is answered, pushes to `base/nvidia` build and test but publish no image.
+That follows 1.1(d) as an agent read it (not legal advice). It was the first time Nvidia's files appeared in something we publish, so it was put to the owner (Q135), and until the answer pushes to `base/nvidia` built and tested but published no image. The owner answered on 2026-12-16 ([D156](../decisions/D156-nvidia-files-in-published-images.md)): the images we publish may carry Nvidia's files, unmodified and with the licence. That covers the two tags above and the lab image built from `main` (section 10.6). The image job checks, on every build, that the licence is in the TEST image beside Nvidia's files, and that the product image has none of them.
 
-Whether the product ships Nvidia's files to everyone (7.1) or to Nvidia users only (7.2) is the owner's question.
+Whether the product ships Nvidia's files to everyone (7.1) or to Nvidia users only (7.2) was settled by D142: Nvidia users only, in the Nvidia image.
 
 ## 10. The lab proof: Nvidia's driver on Station01
 
@@ -354,3 +354,28 @@ It was not installed with `lab/update.sh`, for the reason in section 10.2. The s
 - Unloading the modules, and moving the GPU between drivers.
 - Secure Boot enforcing on the machine (it is off on Station01); in the emulator, CI's integrity tests cover signed modules generally, not Nvidia's.
 - aarch64: Nvidia's open modules exist for it, but nothing was built.
+
+### 10.6 The lab image built from `main`
+
+With D156, the branch was merged into `main` with the proof as it ended, stage 2. The lab job (`base.yml`, job `lab`, which runs on `main`) seals the x86_64 TEST image with the lab keys and publishes it as `ghcr.io/rougeos/rouge-lab:<commit>` and `:lab`. Beside everything the TEST image already had, it carries:
+
+| What | Where | From |
+| --- | --- | --- |
+| Nvidia's open kernel modules 620.85.02, built against our kernel, signed by the sealing step with the lab module key | `/usr/lib/modules/<version>/extra/nvidia{,-modeset,-drm,-uvm}.ko`; listed in the module index by `depmod` when the image is composed | `nvidia/kernel-modules.bst` |
+| The modules' licence (MIT/GPL-2.0) | `/usr/share/licenses/nvidia-open-gpu-kernel-modules/COPYING` | the same |
+| GSP firmware | `/usr/lib/firmware/nvidia/620.85.02/` (`gsp_ga10x.bin`, `gsp_tu10x.bin`, `ucodes_ga10x.bin`, `ucodes_tu10x.bin`) | `nvidia/userspace.bst`, unmodified |
+| `nvidia-smi` and the library it needs | `/usr/bin/nvidia-smi`, `/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.620.85.02` (and `.so.1`) | the same, unmodified |
+| Nvidia's licence | `/usr/share/licenses/nvidia-driver/LICENSE` | the same |
+| The stage 2 modprobe settings | `/usr/lib/modprobe.d/50-rouge-lab-nvidia.conf`, also copied into the initramfs by dracut | `test/nvidia-lab.bst` |
+
+Nothing else of Nvidia's: no GL, EGL, Vulkan or GBM libraries, no udev rules, no suspend units (section 10.5). The product image `rouge` carries none of it; the image job fails if it does. aarch64 images and images built with freedesktop-sdk's kernel carry none of it either.
+
+**How the card ends up on Nvidia's driver.** At boot udev asks for the card's PCI alias. Both `nvidia` and `nouveau` match an RTX 5080; `nouveau` is blacklisted by the modprobe file, so only `nvidia` loads. Its `softdep` brings `nvidia_drm` and `nvidia_uvm`, and `nvidia_drm` brings `nvidia_modeset`. With `modeset=1 fbdev=1`, the console moves from `simpledrm` to `nvidia-drmdrmfb`. That is what was seen in stage 2 (section 10.4). On a machine without an Nvidia card nothing of it loads, and on a card the open modules do not support, `nvidia` refuses the card and the screen stays on the firmware framebuffer (`nouveau` is still blacklisted).
+
+**Going back to `nouveau`, for a comparison.** `/etc` is in memory (spec 08 section 7.2), so the setting cannot be changed on the machine across a restart; the way back is an image without it. The lab image of `main`'s last commit before the merge differs from the first one after it only by what this section lists (and the files generated from it: the module index, the linker cache, the initramfs). From the Mac, one command:
+
+    lab/update.sh ghcr.io/rougeos/rouge-lab:<last main commit before the merge>
+
+That goes through `lab/update.sh`'s one-shot trial and its way back. If the machine came from that image by `lab/update.sh`, it is also bootc's rollback entry, and `lab/ssh.sh 'bootc rollback && systemctl reboot'` returns to it. To come back to Nvidia: `lab/update.sh` (the `lab` tag). Unloading the modules on the running machine and loading `nouveau` by hand is not tested (section 10.5) and is not the way back.
+
+**Not built yet:** the product's Nvidia image of D142 (`rouge-nvidia`): its own elements with the desktop's libraries, its own seal, publication beside the base under one version, and the tests of section 8.7. Until then, Nvidia's driver exists only in the TEST image.
