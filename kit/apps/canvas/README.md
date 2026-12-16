@@ -198,6 +198,50 @@ Tests:
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 
+## On the Mac, natively (pure renderer mode)
+
+The second way to open the canvas. It renders on the Mac's GPU at Retina scale and gets the trackpad's own scrolling and pinch events, which the VM cannot pass through.
+
+```sh
+kit/apps/canvas/dev/open-mac                   # every entry under kit/, in an ordinary macOS window
+kit/apps/canvas/dev/open-mac path/to/src       # or the entries under these folders
+kit/apps/canvas/dev/stop-mac
+kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, scale 2 by default
+```
+
+`open-mac` builds what is stale (`dev/build-mac`), then starts the canvas in dev mode on this checkout, with no copying. Saves reload directly.
+
+- **Options:**
+  - `--painter gpu|cpu|auto`: Metal by default.
+  - `--scale auto`: the display's own scale. The renderer has no scale override for a live window on macOS, so other values are refused; snapshots take `--scale N`.
+  - `--background`: opens without taking focus.
+- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, npm's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
+- **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
+- **Log:** `build/kit-mac/canvas.log`.
+- **Inspect socket:** `build/kit-mac/run/inspect.sock`.
+
+**What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
+
+- **Scrolling:** ours. The momentum and the elastic edges are computed from the raw finger deltas with the framework's own physics, which are the same as on Linux (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. `KIT_PLATFORM_SCROLLING=platform` gives AppKit-driven momentum instead.
+- **Text:** Inter and Fira Code from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
+- **Menus:** a menu the renderer would open by itself, such as a text field's context menu, is dismissed, as on Linux.
+- **Light and dark:** the canvas's own control (D). The system setting is only the initial value.
+
+**What the preview does not tell you about our OS:**
+
+- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node".
+- **Keyboard:** key repeat rate, the Command-key shortcuts and the input-method bridge are macOS's. The renderer's AppKit input bridge is known to drop some Japanese input (specs/02-desktop-environment.md, 10.28).
+- **Pointer and trackpad:**
+  - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.
+  - A mouse wheel notch is 40 pt on macOS and 120 pt on Linux.
+- **Font fallback:** glyphs that Inter and Fira Code lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
+- **Colour:** the window is colour-managed as sRGB on a wide-gamut display.
+- **Rasterisation:** light text on dark backgrounds comes out slightly brighter at its edges than in the Linux snapshots. Light entries match within one level on average.
+- **Accessibility:** the adapter is macOS's (AccessKit for macOS), not AT-SPI.
+- **Pinch:** the windowing layer delivers macOS's pinch, rotation and smart-zoom double tap, but the canvas does not use them yet.
+
+Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` unless `--out` is given.
+
 ## Fonts
 
 `kit/fonts/fetch.sh` downloads Inter (the interface) and Fira Code (code) into the gitignored `kit/fonts/files/`. Both are under the SIL Open Font License, and the downloads are pinned by hash.
@@ -216,4 +260,4 @@ The launcher (`packages/react/node/launch.mjs`) passes them to every app through
 - The demo's task row is not exported, so it is shown inside the Tasks screen and not alone.
 - In the VM, the Vulkan path needs the proposed renderer patch, and the earlier OpenGL panic is not explained (see "Rendering in the VM").
 - The dev worker's `hmr` log line (`saveToFrameMs`) is wrong for entry files: it is written at the next presented frame, which can be seconds later. Read the tree to time a reload, as the figures above were.
-- Snapshots run on Linux only, like the headless session.
+- Snapshots run on Linux and macOS (see "On the Mac, natively").

@@ -12,6 +12,7 @@
 mod inspect;
 mod live;
 mod paint;
+mod platform;
 mod view;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -137,7 +138,7 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
-    let app = App::new(spec).args(rune_args(&w));
+    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w));
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -222,8 +223,14 @@ impl Backend for RuneBackend {
             Request::Appearance { dark } => {
                 // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
-                    h.update_if(move |s: &mut Host, _tx: &mut Tx| {
+                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
                         s.dark_override = dark;
+                        // The window's own frame (the title bar on macOS) follows too.
+                        tx.set_color_scheme(match dark {
+                            Some(true) => rune::ColorScheme::Dark,
+                            Some(false) => rune::ColorScheme::Light,
+                            None => rune::ColorScheme::System,
+                        });
                         true
                     })
                 }

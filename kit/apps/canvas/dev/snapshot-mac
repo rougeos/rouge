@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Renders canvas entries to images on this Mac with no window shown (the renderer's offscreen
+# headless host, on the GPU): `kit-canvas snapshot` with the macOS build's environment.
+#
+#   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--keep]
+#
+# Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout.
+set -euo pipefail
+source "$(dirname "$0")/mac-env.sh"
+"$CANVAS_DEV/build-mac"
+args=() out= scale=2
+while (( $# )); do
+  case $1 in
+    --out) out=$2; shift 2 ;;
+    --scale) scale=$2; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+[[ -n $out ]] || out=$KIT_MAC_BUILD/snapshots
+has_folder=false
+for a in "${args[@]+"${args[@]}"}"; do [[ -d $a ]] && has_folder=true; done
+$has_folder || args=("$KIT/apps/canvas" "${args[@]+"${args[@]}"}")
+mkdir -p "$KIT_MAC_BUILD/home"
+export HOME=$KIT_MAC_BUILD/home   # the renderer's pipeline cache goes under build/ (see open-mac)
+cd "$KIT"
+exec node packages/canvas/node/cli.mjs snapshot "${args[@]}" --out "$out" --scale "$scale"

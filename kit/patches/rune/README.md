@@ -36,3 +36,25 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   --single` asks for it. Against an unpatched Rune, the renderer refuses to start and the launcher
   reports that the native module needs the patched renderer.
 - **Upstream**: a small, opt-in change; a candidate to offer upstream when we contribute.
+
+### Tunable scrolling physics
+
+- **What**: a process-wide `ScrollPhysics` (`rune::set_scroll_physics`) in place of the
+  constants behind touch and trackpad scrolling: the stretch past an end (coefficient and
+  asymptote of the rubber band), the return to the edge (rate, the fraction of the speed carried
+  into the stretch, and whether the return starts moving at once), and the momentum
+  deceleration. `ScrollPhysics::RUNE`, the default, is Rune's behaviour unchanged;
+  `ScrollPhysics::APPKIT` is the classic macOS model WebKit published in
+  `Source/WebCore/platform/mac/ScrollAnimatorMac.mm` (revision `48bb35e344edb88bdd16767cf1e5db205e9fd3e4`,
+  2011: `rubberbandStiffness` 20, `rubberbandAmplitude` 0.31, `rubberbandPeriod` 1.6, a stretch of
+  the overscroll divided by the stiffness, and a return `(x0 + amplitude * v0 * t) * exp(-t *
+  stiffness / period)`). When momentum crosses an edge the frame is split there, so the return
+  starts from the speed at the edge. New file `crates/rune/src/scroll_physics.rs`; the rest is
+  the constants read through it in `runtime/scroll/` and the momentum steps that used
+  `SCROLL_DECAY`.
+- **Why**: the framework's own scrolling follows classic macOS (D63) on every platform; Rune's
+  defaults are iOS-like (a loose stretch and a long glide). The values we use and how they were
+  fitted are in `kit/docs/backend.md`, "Scrolling physics".
+- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), from the core's
+  `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.

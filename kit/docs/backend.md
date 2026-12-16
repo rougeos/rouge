@@ -155,3 +155,55 @@ everywhere. The single-context variant is Linux only, behind `cfg(target_os = "l
 `kit-backend-rune` and `kit-node-host` and a platform check in the launcher. The inspect
 socket server is behind `cfg(unix)`. Nothing else in the crates is Linux-specific; see
 kit/README.md for what a macOS build needs.
+
+## Scrolling physics
+
+The framework's own touch and trackpad scrolling is the same on every platform and follows
+classic macOS (D63). That covers the stretch past an end, the return to it, and the momentum
+after the fingers lift. The core names it `ScrollPhysics::Classic`, the default.
+`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison. The
+backend maps the setting onto the renderer's `ScrollPhysics`, a patch we carry
+(`patches/rune/README.md`).
+
+The model is the one WebKit published for AppKit's scroll views
+(`Source/WebCore/platform/mac/ScrollAnimatorMac.mm`, revision
+`48bb35e344edb88bdd16767cf1e5db205e9fd3e4`, 2011):
+
+- While a finger drags past an end, the content moves by the overscrolled distance times a
+  constant. The stretch is linear, with no asymptote.
+- The return to the edge is `(x0 + 0.31 v0 t) e^(-12.5 t)`. It starts at once, slows smoothly
+  and never overshoots the edge. `v0` is the speed at which momentum crossed the edge; after a
+  held drag it is zero.
+- Momentum decelerates exponentially.
+
+The values were checked against AppKit itself, in four steps:
+
+1. A plain `NSScrollView` ran in a macOS 27 virtual machine.
+2. Scripted trackpad events, with scroll and momentum phases, were posted to it through the
+   system.
+3. Its offset was recorded every 2 ms.
+4. The same scripts were replayed through our renderer headless
+   (`crates/backend-rune/examples/scroll_trace.rs`).
+
+In the table, the residual is the root mean square of the offset difference over the whole
+trace.
+
+| Value | Ours | Source | Fit |
+|---|---|---|---|
+| Stretch while dragging | 0.069 of the overscroll | measured (WebKit: 1/20) | 60, 240 and 480 pt of pull: AppKit 4, 17 and 33 pt, ours the same; residual 0.2 to 0.6 pt |
+| Return rate | 12.5 per second | WebKit (stiffness 20 / period 1.6) | flick bounce, time to peak: AppKit 66 ms, ours 75 ms; held drag's return: residual 0.4 to 0.6 pt (fitted to AppKit alone: 15.5) |
+| Speed carried into the stretch | 0.31 | WebKit (amplitude) | peak overshoot per unit of speed at the edge: AppKit 10.8 to 12.1 ms, ours 10.0 to 11.2 ms; shape residual 1.3 to 5.3 pt |
+| Momentum deceleration | 4.0 per second | measured | flick at 3000 pt/s in mid-list: AppKit travels 812 pt, ours 816; residual 28 pt |
+
+For comparison, the renderer's own defaults gave:
+
+- residuals of 12 to 60 pt on the drags, with a stretch four to eight times larger;
+- a residual of 607 pt on the mid-list flick, with twice the travel.
+
+The traces leave two things open:
+
+- **Real momentum.** macOS makes momentum only from a real trackpad, so the momentum in the
+  traces was scripted. AppKit followed the scripted momentum for about 0.3 s, then slowed
+  faster than it. The deceleration above is therefore how AppKit handles a scripted flick, not
+  a measurement of a real one.
+- **Feel.** How the scrolling feels under real fingers is for a person to judge.

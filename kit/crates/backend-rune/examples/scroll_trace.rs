@@ -1,0 +1,83 @@
+//! Feeds a scripted trackpad gesture to the renderer headless (no window) and prints the scroll
+//! offset every frame, as the macOS pure-renderer mode would see it: finger phases go in, the
+//! system's momentum events are dropped (crates/backend-rune/src/platform.rs), and the renderer's
+//! own momentum and elastic edges do the rest. Used to fit our scrolling physics to traces
+//! recorded from AppKit (kit/apps/canvas/README.md, "On the Mac").
+//!
+//!   cargo run --release -p kit-backend-rune --example scroll_trace -- GESTURE.json [FPS]
+//!
+//! GESTURE.json: {"name", "start": offset, "events": [{"t", "dy", "phase", "momentum"}]} with
+//! CGScrollPhase codes (128 may-begin, 1 began, 2 changed, 4 ended) and momentum codes (0 none).
+//! Output: one JSON object {"name", "samples": [[t, offset], ...]}; offsets are in points, negative
+//! past the top, as AppKit's clip-view origin.
+
+use rune::{Cx, El, Env, GesturePhase, Runtime, ScrollSpec, WheelEvent, col, el};
+
+const VIEW: (f32, f32) = (500.0, 600.0);
+
+fn view(_: &(), _: &mut Cx<()>) -> El {
+    col().size(VIEW.0, VIEW.1).child(
+        col().key("list").size(VIEW.0, VIEW.1).scroll(ScrollSpec { stick_bottom: false }).child(el().w_full().h(28.0 * 1000.0)),
+    )
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let g: serde_json::Value = serde_json::from_slice(&std::fs::read(&args[0]).expect("gesture file")).expect("json");
+    let fps: f64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(120.0);
+    let dt = 1.0 / fps;
+    let start = g["start"].as_f64().unwrap_or(0.0);
+    let events = g["events"].as_array().expect("events");
+
+    // SCROLL_PHYSICS=rune|appkit, then optional overrides of single values.
+    let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
+        Ok("appkit") => rune::ScrollPhysics::APPKIT,
+        _ => rune::ScrollPhysics::RUNE,
+    };
+    let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
+    if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
+    if let Some(v) = num("RUBBER_DIM") { p.rubber_dim = v; }
+    if let Some(v) = num("REBOUND_RATE") { p.rebound_rate = v; }
+    if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
+    if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
+    if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
+    rune::set_scroll_physics(p);
+
+    let mut rt = Runtime::new((), view, VIEW, Env::new(true, 2.0));
+    rt.set_trackpad_momentum(true);
+    rt.frame(0.0);
+    rt.pointer_move(VIEW.0 / 2.0, VIEW.1 / 2.0);
+    if start > 0.0 {
+        rt.update(move |_, tx| tx.scroll_to("list", 0.0, start as f32));
+        for _ in 0..30 {
+            rt.frame(dt);
+        }
+    }
+    let offset = |rt: &Runtime<()>| rt.scroll_offset_f64("list").map(|o| o.1).unwrap_or(f64::NAN);
+
+    // Events are posted 0.1 s into the trace, as the AppKit reference does.
+    let lead = 0.1;
+    let mut samples = vec![[0.0, offset(&rt)]];
+    let (mut t, mut i) = (0.0f64, 0usize);
+    let end = lead + events.last().and_then(|e| e["t"].as_f64()).unwrap_or(0.0) + 2.5;
+    while t < end {
+        t += dt;
+        while i < events.len() && lead + events[i]["t"].as_f64().unwrap_or(0.0) <= t {
+            let e = &events[i];
+            i += 1;
+            if e["momentum"].as_i64().unwrap_or(0) != 0 {
+                continue; // the system's momentum: dropped in our mode
+            }
+            let phase = match e["phase"].as_i64().unwrap_or(0) {
+                128 | 1 => GesturePhase::Began,
+                4 | 8 => GesturePhase::Ended,
+                _ => GesturePhase::Moved,
+            };
+            let dy = e["dy"].as_f64().unwrap_or(0.0) as f32;
+            rt.wheel_event(WheelEvent::new(0.0, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true));
+        }
+        rt.frame(dt);
+        samples.push([t, offset(&rt)]);
+    }
+    println!("{}", serde_json::json!({ "name": g["name"], "samples": samples }));
+}

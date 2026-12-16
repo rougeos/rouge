@@ -17,7 +17,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use kit_core::backend::{Backend, Fonts, WindowSpec};
+use kit_core::backend::{Backend, Fonts, PlatformBehaviour, WindowSpec};
 use kit_core::protocol::{Event, Request, decode_batch};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -36,6 +36,7 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
         fonts: Fonts::from_env(),
         backend_args: args,
+        platform: PlatformBehaviour::from_env(),
     }
 }
 

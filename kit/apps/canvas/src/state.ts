@@ -17,7 +17,8 @@ export interface Settings {
   filter: string;
 }
 
-export const DEFAULTS: Settings = { selected: null, dark: false, size: "preferred", background: "preferred", scale: 1, filter: "" };
+// KIT_CANVAS_DARK=1: the system is dark (open-mac reads it); only the first value, before any is kept.
+export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "" };
 
 const path = process.env.KIT_CANVAS_STATE;
 

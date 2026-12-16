@@ -6,7 +6,7 @@
 // started in a headless Wayland session of its own (sway with an output sized for the largest
 // stage, never on screen; any session already running is left alone), and driven entry by entry: read `snap-info`, wait until the
 // entry is idle, take a picture of `canvas-frame`, switch the appearance, take another, press
-// `snap-next`. Linux only, like the renderer's headless session.
+// `snap-next`. On macOS the renderer's own offscreen host replaces sway (no window either).
 import { build } from "esbuild";
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
@@ -63,6 +63,8 @@ async function bundleCanvas(folders, outfile) {
 // ------------------------------------------------------------------ the session
 
 function startSession(dir, scale) {
+  // macOS: no compositor; the renderer draws offscreen on the GPU (its headless host, below).
+  if (process.platform === "darwin") return { ready: async () => ({}), stop: () => {} };
   const xdg = join(dir, "xdg");
   mkdirSync(xdg, { recursive: true, mode: 0o700 });
   const [w, h] = WINDOW.map((v) => Math.ceil(v * scale) + 64);
@@ -153,8 +155,13 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const session = startSession(work, scale);
   const sessionEnv = await session.ready();
   const sock = join(work, "inspect.sock");
-  const app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`], {
-    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", RUNE_CPU_FIRST: process.env.RUNE_CPU_FIRST ?? "only" },
+  // macOS: the renderer's offscreen headless host (a backend flag), at the scale asked, on the
+  // GPU; no window is shown. Linux: the headless sway above, with the software painter.
+  const mac = process.platform === "darwin";
+  const headless = mac ? ["--", "--realtime", "--scale", String(scale)] : [];
+  const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
+  const app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
+    env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let appLog = "";

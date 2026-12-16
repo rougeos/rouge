@@ -1,0 +1,57 @@
+# Shared by the canvas's macOS scripts (open-mac, stop-mac, build-mac, snapshot-mac). Sourced.
+#
+# Keeps every toolchain, cache, build output and temporary file inside the main checkout's
+# gitignored build/ folder: nothing is installed on the Mac and nothing is written to the home
+# folder or the Library. The main checkout is the one git worktrees share (`git rev-parse
+# --git-common-dir`), so every worktree uses the same toolchain and build output.
+#   build/macos-rune/{rustup,cargo}   the Rust toolchain and Cargo's home (shared with the macOS proof)
+#   build/kit-mac/target              the framework's target directory on macOS
+#   build/kit-mac/{tmp,npm-cache,node-gyp,state,home}     temporary files, npm, the canvas's state, the renderer's cache (HOME)
+# Override the root with KIT_MAC_BUILD=/some/folder.
+
+CANVAS_DEV=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+KIT=$(cd "$CANVAS_DEV/../../.." && pwd)
+
+if [[ $(uname -s) != Darwin ]]; then
+  echo "this script is for macOS; on Linux use kit/apps/canvas/dev/open (the VM) or kit-canvas directly" >&2
+  exit 2
+fi
+
+if [[ -z ${KIT_MAC_BUILD:-} ]]; then
+  common=$(git -C "$KIT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    echo "mac-env.sh: not inside a git checkout; set KIT_MAC_BUILD" >&2
+    exit 1
+  }
+  REPO_MAIN=$(dirname "$common")
+  KIT_MAC_BUILD=$REPO_MAIN/build/kit-mac
+  MAC_TOOLS=${MAC_TOOLS:-$REPO_MAIN/build/macos-rune}
+else
+  MAC_TOOLS=${MAC_TOOLS:-$KIT_MAC_BUILD}
+fi
+# Exported, so the scripts these call (build-mac from open-mac) resolve the same folders.
+export KIT_MAC_BUILD MAC_TOOLS
+mkdir -p "$KIT_MAC_BUILD"/{target,tmp,npm-cache,node-gyp,state,home,run} "$MAC_TOOLS"/{rustup,cargo}
+
+export RUSTUP_HOME=$MAC_TOOLS/rustup
+export CARGO_HOME=$MAC_TOOLS/cargo
+export CARGO_TARGET_DIR=$KIT_MAC_BUILD/target
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
+export TMPDIR=$KIT_MAC_BUILD/tmp/
+export npm_config_cache=$KIT_MAC_BUILD/npm-cache
+# node-gyp (run by fsevents' optional install script) downloads Node's headers into
+# ~/Library/Caches/node-gyp unless told otherwise.
+export npm_config_devdir=$KIT_MAC_BUILD/node-gyp
+export npm_config_update_notifier=false
+# The canvas's selection and stage settings (default ~/.local/state/kit-canvas/).
+export XDG_STATE_HOME=$KIT_MAC_BUILD/state
+# rustup's proxies (cargo, rustc) honour RUSTUP_HOME and CARGO_HOME and read kit/rust-toolchain.toml.
+for d in /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do [[ -d $d ]] && PATH=$d:$PATH; done
+export PATH=$CARGO_HOME/bin:$PATH
+export KIT_ADDON=$CARGO_TARGET_DIR/addon/kit_node_host.node
+
+# Where open-mac keeps its pid, log and inspect socket. Unix socket paths are limited to 104
+# bytes on macOS, so the socket goes in a short folder of our own when the checkout's path is long.
+MAC_RUN=$KIT_MAC_BUILD/run
+
+mlog() { printf '[canvas-mac] %s\n' "$*" >&2; }
+mdie() { mlog "$*"; exit 1; }

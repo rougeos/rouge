@@ -11,9 +11,9 @@ const ButtonBox = tiwi.view`
   flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 focus-visible:ring-2 ring-accent disabled:opacity-40
   ${{
     variant: {
-      plain: "bg-surface hover:bg-raised border border-line text-ink",
-      primary: "bg-accent hover:bg-violet-600 text-white",
-      danger: "bg-rose-500 hover:bg-rose-600 text-white",
+      plain: "bg-surface hover:bg-raised active:bg-line border border-line text-ink",
+      primary: "bg-accent hover:bg-violet-600 active:bg-violet-700 text-white",
+      danger: "bg-rose-500 hover:bg-rose-600 active:bg-rose-700 text-white",
     },
     $defaultVariants: { variant: "plain" },
   }}
