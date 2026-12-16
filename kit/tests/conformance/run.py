@@ -295,6 +295,36 @@ def t_canvas():
         shutil.rmtree(broken, ignore_errors=True)
 
 
+def t_clean_install():
+    """A clean install loads every entry: a copy of the workspace without node_modules, `npm ci`
+    from the lock file, then a canvas snapshot of all of kit/ with no entry file failing to load
+    and no entry failing. (The lock file once did not know two workspace packages: a clean
+    install did not link them and every component entry failed to load, silently.)"""
+    import shutil
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    work = os.path.join(RESULTS, "clean-install")
+    copy = os.path.join(work, "kit")
+    shutil.rmtree(work, ignore_errors=True)
+    skip = {"node_modules", "target", "build", "results", "run", "dist", ".git"}  # run: live sockets
+    shutil.copytree(kit, copy, symlinks=True, ignore=lambda d, names: [n for n in names if n in skip])
+    os.symlink(os.path.join(kit, "target"), os.path.join(copy, "target"))  # the native module, built
+    t = time.time()
+    p = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
+    ci_s = round(time.time() - t, 1)
+    if p.returncode != 0:
+        check("clean-install", False, {"step": "npm ci", "exit": p.returncode, "stderr": p.stderr[-600:]})
+        return
+    out = os.path.join(work, "out")
+    t = time.time()
+    p = subprocess.run([NODE, os.path.join(copy, "packages", "canvas", "node", "cli.mjs"), "snapshot", copy, "--out", out, "--scale", "1"],
+                       cwd=copy, capture_output=True, text=True, timeout=420)
+    idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
+    check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0,
+          {"npm_ci_s": ci_s, "snapshot_s": round(time.time() - t, 1), "entries": idx.get("entries"), "failed": idx.get("failed"),
+           "fileErrors": idx.get("fileErrors"), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
+    shutil.rmtree(work, ignore_errors=True)
+
+
 def t_canvas_control():
     """The canvas's control API (apps/canvas/AGENTS.md): a headless canvas answers every request
     (canvas-control.mjs prints one check per line)."""
@@ -564,11 +594,11 @@ def t_motion():
         a.stop()
 
 
-TESTS = {"motion": t_motion, "canvas": t_canvas, "canvas-control": t_canvas_control, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"motion": t_motion, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,canvas-control")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

@@ -68,6 +68,8 @@ export class Canvas {
   /** Waits for saved files to be applied (every request does this first). */
   sync() { return this.request("sync"); }
   entries() { return this.request("entries"); }
+  /** Entries listed and every entry file that failed to load: `{ok, loading, entries, files, failed: [{file, message}]}`; `loading` until the first entry list has arrived. */
+  health() { return this.request("health"); }
   open(entry, stage) { return this.request("open", { entry, stage }); }
   /** `{ appearance: "light"|"dark", size: "800x600"|"entry"|…, background, zoom, scale: 1|2|3 }` */
   stage(opts) { return this.request("stage", opts); }

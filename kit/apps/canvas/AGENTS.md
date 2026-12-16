@@ -15,6 +15,7 @@ answer.
 ```sh
 kit-canvas start            # a headless canvas on kit/ (Linux; about a second); kit-canvas stop
 kit-canvas entries          # what there is
+kit-canvas health           # every entry file loaded? (exit 1 and the failures if not)
 kit-canvas open Button      # by title, Group/Title or id
 ```
 

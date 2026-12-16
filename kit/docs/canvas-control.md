@@ -41,7 +41,8 @@ override and forced state. `entryError` is set when the shown entry threw.
 
 | `op` | Arguments | Result |
 | --- | --- | --- |
-| `status` | | `name`, `mode`, `folders`, `current`, `settings`, `frameSize`, `scale`, `window`, `overrides` |
+| `status` | | `name`, `mode`, `folders`, `current`, `settings`, `frameSize`, `scale`, `window`, `overrides`, `stats` |
+| `health` | | `loading` (true until the first entry list has arrived: answered at once, and 0 entries then is not a result), `ok`, `entries` (how many are listed), `files` (entry files found), `failed` (`file`, `message`: each entry file that failed to load). `build` when a saved file does not compile. `kit-canvas health` exits 1 when one failed, 2 while still loading; `--wait S` asks again until loading has finished (up to S seconds); each new failure is also written to the canvas's log as `{"event":"entry-error","file":…,"message":…}`. `dev/open` and `dev/open-mac` ask for it after the first frame. |
 | `sync` | | (just the sync) |
 | `entries` | | `entries` (`id`, `title`, `group`, `size`, `current`), `fileErrors` |
 | `open` | `entry` (id, `Group/Title`, title or a part of it), `stage` | `entry`, `frameSize`, `error` |

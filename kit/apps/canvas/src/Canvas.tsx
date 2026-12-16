@@ -138,8 +138,8 @@ const EntryRow = memo(function EntryRow({ item, selected, onSelect }: { item: It
   );
 });
 
-function Sidebar({ items, shown, loaded, settings, set, onScale }: {
-  items: Item[]; shown: Item[]; loaded: Loaded; settings: Settings; set: (p: Partial<Settings>) => void;
+function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
+  items: Item[]; shown: Item[]; loaded: Loaded; loading: boolean; settings: Settings; set: (p: Partial<Settings>) => void;
   onScale: (s: number) => void;
 }) {
   const rows: ReactNode[] = [];
@@ -161,7 +161,7 @@ function Sidebar({ items, shown, loaded, settings, set, onScale }: {
         <input testID="canvas-filter" aria-label="Filter entries" placeholder="Filter" value={settings.filter}
           onChangeText={(t) => set({ filter: t })}
           className="h-[26px] px-2 rounded-lg bg-surface-1 border border-line-0 text-xs text-primary focus:border-line-2" />
-        <text className="text-xs text-tertiary px-1">{`${shown.length} of ${items.length} entries`}</text>
+        <text className="text-xs text-tertiary px-1">{loading ? "Loading entries…" : `${shown.length} of ${items.length} entries`}</text>
       </view>
       <scroll testID="canvas-list" role="listbox" aria-label="Entries" className="grow min-h-0 px-2">
         {rows}
@@ -271,11 +271,11 @@ export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settin
   useControl({ files, loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
   return (
     <view className="flex flex-row w-full h-full bg-surface-1">
-      <Sidebar items={items} shown={shown} loaded={loaded} settings={settings} set={set} onScale={onScale} />
+      <Sidebar items={items} shown={shown} loaded={loaded} loading={version === 0} settings={settings} set={set} onScale={onScale} />
       <view className="w-px h-full bg-line-0" />
       <view className="flex flex-col grow min-w-0 h-full">
         <view className="flex flex-row items-center gap-2 h-9 px-4 bg-surface-1">
-          <text testID="canvas-title" className="text-xs font-medium text-primary">{current ? current.title : "No entries"}</text>
+          <text testID="canvas-title" className="text-xs font-medium text-primary">{current ? current.title : version === 0 ? "" : "No entries"}</text>
           <text className="text-xs text-tertiary truncate grow">{current ? `${current.group} · ${current.rel}` : ""}</text>
           <text className="text-xs text-tertiary">{`${sized ? `${sized[0]}×${sized[1]}` : "free"}${settings.scale !== 1 ? ` at ${percent(settings.scale)}` : ""}`}</text>
         </view>
@@ -299,7 +299,8 @@ export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settin
         ) : (
           <view className="flex flex-col grow items-center justify-center gap-2">
             {loaded.errors.length ? <ErrorView error={loaded.errors[0]} title={`${loaded.errors[0].rel} failed to load`} /> : null}
-            <text className="text-sm text-secondary">{loaded.errors.length ? "" : "No entries found. Add a file named *.canvas.tsx."}</text>
+            {/* Until the first entry list has arrived, nothing is known: no empty-state message. */}
+            <text className="text-sm text-secondary">{version === 0 ? "Loading entries…" : loaded.errors.length ? "" : "No entries found. Add a file named *.canvas.tsx."}</text>
           </view>
         )}
       </view>

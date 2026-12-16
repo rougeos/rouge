@@ -1,12 +1,13 @@
 // `kit-canvas <command>`: the control API from a shell (kit/apps/canvas/AGENTS.md). Each command
 // prints a short summary, or with --json the answer as JSON with stable field names. Exit
-// status: 0, or 1 when the request failed, a saved file does not compile, or the entry threw.
+// status: 0, or 1 when the request failed, a saved file does not compile, the entry threw, or
+// (`health`) an entry file failed to load.
 import { resolve } from "node:path";
 import { Canvas, canvas } from "./client.mjs";
 import { findSession, startHeadless, stopHeadless, listSessions, runDir, KIT } from "./session.mjs";
 
 export const COMMANDS = ["start", "stop", "status", "sessions", "entries", "open", "stage", "knobs", "state", "try", "override", "overrides", "reset",
-  "find", "node", "tree", "shot", "measure", "relate", "sample", "drawn", "contrast", "diff", "baseline", "sheet", "source", "sync"];
+  "find", "node", "tree", "shot", "measure", "relate", "sample", "drawn", "contrast", "diff", "baseline", "sheet", "source", "sync", "health"];
 
 /** The states the core can force (kit/docs/protocol.md, "Review requests"). */
 export const STATES = ["hover", "press", "focus", "open", "checked", "selected", "highlighted", "invalid", "disabled"];
@@ -35,6 +36,12 @@ function summary(cmd, r, extra) {
   const L = [];
   switch (cmd) {
     case "start": L.push(`${r.already ? "already running" : "started"}: ${r.name} (pid ${r.pid})${r.ms ? ` in ${(r.ms / 1000).toFixed(1)} s` : ""}`); break;
+    case "health":
+      if (r.loading) { L.push("still loading the entries"); break; }
+      L.push(`${r.entries} entries from ${r.files} files${r.failed.length || r.build ? `; FILES FAILED TO LOAD:` : "; every file loaded"}`);
+      for (const e of r.failed) L.push(`! ${e.file}: ${e.message}`);
+      if (r.build) L.push(`! ${r.build}`);
+      break;
     case "entries":
       for (const e of r.entries) L.push(`${e.current ? "*" : " "} ${e.group} / ${e.title}  (${e.id}, ${Array.isArray(e.size) ? e.size.join("x") : e.size})`);
       for (const e of r.fileErrors) L.push(`! ${e.file}: ${e.message}`);
@@ -128,6 +135,13 @@ export async function main(argv) {
       case "status": r = await c.status(); break;
       case "sync": r = await c.sync(); break;
       case "entries": r = await c.entries(); break;
+      case "health": {
+        // --wait S: ask again until the entries have loaded, for up to S seconds (default 120).
+        const end = Date.now() + 1000 * (o.wait === undefined ? 0 : Number(o.wait) || 120);
+        r = await c.health();
+        while (r.loading && Date.now() < end) { await new Promise((ok) => setTimeout(ok, 250)); r = await c.health(); }
+        break;
+      }
       case "open": r = await c.open(pos.join(" "), o.appearance || o.size || o.background || o.zoom || o.scale ? { appearance: o.appearance, size: o.size, background: o.background, zoom: num(o.zoom), scale: num(o.scale) } : undefined); break;
       case "stage": r = await c.stage({ appearance: o.appearance ?? pos.find((p) => p === "light" || p === "dark"), size: o.size, background: o.background, zoom: num(o.zoom), scale: num(o.scale) }); break;
       case "knobs": r = await c.knobs(Object.fromEntries(pos.map((p) => { const [k, ...v] = p.split("="); let x = v.join("="); try { x = JSON.parse(x); } catch {} return [k, x]; }))); break;
@@ -171,6 +185,8 @@ export async function main(argv) {
     const extra = c.last;
     c.close();
     out(r, o.json ? extra : extra?.sync?.updated?.length ? extra : null);
+    if (cmd === "health" && r.loading) return 2;
+    if (cmd === "health" && !r.ok) return 1;
     if (extra?.entryError) {
       process.stderr.write(`the entry threw: ${extra.entryError}\n`);
       return 1;

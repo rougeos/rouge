@@ -31,7 +31,7 @@ export function AgentCanvas({ files, initial }: { files: EntryFile[]; initial?: 
           <Frame key={current.id} item={current} settings={frameSettings} version={version} />
         </view>
       ) : (
-        <text className="text-sm text-secondary m-6">{loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</text>
+        <text className="text-sm text-secondary m-6">{version === 0 ? "Loading entries…" : loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</text>
       )}
     </view>
   );

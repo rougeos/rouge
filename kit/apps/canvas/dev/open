@@ -64,7 +64,14 @@ clog "building what is stale in the guest"
 guest_ssh "bash -s -- $GUEST_KIT" < "$CANVAS_DEV/guest-build.sh"
 
 clog "starting the canvas (painter: $painter)"
-guest_ssh "bash -s -- start $GUEST_KIT $painter $scale $natural ${guest_folders[*]}" < "$CANVAS_DEV/guest-canvas.sh"
+entries_failed=false
+rc=0
+guest_ssh "bash -s -- start $GUEST_KIT $painter $scale $natural ${guest_folders[*]}" < "$CANVAS_DEV/guest-canvas.sh" || rc=$?
+case $rc in
+  0) ;;
+  3) entries_failed=true ;; # entry files failed to load: said loudly below, once the rest is up
+  *) die "starting the canvas in the guest failed ($rc)" ;;
+esac
 
 # UTM shrinks its window to the guest's first mode at boot: put back the last size (or fill the
 # main display), and the guest's display follows it.
@@ -80,3 +87,7 @@ echo $! > "$CANVAS_STATE/sync.pid"
 
 clog "open in $(( $(date +%s) - t0 )) s: the canvas is on the VM's display (the UTM window)"
 clog "edits under ${folders[*]} reach it as you save; stop with kit/apps/canvas/dev/stop"
+if $entries_failed; then
+  echo "!!! THE CANVAS OPENED, BUT ENTRY FILES FAILED TO LOAD, OR THE ENTRIES DID NOT FINISH LOADING IN 3 MINUTES (above; ~/.kit-canvas/canvas.log in the guest has entry-error lines). Their entries are missing." >&2
+  exit 1
+fi

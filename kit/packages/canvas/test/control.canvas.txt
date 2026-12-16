@@ -7,7 +7,7 @@ function Probe() {
   const k = useKnobs({ label: "Probe", fail: false, wide: false });
   if (k.fail) throw new Error("the probe fails on purpose");
   return (
-    <view testID="probe" className={k.wide ? "h-8 w-40 transition-all duration-300 rounded-lg bg-accent flex items-center justify-center" : "h-8 w-32 transition-all duration-300 rounded-lg bg-accent flex items-center justify-center"}>
+    <view testID="probe" className={k.wide ? "h-8 w-40 transition-all duration-300 rounded-lg bg-accent hover:bg-danger flex items-center justify-center" : "h-8 w-32 transition-all duration-300 rounded-lg bg-accent hover:bg-danger flex items-center justify-center"}>
       <text testID="probe-label" className="text-sm text-white">{k.label}</text>
     </view>
   );

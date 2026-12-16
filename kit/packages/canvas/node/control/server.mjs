@@ -12,7 +12,7 @@
 // with the build error if a saved file does not compile. In a live canvas (one the owner has
 // open), requests that change what is shown are refused unless they carry `"live": true`.
 import { createServer } from "node:net";
-import { mkdirSync, readFileSync, rmSync, statSync, existsSync, copyFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, existsSync, copyFileSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -148,6 +148,8 @@ export function startControl({ vite, folders, css }) {
     const updated = [...new Set(fresh.map((c) => c.file))];
     const errors = [];
     for (const f of new Set([...updated, ...broken])) {
+      // A file deleted since is not broken any more (the entry list drops it).
+      if (!existsSync(f)) { broken.delete(f); continue; }
       const e = await buildError(f);
       if (e) { errors.push(e); broken.add(f); } else broken.delete(f);
     }
@@ -715,6 +717,34 @@ export function startControl({ vite, folders, css }) {
       ?? items.find((i) => matchesOnly(p.includes("*") ? p : `*${p}*`, i));
   }
 
+  // ---------------------------------------------------------------- health
+  // Entry files that failed to load (a missing module, a syntax error, an import that throws):
+  // each new failure is written to the canvas's log as an `entry-error` line, and `health`
+  // answers with all of them, so a canvas that opened with broken entries says so.
+  const logged = new Set();
+  function logEntryErrors() {
+    const info = app()?.info();
+    if (!info?.loaded) return;
+    const now = new Set();
+    for (const e of info.errors ?? []) {
+      const k = `${e.file}\n${e.message}`;
+      now.add(k);
+      if (!logged.has(k)) writeSync(2, JSON.stringify({ event: "entry-error", file: e.file, message: e.message }) + "\n");
+    }
+    logged.clear();
+    for (const k of now) logged.add(k);
+  }
+  setInterval(logEntryErrors, 250).unref?.();
+
+  // `loading` until the first entry list has arrived: until then 0 entries is not a result.
+  function health() {
+    const info = app()?.info();
+    if (!info?.loaded) return { ok: false, loading: true, entries: 0, files: info?.files?.length ?? 0, failed: [] };
+    logEntryErrors();
+    const failed = info.errors ?? [];
+    return { ok: failed.length === 0, loading: false, entries: info.items.length, files: info.files.length, failed };
+  }
+
   function status() {
     const info = app()?.info();
     return {
@@ -732,6 +762,7 @@ export function startControl({ vite, folders, css }) {
       return { ...status(), scale: layout.scale, window: layout.window, overrides: await ins.call({ op: "overrides" }), stats: app().info().stats ?? null };
     },
     sync: async () => ({}),
+    health: async () => health(),
     entries: async () => entryList(),
     open: async (req) => {
       requireLive(req, "opening an entry");
@@ -880,10 +911,15 @@ export function startControl({ vite, folders, css }) {
     const op = OPS[req.op];
     if (!op) throw new Error(`unknown request ${JSON.stringify(req.op)}; known: ${Object.keys(OPS).join(", ")}`);
     const t0 = Date.now();
-    const s = req.op === "hello" ? null : await sync();
+    // `health` answers at once while the entries are still loading (it says so).
+    const quick = req.op === "hello" || (req.op === "health" && !app()?.info()?.loaded);
+    // `health` reports a file that does not compile with the others that failed to load, rather
+    // than failing itself.
+    const s = quick ? null : req.op === "health" ? await sync().catch((e) => (e.kind === "build" ? { build: e.message } : Promise.reject(e))) : await sync();
     const result = await op(req);
+    if (req.op === "health" && s?.build) Object.assign(result, { ok: false, build: s.build });
     // The entry's own error (it threw while rendering) is reported with every answer.
-    const err = req.op === "hello" ? null : stageError((await ins.call({ op: "nodes" }).catch(() => [])));
+    const err = quick ? null : stageError((await ins.call({ op: "nodes" }).catch(() => [])));
     return { result, sync: s, entryError: err, ms: Date.now() - t0 };
   }
 

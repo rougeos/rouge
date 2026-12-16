@@ -9,6 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { Canvas, canvas, startHeadless, stopHeadless } from "../../packages/canvas/node/control/client.mjs";
+import { runDir } from "../../packages/canvas/node/control/session.mjs";
 import { readPng } from "../../packages/canvas/node/control/png.mjs";
 
 const KIT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -51,6 +52,28 @@ try {
   await attempt("entries", async () => {
     const r = await c.entries();
     check("entries", r.entries.length >= 19 && r.entries.some((e) => e.title === "Probe") && r.fileErrors.length === 0, { count: r.entries.length });
+  });
+
+  // Health: every entry file loaded; one that cannot (a package that does not exist) is listed
+  // with its message, written to the log as an entry-error line, and makes `health` exit 1.
+  await attempt("health", async () => {
+    const h = await c.health();
+    check("health.ok", h.ok && h.failed.length === 0 && h.entries >= 19 && h.files >= 3, h);
+    const BAD = join(SCRATCH, "missing.canvas.tsx");
+    writeFileSync(BAD, `import { nothing } from "@rouge-kit/no-such-package";\nimport { entry } from "@rouge-kit/canvas";\nexport const Missing = entry("Missing", () => <view>{String(nothing)}</view>, { group: "Control" });\n`);
+    let bad;
+    for (let i = 0; i < 40; i++) { bad = await c.health(); if (bad.failed.length) break; await new Promise((r) => setTimeout(r, 100)); }
+    const p = kit("health");
+    const logFile = join(runDir(), rec.name, "canvas.log");
+    await new Promise((r) => setTimeout(r, 400)); // the log is written every 250 ms
+    const logged = readFileSync(logFile, "utf8").split("\n").filter((l) => l.includes('"entry-error"') && l.includes("missing.canvas.tsx"));
+    check("health.failure", !bad.ok && bad.failed.some((f) => f.file.endsWith("missing.canvas.tsx") && /no-such-package/.test(f.message))
+      && p.status === 1 && /FAILED TO LOAD/.test(p.stdout) && logged.length >= 1,
+      { failed: bad.failed.map((f) => [f.file, f.message.slice(0, 120)]), exit: p.status, logged: logged.length });
+    rmSync(BAD);
+    let back;
+    for (let i = 0; i < 40; i++) { back = await c.health(); if (back.ok) break; await new Promise((r) => setTimeout(r, 100)); }
+    check("health.recovers", back.ok, back);
   });
 
   await attempt("open", async () => {
@@ -122,11 +145,15 @@ try {
     await c.state("cell=Primary/Rest >> role=button", { press: false });
     const back = await c.compare("cell=Primary/Rest", "primary-rest", { pad: 2 });
     check("state.clear", back.same === true && (await c.overrides()).length === 0, { pixels: back.pixels });
+    // Hover, on the probe (the demo's pieces have no hover styles): `hover:bg-danger`.
+    await c.open("Control/Probe");
+    const rest = await c.measure("#probe", { ink: false });
+    await c.state("#probe", ["hover"]);
+    const hov = await c.measure("#probe", { ink: false });
+    check("state.hover", hov.style.fill && hov.style.fill !== rest.style.fill, { rest: rest.style.fill, hover: hov.style.fill });
+    await c.state("#probe", { hover: false });
+    await c.open("Demo/Components/Button");
     const plain = "cell=Plain/Rest >> role=button";
-    const rest = await c.measure(plain, { ink: false });
-    await c.state(plain, ["hover"]);
-    const hov = await c.measure(plain, { ink: false });
-    check("state.hover", hov.style.fill !== rest.style.fill, { rest: rest.style.fill, hover: hov.style.fill });
     await c.state(plain, { hover: false });
     await c.baseline("plain-rest", "cell=Plain/Rest", { pad: 4 });
     await c.state(plain, ["focus"]);
