@@ -86,12 +86,14 @@ fn main() {
                     ptr.axis_source(wl_pointer::AxisSource::Wheel);
                     ptr.axis(t(), wl_pointer::Axis::HorizontalScroll, dx);
                 }
-                ["swipe", dy, n, ms] => {
+                ["swipe", dy, n, ms, rest @ ..] => {
                     // A two-finger touchpad swipe: `n` moves of `dy` pixels, `ms` apart, then the
-                    // fingers lift (the client's momentum takes over from the last speed).
+                    // fingers lift (the client's momentum takes over from the last speed). With a
+                    // fifth word, the fingers rest that many ms, sending nothing, before lifting.
                     let dy: f64 = dy.parse().unwrap_or(0.0);
                     let n: u32 = n.parse().unwrap_or(1);
                     let ms: u64 = ms.parse().unwrap_or(16);
+                    let rest: u64 = rest.first().and_then(|r| r.parse().ok()).unwrap_or(0);
                     for _ in 0..n {
                         ptr.axis_source(wl_pointer::AxisSource::Finger);
                         ptr.axis(t(), wl_pointer::Axis::VerticalScroll, dy);
@@ -99,6 +101,7 @@ fn main() {
                         conn.flush().unwrap();
                         std::thread::sleep(std::time::Duration::from_millis(ms));
                     }
+                    std::thread::sleep(std::time::Duration::from_millis(rest));
                     ptr.axis_source(wl_pointer::AxisSource::Finger);
                     ptr.axis_stop(t(), wl_pointer::Axis::VerticalScroll);
                 }

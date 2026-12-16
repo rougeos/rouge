@@ -5,7 +5,7 @@ drawn with the --scroll-bar-* tokens of kit/design/theme.css, allowing for the t
 takes, so a loaded machine makes a check looser, never wrong.
 
 Used by tests/conformance/run.py (`--only scroll-bar`)."""
-import os, re, signal, subprocess, time
+import math, os, re, signal, subprocess, time
 
 from kitapp import NODE, RUN, line_call, pointer, window_rect
 
@@ -198,6 +198,7 @@ def run(check):
     k = tokens()
     w, hw, edge, inset, minlen = k["width"], k["width-hover"], k["edge"], k["inset"], k["min-length"]
     hold, fade = k["hold"], k["fade-out"]
+    hold_glide, hold_leave, page, page_glide = k["hold-glide"], k["hold-leave"], k["page"], k["page-glide"]
     slack = 0.12
     c = Canvas(os.path.join(RUN, "scroll-bar"))
     try:
@@ -206,8 +207,12 @@ def run(check):
         b = c.node("bar-long")["bounds"]
         H = b[3]
         calib = -offset(c, "bar-long", 0)
-        content = 300 * ROW
+        content = 100 * ROW
         span = content - H
+        track = H - 2 * inset
+        # AppKit's knob in whole points: the share of the track floored, the place rounded.
+        length = max(minlen, math.floor(track * H / content + 1e-3))
+        travel = track - length
 
         # At rest, and with the pointer alone at the edge: nothing.
         t0, t1, a, s = c.strip(b)
@@ -238,15 +243,15 @@ def run(check):
             off = offset(c, "bar-long", calib)
             t0, t1, a, s = c.strip(b)
             kn = knob(a, s)
-            track = H - 2 * inset
-            length = max(minlen, track * H / content)
-            top = inset + (track - length) * (off / span if span else 0)
-            ok = kn and abs(kn["width"] - w) <= 0.5 and abs(kn["gap"] - edge) <= 0.5 and abs(kn["len"] - length) <= 1.5 and abs(kn["top"] - top) <= 1.5
-            check(name, ok, {"offset": off, "want": {"top": round(top, 2), "len": round(length, 2), "width": w, "gap": edge}, "knob": kn})
+            top = inset + round(travel * (off / span if span else 0))
+            ok = kn and abs(kn["width"] - w) <= 0.5 and abs(kn["gap"] - edge) <= 0.5 and abs(kn["len"] - length) <= 0.6 and abs(kn["top"] - top) <= 1.0
+            # (A list at a fractional place draws its whole-point knob across pixel rows: its top
+            # reads within a point.)
+            check(name, ok, {"offset": off, "want": {"top": round(top, 2), "len": round(length, 2), "width": w, "gap": edge}, "knob": kn, "list_top": b[1]})
             return kn
 
         placed("scroll-bar.place-near-top")
-        for _ in range(12):
+        for _ in range(4):
             pointer("scroll", 60)
             time.sleep(0.03)
         placed("scroll-bar.place-mid")
@@ -265,11 +270,14 @@ def run(check):
         gone = next((x[0] for x in seen if x[2] == 0.0), None)
         check("scroll-bar.holds-then-fades", seen and not wrong and gone is not None, {"gone_after_s": gone, "between": len(between), "wrong": wrong[:4], "want": [hold, hold + fade]})
 
-        # To the end: the knob at the track's end.
+        # To the end: the knob at the track's end, pictured as the list gets there (wheel events
+        # past the end move nothing, and the hold counts from the last move).
         for _ in range(60):
             pointer("scroll", 120)
             time.sleep(0.02)
-        time.sleep(0.4)
+            if offset(c, "bar-long", calib) >= span - 0.5:
+                break
+        time.sleep(0.15)
         off = offset(c, "bar-long", calib)
         t0, t1, a, s = c.strip(b)
         kn = knob(a, s)
@@ -291,13 +299,17 @@ def run(check):
         check("scroll-bar.held-while-pointer-over", kn is not None, kn)
         moved = time.monotonic()
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
-        gone = None
-        while time.monotonic() - moved < 2.5:
+        gone, early = None, []
+        while time.monotonic() - moved < hold_leave + fade + 1.5:
             t0, t1, a, s = c.strip(b)
-            if knob(a, s, floor=0.06) is None:
+            kn = knob(a, s, floor=0.06)
+            if t1 - moved < hold_leave - slack and (kn is None or kn["alpha"] < thumb_alpha - 0.08):
+                early.append(round(t1 - moved, 3))
+            if kn is None:
                 gone = round(t0 - moved, 3)
                 break
-        check("scroll-bar.fades-after-pointer-leaves", gone is not None and gone <= hold + fade + 0.3, {"gone_after_s": gone})
+        check("scroll-bar.fades-after-pointer-leaves", gone is not None and not early and gone <= hold_leave + fade + slack + 0.1,
+              {"gone_after_s": gone, "faded_early_at": early[:3], "want": [hold_leave, hold_leave + fade]})
 
         # Dragging the knob moves the list by the drag times the ratio of the list's travel to
         # the knob's.
@@ -316,7 +328,6 @@ def run(check):
         pointer("up")
         time.sleep(0.3)
         after = offset(c, "bar-long", calib)
-        travel = (H - 2 * inset) - max(minlen, (H - 2 * inset) * H / content)
         want = -80 * span / travel
         got = after - before
         check("scroll-bar.drag", abs(got - want) <= abs(want) * 0.05 + 2, {"before": before, "after": after, "moved": round(got, 1), "want": round(want, 1)})
@@ -331,9 +342,47 @@ def run(check):
         pointer("move", *c.screen(b, b[2] - edge - w / 2, y))
         time.sleep(0.15)
         pointer("click")
-        time.sleep(0.6)
+        # The page glides there: part of the way a frame or two in, all of it by the glide's end.
+        time.sleep(0.05)
+        during = offset(c, "bar-long", calib)
+        time.sleep(page_glide + 0.5)
         after = offset(c, "bar-long", calib)
-        check("scroll-bar.track-click", after > before, {"before": before, "after": after, "moved": after - before, "page": H})
+        want = min(before + H - page, span) - before
+        check("scroll-bar.track-click", abs(after - before - want) <= 1.0 and before < during < before + want,
+              {"before": before, "during": during, "after": after, "moved": round(after - before, 1), "want": want})
+
+        # Fingers that rest before lifting: the hold counts from the lift, not the last move.
+        pointer("move", *c.screen(b, b[2] / 2, H / 2))
+        time.sleep(hold_leave + fade + 0.3)  # the bar gone first
+        sent = time.monotonic()
+        pointer("swipe", -2, 6, 16, 400)  # 6 small moves, then 0.4 s at rest, then the lift
+        lift = sent + 6 * 0.016 + 0.4  # the input tool plays it after the command returns
+        time.sleep(max(0.0, lift + 0.1 - time.monotonic()))
+        late = []
+        while time.monotonic() - lift < hold - slack:
+            t0, t1, a, s = c.strip(b)
+            kn = knob(a, s, floor=0.06)
+            if kn is None or kn["alpha"] < thumb_alpha - 0.08:
+                late.append(round(t1 - lift, 3))
+        check("scroll-bar.holds-from-lift", not late, {"faded_before_hold_from_lift_at": late[:3], "want_hold_from_lift": hold})
+
+        # A flick: our own glide, and the bar held for its own time after the content stops.
+        time.sleep(hold + fade + 0.3)
+        pointer("swipe", -40, 6, 8)
+        last_move, prev, fading = None, offset(c, "bar-long", calib), None
+        start = time.monotonic()
+        while time.monotonic() - start < 6:
+            t0, t1, a, s = c.strip(b)
+            off = offset(c, "bar-long", calib)
+            if off != prev:
+                last_move, prev = t1, off
+            kn = knob(a, s, floor=0.06)
+            if last_move and (kn is None or kn["alpha"] < thumb_alpha - 0.08):
+                fading = t0
+                break
+        held = fading - last_move if fading and last_move else None
+        check("scroll-bar.holds-after-glide", held is not None and hold_glide - slack - 0.05 <= held <= hold_glide + slack + 0.1,
+              {"fade_after_stop_s": held and round(held, 3), "want": hold_glide})
 
         # The list without a bar, and the horizontal strip.
         bn = c.node("bar-none")["bounds"]
