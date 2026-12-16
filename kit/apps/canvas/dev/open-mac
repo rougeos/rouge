@@ -77,7 +77,7 @@ mlog "log: $log; inspect: $KIT_INSPECT; stop with kit/apps/canvas/dev/stop-mac"
 # Every entry file must have loaded (a missing module or a syntax error shows only as an error
 # card in the sidebar otherwise): the control API's health request lists those that did not.
 hargs=(); for f in "${folders[@]}"; do hargs+=(--folder "$f"); done
-if ! node packages/canvas/node/cli.mjs health --wait 180 "${hargs[@]}" >&2; then
+if ! node packages/canvas/node/cli.mjs health --live --wait 180 "${hargs[@]}" >&2; then
   echo "!!! THE CANVAS OPENED, BUT ENTRY FILES FAILED TO LOAD, OR THE ENTRIES DID NOT FINISH LOADING IN 3 MINUTES (above; entry-error lines in $log). Their entries are missing." >&2
   exit 1
 fi

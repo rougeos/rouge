@@ -110,7 +110,7 @@ EOF
     # Every entry file must have loaded: the control API's health request lists those that did
     # not. Status 3 tells dev/open to say so loudly (the canvas stays open, showing the errors).
     hargs=(); for f in "${folders[@]}"; do hargs+=(--folder "$f"); done
-    node packages/canvas/node/cli.mjs health --wait 180 "${hargs[@]}" || exit 3
+    node packages/canvas/node/cli.mjs health --live --wait 180 "${hargs[@]}" || exit 3
     ;;
   stop)
     if pid=$(canvas_pid); then kill "$pid" 2>/dev/null || true; fi
