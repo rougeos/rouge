@@ -1,0 +1,109 @@
+// The selected task: its title, its status (a mark and a word), why it is blocked, its fields
+// (owner, area, created, updated, and the task it is part of, a link that selects it), then its
+// body drawn from the Markdown. A file that cannot be read shows its name, what is wrong and its
+// text as it is. Opens scrolled to the top; a change to the same file keeps the place.
+import { tiwi } from "@rouge-kit/style";
+import { Icon } from "@rouge-kit/components";
+import { circle, circleCheck, circleDot, circlePause, triangleExclamationPoint } from "@rouge-kit/icons";
+import { useLiveQuery } from "@rouge-kit/live-query";
+import { dateSeconds } from "./parse.ts";
+import { fullDate, fullTime } from "./format.ts";
+import { Markdown } from "./Markdown.tsx";
+import { BY_ID_SQL, DETAIL_SQL, type DetailRow } from "./store.ts";
+import { strings } from "./strings.ts";
+import { markOf } from "./TaskList.tsx";
+
+const Pane = tiwi.view`flex flex-col w-full px-6 pt-5 pb-8 gap-4`;
+const Head = tiwi.view`flex flex-col w-full gap-1.5`;
+const Title = tiwi.text`w-full whitespace-normal text-lg font-semibold text-primary`;
+const StatusLine = tiwi.view`flex flex-row items-center gap-1.5 ${{
+  mark: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", broken: "text-danger" },
+}}`;
+const StatusText = tiwi.text`text-xs text-secondary`;
+const Notice = tiwi.view`flex flex-row items-start w-full gap-2 px-3 py-2 rounded-md corner-continuous bg-notice-fill border border-notice-line`;
+const NoticeText = tiwi.text`grow w-0 whitespace-normal text-xs text-primary`;
+const NoticeIcon = tiwi.view`shrink-0 pt-0.5 text-warning ${{ danger: "text-danger" }}`;
+const Fields = tiwi.view`flex flex-col w-full gap-1`;
+const Field = tiwi.view`flex flex-row items-start w-full gap-3`;
+const Label = tiwi.text`w-20 shrink-0 text-xs text-tertiary`;
+const Value = tiwi.text`grow w-0 whitespace-normal text-xs text-primary`;
+const Link = tiwi.text`text-xs text-accent truncate min-w-0 shrink focus-visible:ring-2 ring-focus-ring rounded-sm`;
+const Separator = tiwi.view`w-full h-px bg-line-0`;
+const Section = tiwi.text`text-xs font-semibold text-secondary`;
+const Raw = tiwi.view`w-full px-3 py-2 rounded-md corner-continuous bg-fill-1`;
+const RawText = tiwi.text`w-full whitespace-normal font-mono text-code-xs text-primary`;
+
+const MARKS = { queued: circle, "in-progress": circleDot, done: circleCheck, blocked: circlePause, broken: triangleExclamationPoint } as const;
+
+export interface DetailsProps {
+  folder: string;
+  file: string;
+  now: Date;
+  offset: number;
+  onSelect: (file: string) => void;
+  testID: string;
+}
+
+export function Details({ folder, file, now, offset, onSelect, testID }: DetailsProps) {
+  // Its own identity space for rows ("task-detail"), so the list's rows keep theirs (live-query
+  // keeps a row's object by the first table named and its id).
+  const t = useLiveQuery<DetailRow>(DETAIL_SQL, [folder, file], ["task-detail", "tasks"])[0];
+  const parent = useLiveQuery<{ id: number; file: string; title: string }>(BY_ID_SQL, [folder, t?.parent ?? ""], ["task-parent", "tasks"])[0];
+  if (!t) return null;
+
+  if (t.error != null) {
+    return (
+      <Pane role="none" testID={testID}>
+        <Head role="none">
+          <Title role="heading" testID={`${testID}-title`}>{t.file}</Title>
+          <StatusLine role="none" $mark="broken"><Icon icon={MARKS.broken} size={14} /><StatusText>{strings.cannotRead}</StatusText></StatusLine>
+        </Head>
+        <Notice role="status" testID={`${testID}-problem`}>
+          <NoticeIcon role="none" $danger><Icon icon={triangleExclamationPoint} size={14} /></NoticeIcon>
+          <NoticeText>{t.error}</NoticeText>
+        </Notice>
+        <Section role="heading">{strings.contents}</Section>
+        <Raw role="none"><RawText testID={`${testID}-raw`}>{t.raw ?? ""}</RawText></Raw>
+      </Pane>
+    );
+  }
+
+  const mark = markOf(t);
+  const status = strings.status[t.status ?? "queued"];
+  const created = t.created ? dateSeconds(t.created) : null;
+  return (
+    <Pane role="none" testID={testID}>
+      <Head role="none">
+        <Title role="heading" testID={`${testID}-title`}>{t.title ?? ""}</Title>
+        <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={t.blocked ? `${status}, ${strings.blocked}` : status}>
+          <Icon icon={MARKS[mark]} size={14} />
+          <StatusText>{`${t.tid} · ${status}${t.blocked ? ` · ${strings.blocked}` : ""}`}</StatusText>
+        </StatusLine>
+      </Head>
+      {t.blocked ? (
+        <Notice role="status" testID={`${testID}-blocked`}>
+          <NoticeIcon role="none"><Icon icon={circlePause} size={14} /></NoticeIcon>
+          <NoticeText>{`${strings.blocked}: ${t.blocked}`}</NoticeText>
+        </Notice>
+      ) : null}
+      <Fields role="none">
+        <Field role="none"><Label>{strings.owner}</Label><Value testID={`${testID}-owner`}>{t.owner ?? ""}</Value></Field>
+        <Field role="none"><Label>{strings.area}</Label><Value>{t.area ?? ""}</Value></Field>
+        <Field role="none"><Label>{strings.created}</Label><Value>{created != null ? fullDate(created) : ""}</Value></Field>
+        <Field role="none"><Label>{strings.updated}</Label><Value testID={`${testID}-updated`}>{t.updated_at != null ? fullTime(t.updated_at, now, offset) : ""}</Value></Field>
+        {t.parent ? (
+          <Field role="none">
+            <Label>{strings.parent}</Label>
+            {parent ? (
+              <Link role="link" aria-label={`${t.parent} ${parent.title}`} focusable testID={`${testID}-parent`} onPress={() => onSelect(parent.file)}>
+                {`${t.parent} ${parent.title}`}
+              </Link>
+            ) : <Value testID={`${testID}-parent`}>{t.parent}</Value>}
+          </Field>
+        ) : null}
+      </Fields>
+      <Separator role="none" />
+      <Markdown source={t.body ?? ""} testID={`${testID}-body`} />
+    </Pane>
+  );
+}

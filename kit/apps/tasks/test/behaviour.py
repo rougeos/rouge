@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""The Tasks app with real pointer and keyboard input in a headless session, over real folders,
+read back through our inspect interface. The heart of it is the watch: with the app open,
+tools/task changes the folder and every change must show, with no frame drawing a broken file or
+a half-updated task.
+
+    apps/tasks/test/behaviour.sh     # builds the app, starts a session, runs this
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
+TASK_TOOL names tools/task (default: beside kit/).
+"""
+import os, shutil, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, find  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, failures  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
+FIXTURE = os.path.join(HERE, "..", "fixture")
+TOOL = os.environ.get("TASK_TOOL") or os.path.join(KIT, "..", "tools", "task")
+GROUPS = ["broken", "waiting", "in-progress", "queued", "done"]
+
+
+def tool(folder, *args):
+    r = subprocess.run([sys.executable, TOOL, "--dir", folder, *args], capture_output=True, text=True, timeout=20)
+    if r.returncode != 0:
+        raise RuntimeError(f"tools/task {args}: {r.stderr}")
+    return r.stdout
+
+
+def open_app(folder, n):
+    a = App(bundle=BUNDLE, size="1000x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC"})
+    a.wait_first_frame()
+    for _ in range(200):
+        if os.path.exists(a.insp_path):
+            break
+        time.sleep(0.02)
+    a.inspect.idle(5)
+    time.sleep(0.4)
+    return a
+
+
+def headers(a):
+    """The group headers drawn, top to bottom: (group, label)."""
+    t = a.tree()
+    hs = [n for n in walk(t) if (n.get("id") or "").startswith("tasks-list-group:")]
+    hs.sort(key=lambda n: n["bounds"][1])
+    return [(n["id"].split(":", 1)[1], n.get("label")) for n in hs]
+
+
+def rows(a):
+    """The task rows drawn, top to bottom: (file, group, selected)."""
+    t = a.tree()
+    hs = sorted([n for n in walk(t) if (n.get("id") or "").startswith("tasks-list-group:")], key=lambda n: n["bounds"][1])
+    out = []
+    for n in sorted([n for n in walk(t) if n.get("role") == "option" and (n.get("id") or "").startswith("tasks-list-")], key=lambda n: n["bounds"][1]):
+        above = [h for h in hs if h["bounds"][1] <= n["bounds"][1]]
+        g = above[-1]["id"].split(":", 1)[1] if above else None
+        out.append((n["id"][len("tasks-list-"):], g, "selected" in (n.get("states") or [])))
+    return out
+
+
+def details_title(a):
+    n = node(a, "tasks-details-title")
+    return n.get("label")
+
+
+def file_of(folder, tid):
+    return next(f for f in os.listdir(folder) if f.startswith(tid + "-"))
+
+
+class Sampler:
+    """Reads what is drawn for some ids, all from one frame, as often as it can, until stopped."""
+
+    def __init__(self, a, ids):
+        self.a, self.ids, self.samples, self.stop_ = a, ids, [], threading.Event()
+        self.t = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        while not self.stop_.is_set():
+            try:
+                d = self.a.inspect.call("drawn", wait=5, ids=self.ids)
+                f = self.a.inspect.frames()
+                self.samples.append((f, d))
+            except Exception as e:  # noqa: BLE001
+                self.samples.append((None, {"error": str(e)}))
+            time.sleep(0.003)
+
+    def __enter__(self):
+        self.t.start()
+        return self
+
+    def __exit__(self, *exc):
+        time.sleep(0.4)
+        self.stop_.set()
+        self.t.join()
+
+    def frames(self):
+        return len({f for f, _ in self.samples if f is not None})
+
+
+def group_at(d, row):
+    """The group a row is drawn in, in one sample: the last header above it."""
+    r = d.get(row)
+    if not r:
+        return None
+    hs = [(g, d.get(f"tasks-list-group:{g}")) for g in GROUPS]
+    above = [(h["bounds"][1], g) for g, h in hs if h and h["bounds"][1] <= r["bounds"][1]]
+    return max(above)[1] if above else None
+
+
+def fixture_checks(folder):
+    a = open_app(folder, 0)
+    try:
+        hs = headers(a)
+        check("tasks.groups-and-counts", hs == [
+            ("broken", "Needs Attention, 1 task"), ("waiting", "Waiting on You, 2 tasks"), ("in-progress", "In Progress, 5 tasks"),
+            ("queued", "Queued, 4 tasks"), ("done", "Done, 4 tasks")], hs)
+        rs = rows(a)
+        order = [f.split("-")[0] for f, _, _ in rs]
+        check("tasks.order-newest-first", order == ["T015", "T010", "T009", "T016", "T004", "T006", "T008", "T005", "T013", "T012", "T011", "T007",
+                                                   "T014", "T002", "T003", "T001"], order)
+        check("tasks.starts-on-first-in-progress", details_title(a) == "Task board app" and [f for f, _, s in rs if s] == [file_of(folder, "T016")],
+              [details_title(a), [f for f, _, s in rs if s]])
+        toolbar = [n.get("label") for n in walk(node(a, "tasks-title")) if n.get("label")]
+        check("tasks.toolbar-count", "16 tasks" in toolbar, toolbar)
+
+        # The pointer: a row shows its details; the list takes the focus.
+        click(a, f"tasks-list-{file_of(folder, 'T012')}")
+        check("tasks.pointer-selects", details_title(a) == "Boot test on the lab machine" and "tasks-list" in focused(a), [details_title(a), focused(a)])
+        # The keys: Down and Up move over the tasks only, across a group's end.
+        key("Down")
+        t1 = details_title(a)
+        key("Down")
+        t2 = details_title(a)
+        key("Down")
+        t3 = details_title(a)
+        check("tasks.arrows-across-groups", t1.startswith("Keyboard navigation everywhere") and t2 == "Shell: the dock" and t3 == "Snapshot runner in light and dark",
+              [t1, t2, t3])
+        key("Up")
+        key("Up")
+        check("tasks.arrow-up", details_title(a).startswith("Keyboard navigation everywhere"), details_title(a))
+        # The broken file: its name and what is wrong.
+        click(a, "tasks-list-T015-notes-from-the-review.md")
+        prob = [n.get("label") for n in walk(node(a, "tasks-details-problem")) if n.get("label")]
+        check("tasks.broken-file-details", details_title(a) == "T015-notes-from-the-review.md" and any("doing" in (p or "") for p in prob), [details_title(a), prob])
+        # The parent link selects the parent.
+        click(a, f"tasks-list-{file_of(folder, 'T008')}")
+        click(a, "tasks-details-parent")
+        check("tasks.parent-link", details_title(a) == "Desktop shell prototype", details_title(a))
+        # The body: a checklist half done, a code block, a long log (the details open at the top).
+        body = [n for n in walk(node(a, "tasks-details-body")) if (n.get("id") or "").startswith("tasks-details-body-")]
+        checks = [n.get("label") for n in body if (n.get("label") or "").startswith(("Done:", "Not done:"))]
+        check("tasks.checklist", checks[:3] == ["Done: Windows that stack, move and resize.", "Done: The menu bar with the frontmost app's menus.", "Not done: The dock (T007)."],
+              checks)
+
+        # The search: title, owner, id, body; then Escape clears it.
+        click(a, "tasks-search")
+        typed("lab machine")
+        found = [f.split("-")[0] for f, _, _ in rows(a)]
+        check("tasks.search-title", found == ["T012"], found)
+        key("Escape")
+        typed("bootc install")
+        found = [f.split("-")[0] for f, _, _ in rows(a)]
+        check("tasks.search-body", found == ["T012"], found)
+        key("Escape")
+        typed("zebra")
+        empty = [n.get("label") for n in walk(node(a, "tasks-list")) if n.get("label") == "No Matches"]
+        check("tasks.search-no-matches", rows(a) == [] and empty == ["No Matches"], [rows(a), empty])
+        key("Escape")
+        check("tasks.search-cleared", len(rows(a)) == 16, len(rows(a)))
+
+        # The filter: one status (the broken file still shown), then all.
+        click(a, "tasks-filter-done")
+        hs = headers(a)
+        check("tasks.filter-done", [g for g, _ in hs] == ["broken", "done"] and len(rows(a)) == 5, hs)
+        click(a, "tasks-filter-queued")
+        hs = headers(a)
+        check("tasks.filter-queued-keeps-waiting", [g for g, _ in hs] == ["broken", "waiting", "queued"], hs)
+        click(a, "tasks-filter-all")
+        check("tasks.filter-all", len(rows(a)) == 16, len(rows(a)))
+    finally:
+        a.stop()
+
+
+def watch_checks(folder):
+    """tools/task on the folder while the app is open: each change shows, frames stay whole."""
+    a = open_app(folder, 1)
+    try:
+        before = dict(headers(a))
+        with Sampler(a, [f"tasks-list-group:{g}" for g in GROUPS]) as s:
+            out = tool(folder, "new", "Watched task", "--owner", "watch agent", "--area", "kit", "--goal", "Seen by the app.",
+                       "--done-when", "Shown.")
+            tid = out.split()[0]
+            time.sleep(0.6)
+        f = file_of(folder, tid)
+        row = f"tasks-list-{f}"
+        hs = dict(headers(a))
+        check("watch.new-appears-queued", (f, "queued", False) in rows(a) and hs.get("queued") == "Queued, 5 tasks"
+              and before.get("queued") == "Queued, 4 tasks", [hs.get("queued"), [r for r in rows(a) if r[0] == f]])
+        check("watch.new-no-broken-frame", not any(isinstance(d, dict) and d.get("tasks-list-group:broken") for _, d in s.samples), s.frames())
+        click(a, row)
+        check("watch.select-new", details_title(a) == "Watched task", details_title(a))
+
+        ids = [row, "tasks-details-blocked"] + [f"tasks-list-group:{g}" for g in GROUPS] + [f"tasks-details-body-{i}" for i in range(12)]
+
+        def blocks(d):
+            return sum(1 for i in range(12) if d.get(f"tasks-details-body-{i}"))
+
+        def step(name, args, want_group, want_blocked, want_blocks, wait=0.8):
+            n0 = blocks(a.inspect.call("drawn", ids=ids))
+            with Sampler(a, ids) as s:
+                tool(folder, *args)
+                time.sleep(wait)
+            samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+            # Every frame: the row drawn, and the list and the details from the same file. A frame
+            # whose details have the new log line has the row in its new group, and the other way.
+            bad = []
+            for d in samples:
+                g = group_at(d, row)
+                new_body = blocks(d) == want_blocks
+                if d.get(row) is None:
+                    bad.append("row missing")
+                elif d.get("tasks-list-group:broken"):
+                    bad.append("broken shown")
+                elif (g == want_group) != new_body and want_group != "same":
+                    bad.append(f"half: group {g}, blocks {blocks(d)}")
+                elif new_body and bool(d.get("tasks-details-blocked")) != want_blocked:
+                    bad.append(f"half: blocked {bool(d.get('tasks-details-blocked'))}, blocks {blocks(d)}")
+            last = samples[-1] if samples else {}
+            ok = not bad and last and blocks(last) == want_blocks and (want_group == "same" or group_at(last, row) == want_group) \
+                and bool(last.get("tasks-details-blocked")) == want_blocked and blocks(last) != n0
+            check(f"watch.{name}", bool(ok), {"frames": s.frames(), "samples": len(samples), "bad": bad[:5], "last_group": group_at(last, row), "blocks": [n0, blocks(last)]})
+
+        # The body is Goal (heading, paragraph), Done when (heading, item), then Log (heading and
+        # one item per line): each step adds one line.
+        step("start", ["start", tid], "in-progress", False, 6)
+        step("log", ["log", tid, "a step that the details show"], "same", False, 7)
+        step("block", ["block", tid, "waiting for a review"], "same", True, 8)
+        step("block-on-owner", ["start", tid, "--owner", "the owner"], "waiting", True, 9)
+        hs = dict(headers(a))
+        check("watch.waiting-count", hs.get("waiting") == "Waiting on You, 3 tasks", hs.get("waiting"))
+        # done: the log line, then a Result section (heading and paragraph).
+        step("done", ["done", tid, "It shows.", "--by", "orchestrator"], "done", False, 12)
+        hs = dict(headers(a))
+        check("watch.done-counts", hs.get("done") == "Done, 5 tasks" and hs.get("waiting") == "Waiting on You, 2 tasks", hs)
+        check("watch.stays-selected", details_title(a) == "Watched task" and [r for r in rows(a) if r[2]] == [(f, "done", True)], [details_title(a), [r for r in rows(a) if r[2]]])
+
+        # A file written in two halves, 50 ms apart: never shown as broken, never gone.
+        other = file_of(folder, "T013")
+        text = open(os.path.join(folder, other)).read().replace("Sound settings panel", "Sound settings, written in halves")
+        orow = f"tasks-list-{other}"
+        with Sampler(a, [orow, "tasks-list-group:broken"]) as s:
+            with open(os.path.join(folder, other), "w") as fh:
+                fh.write(text[: len(text) // 3])
+            time.sleep(0.05)
+            with open(os.path.join(folder, other), "w") as fh:
+                fh.write(text)
+            time.sleep(0.8)
+        samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+        shown_broken = sum(1 for d in samples if d.get("tasks-list-group:broken"))
+        gone = sum(1 for d in samples if not d.get(orow))
+        title = [r for r in rows(a) if r[0] == other]
+        check("watch.two-halves-never-broken", shown_broken == 0 and gone == 0 and title, {"samples": len(samples), "frames": s.frames(), "broken": shown_broken, "gone": gone})
+        t = node(a, orow).get("label") or ""
+        check("watch.two-halves-shown", t.startswith("Sound settings, written in halves"), t)
+
+        # A delete: the row goes, the counts follow, the details say nothing is selected.
+        with Sampler(a, [row, "tasks-list-group:broken"]) as s:
+            os.unlink(os.path.join(folder, f))
+            time.sleep(0.6)
+        hs = dict(headers(a))
+        none = node(a, "tasks-none")
+        check("watch.delete", not node(a, row) and hs.get("done") == "Done, 4 tasks" and none.get("role") == "status"
+              and not any(d.get("tasks-list-group:broken") for _, d in s.samples if isinstance(d, dict)), [hs.get("done"), none.get("label")])
+        # A rename keeps the task selected.
+        click(a, orow)
+        renamed = other.replace("sound-settings-panel", "sound-settings")
+        os.rename(os.path.join(folder, other), os.path.join(folder, renamed))
+        time.sleep(0.8)
+        check("watch.rename-keeps-selection", details_title(a) == "Sound settings, written in halves"
+              and [r[0] for r in rows(a) if r[2]] == [renamed], [details_title(a), [r for r in rows(a) if r[2]]])
+    finally:
+        a.stop()
+
+
+def empty_checks(folder):
+    a = open_app(folder, 2)
+    try:
+        e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
+        check("empty.folder", "No Tasks" in e and rows(a) == [], e)
+        tool(folder, "new", "The first task", "--owner", "orchestrator", "--area", "specs", "--goal", "g")
+        time.sleep(0.8)
+        rs = rows(a)
+        check("empty.first-task-appears-selected", len(rs) == 1 and details_title(a) == "The first task" and rs[0][2], [rs, details_title(a)])
+    finally:
+        a.stop()
+
+
+def main():
+    work = tempfile.mkdtemp(prefix="tasks-behaviour-")
+    try:
+        a = os.path.join(work, "fixture")
+        shutil.copytree(FIXTURE, a)
+        fixture_checks(a)
+        b = os.path.join(work, "watched")
+        shutil.copytree(FIXTURE, b)
+        # No broken file here, so a frame that draws one is the watch's doing.
+        os.unlink(os.path.join(b, "T015-notes-from-the-review.md"))
+        watch_checks(b)
+        c = os.path.join(work, "empty")
+        os.makedirs(c)
+        empty_checks(c)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()
