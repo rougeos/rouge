@@ -13,9 +13,9 @@
 //
 // In handlers the record reads the real record's fields (`f.id` is the pressed row's id), as
 // long as they are read before the handler returns.
-import { memo, useCallback, useMemo, useRef, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, type ReactNode, type Ref } from "react";
 import { capture, withRecord, type Captured, type Fields } from "./template.ts";
-import { toWire } from "./reconciler.ts";
+import { toWire, type HostNode } from "./reconciler.ts";
 
 export interface TemplateListProps<T extends object> {
   items: readonly T[];
@@ -28,9 +28,11 @@ export interface TemplateListProps<T extends object> {
   testID?: string;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
+  /** The list's node, for `native.scroll`, `native.rect` and `native.scrollTo` (keeping a row in view). */
+  listRef?: Ref<HostNode>;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar }: TemplateListProps<T>) {
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef }: TemplateListProps<T>) {
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -50,7 +52,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
     if (rec && h) withRecord(rec as Record<string, unknown>, () => h({ type: "press", key }));
   }, [byKey]);
   return (
-    <tlist template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
+    <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
       onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} />
   );
 }
