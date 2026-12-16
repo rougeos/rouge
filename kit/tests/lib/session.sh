@@ -7,11 +7,13 @@
 #   tests/lib/session.sh start [SCALE] [RENDERER]   # prints the environment to eval; RENDERER pixman|vulkan
 #   tests/lib/session.sh stop
 #
-# SESS_STATE (default ~/kit/sess) holds its state; KIT_VINPUT names the vinput binary (default:
+# SESS_STATE (default: a `sess` folder beside the workspace) holds its state; KIT_VINPUT names the vinput binary (default:
 # the workspace's target/release/vinput).
 set -euo pipefail
-state=${SESS_STATE:-$HOME/kit/sess}
 root=$(cd "$(dirname "$0")/../.." && pwd)
+# Beside the workspace by default, so two copies of the workspace on one machine never share a
+# session (each stop would kill the other's).
+state=${SESS_STATE:-$(dirname "$root")/sess}
 vinput=${KIT_VINPUT:-$root/target/release/vinput}
 case "${1:-}" in
 start)
@@ -54,7 +56,7 @@ EOF
   setsid wtype -s 86400000 >"$state/wtype.log" 2>&1 </dev/null &
   echo $! >"$state/wtype.pid"
   sleep 0.3
-  echo "export XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus; unset DISPLAY"
+  echo "export SESS_STATE=$state XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus; unset DISPLAY"
   ;;
 stop)
   [ -f "$state/sway.pid" ] && kill "$(cat "$state/sway.pid")" 2>/dev/null || true
