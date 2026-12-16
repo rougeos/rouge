@@ -196,3 +196,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D67](D067-rune-changes-are-patches-on-our-own-fork.md) | Changes to Rune are carried as patches on our own fork | decided | 2026-12-15 |
 | [D68](D068-lucide-with-our-own-filled-twins.md) | The icon set is Lucide, with filled twins and overrides we draw ourselves, for now | decided | 2026-12-15 |
 | [D69](D069-a-chromium-web-view-in-the-framework-and-a-browser-built-on-it.md) | The framework ships a Chromium-based web view, and our browser is built on it | decided | 2026-12-15 |
+| [D70](D070-consistency-before-responsiveness.md) | A synchronous design that sometimes slows down, over an asynchronous one that can be inconsistent | decided | 2026-12-15 |
