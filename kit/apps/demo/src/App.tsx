@@ -24,7 +24,7 @@ const Tab = tiwi.view`
   ${{ state: { active: "bg-accent-soft", idle: "bg-surface" } }}
 `;
 const TabLabel = tiwi.text`text-sm font-medium text-ink`;
-const ScreenFrame = tiwi(Column)`grow min-h-0 w-full enter-fade`;
+const ScreenFrame = tiwi(Column)`grow min-h-0 w-full`;
 
 export function App({ initialTab = "basics" }: { initialTab?: string }) {
   const [tab, setTab] = useState(initialTab);

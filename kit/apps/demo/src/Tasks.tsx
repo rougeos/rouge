@@ -7,7 +7,7 @@ import { Button, Card, Field, Row } from "./ui";
 const FILTERS = { all: "", open: "WHERE done = 0", done: "WHERE done = 1" } as const;
 
 const RowBox = tiwi(Row)`
-  items-center gap-2.5 h-9 px-2 rounded-lg enter-slide-up exit-fade
+  items-center gap-2.5 h-9 px-2 rounded-lg
   ${{ state: { selected: "bg-accent-soft", idle: "" } }}
 `;
 const Check = tiwi(Row)`
@@ -27,7 +27,6 @@ const TaskRow = memo(function TaskRow({ task, selected, onSelect }: { task: Task
       role="listitem"
       aria-label={task.title}
       onPress={() => onSelect(task.id)}
-      layout
       $state={selected ? "selected" : "idle"}
     >
       <Check

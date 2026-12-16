@@ -41,7 +41,7 @@ function Greeting() {
 const Toolbar = tiwi(Row)`items-center gap-2`;
 const FruitList = tiwi.scroll`h-44 w-80 rounded-lg bg-canvas p-2`;
 const Loading = tiwi.text`text-sm text-muted loop-pulse`;
-const Fruit = tiwi.text`text-sm text-ink py-0.5 enter-fade`;
+const Fruit = tiwi.text`text-sm text-ink py-0.5`;
 
 function AsyncList() {
   const [items, setItems] = useState<string[] | null>(null);
