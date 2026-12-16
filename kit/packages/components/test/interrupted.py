@@ -8,11 +8,18 @@ What is checked, against the same switch turned once and left to rest (the calib
   against the rest colour, whichever end is larger): a press shows what is on screen one rung
   darker, never the pressed colour of the state the fade is heading to;
 - unpressed, no colour lies beyond either end (farther from one end than the other end is);
-- the thumb never moves further between two frames than its spring does.
+- the thumb never moves further between two frames than its spring does;
+- the press shows on the thumb only (owner, 2026-12-16): on every frame drawn while the pointer
+  is down the thumb is knob-pressed, and knob otherwise, from the first frame of the press; the
+  track shows its own fill (off, on, or the fade between) on every frame, never a pressed one.
+Run for the switch without a label (pressed on its track) and with one (pressed on its label).
 Colours are compared as drawn over the window's background, in levels of 255."""
 import os, time
 
-from kitapp import SESSION, centre
+from kitapp import SESSION, centre, find, window_rect
+
+KNOB = (255, 255, 255)
+KNOB_PRESSED = (0xe6, 0xe6, 0xe6)  # --color-knob-pressed, light
 
 BG = (255, 255, 255)  # surface-1, light
 INTERVALS = (40, 80, 120, 200)
@@ -55,25 +62,27 @@ def record(a, hold, d):
     return {"drawn": r.get("drawn") or [], "buttons": r.get("buttons") or []}
 
 
-def frames(run, target="switch"):
-    """(time ms, colour shown, own fill, thumb x, pressed) per drawn frame, from the first press."""
+def frames(run, target="switch", thumb="switch-thumb"):
+    """(time ms, colour shown, own fill, thumb x, pressed, thumb colour) per drawn frame, from the
+    first press."""
     t0 = run["buttons"][0]["at"] if run["buttons"] else 0
     out = []
     for f in run["drawn"]:
         n = f["nodes"].get(target)
         if not n or not n.get("shown"):
             continue
-        th = f["nodes"].get(target + "-thumb")
+        th = f["nodes"].get(thumb)
         downs = [b for b in run["buttons"] if b["at"] <= f["at"]]
         pressed = bool(downs) and downs[-1]["down"]
-        out.append((f["at"] - t0, drawn(n["shown"]), drawn(n["fill"]), th["rect"][0] if th else None, pressed))
+        tc = drawn(th.get("shown") or th["fill"]) if th and (th.get("shown") or th.get("fill")) else None
+        out.append((f["at"] - t0, drawn(n["shown"]), drawn(n["fill"]), th["rect"][0] if th else None, pressed, tc))
     return out
 
 
-def calibrate(run):
+def calibrate(run, target="switch", thumb="switch-thumb"):
     """From the switch turned once and back a second later: the off, on and pressed colours, and
     how fast the fade and the thumb move at most (per ms)."""
-    fr = frames(run)
+    fr = frames(run, target, thumb)
     ups = [b["at"] - run["buttons"][0]["at"] for b in run["buttons"] if not b["down"]]
     downs = [b["at"] - run["buttons"][0]["at"] for b in run["buttons"] if b["down"]]
     first = [f for f in fr if f[0] < ups[0]]
@@ -89,9 +98,10 @@ def calibrate(run):
             "rung": max(dist(off, off_p), dist(on, on_p))}
 
 
-def judge(run, cal):
-    """The faults of one run: steps, colours past an end, thumb jumps."""
-    fr = frames(run)
+def judge(run, cal, target="switch", thumb="switch-thumb"):
+    """The faults of one run: steps, colours past an end, thumb jumps, a press shown on the track
+    or not on the thumb."""
+    fr = frames(run, target, thumb)
     span = dist(cal["off"], cal["on"])
     steps, past, jumps = [], [], []
     for a, b in zip(fr, fr[1:]):
@@ -103,8 +113,12 @@ def judge(run, cal):
             steps.append({"at": round(b[0]), "step": round(step), "allowed": round(allowed), "from": [round(x) for x in a[1]], "to": [round(x) for x in b[1]]})
         if a[3] is not None and b[3] is not None and abs(b[3] - a[3]) > 1.5 * cal["thumb_per_ms"] * gap + 0.5:
             jumps.append({"at": round(b[0]), "from": a[3], "to": b[3]})
-    lag = []
-    for t, shown, own, x, pressed in fr:
+    lag, track_pressed, thumb_wrong = [], [], []
+    for t, shown, own, x, pressed, tc in fr:
+        if dist(shown, own) > 3:
+            track_pressed.append({"at": round(t), "shown": [round(v) for v in shown], "fill": [round(v) for v in own]})
+        if tc is None or dist(tc, KNOB_PRESSED if pressed else KNOB) > 3:
+            thumb_wrong.append({"at": round(t), "pressed": pressed, "thumb": tc and [round(v) for v in tc]})
         if not pressed and (dist(shown, cal["off"]) > span + 6 or dist(shown, cal["on"]) > span + 6):
             past.append({"at": round(t), "colour": [round(v) for v in shown]})
         # Pressed, the colour is the fade's of this frame one rung darker: as far between the two
@@ -113,7 +127,8 @@ def judge(run, cal):
             want, got = along(own, cal["off"], cal["on"]), along(shown, cal["off_pressed"], cal["on_pressed"])
             if abs(got - want) > 0.2:
                 lag.append({"at": round(t), "fade_at": round(want, 2), "pressed_at": round(got, 2)})
-    return {"frames": len(fr), "steps": steps[:3], "past_an_end": past[:3], "thumb_jumps": jumps[:3], "press_off_the_fade": lag[:3]}
+    return {"frames": len(fr), "steps": steps[:3], "past_an_end": past[:3], "thumb_jumps": jumps[:3], "press_off_the_fade": lag[:3],
+            "track_pressed": track_pressed[:3], "thumb_not_following_press": thumb_wrong[:3]}
 
 
 def along(c, a, b):
@@ -123,13 +138,22 @@ def along(c, a, b):
     return da / (da + db) if da + db else 0.0
 
 
-def switch_checks(a, check):
-    x, y = centre(a, "switch")
+def switch_checks(a, check, labelled=False):
+    """`labelled`: the switch with a label (`switch-l`), pressed on its label; else the one
+    without (`switch`), pressed on its track."""
+    if labelled:
+        target, thumb, name0 = "switch-l-track", "switch-l-thumb", "switch-labelled"
+        b, o = find(a.tree(), "switch-l")["bounds"], window_rect(a.p.pid)
+        x, y = o["x"] + b[0] + 12, o["y"] + b[1] + b[3] / 2  # on the label's text
+    else:
+        target, thumb, name0 = "switch", "switch-thumb", "switch"
+        x, y = centre(a, "switch")
     send(f"move {int(x)} {int(y)}")
     time.sleep(0.3)
-    cal = calibrate(record(a, 0.03, 1000))
+    cal = calibrate(record(a, 0.03, 1000), target, thumb)
     for name, hold in VARIANTS:
         for d in INTERVALS:
-            r = judge(record(a, hold, d), cal)
-            check(f"switch.interrupted.{name}-{d}", r["frames"] >= 8 and not (r["steps"] or r["past_an_end"] or r["thumb_jumps"] or r["press_off_the_fade"]),
+            r = judge(record(a, hold, d), cal, target, thumb)
+            check(f"{name0}.interrupted.{name}-{d}", r["frames"] >= 8 and not (r["steps"] or r["past_an_end"] or r["thumb_jumps"] or r["press_off_the_fade"]
+                                                                         or r["track_pressed"] or r["thumb_not_following_press"]),
                   {**r, "rung": round(cal["rung"]), "fade_per_ms": round(cal["fade_per_ms"], 2)})

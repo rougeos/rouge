@@ -521,6 +521,9 @@ pub struct Style {
     // Conditional parts
     pub hover: Option<Box<Style>>,
     pub press: Option<Box<Style>>,
+    /// While an ancestor marked `group` is pressed (`group-active:`): a switch's thumb while its
+    /// track is pressed. The fill and the border only.
+    pub group_press: Option<Box<Style>>,
     pub focus: Option<Box<Style>>,
     /// Focus that is shown: reached from the keyboard, not by a click.
     pub focus_visible: Option<Box<Style>>,
@@ -570,7 +573,7 @@ impl Style {
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
-        merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
+        merge_boxes!(self, o; hover press group_press focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
 

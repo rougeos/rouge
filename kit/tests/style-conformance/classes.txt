@@ -283,6 +283,9 @@ focus-visible:ring-2 focus-visible:ring-accent
 focus-visible:bg-red-500
 focus-within:ring-2
 group-hover:bg-white
+group-active:bg-knob-pressed
+bg-knob group-active:bg-black/10 dark:group-active:bg-white
+group-active:text-white
 hover:focus:bg-white
 # --- component states
 disabled:opacity-40

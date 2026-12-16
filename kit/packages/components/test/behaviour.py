@@ -704,6 +704,40 @@ def tables():
         a.stop()
 
 
+def press_shows_inside(a):
+    """A press on a checkbox's or a radio's label shows on its box or circle, on every frame drawn
+    while the pointer is down, and not after (the row is the pressable, the box draws the press)."""
+    o = window_rect(a.p.pid)
+    for target, box in (("checkbox", "checkbox-box"), ("radios-b", "radios-b-circle")):
+        b = bounds(a, target)
+        x, y = o["x"] + b[0] + b[2] - 10, o["y"] + b[1] + b[3] / 2  # on the label's text
+        pointer("move", int(x), int(y))
+        time.sleep(0.3)
+        rest = None
+        a.inspect.call("lists", record=True)
+        time.sleep(0.15)
+        interrupted.send("down"); time.sleep(0.2); interrupted.send("up")
+        time.sleep(0.4)
+        r = a.inspect.call("lists", record=False)
+        buttons = r.get("buttons") or []
+        seen = []
+        for f in r.get("drawn") or []:
+            n = f["nodes"].get(box)
+            if not n:
+                continue
+            downs = [x for x in buttons if x["at"] <= f["at"]]
+            seen.append((bool(downs) and downs[-1]["down"], n.get("shown") or n["fill"], f["at"]))
+        # Unchecked before the press: pressed it is fill-3 (black at 10% in light), and after the
+        # release it is the checked look (the accent), not the pressed one.
+        pressed = [c for p, c, _ in seen if p]
+        after = [c for p, c, t in seen if not p and buttons and t > buttons[-1]["at"]]
+        check(f"press.{target}-label-shows-on-box", pressed and all(c == "#0000001a" for c in pressed) and after and after[-1] != "#0000001a",
+              {"pressed": pressed[:4], "after": after[-2:], "frames": len(seen)})
+        # Put it back: the press toggled it.
+        interrupted.send("down"); time.sleep(0.05); interrupted.send("up")
+        time.sleep(0.4)
+
+
 def menu_rows_checks(a, h):
     """The menus' placement, keys, type-select and choosing, with rows of `h` points."""
     click(a, "menu")
@@ -780,7 +814,7 @@ def desktop():
 
 def main():
     # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
-    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb,switch-l-track,switch-l-thumb,checkbox-box,radios-b-circle"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -970,6 +1004,8 @@ def main():
         caret_checks(a)
         slider_checks(a)
         interrupted.switch_checks(a, check)
+        interrupted.switch_checks(a, check, labelled=True)
+        press_shows_inside(a)
         submenu_checks(a)
     finally:
         a.stop()

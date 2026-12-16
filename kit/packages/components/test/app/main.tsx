@@ -71,6 +71,7 @@ function App() {
       </view>
       <view className="flex flex-row gap-4 items-center">
         <Switch testID="switch" label="Wi-Fi" checked={sw} onChange={setSw} />
+        <Switch testID="switch-l">Bluetooth</Switch>
         <Checkbox testID="checkbox" checked={cb} onChange={setCb}>Remember Me</Checkbox>
         <Checkbox testID="mixed" mixed>Some</Checkbox>
       </view>

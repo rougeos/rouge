@@ -52,7 +52,9 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
   `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
-  exist for other surfaces.
+  exist for other surfaces. `group-active:` sets an element's background or border while an
+  ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
+  pressed, a checkbox's box while its row is pressed); other properties under it are errors.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `truncate` is one line, clipped, with an ellipsis.

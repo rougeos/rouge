@@ -42,29 +42,31 @@ const VARIANTS = {
   invalid: "invalid", "aria-invalid": "invalid",
   hover: "hover", "group-hover": "hover",
   active: "press",
+  "group-active": "group_press",
   focus: "focus",
   "focus-visible": "focus_visible",
   placeholder: "placeholder",
   selection: "selection",
 };
 /** Nesting order of a path, outermost first: as Tailwind's CSS applies them, later wins. */
-const RANK = { dark: 0, inactive: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
+const RANK = { dark: 0, inactive: 0, sm: 1, md: 1, lg: 1, xl: 1, xxl: 1, open: 2, checked: 2, selected: 2, highlighted: 2, invalid: 2, disabled: 2, hover: 3, press: 3, group_press: 3, focus: 3, focus_visible: 3, placeholder: 4, selection: 4 };
 /** Pseudo-element variants of a text field: the one property each may set, and where it goes. */
 const PSEUDO = { placeholder: ["color", "ph"], selection: ["fill", "sel"] };
 /** What each interaction state can change: the backend paints these without rebuilding the node. */
 export const STATE_PROPS = {
   hover: new Set(["fill", "bc", "scale"]),
   press: new Set(["fill", "bc", "scale", "color", "off"]),
+  group_press: new Set(["fill", "bc"]),
   focus: new Set(["fill", "bc", "ring"]),
   focus_visible: new Set(["ring"]),
 };
 /** Every nested key of a style object. */
-export const NESTED = new Set(["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
+export const NESTED = new Set(["hover", "press", "group_press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"]);
 
 function variantError(v) {
   if (v === "focus-within") return "a descendant's focus is not available; style the focused element itself";
   if (v.startsWith("peer")) return "peer-* variants need sibling state, which is not available";
-  if (v.startsWith("group-")) return "only group-hover is mapped";
+  if (v.startsWith("group-")) return "only group-hover and group-active are mapped";
   if (["first", "last", "odd", "even", "only"].includes(v)) return "structural variants (first:, odd: ...) are not mapped; use the index in code";
   if (["before", "after", "marker", "file"].includes(v)) return "pseudo-elements";
   if (["motion-safe", "motion-reduce"].includes(v)) return "reduced motion is applied by the platform";
