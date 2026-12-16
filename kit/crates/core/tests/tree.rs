@@ -149,3 +149,14 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
     assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
 }
+
+#[test]
+fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
+    use kit_core::props::ScrollPlace;
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"tlist",{"id":"thread","follow_end":true,"template":{"kind":"view"},"key":"id"}]]"#);
+    t.take_warnings();
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End)]);
+    apply(&mut t, r#"[["rd",1,0,0,[{"id":"a"}]]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Follow("thread".into(), 1)]);
+}

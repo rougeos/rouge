@@ -1,0 +1,23 @@
+[13:38:41.869] outer: 4G on /dev/loop0
+[13:38:41.881] image allocated: 2048 MiB
+metadata fill stopped after 68063 files: [Errno 28] No space left on device: '/var/tmp/adf-scratch/outer/fill/meta/68063'
+[13:38:46.153] outer filled: 70 preallocations, done small files
+[13:38:46.158] outer free 0 MiB; image allocated 2048 MiB
+[13:39:14.378] round 1: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:39:55.784] round 2: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:40:24.631] round 3: inner ro=0 image allocated 1940 MiB, inner avail   577 MiB
+sync: error syncing '/var/tmp/adf-scratch/mnt-alice/keep': No space left on device
+[13:40:35.098] round 4: syncfs FAILED
+[13:40:38.189] round 4: inner ro=0 image allocated 1940 MiB, inner avail  1308 MiB
+sync: error syncing '/var/tmp/adf-scratch/mnt-alice/keep': No space left on device
+[13:40:53.736] round 5: syncfs FAILED
+[13:40:56.790] round 5: inner ro=0 image allocated 1932 MiB, inner avail   172 MiB
+[13:40:56.795] loop/btrfs errors in kernel log: 60
+[459919.944491] critical space allocation error, dev loop1, sector 2035200 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2
+[459919.952928] critical space allocation error, dev loop1, sector 2037760 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2
+[459919.959838] critical space allocation error, dev loop1, sector 2040320 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2
+[13:40:57.116] umount rc=0
+[13:41:02.055] keep intact
+[13:41:02.056] last write present
+Error summary:    no errors found
+[13:41:02.246] teardown done; loops left: 0, maps left: 0

@@ -57,14 +57,18 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     }
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
     // (scroll_record.rs), both see each scroll event here.
-    if cfg!(target_os = "macos") || scroll_record::enabled() {
+    if cfg!(target_os = "macos") || scroll_record::enabled() || crate::rows::watches_drawn() {
         app = app.on_window_event(on_scroll_event);
     }
     if scroll_record::enabled() {
-        app = app
-            .on_frame_drawn(scroll_record::frame)
-            .on_frame_presented(scroll_record::presented)
-            .on_visibility(scroll_record::visibility);
+        app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
+    }
+    // Frames recorded for checks (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling.
+    if scroll_record::enabled() || crate::rows::watches_drawn() {
+        app = app.on_frame_drawn(|rt: &rune::Runtime<crate::view::Host>| {
+            scroll_record::frame(rt);
+            crate::rows::frame_drawn(rt);
+        });
     }
     if p.text == Behavior::Own {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
@@ -111,6 +115,7 @@ fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
     #[cfg(not(target_os = "macos"))]
     let os_momentum = false;
     scroll_record::event(ev, os_momentum, mode);
+    crate::rows::note_button(ev);
     // Ours drops the system's momentum; the other two hand it to the renderer, which follows it.
     let drop = os_momentum && mode == ScrollingMode::Own;
     if drop {

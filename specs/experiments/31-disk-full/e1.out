@@ -1,0 +1,29 @@
+[13:30:33.637] outer: 4G on /dev/loop0
+[13:30:34.478] image allocated after 100M: 100 MiB; outer free 3466 MiB
+head: write error: No space left on device
+[13:30:34.682] outer filled: 63 preallocations, 0 small files
+[13:30:34.685] outer free now 0 MiB
+[13:30:34.956] dd write rc=0
+[13:30:34.959] inner df says:  3467 MiB available
+sync: error syncing '/var/tmp/adf-scratch/mnt-alice/after': Input/output error
+[13:30:35.553] syncfs rc=1
+[13:30:35.556] inner is READ-ONLY
+[459327.480564] critical space allocation error, dev loop1, sector 76640 op 0x1:(WRITE) flags 0x1000 phys_seg 1 prio class 2
+[459327.480683] btrfs_log_dev_io_error: 153 callbacks suppressed
+[459327.480685] BTRFS warning (device dm-0): bdev /dev/mapper/adf-alice unexpected block io error: 3
+[459327.489547] critical space allocation error, dev loop1, sector 600928 op 0x1:(WRITE) flags 0x1000 phys_seg 1 prio class 2
+[459327.489629] BTRFS warning (device dm-0): bdev /dev/mapper/adf-alice unexpected block io error: 3
+[459327.504457] critical space allocation error, dev loop1, sector 1329152 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2
+[459327.514849] critical space allocation error, dev loop1, sector 1329408 op 0x1:(WRITE) flags 0x4000 phys_seg 20 prio class 2
+[459327.514900] BTRFS warning (device dm-0): bdev /dev/mapper/adf-alice unexpected block io error: 3
+[13:30:35.692] umount rc=0
+total 102416
+drwxr-xr-x 1 root root        12 Dec 16 13:30 .
+drwxr-xr-x 1 root root        84 Dec 16 13:30 ..
+-rw-r--r-- 1 root root 104857600 Dec 16 13:30 before
+[13:30:36.038] outer space freed: 3465 MiB
+total 102416
+drwxr-xr-x 1 root root        12 Dec 16 13:30 .
+drwxr-xr-x 1 root root        84 Dec 16 13:30 ..
+-rw-r--r-- 1 root root 104857600 Dec 16 13:30 before
+[13:30:36.292] teardown done; loops left: 0, maps left: 0

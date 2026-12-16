@@ -1,0 +1,25 @@
+[13:41:02.370] outer: 4G on /dev/loop0
+[13:41:02.375] image allocated: 2048 MiB
+[13:41:02.835] took a read-only snapshot of the images' subvolume
+metadata fill stopped after 68000 files: [Errno 28] No space left on device: '/var/tmp/adf-scratch/outer/fill/meta/68000'
+[13:41:04.248] outer filled: 70 preallocations, done small files
+[13:41:04.252] outer free 0 MiB; image allocated 2048 MiB
+[13:41:04.254] round 1: write churn1 failed rc=1
+[13:41:04.255] round 1: write churn2 failed rc=1
+[13:41:04.256] round 1: write churn3 failed rc=1
+mkdir: cannot create directory ‘/var/tmp/adf-scratch/mnt-alice/small1’: Input/output error
+./e2-allocated-full.sh: line 31: /var/tmp/adf-scratch/mnt-alice/small1/1: Input/output error
+[13:41:04.257] small write failed
+[13:41:04.258] inner snapshot failed
+sync: error syncing '/var/tmp/adf-scratch/mnt-alice/keep': Input/output error
+[13:41:04.259] round 1: syncfs FAILED
+rm: cannot remove '/var/tmp/adf-scratch/mnt-alice/churn*': Read-only file system
+[13:41:07.269] round 1: inner ro=1 image allocated 2048 MiB, inner avail  1777 MiB
+[13:41:07.271] loop/btrfs errors in kernel log: 0
+./e2-allocated-full.sh: line 43: /var/tmp/adf-scratch/mnt-alice/last: Input/output error
+sync: error opening '/var/tmp/adf-scratch/mnt-alice/last': Input/output error
+[13:41:07.358] umount rc=0
+[13:41:10.256] keep intact
+[13:41:10.257] last write LOST
+Error summary:    no errors found
+[13:41:10.415] teardown done; loops left: 0, maps left: 0

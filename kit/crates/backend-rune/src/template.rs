@@ -95,9 +95,13 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let inh = inh.clone();
     let range = Cell::new((usize::MAX, usize::MAX));
     let list_key = key.to_string();
+    // A list that follows its end lands added rows at their full height at once (D70): the
+    // growth spring would ease them in, and the end would be followed over several frames.
+    let follow = h.tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
+    let growth = if follow { rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() } } else { rune::GrowthSpec::default() };
     let rows = col()
         .w_full()
-        .growth(rune::GrowthSpec::default())
+        .growth(growth)
         // The rows' container lands at once in every commit (D62): without it the renderer's
         // default spring moves the rows when a change of data animates.
         .motion(rune::Spring::NONE)
@@ -128,6 +132,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     shared().scrolls.entry(id).or_insert([0.0, 0.0]);
     col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
         shared().scrolls.insert(id, pos.offset);
+        // Whether the list is at its end, for one that follows it (`follow_end`).
+        shared().at_end.insert(id, pos.offset[1] >= pos.max[1] - 1.0);
         crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
         let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
         if range.get() != (first, last) {

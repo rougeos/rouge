@@ -26,6 +26,8 @@ pub struct Shared {
     pub offsets: HashMap<NodeId, Live<[f32; 2]>>,
     pub rects: HashMap<NodeId, Live<[f32; 4]>>,
     pub scrolls: HashMap<NodeId, [f32; 2]>,
+    /// Whether each template list is scrolled to its end, as last laid out (absent: not yet).
+    pub at_end: HashMap<NodeId, bool>,
 }
 
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();

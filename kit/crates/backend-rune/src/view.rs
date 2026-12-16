@@ -83,6 +83,12 @@ impl Host {
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
+            // A list that follows its end and was there stays there, at once (no glide).
+            Effect::Follow(key, id) => {
+                if shared().at_end.get(&id).copied().unwrap_or(true) {
+                    tx.scroll_to_bottom_instant(key);
+                }
+            }
             // A place shown at once, in the frame that draws this batch (a list built already
             // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
             // unless it is already in view.

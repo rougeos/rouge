@@ -236,6 +236,8 @@ A step that fails with an error (a full disk, an I/O error) stops the operation,
 
 ## 10. Disk use (Q121)
 
+> **Changed on 2026-12-16 (D155).** Sparse images lose writes on a full partition (section 6.6). The layout below is replaced by folders whose file system is never larger than the space set aside for it: [31-folders-and-free-space.md](31-folders-and-free-space.md). This section describes what is in the image until that is built.
+
 **Chosen: sparse images whose size defaults to the whole partition, with discard.** A folder takes on the partition what it holds, and gives back what it frees: btrfs inside discards freed blocks (`discard=async`), dm-crypt passes them on (discards allowed), and the loop device punches them out of the image file. btrfs's asynchronous discard waits before it discards, so sign-out also trims the folder (section 6.6). Free space is shared between users as D101 intends, and no size is fixed: by default each folder may grow to the whole partition. `create --size` still caps a folder (the tests use 1 GiB).
 
 **Why this is safe here and was not with homed.** With homed a full partition reached the folder's file system during a password change, which then failed after the key slots were replaced (spec 23 section 6.6). Here a password change or record change writes only into the header's region (allocated at creation, overwritten in place, copy-on-write off) and into the machine area (a preallocated image), so a full partition cannot make either fail half-way; and if it did, the intent finishes or undoes it. What a full partition still does: writes inside a folder fail, and btrfs inside may turn read-only until the folder is closed and space is freed. That is lost unsaved work, not a lockout. Part C measures it.

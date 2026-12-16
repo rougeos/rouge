@@ -8,6 +8,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 node "$kit/packages/react/node/fonts.mjs" check "the prototypes' behaviour tests"
 cd "$kit/apps/prototypes/test/app"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry files.tsx --css app.css --out dist/files.mjs
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry messages.tsx --css app.css --out dist/messages.mjs
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

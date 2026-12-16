@@ -158,6 +158,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
 | `index` | A `vlist` child's row index. |
 | `horizontal` | A `scroll` scrolls sideways. |
+| `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |

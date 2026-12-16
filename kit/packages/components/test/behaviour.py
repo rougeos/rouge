@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+import interrupted  # noqa: E402
 
 failures = []
 
@@ -713,7 +714,8 @@ def desktop():
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
+    # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -902,6 +904,7 @@ def main():
 
         caret_checks(a)
         slider_checks(a)
+        interrupted.switch_checks(a, check)
         submenu_checks(a)
     finally:
         a.stop()

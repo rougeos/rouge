@@ -249,6 +249,7 @@ export interface ScrollProps extends BaseProps {
   horizontal?: boolean;
   /** Where it shows from when it is built, before its first frame is drawn. */
   initialScroll?: ScrollPlace;
+
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
@@ -277,6 +278,9 @@ export interface TListProps extends BaseProps {
   /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
    *  or a row by key (centred). */
   initialScroll?: ScrollPlace;
+  /** Follows its end (a conversation, a log): opens there, and while at the end, records added
+   *  there are drawn in view in their first frame; scrolled away, it stays put. */
+  followEnd?: boolean;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;

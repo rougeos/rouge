@@ -1,0 +1,11 @@
+[13:43:52.093] outer: 10G on /dev/loop0
+[13:44:06.467] wrote 6000 MiB in 14.080474363s; outer used 8195 MiB
+  inner     Device allocated:		        7541358592
+  inner     Used:			        3153592320
+  inner Data,single: Size:6987710464, Used:3145728000 (45.02%)
+Resize device id 1 (/dev/mapper/adf-alice) from 8.00GiB to 4.00GiB
+[13:44:18.765] shrink 8 -> 4 GiB rc=0 in 9.956951292s; tail punch .088756423s; image allocated 4096 MiB; outer used 4097 MiB
+[13:44:18.793] trim of the inner fs (sign-out): 614.8 MiB in .021018651s; image allocated 3481 MiB; outer used 3501 MiB
+[13:44:18.837] re-backing the 4 GiB fs at sign-in: .037807813s; image allocated 4096 MiB; outer used 4116 MiB
+[13:44:23.022] files differing from the source: 0 of 30
+[13:44:23.972] teardown done; loops left: 0, maps left: 0
