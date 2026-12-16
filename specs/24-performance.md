@@ -1,6 +1,6 @@
 # 24. Performance in the manner of CachyOS: what it means for our build
 
-Status: **Desk research, 2026-12-12. Nothing here is measured by us, built, or decided beyond D132.** This spec answers the first step of Q119: read what CachyOS actually ships and why, then turn the direction in D132 into options with their costs. Sources were read on 2026-12-12 unless marked. Every claim carries one of three marks: **(sourced)** read in the primary source or documentation linked beside it; **(search summary)** seen only in a search result or a secondary page, not in the source; **(inferred)** our reasoning from sourced facts; **(unverified)** recalled or reported without a source we could read. Phoronix's pages refused automated reading on that day, so no Phoronix figure in this spec was read in full.
+Status: **Desk research, 2026-12-12. Nothing here is measured by us, built, or decided beyond D132,** except section 12 (2026-12-15), which records a start-up change made and measured in a VM, and an inventory of what runs at boot. This spec answers the first step of Q119: read what CachyOS actually ships and why, then turn the direction in D132 into options with their costs. Sources were read on 2026-12-12 unless marked. Every claim carries one of three marks: **(sourced)** read in the primary source or documentation linked beside it; **(search summary)** seen only in a search result or a secondary page, not in the source; **(inferred)** our reasoning from sourced facts; **(unverified)** recalled or reported without a source we could read. Phoronix's pages refused automated reading on that day, so no Phoronix figure in this spec was read in full.
 
 ## What is decided
 
@@ -384,6 +384,199 @@ Each configuration runs on the same image apart from the one change, three or mo
 - Processor-level membership of several older and Apple chips (section 3).
 - Size cost of `glibc-hwcaps` copies.
 - Reproducibility of Clang ThinLTO and AutoFDO kernel builds.
+
+## 12. Start-up: what runs, and why
+
+Added on 2026-12-15 under D140 ("starts as quickly as possible"). Sections 12.1 and 12.2 are a change made and measured; 12.3 and 12.4 are an inventory with our judgement, **not decisions**: nothing was removed beyond 12.1, and what else goes is for the orchestrator and the owner.
+
+### 12.1 The network wait, and what was changed
+
+**Measured first on the lab desktop** (`main`'s lab image, no desktop, 2026-12-15): 28.2 s in all, of which userspace 15.8 s, and `systemd-analyze blame` put 14.3 s of it on `systemd-networkd-wait-online.service`. `systemctl list-dependencies --reverse network-online.target` named `iscsi.service` and `podman-restart.service` (enabled), and `fwupd-refresh.service` and `podman-auto-update.service`.
+
+**Why they were enabled.** The image is composed with `systemctl preset-all`, and freedesktop-sdk ships no catch-all preset, so every unit with an `[Install]` section is enabled unless a preset line disables it (spec [08](08-base-build.md) section 2.2). Of the units that want `network-online.target`, three were enabled into the boot (read from the unit files of `main`'s image, base run [49601279447](https://github.com/rougeos/rouge/actions/runs/49601279447)):
+
+| Unit | Shipped by | Pulled in by | Wants `network-online.target` |
+| --- | --- | --- | --- |
+| `iscsi.service` | `components/open-iscsi.bst` | `remote-fs.target`, which systemd's own preset enables in `multi-user.target` | yes |
+| `podman-restart.service` | `components/podman.bst` | `default.target` | yes |
+| `podman-auto-update.service` | `components/podman.bst` | `default.target` (enabled as a service, not only through its timer) | yes |
+| `fwupd-refresh.service` | `components/fwupd.bst` | its timer only, hourly with a random delay of up to an hour | yes, but not at boot |
+
+`systemd-imds-import.service` (cloud instance metadata) also wants the target; its generator did not activate it in the VM, and nothing enables it.
+
+**What changed** (branch `base/startup`):
+
+- **open-iscsi is out of the image.** Nothing in the image depends on it: in freedesktop-sdk 26.08.6 only `components.bst`, `vm/desktop/deps.bst` (the example our list was copied from) and a test stack name it; `udisks` is built without its iSCSI module and `libblockdev` has no iSCSI plugin. Removing it also removes `open-isns`, which nothing else uses, and with them `iscsid`, `iscsiuio`, `iscsi-init`, `isnsd` and their four sockets, and `ibft-rule-generator`. The initramfs already left dracut's `iscsi` module out.
+- **Our first preset file.** `rouge/presets.bst` installs `10-rouge.preset`, which sorts before every other preset file and therefore wins: `disable podman-restart.service` and `disable podman-auto-update.service`. Nothing restarts or updates containers at boot; dev environments will start their own containers when they are opened. podman's daily `podman-auto-update.timer` stays enabled (see 12.3).
+- Networking itself is unchanged: `systemd-networkd` with fdsdk's `20-wired.network` (DHCP on every wired card), `systemd-resolved`, `wpa_supplicant`. `systemd-networkd-wait-online.service` is still installed and still wanted by `network-online.target`, so anything started later that asks for the network (the fwupd refresh, a `bootc` update by hand) still waits for it; only the boot no longer asks.
+
+**The test that keeps it that way.** S1 in `os/tests/integrity.py` boots the TEST image (Secure Boot, the same disk as the other tests), waits for `systemctl is-system-running --wait`, and **fails** if `network-online.target` or any `*-wait-online.service` left the inactive state before the boot finished (the manager's `FinishTimestampMonotonic`; a timer firing later is reported, not counted). It records, in `results.json` and `results.md`, the `systemd-analyze` line, the top 15 of `systemd-analyze blame` (and the top 15 without device units, which fill the top in a VM), `systemd-analyze critical-chain`, the whole blame, the active sockets, timers and paths, and the network state. No time threshold: these are timings in a VM on a shared runner. It is in the integrity suite because that suite boots the installed, sealed image under Secure Boot on every build; the suite runs on x86_64 only (aarch64 boots are by hand on the Mac, spec 08 section 9.3), so S1 runs on x86_64 only.
+
+### 12.2 Before and after, in the VM
+
+QEMU with KVM on a GitHub runner (4 virtual processors, 4 GiB), OVMF with Secure Boot, swtpm, user-mode network (DHCP answered at once by QEMU). `systemd-analyze` reports no firmware or loader time under this OVMF.
+
+| | Run | `systemd-analyze` | `network-online.target` in the boot | wait-online in blame |
+| --- | --- | --- | --- | --- |
+| Before (`main`'s images, S1 run by hand) | integrity [49650404445](https://github.com/rougeos/rouge/actions/runs/49650404445) against base [49601279447](https://github.com/rougeos/rouge/actions/runs/49601279447) | 1.074 s (kernel) + 2.949 s (initrd) + 6.240 s (userspace) = 10.265 s | yes: S1 **fails** | 1.875 s |
+| After (`base/startup`) | base [49655221502](https://github.com/rougeos/rouge/actions/runs/49655221502), its integrity job | 1.040 s (kernel) + 2.932 s (initrd) + 6.816 s (userspace) = 10.789 s | no: S1 **passes** (both units inactive, never started) | absent |
+
+The VM shows the mechanism, not the size of the gain: QEMU's network answers DHCP at once, so the wait costs 1.9 s here against 14.3 s on the lab desktop's real network. The hardware measurement is the orchestrator's to do. In the VM the total did not drop: userspace went from 6.24 s to 6.82 s, within the variation of single boots on shared runners (`systemd-tpm2-setup.service` alone took 1.48 s in one and 2.18 s in the other), and the 1.9 s wait was not on the critical chain because QEMU answered DHCP before the rest of the boot was done. After the change, `systemctl list-dependencies --reverse network-online.target` lists only `fwupd-refresh.service` and `podman-auto-update.service`, neither started at boot. In the same run the update tests (`updates.yml`: `bootc switch` from a registry, and SSH to the VM through a forwarded port) and every other integrity and accounts test passed.
+
+**What else the VM's critical chain shows** (before, 6.24 s of userspace): the TPM. `systemd-tpm2-setup.service` (1.48 s) and `systemd-tpm2-setup-early.service` (0.57 s), then four `systemd-pcrlock-*` services (2.2 s together: `make-policy` 0.64 s, `firmware-config` 0.56 s, `secureboot-authority` 0.54 s, `firmware-code` 0.47 s), all before `sysinit.target`, then `rouge-machine-area.service` (0.77 s). The pcrlock services run only because no preset disables them; their state is already an open question on hardware (Q131). TPM timings under swtpm are not hardware timings.
+
+### 12.3 Units: what is enabled or runs at boot
+
+Read from `main`'s product image (base run 49601279447: the composefs dump of the sealed image, the unit files in its layers, and layerkeep's plan for which element installed each file) and from S1's whole blame in integrity run 49650404445, before the change. The product and TEST images enable the same units; the TEST image adds only drop-ins that log root in on `getty@` and `serial-getty@`. **Time** is from that VM boot; "–" means the unit is not in blame: skipped by a condition, not started at boot, or started with no measurable activation time (for example a `Type=simple` service). Units systemd always runs for itself (journald, udevd, the mount and tmpfiles units, logind, the initrd's units) are left out unless something about them matters here.
+
+**Judgement:** needed; not needed (for a desktop OS as the vision describes it); unsure. With the reason. "Enabled by preset-all" means the unit is on only because nothing disables it (spec 08 section 2.2).
+
+| Unit | Shipped by | What it does | Time | Judgement and reason |
+| --- | --- | --- | --- | --- |
+| **Network waits and iSCSI (changed, 12.1)** | | | | |
+| `systemd-networkd-wait-online.service` | systemd | Waits until every managed link is configured | 1.875 s (14.3 s on the lab desktop) | needed as a unit, not at boot: only `network-online.target` pulls it, and since 12.1 nothing in the boot pulls that |
+| `iscsi.service`, `iscsid`, `iscsiuio`, `iscsi-init` (+ 3 sockets) | open-iscsi | iSCSI initiator | 23 ms, 20 ms, 19 ms, 34 ms | **removed** (12.1) |
+| `isnsd.service`, `isnsd.socket` | open-isns | iSCSI name server | 10 ms | **removed** with open-iscsi |
+| `podman-restart.service` | podman | Restarts containers marked to restart, after the network | 44 ms (plus the network wait) | **disabled** (12.1) |
+| `podman-auto-update.service` | podman | Pulls newer images for containers that ask for it | 87 ms (plus the network wait) | **disabled** (12.1) |
+| **Containers** | | | | |
+| `podman.service` | podman | The root podman API service, started at boot | 31 ms | not needed: `podman.socket` starts it on the first request; enabled by preset-all |
+| `podman.socket` | podman | Root podman API socket | – | unsure: depends on whether dev environments use root or rootless podman |
+| `podman-clean-transient.service` | podman | Prunes podman's transient storage at boot | 186 ms | not needed: `/var` is new at every boot on our image, so there is nothing to prune; enabled by preset-all |
+| `podman-auto-update.timer` | podman | Runs the auto-update daily | – | not needed today (no container asks for it); it waits for the network when it fires, not at boot |
+| `netavark-dhcp-proxy.service`, `.socket` | netavark | DHCP proxy for containers on macvlan networks | 39 ms | not needed at boot: the service is enabled as well as its socket, so it starts at boot instead of on demand; enabled by preset-all |
+| `netavark-firewalld-reload`, `netavark-nftables-reload` | netavark | Re-adds container rules when firewalld or nftables reloads | – | harmless: wanted only by services we do not run |
+| **Network and devices** | | | | |
+| `systemd-networkd.service` and its sockets | systemd | Wired network (DHCP) | 87 ms | needed |
+| `systemd-resolved.service` | systemd | DNS | 50 ms | needed |
+| `systemd-timesyncd.service` | systemd | Clock from NTP | 69 ms | needed |
+| `systemd-network-generator.service` | systemd | Network units from `ip=` on the kernel command line | 114 ms | not needed: our signed command line carries no `ip=`; in systemd's preset |
+| `wpa_supplicant.service` | wpa-supplicant | Wi-Fi client | 33 ms | needed (could start on demand over D-Bus instead of at boot) |
+| `bluetooth.service` | bluez | Bluetooth, started when an adapter appears | – | needed |
+| `avahi-daemon.service`, `.socket` | avahi | mDNS and service discovery (`.local`, printers) | 160 ms | unsure: printer and `.local` discovery are desktop features, but it answers on the network; enabled by preset-all |
+| `avahi-dnsconfd.service` | avahi | Sets DNS servers that are announced over mDNS | – | not needed: resolved handles DNS; enabled by preset-all |
+| `cups.service`, `cups.socket`, `cups.path` | cups | Print server | 30 ms | unsure: printing is a desktop feature; how it is offered is not decided |
+| `cups-lpd.socket` | cups | Legacy LPD print server, listening on TCP port 515 | 10 ms | not needed: a desktop does not serve printers to the network; enabled by preset-all |
+| `pcscd.socket` | pcsc-lite | Smart-card daemon on demand | 30 ms | unsure: smart cards |
+| `udisks2.service` | udisks | Disks and removable media | 218 ms | needed (could start on demand over D-Bus) |
+| `upower.service` | upower | Battery and power | 220 ms | needed (as udisks) |
+| `rtkit-daemon.service` | rtkit | Real-time priority for PipeWire | 136 ms | needed (could start on demand over D-Bus) |
+| `seatd.service` | libseat, enabled by fdsdk's `vm/config/seatd` | Seat manager for compositors | – | unsure: logind does the same; depends on our compositor |
+| `systemd-imdsd.socket` | systemd | Cloud instance metadata, on demand | – | unsure: useful only for agent desktops in a cloud; enabled by preset-all |
+| `sshd-unix-local.socket` | systemd's ssh generator, openssh | `ssh` to the local machine over a Unix socket | 1 ms | unsure: whether the product ships an SSH server at all |
+| **Security, TPM, audit** | | | | |
+| `systemd-tpm2-setup.service`, `-early` | systemd (static) | Creates the TPM storage key systemd's TPM features use | 1.481 s, 567 ms | needed: homed and the machine area use the TPM (D110, D120) |
+| `systemd-pcrlock-*` (7 services) | systemd | Builds and locks a TPM PCR policy at every boot | 2.24 s together, before `sysinit.target` | unsure, the largest item after the network wait: nothing of ours uses a pcrlock policy yet; spec 21 proposes using it later; its state leaks a TPM NV index per new disk (Q131); enabled by preset-all |
+| `systemd-pcrphase*`, `systemd-pcrmachine`, `systemd-pcrfs-root`, `systemd-pcrproduct`, `systemd-pcrosseparator`, `systemd-pcrnvdone` | systemd (static links and generators) | Measure boot phases into PCRs | 53 to 163 ms each | needed if the TPM policy of spec 21 binds to these PCRs; otherwise unsure |
+| `systemd-tpm2-clear.service` | systemd | Clears the TPM on a factory reset | – | unsure: a factory reset that clears the TPM must fit the machine area's design (D110); in systemd's preset |
+| `apparmor.service` | apparmor | Loads AppArmor profiles | – | unsure: it did not run (its condition needs AppArmor active in the kernel); whether we use AppArmor is not decided |
+| `auditd.service`, `audit-rules.service`, `systemd-journald-audit.socket` | audit, systemd | Kernel audit log | 24 ms, 83 ms | unsure: nothing reads the audit log; costs a little at boot and in the kernel |
+| `polkit-agent-helper.socket` | polkit | polkit's authentication helper | 1 ms | needed |
+| **Storage, boot loader, updates** | | | | |
+| `rouge-machine-area.service` | ours | Opens the machine area (D110) | 773 ms | needed |
+| `rouge-accounts.service` | ours | The account service (D114) | – | needed |
+| `systemd-homed.service`, `-activate` | systemd | Users' folders | 27 ms | needed |
+| `systemd-boot-update.service` | systemd | Copies a newer systemd-boot from `/usr` to the ESP | 58 ms | unsure: our boot loader is signed at sealing; it must be checked that this never replaces it; in systemd's preset |
+| `systemd-boot-clear-sysfail.service` | systemd | Clears a failed-boot marker | – | harmless: skipped unless a failed boot was recorded; in systemd's preset |
+| `bootc-fetch-apply-updates.timer` | bootc | Every 8 h, fetches and applies an update **and reboots** | – | unsure: it did not run (its condition `/run/ostree-booted` is false on our composefs boot), but if it ever does, it reboots without asking; the update policy is not decided |
+| `bootc-publish-rhsm-facts.service` | bootc | Publishes facts to Red Hat Subscription Manager | – | not needed: Red Hat specific; skipped by its condition |
+| `ostree-remount.service` | ostree | Remounts an ostree deployment's paths | – | not needed: skipped on our composefs boot (no `ostree=` argument) |
+| `fwupd-refresh.timer` | fwupd | Refreshes firmware metadata from LVFS, hourly with a random delay | – | needed for firmware updates; unsure about contacting LVFS unasked (D138) |
+| `mdmonitor` timers | mdadm | RAID checks, only when `mdmonitor` runs | – | harmless |
+| `systemd-sysext`, `systemd-confext` (+ sockets) | systemd | Merge system and configuration extensions | – | unsure: skipped, no extensions; whether we use extensions is not decided |
+| `systemd-pstore.service` | systemd | Saves kernel crash records | – | needed |
+| `systemd-factory-reset.socket`, `systemd-repart`, `systemd-storage-*`, `systemd-mountfsd`, `systemd-nsresourced`, `systemd-report-*` sockets | systemd | systemd's on-demand services | `systemd-nsresourced.service` 1.603 s; sockets ~0 | unsure: `nsresourced` was started during boot (by a user database lookup, not established) and took 1.6 s in the VM |
+| `ldconfig.service` | systemd (static) | Rebuilds the dynamic linker cache | 941 ms | not needed: the image ships `/etc/ld.so.cache`, but `/etc` is new at every boot, so `ConditionNeedsUpdate` makes it run every time |
+| `systemd-journal-catalog-update.service`, `systemd-update-done.service` | systemd (static) | Same mechanism for the journal catalog | 62 ms, 16 ms | not needed, for the same reason |
+| `plymouth-start`, `-read-write`, `-quit`, `-quit-wait` | plymouth (static) | Boot splash; `quit-wait` holds the login prompts until it ends | 92, 59, 26, 28 ms | unsure: there is no splash (dracut leaves it out); on the critical chain before the login prompt |
+| `dracut-shutdown.service` | dracut | Unpacks the initramfs for shutdown | 5 µs | harmless |
+| `getty@tty1`, `serial-getty@ttyS0` | systemd | Login prompts (root logged in automatically in the TEST image) | – | needed until there is a desktop |
+| **User services (each session, not the boot)** | | | | |
+| `pipewire`, `pipewire-pulse` (+ sockets), `wireplumber` | pipewire, wireplumber | Sound | – | needed |
+| `filter-chain.service` | pipewire | PipeWire filter-chain daemon | – | unsure: no filter is configured |
+| `gamemoded.service` | gamemode | GameMode | – | unsure: overlaps with Q119's tuning |
+| `mpris-proxy.service` | bluez | Media keys from Bluetooth headsets | – | needed if Bluetooth audio is |
+| `xdg-user-dirs.service` | xdg-user-dirs | Creates `Desktop`, `Documents` and the like in the home folder | – | not needed, and against the home layout: each user's folder holds exactly `apps`, `config` and `user` (vision, D25) |
+| `xdg-desktop-portal-rewrite-launchers.service` | xdg-desktop-portal | Fixes Flatpak launchers | – | needed |
+| `podman.socket`, `podman.service`, `podman-restart`, `podman-auto-update` (+ timer), `podman-clean-transient` | podman | Rootless podman, per user | – | unsure for the socket (dev environments); not needed for the others today |
+| `systemd-tmpfiles-setup`, `systemd-tmpfiles-clean.timer` | systemd | Per-user temporary files | – | needed |
+
+**Proposed, not done:** add `disable *` at the end of `10-rouge.preset`, so that only what we name is enabled, and name what the table above keeps. It would make the list of what runs ours instead of the union of every component's `[Install]` sections. The units started through static links (`/usr/lib/systemd/system/*.wants/`) are not affected by presets; those need a mask or leaving the component out.
+
+### 12.4 Components: what the stacks list
+
+`rouge/system.bst` lists the components below (after this change); `oci/stack.bst` adds `rouge/initramfs.bst`, and `oci/test/stack.bst` adds `test/autologin.bst`. Each line is the element named in the stack, not everything it pulls in: `runtime-minimal` and `platform` alone bring several hundred elements. Judgement, as for the units: **needed**, **not needed** for a desktop OS as the vision describes it, or **unsure**. A "not needed" is a proposal, not a removal.
+
+| Component | What it is | Judgement | Why |
+| --- | --- | --- | --- |
+| `public-stacks/runtime-minimal` | fdsdk's minimal run-time set (glibc, coreutils, bash and the like) | needed | The base every other element runs on. |
+| `platform` | fdsdk's Flatpak platform runtime set (GTK, GStreamer, fonts and other desktop libraries) installed in the host | unsure | Brings most of the image's libraries. The desktop is ours and does not use GTK (D54); what the host itself needs from this set has not been listed. Flatpak apps get their own runtime, not the host's. |
+| `apparmor`, `apparmor-profiles` | The AppArmor tools and profiles; `apparmor.service` loads them at boot | unsure | Whether our security model uses AppArmor at all is not decided; the profiles fdsdk ships are generic. |
+| `bash-completion`, `bash-config` | Shell completion and bash defaults | unsure | No terminal on the host (vision pillar 6), but the test image and recovery use a root shell. |
+| `btrfs-progs` | btrfs tools | needed | The OS, users' and machine subvolumes are btrfs (D36, D101); the machine area and the account service call it. |
+| `ccid` | Driver for USB smart-card readers (with `pcsc-lite`) | unsure | Smart cards and security keys in the CCID mode; FIDO keys do not need it. |
+| `cups-daemon` | The CUPS print server | unsure | Printing is a desktop feature, but nothing decides how it is offered (host daemon or a portal); see the units table for what it starts. |
+| `dbus` | The system and session bus | needed | Everything uses it. |
+| `dmidecode` | Reads firmware tables | unsure | A diagnostic; hardware detection (D137) may want it, fwupd does not need it. |
+| `dosfstools` | FAT tools | needed | The EFI system partition. |
+| `dracut` | Builds the initramfs | needed | Run by `rouge/initramfs.bst` and again by `seal-image` inside the image, from the signed modules (spec 08 section 7.1). Its units do nothing on the running system; see the units table. |
+| `exfat-progs` | exFAT tools | needed | Formatting and checking USB drives and SD cards (udisks). |
+| `f2fs-tools` | F2FS tools | unsure | Rare on removable media. |
+| `flatpak` | The app system | needed | D21. |
+| `fscrypt` | ext4 and f2fs folder encryption tool | not needed | Users' folders are encrypted by homed (D120), not fscrypt. |
+| `fwupd` | Firmware updates | needed | Firmware updates are part of the product. |
+| `gamemode-daemon` | Feral's GameMode, enabled as a user service | unsure | A performance switch for games; it overlaps with our own tuning (Q119) and starts in every session. |
+| `gnupg`, `pinentry-ncurses` | GnuPG and its terminal prompt | unsure | Flatpak and podman verify signatures through `gpgme`, which they pull in themselves; the `gpg` tools and a terminal prompt are for a person at a shell. |
+| `hosts` | `/etc/hosts` | needed | |
+| `iio-sensor-proxy` | Accelerometer and light sensor service | needed | Laptops and tablets (rotation, brightness). |
+| `iproute2` | `ip` and `ss` | needed | Network diagnostics and the tests use it. |
+| `iptables` | iptables (nftables back end) | unsure | podman's netavark uses nftables directly; nothing else known needs it. |
+| `linux-firmware`, `sof-firmware` | Device firmware, Intel audio firmware | needed | Hardware support. |
+| `linux-pam`, `shadow` | Authentication and account tools | needed | Sign-in and homed. |
+| `open-iscsi` | iSCSI initiator | **removed** | See 12.1. |
+| `openssh-systemd` | OpenSSH server and client, `sshd.service` disabled by fdsdk's preset | unsure | Not enabled; the test lab starts `sshd` by hand. Whether the product ships a server at all is not decided. |
+| `os-release` | fdsdk's `os-release` | not needed | `oci/image.bst` replaces the file with ours; the element only contributes the file it replaces. Harmless. |
+| `pcsc-lite` | Smart-card daemon, socket activated | unsure | As `ccid`. |
+| `plymouth` | Boot splash | unsure | The initramfs leaves it out (`dracut-rouge.conf`), but its units still run in the main system (`plymouth-start`, `plymouth-read-write`, `plymouth-quit-wait`). Whether there is a boot splash is not decided. |
+| `podman` | Containers | needed | Dev environments run in containers (vision pillar 6). Several of its units are enabled; see the units table. |
+| `polkit` | Authorisation for system services | needed | udisks, homed, logind and our account service rely on it. |
+| `steam-devices` | udev rules for game controllers and VR headsets | unsure | Small; gives users access to those devices. |
+| `sudo` (with `vm/config/sudo`) | sudo and its default configuration | unsure | Administration is through our own front end (D112); the test image logs in as root. |
+| `systemd` | systemd | needed | |
+| `tpm2-pkcs11` | A PKCS#11 module backed by the TPM | unsure | Nothing of ours uses it yet. |
+| `tpm2-tools` | TPM tools | needed | The machine area uses them (D110). |
+| `tzdata` | Time zones | needed | |
+| `udisks` | Disk service | needed | Removable media. |
+| `upower` | Power and battery service | needed | Laptops. |
+| `usbutils` | `lsusb` | unsure | A diagnostic. |
+| `util-linux-full` | util-linux | needed | `mount`, `losetup` and the rest; our services call them. |
+| `wireless-regdb-bin`, `wpa-supplicant` | Wi-Fi regulatory database and client | needed | Wi-Fi (D35). Whether the client stays wpa_supplicant or becomes iwd is open. |
+| `xdg-desktop-portal` | Portals for Flatpak apps | needed | D21. |
+| `xwayland` | X11 apps under Wayland | needed | D118. |
+| `vm/base-filesystem` | The root directory layout | needed | |
+| `vm/config/flathub` | Flathub as a configured remote | needed | D127. |
+| `vm/config/journald` | journald settings | needed | |
+| `vm/config/networkd` | `20-wired.network` (DHCP on every wired card) and a preset enabling networkd | needed | The network comes up by itself. |
+| `vm/config/pipewire` | Enables PipeWire's user sockets | needed | Sound. |
+| `vm/config/resolved` | resolved settings and preset | needed | DNS. |
+| `vm/config/seatd` | Enables `seatd` | unsure | Which seat manager our compositor uses (seatd or logind) is not settled; logind is always there. |
+| `vm/config/systemd-homed-firstboot` | Disables homed's first-boot account prompt | needed | Accounts are created through our front end (D114). |
+| `vm/config/useradd-default` | Defaults for `useradd` | unsure | Accounts are homed's; only system users and the test image use `useradd`. |
+| `vm/mesa-default` | Mesa as the default GL and Vulkan driver | needed | Graphics. |
+| `rouge/bootc`, `rouge/bootc-config` | bootc and our configuration of it | needed | Updates and the verified root (D18, D102). |
+| `rouge/machine-area`, `rouge/accounts` | The machine area and the account service | needed | D110, D114. |
+| `rouge/presets` | Our preset file | needed | 12.1. |
+| `components/linux` or `kernel/linux` | The kernel | needed | |
+| `rouge/initramfs` (in `oci/stack.bst`) | The initramfs | needed | |
+| `test/autologin` (in `oci/test/stack.bst`) | Root logged in on the consoles, wake-on-LAN | test image only | Never shipped. |
+
+### 12.5 Not verified
+
+- The gain on hardware: the VM's network answers at once; the lab desktop's 14.3 s is the figure to check again (the orchestrator's measurement).
+- aarch64: S1 runs on x86_64 only, and the change was not booted on aarch64. The change is the same for both (one stack, one preset file).
+- Who starts `systemd-nsresourced.service` during boot, and why it takes 1.6 s in the VM.
+- That `systemd-boot-update.service` never replaces the signed boot loader.
+- Times in 12.3 are from one VM boot under swtpm and KVM, not from hardware.
 
 ## Sources downloaded
 
