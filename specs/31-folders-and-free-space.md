@@ -244,6 +244,46 @@ The reserve for the system is sized from what an update needs: one OS version, p
 - **Timing on the lab machine** for sign-in re-backing and sign-out shrink at realistic sizes (100 GiB to 1 TB, an aged partition), within the lab's few-minute limit.
 - **A race test:** a writer as fast as the disk allows against the growth loop, measuring how often it sees ENOSPC with room still on the partition, to set the step size and polling interval.
 
+## 5a. Could we patch btrfs to encrypt each file, and drop the image? (checked 2026-12-16)
+
+The owner asked whether we could carry the out-of-tree btrfs per-file encryption (fscrypt) patches in our own kernel, which is technically possible because the kernel is our own build element. A research agent checked the state of that work on 2026-12-16. **Short answer: not for users' data now.** Marks as elsewhere in this file: verified, recalled, inferred.
+
+**Where the work stands.**
+
+- **Not merged and not queued (verified).** Mainline at 7.4-rc7 has no `fs/btrfs/fscrypt.c` and no per-extent support in `fs/crypto`. The btrfs maintainer's queues (`for-next` of 2026-12-08 and `misc-7.5`) have no commit about encryption. Six small preparation patches were merged in 6.19; they encrypt nothing.
+- **Latest posting: v7,** 43 patches, 2026-05-13, based on 7.1-rc3. An unposted work-in-progress v8 branch on 7.4-rc3, dated 2026-12-01, is in its author's public tree (verified).
+- **The design is still disputed (from a mirror of the list; the list archive itself refused automated reading).** The btrfs maintainer aimed for 7.3 after an ack from the fscrypt maintainer. The fscrypt maintainer answered that it needs more work and has no testing plan; another reviewer called the I/O path design broken. The last message seen in the thread is from 2026-09-22.
+
+**The on-disk format is not final (verified from the series' cover letters and code).**
+
+- It changed in early 2026, and in August 2026 the author agreed to drop two fields; the v8 branch still has the old layout, so at least one more change is likely.
+- The series sets an incompatible-feature bit that mainline kernels do not know, and that the series itself accepts only in btrfs's experimental build mode. A mainline kernel refuses to mount a file system with an unknown bit of that kind. The bit covers the whole partition.
+- **Consequence:** a disk written with a version we carry could not be mounted by any standard kernel, and if the merged format differs nothing converts it. Every user's data would have to be copied off and back.
+
+**Taking the key away at sign-out would be weaker than today (verified from fscrypt's documentation and the v8 code).** Files still open keep working after the key is removed. In the series, the user's whole master key stays in kernel memory until the last open file is closed. With one shared file system we could no longer shut down one user's file system to cut off a process that holds it, which is what section 6.6 of [26](26-account-service.md) does (inferred). So this design conflicts with the rule in Q155.
+
+**Other findings.**
+
+- **Size (verified):** 43 commits, 55 files, about 2,600 lines added. It changes the fscrypt core and the block layer's encryption code, which ext4 and f2fs share. It exists for 7.1-rc3 and 7.4-rc3; on our 7.3 it would be a backport nobody else runs.
+- **Supported:** snapshots and reflinks (the reason for per-extent keys), compression with encryption, file-name encryption.
+- **Disabled or refused:** send and receive, RAID5/6, fs-verity, automatic defragmentation, small files stored inside the metadata.
+- **Visible without the key (fscrypt documentation):** file sizes, timestamps, permissions, extended attributes and the shape of the folder tree. Today all of that is hidden inside the image.
+- **On a full disk** a write would fail at once, which is the gain this file is about (inferred; nothing in the series suggests a new trap).
+- **Not verified:** that no v8 was posted between September and December 2026; scrub, balance, resize and quotas with encrypted files; the speed of its software path; whether any distribution ships it (none found).
+
+**The options.**
+
+| Option | Risk for "user data is never lost" |
+| --- | --- |
+| Carry it now for users | High: experimental code, a format likely to change with no conversion, a disk no standard kernel can mount |
+| Carry it in a test kernel only, and run our account tests against it | Low. It would answer our real questions: key removal with files held open, snapshots every 15 minutes, a full disk, speed |
+| Wait for the merge | None. The agent's own estimate is 7.6 or later, plus a stable release |
+| Help upstream by testing | Low, and it gives a say before the format is frozen. Posting anything is the owner's decision; nothing was posted |
+
+**What would change this:** a posted v8 acked by the fscrypt maintainer; the series entering the btrfs queue or linux-next; the flag leaving experimental mode; a statement that the format is final; a distribution shipping it.
+
+**What it means for this proposal (the orchestrator's reading):** per-file encryption on btrfs is not close, and when it comes it will not give us today's sign-out guarantee without more work. So option 4(a) is worth building in full, not as a stopgap.
+
 ## 6. Not verified
 
 - **Whether btrfs guarantees** that writing into set-aside NOCOW space never needs new metadata space. E2 found no failure in five rounds with metadata full; a mailing-list thread titled "fallocate does not prevent ENOSPC on write" exists, but its content could not be read (the page refused the fetch).
