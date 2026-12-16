@@ -116,8 +116,10 @@ def main():
         subprocess.run([INPUT, "type", "switch"], check=True, timeout=10)
         a.idle()
         rows = [x["id"] for x in walk(a.tree()) if (x.get("id") or "").startswith("entry:")]
-        # Not the many-controls entry: a zoom glides over many frames, and that one is slow to draw.
-        target = next(r for r in rows if r[len("entry:"):] != first["entry"] and "Perf" not in r)
+        # The many-controls entry if the filter finds it: it is slow to draw, so the zoom glides
+        # over many slow frames, which once held the save back until the glide ended.
+        others = [r for r in rows if r[len("entry:"):] != first["entry"]]
+        target = next((r for r in others if "Perf" in r), others[0])
         a.press(target)
         a.press("appearance-dark")
         a.pick("size", "800×600")

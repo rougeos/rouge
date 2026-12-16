@@ -51,12 +51,19 @@ function write(s: Settings) {
   }
 }
 
+// Written 150 ms after the first change not yet saved, with the latest settings. The timer is not
+// restarted by later changes: a zoom glide changes the scale every frame, and restarting it held
+// the save back until the glide ended (long on an entry that is slow to draw).
 export function saveSettings(s: Settings) {
   g.__kitCanvasSettings = s;
   if (!path) return;
-  clearTimeout(timer);
   pending = s;
-  timer = setTimeout(() => { pending = null; write(s); }, 150);
+  timer ??= setTimeout(() => {
+    timer = undefined;
+    const latest = pending;
+    pending = null;
+    if (latest) write(latest);
+  }, 150);
 }
 
 // A change made just before the canvas quits is written on the way out.
