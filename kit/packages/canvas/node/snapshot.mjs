@@ -159,14 +159,27 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   log(`bundled the canvas and its entries in ${b.ms} ms`);
 
   const session = startSession(work, scale);
-  const sessionEnv = await session.ready();
+  // The compositor runs in its own process group and the canvas is a separate process: neither
+  // ends with this one. If this process is stopped by a signal (a time limit, Ctrl-C, a killed
+  // parent) the `finally` below never runs, so stop them here too, then end with the signal's code.
+  let app = null;
+  const stopAll = () => {
+    try { app?.kill("SIGTERM"); } catch {}
+    session.stop();
+    if (!keep) rmSync(work, { recursive: true, force: true });
+  };
+  const onSignal = (sig) => { stopAll(); process.kill(process.pid, sig); };
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  for (const s of signals) process.once(s, onSignal);
+  let sessionEnv;
+  try { sessionEnv = await session.ready(); } catch (e) { stopAll(); for (const s of signals) process.off(s, onSignal); throw e; }
   const sock = join(work, "inspect.sock");
   // macOS: the renderer's offscreen headless host (a backend flag), at the scale asked, on the
   // GPU; no window is shown. Linux: the headless sway above, with the software painter.
   const mac = process.platform === "darwin";
   const headless = mac ? ["--", "--realtime", "--scale", String(scale)] : [];
   const painter = process.env.RUNE_CPU_FIRST ?? (mac ? undefined : "only");
-  const app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
+  app = spawn(process.execPath, [join(KIT, "packages/react/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
     env: { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -234,6 +247,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     log(`the canvas's output:\n${appLog.split("\n").slice(-30).join("\n")}`);
     return { failed: 1, error: e.message };
   } finally {
+    for (const s of signals) process.off(s, onSignal);
     app.kill("SIGTERM");
     await sleep(200);
     session.stop();

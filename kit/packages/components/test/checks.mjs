@@ -403,5 +403,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
   console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
-  process.exit(failures.length ? 1 : 0);
+  // Not process.exit(): the script leaves no handle open (process.getActiveResourcesInfo() is
+  // empty here), so it ends by itself, through Node's orderly teardown. process.exit() tears
+  // down abruptly while V8's worker threads still run, and on the loaded build machine it hung
+  // there for good more than once (the main thread in futex_wait after the last line printed).
+  process.exitCode = failures.length ? 1 : 0;
 }

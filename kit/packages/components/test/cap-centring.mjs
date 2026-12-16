@@ -60,4 +60,4 @@ try {
   await stopHeadless(rec);
 }
 console.log(`${measured} measured, ${failures} failures`);
-process.exit(failures ? 1 : 0);
+process.exitCode = failures ? 1 : 0; // not process.exit(): see checks.mjs

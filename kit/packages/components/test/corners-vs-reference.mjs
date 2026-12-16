@@ -132,4 +132,4 @@ if (arcsAgainst) {
   })(tree);
   console.log(`circular boxes: ${arcsChanged} pixels changed`);
 }
-process.exit(worst > limit || arcsChanged > 0 ? 1 : 0);
+process.exitCode = worst > limit || arcsChanged > 0 ? 1 : 0; // not process.exit(): see checks.mjs

@@ -77,4 +77,4 @@ for (const mode of ["light", "dark"]) {
 }
 rmSync(tmp, { recursive: true });
 console.log(`\nlargest opacity difference ${round(worst)} (limit ${limit})`);
-process.exit(worst > limit ? 1 : 0);
+process.exitCode = worst > limit ? 1 : 0; // not process.exit(): see checks.mjs

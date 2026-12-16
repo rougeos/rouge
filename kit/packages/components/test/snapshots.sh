@@ -9,8 +9,17 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
 cd "$kit"
+# Each step has a time limit, so a step that hangs fails the run loudly instead of holding the
+# machine: the checks take seconds, a full snapshot run a few minutes.
+limited() {
+  local secs=$1; shift
+  local code=0
+  timeout --kill-after=10 "$secs" "$@" || code=$?
+  if [ "$code" = 124 ] || [ "$code" = 137 ]; then echo "FAIL: did not end within ${secs} s: $*" >&2; fi
+  return "$code"
+}
 for scale in 1 2; do
-  node packages/canvas/node/cli.mjs snapshot packages/components --out "$out/scale-$scale" --scale "$scale"
-  node packages/components/test/checks.mjs "$out/scale-$scale"
-  if [ -n "${2:-}" ]; then node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
+  limited 900 node packages/canvas/node/cli.mjs snapshot packages/components --out "$out/scale-$scale" --scale "$scale"
+  limited 120 node packages/components/test/checks.mjs "$out/scale-$scale"
+  if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
 done
