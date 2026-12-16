@@ -1,6 +1,6 @@
 # When the disk fills: how users' encrypted folders should use the shared partition (Q121)
 
-**Status: proposal, not decided.** A design study of 2026-12-16 for tracker item Q121; the owner chooses. Nothing here changes a decision. Every claim is marked **verified** (with its source or the experiment that shows it), **recalled** (from memory, not checked) or **inferred** (reasoned, not tested). The experiments' scripts and raw outputs are in [experiments/31-disk-full](experiments/31-disk-full/) (`e1` to `e6`, `lib.sh`).
+**Status: decided on 2026-12-16 ([D155](../decisions/D155-folders-sized-to-set-aside-space.md)): option 4(a), with one change.** The owner chose it as explained to them: at sign-in the folder is given all the free space above the system reserve (so that the free space it reports is the disk's real figure), not grown in small steps; the steps remain the way space freed elsewhere reaches an open folder. Not built yet. The rest of this file is the design study of 2026-12-16 as written for that choice. Every claim is marked **verified** (with its source or the experiment that shows it), **recalled** (from memory, not checked) or **inferred** (reasoned, not tested). The experiments' scripts and raw outputs are in [experiments/31-disk-full](experiments/31-disk-full/) (`e1` to `e6`, `lib.sh`).
 
 ## The short answer
 
