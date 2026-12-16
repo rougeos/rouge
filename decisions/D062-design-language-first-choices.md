@@ -85,3 +85,12 @@ Decided by the owner, after using the first components in the canvas.
 What is still open: the scale itself (how many sizes and which heights), which the owner settles from a canvas entry that lines every control up at each size.
 
 Cost accepted: components that looked right at the reference app's own sizes change size, and the size names a developer writes change before anything is released.
+
+## Refinement, 2026-12-16: the control scale is 20 / 24 / 28
+
+The owner chose the scale after seeing three candidates side by side in the canvas (22 / 26 / 32, nearest the reference app; 20 / 24 / 28, the heights measured on current macOS; 16 / 20 / 28, classic macOS): "For the sizes: let's do the macOS sizes of 20/24/28, with the 20 controls at font 12px."
+
+- Small, regular and large controls are 20, 24 and 28 pt high. Text is 12 pt at small; regular and large keep the candidate's 13 and 14 pt.
+- The same message asked for a correction: "the checkboxes and radio controls look too big at regular and large, so we need to fix that." Their boxes (16 and 18 pt in the candidate as drawn) are to be reduced, measured against the platform's own checkbox and radio at each control size.
+- The reason given is the choice of the macOS sizes; no further reason was given. It fits D63 (behaviour follows the classic macOS guidelines) and D74 (our own look, on every platform).
+- The other two candidates leave the code and the canvas.
