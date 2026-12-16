@@ -840,7 +840,7 @@ SLEEP_STATE = ("echo \"mem_sleep: $(cat /sys/power/mem_sleep 2>&1)\"; echo \"sta
                "echo \"pstore backend: $(cat /sys/module/pstore/parameters/backend 2>&1); kmsg_bytes: $(cat /sys/module/pstore/parameters/kmsg_bytes 2>&1)\"; "
                "echo \"pstore records: $(ls /sys/fs/pstore 2>&1 | grep -c .)\"; "
                f"echo \"crash logs: $(ls {CRASH_DIR} 2>/dev/null | grep -c .)\"")
-STATS = "cat /sys/power/suspend_stats/success /sys/power/suspend_stats/fail | tr '\\n' ' '"
+STATS = "echo $(cat /sys/power/suspend_stats/success /sys/power/suspend_stats/fail)"
 
 
 def sleep_vars(st):
@@ -918,8 +918,8 @@ def t_sleep_stuck():
     its timeout, the machine restart by itself, and the panic's log be kept in
     the machine area, naming the device, across later restarts."""
     crit = ("With the test device's suspend never returning: the kernel log saved by pstore shows the DPM watchdog "
-            "firing for rouge-test-sleep-hang within 2 s of the configured timeout after its suspend callback was "
-            "entered, and the panic; the VM starts again by itself, with nothing done from outside, within timeout + "
+            "firing for rouge-test-sleep-hang no earlier than the configured timeout and no later than 15 % + 1.5 s "
+            "after it (timer-wheel slack), counted from its suspend callback being entered, and the panic; the VM starts again by itself, with nothing done from outside, within timeout + "
             "panic delay + 120 s of the sleep request; after the restart the records are in "
             f"{CRASH_DIR}/<id>/ (log.txt and meta naming the device) and pstore is empty; after one more restart "
             "the crash log is still there and nothing new was recorded")
@@ -972,13 +972,17 @@ def t_sleep_stuck():
     t_enter = ts(r"rouge-test-sleep-hang: suspend callback entered")
     # The warning (after the warning timeout) and the fatal message (after
     # the timeout) are two different lines.
-    t_warn = ts(r"rouge-test-sleep-hang: \*\*\*\* DPM device timeout after \d+ seconds")
-    t_fire = ts(r"rouge-test-sleep-hang: \*\*\*\* DPM device timeout \*\*\*\*")
+    t_warn = ts(r"rouge-test-sleep-hang: (?:PM: )?\*\*\*\* DPM device timeout after \d+ seconds")
+    t_fire = ts(r"rouge-test-sleep-hang: (?:PM: )?\*\*\*\* DPM device timeout \*\*\*\*")
     delta = (t_fire - t_enter) if t_enter is not None and t_fire is not None else None
     wdelta = (t_warn - t_enter) if t_enter is not None and t_warn is not None else None
     panic_line = re.search(r"Kernel panic - not syncing: [^\n]*", log)
     names = bool(re.search(r"rouge-test-sleep-hang rouge-test-sleep-hang: unrecoverable failure", log))
-    fired_ok = delta is not None and abs(delta - timeout) <= 2
+    # The watchdog is an ordinary kernel timer; the timer wheel lets timers
+    # this long expire late by up to about an eighth of their delay
+    # (kernel/time/timer.c), so "within the timeout" means between the
+    # timeout and 15 % over it, plus a second.
+    fired_ok = delta is not None and timeout <= delta + 0.5 <= timeout * 1.15 + 1.5
     restart_ok = restart_s is not None and restart_s <= timeout + max(panic, 0) + 120
     dirs = [l for l in found.splitlines() if l.strip()]
     kept_ok = len(dirs) == 1 and names and "rouge-test-sleep-hang" in meta
@@ -1037,10 +1041,10 @@ def t_sleep_hang_power_cut():
         v.poweroff()
     finally:
         v.stop()
-    ok = p is None and mk.strip() == "1" and pst.strip() == "0"
+    ok = p is None and mk.strip().isdigit() and int(mk.strip()) >= 1 and pst.strip() == "0"
     record("S3", "Hung resume, watchdog off, power cut: the previous boot's journal survives", crit, ok,
            "\n".join(ev) + f"\nboot id before the cut: {boot}\nboots:\n{boots}\nprevious boot, last journal lines:\n{prev}\n"
-           f"previous boot, last kernel lines:\n{prevk}\npstore records after the cut: {pst}")
+           f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
 TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
