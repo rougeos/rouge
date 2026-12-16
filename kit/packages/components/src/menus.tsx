@@ -7,19 +7,36 @@
 // Up and Down move, Home and End jump, typing a label's first letters moves to it, Return and
 // Space choose, Escape, Tab and a press outside close. Focus goes into the popup when it opens
 // and back to the trigger when it closes.
-import { useId, useRef, useState, type ReactNode } from "react";
+//
+// Submenus, as AppKit's menus behave (measured in the macOS test VM, an NSMenu driven by
+// synthetic pointer and key events; build/comp/vm/subprobe.swift):
+//   - An item with a submenu opens it 200 ms after it is highlighted, by the pointer (resting or
+//     still moving: AppKit opened it 207 to 215 ms after the pointer arrived, either way) or by
+//     the arrow keys. A press on it, Right (the end direction), Return or Space open it at once
+//     with its first item highlighted and the keys in it.
+//   - The submenu's first row lines up with its item; it opens at the menu's end edge and flips
+//     to the start edge where the window has no room.
+//   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
+//     its way to the submenu: each move inside the triangle between the last point and the
+//     submenu's near edge keeps it open for 450 ms (AppKit closed it 420 to 500 ms after the
+//     pointer left the item, when the pointer was slow or stopped; a move at a normal speed
+//     reached it). A move out of the triangle closes it at once, as AppKit did (27 ms).
+//   - While the pointer is in the submenu, its item stays highlighted.
+//   - Left (the start direction) closes the submenu and gives the keys back to the menu; Escape
+//     and Tab close every level; typing selects inside the submenu as in the menu.
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
-import { check, chevronDown, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
+import { check, chevronDown, chevronRight, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced, useInPreview } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { formatShortcut } from "./shortcut-notation.ts";
 
-/** One line of a menu: an item, a separator or a group's label. */
+/** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
 export type MenuEntry =
-  | { value: string; label: string; icon?: IconData; shortcut?: string; disabled?: boolean; checked?: boolean; destructive?: boolean }
+  | { value: string; label: string; icon?: IconData; shortcut?: string; disabled?: boolean; checked?: boolean; destructive?: boolean; submenu?: MenuEntry[] }
   | { separator: true }
   | { group: string };
 
@@ -50,8 +67,27 @@ const Shortcut = tiwi.text`ms-8 shrink-0 text-secondary`;
 const Slot = tiwi.view`flex items-center justify-center size-3.5 shrink-0 ${{ at: { lead: "me-2", trail: "ms-3 text-secondary" } }}`;
 const Separator = tiwi.view`h-[0.5px] mx-3.5 my-1 bg-line-1`;
 const GroupLabel = tiwi.text`ps-3.5 pe-3.5 pt-1.5 pb-1 text-tertiary`;
+// What a submenu is placed against: a zero-height line along its item's top, 4.5 pt above it and
+// as wide as the surface (the row's 4 pt inset and the 0.5 pt edge each side), so the submenu
+// opens at the surface's end edge (or, flipped, its start edge) with its first row on the item.
+const SubAnchor = tiwi.view`absolute h-0`;
 
 const TYPEAHEAD_MS = 1000;
+/** An item's submenu opens this long after the item is highlighted (AppKit: 207 to 215 ms). */
+export const SUBMENU_OPEN_MS = 200;
+/** On the way to an open submenu, another item takes over after this long (AppKit: 420 to 500 ms). */
+export const SUBMENU_GRACE_MS = 450;
+
+type Pt = [number, number];
+/** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
+function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
+  const near = r[0] >= a[0] ? r[0] : r[0] + r[2];
+  const b: Pt = [near, r[1]], c: Pt = [near, r[1] + r[3]];
+  const side = (p1: Pt, p2: Pt, p3: Pt) => (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1]);
+  const d1 = side(p, a, b), d2 = side(p, b, c), d3 = side(p, c, a);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
 
 interface ListProps {
   entries: MenuEntry[];
@@ -67,32 +103,102 @@ interface ListProps {
   onPick: (value: string) => void;
   onClose: () => void;
   testID?: string;
+  /** A submenu: Left gives the keys back to the menu it came from. */
+  onBack?: () => void;
+  /** A submenu: the pointer came into it. */
+  onPointerInside?: () => void;
+  /** A submenu: where it puts its key handler for the menu above, which keeps the focus and
+   *  passes the keys on while the submenu has them. */
+  keysTo?: { current: ((e: KeyDownEvent) => void) | null };
+  /** The surface, for the menu above to read where it is. */
+  surfaceRef?: { current: any };
+  /** Previews only: this item's submenu shows. */
+  openSubmenu?: string;
 }
 
-/** The popup: a modal overlay with the rows, the highlight and the keys. */
-function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID }: ListProps) {
+/** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
+function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID, onBack, onPointerInside, keysTo, surfaceRef, openSubmenu }: ListProps) {
   const items = entries.filter(isItem);
   const enabled = items.filter((i) => !i.disabled);
-  const [hi, setHi] = useState<string | null>(initial ?? null);
+  const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
+  const [sub, setSub] = useState<{ value: string; keys: boolean } | null>(openSubmenu ? { value: openSubmenu, keys: false } : null);
   const typed = useRef({ text: "", at: 0 });
   const icons = items.some((i) => i.icon);
   const checks = role === "listbox" || items.some((i) => i.checked !== undefined);
+  const subs = items.some((i) => i.submenu);
   const preview = useInPreview();
+  const lk = useAnchorKey(testID);
+  const subSurface = useRef<any>(null);
+  // The keys stay with the top menu's focused list; while a submenu has them (opened by the
+  // keys, or the pointer went into it) they are passed on to it.
+  const childKeys = useRef<((e: KeyDownEvent) => void) | null>(null);
+  const keysInSub = useRef(false);
+  // Timers and the pointer's way toward an open submenu.
+  const t = useRef({ open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null, pending: null as string | null, prev: null as Pt | null, toward: false });
+  useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
+
+  const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
+  const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
+  const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
+  const openSub = (v: string, keys: boolean) => { clearOpen(); clearGrace(); keysInSub.current = keys; setHi(v); setSub({ value: v, keys }); };
+  // Highlight an item (the pointer or the keys): another item's submenu closes at once, this
+  // one's opens after the delay.
+  const highlight = (v: string | null) => {
+    clearGrace();
+    clearOpen();
+    setHi(v);
+    if (sub && sub.value !== v) { setSub(null); keysInSub.current = false; }
+    const it = itemOf(v);
+    if (v && it?.submenu && !it.disabled && sub?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
+  };
+  const hoverRow = (v: string, over: boolean) => {
+    if (!over) {
+      if (sub) return; // the open submenu's item stays highlighted
+      clearOpen();
+      setHi((h) => (h === v ? null : h));
+      return;
+    }
+    keysInSub.current = false;
+    onPointerInside?.();
+    if (sub && sub.value !== v && t.current.toward) {
+      // On the way to the submenu: this item takes over only if the pointer stays out of it.
+      t.current.pending = v;
+      if (!t.current.grace) t.current.grace = setTimeout(() => { t.current.grace = null; highlight(t.current.pending); }, SUBMENU_GRACE_MS);
+      return;
+    }
+    highlight(v);
+  };
+  const onPointer = ({ x, y }: { x: number; y: number }) => {
+    const prev = t.current.prev;
+    t.current.prev = [x, y];
+    const r = subSurface.current ? native.rect(subSurface.current) : null;
+    t.current.toward = !!(prev && r && towardRect(prev, [x, y], r));
+    if (!t.current.toward && t.current.grace) { clearGrace(); highlight(t.current.pending); }
+  };
 
   const move = (by: number) => {
     if (!enabled.length) return;
     const at = enabled.findIndex((i) => i.value === hi);
     const next = at < 0 ? (by > 0 ? 0 : enabled.length - 1) : Math.min(enabled.length - 1, Math.max(0, at + by));
-    setHi(enabled[next].value);
+    highlight(enabled[next].value);
   };
   const onKey = (e: KeyDownEvent) => {
+    if (sub && keysInSub.current && childKeys.current) return childKeys.current(e);
+    const it = itemOf(hi);
     switch (e.key) {
       case "ArrowDown": return move(1);
       case "ArrowUp": return move(-1);
-      case "Home": return enabled.length && setHi(enabled[0].value);
-      case "End": return enabled.length && setHi(enabled[enabled.length - 1].value);
+      case "Home": return enabled.length && highlight(enabled[0].value);
+      case "End": return enabled.length && highlight(enabled[enabled.length - 1].value);
+      // The end and start directions: right and left while text runs left to right (Q86).
+      case "ArrowRight":
+        if (hi && it?.submenu && !it.disabled) openSub(hi, true);
+        return;
+      case "ArrowLeft":
+        return onBack?.();
       case "Enter":
       case " ":
+        if (hi && it?.submenu && !it.disabled) return openSub(hi, true);
         if (hi && enabled.some((i) => i.value === hi)) onPick(hi);
         else onClose();
         return;
@@ -102,18 +208,35 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
     }
     // Typing selects: the next enabled item whose label starts with what was typed within a second.
     const now = Date.now();
-    const t = typed.current;
-    t.text = now - t.at < TYPEAHEAD_MS ? t.text + e.key.toLowerCase() : e.key.toLowerCase();
-    t.at = now;
+    const ty = typed.current;
+    ty.text = now - ty.at < TYPEAHEAD_MS ? ty.text + e.key.toLowerCase() : e.key.toLowerCase();
+    ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
-    const order = [...enabled.slice(at + (t.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (t.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => i.label.toLowerCase().startsWith(t.text));
-    if (found) setHi(found.value);
+    const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
+    const found = order.find((i) => i.label.toLowerCase().startsWith(ty.text));
+    if (found) highlight(found.value);
   };
 
+  if (keysTo) keysTo.current = onKey;
+  const subItem = sub ? itemOf(sub.value) : undefined;
   return (
-    <Surface overlay={preview ? { ...overlay, modal: false } : overlay} onDismiss={onClose} role={role} aria-label={label} testID={testID} style={minWidth ? { min_w: minWidth } : undefined}>
-      <view focusable keys={["ArrowDown", "ArrowUp", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]} onKeyDown={onKey} className="flex flex-col">
+    <Surface
+      ref={surfaceRef}
+      measure={!!surfaceRef}
+      overlay={preview ? { ...overlay, modal: false } : overlay}
+      onDismiss={overlay.modal ? onClose : undefined}
+      onPointerMove={sub ? onPointer : undefined}
+      role={role}
+      aria-label={label}
+      testID={testID}
+      style={minWidth ? { min_w: minWidth } : undefined}
+    >
+      <view
+        focusable={!keysTo}
+        keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
+        onKeyDown={keysTo ? undefined : onKey}
+        className="flex flex-col"
+      >
         <IconContext.Provider value={{ size: 14, stroke: 1.75 }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
@@ -127,26 +250,44 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
                 aria-label={e.label}
                 aria-selected={role === "listbox" ? on : undefined}
                 aria-checked={role === "menu" && e.checked !== undefined ? on : undefined}
+                aria-haspopup={e.submenu ? "menu" : undefined}
+                aria-expanded={e.submenu ? sub?.value === e.value : undefined}
                 highlighted={hi === e.value && !e.disabled}
                 disabled={e.disabled}
                 focusable={false}
-                onHoverChange={(over: boolean) => {
-                  if (over && !e.disabled) setHi(e.value);
-                  else if (!over) setHi((h) => (h === e.value ? null : h));
-                }}
-                onPress={e.disabled ? undefined : () => onPick(e.value)}
-                testID={testID && `${testID}-${e.value}`}
+                onHoverChange={(over: boolean) => { if (!e.disabled) hoverRow(e.value, over); else if (over) highlight(null); }}
+                onPress={e.disabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
+                testID={`${lk}-${e.value}`}
               >
                 {icons ? <Slot $at="lead">{e.icon ? <Icon icon={e.icon} /> : null}</Slot> : null}
                 <Label>{e.label}</Label>
                 <Spacer />
                 {e.shortcut ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : null}
                 {checks ? <Slot $at="trail">{on ? <Icon icon={check} /> : null}</Slot> : null}
+                {subs ? <Slot $at="trail">{e.submenu ? <Icon icon={chevronRight} /> : null}</Slot> : null}
+                {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : null}
               </Row>
             );
           })}
         </IconContext.Provider>
       </view>
+      {sub && subItem?.submenu ? (
+        <MenuList
+          key={`${sub.value}${sub.keys ? "-keys" : ""}`}
+          entries={subItem.submenu}
+          label={subItem.label}
+          role="menu"
+          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: 0, fit: true, restore: false }}
+          initial={sub.keys ? subItem.submenu.filter(isItem).find((i) => !i.disabled)?.value ?? null : null}
+          keysTo={childKeys}
+          onPick={onPick}
+          onClose={onClose}
+          onBack={() => { keysInSub.current = false; setSub(null); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); keysInSub.current = true; setHi(sub.value); }}
+          surfaceRef={subSurface}
+          testID={`${lk}-${sub.value}-menu`}
+        />
+      ) : null}
     </Surface>
   );
 }
@@ -170,12 +311,14 @@ export interface MenuProps {
   align?: "start" | "center" | "end";
   /** Previews only: open. */
   defaultOpen?: boolean;
+  /** Previews only: open, with this item's submenu showing. */
+  defaultSubmenu?: string;
   testID?: string;
 }
 
 /** A button that opens a menu of actions below it. */
-export function Menu({ trigger, entries, label, onAction, align = "start", defaultOpen, testID }: MenuProps) {
-  const [open, setOpen] = useState(!!defaultOpen);
+export function Menu({ trigger, entries, label, onAction, align = "start", defaultOpen, defaultSubmenu, testID }: MenuProps) {
+  const [open, setOpen] = useState(!!defaultOpen || !!defaultSubmenu);
   const key = useAnchorKey(testID);
   return (
     <>
@@ -188,6 +331,7 @@ export function Menu({ trigger, entries, label, onAction, align = "start", defau
           overlay={{ anchor: key, side: "bottom", align, gap: 2, modal: true, fit: true }}
           onPick={(v) => { setOpen(false); onAction(v); }}
           onClose={() => setOpen(false)}
+          openSubmenu={defaultSubmenu}
           testID={`${key}-menu`}
         />
       ) : null}

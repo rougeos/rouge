@@ -14,6 +14,16 @@ const MENU: MenuEntry[] = [
   { value: "duplicate", label: "Duplicate" },
   { value: "delete", label: "Delete", destructive: true },
 ];
+const ARRANGE: MenuEntry[] = [
+  { value: "front", label: "Bring to Front" },
+  { value: "align", label: "Align", submenu: [
+    { value: "start", label: "Start Edges" }, { value: "centre", label: "Centres" }, { value: "end", label: "End Edges" },
+    { value: "top", label: "Top Edges" }, { value: "bottom", label: "Bottom Edges" },
+  ] },
+  { value: "distribute", label: "Distribute", submenu: [{ value: "h", label: "Horizontally" }, { value: "v", label: "Vertically" }] },
+  { value: "group", label: "Group" },
+  { value: "lock", label: "Lock" },
+];
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
 
 function Out({ id, v }: { id: string; v: unknown }) {
@@ -45,6 +55,7 @@ function App() {
   const [sl, setSl] = useState(50);
   const [slEnd, setSlEnd] = useState(0);
   const [tk, setTk] = useState(2);
+  const [arr, setArr] = useState("");
   return (
     <view className="flex flex-col gap-3 p-6 bg-surface-1 w-full h-full">
       <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
@@ -80,6 +91,10 @@ function App() {
         <view className="w-[218px]"><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} ticksOnly value={tk} onChange={setTk} /></view>
         <view className="w-24"><Slider testID="slider-off" label="Off" disabled defaultValue={0.5} /></view>
       </view>
+      <view className="flex flex-row items-center justify-between">
+        <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
+        <Menu testID="arr-edge" label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={(t) => <Button {...t}>Edge</Button>} />
+      </view>
       {dlg ? (
         <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>
           <TextInput testID="dlg-field" label="Name" defaultValue="Report" />
@@ -109,6 +124,7 @@ function App() {
         <Out id="out-slider" v={sl} />
         <Out id="out-slider-end" v={slEnd} />
         <Out id="out-ticks" v={tk} />
+        <Out id="out-arr" v={arr} />
       </view>
     </view>
   );

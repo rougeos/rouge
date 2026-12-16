@@ -357,6 +357,125 @@ def slider_checks(a):
     check("slider.disabled", "disabled" in (d.get("states") or []) and "slider-off-knob" not in focused(a), [d.get("states"), focused(a)])
 
 
+def submenu_checks(a):
+    """Submenus: the open delay, closing on another item, the safe triangle, the keys, the edge."""
+    o = window_rect(a.p.pid)
+    sub = "arr-menu-align-menu"
+    def at(id):
+        b = bounds(a, id)
+        return (o["x"] + b[0], o["y"] + b[1], b[2], b[3]) if b else None
+    def present():
+        return bool(find(a.tree(), sub))
+    click(a, "arr")
+    check("submenu.a11y", node(a, "arr-menu-align").get("role") == "menuitem" and "collapsed" in json.dumps(node(a, "arr-menu-align").get("states", [])),
+          [node(a, "arr-menu-align").get("role"), node(a, "arr-menu-align").get("states")])
+    # The pointer onto Align: the submenu opens 200 ms later, not before.
+    x, y, w, h = at("arr-menu-align")
+    pointer("move", int(x + 30), int(y + h / 2))
+    time.sleep(0.08)
+    early = present()
+    time.sleep(0.35)
+    check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
+    # Its first row lines up with its item; it opens at the menu's end edge.
+    mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2])) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    # Straight down to Distribute (away from the submenu): Align's closes at once.
+    dx, dy, dw, dh = at("arr-menu-distribute")
+    pointer("move", int(x + 30), int(dy + dh / 2))
+    time.sleep(0.12)
+    check("submenu.other-item-closes", not present(), present())
+    time.sleep(0.35)
+    check("submenu.other-opens", bool(find(a.tree(), "arr-menu-distribute-menu")), bool(find(a.tree(), "arr-menu-distribute-menu")))
+    # Back on Align, then diagonally toward its lower items across Distribute: it stays open,
+    # and a press in it chooses.
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    sx, sy, sw, sh = at(sub)
+    tx, ty = sx + 30, sy + sh - 20
+    ax, ay = x + w - 30, y + h / 2
+    for i in range(1, 11):
+        f = i / 10
+        pointer("move", int(ax + (tx - ax) * f), int(ay + (ty - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.1)
+    stayed = present()
+    pointer("click")
+    time.sleep(0.25)
+    check("submenu.safe-triangle", stayed and out(a, "arr") == "bottom", [stayed, out(a, "arr")])
+    # Stopping inside the triangle over Distribute: Distribute takes over after 450 ms.
+    click(a, "arr")
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    sx, sy, sw, sh = at(sub)
+    mx, my = ax + 12, dy + dh / 2
+    for i in range(1, 5):
+        f = i / 4
+        pointer("move", int(ax + (mx - ax) * f), int(ay + (my - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.2)
+    held = present()
+    time.sleep(0.5)
+    check("submenu.grace-then-closes", held and not present(), [held, present()])
+    # Away from the submenu (down and toward the start) across Distribute: closes at once.
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    opened = present()
+    for i in range(1, 5):
+        f = i / 4
+        pointer("move", int(ax - 40 * f), int(ay + (dy + dh / 2 - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.1)
+    check("submenu.away-closes", opened and not present(), [opened, present()])
+    key("Escape")
+    # Keys: Down to Align opens it after the delay; Right goes in at its first item; Down,
+    # Return chooses; Left gives the keys back; type-ahead inside; Escape closes every level.
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    time.sleep(0.3)
+    k_open = present()
+    key("Right")
+    key("Down")
+    key("Return")
+    check("submenu.keys-in-and-choose", k_open and out(a, "arr") == "centre" and not find(a.tree(), "arr-menu"), [k_open, out(a, "arr")])
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    key("Left")
+    gone = not present()
+    key("Down")
+    key("Down")
+    key("Return")
+    check("submenu.left-gives-keys-back", gone and out(a, "arr") == "group", [gone, out(a, "arr")])
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    typed("e")
+    key("Return")
+    check("submenu.type-ahead", out(a, "arr") == "end", out(a, "arr"))
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    key("Escape")
+    check("submenu.escape-closes-all", not find(a.tree(), "arr-menu"), bool(find(a.tree(), "arr-menu")))
+    # At the window's end edge the submenu opens at the menu's start edge.
+    click(a, "arr-edge")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - mb[0]) < 0.6, [mb, sb])
+    key("Escape")
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
@@ -547,6 +666,7 @@ def main():
 
         caret_checks(a)
         slider_checks(a)
+        submenu_checks(a)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

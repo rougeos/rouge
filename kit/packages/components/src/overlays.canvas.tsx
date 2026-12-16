@@ -39,6 +39,40 @@ export const MenuEntryOpen = entry("Menu", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 480] });
 
+const ARRANGE: MenuEntry[] = [
+  { value: "front", label: "Bring to Front", shortcut: "Mod+Shift+]" },
+  { value: "back", label: "Send to Back", shortcut: "Mod+Shift+[" },
+  { separator: true },
+  { value: "align", label: "Align", submenu: [
+    { value: "start", label: "Start Edges", icon: icons.alignLeft },
+    { value: "centre", label: "Centres", icon: icons.alignCenter },
+    { value: "end", label: "End Edges", icon: icons.alignRight },
+    { separator: true },
+    { value: "top", label: "Top Edges" },
+    { value: "bottom", label: "Bottom Edges" },
+  ] },
+  { value: "distribute", label: "Distribute", submenu: [
+    { value: "h", label: "Horizontally" },
+    { value: "v", label: "Vertically" },
+  ] },
+  { value: "lock", label: "Lock", disabled: true, submenu: [{ value: "x", label: "X" }] },
+  { separator: true },
+  { value: "group", label: "Group", shortcut: "Mod+G" },
+];
+
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item; at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behaviour test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
+
+export const MenuSubmenu = entry("Menu: submenu", () => (
+  <Stage>
+    <Note>{SUBMENU_NOTE}</Note>
+    <Row $gap="4">
+      <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
+        trigger={(t) => <Button {...t}>Arrange</Button>} />
+    </Row>
+    <view className="h-[270px]" />
+  </Stage>
+), { group: "Components/Menu", size: [640, 560] });
+
 const SIZES = [
   { value: "small", label: "Small" },
   { value: "medium", label: "Medium" },
