@@ -107,7 +107,7 @@ A simple host app, built with the framework itself, that displays arbitrary comp
 - **Fake data:** helpers that give an entry what an app would give it: a throwaway SQLite database filled from a fixture, so live queries work as in an app (spec 10); fake time; delayed and failing requests, so loading and error states can be seen.
 - **Hot reload:** an edit to a component, its styling or an entry shows in place with state kept, as in any app on the framework.
 - **Snapshots:** one command renders every entry to images in light and dark without a visible window. The images are how agents review their own work, how a change is shown to the owner when they are away, and what the tests compare.
-- **Where it runs:** on the owner's Mac as an ordinary window, and headless in the Linux build machines. Running on macOS is therefore needed early, to the point of showing components; native text and accessibility on macOS stay a later step.
+- **Where it runs:** on Linux. The owner views it in a Linux virtual machine on their own computer (D61: it does not need to run on macOS); agents run it headless in the build machines. The canvas therefore comes with one command that starts it in the VM and shows its window on the host's screen, and it must pick up edits made to the source files on the host. A native macOS run comes with the macOS step.
 - **Rust components** appear in the canvas through the hybrid mechanism of section 6, once it exists.
 
 ## 9. Tests and conformance
@@ -154,11 +154,11 @@ In the OS image the framework is a BuildStream element like everything else of o
 1. **Skeleton:** the proof's code moved into this layout, the core separated from the Rune backend, the demo running on it, headless checks in place.
 2. **Design language:** tokens and the component inventory written down from the reference.
 3. **Styling:** the Tiwi form in TypeScript, from the running proof.
-4. **The canvas (D61),** running on the owner's Mac and headless on Linux, with the demo's pieces as its first entries.
+4. **The canvas (D61),** shown to the owner from a Linux VM and run headless by agents, with the demo's pieces as its first entries.
 5. **Components:** the first set, reviewed with the owner in the canvas.
 6. **The Rust interface:** a prototype of section 5 with `styled!`, then the owner's confirmation.
 7. **Hybrid:** a Rust component in a React tree.
-8. **macOS beyond showing components:** native text fields, the accessibility and scrolling work of section 10.
+8. **macOS:** the build, native text fields, the accessibility and scrolling work of section 10.
 9. **What the proof lacked:** overlays and windows, images, rich text.
 
 ## 13. Open

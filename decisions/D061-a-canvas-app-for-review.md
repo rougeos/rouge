@@ -34,7 +34,7 @@ The owner's words: "let's make sure we build a simple canvas host app that can d
 ## Costs and accepted consequences
 
 - The canvas is built early, before the component library, and becomes part of the framework's tooling that we maintain.
-- For the owner to use it, the framework must build and run on the owner's own machine (macOS) earlier than planned, at least well enough to show components. Native text and accessibility work on macOS is not brought forward by this.
+- The owner uses it in a Linux virtual machine on their own computer. The orchestrator had first assumed it must run natively on macOS, which would have brought the macOS build forward; the owner corrected this the same day: "We can run it in a VM, it doesn't 100% need to run on macOS." So the macOS work keeps its place in the plan, and the canvas needs a way to show a Linux window on the owner's screen and to pick up edits made to the files on the host.
 - Components shown in the canvas need fake data that stands in for an app's database and services.
 
 ## Supersedes and superseded by
