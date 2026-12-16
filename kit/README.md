@@ -35,9 +35,12 @@ the working name are listed at the end of this page.
 
 ## Process model
 
-One Node process per app. The drawing loop runs on the main thread (macOS requires it) and
-blocks there; the app's JavaScript runs in a worker thread, so a busy script never stalls a
-frame. On Linux, with the native module built against the patched renderer
+One Node process per app, one JavaScript context. The drawing loop runs on the main thread
+(macOS requires it) and the app's JavaScript runs on the same thread: Node's event loop is run
+from inside the drawing loop, so the window never shows a state the app has not produced, and a
+busy script stalls drawing until it returns (docs/threads.md). The worker model, the app in a
+worker thread so a busy script never stalls a frame, is an option per app (`kit-react start
+--worker`) and what dev mode uses for now. On Linux, with the native module built against the patched renderer
 (`patches/rune/README.md`), the single-context variant runs the drawing loop on a thread of the
 native module's own and the app on the main thread, saving the second JavaScript context
 (`kit-react start --single`).
@@ -110,8 +113,8 @@ Not built or tested in this step; nothing in the build is Linux-only except behi
 
 - The native module builds as `libkit_node_host.dylib`; `build-addon.sh` copies it to
   `kit_node_host.node` on Darwin. napi-build already links with `-undefined dynamic_lookup`.
-- The two-context model is what AppKit needs (the drawing loop on the main thread); the
-  single-context variant is refused on macOS.
+- AppKit needs the drawing loop on the main thread, which both the default model and the
+  worker model keep; the single-context variant is refused on macOS.
 - `live-query` watches the database with `fs.watch`, which uses FSEvents on macOS; the proof
   needed no change to the React folder. (The kqueue watcher it mentions replaced inotify in a
   Rust demo, not here.)

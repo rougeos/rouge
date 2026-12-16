@@ -16,7 +16,8 @@ The native module (`crates/node-host`) exposes these to JavaScript (`packages/re
 
 | Call | Thread | What it does |
 | --- | --- | --- |
-| `run(title, width, height, backendArgs)` | main | Opens the window and runs the drawing loop; blocks until the window closes. |
+| `runHere(title, width, height, backendArgs, start, drain)` | main | The default model: opens the window and runs the drawing loop here, with the app's JavaScript on this same thread; Node's event loop is run from inside the drawing loop (docs/threads.md). Called from a tick before Node's loop has started. `start` loads the app once the window exists; `drain` is `process._tickCallback`. Blocks until the window closes. Events then go to the `connect` callback directly, on this thread. |
+| `run(title, width, height, backendArgs)` | main | The worker model: opens the window and runs the drawing loop; blocks until the window closes. |
 | `runOnThread(title, width, height, backendArgs)` | main | Linux only: starts the drawing loop on a thread of the module's own and returns, so the app's JavaScript can run on the main thread (the single-context variant; needs the patched renderer, `patches/rune/README.md`). |
 | `connect(onEvent)` | JS | Registers the event callback; waits up to 10 s for the window. Fails with the reason if the window could not start. |
 | `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |

@@ -13,6 +13,7 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod busy;
 mod icons;
 mod inspect;
 mod live;
@@ -91,6 +92,21 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_ops: 0,
 });
 
+/// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
+/// that asks for rows has its answer when `emit` returns, and does not wait.
+pub fn set_js_on_interface_thread(on: bool) {
+    rows::set_js_here(on);
+}
+
+/// JavaScript starts or ends a run on the interface thread (the busy watchdog, busy.rs).
+pub fn js_enter() {
+    busy::js_enter();
+}
+
+pub fn js_leave() {
+    busy::js_leave();
+}
+
 // ---------------------------------------------------------------------------------------------
 // The backend
 
@@ -156,6 +172,7 @@ fn run_loop(w: WindowSpec) {
     {
         eprintln!("kit: inspect socket {path}: {e}");
     }
+    busy::start_watchdog();
     set_start(Start::Ready);
     app.run();
     emit(Event::Closed);
@@ -228,7 +245,8 @@ impl Backend for RuneBackend {
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
             rows::applied(seq);
-            changed
+            // The app answered: a busy window is drawn as usual again.
+            changed | busy::answered()
         });
         Ok(())
     }

@@ -252,8 +252,10 @@ both still jump.
 
 ## Platforms
 
-The two-context model (drawing loop on the main thread, app in a worker) is the default
-everywhere. The single-context variant is Linux only, behind `cfg(target_os = "linux")` in
+The app's JavaScript runs on the interface thread by default, on every platform: the drawing
+loop on the main thread, Node's event loop run from inside it (docs/threads.md). The worker
+model (drawing loop on the main thread, app in a worker) is an explicit option per app, and
+still the one dev mode uses. The single-context variant is Linux only, behind `cfg(target_os = "linux")` in
 `kit-backend-rune` and `kit-node-host` and a platform check in the launcher. The inspect
 socket server is behind `cfg(unix)`. Nothing else in the crates is Linux-specific; see
 kit/README.md for what a macOS build needs.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Threading models compared on the same scripts (docs/lists.md, "Threading models"): the app's
-JavaScript in a worker (the default) and in Node's main thread with the drawing loop on a thread
-of the backend's own (`--single`, Linux). Runs inside a headless session (tests/lib/session.sh).
+"""Threading models compared on the same scripts (docs/threads.md): the app's JavaScript on the
+interface thread (the default), in a worker, and in Node's main thread with the drawing loop on a
+thread of the backend's own (`--single`, Linux). Runs inside a headless session (tests/lib/session.sh).
 
 Scripts, on tests/bench/threads/main.tsx:
   press      a click that changes state: time until the new state is in the core's tree
@@ -11,6 +11,8 @@ Scripts, on tests/bench/threads/main.tsx:
   text       typing into a controlled field: how long the field shows text the app's state does
              not hold yet (the field runs ahead), plain and during a 500 ms handler
   resize     the window's size changes: time until the layout follows
+  momentum-* a fling in the template list, the script stalling 50 or 500 ms in the middle of it
+  spinner-*  the same stalls with only a spinner turning
 Each reports the frames drawn meanwhile (their own work: update plus encode) and the load.
     tests/bench/threads.py [--repeat N] [--out FILE]"""
 import argparse, json, os, statistics, subprocess, sys, time
@@ -100,6 +102,34 @@ def s_stall(a, list_id):
     return out
 
 
+def s_later(a, n, scroll):
+    """A script that stalls n ms, 300 ms after a press (a timer), while the template list glides
+    after a fling (scroll) or while only the spinner turns: the longest time between frames, and
+    for the scroll the largest step of the list between two frames (a stalled momentum resumes
+    where it stopped, or jumps to where it would have been)."""
+    if not scroll:
+        a.action("spin")
+        time.sleep(0.3)
+    def run():
+        x, y = centre(a, f"later-{n}")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        if scroll:
+            lx, ly = centre(a, "tlist")
+            pointer("move", int(lx), int(ly))
+            pointer("swipe", 40, 6, 8)
+        time.sleep(2.0)
+        if not scroll:
+            a.action("spin")
+        return {}
+    out, rec = record(a, run)
+    if scroll:
+        offs = [l["offset"] for f in rec["frames"] for l in f["lists"] if l["id"] == "tlist"]
+        steps = [abs(b - c) for c, b in zip(offs, offs[1:])]
+        out.update(largest_step_px=round(max(steps), 1) if steps else None, travelled_px=round(offs[-1] - offs[0], 1) if offs else None)
+    return out
+
+
 def s_text(a, slow):
     """Typing into a controlled field: the field's own text (as drawn, from the accessibility tree)
     against the app's state (echoed in a text beside it)."""
@@ -142,8 +172,12 @@ def s_resize(a):
     return record(a, run)[0]
 
 
-def run_model(single):
-    a = App(bundle=BUNDLE, size="900x700", single=single, env={"KIT_LIST_TRACE": "1"})
+MODELS = {"interface": {"KIT_THREAD": "interface"}, "worker": {"KIT_THREAD": "worker"}, "single": {}}
+
+
+def run_model(model):
+    env = {"KIT_LIST_TRACE": "1", **MODELS[model]}
+    a = App(bundle=BUNDLE, size="900x700", single=model == "single", env=env)
     out = []
     try:
         a.wait_first_frame()
@@ -152,10 +186,12 @@ def run_model(single):
         for name, fn in (("press", lambda: s_press(a, "press")), ("slow-50", lambda: s_press(a, "slow-50")),
                          ("slow-500", lambda: s_press(a, "slow-500")), ("stall-react-list", lambda: s_stall(a, "rlist")),
                          ("stall-template-list", lambda: s_stall(a, "tlist")), ("text", lambda: s_text(a, False)),
-                         ("text-during-500", lambda: s_text(a, True)), ("resize", lambda: s_resize(a))):
+                         ("text-during-500", lambda: s_text(a, True)), ("resize", lambda: s_resize(a)),
+                         ("momentum-50", lambda: s_later(a, 50, True)), ("momentum-500", lambda: s_later(a, 500, True)),
+                         ("spinner-50", lambda: s_later(a, 50, False)), ("spinner-500", lambda: s_later(a, 500, False))):
             load = loadavg()[0]
             r = fn()
-            r.update(script=name, model="single" if single else "worker", load=load)
+            r.update(script=name, model=model, load=load)
             print(json.dumps(r), flush=True)
             out.append(r)
             a.inspect.idle(3)
@@ -168,10 +204,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(RESULTS, "threads.json"))
+    ap.add_argument("--models", default="interface,worker,single")
     args = ap.parse_args()
     build()
     out = []
     for _ in range(args.repeat):
-        for single in (False, True):
-            out += run_model(single)
+        for model in args.models.split(","):
+            out += run_model(model)
     json.dump(out, open(args.out, "w"), indent=1)

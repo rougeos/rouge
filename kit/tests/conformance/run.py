@@ -689,11 +689,66 @@ def t_lists():
         check(f"lists.{tab}.frame-times", all(times.values()), {s: (t, worst["scripts"][s]["over_budget"]) for s, t in times.items()})
 
 
-TESTS = {"motion": t_motion, "lists": t_lists, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_busy():
+    """The busy state (docs/threads.md): a handler that blocks for 3 s (tests/bench/threads).
+    The app's not answering is noticed within the limit, through an inspect request answered off
+    the interface thread, and ends when the handler returns, with its new state shown. With the
+    app on the interface thread (the default), no frame is drawn while it is stuck: the window
+    keeps its last frame and shows nothing the app has not produced. With the app in a worker
+    (KIT_THREAD=worker), a jump in the React list during the handler waits for rows past the
+    limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "threads.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    model = os.environ.get("KIT_THREAD") or "interface"
+    a = App(bundle=bundle, size="900x700", n=6)
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        ins = a.inspect
+        limit = ins.call("busy")["limit_ms"]
+        before = find(a.tree(), "count").get("label")
+        ins.call("lists", record=True)
+        x, y = centre(a, "slow-3000")
+        pointer("move", int(x), int(y))
+        t0 = time.time() * 1000
+        pointer("click")
+        if model == "worker":
+            time.sleep(0.2)
+            ins.call("scroll", id="rlist", y=150000)  # rows the app cannot give for 3 s
+        noticed, shown, t = None, False, time.time()
+        while time.time() - t < 8:
+            b = ins.call("busy")
+            if b["busy"] and noticed is None:
+                noticed = round(time.time() * 1000 - t0)
+            shown |= bool(b["shown"])
+            if noticed is not None and not b["busy"]:
+                break
+            time.sleep(0.05)
+        ins.idle(5)
+        rec = ins.call("lists", record=False)
+        b = ins.call("busy")
+        after = find(a.tree(), "count").get("label")
+        stall = b["stalls"][-1] if b["stalls"] else None
+        during = [round(f["at"] - t0) for f in rec["frames"] if t0 + 150 < f["at"] < t0 + 2850]
+        seen = {"model": model, "limit_ms": limit, "noticed_after_ms": noticed, "stall": stall, "count": [before, after], "frames_while_stuck": during[:20]}
+        check("busy.noticed", noticed is not None and noticed <= limit + 600 + (200 if model == "worker" else 0), seen)
+        check("busy.answered", stall is not None and stall["ms"] >= 1800 and not b["busy"] and after != before, seen)
+        if model == "worker":
+            check("busy.drawn-busy", shown and not b["shown"], seen)
+        else:
+            check("busy.no-frame-while-stuck", not during, seen)
+    finally:
+        a.stop()
+
+
+TESTS = {"busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,lists,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,lists,busy,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

@@ -43,9 +43,14 @@ viewports either side, filled in over a few frames. Scrolling never runs the app
    applied to the real tree before the next frame, as always, and the small tree is dropped.
    A row built this way has the same key as it will have in the real tree, so it is not built
    again.
-4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default; a proposal,
-   see "Open"), the list stops waiting, shows the slots empty, logs it, and waits again once the
-   interface answers. Without it a script stuck in a loop would freeze the whole window.
+4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default), the list
+   stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
+   batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
+   whole window.
+5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
+   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
+   app, which answers before the call returns. The cost of rows is then the app's render time,
+   inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/VirtualList.tsx`, and the `rows` case in
@@ -212,9 +217,8 @@ list: compare a frame's own work between designs, and intervals only within one 
 
 ## Open
 
-- **The watchdog.** For now: wait up to 1 s, then show the slots empty and log it. Whether a
-  busy state in the list (a placeholder the app styles) should replace the empty slots, and the
-  number, are the owner's to decide.
+- **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
+  itself: the whole window, its last frame with a loader over it.
 - **How restricted a template row may be.** For now what a template cannot express is an error
   at its first render. `<VirtualList>` stays public for rows a template cannot express.
 

@@ -1668,6 +1668,7 @@ dependencies = [
  "kit-core",
  "kit-web",
  "kit-web-cef",
+ "libc",
  "napi",
  "napi-build",
  "napi-derive",

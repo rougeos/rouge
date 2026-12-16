@@ -139,6 +139,10 @@ impl Inspector for RuneInspector {
         Ok(crate::rows::report(record))
     }
 
+    fn busy(&self) -> Result<Value, String> {
+        Ok(crate::busy::report())
+    }
+
     fn scroll(&self, id: &str, y: f32, glide_ms: Option<f32>) -> Result<(), String> {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let key = id.to_string();

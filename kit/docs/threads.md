@@ -1,0 +1,243 @@
+# Where the app's JavaScript runs
+
+How the framework places the app's JavaScript and the drawing loop on threads, what each model
+costs and gives, and what the window shows when a script is stuck (specs/13-app-framework.md,
+section 4; Q85).
+
+## The models
+
+| Model | Drawing loop | App's JavaScript | How to ask for it |
+| --- | --- | --- | --- |
+| **Interface thread** (default) | the process's main thread | the same thread: Node's event loop is run from inside the drawing loop | nothing; `launch({ thread: "interface" })` |
+| Worker | the main thread | a worker thread with its own event loop | `kit-react start --worker`, `launch({ thread: "worker" })`, `KIT_THREAD=worker` |
+| Single context (Linux, comparison only) | a thread of the native module's own | Node's main thread | `kit-react start --single` |
+
+The owner's decision for the trial (2026-12-15): "Let's try on the UI thread for now." The
+interface cannot run ahead of the app by construction; the worker model stays available as an
+explicit option per app.
+
+Dev mode (`kit-react dev`, the canvas) still runs the app in a worker: Vite runs there, and its
+module runner would have to talk to the interface thread across threads first (below, "Not done
+yet").
+
+## The interface-thread model
+
+`crates/node-host/src/here.rs`, `packages/react/node/launch.mjs`.
+
+1. The launcher calls `runHere(title, width, height, args, start, drain)` while the main script
+   runs. Node's own event loop has not started then (`performance.nodeTiming.loopStart` is -1,
+   checked), and never starts: the drawing loop takes the thread, and Node's loop is run from
+   inside it. Running Node's loop from inside one of its own callbacks would skip the handles
+   the outer run had taken (libuv's `uv_run` is not reentrant), hence the check.
+2. A watcher thread (`kit-node-loop`) waits on the loop's own descriptor (`uv_backend_fd`: an
+   epoll set on Linux, a kqueue on macOS, read with `select` there) for at most the next timer
+   (`uv_backend_timeout`). When it fires it asks the interface thread, through the backend's
+   task queue, to run Node's loop once without blocking (`uv_run(UV_RUN_NOWAIT)`) and then the
+   pending ticks and promise reactions (`process._tickCallback`: the call is nested inside the
+   launcher's, so Node does not drain them itself). It sleeps until that is done, then waits
+   again with the new timeout. Timers, I/O, `setImmediate`, worker messages and thread-safe
+   functions all arrive this way. Electron runs Node inside Chromium's loop the same way.
+3. Events go to the app's callback directly, on the interface thread, at the moment the backend
+   emits them, followed by the ticks and promise reactions they leave. The batch the app commits
+   in answer is queued before the backend's next frame. An event emitted while JavaScript is
+   running below (a native call the app made) or from another thread is queued and delivered
+   when JavaScript returns, in order.
+4. Rows: a list that lacks a row emits `rows` and the answer is in the queue when the call
+   returns. The same code path as the worker model's wait, with nothing to wait for.
+5. Each run of Node's loop is bounded (16 turns while work is due at once), so a script that keeps
+   scheduling work cannot keep a frame from being drawn between turns.
+
+What it changes for app code: nothing in the interfaces. A handler that takes 50 ms holds the
+drawing for 50 ms: no frame, no spinner, no momentum during it.
+
+## Busy state
+
+Owner (2026-12-15): "Let's have a busy state for the whole window ... when you restart the
+system and it tries to reopen Windows, it shows a snapshot of the previous window with a loader
+on top, so we can do something like that."
+
+Rule: when the app has not answered for a set time, the window shows its last drawn frame with a
+loader over it and takes no input until the app answers. Never empty slots, and never stale
+content presented as live.
+
+The limit is `KIT_BUSY_MS`, 1000 ms by default: a proposal. Shorter stalls stay what they are,
+a pause; a loader that flashes for 300 ms would be worse than the pause.
+
+### Who draws it
+
+The thread that is stuck cannot draw, so who draws the loader depends on the model.
+
+- **App on the interface thread (the default).** A stuck script holds the thread that draws. No
+  frame is drawn while it runs, so the window cannot show a state the app has not produced, or an
+  empty slot. The window's last frame stays on screen, because the compositor or window server
+  holds its buffer, and input waits in the queue. Someone outside the stuck thread must draw the
+  loader:
+  - **On our OS, the compositor.** It already holds the window's last buffer. It pings the
+    window, and the app answers from the interface thread. The ping is the one every Wayland
+    client already answers: `xdg_wm_base.ping`, with `pong`. A client's toolkit answers it while
+    it dispatches the display's events, and in this model that happens on the interface thread
+    between scripts. If no `pong` comes within the limit, the compositor draws the held buffer
+    dimmed, with a loader over it, and keeps pointer and keyboard input from the window. The
+    focus does not move away; input typed meanwhile is dropped, not replayed. When the `pong`
+    comes, it removes the layer, and the app's next frame replaces the held one. The ping is
+    sent while the window has input focus or is visible and has a frame callback pending, every
+    500 ms, so a stuck window is noticed within the limit plus one interval. This is the
+    compositor's part of the shell work; nothing new is needed in the protocol, and the
+    framework needs no change for it. The note for the shell work is below.
+  - **On macOS, the system.** After about two seconds without the app taking events, the window
+    server shows the spinning cursor over the window, and the window keeps its last frame. No
+    dimming or loader is drawn. A watchdog thread could draw one through Core Animation, whose
+    animations run in the render server rather than on the app's threads. The main thread would
+    prepare, hidden, a layer over the window's content: a dim fill, and a ring with a rotation
+    animation. The watchdog would show it in an explicit `CATransaction` and flush. Core
+    Animation allows layers to be changed off the main thread this way, though AppKit's
+    layer-backed views do not promise it. Not built: it needs the renderer's window or a view of
+    our own beside the renderer's, and a test on the macOS machine. Through the renderer itself
+    it is not possible, because the renderer draws only on its own thread, which is the stuck
+    one.
+- **App in a worker.** The interface thread is free, and it draws the busy state itself.
+  Built in `crates/backend-rune/src/busy.rs`. When a list has waited for rows past the limit,
+  the window is drawn from the next frame with a dimmed layer over all of it and a turning ring
+  in the middle. The layer takes every pointer event. It stays until the app's next batch is
+  applied. This replaces the old one-second watchdog that showed the list's slots empty. The
+  frame in which the wait gave up still shows the empty slots, once: that frame is in the middle
+  of its layout and cannot add the layer. Not covered in this model: a stuck script that no list
+  waits for. Hover and press styles and the native text field then keep running ahead of the app,
+  as listed in "Where the interface runs ahead" below. Covering it needs the app to acknowledge
+  events (a count it returns with each batch).
+
+### What is built
+
+- `crates/backend-rune/src/busy.rs`:
+  - a watchdog thread (`kit-busy`) that notices a script running on the interface thread past
+    the limit, logs it, and logs when the app answers again;
+  - the worker model's busy layer;
+  - the inspect request `busy`, answered by the inspect interface's own threads. While a script
+    holds the interface thread it still answers, with `busy`, `since`, `js_running_ms`, `shown`,
+    `limit_ms`, and `stalls` (each period past the limit, with its start and length).
+- The conformance group `busy` (`tests/conformance/run.py`) uses a press whose handler blocks
+  for 3 s (`tests/bench/threads/main.tsx`). It checks that:
+  - the busy state is noticed within the limit;
+  - it ends when the handler returns, with the handler's new state shown;
+  - in the default model, no frame is drawn while the script is stuck;
+  - with `KIT_THREAD=worker`, a jump in the React list during the handler draws the window busy
+    until the app answers.
+
+### For the shell work: the compositor's part
+
+- Ping every mapped toplevel that has focus or is visible, every 500 ms (`xdg_wm_base.ping`
+  with a fresh serial). A client that has not answered with `pong` within the busy limit (1 s,
+  the same number as the framework's) is busy.
+- Draw a busy window as its last committed buffer, dimmed (the framework's own busy layer:
+  white at 55 % in light appearance, black at 35 % in dark), with a 28-point ring turning once
+  a second in the middle. Draw it at the compositor's frame rate, because the client draws
+  nothing.
+- While a window is busy, send it no pointer or keyboard events. Keep the focus. Do not queue
+  what the user typed: it is dropped. A close request from the window's title bar or the
+  shortcut offers to stop the app (a later decision).
+- On `pong`, stop drawing the layer. The client's next commit replaces the held buffer.
+- Apps that are not ours get the same treatment: it is the generic hung-window state, in the
+  manner of other desktops, drawn the way the owner described ("a snapshot of the previous
+  window with a loader on top").
+
+## What each model costs and gives
+
+Measured with `tests/bench/threads.py` on `tests/bench/threads/main.tsx`, in the Linux build
+machine (headless compositor, software painter, 900x700 at scale 1), one run per model, load
+average 0.9 to 1.4. "Gap" is the longest time between two drawn frames; "work" is a frame's own
+time (update and encode, median and worst), which in the interface model includes the app's
+JavaScript that ran in it.
+
+| Script | Interface thread (default) | Worker | Single context |
+| --- | --- | --- | --- |
+| A press that changes state: until the new state is in the tree | 26 ms; gap 8 ms | 24 ms; gap 6 ms | 23 ms; gap 16 ms |
+| A press with a 50 ms handler | 75 ms; gap 60 ms; work up to 53 ms | 50 ms; gap 53 ms | 55 ms; gap 54 ms |
+| A press with a 500 ms handler | 526 ms; gap 509 ms | 514 ms; gap 506 ms | 550 ms; gap 515 ms |
+| A jump in the React list during a 500 ms handler: until the list is drawn there | 433 ms; no blank frame | 430 ms (a 425 ms wait for rows); no blank frame | 436 ms; no blank frame |
+| The same in the template list | 407 ms (no frame at all until the handler returns) | 3 ms | 3 ms |
+| Typing: until the app holds the word; samples where the field and the app's state differ | 282 ms; 2 of 45 | 240 ms; 3 of 47 | 256 ms; 1 of 55 |
+| Typing during a 500 ms handler | 45 ms; 1 of 41 | 40 ms; 11 of 47 | 40 ms; 12 of 53 |
+| A window resize: until the layout follows | 28 ms | 28 ms | 24 ms |
+| A fling, the script stalling 50 ms in the middle | gap 115 ms | gap 107 ms | gap 99 ms |
+| A fling, stalling 500 ms in the middle | gap 522 ms (the list stops, then goes on where it stopped) | gap 110 ms (momentum goes on) | gap 86 ms |
+| A spinner, the script stalling 50 ms | gap 58 ms | gap 35 ms | gap 29 ms |
+| A spinner, stalling 500 ms | gap 520 ms (the spinner stops) | gap 24 ms | gap 36 ms |
+
+Lists in the interface model, same machine, 800x600, load 1.5 to 2.1
+(`tests/bench/lists.py`): no blank frame in any script. React list: a jump's frame work 16 ms
+median, 25 ms worst; a glide 2.5 ms median, 24 ms at the 95th percentile, 41 ms worst; a fling
+1.3 ms median, 22 ms worst; memory 161 to 233 MB. Template list: jump 6 ms median, 11 ms worst;
+glide 3 ms median, 11 ms worst; fling 1.2 ms median, 5 ms worst; 171 to 193 MB. These are the
+same as the worker model's within the noise of this machine (docs/lists.md).
+
+In short:
+
+- **Interface thread.** What it gives:
+  - every frame is drawn from a state the app has produced;
+  - rows come inside the frame that needs them, with no wait and no watchdog;
+  - one JavaScript context.
+
+  What it costs: any script holds the drawing for its whole length. That includes the app's own
+  long handlers, a slow commit and the garbage collector's pauses. Momentum, spinners and
+  transitions stop with it and go on afterwards. A stuck script freezes the window, which the
+  compositor then shows busy (above).
+- **Worker.** What it gives: drawing, motion and scrolling go on through a slow script.
+
+  What it costs:
+  - a second JavaScript context (about 10 MB);
+  - waits for rows, and everything in "Where the interface runs ahead" below;
+  - a stuck script is drawn busy only when a list waits for it.
+
+## Where the interface runs ahead of the app (worker model)
+
+With the app in a worker, the interface thread draws on its own between the app's batches.
+These are the places where a frame can show something the app's state does not hold yet. With
+the app on the interface thread, the app handles each event when it is emitted, on the thread
+that draws, so none of them can last: a script that is slow stops the drawing instead.
+
+One case is not settled. The renderer may draw one frame between an input event and the
+batch the app queued in answer to it. The renderer runs queued updates "in the next turn"
+(its words), and it was not checked whether a redraw can come first. The typing measurement
+above still sees the field and the app's state differ in 1 or 2 samples of about 45 in this
+model. Those samples come from the accessibility tree, which the renderer publishes apart from
+frames, so they do not show that a drawn frame differed either. A check per drawn frame, or a
+hook in the renderer to apply a batch inside the event's own turn, would settle it.
+
+The places:
+
+1. **Text fields.** The native editor shows typed text, the caret and the selection, and IME
+   composition, before the app's `onChangeText` has run. A controlled field that rejects or
+   reformats input shows the raw text first. Measured: 11 of 47 samples during a 500 ms
+   handler.
+2. **Hover and press styles** (`hover:`, `active:`, `focus:` variants) follow the pointer in the
+   backend, not the app's state.
+3. **Scrolling.** The offset, momentum and rubber band, and everything bound to the offset
+   (scroll-linked bindings, sticky headers), run in the backend. A list's rows are the one part
+   that waits for the app.
+4. **Layout on resize.** The window's new size is laid out from the last tree. A component that
+   renders differently by size in JavaScript catches up a commit later.
+5. **Appearance.** A light or dark switch re-resolves styles in the backend at once. Colours
+   the app computes itself follow a commit later.
+6. **Focus.** Tab and click move the focus in the backend before the app hears of it.
+7. **Native motion.** Springs, transitions and loops run to their targets while the app is
+   busy, and a change the app makes meanwhile retargets them only later.
+8. **Drag** (window and element drags the backend runs) and **text selection.**
+9. **Content the app computes from any of the above** (a label showing a field's length, an
+   item highlighted by hover state kept in JavaScript) lags the backend's part by one commit or
+   more.
+
+## Not done yet
+
+- **macOS.** `here.rs` builds for macOS. The watcher reads the kqueue with `select`, and the
+  drawing loop already runs on the main thread there. See the report of this change for what
+  was run.
+- **Dev mode and the canvas** run the app in a worker. For the interface model, Vite would
+  stay in a worker and the app would load its modules from it through Vite's module runner,
+  with a transport across threads (a `MessagePort`), so file watching and transforms never run
+  on the interface thread. Hot updates would arrive as messages and run on the interface
+  thread between frames.
+- **Input received during a stall** is delivered when the script returns: a click made while
+  the window looked stuck still lands. The compositor's busy state drops input on our OS. In
+  the framework, dropping it needs the renderer to tell when an event was received; it gives
+  no timestamps today.
+- **The worker model's busy state** covers only lists that wait for rows (above).

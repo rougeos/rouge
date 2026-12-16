@@ -8,8 +8,10 @@
 //! queued for the next frame as every batch is; this frame cannot change the tree in the middle
 //! of layout, so it builds the rows it needs from the batches not yet applied, kept in a small
 //! tree of their own ([`Late`]), which is dropped once the real tree has caught up. The wait has
-//! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and shows
-//! its empty slots, counted, until the interface answers again.
+//! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and the
+//! window is drawn busy (busy.rs) until the interface answers again. With the app's JavaScript
+//! on this thread (the default) `rows` is answered inside the call that emits it, and there is
+//! nothing to wait for.
 //!
 //! **Probe.** For each list the drawing thread knows its offset and viewport (from the scroll
 //! callback, called in every frame that scrolls, before the frame draws) and which rows were last
@@ -153,7 +155,18 @@ pub fn key(h: &Host, list: NodeId, i: usize) -> String {
     }
 }
 
+/// The app's JavaScript runs on this thread (node-host's `here.rs`): `rows` is answered inside
+/// the call that emits it, so there is nothing to wait for.
+static JS_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_js_here(on: bool) {
+    JS_HERE.store(on, std::sync::atomic::Ordering::Release);
+}
+
 fn wait_limit() -> Duration {
+    if JS_HERE.load(std::sync::atomic::Ordering::Acquire) {
+        return Duration::ZERO;
+    }
     static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     Duration::from_millis(*MS.get_or_init(|| std::env::var("KIT_ROWS_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1000)))
 }
@@ -224,8 +237,10 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
         return el;
     }
     if !answered {
-        eprintln!("kit: list {list}: the interface did not supply row {i} within {} ms; showing it empty", limit.as_millis());
+        // The window is drawn busy from the next frame until the app answers (busy.rs).
+        eprintln!("kit: list {list}: the interface did not supply row {i} within {} ms", limit.as_millis());
         BUSY.with(|b| b.borrow_mut().insert(list, req));
+        crate::busy::rows_unanswered(asked);
     }
     built(list, i, true);
     empty_slot(est)

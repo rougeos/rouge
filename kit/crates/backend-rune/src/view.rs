@@ -531,6 +531,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     for &c in &h.tree.root {
         root = root.child(build(h, c, &inh, env, flow))
     }
+    if crate::busy::shown() {
+        root = root.child(crate::busy::layer(env.dark));
+    }
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;
