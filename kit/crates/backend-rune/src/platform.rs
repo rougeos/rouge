@@ -1,5 +1,5 @@
 //! Where the host platform would substitute its own behaviour for ours
-//! (kit_core::backend::PlatformBehaviour), mapped onto the renderer's switches, and the window
+//! (kit_core::backend::PlatformBehavior), mapped onto the renderer's switches, and the window
 //! frame on macOS.
 //!
 //! On Linux the renderer's defaults are already ours, so `Own` changes nothing there; the calls
@@ -21,29 +21,29 @@
 //! content view under a transparent title bar with the traffic lights over our content; that
 //! waits for a frame of our own (`Chrome`, `.window_drag()` and borderless windows exist for it).
 
-use kit_core::backend::{Behaviour, PlatformBehaviour, ScrollPhysics};
+use kit_core::backend::{Behavior, PlatformBehavior, ScrollPhysics};
 use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx};
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta, WindowEvent};
 
 use crate::view::Host;
 
-pub(crate) fn apply(mut app: App<Host>, p: PlatformBehaviour) -> App<Host> {
+pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     rune::set_scroll_physics(match p.scroll_physics {
         ScrollPhysics::Classic => classic_scrolling(),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     });
-    if p.scrolling == Behaviour::Own {
+    if p.scrolling == Behavior::Own {
         app = app.trackpad_momentum(true);
         #[cfg(target_os = "macos")]
         {
             app = app.on_window_event(drop_os_momentum);
         }
     }
-    if p.text == Behaviour::Own {
+    if p.text == Behavior::Own {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
     }
-    if p.menus == Behaviour::Own {
+    if p.menus == Behavior::Own {
         app = app.in_window_popup_menus(true).on_popup_menu(dismiss_menu);
     }
     app.chrome(Chrome { full_size_content: false, ..Chrome::DEFAULT })

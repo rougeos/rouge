@@ -108,20 +108,15 @@ test("controls take their metrics from the one control scale", () => {
 });
 
 // Hover is allowed only here: the window controls' glyphs appear when the pointer is over the
-// group, as on macOS; and a row in a list highlights under the pointer (selection tracking, which
-// the owner allowed for rows in menus and lists): `hover:bg-*` on a template named `...Row`.
+// group, as on macOS. Nothing else reacts to the pointer (rows neither); menu items will, when
+// menus exist.
 const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/];
-// Known and reported, to be ruled on: the lists entry reveals a row's Delete button on hover.
-const HOVER_KNOWN = [/^const Delete = tiwi\.view`.*group-hover:scale-100/];
-const ROW_HOVER = /^\s*const \w+Row = tiwi\.view`[^`]*`;\s*$/;
 
 test("no hover change in the components or the apps", () => {
   const bad = [];
   for (const f of [...files(components), ...files(join(kit, "apps"))]) {
     if (HOVER_ALLOWED.some((r) => r.test(f))) continue;
     readFileSync(f, "utf8").split("\n").forEach((line, i) => {
-      if (f.endsWith("lists.canvas.tsx") && HOVER_KNOWN.some((r) => r.test(line.trim()))) return;
-      if (ROW_HOVER.test(line) && !/group-hover:/.test(line) && (line.match(/hover:[^\s`]+/g) ?? []).every((c) => /^hover:bg-/.test(c))) return;
       if (/(^|[\s"'`{:])(group-)?hover:/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${relative(kit, f)}:${i + 1}: ${line.trim()}`);
     });
   }

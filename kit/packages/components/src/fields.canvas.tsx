@@ -73,7 +73,7 @@ export const Shortcuts = entry("Keyboard shortcut", () => (
       { columnWidth: 130, labelWidth: 110 },
     )}
     <view className="flex flex-row items-center gap-1.5 mt-2">
-      <Text>Command palette</Text>
+      <Text>Command Palette</Text>
       <Shortcut shortcut="Mod+Shift+P" platform="mac" />
     </view>
   </view>

@@ -20,7 +20,7 @@ export const Switches = entry("Switch", () => (
       (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
       { columnWidth: 80 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4">The reference's switch. Pressed: no change. Moves on the toggle spring (0.25 s, bounce 0.3).</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4">Pressed: the track one rung darker (fill-5, or accent-active when on); the colour changes at once. The thumb moves on the toggle spring (0.25 s, bounce 0.3).</text>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
 
@@ -65,7 +65,7 @@ export const Settings = entry("In a settings list", () => (
     <view className="flex flex-col w-[360px]">
       {/* Settings that take effect at once are switches, each with its visible label as part
           of its target; a checkbox belongs to a form that is applied with a button. */}
-      {[["Wi-Fi", true], ["Bluetooth", false], ["Do not disturb", false], ["Show in menu bar", true]].map(([name, on]) => (
+      {[["Wi-Fi", true], ["Bluetooth", false], ["Do Not Disturb", false], ["Show in Menu Bar", true]].map(([name, on]) => (
         <view key={name as string} className="flex flex-col justify-center min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
           <Switch defaultChecked={on as boolean}>{name as string}</Switch>
         </view>

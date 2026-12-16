@@ -44,8 +44,8 @@ export const InvalidFocus = entry("Text input: invalid and focused", () => (
       ] as const).map(([name, ring]) => (
         <Column key={ring} $gap="2">
           <Text $weight="medium">{name}</Text>
-          <Wide><TextInput label={`Email, ${ring} ring`} value="name@example" invalid invalidRing={ring} forceState={["focus"]} /></Wide>
-          <Wide><TextInput label={`Email, ${ring} ring, not focused`} value="name@example" invalid invalidRing={ring} /></Wide>
+          <Wide><TextInput label={`Title, ${ring} ring`} value="Quarterly report" invalid invalidRing={ring} forceState={["focus"]} /></Wide>
+          <Wide><TextInput label={`Title, ${ring} ring, not focused`} value="Quarterly report" invalid invalidRing={ring} /></Wide>
         </Column>
       ))}
     </Row>

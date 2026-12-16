@@ -3,7 +3,7 @@ export { Row, Column, Text } from "./layout.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./Icon.tsx";
 export {
   Button, IconButton, ButtonGroup, ToolbarGroup, pressable,
-  type ButtonProps, type ButtonVariant, type IconButtonProps, type IconButtonVariant, type IconButtonRest, type PressableProps,
+  type ButtonProps, type ButtonVariant, type IconButtonProps, type IconButtonVariant, type PressableProps,
 } from "./Button.tsx";
 export { Switch, Checkbox, RadioGroup, SegmentedControl, type SwitchProps, type CheckboxProps, type RadioGroupProps, type RadioOption, type SegmentedControlProps, type SegmentOption } from "./toggles.tsx";
 export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from "./fields.tsx";

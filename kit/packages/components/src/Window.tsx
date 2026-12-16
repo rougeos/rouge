@@ -46,7 +46,7 @@ export interface WindowFrameProps {
   toolbar?: ReactNode;
   children?: ReactNode;
   onClose?: () => void;
-  onMinimise?: () => void;
+  onMinimize?: () => void;
   onZoom?: () => void;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   showGlyphs?: boolean;
@@ -55,15 +55,15 @@ export interface WindowFrameProps {
   testID?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimise, onZoom, showGlyphs, width = 480, height = 320, testID }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, width = 480, height = 320, testID }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const glyphs = over || !!showGlyphs;
-  const light = (kind: "close" | "minimise" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
+  const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
     const off = !active && !glyphs;
     return (
       <Hit role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
         <Light $inactive={off}>
-          {!off && kind !== "close" ? <Dim $step={kind === "minimise" ? "one" : "two"} /> : null}
+          {!off && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : null}
           {glyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : null}
         </Light>
       </Hit>
@@ -75,7 +75,7 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
       <Bar $toolbar={toolbar ? "yes" : "no"}>
         <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label="Window controls">
           {light("close", "Close", x, onClose)}
-          {light("minimise", "Minimise", minus, onMinimise)}
+          {light("minimize", "Minimize", minus, onMinimize)}
           {light("zoom", "Zoom", plus, onZoom)}
         </view>
         {toolbar ? (

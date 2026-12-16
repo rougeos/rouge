@@ -30,7 +30,7 @@ function App() {
     <view className="flex flex-col gap-3 p-6 bg-surface-1 w-full h-full">
       <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
       <view className="flex flex-row gap-2 items-center">
-        <Button testID="btn" onPress={() => setPresses((n) => n + 1)}>Press me</Button>
+        <Button testID="btn" onPress={() => setPresses((n) => n + 1)}>Press Me</Button>
         <Button testID="btn-default" variant="primary" isDefault onPress={() => setDefaults((n) => n + 1)}>Default</Button>
         <Button testID="btn-disabled" disabled onPress={() => setDisabled((n) => n + 1)}>Disabled</Button>
         <IconButton testID="icon-btn" icon={search} label="Search" onPress={() => setIcon((n) => n + 1)} />
@@ -38,7 +38,7 @@ function App() {
       </view>
       <view className="flex flex-row gap-4 items-center">
         <Switch testID="switch" label="Wi-Fi" checked={sw} onChange={setSw} />
-        <Checkbox testID="checkbox" checked={cb} onChange={setCb}>Remember me</Checkbox>
+        <Checkbox testID="checkbox" checked={cb} onChange={setCb}>Remember Me</Checkbox>
         <Checkbox testID="mixed" mixed>Some</Checkbox>
       </view>
       <RadioGroup testID="radios" label="Size" value={radio} onChange={setRadio} options={[{ value: "a", label: "Small" }, { value: "b", label: "Medium" }, { value: "c", label: "Large" }]} />

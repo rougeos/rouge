@@ -63,12 +63,14 @@ const ButtonFrame = tiwi.view`
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
   ${{
     variant: {
-      light: "text-secondary active:bg-fill-3 active:text-primary open:bg-fill-3 open:text-primary",
+      light: "text-secondary active:text-primary open:text-primary",
       base: "text-primary bg-fill-2 active:bg-fill-4 open:bg-fill-4",
       primary: "text-on-inverse bg-inverse active:bg-inverse/70 open:bg-inverse/70",
     },
-    rest: { none: "", fill: "bg-fill-1", ink: "text-primary" },
-    $defaultVariants: { variant: "base", rest: "none" },
+    // The light (borderless) button at rest (owner, 2026-12-15): the standard button's fill, as
+    // pre-Liquid Glass macOS gave toolbar buttons a shape; \`bare\` keeps the fill-less style.
+    fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
+    $defaultVariants: { variant: "base", fill: "none" },
   }}
 `;
 
@@ -84,15 +86,16 @@ export interface ButtonProps extends PressableProps {
   iconFilled?: boolean;
   /** The accessible name when the label is not plain text. */
   label?: string;
-  /** Resting look of the light variant, as IconButton's (a choice put to the owner). Default: none. */
-  rest?: IconButtonRest;
+  /** The light variant without its resting fill (the second style, kept until apps show which
+   *  one they need). */
+  bare?: boolean;
 }
 
-export function Button({ children, variant, size = "regular", pill, icon, iconFilled, label, rest, ...p }: ButtonProps) {
+export function Button({ children, variant, size = "regular", pill, icon, iconFilled, label, bare, ...p }: ButtonProps) {
   const forced = useForced(p.forceState);
   const m = useMetrics(size);
   return (
-    <ButtonFrame $variant={variant ?? (p.isDefault ? "primary" : undefined)} $rest={variant === "light" ? rest : "none"} style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
+    <ButtonFrame $variant={variant ?? (p.isDefault ? "primary" : undefined)} $fill={variant === "light" ? (bare ? "bare" : "yes") : "none"} style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
@@ -106,13 +109,9 @@ export function Button({ children, variant, size = "regular", pill, icon, iconFi
 // ---------------------------------------------------------------- IconButton
 
 export type IconButtonVariant = "light" | "base" | "primary" | "danger";
-/** How a borderless icon button looks at rest, with no hover (a choice put to the owner; see the canvas). */
-export type IconButtonRest = "none" | "fill" | "ink";
-
 const IconButtonFrame = tiwi.view`
   flex flex-row items-center justify-center shrink-0 corner-continuous
-  focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
-  active:bg-fill-3 open:bg-fill-3 open:text-primary
+  focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled open:text-primary
   ${{
     variant: {
       light: "text-tertiary active:text-secondary",
@@ -120,13 +119,11 @@ const IconButtonFrame = tiwi.view`
       primary: "text-on-accent bg-accent active:bg-accent-active open:bg-accent-active open:text-on-accent",
       danger: "text-danger active:bg-danger/15 open:bg-danger/15 open:text-danger",
     },
-    rest: {
-      none: "",
-      fill: "bg-fill-1",
-      ink: "text-primary",
-    },
-    selected: "text-primary bg-fill-2 active:bg-fill-4 open:bg-fill-4",
-    $defaultVariants: { variant: "base", rest: "none" },
+    // At rest (owner, 2026-12-15): the standard button's fill and state ladder; \`bare\` keeps
+    // the fill-less style. A checked toggle is one rung up.
+    fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
+    selected: "text-primary bg-fill-4 active:bg-fill-5 open:bg-fill-5",
+    $defaultVariants: { variant: "base", fill: "yes" },
   }}
 `;
 
@@ -143,19 +140,19 @@ export interface IconButtonProps extends PressableProps {
   checked?: boolean;
   /** A circle instead of the rounded square. */
   round?: boolean;
-  /** Resting look of the light and base variants (a choice put to the owner). Default: none. */
-  rest?: IconButtonRest;
+  /** Without the resting fill (the second style, kept until apps show which one they need). */
+  bare?: boolean;
 }
 
-export function IconButton({ icon, iconFilled, label, variant, size = "regular", checked, round, rest, ...p }: IconButtonProps) {
+export function IconButton({ icon, iconFilled, label, variant, size = "regular", checked, round, bare, ...p }: IconButtonProps) {
   const forced = useForced(p.forceState);
   const m = useMetrics(size);
-  const accentedRest = variant === "primary" || variant === "danger" ? "none" : rest;
+  const fill = variant === "primary" || variant === "danger" ? "none" : bare ? "bare" : "yes";
   return (
     <IconButtonFrame
       $variant={variant}
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
-      $rest={checked ? "none" : accentedRest}
+      $fill={fill}
       $selected={checked}
       {...pressable({ ...p, label, pressed: checked }, forced)}
     >

@@ -15,11 +15,10 @@ export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
 
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
-  [/ring uneven/, "pill and switch rings: the pinned renderer draws them uneven; fixed by the continuous-corners renderer commit, not pinned yet"],
-  [/^focus (light|dark) /, "the focus entry's ring measurement (ringOf) is new and reads wider than the ring on filled controls; being corrected"],
-  [/^focus--text-input-invalid-and-focused /, "an invalid field's danger border is still read as text ink; being corrected"],
-  [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner"],
-  [/^control-sizes--control-sizes .*"(Share|Search, C small)"/, "the classic scale's 16 pt small row: a 12 pt icon is not separated from an 11 pt label by textPart, and the placeholder offset differs at 11 pt"],
+  [/ring uneven/, "pill and switch rings drawn uneven by the pinned renderer; held once the continuous-corners renderer commit is pinned"],
+  [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
+  [/#size-[ABC]-small-text12-/, "the Control sizes entry's 12 / 16 comparison rows: 12 pt Inter in a 16 pt line sits 0.4 pt high, a finding for the owner's choice of small text; held once the small text is chosen (the comparison rows go) and, if 12, the line set so the cap height is centred"],
+  [/#size-C-small-(icon-label|field) /, "scale C's 16 pt small row: textPart does not separate a 12 pt icon from an 11 pt label, and the placeholder offset differs at 11 pt; held once the text checks measure from the font's cap height and baseline (the canvas control API's measure) instead of the ink band"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
 export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
@@ -97,26 +96,39 @@ export function ringOf(pic, box, ring, bg) {
   }
   if (bx1 < 0) return null;
   const mx = Math.round((bx0 + bx1) / 2), my = Math.round((by0 + by1) / 2);
-  const share = (p) => {
-    // How much of the pixel is ring, against the background: 1 at the ring's colour.
-    const full = dist(ring, bg);
-    return Math.max(0, Math.min(1, 1 - dist(p, ring) / full));
+  // How much of a pixel is ring: the pixel is the ring mixed with what is outside it (the
+  // background) or with what is inside it (the control's own fill, which may be close to the
+  // ring's colour: an accent fill, a dark button); the mix that explains the pixel best counts.
+  const mixShare = (p, other) => {
+    const d = [0, 1, 2].map((i) => ring[i] - other[i]), q = [0, 1, 2].map((i) => p[i] - other[i]);
+    const len = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+    if (len < 1) return { t: 0, r: Infinity };
+    const t = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / len));
+    const r = Math.hypot(...[0, 1, 2].map((i) => q[i] - t * d[i]));
+    return { t, r };
+  };
+  const shareIn = (p, fill) => {
+    const a = mixShare(p, bg), b = fill ? mixShare(p, fill) : { t: 0, r: Infinity };
+    return (b.r < a.r ? b : a).t;
   };
   const side = (x, y, dx, dy) => {
     // From one pixel outside the ring's bounds, inward: ring pixels, then the gap, then the shape.
+    const px = (i) => at(pic, x + dx * i, y + dy * i).slice(0, 3);
     let k = -1, cover = 0, best = Infinity, colour = null;
-    while (share(at(pic, x + dx * (k + 1), y + dy * (k + 1))) < 0.05 && k < 4) k++;
+    while (shareIn(px(k + 1), null) < 0.05 && k < 4) k++;
+    // What is inside the ring: the pixel 3 pt past where the ring starts (a 2 pt ring, then 1 pt in).
+    const fill = px(k + 1 + Math.round(3 * s));
     let n = 0;
     for (; n < 8 * s; n++) {
-      const p = at(pic, x + dx * (k + 1 + n), y + dy * (k + 1 + n));
-      const c = share(p);
+      const p = px(k + 1 + n);
+      const c = shareIn(p, fill);
       if (c < 0.05) break;
       cover += c;
       const d = dist(p, ring);
-      if (d < best) { best = d; colour = p.slice(0, 3); }
+      if (d < best) { best = d; colour = p; }
     }
     let gap = 0;
-    for (; gap < 6 * s; gap++) if (dist(at(pic, x + dx * (k + 1 + n + gap), y + dy * (k + 1 + n + gap)), bg) > 12) break;
+    for (; gap < 6 * s; gap++) if (dist(px(k + 1 + n + gap), bg) > 12) break;
     return { width: round(cover / s), gap: round(gap / s), colour };
   };
   const sides = [side(mx, by0 - 1, 0, 1), side(bx1 + 1, my, -1, 0), side(mx, by1 + 1, 0, -1), side(bx0 - 1, my, 1, 0)];
@@ -243,7 +255,7 @@ export function checkFolder(dir) {
       }
       for (const n of nodes(tree)) {
         const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
-        const what = `${slug.replace("components-", "")} ${mode} ${n.role} "${n.label ?? ""}" @${box.map(round).join(",")}`;
+        const what = `${slug.replace("components-", "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
         // Text buttons and segments: a label (wider than tall); icon buttons: square.
         const square = Math.abs(box[2] - box[3]) < 0.5;

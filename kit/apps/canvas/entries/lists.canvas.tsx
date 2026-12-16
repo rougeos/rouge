@@ -30,7 +30,7 @@ const initialTasks: Task[] = Array.from({ length: 2000 }, (_, i) => ({ id: i + 1
 
 // ------------------------------------------------------------------ a file row: icon, name, size, date
 
-const FileRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-3 hover:bg-fill-1`;
+const FileRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-3`;
 const Icon = tiwi.view`w-4 h-4 rounded-sm ${{ kind: { folder: "bg-accent", file: "bg-fill-4" } }}`;
 const Name = tiwi.text`text-xs text-primary grow truncate`;
 const Meta = tiwi.text`text-xs text-tertiary w-20`;
@@ -50,7 +50,7 @@ export const Files = entry("Template list: files", () => (
 
 // ------------------------------------------------------------------ a message row: avatar, two lines, unread dot
 
-const MessageRow = tiwi.view`flex flex-row items-center gap-3 h-14 px-3 hover:bg-fill-1`;
+const MessageRow = tiwi.view`flex flex-row items-center gap-3 h-14 px-3`;
 const Avatar = tiwi.view`w-9 h-9 rounded-full items-center justify-center ${{ hue: { a: "bg-accent", b: "bg-fill-4", c: "bg-fill-3" } }}`;
 const Initials = tiwi.text`text-xs font-semibold text-primary`;
 const Lines = tiwi.view`flex flex-col grow min-w-0`;
@@ -74,12 +74,15 @@ export const Messages = entry("Template list: messages", () => (
     )} />
 ), { group: "Lists", size: [560, 320] });
 
-// ------------------------------------------------------------------ a checkbox row with a hover action
+// ------------------------------------------------------------------ a checkbox row with a delete button
 
-const TaskRow = tiwi.view`group flex flex-row items-center gap-2 h-8 px-3 hover:bg-fill-1`;
+// Rows do not react to the pointer, and nothing appears only on hover (macOS; owner, 2026-12-15).
+const TaskRow = tiwi.view`flex flex-row items-center gap-2 h-8 px-3`;
 const Box = tiwi.view`w-4 h-4 rounded-sm ${{ done: { yes: "bg-accent", no: "bg-fill-2" } }}`;
 const Title = tiwi.text`text-xs grow truncate ${{ done: { yes: "text-tertiary", no: "text-primary" } }}`;
-const Delete = tiwi.view`px-2 h-6 rounded-md items-center justify-center scale-0 group-hover:scale-100 bg-fill-2`;
+// A small button on the control scale (22 pt, radius 8), always visible. A text label: a
+// template row holds views and texts only, so it cannot carry an icon yet.
+const Delete = tiwi.view`h-5.5 px-1.5 rounded-lg corner-continuous items-center justify-center bg-fill-2 active:bg-fill-4`;
 
 function TaskList() {
   const [tasks, setTasks] = useState(initialTasks);

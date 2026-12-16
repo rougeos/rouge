@@ -67,8 +67,8 @@ def main():
         # Accessibility: roles, names and states.
         t = a.tree()
         want = {
-            "btn": ("button", "Press me"), "btn-default": ("button", "Default"), "btn-disabled": ("button", "Disabled"),
-            "icon-btn": ("button", "Search"), "switch": ("switch", "Wi-Fi"), "checkbox": ("checkbox", "Remember me"),
+            "btn": ("button", "Press Me"), "btn-default": ("button", "Default"), "btn-disabled": ("button", "Disabled"),
+            "icon-btn": ("button", "Search"), "switch": ("switch", "Wi-Fi"), "checkbox": ("checkbox", "Remember Me"),
             "radios": ("radiogroup", "Size"), "radios-a": ("radio", "Small"), "segments": ("radiogroup", "View"),
             "segments-one": ("radio", "One"), "field": ("textbox", "Name"), "area": ("textbox", "Notes"),
             "btn-cancel": ("button", "Cancel"), "mixed": ("checkbox", "Some"), "win": ("window", "Window"),
