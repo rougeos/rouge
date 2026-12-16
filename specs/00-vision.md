@@ -35,6 +35,9 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Browser.** We build our own browser, Chromium-based, in the manner of Arc, with our app framework, for this OS and for macOS and Windows; the framework ships the Chromium-based web view it needs (D69). Long term.
 - **Media and DRM.** Full DRM support for media playback. The goal is full Netflix support in the browser, and the same for the other major platforms (D145). How far this can be met, in particular at full quality, is open (Q143).
 - **Dictation.** Built into the OS, with a model that runs on the machine (D146). The model is not chosen; the owner named two candidates (Q145). It may be downloaded at first use.
+- **Emoji.** A system-wide emoji picker that works in every text field (D147).
+- **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
+- **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions

@@ -140,6 +140,10 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D144](D144-verified-program.md) | A "verified" program in our own Flatpak registry, shown in the store and in the permission dialog | decided | 2026-12-15 |
 | [D145](D145-drm-media-playback.md) | Full DRM support for media playback; the target is full Netflix support in the browser | decided | 2026-12-15 |
 | [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
+| [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
+| [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
+| [D149](D149-cloud-sync-for-apps.md) | Cloud services for apps to sync their data, in the manner of iCloud sync | decided | 2026-12-15 |
+| [D150](D150-self-hosted-server.md) | A self-hosted server for people who want the cloud services without going through us | decided | 2026-12-15 |
 
 ### Agents and safety
 
