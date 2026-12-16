@@ -207,7 +207,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval |
 | `dpress` | `id` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |

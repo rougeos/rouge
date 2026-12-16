@@ -46,7 +46,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
       return m.get(k);
     };
   }, [items, keyField]);
-  const onRowAction = useCallback((key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean }) => {
+  const onRowAction = useCallback((key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => {
     const rec = byKey(key);
     const h = cap.current?.handlers[action];
     if (rec && h) withRecord(rec as Record<string, unknown>, () => h({ type: "press", key, ...mods }));

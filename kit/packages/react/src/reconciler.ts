@@ -386,7 +386,7 @@ function dispatch(json: string) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "input":
         node.nativeValue = m.v;
@@ -413,7 +413,7 @@ function dispatch(json: string) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
-      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));

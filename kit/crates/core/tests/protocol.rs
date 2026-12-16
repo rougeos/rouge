@@ -74,9 +74,13 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false };
+    let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false, count: 1 };
     assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
     assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
+    // The second press of a double press carries its count; a single press does not.
+    let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
+    assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
     assert_eq!(v(Event::DoublePress { id: 4 }), json!({"t": "dpress", "id": 4}));
     assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
     assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));

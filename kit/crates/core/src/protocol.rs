@@ -253,8 +253,11 @@ pub fn encode_batch(b: &Batch) -> String {
     v.to_string()
 }
 
-/// The modifier keys held during a press. Each is sent only when held. `cmd` is the platform's
-/// shortcut modifier (Command on macOS, Control elsewhere).
+/// The modifier keys held during a press, and which press of a run it is. Each modifier is sent
+/// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
+/// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
+/// second press of a double press, 3 for a triple), sent only when above 1, counted against the
+/// platform's double-press interval.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PressMods {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -263,6 +266,12 @@ pub struct PressMods {
     pub cmd: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub alt: bool,
+    #[serde(skip_serializing_if = "single")]
+    pub count: u32,
+}
+
+fn single(n: &u32) -> bool {
+    *n <= 1
 }
 
 /// What the core reports back to the interface.

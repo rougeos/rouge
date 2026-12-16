@@ -94,7 +94,8 @@ export interface BaseProps {
   /** Row index inside a <vlist> (set by <VirtualList>). */
   index?: number;
   /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a
-   *  press by the pointer; all false for a key or assistive technology. */
+   *  press by the pointer; all false for a key or assistive technology. `count`: 2 for the
+   *  second press of a double press by the pointer, 1 otherwise. */
   onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
   onFocus?: (e: unknown) => void;
@@ -193,6 +194,9 @@ export interface PressEvent {
   /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
   cmd: boolean;
   alt: boolean;
+  /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
+   *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
+  count: number;
 }
 
 /** A key named in `keys`, pressed while the element or a descendant had focus. */
@@ -264,7 +268,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean }) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */

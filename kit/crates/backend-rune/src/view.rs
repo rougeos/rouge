@@ -507,7 +507,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
             let m = tx.mods();
-            emit(Event::Press { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt } });
+            emit(Event::Press { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt, count: tx.press_clicks() } });
             tx.live_only();
         });
     }

@@ -165,7 +165,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
-| event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held, as a press does (`{type: "press", key, shift, cmd, alt}`). |
+| event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
