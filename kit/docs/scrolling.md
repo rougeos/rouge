@@ -177,8 +177,9 @@ list and a template list. An element turns its bar off with `scrollBar={false}` 
 backend draws it with the renderer's scroll bar component set to those tokens
 (`crates/backend-rune/src/scroll_bar.rs`). The component's gap from the edge, an overlay shown
 whatever the system's preference, the pointer anywhere over the strip holding and widening the
-bar, the widening's speed and the track painted as a pill under the thumb are opt-in settings of
-the renderer that were added for this. The canvas entry
+bar, the widening's speed, the track painted as a pill under the thumb, the three holds (after a
+scroll, counted from the fingers lifting; after a glide; after the pointer leaves), AppKit's page
+and the thumb in whole points are opt-in settings of the renderer that were added for this. The canvas entry
 "Scrolling / Scroll bar" shows it, and the three lists of "Scrolling: compare" have it. The
 conformance check `scroll-bar` (`tests/lib/scroll_bar.py`) reads it from pictures.
 
@@ -189,53 +190,54 @@ knob's rectangle and the scroller's own knob and track alpha) and read from scre
 | | AppKit |
 |---|---|
 | Knob | a pill 6 points wide, 3 points in from the right edge, its track 3 points in from the top and bottom |
-| Knob length | the visible share of the track, in whole points (41 for 600 of 8,400); 26 at the shortest (600 of 140,000) |
+| Knob length | the visible share of the track, floored to a whole point, its place rounded to one; 26 at the shortest (600 of 140,000). Measured on 3 list heights by 4 lengths, at rest at three offsets, and on a list set 40 points in from the window's edges: every length is `floor(track × visible / content)`. A list that reaches the window's bottom edge keeps its knob 10.5 points clear of the window's rounded corner instead of 3 (the track 7.5 points shorter, so 41 rather than 42 for 600 of 8,400, and the knob 11 points from the bottom at the end); one set in from the edges is 3 from both ends |
 | Past an end | it hardly shrinks: 41 to 40 points at 17 points of stretch |
 | Colour | light appearance: black at 0.50; dark appearance: white at about 0.55, whatever the content under it |
 | Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
-| Hiding | after a drag that stops: full for about 0.55 s after the last event, then a fade of about 0.24 s, slow at both ends (gone 0.78 s after the last event); after a flick: gone 0.29 to 0.37 s after the momentum's last event |
+| Hiding | after a drag: full until 0.55 s after the last event (the fingers lifting, however long they rested), then a fade of about 0.22 s, slow at both ends (gone 0.77 s after the lift); after a wheel notch: the fade starts about 0.65 s after the event; after an edge springs back: 0.53 s after it settles; after a flick: the fade starts 0.70 s after the content stops moving (two captures), which is 0.05 to 0.18 s after the momentum's last event (those last events carry deltas under a point, about half a second of them) |
 | Pointer over the edge, knob hidden | nothing: the pointer alone does not bring a hidden knob back |
-| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05 (white at about 0.05 in the dark appearance), the length of the viewport less 3 points at each end; the knob stays while the pointer is there and fades about a second after it leaves |
+| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05 (white at about 0.05 in the dark appearance), the length of the viewport less 3 points at each end; the knob stays while the pointer is there; after the pointer leaves it is full for 0.80 s, then fades over about 0.21 s (gone 1.02 s after) |
 | A click on the track | a page toward the click: 590 points for a 600 point list (the list's height less 10), animated over about 0.16 s; the knob widens to 11 at once. Held, it pages again and again, faster, until the knob reaches the pointer. This is the system's default ("Jump to the next page"); the other setting jumps to the spot clicked, and the renderer's component follows that setting on macOS |
 
 ### Ours against AppKit
 
-The same gestures in the macOS test VM (dark appearance, scale 1, load 1.8 to 3.2), screen
-captures of both windows at the same times after each gesture started, and the knob read from
-the pixels; the drawn details from the Linux check
-(`scroll-bar`, light and dark, scale 1):
+The same gestures in the macOS test VM (dark appearance, scale 1, load 3.6 to 4.3): screen
+captures of both windows at the same moments, and each side's own frame log on the clock of the
+gesture's first event (AppKit's: its knob alpha every frame; ours: when the content last moved).
+The drawn details are from the Linux check (`scroll-bar`, light and dark, scale 1), against
+AppKit's numbers above:
 
 | | Ours | AppKit |
 |---|---|---|
-| Knob | 6 points, 3 from the edge, white over the rows at 0.56 (dark); black at 0.50 (light, Linux) | the same, to the pixel |
-| Length | the visible share of the track (38 points for 571 of 8,400 on Linux); 26 at the shortest | the visible share in whole points, about a point shorter (41 for 600 of 8,400) |
-| Shown | on the frame that moves the list, at full strength (Linux: 45 ms after the wheel event, the first picture taken) | the same |
-| Hidden after a wheel notch | full until 1.1 s after the capture started, fading then (0.33), gone by 1.3 | the same; fading at 1.1 (0.50), gone by 1.3 |
-| Hidden after a slow drag | gone 0.5 s after the last event | still shown 0.5 s after it |
-| Hidden after a flick | 0.55 s after our own glide stops (our glide is longer: gone at 3.2 s against AppKit's 2.4) | 0.29 to 0.37 s after the momentum's last event |
+| Knob | 6 points, 3 from the edge, white at 0.55 (dark), black at 0.50 (light) | the same, to the pixel |
+| Length and place | the visible share of the track floored to a point, its place rounded (46 points for 364 of 2,800 on Linux, as the rule gives) | the same rule; a list that reaches the window's bottom edge also keeps 10.5 points clear of the window's corner, which ours does not (41 against our 42 for 600 of 8,400 there) |
+| Shown | on the frame that moves the list, at full strength (Linux: 35 to 47 ms after the wheel event, the first picture taken) | the same |
+| After a wheel notch | the fade starts 0.55 s after the content's last move | about 0.65 s after the event |
+| After a slow drag | the fade starts 0.55 s after the fingers lift (2.86 s into the drag against AppKit's 2.87; held through 0.4 s of resting fingers on Linux) | 0.55 s after the lift |
+| After a flick | the fade starts 0.7 s after our glide stops (0.63 to 0.66 s on Linux) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
 | Pointer over the edge, hidden | nothing | nothing |
-| Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) and an 11-point pill track at 0.05 appears under it, the track's length; held while the pointer is there | widens to 11 in about 85 ms; the track at once at about 0.05 |
-| Pointer leaves | hold and fade again: gone about 0.8 s later | fades about 1 s later |
-| Click on the track | a page of 0.9 of the list's height (514 of 571), at once | a page of the height less 10 points (590 of 600), animated over about 0.16 s |
-| Dragging the knob | the list follows the knob (travel ratio) | the same |
+| Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) over an 11 point pill track at 0.05 (0.053 measured), held while the pointer is there | the same; the track at once |
+| Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
+| Click on the track | a page of the list's height less 10 points (354 of 364), gliding on a 0.24 s spring (66% of the way 0.05 s in, on Linux); held, it pages on from where the last page lands until the knob reaches the pointer | a page of the height less 10 (590 of 600), an ease over about 0.17 s (49% at 0.08 s, 78% at 0.11 s); held, it pages on, faster and faster |
+| Dragging the knob | the list follows the knob (travel ratio), exactly (624.6 for 80 points) | the same |
 
 What could not be matched, and why:
 
-- **The hold after a drag counts from the last movement, not the last event.** Fingers that
-  rest before lifting send events without movement; ours starts the hold at the last scrolled
-  frame, so the bar goes earlier than AppKit's. The renderer's bar knows only when the list
-  moved.
-- **After a flick** ours holds 0.55 s after its own glide; AppKit hides about 0.3 s after the
-  momentum's last event. Ours has no momentum events to count from (our glide is ours), and the
-  bar has one hold for all cases.
-- **The pointer leaving** a shown bar fades it after the same hold (0.55 s plus the fade), not
-  AppKit's second: the component has one hold.
-- **The page** is the renderer's (0.9 of the height, at once), not AppKit's (the height less 10,
-  eased). A setting in the renderer would change it.
-- **The length** is the exact share; AppKit's is about a point shorter.
-- **The horizontal bar** sits as AppKit's does (6 points, 3 from the bottom edge, in the captures
-  of a sideways drag); its length could not be read from the captures (a white knob over white
-  columns), so only its place is compared.
+- **The window corner.** AppKit keeps a list's knob clear of the window's rounded bottom corner
+  when the list reaches the window's bottom edge. Ours knows nothing of the window's corners; our
+  window frame is still to be designed, and the rule belongs with it.
+- **The page's curve.** AppKit eases each page over a fixed 0.17 s; ours is a spring, fitted
+  (0.24 s) to be within about a tenth of the page of AppKit's at every frame, a little ahead early
+  and behind at the end.
+- **Repeats while held** come every 60 ms after a 0.3 s wait, at a steady rate; AppKit's speed up
+  as the press goes on (about 3,800 points a second over the first 0.4 s, then 11,600). Not
+  measured further.
+- **After a wheel notch** ours starts to fade about 0.1 s sooner: the hold counts from the
+  content's last move, and our notch's glide ends about when AppKit's event is sent.
+- **The horizontal bar** sits as AppKit's does (6 points, 3 from the bottom edge); its length
+  could not be read from the captures (a white knob over white columns).
+- **Fingers that rest longer than the hold** (0.55 s) let a shown bar fade while they rest; the
+  lift then leaves it to fade. AppKit's in that case is not measured.
 
 ## Frames on Linux: the sidebar check
 
