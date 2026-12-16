@@ -154,9 +154,9 @@ fn io(what: &str, e: std::io::Error) -> String {
 
 /// Mount the top level of the open device at the staging path.
 pub fn mount_top(user: &str) -> Res<PathBuf> {
-    if let Err(e) = private_stage() {
-        eprintln!("{user}: the stage is not private ({e}); its mount may reach a namespace made as a slave of /run");
-    }
+    // Refused rather than mounted where it would reach every namespace made
+    // as a slave of /run (review L-5).
+    private_stage().map_err(|e| format!("{user}: the stage is not private, so the folder is not opened: {e}"))?;
     let st = stage_of(user);
     std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
     if !mounts::is_mounted(&st) {
@@ -245,8 +245,9 @@ pub struct Closed {
     /// The file system was shut down (only ever when the mapping was still
     /// held after the unmounts here).
     pub shut_down: bool,
-    /// Held: whether its flush through the stage completed. Not held: None,
-    /// the last unmount wrote and committed everything.
+    /// None: the held path never ran (the last unmount wrote and committed
+    /// everything). Some: it ran; whether a flush completed (false also when
+    /// the mount or the shutdown failed).
     pub flushed: Option<bool>,
     /// The flush was given up (writes had stopped making progress, or the
     /// ceiling was reached) or could not run: what was written in the folder
@@ -286,11 +287,15 @@ pub fn close(user: &str) -> Res<Closed> {
     std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
     // 1. (and any shutdown point a close cut short left mounted)
     let mut points = vec![format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)];
-    points.extend(shut_points(user));
+    let leftovers = shut_points(user);
+    points.extend(leftovers.iter().cloned());
     for p in points {
         if umount_or_detach(&p, Duration::from_secs(5))? {
             out.detached.push(p);
         }
+    }
+    for p in leftovers {
+        let _ = std::fs::remove_dir(p);
     }
     let _ = std::fs::remove_dir(stage_of(user));
     // 2.
@@ -302,7 +307,14 @@ pub fn close(user: &str) -> Res<Closed> {
         // finished, never handed to libcryptsetup, never mounted (a
         // suspended device would hold the mount).
         if !st.only("crypt") || st.suspended {
+            // Suspended with its key still loaded: whether its file system
+            // was flushed is known only if this process shut it down.
+            if st.only("crypt") && shut_result(&st) != Some(true) {
+                out.flushed = Some(false);
+                out.data_may_be_lost = true;
+            }
             out.retired = Some(retire(user)?);
+            forget_shut(&st);
             break;
         }
         match luks::deactivate(&dm) {
@@ -327,6 +339,7 @@ pub fn close(user: &str) -> Res<Closed> {
                     Err(e) => {
                         eprintln!("{user}: the held file system was not shut down: {e}");
                         out.not_shut_down = Some(e);
+                        out.flushed = Some(false);
                         out.data_may_be_lost = true;
                     }
                 }
@@ -338,7 +351,12 @@ pub fn close(user: &str) -> Res<Closed> {
     }
     out.device_seconds = t0.elapsed().as_secs_f64();
     if out.data_may_be_lost {
+        // Whoever asked for the close (a sign-out, a sign-in or the start-up
+        // clearing one cut short, a wipe): logged here, so it is never lost
+        // with a reply nobody received (review L-2).
         eprintln!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
+        crate::util::log_line("ops.log", &serde_json::json!({"t": crate::util::now_ns().to_string(), "event": "data_may_be_lost",
+            "user": user, "holders": out.holders, "not_shut_down": out.not_shut_down, "retired": out.retired}).to_string());
     }
     let _ = std::fs::remove_file(closing_mark(user));
     Ok(out)
@@ -387,100 +405,178 @@ pub fn private_stage() -> Res<()> {
     mount(None, STAGE, None, libc::MS_PRIVATE, None)
 }
 
-/// How long the mount of a held file system may take before the close goes
-/// on without its shutdown (review N3: a mount of an existing superblock
-/// waits for its `s_umount`).
-const MOUNT_LIMIT: Duration = Duration::from_secs(30);
-/// A flush is given up only once the mapping has written nothing for this
-/// long (review N1)...
+/// The held path's mount and flush are given up only once nothing has
+/// moved at any layer under the mapping for this long (review N1, M-1)...
 const STALL_LIMIT: Duration = Duration::from_secs(20);
-/// ... or, as a backstop that keeps the key's removal bounded, after this
-/// long in all.
+/// ... or, as a backstop that keeps the key's removal bounded, once the
+/// mount and the flush together have taken this long.
 const FLUSH_CEILING: Duration = Duration::from_secs(120);
-/// Flush threads left blocked at once, at most (review N5).
+/// Threads whose caller gave up on them (a flush or a mount still blocked),
+/// at most (review N5, L-1): past this, a held close skips its flush.
 const LEFT_MAX: usize = 8;
 static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Mappings (by device number and UUID) whose file system this process has
 /// shut down and that are still live (a retirement that failed after the
-/// shutdown): never mounted again for it (review N3). Forgotten once the
-/// mapping is removed or retired, so a later mapping given the same number
-/// is not taken for it.
-static SHUT: std::sync::Mutex<Vec<(u32, String)>> = std::sync::Mutex::new(Vec::new());
+/// shutdown), with whether that shutdown's flush completed: never mounted
+/// again for it (review N3); a later close reports the same result. Forgotten
+/// once the mapping is removed or retired, so a later mapping given the same
+/// number is not taken for it.
+static SHUT: std::sync::Mutex<Vec<((u32, String), bool)>> = std::sync::Mutex::new(Vec::new());
 
-fn forget_shut(st: &crate::dm::State) {
-    SHUT.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| *k != (st.minor, st.uuid.clone()));
+fn shut_result(st: &crate::dm::State) -> Option<bool> {
+    let k = (st.minor, st.uuid.clone());
+    SHUT.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(x, _)| *x == k).map(|(_, f)| *f)
 }
 
-/// Run `f` in a thread of its own, counted against `LEFT_MAX` while it runs
-/// past its caller's wait. None: no thread could be had.
-fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<std::sync::mpsc::Receiver<T>> {
+fn forget_shut(st: &crate::dm::State) {
+    let k = (st.minor, st.uuid.clone());
+    SHUT.lock().unwrap_or_else(|e| e.into_inner()).retain(|(x, _)| *x != k);
+}
+
+/// A blocking step (a flush, a mount) run in a thread of its own, so that
+/// its caller can give up on it.
+struct Job<T> {
+    rx: std::sync::mpsc::Receiver<T>,
+    /// (the thread has its result, the caller has given up)
+    st: std::sync::Arc<std::sync::Mutex<(bool, bool)>>,
+}
+
+/// Run `f` in a thread of its own. If its caller gives up on it, the thread
+/// counts against `LEFT_MAX` until it ends, and then hands its result to
+/// `cleanup` (an abandoned mount unmounts what it made). The two decide
+/// under one lock, so a result is either taken by the caller or cleaned up,
+/// never neither (review L-7). None: no thread could be had (too many left,
+/// or none could be created).
+fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, cleanup: impl FnOnce(T) + Send + 'static) -> Option<Job<T>> {
     use std::sync::atomic::Ordering;
     if LEFT.load(Ordering::SeqCst) >= LEFT_MAX {
-        eprintln!("{} flush or mount threads are still blocked: no new one", LEFT_MAX);
+        eprintln!("{LEFT_MAX} flush or mount threads given up on are still blocked: no new one");
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    LEFT.fetch_add(1, Ordering::SeqCst);
+    let st = std::sync::Arc::new(std::sync::Mutex::new((false, false)));
+    let st2 = st.clone();
     let r = std::thread::Builder::new().name("close-worker".into()).spawn(move || {
-        let _ = tx.send(f());
-        LEFT.fetch_sub(1, Ordering::SeqCst);
+        let v = f();
+        let mut g = st2.lock().unwrap_or_else(|e| e.into_inner());
+        g.0 = true;
+        if g.1 {
+            LEFT.fetch_sub(1, Ordering::SeqCst);
+            drop(g);
+            cleanup(v);
+        } else {
+            let _ = tx.send(v);
+        }
     });
     match r {
-        Ok(_) => Some(rx),
+        Ok(_) => Some(Job { rx, st }),
         Err(e) => {
-            LEFT.fetch_sub(1, Ordering::SeqCst);
             eprintln!("no thread for the close: {e}");
             None
         }
     }
 }
 
-/// Sectors the mapping has written so far (its block statistics).
-fn written(minor: u32) -> Option<u64> {
-    let s = std::fs::read_to_string(format!("/sys/block/dm-{minor}/stat")).ok()?;
-    s.split_whitespace().nth(6)?.parse().ok()
+impl<T> Job<T> {
+    /// The result; given up only once `activity` has shown nothing moving
+    /// for `stall`, or at `deadline`. Activity that cannot be read never
+    /// counts as movement.
+    fn wait(self, mut activity: impl FnMut() -> Option<(Vec<u64>, bool)>, stall: Duration, deadline: Instant) -> Res<T> {
+        use std::sync::mpsc::RecvTimeoutError;
+        let (mut last, mut since) = (activity().map(|a| a.0), Instant::now());
+        let tick = (stall / 20).clamp(Duration::from_millis(1), Duration::from_secs(1));
+        let why = loop {
+            match self.rx.recv_timeout(tick) {
+                Ok(v) => return Ok(v),
+                Err(RecvTimeoutError::Disconnected) => return Err("the thread ended without a result".into()),
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some((sig, busy)) = activity() {
+                        if busy || Some(&sig) != last.as_ref() {
+                            since = Instant::now();
+                        }
+                        last = Some(sig);
+                    }
+                    if since.elapsed() >= stall {
+                        break format!("nothing moved under the mapping for {stall:?}");
+                    }
+                    if Instant::now() >= deadline {
+                        break "still moving at the ceiling".to_string();
+                    }
+                }
+            }
+        };
+        let mut g = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 {
+            // It ended meanwhile: its result is taken, not left.
+            drop(g);
+            return self.rx.recv().map_err(|_| "the thread ended without a result".into());
+        }
+        g.1 = true;
+        LEFT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(format!("{why}; given up"))
+    }
 }
 
-/// Step 2 for a mapping still held: mounted at a point of its own, flushed
-/// (given up only when writes stop making progress, or at the ceiling), shut
-/// down without a freeze (a freeze waits for every write in progress, which
-/// another namespace's process can hold for ever: review M1), unmounted
-/// there. Returns whether the flush completed.
+/// What moves under mapping `minor`: the written-sector counts of the
+/// mapping and of every device under it (the loop device), and whether any
+/// of them has I/O in flight. Measured on kernel 7.2 (section 6.6): during
+/// the commit's flush, which makes the buffered loop device write the
+/// image's backlog to the host, neither sector count moves, but the
+/// mapping's in-flight count is 1; so in-flight I/O counts as movement
+/// (review M-1).
+fn activity(minor: u32) -> Option<(Vec<u64>, bool)> {
+    let mut devs = vec![format!("dm-{minor}")];
+    if let Ok(rd) = std::fs::read_dir(format!("/sys/block/dm-{minor}/slaves")) {
+        let mut v: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        devs.extend(v);
+    }
+    let (mut sig, mut busy) = (Vec::new(), false);
+    for d in devs {
+        let s = std::fs::read_to_string(format!("/sys/block/{d}/stat")).ok()?;
+        sig.push(s.split_whitespace().nth(6)?.parse().ok()?);
+        let i = std::fs::read_to_string(format!("/sys/block/{d}/inflight")).ok()?;
+        busy |= i.split_whitespace().any(|n| n != "0");
+    }
+    Some((sig, busy))
+}
+
+/// Step 3 for a mapping still held: mounted at a point of its own, flushed,
+/// shut down without a freeze (a freeze waits for every write in progress,
+/// which another namespace's process can hold for ever: review M1),
+/// unmounted there. The mount (which waits for the superblock's lock: a
+/// `sync` by anyone, or a holder's last unmount committing) and the flush
+/// are given up only when nothing moves under the mapping for 20 s, or
+/// once both have taken 120 s. Returns whether the flush completed.
 fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
-    let key = (st.minor, st.uuid.clone());
-    if SHUT.lock().unwrap_or_else(|e| e.into_inner()).contains(&key) {
-        return Err("already shut down by an earlier close (its flush result is in that close's log)".into());
+    if let Some(f) = shut_result(st) {
+        eprintln!("{user}: already shut down by an earlier close of this process (flushed: {f})");
+        return Ok(f);
     }
     if let Err(e) = private_stage() {
         eprintln!("{user}: the stage is not private ({e})");
     }
+    let deadline = Instant::now() + FLUSH_CEILING;
     let at = shut_point(user);
     std::fs::create_dir(&at).map_err(|e| format!("mkdir {at}: {e}"))?;
     let dev = crate::dm::node(dm)?;
-    // The mount, in a thread with a time limit; given up, the thread
-    // unmounts what it made once it can.
-    let abandoned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (a2, at2, dev2) = (abandoned.clone(), at.clone(), dev.clone());
-    let rx = worker(move || {
-        let r = mount(Some(&dev2), &at2, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS));
-        if r.is_ok() && a2.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = umount_or_detach(&at2, Duration::from_secs(1));
-            let _ = std::fs::remove_dir(&at2);
-        }
-        r
-    })
+    let (at2, at3) = (at.clone(), at.clone());
+    let job = worker(
+        move || mount(Some(&dev), &at2, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS)),
+        move |r: Res<()>| {
+            if r.is_ok() {
+                let _ = umount_or_detach(&at3, Duration::from_secs(1));
+            }
+            let _ = std::fs::remove_dir(&at3);
+        },
+    )
     .ok_or("no thread to mount the held file system")?;
-    match rx.recv_timeout(MOUNT_LIMIT) {
-        Ok(r) => r?,
-        Err(_) => {
-            abandoned.store(true, std::sync::atomic::Ordering::SeqCst);
-            return Err(format!("the mount of the held file system did not end in {} s", MOUNT_LIMIT.as_secs()));
-        }
-    }
-    let r = flush_and_shut(&at, st.minor);
-    if r.is_ok() {
-        SHUT.lock().unwrap_or_else(|e| e.into_inner()).push(key);
+    let minor = st.minor;
+    job.wait(|| activity(minor), STALL_LIMIT, deadline).map_err(|e| format!("the mount of the held file system: {e}"))??;
+    let r = flush_and_shut(&at, minor, deadline);
+    if let Ok(f) = r {
+        SHUT.lock().unwrap_or_else(|e| e.into_inner()).push(((st.minor, st.uuid.clone()), f));
     }
     let u = umount_or_detach(&at, Duration::from_secs(5));
     let _ = std::fs::remove_dir(&at);
@@ -489,49 +585,22 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
     Ok(flushed)
 }
 
-/// Wait for a flush's result on `rx`: given up only once `progress` (the
-/// mapping's written sectors) has not moved for `stall`, or after `ceiling`
-/// in all (review N1). A progress that cannot be read never counts as
-/// progress.
-fn wait_flush(rx: &std::sync::mpsc::Receiver<std::io::Result<()>>, mut progress: impl FnMut() -> Option<u64>,
-              stall: Duration, ceiling: Duration) -> Res<()> {
-    use std::sync::mpsc::RecvTimeoutError;
-    let t0 = Instant::now();
-    let (mut last, mut since) = (progress(), Instant::now());
-    let tick = (stall / 20).clamp(Duration::from_millis(1), Duration::from_secs(1));
-    loop {
-        match rx.recv_timeout(tick) {
-            Ok(r) => return r.map_err(|e| e.to_string()),
-            Err(RecvTimeoutError::Disconnected) => return Err("the flush thread ended without a result".into()),
-            Err(RecvTimeoutError::Timeout) => {
-                let now = progress();
-                if now.is_some() && now != last {
-                    last = now;
-                    since = Instant::now();
-                }
-                if since.elapsed() >= stall {
-                    return Err(format!("nothing written for {:?}; given up", stall));
-                }
-                if t0.elapsed() >= ceiling {
-                    return Err(format!("still writing after {:?}; given up", ceiling));
-                }
-            }
-        }
-    }
-}
-
-/// Flush the file system mounted at `at` (on mapping `minor`), then shut it
-/// down. Returns whether the flush completed.
-fn flush_and_shut(at: &str, minor: u32) -> Res<bool> {
+/// Flush the file system mounted at `at` (on mapping `minor`), given up as
+/// above, then shut it down. Returns whether the flush completed.
+fn flush_and_shut(at: &str, minor: u32, deadline: Instant) -> Res<bool> {
     let fd = sys::open_dir_read(at)?;
     if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
         return Err(format!("{at}: not a btrfs file system"));
     }
     let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
-    let flushed = match worker(move || sys::syncfs(flush_fd.as_raw_fd())) {
+    let flushed = match worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) {
         None => false,
-        Some(rx) => match wait_flush(&rx, || written(minor), STALL_LIMIT, FLUSH_CEILING) {
-            Ok(()) => true,
+        Some(job) => match job.wait(|| activity(minor), STALL_LIMIT, deadline) {
+            Ok(Ok(())) => true,
+            Ok(Err(e)) => {
+                eprintln!("syncfs {at}: {e}");
+                false
+            }
             Err(e) => {
                 eprintln!("syncfs {at}: {e}");
                 false
@@ -1284,34 +1353,45 @@ mod tests {
     // (or at the ceiling), never while they move.
     #[test]
     fn a_flush_is_given_up_only_when_writes_stop() {
+        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+        use std::sync::Arc;
         let ms = Duration::from_millis;
-        // Progressing for five times the stall limit, then done: waited for.
-        let (tx, rx) = std::sync::mpsc::channel();
-        let t = std::thread::spawn(move || {
-            std::thread::sleep(ms(500));
-            let _ = tx.send(Ok(()));
-        });
-        let n = std::sync::atomic::AtomicU64::new(0);
-        let r = wait_flush(&rx, || Some(n.fetch_add(1, std::sync::atomic::Ordering::SeqCst)), ms(100), Duration::from_secs(10));
-        assert_eq!(r, Ok(()));
-        t.join().unwrap();
-        // No progress: given up after the stall limit, not before.
-        let (_tx, rx) = std::sync::mpsc::channel::<std::io::Result<()>>();
+        let far = || Instant::now() + Duration::from_secs(10);
+        let sleeper = |d: Duration, v: u32| worker(move || { std::thread::sleep(d); v }, |_| ()).unwrap();
+        // Counters moving for five times the stall limit, then done: waited for.
+        let n = AtomicU64::new(0);
+        let r = sleeper(ms(500), 1).wait(|| Some((vec![n.fetch_add(1, Ordering::SeqCst)], false)), ms(100), far());
+        assert_eq!(r, Ok(1));
+        // Nothing moving but I/O in flight (the commit's flush through the
+        // loop device, review M-1): waited for too.
+        let r = sleeper(ms(500), 2).wait(|| Some((vec![7], true)), ms(100), far());
+        assert_eq!(r, Ok(2));
+        // Nothing moving and nothing in flight: given up after the stall
+        // limit, not before.
         let t0 = Instant::now();
-        let r = wait_flush(&rx, || Some(7), ms(200), Duration::from_secs(10));
-        assert!(r.as_ref().is_err_and(|e| e.contains("nothing written")) && t0.elapsed() >= ms(200), "{r:?}");
-        // Statistics that cannot be read: no progress either.
-        let r = wait_flush(&rx, || None, ms(100), Duration::from_secs(10));
+        let r = sleeper(ms(1500), 3).wait(|| Some((vec![7], false)), ms(200), far());
+        assert!(r.as_ref().is_err_and(|e| e.contains("nothing moved")) && t0.elapsed() >= ms(200), "{r:?}");
+        // Activity that cannot be read: no movement either.
+        let r = sleeper(ms(1500), 4).wait(|| None, ms(100), far());
         assert!(r.is_err(), "{r:?}");
-        // Progressing for ever: given up at the ceiling.
+        // Moving for ever: given up at the deadline.
         let t0 = Instant::now();
-        let n = std::sync::atomic::AtomicU64::new(0);
-        let r = wait_flush(&rx, || Some(n.fetch_add(1, std::sync::atomic::Ordering::SeqCst)), ms(100), ms(400));
-        assert!(r.as_ref().is_err_and(|e| e.contains("still writing")) && t0.elapsed() >= ms(400), "{r:?}");
-        // A flush that fails: an error.
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Err(std::io::Error::from_raw_os_error(libc::EIO))).unwrap();
-        assert!(wait_flush(&rx, || Some(0), ms(100), ms(400)).is_err());
+        let r = sleeper(ms(1500), 5).wait(|| Some((vec![0], true)), ms(100), Instant::now() + ms(400));
+        assert!(r.as_ref().is_err_and(|e| e.contains("ceiling")) && t0.elapsed() >= ms(400), "{r:?}");
+        // Given up: counted as left until it ends, then cleaned up (review
+        // L-1, L-7); a step that runs normally is never counted.
+        let cleaned = Arc::new(AtomicBool::new(false));
+        let c2 = cleaned.clone();
+        let before = LEFT.load(Ordering::SeqCst);
+        let job = worker(move || { std::thread::sleep(ms(300)); 6 }, move |v| c2.store(v == 6, Ordering::SeqCst)).unwrap();
+        assert_eq!(LEFT.load(Ordering::SeqCst), before, "a running step counted as left");
+        assert!(job.wait(|| Some((vec![0], false)), ms(50), far()).is_err());
+        assert!(LEFT.load(Ordering::SeqCst) >= before + 1);
+        let t0 = Instant::now();
+        while !cleaned.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(ms(20));
+        }
+        assert!(cleaned.load(Ordering::SeqCst), "the abandoned result was not cleaned up");
     }
 
     /// The service's paths, on fresh tmpfs mounts in this (private)
