@@ -7,6 +7,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 export DO_NOT_TRACK=1
+# The fonts in use head the log, so two machines' runs compare at a glance; none, no run.
+node packages/react/node/fonts.mjs check "the conformance suite"
+node packages/react/node/fonts.mjs describe
 (cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
 # Our scrolling physics headless, for the scroll-replay check.
 cargo build --release -q -p kit-backend-rune --example scroll_trace

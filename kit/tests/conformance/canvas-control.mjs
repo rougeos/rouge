@@ -115,7 +115,8 @@ try {
     const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
     const okStyle = m.style.height === 32 && JSON.stringify(m.style.padding) === "[0,12,0,12]" && m.style.radius === 10;
     const okInk = m.ink?.box && Math.abs(m.ink.offCenter.x) <= 0.5 && Math.abs(m.ink.offCenter.y) <= 0.5;
-    const okText = m.text?.length === 1 && m.text[0].baseline > m.bounds.points[1] && m.text[0].capTop < m.text[0].baseline;
+    // A cap top of null (no font metrics) fails: `null < baseline` would read it as zero.
+    const okText = m.text?.length === 1 && m.text[0].baseline > m.bounds.points[1] && typeof m.text[0].capTop === "number" && m.text[0].capTop < m.text[0].baseline;
     check("measure", okStyle && okInk && okText && m.bounds.device[3] === 64 && m.path.endsWith("view[button]") && m.font.size === 14,
       { style: { h: m.style.height, padding: m.style.padding, radius: m.style.radius }, ink: m.ink?.offCenter, text: m.text?.[0], grid: m.bounds.onPixelGrid });
     check("measure.pixel-grid", m.bounds.onPixelGrid.left === true && m.bounds.onPixelGrid.top === true, { grid: m.bounds.onPixelGrid });

@@ -16,6 +16,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { entriesModule } from "./discover.mjs";
+import { describeFonts, fontsProblem } from "../../react/node/fonts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KIT = resolve(here, "../../..");
@@ -145,6 +146,11 @@ async function settle(sock, s) {
 const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
 export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false }) {
+  // Pictures to compare and measure: only with the framework's fonts, named in the index.
+  const problem = fontsProblem("kit-canvas snapshot");
+  if (problem) throw new Error(problem);
+  const fonts = describeFonts();
+  log(fonts);
   const t0 = performance.now();
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "kit-canvas-snap-"));
@@ -208,6 +214,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     const summary = {
       folders: folders.map((f) => relative(process.cwd(), f) || "."),
       scale,
+      fonts,
       entries: results.length,
       failed: results.filter((r) => r.error).length + fileErrors.length,
       msTotal: Math.round(performance.now() - t0),
@@ -245,7 +252,7 @@ h1{font-size:16px;margin:0 0 4px}h2{font-size:13px;color:#6b6b6b;margin:28px 0 8
 .e{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:12px;margin:0 0 12px}
 .t{font-weight:500}.m{color:#8a8a8a}.err{color:#c53a3a;white-space:pre-wrap;font:12px/18px ui-monospace,monospace}
 .p{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}.p img{max-width:48%;height:auto;border:1px solid #e5e5e5;border-radius:6px}
-</style></head><body><h1>Canvas snapshots</h1><div class="m">${s.entries} entries, ${s.failed} failed, ${s.msPerEntry} ms per entry, scale ${s.scale}</div>`;
+</style></head><body><h1>Canvas snapshots</h1><div class="m">${s.entries} entries, ${s.failed} failed, ${s.msPerEntry} ms per entry, scale ${s.scale}</div><div class="m">${esc(s.fonts ?? "")}</div>`;
   for (const e of s.fileErrors) html += `<div class="e"><div class="t">${esc(e.file)}</div><div class="err">${esc(e.message)}</div></div>`;
   let group = null;
   for (const r of s.results) {

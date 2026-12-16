@@ -22,25 +22,24 @@
 // Environment: KIT_TITLE sets the window title; KIT_INSPECT serves the inspect interface;
 // other variables pass through to the backend.
 import { Worker } from "node:worker_threads";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "./addon.mjs";
+import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 // The design language's fonts (kit/fonts/fetch.sh), used when they have been fetched and the
 // environment names no others (KIT_FONT_INTERFACE, KIT_FONT_CODE; kit_core::backend::Fonts).
+// Missing ones are named in one line; the app still opens, with the renderer's default font.
 function defaultFonts() {
-  const dir = resolve(here, "../../../fonts/files");
-  const pick = (k, files) => {
-    if (process.env[k] !== undefined) return;
-    const found = files.map((f) => resolve(dir, f)).filter((p) => existsSync(p));
+  warnMissingFonts();
+  for (const k of Object.keys(FONT_FILES)) {
+    if (process.env[k] !== undefined) continue;
+    const found = fontsOf(k);
     if (found.length) process.env[k] = found.join(":");
-  };
-  pick("KIT_FONT_INTERFACE", ["InterVariable.ttf", "InterVariable-Italic.ttf"]);
-  pick("KIT_FONT_CODE", ["FiraCode-VF.ttf"]);
+  }
 }
 
 /** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */

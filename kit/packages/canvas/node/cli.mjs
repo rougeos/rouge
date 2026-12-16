@@ -79,6 +79,9 @@ switch (cmd) {
   case "snapshot": {
     if (!opts.out) usage(2);
     const { snapshot } = await import("./snapshot.mjs");
+    const { fontsProblem } = await import("../../react/node/fonts.mjs");
+    const problem = fontsProblem("kit-canvas snapshot");
+    if (problem) { process.stderr.write(problem + "\n"); process.exit(1); }
     const r = await snapshot({ folders, out: resolve(opts.out), only: opts.only, scale: Number(opts.scale ?? 1), timeout: Number(opts.timeout ?? 20), keep: !!opts.keep });
     process.exit(r.failed ? 1 : 0);
   }

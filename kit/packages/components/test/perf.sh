@@ -4,6 +4,7 @@
 # not exit by itself after reporting (the window stays open), so each run ends at its timeout.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
+node "$kit/packages/react/node/fonts.mjs" check "the mount measurement"
 cd "$kit/packages/components/test/perf"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css ../app/app.css --out dist/app.mjs >/dev/null
 cd "$kit"

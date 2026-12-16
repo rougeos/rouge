@@ -11,9 +11,12 @@
 // beyond it are measured at scale 1 only.
 import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
 import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
+import { describeFonts, requireFonts } from "../../react/node/fonts.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+requireFonts("the cap-height centring test");
+console.log(describeFonts());
 const TOL = { 2: 0.25, 1: 0.3 };
 const here = dirname(fileURLToPath(import.meta.url));
 const k = Object.keys(CANDIDATES).find((x) => CANDIDATES[x] === SCALE);
@@ -37,8 +40,13 @@ try {
         const [, y, , h] = m.bounds.points;
         // The label: the first text with a cap height (a field's placeholder; a segmented
         // control's first segment).
-        const t = (m.text ?? []).find((x) => x.capTop != null);
-        if (!t) { failures++; console.log(`FAIL @${scale} ${id}: no text`); continue; }
+        const texts = m.text ?? [];
+        const t = texts.find((x) => typeof x.capTop === "number");
+        if (!t) {
+          failures++;
+          console.log(`FAIL @${scale} ${id}: ${texts.length ? "the text has no cap top (no font metrics: are the fonts loaded?)" : "no text"}`);
+          continue;
+        }
         measured++;
         const dy = Math.round(((t.capTop + t.baseline) / 2 - (y + h / 2)) * 100) / 100;
         const ok = Math.abs(dy) <= TOL[scale];
