@@ -79,6 +79,13 @@ const LIST: ListItem[] = [
   { id: "notes", title: "Meeting Notes With a Title Long Enough to Truncate", subtitle: "Edited Today", icon: fileText, accessory: "14 KB" },
 ];
 const PLAIN: ListItem[] = LIST.map(({ subtitle: _s, ...i }) => i);
+const PEOPLE: ListItem[] = [
+  { id: "p1", title: "Maya Okafor", subtitle: "Looks good to me. Two small notes on the second page.", avatar: "MO", accessory: "4:39 PM" },
+  { id: "p2", title: "Theo Lindqvist", subtitle: "The train is delayed again, so I'll be on the next one.", avatar: "TL", accessory: "4:28 PM", badge: 2, badgeLabel: "2 unread" },
+  { id: "p3", title: "Priya Raman", subtitle: "Good luck today!", avatar: "PR", accessory: "Yesterday" },
+  { id: "p4", title: "Lucia Ferreira", subtitle: "It's the one on the corner, across from the bakery.", avatar: "LF", accessory: "Monday", badge: 12, badgeLabel: "12 unread" },
+  { id: "p5", title: "Jonah Becker", subtitle: "Talk soon.", avatar: "JB", accessory: "1/8/26" },
+];
 
 export const Lists = entry("List", () => (
   <view className="flex flex-row gap-6">
@@ -90,11 +97,15 @@ export const Lists = entry("List", () => (
       <Caption>With Subtitles, Multiple Selection</Caption>
       <Pane className="w-[300px] h-[280px]"><List label="Files" items={LIST} selectionMode="multiple" defaultSelected={["photos", "music"]} testID="list-two" /></Pane>
     </view>
+    <view className="flex flex-col gap-2">
+      <Caption>People, Accessory on the Title Line</Caption>
+      <Pane className="w-[300px] h-[280px]"><List label="Conversations" items={PEOPLE} defaultSelected={["p2"]} accessoryPlacement="title" look="accent" testID="list-people" /></Pane>
+    </view>
     <view className="flex flex-col gap-2 w-[240px]">
-      <Note>A list box: an icon, a title, an optional subtitle and an accessory at the end in secondary ink with digits of equal width. The same selection and keys as the table. Ours: 24 pt rows (40 with subtitles, a 13 pt title over a 12 pt subtitle); the icon 16 pt in a 22 pt column, as the sidebar's.</Note>
+      <Note>A list box: an icon, a title, an optional subtitle and an accessory at the end in secondary ink with digits of equal width. The same selection and keys as the table. Ours: 24 pt rows (40 with subtitles, a 13 pt title over a 12 pt subtitle); the icon 16 pt in a 22 pt column, as the sidebar's. A person's row (ours): initials in a 32 pt disc, 52 pt rows, the accessory on the title's line, and a count in an accent capsule (16 pt, 11 pt semibold figures) at the end of the subtitle's line, announced with the name ("Theo Lindqvist, 2 unread").</Note>
     </view>
   </view>
-), { group: "Components/List and Table", size: [900, 340] });
+), { group: "Components/List and Table", size: [1230, 340] });
 
 const states: [string, Partial<TableProps<File>>, boolean][] = [
   ["Not Focused", {}, false],
