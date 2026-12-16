@@ -1,11 +1,11 @@
 ---
 id: D71
 title: The app's JavaScript runs on the interface thread, for now
-status: decided
+status: superseded
 date: 2026-12-15
 decided_by: owner
 supersedes: []
-superseded_by: []
+superseded_by: [D76]
 refined_by: []
 specs:
   - specs/13-app-framework.md
@@ -15,7 +15,7 @@ specs:
 
 In a React app built with the framework, the app's JavaScript runs on the same thread as the renderer by default, so the interface cannot show something the app has not produced. It is a trial: "Let's try on the UI thread for now."
 
-**Status:** decided on 2026-12-15 by the owner, as a trial. Answers the threading part of Q85.
+**Status:** superseded on 2026-12-16 by [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md): the trial was built and measured, and the owner then allowed the worker model again under two conditions. Decided on 2026-12-15 by the owner, as a trial. Answered the threading part of Q85.
 
 ## Context
 
@@ -40,7 +40,7 @@ The owner's choice, given as a trial and without a further reason: "Let's try on
 
 ## Supersedes and superseded by
 
-Nothing. Changes how D59 is carried out (the process layout, not the runtime). Applies D70.
+Supersedes nothing. Superseded by [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) on 2026-12-16. Changed how D59 is carried out (the process layout, not the runtime). Applied D70.
 
 ## Where the detail lives
 
