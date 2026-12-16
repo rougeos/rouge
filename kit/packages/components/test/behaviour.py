@@ -189,11 +189,14 @@ def main():
         click(a, "search")
         typed("abc")
         check("clear.shown-with-text", bool(find(a.tree(), "search-clear")), out(a, "search"))
+        # The field keeps focus when the clear button appears: every character lands in it.
+        check("clear.field-keeps-focus", out(a, "search") == "abc" and out(a, "area") == "0", [out(a, "search"), out(a, "area")])
         key("Tab")
         focused = [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
         check("clear.not-a-tab-stop", "search-clear" not in focused, focused)
         click(a, "search-clear")
-        check("clear.clears", out(a, "search") == "" and not find(a.tree(), "search-clear"), out(a, "search"))
+        # An empty value has no label of its own, so the tree reports the element's text.
+        check("clear.clears", out(a, "search") in ("", "out-search=") and not find(a.tree(), "search-clear"), out(a, "search"))
         click(a, "area")
         typed("one")
         key("Return")

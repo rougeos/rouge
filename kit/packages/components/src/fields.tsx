@@ -117,7 +117,9 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
       testID={testID}
     />
   );
-  if (!leading && !trailing) return field;
+  // A clearable field keeps the wrapper while it is empty: adding it when the clear button first
+  // appears would remount the input and drop focus after the first character typed.
+  if (!leading && !trailing && !clearable) return field;
   const icon = m.icon;
   return (
     <view className="w-full min-w-0 shrink">
