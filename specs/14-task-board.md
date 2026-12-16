@@ -1,0 +1,88 @@
+# 14. The task board
+
+A folder of task files, one per piece of work, that every agent keeps current, and a small app that shows them. The owner asked for it on 2026-12-16 as "a mini software factory type dashboard" (D77).
+
+## Decided
+
+- **One file per task in `tasks/`,** at the root of the repository, tracked in git. The file is Markdown with a small block of fields at the top. Markdown was chosen over JSON because most of a task is prose that agents write and people read (the goal, the log), a file reads well in any editor and on the repository's site, and changes read well in a diff; the part a program reads is the short block of fields, kept strict so it needs no YAML library.
+- **Three statuses:** `queued`, `in-progress`, `done` (the owner's three). A task that cannot move says why in `blocked`; that is a field, not a fourth status.
+- **Agents keep the files current** (the rule is in `AGENTS.md`): whoever hands out work creates the task, whoever does the work updates it as they go, and the orchestrator marks it done once the work is checked and on `main`.
+- **The board that everyone sees is the one in the main checkout.** An agent working in its own git worktree has a copy of `tasks/` that nobody watches, so updates go through `tools/task`, which always writes to the main checkout's folder. The orchestrator commits the folder to `main` at natural points (a task created, a task done); between commits the files in the main checkout are simply ahead of git.
+- **The app** is `kit/apps/tasks`, built with our framework: a list of tasks grouped by status and the selected task's details beside it. It watches the folder and shows a change as soon as the file is written. It only reads; tasks are changed by agents through `tools/task` or by editing the file.
+- The usual limits for a public repository apply to task files: no secrets, personal details or local machine paths. People are named by role ("the owner", "the components agent").
+
+## The file
+
+`tasks/T<number>-<short-slug>.md`, for example `tasks/T012-scroll-bar-insets.md`. Numbers are given out in order by `tools/task new` and never reused.
+
+```markdown
+---
+id: T012
+title: Scroll bar insets
+status: in-progress
+owner: scrolling agent
+area: kit
+created: 2026-12-16
+updated: 2026-12-16T22:41Z
+blocked: waiting for the owner to choose between two looks
+parent: T009
+---
+
+## Goal
+
+One short paragraph: what is wanted and why, with the owner's words where there are some.
+
+## Done when
+
+- [x] The rule is measured on macOS.
+- [ ] A check on drawn frames fails on the old behavior and passes on the new.
+- [ ] Checked by the orchestrator and on `main`.
+
+## Log
+
+- 2026-12-16T21:05Z started: measuring in the test VM.
+- 2026-12-16T22:41Z blocked: two looks built, waiting for the owner.
+
+## Result
+
+Filled in when done: what was built, where it is (commit, canvas entry), what was not verified.
+```
+
+The fields, each on one line as `key: value`, with no quoting, nesting or lists:
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `id` | yes | `T` and a number, the same as in the file's name |
+| `title` | yes | A few words, sentence case |
+| `status` | yes | `queued`, `in-progress` or `done` |
+| `owner` | yes | Who is doing it, by role: `orchestrator`, `components agent`, `the owner` (when it waits on a person's decision) |
+| `area` | yes | `kit`, `os`, `lab`, `specs` or another short word for the part of the project |
+| `created` | yes | The date, `YYYY-MM-DD` |
+| `updated` | yes | The time of the last change, UTC, `YYYY-MM-DDTHH:MMZ`; `tools/task` sets it |
+| `blocked` | no | Why it cannot move, in a few words; removed when it can |
+| `parent` | no | The id of the task this one is part of |
+
+The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated line per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
+
+## The tool
+
+`tools/task`, run from anywhere in the repository or one of its worktrees:
+
+```
+tools/task new "Scroll bar insets" --owner "scrolling agent" --area kit [--parent T009] [--status queued]
+tools/task start T012 [--owner "..."]            # status in-progress, a log line
+tools/task log T012 "measured on macOS: ..."     # a log line, updated
+tools/task block T012 "waiting for the owner"    # sets blocked, a log line
+tools/task unblock T012
+tools/task check T012 2                          # ticks the second item of "Done when"
+tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result
+tools/task list [--status in-progress]
+tools/task path                                  # the folder it writes to
+```
+
+It finds the main checkout (the first entry of `git worktree list`), writes there, gives out the next number without two agents ever getting the same one, and replaces a file in one step so that a watcher never reads half of it.
+
+## Open
+
+- Whether the board should later hold more than this repository's work (the agent manager of the vision is the long-term home for watching agents; this board is a first, small step toward it and a real app to exercise the framework).
+- Changing a task from the app (dragging between statuses, editing): not built; the app only reads.

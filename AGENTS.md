@@ -15,6 +15,17 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - The repository is public. Never write secrets, personal details, or local machine paths into tracked files.
 - Commits carry no agent attribution. Do not add `Co-Authored-By` trailers, "Generated with" lines, or any other mention of the agent or model that wrote the change, in commit messages or pull request descriptions. This holds for every agent, whatever its own defaults say.
 
+## Tasks
+
+Every piece of work has a task file in `tasks/`, and the board in the main checkout is what the owner watches (D77; format, fields and tool in [specs/14-task-board.md](specs/14-task-board.md)).
+
+- Whoever hands out work creates the task first (`tools/task new`), or names the existing one, and puts its id in the brief. If you are given work with no task id, ask for one or create it.
+- While you work on a task, keep its file current with `tools/task`: `start` when you begin, `log` at each real step (a finding, a commit, a result of a check, a change of plan), `block` the moment you are waiting on someone, `check` as its "Done when" items become true. Do it as you go, not at the end: the point is that the board is true while the work is happening.
+- Always go through `tools/task`. It writes to the main checkout's `tasks/` folder; the copy of `tasks/` in your own worktree is not the board, so do not edit it.
+- Only the orchestrator marks a task `done`, after checking the work and landing it on `main`. A delegated agent that has finished logs its result and says so in its report.
+- Task files are public like the rest of the repository: no secrets, personal details or local machine paths; name people by role.
+- The orchestrator commits `tasks/` to `main` when a task is created or done.
+
 ## Specs
 
 - `specs/` holds one Markdown file per area, indexed in [specs/README.md](specs/README.md).
