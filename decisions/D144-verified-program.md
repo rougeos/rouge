@@ -34,6 +34,12 @@ So:
 2. **Two grounds, either or both:** we scanned the app, or we validated where it comes from.
 3. **Two places show it:** the store, and the first-launch permission dialog (D143).
 
+## A possibility the owner added, not a decision
+
+> "We might also display the flathub mark, as a lower tier."
+
+So the store and the dialog may show two tiers: ours, and below it Flathub's own mark. Whether they do is open (Q142).
+
 ## Options considered
 
 None were compared. The owner stated the program as a requirement.
@@ -48,7 +54,7 @@ These are the orchestrator's observations.
 
 - **It is a standing service, not a feature.** Scanning and validating apps, and repeating that for every update, needs people or automation for as long as the registry exists.
 - **A mark is a promise.** If a verified app turns out to be harmful, the mark has misled the user. What the mark claims has to be stated narrowly, and it must be possible to withdraw it from an app already installed.
-- **Two marks will coexist,** ours and Flathub's, with different meanings. The store has to keep them from being confused.
+- **Two marks will coexist,** ours and Flathub's, with different meanings. If Flathub's is shown as a lower tier, as the owner suggested, the wording has to say what each one claims: Flathub's says who published the app, not what it does.
 - **While Flathub is reached directly (D127),** its apps do not pass through our registry. Whether such an app can be verified by us before the mirror exists is open (Q142).
 
 ## Not decided (Q142)

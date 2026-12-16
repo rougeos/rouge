@@ -182,7 +182,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 - The microphone must be blockable on its own.
 - The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
 - Possible, not decided: an app states why it wants each permission, through extended Flatpak metadata, and the dialog shows it.
-- Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142).
+- Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142). Possible, not decided: Flathub's own mark shown as a lower tier.
 
 The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares.
 
