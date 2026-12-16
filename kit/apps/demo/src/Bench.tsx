@@ -8,7 +8,7 @@ import { bumpBench } from "./db";
 type Row = { id: number; label: string; value: number };
 const g = globalThis as any;
 
-const RowBox = tiwi.view`flex items-center gap-3 h-6 px-3 hover:bg-raised`;
+const RowBox = tiwi.view`flex items-center gap-3 h-6 px-3`;
 const RowLabel = tiwi.text`text-xs text-ink w-24`;
 const RowValue = tiwi.text`text-xs text-muted`;
 const List = tiwi.scroll`grow min-h-0 rounded-xl bg-surface`;

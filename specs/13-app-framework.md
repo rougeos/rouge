@@ -156,7 +156,7 @@ A simple host app, built with the framework itself, that displays arbitrary comp
 
   Not fitted yet: the hand-off from a finger to momentum on a real trackpad, which only the owner's hands can judge (the canvas on the Mac is where).
 - We make no requests to Rune's maintainers for now (D67).
-- Curvature-continuous corners (D62): Rune has them (a per-element switch), so no patch is needed; our style vocabulary needs a class for them.
+- Curvature-continuous corners (D62): a per-element styling choice (`corner-continuous`), not the default for every app; our components all use it (owner, 2026-12-15). Rune has a per-element switch, but its curve is not the reference's: it passes through the same 45° point as a circular arc, where the reference's curve (a superellipse, with the radius enlarged by a quarter so it reads the same size) sits tighter, and its pills flatten at the ends. The curve is being changed on our fork. On macOS the renderer's GPU path uses precompiled Metal shaders, so a shader change there needs Apple's Metal compiler (Xcode and its Metal Toolchain component) to regenerate them.
 - The fork's branch is `patched`. The patched checkout, when one is made locally, must stay out of our Cargo workspace.
 
 ## 11. Repository layout

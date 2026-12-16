@@ -7,7 +7,7 @@ import { WebView, type WebViewHandle, type WebViewState } from "@rouge-kit/react
 
 function Tool({ label, testID, disabled, onPress }: { label: string; testID: string; disabled?: boolean; onPress: () => void }) {
   return (
-    <view testID={testID} role="button" aria-label={testID} focusable disabled={disabled} onPress={onPress} className="h-8 min-w-8 px-2 items-center justify-center rounded-lg hover:bg-raised active:bg-line disabled:opacity-40">
+    <view testID={testID} role="button" aria-label={testID} focusable disabled={disabled} onPress={onPress} className="h-8 min-w-8 px-2 items-center justify-center rounded-lg active:bg-line disabled:opacity-40">
       <text className="text-base text-ink">{label}</text>
     </view>
   );

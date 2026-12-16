@@ -21,7 +21,7 @@ const Window = tiwi(Column)`w-full h-full bg-canvas p-4 gap-3`;
 const TabList = tiwi(Row)`gap-1`;
 const Tab = tiwi.view`
   px-3 py-1.5 rounded-lg transition
-  ${{ state: { active: "bg-accent-soft", idle: "bg-surface hover:bg-raised" } }}
+  ${{ state: { active: "bg-accent-soft", idle: "bg-surface" } }}
 `;
 const TabLabel = tiwi.text`text-sm font-medium text-ink`;
 const ScreenFrame = tiwi(Column)`grow min-h-0 w-full enter-fade`;

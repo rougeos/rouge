@@ -8,7 +8,7 @@ const FILTERS = { all: "", open: "WHERE done = 0", done: "WHERE done = 1" } as c
 
 const RowBox = tiwi(Row)`
   items-center gap-2.5 h-9 px-2 rounded-lg enter-slide-up exit-fade
-  ${{ state: { selected: "bg-accent-soft", idle: "hover:bg-raised" } }}
+  ${{ state: { selected: "bg-accent-soft", idle: "" } }}
 `;
 const Check = tiwi(Row)`
   items-center justify-center size-4.5 rounded-md border transition duration-200
@@ -68,7 +68,7 @@ function Detail({ task }: { task: Task }) {
 const Screen = tiwi(Row)`gap-4 grow min-h-0`;
 const NewTask = tiwi(Row)`gap-2`;
 const Filters = tiwi(Row)`gap-1 items-center`;
-const FilterTab = tiwi.view`px-2.5 py-1 rounded-md ${{ state: { on: "bg-raised", off: "hover:bg-raised" } }}`;
+const FilterTab = tiwi.view`px-2.5 py-1 rounded-md ${{ state: { on: "bg-raised", off: "" } }}`;
 const FilterLabel = tiwi.text`text-xs text-ink`;
 const OpenCount = tiwi.text`text-xs text-muted ml-2`;
 const List = tiwi.scroll`grow min-h-0`;

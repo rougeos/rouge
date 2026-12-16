@@ -7,7 +7,7 @@ import { Column } from "./ui";
 
 type Item = { id: number; label: string; value: number };
 
-const RowBox = tiwi.view`flex items-center gap-3 h-7 px-3 hover:bg-raised`;
+const RowBox = tiwi.view`flex items-center gap-3 h-7 px-3`;
 const ItemLabel = tiwi.text`text-sm text-ink w-28`;
 const ItemValue = tiwi.text`text-sm text-muted`;
 const Screen = tiwi(Column)`gap-2 grow min-h-0`;

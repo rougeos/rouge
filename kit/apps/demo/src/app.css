@@ -14,5 +14,6 @@
   --color-muted: light-dark(#6b6f7b, #9a9eab);
   --color-line: light-dark(#e3e5ea, #353740);
   --color-accent: #6b5cf2;
+  --color-accent-active: #5546d6;
   --color-accent-soft: light-dark(#e6e2ff, #3a3366);
 }
