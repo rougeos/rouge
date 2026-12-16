@@ -2,7 +2,7 @@
 
 The framework used to build the desktop shell, the apps we ship, and third-party apps. It runs on our OS first and is meant to reach macOS and Windows (D50). Its working name in the repository is `kit` (Q79).
 
-**Status:** direction decided on 2026-12-15 (D57 to D60). The design below is the orchestrator's proposal for meeting those decisions; each part says whether it is decided, proposed or open. Nothing here is built yet beyond the proofs in [02-desktop-environment.md](02-desktop-environment.md), section 10.
+**Status:** direction decided on 2026-12-15 (D57 to D61). The design below is the orchestrator's proposal for meeting those decisions; each part says whether it is decided, proposed or open. Nothing here is built yet beyond the proofs in [02-desktop-environment.md](02-desktop-environment.md), section 10.
 
 ## 1. What is decided
 
@@ -92,7 +92,19 @@ Why this and not fine-grained signals where components run once: the owner asked
 - **First set,** from the reference's inventory: button and icon button, text input and text area, switch, select, menu and dropdown surface, dialog, tooltip, collapsible, text link, banner and card, empty state, keyboard-shortcut hint, file drop zone, image preview. To follow: checkbox, radio, slider, tabs, list and table, scroll area, toast, progress, segmented control, date and time, and the desktop pieces (window frame, sidebar, toolbar).
 - **Design tokens** are written down first: colours in light and dark, type scale, spacing, radii, shadows, blur, durations and easing or spring values.
 - **Where behaviour lives:** focus scopes, popups and their positioning, dismissal, text editing, scrolling and virtualisation are core primitives, so both interfaces and every component get the same behaviour, accessibility and agent interface.
-- **A gallery app** shows every component in every variant and state, in light and dark; it is how the owner reviews the look, and its screenshots are part of the tests.
+- **The canvas (8.1)** shows every component in every variant and state, in light and dark; it is how the owner reviews the look, and its snapshots are part of the tests.
+
+### 8.1 The canvas (D61)
+
+A simple host app, built with the framework itself, that displays arbitrary components with fake data and hot reload. It is where prototypes and the design system are reviewed with the owner before full apps are built. Proposed shape:
+
+- **Entries are files next to the code.** A file named `*.canvas.tsx` exports named entries; each entry is a component rendered with fixed props and fake data. An entry can be one control in one state, a grid of every variant, or a whole prototype screen. The canvas finds the files of any folder it is pointed at, so a prototype of an app lives in that app's folder and not in the framework.
+- **The window:** a list of entries grouped by folder, and the stage where the selected entry is shown. Stage controls: light or dark, the stage's size (presets for a small window, a large one, a panel), its background, and scale. Later: controls to change an entry's props by hand.
+- **Fake data:** helpers that give an entry what an app would give it: a throwaway SQLite database filled from a fixture, so live queries work as in an app (spec 10); fake time; delayed and failing requests, so loading and error states can be seen.
+- **Hot reload:** an edit to a component, its styling or an entry shows in place with state kept, as in any app on the framework.
+- **Snapshots:** one command renders every entry to images in light and dark without a visible window. The images are how agents review their own work, how a change is shown to the owner when they are away, and what the tests compare.
+- **Where it runs:** on the owner's Mac as an ordinary window, and headless in the Linux build machines. Running on macOS is therefore needed early, to the point of showing components; native text and accessibility on macOS stay a later step.
+- **Rust components** appear in the canvas through the hybrid mechanism of section 6, once it exists.
 
 ## 9. Tests and conformance
 
@@ -125,7 +137,7 @@ kit/
   packages/style        the Tiwi-style runtime and the build-time compiler
   packages/components   the component library
   packages/live-query   SQLite live queries
-  apps/gallery          the component gallery
+  apps/canvas           the canvas (section 8.1)
   design/               tokens and the design language
   tests/                conformance, resolver parity, benchmarks
   patches/rune/         patches we carry
@@ -138,11 +150,12 @@ In the OS image the framework is a BuildStream element like everything else of o
 1. **Skeleton:** the proof's code moved into this layout, the core separated from the Rune backend, the demo running on it, headless checks in place.
 2. **Design language:** tokens and the component inventory written down from the reference.
 3. **Styling:** the Tiwi form in TypeScript, from the running proof.
-4. **Components:** the first set and the gallery, for the owner to review.
-5. **The Rust interface:** a prototype of section 5 with `styled!`, then the owner's confirmation.
-6. **Hybrid:** a Rust component in a React tree.
-7. **macOS:** the build, native text fields, the accessibility patches.
-8. **What the proof lacked:** overlays and windows, images, rich text.
+4. **The canvas (D61),** running on the owner's Mac and headless on Linux, with the demo's pieces as its first entries.
+5. **Components:** the first set, reviewed with the owner in the canvas.
+6. **The Rust interface:** a prototype of section 5 with `styled!`, then the owner's confirmation.
+7. **Hybrid:** a Rust component in a React tree.
+8. **macOS beyond showing components:** native text fields, the accessibility and scrolling work of section 10.
+9. **What the proof lacked:** overlays and windows, images, rich text.
 
 ## 13. Open
 

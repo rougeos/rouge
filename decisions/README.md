@@ -184,3 +184,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D58](D058-our-own-developer-interface-over-rune.md) | Our own developer interface, with Rune as the renderer underneath | decided | 2026-12-15 |
 | [D59](D059-node-runs-the-react-side-for-now.md) | Node is the runtime for the React side, for now | decided | 2026-12-15 |
 | [D60](D060-a-component-library-from-a-reference-look.md) | A rich component library, starting from the look of a reference app | decided | 2026-12-15 |
+| [D61](D061-a-canvas-app-for-review.md) | A canvas app is where prototypes and the design system are reviewed | decided | 2026-12-15 |
