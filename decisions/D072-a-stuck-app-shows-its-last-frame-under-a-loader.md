@@ -16,7 +16,7 @@ specs:
 
 When an app stops answering, its window keeps showing the last frame it drew, with a loader over it, and takes no input until the app answers again. It never shows empty or half-built content as if it were live.
 
-**Status:** decided on 2026-12-15 by the owner. Answers the stuck-script part of Q85. Not built.
+**Status:** decided on 2026-12-15 by the owner. Answers the stuck-script part of Q85. The framework's part (the watchdog, and the loader in the worker layout) was built on 2026-12-16; the compositor's part, which is what shows the loader when the interface thread itself is stuck, is designed and not built.
 
 ## Context
 
