@@ -1417,6 +1417,35 @@ Native Shell matches AppKit closely. Rune coasts about 1.6 times as far, either 
 
 **What it means for D58.** Rune is the renderer we build on, and on macOS it does not yet meet D53 with its own text field and has specific accessibility defects. Each is a defined piece of work: either fixed in Rune (a request to its owner or a patch we carry) or avoided by hosting AppKit text fields, which the backend can do without the protocol knowing. The list is in [13-app-framework.md](13-app-framework.md), section 10. Native Shell remains the stronger macOS renderer today, which keeps Q72 open.
 
+### 10.29 Tiwi-style styling in TypeScript and Rust (2026-12-15)
+
+On branch `spike/tiwi`, in `desktop/tiwi-spike/`. A proof of D57: styled components with Tailwind classes and typed variants, in both languages, with editor support checked by script.
+
+**TypeScript: it holds.**
+
+- Tiwi's own code is reused. The one change it needs is that its class merge becomes a parameter and a new entry point exports its builder (about 120 lines of difference, kept as a patch; Tiwi's own 54 tests still pass on the patched copy). The build step replaces each class string with a token and registers the compiled style; at run time the layer's 1 KiB property merge gives "later declaration wins". 34 of Tiwi's tests, ported, pass through the build step.
+- Two demo screens rewritten in the styled form match the inline-class originals exactly: 0 pixels different and identical element trees in seven states, dark included.
+- Hot reload of a template or a variant: 9 to 23 ms from save to frame, state kept in all 12 runs.
+- Variant props are typed: `$size="huge"` is a TypeScript error naming the allowed values.
+- The Tailwind language server, with Tiwi's documented settings, completes and hovers in the base template, in boolean and grouped variants and in extensions, and lists our own additions. It does not flag classes our renderer cannot draw, so the proof wrote a small language server of ours (about 100 lines) that reports unknown and unsupported classes at the exact class as the developer types. An editor extension to start it was not written.
+
+**Rust: it holds, and passes D52's bar with one caveat.**
+
+- A macro declares a component with ordinary string literals for its classes and its variants. It produces a plain copyable style value in our own terms, built by field assignments, with no parsing or allocation at run time. Each variant group becomes an enum and each variant a method; extension works across modules. Only a 210-line adapter names Rune.
+- The Rust language server's completion, hover, go-to-definition and type errors all work on the generated items and on expressions passed to them. An unknown class is an error while typing, but it marks the whole string literal, with the class and its position in the message; marking the exact class needs a compiler feature that is not yet stable.
+- The Tailwind language server completes and hovers inside the macro's class strings in Rust files. Without that extension a developer has checking but no completion inside the strings.
+- Tailwind's engine is JavaScript, so the Rust side has its own resolver reading the same theme file. On the demo's classes plus edge cases the two resolvers agree on 238 of 238. Across the 38,993 classes Tailwind lists, 164 work only in TypeScript (gaps in the Rust resolver), 24 differ, and 3,754 are a warning in TypeScript and an error in Rust.
+- Rendering matches the hand-written original apart from one-step colour rounding and one real difference: Tailwind's `truncate` clips its overflow, where Rune's own truncation does not.
+- Not measured: Rune's hot reload for an edit inside a class string.
+
+**Found on the way.** Tailwind combines some classes through shared variables (a shadow and its colour, a ring and its colour, gradient stops), so a variant such as `shadow-red-200` compiled alone would set nothing; both sides now resolve each variant together with the component's base classes. A class that only resets a value, such as `h-auto`, cannot undo a base value by property merging and needs an explicit "unset".
+
+**Decided from it** (D65): Tiwi itself with the patch in TypeScript, to go upstream once the shape is settled; the Rust macro is named `tiwi`.
+
+### 10.30 Two follow-ups on macOS (2026-12-15)
+
+Added to branch `spike/macos-vm-tests` when the test VM's screen was unlocked again. Native Shell's development server never updates the running window on macOS: it reports each rebuild, but the window keeps the old code, even after the edited screen is remounted (the cause was not looked for, and may lie in how the proof starts its demo). A multi-line AppKit text view hosted in Rune edits correctly in every key tested, except that undo does nothing; the hosted single-line field has the same fault.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.

@@ -60,13 +60,17 @@ Web-only choices that need a decision for a native platform:
 - **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too.
 - **Corners.** Continuous corners are part of the look where available; the renderer's support is not known.
 
-## Questions for the owner
+## Decided by the owner (2026-12-15, D62 and D63)
 
-1. **Font on our OS:** which open UI and monospace fonts (Inter, Geist, IBM Plex, Noto, or another)?
-2. **Accent:** keep the reference's warm yellow, or choose ours; and may users change it?
-3. **Primary buttons:** the reference makes its primary text button monochrome (inverse) and only its primary icon button accented. Keep that split?
-4. **Motion for popups:** keep menus and tooltips instant, or give them a short fade?
-5. **Select placement:** below the trigger, as the reference, or over it at the selected item, as macOS does?
-6. **Hover changes ink:** text and icon colour change on hover in nearly every control, which our renderer's hover states cannot do today without a view run (gaps.md, addition 6). Ask Rune's owner for it, carry a patch, or accept a view run on hover?
-7. **Continuous corners:** worth a renderer feature (or a request) if Rune lacks them?
-8. **Window chrome on our OS:** design our own frame in this language now, or later with the shell?
+- **Fonts:** Inter for the interface; Fira Code with ligatures off for code. Both for now. The 13 / 18 scale is to be checked against Inter.
+- **Accent:** the warm yellow stays for now, and the accent is configurable by the user.
+- **Primary buttons:** the split stays for now: the primary text button is monochrome, the primary icon button is accented.
+- **Motion:** menus and tooltips get a short fade; dialogs get a little more motion than the reference has. Both to be tuned in the canvas.
+- **Select:** opens below its trigger; the macOS placement (over the trigger, at the selected item) is built as well, so both can be compared in the canvas.
+- **Hover:** controls do not change on hover, as on macOS; to be judged in use. This replaces the reference's "hover changes ink" and removes the first rung's hover use for controls. A row under the pointer in a menu or list is still highlighted: that is tracking the selection, not a hover style.
+- **Corners:** curvature-continuous corners are part of the look and must be supported by the renderer.
+- **Window frame:** ours, designed now, in the manner of the macOS frame: three window controls at the top left in the accent colour, each a step lower in brightness so they can be told apart.
+- **Icons:** Lucide is to be replaced. The owner wants filled variants and consistent alignment between icons, and will pick from a comparison of sets (Q81).
+- **Behaviour:** the core of Apple's interface guidelines for macOS from before the Liquid Glass redesign is the reference for how controls, menus, dialogs and windows behave. Usability comes before effect.
+
+The files in this folder were written before these decisions; where they describe hover changes, Lucide, system fonts or instant popups, the decisions above take precedence until the files are revised.

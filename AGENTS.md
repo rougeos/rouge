@@ -41,7 +41,7 @@ Every core decision is recorded clearly enough to be published. The project will
 - The image contains only what freedesktop-sdk provides plus our own elements. There is no package manager in it: a library the desktop needs must exist in freedesktop-sdk or be added as an element.
 - Do not patch freedesktop-sdk elements; a patch loses the public build cache for everything that depends on them. Fix upstream or add our own element.
 - Rouge targets both x86_64 and aarch64.
-- The app framework lives in `kit/` and is designed in [specs/13-app-framework.md](specs/13-app-framework.md). We own everything a developer writes against (a React renderer, a Rust interface, a component library); Rune is the renderer underneath. Nothing specific to Rune may appear in those interfaces: only the backend crate names it.
+- The app framework lives in `kit/` and is designed in [specs/13-app-framework.md](specs/13-app-framework.md). We own everything a developer writes against (a React renderer, a Rust interface, a component library); Rune is the renderer underneath. Nothing specific to Rune may appear in those interfaces: only the backend crate names it. Changes to Rune are commits on our fork, `rougeos/rune`, not requests to its maintainers. The look is in `kit/design/`; behaviour follows the classic macOS interface guidelines (D63).
 - Builds run on GitHub Actions and publish to GHCR.
 - On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.
 

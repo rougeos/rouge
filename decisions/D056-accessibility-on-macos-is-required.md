@@ -40,6 +40,10 @@ The owner's words: "Having some degree of accessibility on mac is a non negociab
 - With an upstream that takes no outside changes, any gap must be closable in our own layer or in a fork we maintain.
 - Not settled by this decision: what degree is enough. The orchestrator's reading, to be confirmed by the owner once the test results are in: at the least, VoiceOver and Voice Control can find, read and operate every interactive element, and text fields work with the system's text services (which D53 covers). The equivalent requirement on Windows is also not settled.
 
+## Refinement, 2026-12-15
+
+The owner confirmed the orchestrator's reading of "some degree" (VoiceOver and Voice Control can find, read and operate every interactive element, and text fields work with the system's text services), and set its timing: "Yes, but not 100% necessary for now. We'll do an accessibility pass later once we start having apps. We will also need to do the Linux side at the same time." The owner also said, the same day, that macOS compatibility requirements come later. So the requirement stands as the bar for the framework on macOS, and the work is one accessibility pass covering macOS and Linux together, once there are apps.
+
 ## Supersedes and superseded by
 
 Narrows D50. Complements D53 and D55.

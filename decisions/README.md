@@ -185,3 +185,9 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D59](D059-node-runs-the-react-side-for-now.md) | Node is the runtime for the React side, for now | decided | 2026-12-15 |
 | [D60](D060-a-component-library-from-a-reference-look.md) | A rich component library, starting from the look of a reference app | decided | 2026-12-15 |
 | [D61](D061-a-canvas-app-for-review.md) | A canvas app is where prototypes and the design system are reviewed | decided | 2026-12-15 |
+| [D62](D062-design-language-first-choices.md) | The design language: first choices | decided | 2026-12-15 |
+| [D63](D063-the-classic-macos-guidelines-are-the-ux-reference.md) | The classic macOS interface guidelines are the user-experience reference | decided | 2026-12-15 |
+| [D64](D064-the-rust-interface-is-react-like-for-now.md) | The Rust interface is React-like, for now | decided | 2026-12-15 |
+| [D65](D065-tiwi-itself-with-a-patch-and-a-tiwi-macro-in-rust.md) | Tiwi itself, with a patch, in TypeScript; a tiwi macro in Rust | decided | 2026-12-15 |
+| [D66](D066-the-shell-is-rust-eventually-prototyped-in-typescript.md) | The desktop shell is written in Rust eventually, and prototyped in TypeScript | decided | 2026-12-15 |
+| [D67](D067-rune-changes-are-patches-on-our-own-fork.md) | Changes to Rune are carried as patches on our own fork | decided | 2026-12-15 |
