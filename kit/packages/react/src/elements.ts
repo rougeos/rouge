@@ -53,6 +53,10 @@ export interface BaseProps {
   "aria-selected"?: boolean;
   /** The value is not valid (selects `invalid:` styles). */
   "aria-invalid"?: boolean;
+  /** A column header's sort order (reported to assistive technology); `none` or absent: not sorted by it. */
+  "aria-sort"?: "ascending" | "descending" | "none";
+  /** Several options or rows inside may be selected at once. */
+  "aria-multiselectable"?: boolean;
   /** Draw this element and its contents as in a window that is not the active one (selects
    *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
    *  needs nothing: the backend follows its activation. */
@@ -89,7 +93,9 @@ export interface BaseProps {
   measure?: boolean;
   /** Row index inside a <vlist> (set by <VirtualList>). */
   index?: number;
-  onPress?: (e: { type: "press"; target: HostNode }) => void;
+  /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a
+   *  press by the pointer; all false for a key or assistive technology. */
+  onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
@@ -179,6 +185,16 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
+/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+export interface PressEvent {
+  type: "press";
+  target: HostNode;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+}
+
 /** A key named in `keys`, pressed while the element or a descendant had focus. */
 export interface KeyDownEvent {
   key: string;
@@ -248,7 +264,7 @@ export interface TListProps extends BaseProps {
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
-  onRowAction?: (key: string, action: number) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean }) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */

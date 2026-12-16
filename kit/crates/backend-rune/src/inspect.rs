@@ -85,6 +85,10 @@ fn convert(v: &Value) -> InspectNode {
     if raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton") {
         if !states.iter().any(|x| x == "default") { states.push("default".into()) }
     }
+    // A column header's sort order, as a state: `ascending` or `descending`.
+    if let Some(sd) = s("sort") {
+        states.push(sd)
+    }
     // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
     let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
     InspectNode {

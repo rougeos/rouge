@@ -443,6 +443,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.invalid {
         e = e.invalid(true)
     }
+    if let Some(s) = p.sort {
+        e = e.sorted(Some(s == kit_core::props::SortDirection::Ascending))
+    }
+    if p.multiselectable {
+        e = e.multiselectable(true)
+    }
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
     if p.selected || p.role == Some(kit_core::role::Role::Option) {
@@ -454,7 +460,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Escape presses the cancel button, unless an open popup or a field uses Escape first.
     if p.cancel_action && p.listens(listen::PRESS) && !p.disabled {
         e = e.on_escape(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id });
+            emit(Event::Press { id, mods: Default::default() });
             tx.live_only();
         });
     }
@@ -500,7 +506,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = e.focusable(true)
         }
         e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
-            emit(Event::Press { id });
+            let m = tx.mods();
+            emit(Event::Press { id, mods: kit_core::protocol::PressMods { shift: m.shift, cmd: m.cmd, alt: m.alt } });
             tx.live_only();
         });
     }

@@ -27,7 +27,8 @@ pub struct InspectNode {
     pub value: Option<String>,
     /// `[x, y, width, height]` in points, relative to the window's content.
     pub bounds: [f32; 4],
-    /// States such as `focused`, `checked`, `disabled`, `selected`, `focusable`.
+    /// States such as `focused`, `checked`, `disabled`, `selected`, `focusable`; a column header
+    /// sorting its table says `ascending` or `descending`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

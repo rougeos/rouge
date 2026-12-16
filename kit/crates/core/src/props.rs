@@ -97,6 +97,14 @@ pub struct Forced {
     pub focus: bool,
 }
 
+/// The order a column header sorts its table in.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SortDirection {
+    Ascending,
+    Descending,
+}
+
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Props {
@@ -121,6 +129,11 @@ pub struct Props {
     pub highlighted: bool,
     /// The element's value is not valid.
     pub invalid: bool,
+    /// How a column header sorts its table (ARIA's `sort`): absent when the table is not sorted
+    /// by this column.
+    pub sort: Option<SortDirection>,
+    /// Several of the options or rows inside may be selected at once (a list or a table).
+    pub multiselectable: bool,
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,

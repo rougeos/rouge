@@ -133,6 +133,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
 | `label` | The accessible name. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
+| `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
+| `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
@@ -205,7 +207,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 
 | Event | Fields |
 | --- | --- |
-| `press`, `dpress` | `id` |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row |
+| `dpress` | `id` |
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |

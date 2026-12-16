@@ -253,12 +253,30 @@ pub fn encode_batch(b: &Batch) -> String {
     v.to_string()
 }
 
+/// The modifier keys held during a press. Each is sent only when held. `cmd` is the platform's
+/// shortcut modifier (Command on macOS, Control elsewhere).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PressMods {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cmd: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+}
+
 /// What the core reports back to the interface.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "t")]
 pub enum Event {
+    /// `mods`: the modifier keys held, for a press by the pointer (Shift-click extends a list's
+    /// selection, the shortcut modifier toggles a row); none for a key or assistive technology.
     #[serde(rename = "press")]
-    Press { id: NodeId },
+    Press {
+        id: NodeId,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
     #[serde(rename = "dpress")]
     DoublePress { id: NodeId },
     /// The user edited a text input. `seq` counts the user's edits of this field.
@@ -291,7 +309,13 @@ pub enum Event {
     /// A row of a template list was acted on: `key` is its record's key, `action` the number the
     /// template gave the handler (`docs/lists.md`).
     #[serde(rename = "row")]
-    Row { id: NodeId, key: String, action: u32 },
+    Row {
+        id: NodeId,
+        key: String,
+        action: u32,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },

@@ -202,6 +202,8 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-selected"] ?? p.selected) w.selected = true;
   if (p.highlighted) w.highlighted = true;
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
+  if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
+  if (p["aria-multiselectable"]) w.multiselectable = true;
   if (p.inactive) w.inactive = true;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p.focusGroup) w.focus_group = true;
@@ -384,7 +386,7 @@ function dispatch(json: string) {
   const t0 = performance.now();
   try {
     switch (m.t) {
-      case "press": p.onPress?.({ type: "press", target: node }); break;
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
       case "input":
         node.nativeValue = m.v;
@@ -411,7 +413,7 @@ function dispatch(json: string) {
       case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
       case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
       case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
-      case "row": p.onRowAction?.(m.key, m.action); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt }); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));

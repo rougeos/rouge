@@ -74,9 +74,9 @@ thread_local! {
 /// A press the backend emits for a node of a template row becomes the row's event.
 pub fn translate(e: Event) -> Event {
     match e {
-        Event::Press { id } if id >= BASE => match ACTIONS.lock().unwrap().as_ref().and_then(|m| m.get(&id).cloned()) {
-            Some((list, key, action)) => Event::Row { id: list, key, action },
-            None => Event::Press { id },
+        Event::Press { id, mods } if id >= BASE => match ACTIONS.lock().unwrap().as_ref().and_then(|m| m.get(&id).cloned()) {
+            Some((list, key, action)) => Event::Row { id: list, key, action, mods },
+            None => Event::Press { id, mods },
         },
         e => e,
     }
