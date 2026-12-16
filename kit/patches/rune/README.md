@@ -123,6 +123,14 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   (`track_page`); and a knob length floored to a whole point (`whole_points`). Six tests in
   `scroll_bar/overlay_tests.rs`. The runtime hook is covered only by the framework's picture
   checks: the renderer's runtime tests do not compile within the memory our build machines allow.
+- **Past an end and insets** (2026-12-16, `fd7c19454` and `848439235`, opt-in as well):
+  `shrink_past_ends()` (a list stretched past an end shrinks its thumb by the share of the
+  viewport the stretch leaves empty, held against that end, as measured on AppKit) and
+  `track_ends(start, end)` (more room at the track's start and at its end, each its own, as a
+  scroll indicator inset gives; the thumb runs, is sized and shrinks on the track between them).
+  Presets unchanged. The crate's scroll bar tests on Linux: 106 pass, 1 fails, the same one as
+  above. Used by `kit/crates/backend-rune/src/scroll_bar.rs` for the framework's
+  `scroll-bar-inset-*` utilities and the automatic clearance of rounded corners.
 
 ### Surfaces: premultiplied BGRA frames
 
