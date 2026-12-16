@@ -775,6 +775,8 @@ export async function createResolver({ cssFile, css } = {}) {
     }
   };
   readDark(input);
+  // Every stylesheet read, for a host that compiles again when one of them is saved (plugins.mjs).
+  const files = new Set(cssFile ? [resolvePath(cssFile)] : []);
   const ds = await __unstable__loadDesignSystem(input, {
     base,
     async loadStylesheet(id, from) {
@@ -782,6 +784,7 @@ export async function createResolver({ cssFile, css } = {}) {
       if (!file && (id === "tailwindcss" || id.startsWith("tailwindcss/"))) file = join(twDir, (id === "tailwindcss" ? "index" : id.slice(12)) + ".css");
       file ??= resolvePath(from, id);
       const content = readFileSync(file, "utf8");
+      files.add(resolvePath(file));
       readDark(content);
       return { path: file, base: dirname(file), content };
     },
@@ -966,5 +969,5 @@ export async function createResolver({ cssFile, css } = {}) {
     return { style, issues };
   }
 
-  return { resolveClasses, designSystem: ds, utilityDecls, themeVar };
+  return { resolveClasses, designSystem: ds, utilityDecls, themeVar, files };
 }

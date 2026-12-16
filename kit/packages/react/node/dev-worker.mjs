@@ -71,6 +71,8 @@ globalThis.__scheduleRefresh = () => {
     // A hot reload lands at once: a remounted component must not replay its entrance.
     const r = kit.instantly(() => RefreshRuntime.performReactRefresh());
     out({ event: "refresh", updated: r?.updatedFamilies?.size ?? 0, stale: r?.staleFamilies?.size ?? 0, ms: Date.now() - t });
+    // For a host that waits for an update to reach the components (the canvas's control API).
+    globalThis.__kitRefreshed?.({ at: t, updated: r?.updatedFamilies?.size ?? 0 });
   }, 0);
 };
 

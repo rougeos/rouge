@@ -240,6 +240,42 @@ try {
     writeFileSync(PROBE, src);
   });
 
+  // The design tokens hot-reload: a saved kit/design/theme.css recompiles every style that uses
+  // the token, and the drawn picture shows the new value (a light-dark colour, then a radius).
+  // The file is put back afterwards.
+  await attempt("theme", async () => {
+    await c.open("Control/Probe");
+    await c.knobs({ wide: false });
+    const THEME = join(KIT, "design", "theme.css");
+    const orig = readFileSync(THEME, "utf8");
+    const ACCENT = "--color-accent: light-dark(#f0b100, #d08700);";
+    const RADIUS = "--radius-lg: 10px;";
+    if (!orig.includes(ACCENT) || !orig.includes(RADIUS)) throw new Error("theme.css no longer has the tokens this check edits");
+    const pixels = async () => {
+      const r = await c.shot("#probe", { pad: 0, scale: 1 });
+      const img = readPng(r.path);
+      return { middle: img.at(4, Math.floor(img.height / 2)), corner: img.at(0, 0) };
+    };
+    const red = (p) => p[0] > 230 && p[1] < 30 && p[2] < 30;
+    try {
+      const before = await pixels();
+      let t = Date.now();
+      writeFileSync(THEME, orig.replace(ACCENT, "--color-accent: light-dark(#ff0000, #ff0000);"));
+      const colour = await pixels();
+      const colourMs = Date.now() - t;
+      check("theme.colour", !red(before.middle) && red(colour.middle), { before: before.middle, after: colour.middle, saveToPictureMs: colourMs });
+      t = Date.now();
+      writeFileSync(THEME, orig.replace(ACCENT, "--color-accent: light-dark(#ff0000, #ff0000);").replace(RADIUS, "--radius-lg: 0px;"));
+      const square = await pixels();
+      check("theme.radius", !red(before.corner) && red(square.corner), { before: before.corner, after: square.corner, saveToPictureMs: Date.now() - t });
+    } finally {
+      writeFileSync(THEME, orig);
+      await c.sync();
+    }
+    const back = await pixels();
+    check("theme.restored", !red(back.middle), { middle: back.middle });
+  });
+
   // Motion, through `drawn`: a change the entry's own code makes animates; what the control API
   // changes lands at once; a forced press does not move or scale the control.
   await attempt("motion", async () => {
