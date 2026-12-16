@@ -1376,6 +1376,47 @@ The own host is lighter and starts no slower. It is slower on interaction becaus
 
 **What would make leaving Rune hard,** and so must stay out of our interface (now rules in [13-app-framework.md](13-app-framework.md)): props defined by Rune's types and not by what they mean; behaviour tested only by looking at Rune; agent and test tools tied to Rune's inspect socket (we need our own small inspect protocol); our platform protocols living in Rune's patched winit or AccessKit; the macOS native text field leaking into the protocol; apps that only perform at Rune's speed.
 
+### 10.28 macOS with a visible window: VoiceOver, real input, measured scrolling (2026-12-15)
+
+On branch `spike/macos-vm-tests`, in `desktop/macos-vm-tests/`. The tests that 10.23 and 10.25 could not run on the owner's Mac, run in a macOS 27 virtual machine the owner offered: windows shown, keyboard, mouse and scroll events sent through the system, the accessibility tree read from another process, VoiceOver switched on and its spoken text read from its caption panel. Five apps were compared: Rune's drawn controls, Rune with hosted AppKit controls, our React demo on Rune, Native Shell, and a plain AppKit window. Nothing in Rune or Native Shell was changed. The VM's graphics device is paravirtual, so frame rates compare the frameworks with each other only.
+
+**Text (D53): Native Shell is clearly ahead; Rune's own text field has defects on macOS.**
+
+- Native Shell's fields behaved like AppKit's in every editing key, undo included; they have the full system right-click menu (Look Up, Translate, Spelling, Services), Japanese input and secure input.
+- Rune's drawn field, which the React layer uses: Japanese input commits nothing; Return inserts no line break in the multi-line field; Command-Right and Option-Left are wrong when text is selected; press-and-hold types repeated letters before the accent; the right-click menu has only Cut, Copy and Paste. Pinyin works, with the candidate window under the caret.
+- An AppKit field hosted in Rune is correct except that Command-Z does nothing, and Japanese input came out garbled.
+- **Correction to 10.23:** hosted fields rotate with a transform, and popovers and blur draw over them. The earlier in-process finding (rotation ignored, a cut-out under popovers) did not reproduce with a visible window.
+
+**Accessibility (D56): mixed, with gaps on both sides.**
+
+| | Rune / React on Rune | Native Shell |
+| --- | --- | --- |
+| Tree for an outside client | Complete on the first query, about 0.3 s after launch | Real roles, visual order |
+| VoiceOver reading | Tabs with position ("Tasks, tab, 2 of 8"); buttons and switches correct; slider read as "circular slider" | Reads like a native app |
+| Value-change notifications to an outside observer | Delivered | None delivered |
+| Setting a value from outside | Slider: accepted but ignored | Slider: not settable; a field's new text does not reach the app's state |
+| Large virtual list | Rune's own list traps VoiceOver on the first row; the React layer's list let VoiceOver reach unmounted rows | VoiceOver stops at row 76 of 10,000 |
+| Hosted AppKit controls in Rune | Read as "(none)" | not applicable |
+| Other | Tab does not move focus when Full Keyboard Access is off; in the React demo, VoiceOver's activate did not toggle a checkbox | Tab moves focus even with Full Keyboard Access off |
+
+**Scrolling, measured** (the same synthetic trackpad gestures, three runs each):
+
+| Gesture | AppKit | Native Shell | Rune as shipped | Rune with its bounce on |
+| --- | --- | --- | --- | --- |
+| Drag past the top: overshoot / settle | 17 pt / 0.26 s | 12 pt / 0.30 s | hard stop | 92 pt / 0.61 s |
+| Flick into the top: overshoot / settle | 94 pt / 0.67 s | 95 pt / 0.68 s | dead stop | 238 pt / 2.37 s |
+| Flick mid-list: coast distance / time | 643 pt / 0.73 s | 686 pt / 0.77 s | 1,049 pt / 1.39 s | 1,069 pt / 1.39 s |
+
+Native Shell matches AppKit closely. Rune coasts about 1.6 times as far, either stops dead at an end or, with its bounce on, overshoots 2.5 times as far and takes 3.5 times as long to settle. A wheel notch moves 10 pt at once in AppKit and Native Shell, and 40 pt animated over 0.4 s in Rune.
+
+**Frame rates and CPU** (paravirtual graphics): both hold about 60 frames a second for animation with blur. Rune uses 5 to 9% CPU in the app; Native Shell 2 to 3% in the app and 8 to 12% in the window server. Idle: Rune 0%, Native Shell 1.0 to 1.4%. Native Shell scrolls its list at 46 to 58 frames a second. 200 fields on one screen during a flick: 250 ms of CPU for hosted fields in Rune, 160 ms for Native Shell, 140 ms for Rune's drawn fields.
+
+**Hot reload on macOS:** the React layer's works. Native Shell's development server rebuilt each edit in 7 to 16 ms but the running window never showed the change; a follow-up check was not run.
+
+**Not checked:** dictation (no voice input), Writing Tools (appeared nowhere, the reference included), Pinyin in AppKit-based fields (an automation limit), a real trackpad, real GPUs, editing keys in a hosted `NSTextView`.
+
+**What it means for D58.** Rune is the renderer we build on, and on macOS it does not yet meet D53 with its own text field and has specific accessibility defects. Each is a defined piece of work: either fixed in Rune (a request to its owner or a patch we carry) or avoided by hosting AppKit text fields, which the backend can do without the protocol knowing. The list is in [13-app-framework.md](13-app-framework.md), section 10. Native Shell remains the stronger macOS renderer today, which keeps Q72 open.
+
 ## 11. Native dependencies
 
 The base is built from source on freedesktop-sdk (D18), so the desktop can link only against what that SDK ships or what the base adds as its own element. This list is what the proofs have needed so far. It is provisional until the UI framework is chosen (Q4). The base-system owner checks it against the SDK's element list.

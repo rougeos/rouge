@@ -106,6 +106,10 @@ Why this and not fine-grained signals where components run once: the owner asked
 
 - Pinned by commit. Rune has no releases; we move the pin deliberately.
 - Patches we carry are kept as patch files with a note each, applied at build. Known needs: the Linux threading change (7 lines, measured in section 10.24); on macOS, the order of hosted native views in the accessibility tree, positions in virtual lists, and bounce scrolling that matches AppKit (section 10.23).
+- Found on macOS with a visible window (spec 02, section 10.28), each to be fixed in Rune or worked around in our backend before the framework is offered on macOS:
+  - text: Japanese input commits nothing; Return adds no line break in a multi-line field; word and line movement is wrong with a selection; press-and-hold accents repeat the letter; the right-click menu lacks the system's items; undo in a hosted AppKit field;
+  - accessibility: the slider's role and its value set from outside; a virtual list that traps VoiceOver on its first row; hosted AppKit controls read without a name; Tab not moving focus when Full Keyboard Access is off; activating a checkbox through VoiceOver in the React layer (ours);
+  - scrolling: coasting 1.6 times as far as AppKit, and no end bounce that matches it.
 - Whether to ask Rune's owner for these changes is the owner's call; we cannot contribute them.
 
 ## 11. Repository layout (proposed)
