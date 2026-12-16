@@ -529,9 +529,19 @@ Both looked the same: the machine sat at 35 to 38 W with no video and no network
 3. **A "suspend in progress" mark.** Written to disk before sleep and cleared after a successful wake. A start-up that finds the mark knows the machine never came back, even when the watchdog of section 11 could not fire (a hang outside a device's main callback, or in firmware). It costs one small synchronous write per sleep. It names no device, but it turns "the user thinks it crashed" into a counted event for error reporting (D138) and for the gate of section 6.4.
 4. **Timed sleep tests in the lab switch the KVM's wake right off,** and the lab keeps tests short ([lab/README.md](../lab/README.md)): a rare hang is caught by evidence that is always on, not by long soaks.
 
-### 12.4 Next
+### 12.4 The evidence chain on this machine (2026-12-16)
 
-- The suspend watchdog kernel (section 11) on this machine, so that the next hang names a device.
+With the watchdog kernel of section 11 installed (`main`'s lab image, `25a40156`):
+
+- **The kernel differs from the previous one only as intended.** Comparing the running kernel's configuration with the previous image's: added `EXPERT`, the four `DPM_WATCHDOG` options and `ARCH_HAS_ZONE_DMA_SET`; removed `MEDIA_HIDE_ANCILLARY_SUBDRV`, a menu-visibility option. Nothing else.
+- **A stuck suspend, made on purpose** with the test module of section 11.6 (one device whose suspend never returns): the watchdog stopped the kernel 60 s after the device's suspend began, the machine restarted by itself, and was back on the network 105 s after the sleep request, with nobody touching it.
+- **The record survived and names the device.** The kernel wrote 16 records to the firmware's variable store; at the next boot they were copied to the machine area (364 lines of kernel log), the summary names the panic and the device that timed out, and the firmware's store was emptied. The previous boot's journal was readable up to the sleep request. This settles the "not verified on hardware" items of section 11 for this machine: the firmware accepts the writes made during a panic, and the restart works.
+- **Twelve normal sleeps after it: 12 of 12 came back,** 7.5 to 7.8 W asleep, with only the known `spd5118` error. Running total: 90 real sleeps, 2 unexplained hangs, both before this kernel.
+- **What this does not show:** the two real hangs were not reproduced, so it is not shown that the watchdog would have caught them. In kernel 7.3 it covers each device's main suspend and resume step, not the late and early ones.
+
+### 12.5 Next
+
+- The watchdog kernel stays on this machine, so that the next hang, if it is within the watchdog's reach, names a device.
 - The three nouveau fixes, when a stable kernel release carries them.
 - The same short tests with Nvidia's own driver, as a comparison. It has hang reports of its own on this card generation, so it is a test, not a fix.
 - Not tested at all: a laptop, a lid, a battery, a desktop session running during sleep.
