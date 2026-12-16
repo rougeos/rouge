@@ -1,0 +1,363 @@
+// The sidebar (a source list): sections under headers, rows with an icon, a label that
+// truncates, an optional count, trailing actions, and disclosure for nested rows. One row is
+// selected; the keyboard moves the selection as AppKit's outline view does.
+//
+// Measured on macOS 27 in the test VM (AppKit's source list and Finder): rows of 24, 32 and 40 pt
+// for the small, medium and large sidebar sizes; nested rows indented 13 pt per level; the
+// selection inset 10 pt from both edges of the sidebar and as tall as the row; the selection a
+// gray when the list does not have the focus (white at 17% in dark, black at 8% in light) and
+// fainter in an inactive window; header rows 19 pt with 13 pt above each. Ours: the default row
+// of 28 pt with a 22 pt icon column, 3 pt inside the selection and a 13 pt label, as the
+// reference app's; the selection a neutral fill whether the list has the focus or not (the
+// macOS look, the accent while focused, is the `accent` look, put to the owner in a compare
+// entry); the header in the 13 pt label size, semibold and tertiary, at the bottom of its row.
+//
+// Built on the template list: the row is written once and the core builds it for every record,
+// so a long sidebar scrolls with no JavaScript work. Selection, expansion and the trailing
+// actions' visibility are record fields; a change splices the records that changed.
+//
+// Keys (the list has the focus): Up and Down move the selection, Home and End go to the first and
+// last rows, typing selects the next row whose label starts with what was typed. The end
+// direction (Right while text runs left to right) expands a collapsed row or goes to its first
+// child; the start direction collapses an expanded row or goes to its parent.
+import type { Icon as IconData } from "@rouge-kit/icons";
+import { chevronDown, chevronRight } from "@rouge-kit/icons";
+import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useForced, type ForcedState } from "./preview.tsx";
+import { strings as defaultStrings } from "./strings.ts";
+
+export interface SidebarItem {
+  id: string;
+  label: string;
+  icon?: IconData;
+  /** A count or short text at the end of the row (unread messages, items). */
+  badge?: string | number;
+  children?: SidebarItem[];
+  disabled?: boolean;
+  /** Which of the sidebar's `actions` this row offers (all of them when not given). */
+  actions?: string[];
+}
+
+export interface SidebarSection {
+  id: string;
+  /** The header; a section without one follows the previous section directly. */
+  title?: string;
+  items: SidebarItem[];
+}
+
+export interface SidebarAction {
+  id: string;
+  /** Announced; the button draws only its icon. */
+  label: string;
+  icon: IconData;
+}
+
+export type SidebarRowHeight = 24 | 28 | 32;
+
+export interface SidebarProps {
+  sections: SidebarSection[];
+  /** The selected row's id (controlled). */
+  selected?: string | null;
+  defaultSelected?: string | null;
+  onSelect?: (id: string) => void;
+  /** The ids of the expanded rows (controlled). */
+  expanded?: readonly string[];
+  defaultExpanded?: readonly string[];
+  onExpandedChange?: (ids: string[]) => void;
+  /** Trailing icon buttons. Fixed for the sidebar's life (the row is written once). */
+  actions?: SidebarAction[];
+  /** Where the actions show: on every row, or only on the selected row. Never on hover. */
+  actionsShown?: "always" | "selected";
+  onAction?: (row: string, action: string) => void;
+  /** The row height: the theme's --sidebar-row-height (28) until the owner picks. */
+  rowHeight?: SidebarRowHeight;
+  /** `fill`: a neutral selection, focused or not (the reference's). `accent`: the accent while the
+   *  list has the focus, as macOS draws a source list. */
+  look?: "fill" | "accent";
+  /** The list's accessible name. */
+  label: string;
+  className?: string;
+  testID?: string;
+  /** Previews only: `focus` draws the list as keyboard-focused. */
+  forceState?: readonly ForcedState[];
+  /** The disclosure button's names (strings.ts). */
+  strings?: { expand: string; collapse: string };
+}
+
+/** The theme's --sidebar-row-height. */
+export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
+/** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
+const INDENT = 13;
+const TYPEAHEAD_MS = 1000;
+const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
+type Depth = (typeof DEPTHS)[number];
+type Tone = "rest" | "selected" | "focused" | "disabled";
+
+interface Rec {
+  key: string;
+  header: boolean;
+  item: boolean;
+  label: string;
+  glyph: IconData | null;
+  badge: string;
+  hasBadge: boolean;
+  depth: Depth;
+  gutter: boolean;
+  expandable: boolean;
+  expanded: boolean;
+  chevron: IconData;
+  /** The disclosure button's name: expand or collapse. */
+  disclose: string;
+  selected: boolean;
+  tone: Tone;
+  onAccent: boolean;
+  a0: boolean;
+  a1: boolean;
+  a2: boolean;
+  a3: boolean;
+}
+
+// ------------------------------------------------------------------ the row, written once
+
+// The row is the list's full width; the selection is inset 10 pt from each edge (measured).
+const Outer = tiwi.view`flex flex-row px-2.5 w-full h-full`;
+const Pill = tiwi.view`
+  flex flex-row items-center grow min-w-0 h-full px-0.75 rounded-md corner-continuous text-xs
+  ${{
+    tone: {
+      rest: "text-secondary",
+      selected: "text-primary bg-fill-3 inactive:bg-fill-2",
+      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2",
+      disabled: "text-tertiary",
+    },
+  }}
+`;
+// Nested rows step in 13 pt per level (INDENT).
+const Indent = tiwi.view`h-full shrink-0 ${{ depth: { d0: "w-0", d1: "w-[13px]", d2: "w-[26px]", d3: "w-[39px]", d4: "w-[52px]" } }}`;
+// The disclosure gutter, present when any row of the sidebar expands.
+const Disclosure = tiwi.view`w-[13px] h-full shrink-0 items-center justify-center`;
+const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`;
+const Label = tiwi.text`grow min-w-0 truncate ms-0.75`;
+// On the accent (the `accent` look, focused) the count and the actions take the row's ink.
+const Badge = tiwi.text`shrink-0 ms-1.5 me-1 text-tertiary ${{ on: "text-on-accent inactive:text-tertiary" }}`;
+const Action = tiwi.view`
+  w-[22px] h-[22px] shrink-0 items-center justify-center rounded-md corner-continuous
+  text-secondary active:bg-fill-3 dark:active:bg-fill-4
+  ${{ on: "text-on-accent inactive:text-secondary" }}
+`;
+const Header = tiwi.view`flex flex-row items-end w-full h-full px-2.5 pb-1`;
+const HeaderText = tiwi.text`grow min-w-0 truncate px-[6px] text-xs font-semibold text-tertiary`;
+
+const List = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+
+const ICON = { w: 16, h: 16, shrink: 0 } as const;
+const SMALL = { w: 12, h: 12, shrink: 0 } as const;
+const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
+
+interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null }
+
+function flatten(sections: SidebarSection[], open: ReadonlySet<string>): Flat[] {
+  const out: Flat[] = [];
+  const walk = (items: SidebarItem[], depth: number, parent: string | null) => {
+    for (const it of items) {
+      out.push({ key: it.id, item: it, depth, parent });
+      if (it.children?.length && open.has(it.id)) walk(it.children, depth + 1, it.id);
+    }
+  };
+  for (const s of sections) {
+    if (s.title) out.push({ key: `section:${s.id}`, title: s.title, depth: 0, parent: null });
+    walk(s.items, 0, null);
+  }
+  return out;
+}
+
+export function Sidebar({
+  sections, selected: selectedProp, defaultSelected = null, onSelect, expanded: expandedProp, defaultExpanded = [],
+  onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look = "fill",
+  label, className, testID = "sidebar", forceState, strings: strs = defaultStrings,
+}: SidebarProps) {
+  const forced = useForced(forceState);
+  const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
+  const [openOwn, setOpenOwn] = useState<readonly string[]>(defaultExpanded);
+  const [focusedOwn, setFocused] = useState(false);
+  const focused = focusedOwn || !!forced.forceState?.includes("focus");
+  const sel = selectedProp !== undefined ? selectedProp : selOwn;
+  const openIds = expandedProp ?? openOwn;
+  const open = useMemo(() => new Set(openIds), [openIds]);
+  const flat = useMemo(() => flatten(sections, open), [sections, open]);
+  const gutter = useMemo(() => {
+    const any = (items: SidebarItem[]): boolean => items.some((i) => !!i.children?.length);
+    return sections.some((s) => any(s.items));
+  }, [sections]);
+
+  const records = useMemo<Rec[]>(() => flat.map((f) => {
+    const it = f.item;
+    const isSel = !!it && it.id === sel;
+    const acts = actions.map((a) => !!it && !it.disabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
+    return {
+      key: f.key, header: !it, item: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
+      badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
+      depth: DEPTHS[Math.min(f.depth, 4)]!, gutter, expandable: !!it?.children?.length, expanded: !!it && open.has(it.id),
+      chevron: it && open.has(it.id) ? chevronDown : chevronRight,
+      disclose: it && open.has(it.id) ? strs.collapse : strs.expand, selected: isSel,
+      tone: it?.disabled ? "disabled" : isSel ? (look === "accent" && focused ? "focused" : "selected") : "rest",
+      onAccent: !!it && isSel && look === "accent" && focused,
+      a0: !!acts[0], a1: !!acts[1], a2: !!acts[2], a3: !!acts[3],
+    };
+  }), [flat, sel, open, gutter, actions, actionsShown, look, focused, strs]);
+
+  const listRef = useRef<HostNode>(null);
+  const wrapRef = useRef<HostNode>(null);
+  // The template's handlers are captured once; they reach the current state through this.
+  const live = useRef({ select: (_k: string) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {} });
+
+  const setOpen = useCallback((ids: string[]) => {
+    if (expandedProp === undefined) setOpenOwn(ids);
+    onExpandedChange?.(ids);
+  }, [expandedProp, onExpandedChange]);
+  const select = (key: string) => {
+    if (key === sel) return;
+    if (selectedProp === undefined) setSelOwn(key);
+    onSelect?.(key);
+  };
+  const toggle = (key: string, to?: boolean) => {
+    const now = open.has(key);
+    const next = to ?? !now;
+    if (next === now) return;
+    setOpen(next ? [...openIds, key] : openIds.filter((k) => k !== key));
+    // A collapsed parent takes the selection of a row hidden inside it.
+    if (!next && sel && isInside(sel, key)) select(key);
+  };
+  const isInside = (id: string, ancestor: string): boolean => {
+    const find = (items: SidebarItem[], inside: boolean): boolean =>
+      items.some((i) => (inside && i.id === id) || (i.children ? find(i.children, inside || i.id === ancestor) : false));
+    return sections.some((s) => find(s.items, false));
+  };
+  live.current = {
+    select: (k) => { select(k); if (wrapRef.current) native.focus(wrapRef.current); },
+    toggle: (k) => toggle(k),
+    action: (k, a) => onAction?.(k, a),
+  };
+
+  // Keeps a row in view after the keyboard moved to it.
+  const reveal = async (key: string) => {
+    const i = flat.findIndex((f) => f.key === key);
+    const list = listRef.current;
+    if (i < 0 || !list) return;
+    // The list fills its wrapper, which is measured (`measure`) for this.
+    const [r, s] = await Promise.all([wrapRef.current ? native.rect(wrapRef.current) : null, native.scroll(list)]);
+    if (!r) return;
+    // A list that has never scrolled reports no offset: it is at the top.
+    const y = s ? s[1] : 0;
+    const top = i * rowHeight;
+    if (top < y) native.scrollTo(list, 0, top);
+    else if (top + rowHeight > y + r[3]) native.scrollTo(list, 0, top + rowHeight - r[3]);
+  };
+  const go = (key: string | undefined) => { if (key) { select(key); void reveal(key); } };
+
+  const typed = useRef({ text: "", at: 0 });
+  const onKey = (e: KeyDownEvent) => {
+    const rows = flat.filter((f) => f.item && !f.item.disabled);
+    if (!rows.length) return;
+    const at = rows.findIndex((f) => f.key === sel);
+    const cur = at >= 0 ? rows[at]! : undefined;
+    switch (e.key) {
+      case "ArrowDown": return go(rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
+      case "ArrowUp": return go(rows[at < 0 ? rows.length - 1 : Math.max(0, at - 1)]!.key);
+      case "Home": return go(rows[0]!.key);
+      case "End": return go(rows[rows.length - 1]!.key);
+      // The end and start directions: right and left while text runs left to right (D75).
+      case "ArrowRight":
+        if (!cur?.item?.children?.length) return;
+        if (!open.has(cur.key)) return toggle(cur.key, true);
+        return go(flat[flat.indexOf(cur) + 1]?.key);
+      case "ArrowLeft":
+        if (!cur) return;
+        if (cur.item?.children?.length && open.has(cur.key)) return toggle(cur.key, false);
+        return go(cur.parent ?? undefined);
+    }
+    if (e.key.length !== 1) return;
+    // Typing selects the next row whose label starts with what was typed within a second.
+    const now = Date.now();
+    const ty = typed.current;
+    ty.text = now - ty.at < TYPEAHEAD_MS ? ty.text + e.key.toLowerCase() : e.key.toLowerCase();
+    ty.at = now;
+    const from = at + (ty.text.length === 1 ? 1 : 0);
+    const order = [...rows.slice(from), ...rows.slice(0, from)];
+    go(order.find((f) => f.item!.label.toLowerCase().startsWith(ty.text))?.key);
+  };
+
+  const n = Math.min(actions.length, 4);
+  const acts = actions.slice(0, n);
+  return (
+    <List
+      ref={wrapRef}
+      measure
+      className={className}
+      role="tree"
+      aria-label={label}
+      testID={testID}
+      focusable
+      forceState={forced.forceState}
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*"]}
+      onKeyDown={onKey}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      <TemplateList
+        items={records}
+        keyField="key"
+        rowHeight={rowHeight}
+        listRef={listRef}
+        className="grow min-h-0 w-full"
+        testID={`${testID}-list`}
+        row={(r) => (
+          <view role="none" className="w-full" style={{ h: rowHeight }}>
+            {when(r.header, (
+              <Header role="none">
+                <HeaderText role="heading">{r.label}</HeaderText>
+              </Header>
+            ))}
+            {when(r.item, (
+              <Outer role="none">
+                <Pill
+                  $tone={r.tone.is("rest", "selected", "focused", "disabled")}
+                  role="treeitem"
+                  testID={`${testID}-${r.key}`}
+                  aria-label={r.label}
+                  aria-selected={r.selected}
+                  aria-expanded={r.expanded}
+                  focusable={false}
+                  onPress={() => live.current.select(String(r.key))}
+                >
+                  <Indent role="none" $depth={r.depth.is(...DEPTHS)} />
+                  {when(r.gutter, (
+                    <Disclosure role="none">
+                      {when(r.expandable, (
+                        <view role="button" aria-label={r.disclose} focusable={false} className="w-[13px] h-full items-center justify-center"
+                          onPress={() => live.current.toggle(String(r.key))} testID={`${testID}-${r.key}-disclosure`}>
+                          <icon glyph={r.chevron} stroke={2} style={SMALL} />
+                        </view>
+                      ))}
+                    </Disclosure>
+                  ))}
+                  <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
+                  <Label>{r.label}</Label>
+                  {when(r.hasBadge, <Badge $on={r.onAccent}>{r.badge}</Badge>)}
+                  {acts.map((a, i) => when((r as any)[`a${i}`], (
+                    <Action key={a.id} $on={r.onAccent} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
+                      onPress={() => live.current.action(String(r.key), a.id)}>
+                      <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
+                    </Action>
+                  )))}
+                </Pill>
+              </Outer>
+            ))}
+          </view>
+        )}
+      />
+    </List>
+  );
+}

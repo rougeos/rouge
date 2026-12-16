@@ -14,3 +14,4 @@ export { strings, type Strings } from "./strings.ts";
 export { Menu, ContextMenu, Select, type MenuProps, type MenuEntry, type ContextMenuProps, type SelectProps, type SelectOption } from "./menus.tsx";
 export { Tooltip, Popover, Dialog, TOOLTIP_DELAY_MS, type TooltipProps, type PopoverProps, type DialogProps } from "./overlays.tsx";
 export { Slider, type SliderProps } from "./Slider.tsx";
+export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";

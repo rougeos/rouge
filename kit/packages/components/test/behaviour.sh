@@ -6,6 +6,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 node "$kit/packages/react/node/fonts.mjs" check "the behaviour tests"
 cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT

@@ -476,6 +476,75 @@ def submenu_checks(a):
     key("Escape")
 
 
+def sidebar_checks(a):
+    """The sidebar (src/Sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
+    states = lambda id: node(a, id).get("states") or []
+    sb, home = node(a, "sb"), node(a, "sb-home")
+    check("sidebar.a11y", sb.get("role") == "tree" and sb.get("label") == "Places" and home.get("role") == "treeitem"
+          and home.get("label") == "Home" and "selected" in states("sb-home") and "selected" not in states("sb-inbox"),
+          [sb.get("role"), sb.get("label"), home.get("role"), home.get("label"), states("sb-home"), states("sb-inbox")])
+    heads = [n.get("label") for n in walk(a.tree()) if n.get("role") == "heading"]
+    check("sidebar.headers", "Favorites" in heads and "Mailboxes" in heads, heads)
+    click(a, "sb-inbox")
+    check("sidebar.click-selects", out(a, "sb") == "inbox" and "selected" in states("sb-inbox") and "sb" in focused(a), [out(a, "sb"), focused(a)])
+    seen = []
+    for k, want in [("Down", "starred"), ("Up", "inbox"), ("Home", "home"), ("End", "trash"), ("Up", "starred"), ("Up", "inbox")]:
+        key(k)
+        seen.append((k, out(a, "sb"), want))
+    check("sidebar.keys-skip-disabled", all(s == w for _, s, w in seen), seen)
+    typed("ho")
+    check("sidebar.type-select", out(a, "sb") == "home", out(a, "sb"))
+    # The More button shows on the selected row only.
+    check("sidebar.actions-on-selected", bool(find(a.tree(), "sb-home-more")) and not find(a.tree(), "sb-inbox-more"),
+          [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
+    click(a, "sb-home-more")
+    check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # Disclosure: the chevron expands without selecting.
+    click(a, "sb-docs-disclosure")
+    check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))
+          and "expanded" in states("sb-docs"), [out(a, "open"), out(a, "sb"), states("sb-docs")])
+    click(a, "sb-docs-disclosure")
+    check("sidebar.chevron-collapses", out(a, "open") == "" and not find(a.tree(), "sb-reports"), out(a, "open"))
+    # The end direction expands, then enters; the start direction goes to the parent, then collapses.
+    click(a, "sb-docs")
+    seen = []
+    for k in ["Right", "Right", "Left", "Left"]:
+        key(k)
+        seen.append((k, out(a, "sb"), out(a, "open")))
+    check("sidebar.right-left", seen == [("Right", "docs", "docs"), ("Right", "reports", "docs"), ("Left", "docs", "docs"), ("Left", "docs", "")], seen)
+    # Collapsing a row moves the selection out of it.
+    key("Right")
+    click(a, "sb-letters")
+    click(a, "sb-docs-disclosure")
+    check("sidebar.collapse-takes-selection", out(a, "sb") == "docs" and out(a, "open") == "", [out(a, "sb"), out(a, "open")])
+    # A long sidebar keeps the selection in view.
+    click(a, "long-n0")
+    key("End")
+    for _ in range(10):
+        if bounds(a, "long-n1999"):
+            break
+        time.sleep(0.15)
+    lb, rb = bounds(a, "long-list"), bounds(a, "long-n1999")
+    end_ok = out(a, "long") == "n1999" and lb and rb and rb[1] >= lb[1] - 0.5 and rb[1] + rb[3] <= lb[1] + lb[3] + 0.5
+    check("sidebar.end-scrolls-into-view", end_ok, [out(a, "long"), lb, rb])
+    key("Home")
+    lb, rb = bounds(a, "long-list"), bounds(a, "long-n0")
+    check("sidebar.home-scrolls-into-view", out(a, "long") == "n0" and lb and rb and rb[1] >= lb[1] - 0.5, [out(a, "long"), lb, rb])
+
+
+def desktop():
+    """The desktop pieces (test/app/desktop.tsx), in their own window."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x480")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        sidebar_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
@@ -669,6 +738,7 @@ def main():
         submenu_checks(a)
     finally:
         a.stop()
+    desktop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 

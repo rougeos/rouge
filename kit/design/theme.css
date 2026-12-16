@@ -218,6 +218,7 @@
   --motion-toggle: 250ms;         /* switch track colour and thumb */
   --motion-morph: 300ms;          /* a surface changing size or shape */
   --menu-submenu-overlap: 5px;    /* a submenu over its menu's edge, as AppKit's (measured: 5 pt) */
+  --sidebar-row-height: 28px;     /* a sidebar row: 24, 28 or 32, compared on the canvas; AppKit measures 24, 32 and 40 */
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 

@@ -8,6 +8,9 @@ export const strings = {
   close: "Close",
   minimize: "Minimize",
   zoom: "Zoom",
+  /** A sidebar or outline row's disclosure button (announced; drawn as a chevron). */
+  expand: "Expand",
+  collapse: "Collapse",
   /** A field's clear button (announced). */
   clear: "Clear",
   /** A dialog's two buttons, when the caller names neither. */
