@@ -9,7 +9,7 @@ import lists  # noqa: E402
 
 tab = sys.argv[1] if len(sys.argv) > 1 else "big"
 mode = sys.argv[2] if len(sys.argv) > 2 else "sync"
-env = {"KIT_LIST_TRACE": "1"}
+env = {"KIT_TRACE": "1"}
 if mode != "sync":
     env["KIT_ROWS_SYNC"] = "0"
 a = App(tab=tab, size="800x600", env=env, db=os.path.join(RUN, "lists.db"))

@@ -151,7 +151,7 @@ SCRIPTS = {"slow": s_slow, "wheel": s_wheel, "fling-1200": fling(10), "fling-250
 
 
 def run_one(args, script):
-    env = {"KIT_LIST_TRACE": "1"}
+    env = {"KIT_TRACE": "1"}
     if args.mode in ("async", "fixed"):
         env["KIT_ROWS_SYNC"] = "0"
     if args.mode == "fixed":

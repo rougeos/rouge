@@ -75,11 +75,17 @@ export function instantly<T>(fn: () => T): T {
 // Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
 // them, even with no ops, so the waiting frame learns at once that nothing more is coming.
 let answering: number | undefined;
-// Diagnostics for list measurements (KIT_LIST_TRACE=1): when the range and rows events this batch
-// answers reached JavaScript, and when the commit began, as wall-clock milliseconds.
-const tracing = !!process.env.KIT_LIST_TRACE;
-let trace: { ranges: number[][]; rows: number[][]; commitStart?: number } | undefined;
+// Diagnostics (KIT_TRACE=1): each batch carries `trace`, what led to it as wall-clock
+// milliseconds: the range and rows events it answers (list measurements, docs/lists.md), the press
+// or key that caused it (`event`), when the commit began and when it was flushed; the backend keeps
+// them with what it measures itself. A batch caused by a press or key also asks to be told when it
+// reaches the screen, and then logs one line with its stages on this thread
+// (`{"event":"trace", ...}`, read by tests/bench/switch.py).
+const tracing = !!process.env.KIT_TRACE;
+type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
+let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+const tracer = () => (trace ??= { ranges: [], rows: [] });
 
 function flush(force = false) {
   if (ops.length === 0 && !(force && answering !== undefined)) return;
@@ -87,15 +93,27 @@ function flush(force = false) {
   const t0 = performance.now();
   const animate = committed && instantDepth === 0;
   committed = true;
+  const traced = trace;
+  if (traced?.event) notifyNext = true;
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
-  if (trace) msg.trace = { ...trace, flushed: wall() };
+  if (traced) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   answering = undefined;
   trace = undefined;
   const batch = JSON.stringify(msg);
+  const tEncoded = performance.now();
   notifyNext = false;
   host.apply(batch);
   const dt = performance.now() - t0;
+  if (traced?.event) {
+    const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
+    const line = {
+      event: "trace", seq: s, t: e.t, at: e.at, handlerMs: e.handlerEnd - e.at, renderMs: start - e.handlerEnd,
+      commitMs: performance.timeOrigin + performance.now() - start, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded,
+      ops: ops.length, bytes: batch.length,
+    };
+    presentedWaiters.set(s, (ms) => log(JSON.stringify({ ...line, presentedMs: ms, totalMs: ms - e.at })));
+  }
   stats.commits++;
   stats.ops += ops.length;
   stats.bytes += batch.length;
@@ -255,9 +273,11 @@ function dispatch(json: string) {
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
+    const at = wall();
     try {
       const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
       for (const l of [...keyListeners]) l(e);
+      if (tracing) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
     } finally {
@@ -306,14 +326,14 @@ function dispatch(json: string) {
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "row": p.onRowAction?.(m.key, m.action); break;
       case "range":
-        if (tracing) (trace ??= { ranges: [], rows: [] }).ranges.push([m.first, m.last, wall()]);
+        if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without
         // motion, ahead of anything scheduled, and answer even if nothing changed (the rows
         // may be in a batch in flight).
-        if (tracing) (trace ??= { ranges: [], rows: [] }).rows.push([m.req, m.first, m.last, wall()]);
+        if (tracing) tracer().rows.push([m.req, m.first, m.last, wall()]);
         answering = Math.max(answering ?? 0, m.req);
         instantly(() => (p.onRows ?? p.onRange)?.(m.first, m.last));
         flush(true);
@@ -327,6 +347,7 @@ function dispatch(json: string) {
   } finally {
     currentPriority = prev;
     const dt = performance.now() - t0;
+    if (tracing && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
     stats.events++;
     stats.handlerMs += dt;
     stats.lastHandlerMs = dt;

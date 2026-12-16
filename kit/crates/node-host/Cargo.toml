@@ -25,6 +25,8 @@ serde_json = { workspace = true, optional = true }
 
 [features]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
+# Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
+frame-profile = ["kit-backend-rune/frame-profile"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

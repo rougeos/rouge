@@ -342,6 +342,43 @@ def t_canvas_control():
         check("canvas-control", False, {"exit": p.returncode, "stderr": p.stderr[-600:]})
 
 
+SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
+SWITCH_MEDIAN_FRAMES = 2    # the median switch
+
+
+def t_switch():
+    """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
+    mode as the owner uses it: every switch, first visit and repeat, from the press reaching
+    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
+    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py)."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "switch")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
+               XDG_STATE_HOME=os.path.join(run, "state"))
+    log = open(os.path.join(run, "canvas.log"), "w")
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", os.path.join(kit, "apps", "canvas")],
+                         cwd=kit, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        for _ in range(300):
+            if '"first-frame"' in open(os.path.join(run, "canvas.log")).read():
+                break
+            time.sleep(0.1)
+        b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", "2",
+                            "--check", str(SWITCH_BUDGET_FRAMES)], capture_output=True, text=True, timeout=600)
+        lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
+        s = next((l for l in lines if l.get("event") == "summary"), {})
+        json.dump(lines, open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
+        check("canvas.switch", b.returncode == 0 and s.get("switches", 0) >= 20 and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES,
+              {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+               "late": s.get("late"), "missing": s.get("missing"), "load": s.get("load"), "stderr": b.stderr[-300:]})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
 def t_motion():
     """Motion from app code (tests/conformance/motion/main.tsx): a change the app's own code
     makes, on an element with a transition or spring class, animates: what is drawn passes
@@ -744,11 +781,11 @@ def t_busy():
         a.stop()
 
 
-TESTS = {"busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,lists,busy,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

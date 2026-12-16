@@ -11,6 +11,11 @@ kit-core.workspace = true
 rune.workspace = true
 serde_json.workspace = true
 
+[features]
+# Per-frame timings by stage (wall and CPU), written as JSON lines to the file named by
+# RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
+frame-profile = ["rune/frame-profile"]
+
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

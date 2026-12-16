@@ -136,6 +136,6 @@ are Linux only by nature (they need sway and `/proc`).
 - The npm scope `@rouge-kit/` in the package names, the imports, `tsconfig.json`
   (`jsxImportSource`) and the dev and build tools' `JSX_SOURCE`; the command `kit-react`.
 - Environment variables `KIT_ADDON`, `KIT_INSPECT`, `KIT_DEBUG`, `KIT_DEBUG_DB`,
-  `KIT_LAUNCHED_AT`, `KIT_TITLE`, `KIT_NODE`, `KIT_HOME`, `KIT_VINPUT`; the default window title
+  `KIT_LAUNCHED_AT`, `KIT_TITLE`, `KIT_NODE`, `KIT_HOME`, `KIT_VINPUT`, `KIT_TRACE`; the default window title
   `kit`; the warning prefix `kit:`; the root node's key `kit-root`; the thread name `kit-ui`.
 - The folder name `kit/` and the default machine folder `~/kit`.
