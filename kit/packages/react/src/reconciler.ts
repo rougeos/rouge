@@ -243,6 +243,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   if (p.initialScroll != null) w.scroll_start = p.initialScroll;
+  if (p.followEnd) w.follow_end = true;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
   // NODE_ENV, so this line is not in its bundle.

@@ -34,9 +34,12 @@ export interface TemplateListProps<T extends object> {
   /** Where the list shows from when it is built, before its first frame: its start, its end, or
    *  a row by key. Later moves: `native.show` from a layout effect. */
   initialScroll?: ScrollPlace;
+  /** Follows its end, as a conversation does: opens at its end, and while it is there, records
+   *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */
+  followEnd?: boolean;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef, initialScroll }: TemplateListProps<T>) {
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef, initialScroll, followEnd }: TemplateListProps<T>) {
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -57,7 +60,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
   }, [byKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} initialScroll={initialScroll} />
+      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} initialScroll={initialScroll} followEnd={followEnd} />
   );
 }
 

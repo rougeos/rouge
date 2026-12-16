@@ -151,6 +151,11 @@ pub struct Props {
     /// is drawn (a thread opening at its end, a table showing the row the user came back to).
     /// Read when the node is created; later, the `show` op moves it.
     pub scroll_start: Option<ScrollPlace>,
+    /// A template list that follows its end, as a conversation or a log does: it opens at its
+    /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
+    /// there are drawn in view in their first frame; scrolled away from the end, it stays where
+    /// it is.
+    pub follow_end: bool,
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,

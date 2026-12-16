@@ -54,6 +54,9 @@ pub enum Effect {
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// The records of a template list that follows its end changed: if it was at its end, the
+    /// backend keeps it there in the frame that draws the change.
+    Follow(String, NodeId),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
@@ -173,6 +176,8 @@ impl Tree {
                 }
                 if let Some(place) = props.scroll_start.clone() {
                     self.effects.push(Effect::Show(key.clone(), id, place));
+                } else if props.follow_end {
+                    self.effects.push(Effect::Show(key.clone(), id, crate::props::ScrollPlace::End));
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
@@ -215,6 +220,9 @@ impl Tree {
                 }
                 self.lists.entry(id).or_default().splice(start, delete, records);
                 self.bump(id);
+                if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
+                    self.effects.push(Effect::Follow(n.key.clone(), id));
+                }
                 Ok(true)
             }
             Op::Text { id, text } => {

@@ -1149,10 +1149,25 @@ function Shown() {
   );
 }
 
+function Follow() {
+  const [n, setN] = useState(200);
+  const rows = useRef(new Map<number, ReturnType<typeof make>>());
+  const items = rows.current.get(n) ?? rows.current.set(n, make(n, 9)).get(n)!;
+  return (
+    <view className="flex-col gap-2">
+      <view testID="pl-add" role="button" aria-label="add" className="h-8 w-24 bg-gray-300" onPress={() => setN((x) => x + 3)} />
+      <view testID="pl-fcount" aria-label={`n${n}`} className="h-1 w-1" />
+      <TemplateList testID="pl-follow" followEnd items={items} keyField="k" rowHeight={28} className="w-[200px] h-[300px]"
+        row={(r) => <text className="h-7 text-sm">{r.t}</text>} />
+    </view>
+  );
+}
+
 function App() {
   const [open, setOpen] = useState(false);
   return (
     <view className="flex-row gap-4 p-4 w-full h-full bg-white">
+      <Follow />
       <Shown />
       <view className="flex-col gap-2">
         <view testID="pl-open" role="button" aria-label="open" className="h-8 w-24 bg-gray-300" onPress={() => setOpen(true)} />
@@ -1184,7 +1199,7 @@ def t_list_place():
                         "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    a = App(bundle=bundle, size="900x500", n=8, env={"KIT_WATCH_NODES": "pl-gen"})
+    a = App(bundle=bundle, size="1100x500", n=8, env={"KIT_WATCH_NODES": "pl-gen,pl-fcount"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -1233,6 +1248,34 @@ def t_list_place():
                     wrong.append({"gen": g, "first": l["first"], "offset": l["offset"], "seq": f.get("seq")})
         check("lists.show-same-frame", after > 0 and not wrong,
               {"frames_before": before, "frames_after": after, "wrong": wrong[:5]})
+
+        # Following the end: opened at its end; rows added while at the end are drawn in view in
+        # their first frame; scrolled up, adding rows leaves the view where it is.
+        def add_frames():
+            ins.call("lists", record=True)
+            x, y = centre(a, "pl-add")
+            pointer("move", int(x), int(y))
+            pointer("click")
+            time.sleep(0.8)
+            out = []
+            for f in ins.call("lists", record=False)["frames"]:
+                lab = ((f.get("watched") or {}).get("pl-fcount") or {}).get("label") or ""
+                l = by(f, "pl-follow")
+                if l and lab.startswith("n"):
+                    out.append((int(lab[1:]), l["last"], l["offset"]))
+            return out
+        ins.call("lists", record=True)
+        time.sleep(0.2)
+        opened = by((ins.call("lists", record=False)["frames"] or [{}])[-1], "pl-follow") or by(ins.call("lists"), "pl-follow")
+        at_end = add_frames()
+        new = [f for f in at_end if f[0] == 203]
+        behind = [f for f in new if f[1] < 203]
+        ins.call("scroll", id="pl-follow", y=0)
+        time.sleep(0.6)
+        up = add_frames()
+        moved = [f for f in up if f[2] != 0]
+        check("lists.follow-end", bool(new) and not behind and bool(up) and not moved,
+              {"opened": opened, "frames_with_new_rows": len(new), "behind": behind[:3], "scrolled_up_frames": len(up), "moved": moved[:3]})
     finally:
         a.stop()
 
