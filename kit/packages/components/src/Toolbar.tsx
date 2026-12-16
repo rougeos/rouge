@@ -15,12 +15,14 @@
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items, 4 pt inside a group (ToolbarGroup); the title 13 pt
 // semibold in primary ink with the subtitle 13 pt in tertiary under it; in an inactive window the
-// title turns tertiary and the subtitle stays tertiary.
+// title turns tertiary and the subtitle stays tertiary, and the controls' ink dims to tertiary
+// (icon buttons and segments to tertiary, a field's text to secondary; fills stay), as macOS dims them (toolbar-context.ts).
 //
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
 import type { ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { InToolbar } from "./toolbar-context.ts";
 
 const Bar = tiwi.view`flex flex-row items-center gap-2.5 grow min-w-0 h-full`;
 const TitleBlock = tiwi.view`flex flex-col justify-center min-w-0 shrink`;
@@ -36,7 +38,7 @@ export interface ToolbarProps {
 
 /** The toolbar's row: groups, a title, spaces and fields, 10 pt apart. */
 export function Toolbar({ label, children, testID }: ToolbarProps) {
-  return <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>;
+  return <InToolbar.Provider value={true}><Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar></InToolbar.Provider>;
 }
 
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */

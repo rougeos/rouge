@@ -57,9 +57,9 @@ function Window({ title, active = true, bare, search }: { title: string; active?
 
 export const Toolbars = entry("Toolbar", () => (
   <view className="flex flex-col gap-4 p-6">
-    <Note className="w-[860px]">The window's toolbar (Toolbar in the frame's toolbar area): a group of navigation buttons, the title with a subtitle, flexible space, a segmented control, a group of actions and the search field. 10 pt between items and 4 pt inside a group (ours); icon buttons carry the standard button's fill (owner, 2026-12-15). Forward is disabled. Below, the same window inactive: the title turns tertiary. The window drags by the toolbar's empty areas once the core can say so (not yet).</Note>
+    <Note className="w-[860px]">The window's toolbar (Toolbar in the frame's toolbar area): a group of navigation buttons, the title with a subtitle, flexible space, a segmented control, a group of actions and the search field. 10 pt between items and 4 pt inside a group (ours); icon buttons carry the standard button's fill (owner, 2026-12-15). Forward is disabled. Below, the same window inactive, with a search typed: the title and the controls' icons and segments turn tertiary and the field's text secondary while their fills stay, as macOS dims a toolbar (measured on macOS 27: a toolbar symbol drops to about a third of its contrast, a search field's text to about half; the magnifier, already faint, stays). The window drags by the toolbar's empty areas once the core can say so (not yet).</Note>
     <Window title="Documents" />
-    <Window title="Documents (inactive)" active={false} />
+    <Window title="Documents (inactive)" active={false} search="Reports" />
   </view>
 ), { group: "Components/Toolbar", size: "content", background: "sunken" });
 

@@ -12,6 +12,7 @@ import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useInToolbar } from "./toolbar-context.ts";
 
 /** What every pressable control takes. */
 export interface PressableProps {
@@ -123,6 +124,8 @@ const IconButtonFrame = tiwi.view`
     // the fill-less style. A checked toggle is one rung up.
     fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
     selected: "text-primary bg-fill-4 active:bg-fill-5 open:bg-fill-5",
+    // In a toolbar of an inactive window (toolbar-context.ts).
+    dim: "inactive:text-tertiary",
     $defaultVariants: { variant: "base", fill: "yes" },
   }}
 `;
@@ -148,9 +151,11 @@ export function IconButton({ icon, iconFilled, label, variant, size = "regular",
   const forced = useForced(p.forceState);
   const m = useMetrics(size);
   const fill = variant === "primary" || variant === "danger" ? "none" : bare ? "bare" : "yes";
+  const dim = useInToolbar() && fill !== "none";
   return (
     <IconButtonFrame
       $variant={variant}
+      $dim={dim}
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
       $fill={fill}
       $selected={checked}

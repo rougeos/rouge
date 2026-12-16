@@ -22,6 +22,7 @@ import { Icon } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useInToolbar } from "./toolbar-context.ts";
 
 /** A value that is either controlled (`value` + `onChange`) or kept inside (`defaultValue`). */
 export function useControlled<T>(value: T | undefined, defaultValue: T, onChange?: (v: T) => void): [T, (v: T) => void] {
@@ -203,7 +204,7 @@ const Segment = tiwi.view`
   text-secondary active:bg-fill-2
   selected:text-primary selected:bg-surface-1 selected:shadow-xs dark:selected:bg-fill-4 selected:active:bg-surface-1 dark:selected:active:bg-fill-4
   focus-visible:ring-2 ring-focus-ring ring-inset
-  ${{ equal: "flex-1 min-w-0" }}
+  ${{ equal: "flex-1 min-w-0", dim: "inactive:text-tertiary selected:inactive:text-tertiary" }}
 `;
 
 export interface SegmentOption<V extends string> {
@@ -247,9 +248,10 @@ export function SegmentedControl<V extends string>({ options, value, defaultValu
 
 function SegmentItem<V extends string>({ option, on, disabled, equal, size, force, testID, onPick }: { option: SegmentOption<V>; on: boolean; disabled?: boolean; equal?: boolean; size: ControlSize; force?: ("press" | "focus")[]; testID?: string; onPick: () => void }) {
   const forced = useForced(force);
+  const dim = useInToolbar();
   const m = useMetrics(size);
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={equal} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} aria-checked={on} aria-selected={on}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={equal} $dim={dim} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} aria-checked={on} aria-selected={on}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : null}
       {option.iconOnly && option.icon ? null : <text className="truncate" style={labelStyle(m)}>{option.label}</text>}
     </Segment>

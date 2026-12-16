@@ -12,6 +12,7 @@ import { Icon, IconContext } from "./Icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
+import { useInToolbar } from "./toolbar-context.ts";
 
 const Field = tiwi.input`
   w-full min-w-0 shrink corner-continuous border
@@ -25,6 +26,9 @@ const Field = tiwi.input`
     },
     invalid: "border-danger caret-danger",
     invalidRing: { accent: "", danger: "ring-danger/50" },
+    // In a toolbar of an inactive window (toolbar-context.ts): the text dims to about half its
+    // contrast, as measured (secondary ink); the fill stays.
+    dim: "inactive:text-secondary-solid",
     $defaultVariants: { variant: "base" },
   }}
 `;
@@ -88,6 +92,7 @@ function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: bool
 
 export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, clearOnCancel, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
+  const dim = useInToolbar();
   const m = useMetrics(size);
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
@@ -104,6 +109,7 @@ export function TextInput({ label, value, defaultValue, placeholder, onChange, o
   const field = (
     <Field
       $variant={variant}
+      $dim={dim}
       $invalid={invalid}
       $invalidRing={invalid ? invalidRing : "accent"}
       style={fieldStyle(m, !!leading, reserve)}
