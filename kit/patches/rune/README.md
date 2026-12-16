@@ -101,3 +101,21 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   when Windows becomes a target.
 - **Who uses it**: every element with `corner-continuous` (`kit-backend-rune`).
 - **Upstream**: changes what the continuous corner means; ours only.
+
+### Text caret: a blink cycle with stepped fades, and the caret's share of the line
+
+- **What**: `CaretStyle::cycle(CaretCycle)` gives the caret a blink made of four phases (solid,
+  fade out, hidden, fade in), each fade drawn as a number of held opacity steps with one wake per
+  step; `CaretStyle::extent(share)` sets how much of the line box the caret spans (default 0.8,
+  unchanged). Any activity (a key, an arrow, a click) returns the caret to solid and restarts the
+  cycle. Reduced motion, a system that asks for no blinking, and a long idle still keep the caret
+  solid, as before.
+- **Why**: the owner asked for the macOS caret ("rounded + fade in and out"). Measured on macOS
+  (kit/docs/caret.md), its blink is solid, a stepped fade out, a hidden time and a stepped fade
+  in; Rune's built-in pulse is a cosine that never goes below 15 % opacity and has no hidden time
+  or hold, and its caret covers 0.8 of the line where the macOS caret covers all of it.
+- **Tests**: unit tests come with the patch. They were type-checked only: compiling Rune's test
+  binary runs out of memory on our build machines. The behaviour is checked from pictures in the
+  framework (`kit/packages/components/test/behaviour.py`, the `caret.*` checks).
+- **Who uses it**: `kit-backend-rune`, for every text input, from the theme's `--caret-*` tokens.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
