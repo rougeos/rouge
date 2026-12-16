@@ -565,6 +565,37 @@ def t_motion():
                    "colour_at_rest_held_released": [before_px, held, after]})
             ins.idle(5)
 
+        # Pressed and released colours change at once (owner: the pressed state is not
+        # animated): with a real pointer held down, every frame drawn from the first one after
+        # the press has the full pressed colour, and every frame from the first one after the
+        # release has the rest colour; no colour in between, in either direction. Frames are the
+        # backend's own snapshots, taken back to back.
+        def frames_after(action, pid, rest, ms):
+            action()
+            out, t0 = [], time.time()
+            while time.time() - t0 < ms / 1000:
+                out.append(pixel(pid, rest))
+            return out
+
+        for pid in ("press-plain", "press-transition"):
+            x, yy = centre(a, pid)
+            pointer("move", int(x), int(yy))
+            time.sleep(0.2)
+            ins.idle(5)
+            rest = drawn(pid)[pid]
+            rest_px = pixel(pid, rest)
+            down = frames_after(lambda: pointer("down"), pid, rest, 300)
+            pressed_px = down[-1]
+            up = frames_after(lambda: pointer("up"), pid, rest, 300)
+            ins.idle(5)
+            # The first snapshot may still be the frame before the event reached the app (the
+            # pointer goes through the compositor); after the first change, nothing but the end.
+            def clean(seq, before, after):
+                i = next((k for k, c in enumerate(seq) if c != before), len(seq))
+                return i <= 2 and all(c == after for c in seq[i:])
+            check(f"motion.press-instant.{pid}", pressed_px != rest_px and clean(down, rest_px, pressed_px) and clean(up, pressed_px, rest_px),
+                  {"rest": rest_px, "pressed": pressed_px, "down": down[:8], "up": up[:8], "frames": [len(down), len(up)]})
+
         # Rows a virtual list brings in while scrolling do not play their entrance or fly in.
         x, yy = centre(a, "vlist")
         pointer("move", int(x), int(yy))
