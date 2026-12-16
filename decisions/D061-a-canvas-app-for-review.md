@@ -37,6 +37,10 @@ The owner's words: "let's make sure we build a simple canvas host app that can d
 - The owner uses it in a Linux virtual machine on their own computer. The orchestrator had first assumed it must run natively on macOS, which would have brought the macOS build forward; the owner corrected this the same day: "We can run it in a VM, it doesn't 100% need to run on macOS." So the macOS work keeps its place in the plan, and the canvas needs a way to show a Linux window on the owner's screen and to pick up edits made to the files on the host.
 - Components shown in the canvas need fake data that stands in for an app's database and services.
 
+## Refinement, 2026-12-15: a second way to open it, natively on macOS
+
+After using the canvas in the VM, the owner found its limits: no Retina resolution as first set up, no GPU rendering (the renderer's GPU paths fail in that VM), and a trackpad that reaches the guest as a mouse, without smooth scrolling or pinch. The owner then agreed to a native macOS build as a second way to open the canvas, on one condition: "we could run it on mac but in pure renderer mode, without using AppKit at all", "so that it's like running on Linux". So on macOS the canvas draws everything with our renderer as it does on Linux (its own controls, text fields, scrolling and fonts), and the platform supplies only the window, the graphics surface and raw input. The VM remains the place to see the canvas on Linux itself. This does not bring forward macOS support for apps, which stays later in the plan.
+
 ## Supersedes and superseded by
 
 Replaces the gallery planned in the framework spec. Builds on D58 and D60.

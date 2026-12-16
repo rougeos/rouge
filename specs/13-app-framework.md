@@ -123,6 +123,7 @@ A simple host app, built with the framework itself, that displays arbitrary comp
 - **Rust components** appear in the canvas through the hybrid mechanism of section 6, once it exists.
 - **Prototypes to lay out there** after the core components, at the owner's request: a basic desktop shell, a file-explorer app, and a messaging app. They are prototypes with fake data, written in TypeScript (D66), to align on the design before full apps are built.
 - **How the owner runs it:** in a Linux VM with graphics acceleration on their computer (the existing UTM machine), driven over SSH, with its window on their screen.
+- **A second way, natively on macOS (D61 as refined):** the same canvas in a macOS window in pure renderer mode, with nothing of AppKit inside the window: the renderer's own controls, text fields, fonts and scrolling physics, as on Linux; the platform supplies the window, the Metal surface and raw input. It exists because the VM has no working GPU path and passes a trackpad through as a mouse. It is a preview tool, not macOS support for apps.
 
 ## 9. Tests and conformance
 
