@@ -5,7 +5,7 @@ use kit_core::style::{
     Transition,
 };
 use kit_core::theme;
-use rune::{El, LoopSpec, Spring};
+use rune::{Anim, El, LoopSpec, Spring};
 
 pub fn color(c: kit_core::style::Color) -> rune::Color {
     rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
@@ -294,8 +294,14 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         if let Some(k) = h.scale {
             e = e.hover_scale(k)
         }
+        // At once, both ways. Rune's own default fades a hover out over 0.1 s.
+        e = e.hover_motion(Anim::INSTANT, Anim::INSTANT);
     }
     if let Some(p) = &s.press {
+        // A press lands and lifts in the frame it happens in (kit/design: nothing animates
+        // unless the element asks). Rune's own default is a 0.1 s spring down and a longer one
+        // up, and a pop on release for scale and offset.
+        e = e.press_motion(Anim::INSTANT, Anim::INSTANT);
         if let Some(c) = &p.fill {
             e = e.press_fill(cv(c, dark))
         }

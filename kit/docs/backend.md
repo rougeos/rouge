@@ -173,9 +173,12 @@ every new element. The backend instead sets, on every element it builds (`src/mo
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
-  `press_offset` only when the style asks) on Rune's own press curves, which `El::motion` does
-  not touch; an element on `Spring::NONE` keeps its bounds and scale through a press and its
-  release (`motion.press-stays-put`).
+  `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
+  press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,
+  a longer one up, a pop for scale and offset) are never used, and `El::motion` does not touch
+  them. Hover styles get `hover_motion` at once both ways for the same reason (Rune's default
+  fades a hover out over 0.1 s). An element on `Spring::NONE` keeps its bounds and scale through
+  a press and its release (`motion.press-stays-put`).
 - `matched_motion` on a default spring for a shared-element morph without a curve of its own
   (a `Spring::NONE` motion would otherwise stop the flight).
 - The window root and empty virtual-list slots on `Spring::NONE` and no transition.

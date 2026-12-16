@@ -63,3 +63,15 @@ Answers Q80 except for the icon set. Builds on D49 and D60. The user-experience 
 
 - [kit/design/](../kit/design/README.md)
 - [specs/13-app-framework.md](../specs/13-app-framework.md), section 8
+
+## Refinement, 2026-12-15: one control scale, and state changes are not animated
+
+Decided by the owner, after using the first components in the canvas.
+
+- **One control scale.** "Let's also make sure that the control scale is more consistent than in [the reference app]. Let's have the same sizes for iconbutton, button, text inpout, select, etc." Every control that sits in a row with others offers the same named sizes, and at a given size they share height, corner radius, text size, icon size and padding rule, defined once. The first components had inherited the reference app's per-component sizes: four for a button, five for an icon button, three for a text input, with heights that did not all match.
+- **A press is not animated.** "Right now the pressed state is animated. Let's have it not be animated for now." The renderer's default animated every pressed style (a short spring down, a longer one on release). The framework now sets pressed and hover styles to change at once, both ways, for every element.
+- **One focus treatment.** The owner pointed out that a text input's focus looked nothing like the ring on the other controls. Every focusable component uses one focus ring, defined once.
+
+What is still open: the scale itself (how many sizes and which heights), which the owner settles from a canvas entry that lines every control up at each size.
+
+Cost accepted: components that looked right at the reference app's own sizes change size, and the size names a developer writes change before anything is released.
