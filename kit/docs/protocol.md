@@ -130,6 +130,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
+| `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
 `sel` (the selection's colour), from the classes `caret-*`, `placeholder:text-*` and

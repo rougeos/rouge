@@ -3,6 +3,7 @@
 // or disappears under the folders the canvas shows, so new files show up without a restart.
 import { entriesModule, ENTRY_FILE, isInside } from "./discover.mjs";
 import { resolve } from "node:path";
+import { controlPlugin } from "./control/plugin.mjs";
 
 export const VIRTUAL = "virtual:canvas-entries";
 const RESOLVED = "\0" + VIRTUAL;
@@ -37,5 +38,5 @@ export function canvasEntries({ folders }) {
 
 /** The dev worker calls this with its workerData. */
 export default function plugins(workerData) {
-  return [canvasEntries({ folders: workerData.canvasFolders ?? [] })];
+  return [canvasEntries({ folders: workerData.canvasFolders ?? [] }), controlPlugin(workerData)];
 }

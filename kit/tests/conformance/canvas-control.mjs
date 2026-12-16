@@ -1,0 +1,298 @@
+// Conformance of the canvas's control API (kit/apps/canvas/AGENTS.md): starts a headless canvas
+// on the canvas's own entries and a scratch folder, drives every request through the JS module
+// and the command line, and checks the answers. Linux, with sway. Prints one JSON line per check
+// ({name, ok, detail}) and exits 1 if any failed.
+//
+//   node tests/conformance/canvas-control.mjs
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, copyFileSync, rmSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { Canvas, canvas, startHeadless, stopHeadless } from "../../packages/canvas/node/control/client.mjs";
+import { readPng } from "../../packages/canvas/node/control/png.mjs";
+
+const KIT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CLI = join(KIT, "packages", "canvas", "node", "cli.mjs");
+// Not under kit/tests/, which dev mode does not watch, and inside kit/ so that the scratch entry
+// resolves the workspace's packages; build/ is gitignored.
+mkdirSync(join(KIT, "build"), { recursive: true });
+const SCRATCH = mkdtempSync(join(KIT, "build", "canvas-control-"));
+const PROBE = join(SCRATCH, "probe.canvas.tsx");
+const OUT = join(KIT, "tests", "results", "canvas-control-test");
+
+let failed = 0;
+function check(name, ok, detail = {}) {
+  if (!ok) failed++;
+  console.log(JSON.stringify({ name: `canvas-control.${name}`, ok: !!ok, detail }));
+}
+async function attempt(name, f) {
+  try { await f(); } catch (e) { check(name, false, { error: String(e.message ?? e).slice(0, 400) }); }
+}
+const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
+const pngSize = (p) => { const i = readPng(p); return [i.width, i.height]; };
+const kit = (...args) => spawnSync(process.execPath, [CLI, ...args, "--folder", join(KIT, "apps", "canvas"), "--folder", SCRATCH], { cwd: KIT, encoding: "utf8" });
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+copyFileSync(join(KIT, "packages", "canvas", "test", "control.canvas.txt"), PROBE);
+const folders = [join(KIT, "apps", "canvas"), SCRATCH];
+
+let t0 = Date.now();
+const rec = await startHeadless({ folders });
+const c = await canvas({ folders });
+check("start", rec && rec.mode === "agent", { ms: Date.now() - t0, name: rec?.name });
+
+try {
+  await attempt("status", async () => {
+    const s = await c.status();
+    check("status", s.mode === "agent" && Array.isArray(s.frameSize) && s.scale === 1, { frameSize: s.frameSize, scale: s.scale });
+  });
+
+  await attempt("entries", async () => {
+    const r = await c.entries();
+    check("entries", r.entries.length >= 19 && r.entries.some((e) => e.title === "Probe") && r.fileErrors.length === 0, { count: r.entries.length });
+  });
+
+  await attempt("open", async () => {
+    const r = await c.open("Demo/Components/Button");
+    check("open", r.entry.title === "Button" && r.frameSize[0] === 480 && r.frameSize[1] === 240, { entry: r.entry.title, frame: r.frameSize });
+    const bad = await c.open("No such entry").then(() => null, (e) => e);
+    check("open.unknown", bad && /no entry/i.test(bad.message), { error: bad?.message });
+  });
+
+  await attempt("shot", async () => {
+    const r = await c.shot("entry", { out: join(OUT, "entry.png") });
+    // `entry` is what the entry drew (here the variants grid), inside the 480×240 frame.
+    check("shot.entry", existsSync(r.path) && pngSize(r.path).join() === r.size.join() && r.size[0] <= 480 && r.size[1] <= 240 && r.size[0] > 300, { size: r.size });
+    const s = await c.shot("stage", { out: join(OUT, "stage.png") });
+    check("shot.stage", s.size.join() === "480,240", { size: s.size });
+    const cell = await c.shot("cell=Primary/Rest", { scale: 2, pad: 0, out: join(OUT, "cell.png") });
+    check("shot.cell-scale-2", cell.size.join() === "240,64" && cell.scale === 2, { size: cell.size, bounds: cell.target.points });
+    const mag = await c.shot("cell=Primary/Rest", { scale: 2, pad: 0, magnify: 4, out: join(OUT, "cell-x4.png") });
+    check("shot.magnify", pngSize(mag.path).join() === "960,256", { size: pngSize(mag.path) });
+    const both = await c.shot("cell=Primary/Rest", { pad: 4, appearance: "both", out: join(OUT, "cell-both.png") });
+    check("shot.both", both.appearance.join() === "light,dark" && both.size[0] > 2 * 128 && both.size[1] === 40, { size: both.size });
+    const over = await c.shot("cell=Primary/Rest >> role=button", { pad: 4, magnify: 4, overlays: ["bounds", "padding", "center", "baseline", "ink", "rulers"], out: join(OUT, "overlays.png") });
+    check("shot.overlays", existsSync(over.path) && over.target.id && over.target.matches === 1, { size: over.size, id: over.target.id });
+    const rect = await c.shot("rect=10,10,40,20", { out: join(OUT, "rect.png") });
+    check("shot.rect", rect.size.join() === "40,20", { size: rect.size });
+    const byText = await c.shot("text=Save >> nth=2", { pad: 2 });
+    check("shot.text-nth", byText.target.matches >= 6, { matches: byText.target.matches });
+    const st = await c.status();
+    check("shot.restores-scale", st.scale === 1, { scale: st.scale });
+  });
+
+  await attempt("find", async () => {
+    const r = await c.find("role=button");
+    const named = await c.find('role=button name="Save"');
+    check("find", r.matches === 6 && named.matches === 6 && r.all.length === 6, { matches: r.matches });
+  });
+
+  await attempt("measure", async () => {
+    const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
+    const okStyle = m.style.height === 32 && JSON.stringify(m.style.padding) === "[0,12,0,12]" && m.style.radius === 10;
+    const okInk = m.ink?.box && Math.abs(m.ink.offCenter.x) <= 0.5 && Math.abs(m.ink.offCenter.y) <= 0.5;
+    const okText = m.text?.length === 1 && m.text[0].baseline > m.bounds.points[1] && m.text[0].capTop < m.text[0].baseline;
+    check("measure", okStyle && okInk && okText && m.bounds.device[3] === 64 && m.path.endsWith("view[button]") && m.font.size === 14,
+      { style: { h: m.style.height, padding: m.style.padding, radius: m.style.radius }, ink: m.ink?.offCenter, text: m.text?.[0], grid: m.bounds.onPixelGrid });
+    check("measure.pixel-grid", m.bounds.onPixelGrid.left === true && m.bounds.onPixelGrid.top === true, { grid: m.bounds.onPixelGrid });
+  });
+
+  await attempt("relate", async () => {
+    const r = await c.relate("cell=Primary/Rest >> role=button", "cell=Danger/Rest >> role=button");
+    check("relate", near(r.edges.left.points, 0) && r.gap.vertical?.points > 0 && near(r.centers.x.points, 0), { gap: r.gap, left: r.edges.left });
+  });
+
+  await attempt("sample", async () => {
+    const s = await c.sample("cell=Primary/Rest >> role=button", "#ffffff");
+    const k = await c.contrast("cell=Primary/Rest >> role=button");
+    check("sample", /^#[0-9a-f]{6}$/.test(s.color) && s.contrast >= 1, { color: s.color, contrast: s.contrast });
+    check("contrast", k.ink && k.background && k.contrast > 1, k);
+  });
+
+  await attempt("baseline-diff", async () => {
+    await c.baseline("primary-rest", "cell=Primary/Rest", { pad: 2 });
+    const same = await c.compare("cell=Primary/Rest", "primary-rest", { pad: 2 });
+    check("diff.same", same.same === true && same.pixels === 0, same);
+    await c.state("cell=Primary/Rest >> role=button", ["press"]);
+    const pressed = await c.compare("cell=Primary/Rest", "primary-rest", { pad: 2, out: join(OUT, "pressed-diff.png") });
+    check("state.press-paints", pressed.same === false && pressed.pixels > 50 && existsSync(pressed.path), { pixels: pressed.pixels, box: pressed.box });
+    const listed = await c.overrides();
+    check("overrides.lists-states", listed.length === 1 && listed[0].states.includes("press"), listed);
+    await c.state("cell=Primary/Rest >> role=button", { press: false });
+    const back = await c.compare("cell=Primary/Rest", "primary-rest", { pad: 2 });
+    check("state.clear", back.same === true && (await c.overrides()).length === 0, { pixels: back.pixels });
+    const plain = "cell=Plain/Rest >> role=button";
+    const rest = await c.measure(plain, { ink: false });
+    await c.state(plain, ["hover"]);
+    const hov = await c.measure(plain, { ink: false });
+    check("state.hover", hov.style.fill !== rest.style.fill, { rest: rest.style.fill, hover: hov.style.fill });
+    await c.state(plain, { hover: false });
+    await c.baseline("plain-rest", "cell=Plain/Rest", { pad: 4 });
+    await c.state(plain, ["focus"]);
+    const ring = await c.compare("cell=Plain/Rest", "plain-rest", { pad: 4 });
+    const listedFocus = await c.overrides();
+    check("state.focus-visible", !ring.same && ring.pixels > 50 && listedFocus[0]?.states.includes("focus"), { pixels: ring.pixels, overrides: listedFocus });
+    await c.reset();
+    const a = join(OUT, "a.png"), b = join(OUT, "b.png");
+    await c.shot("cell=Primary/Rest", { out: a });
+    await c.shot("cell=Danger/Rest", { out: b });
+    const d = await c.diff(a, b, { out: join(OUT, "ab-diff.png") });
+    check("diff.files", !d.same && d.pixels > 100 && d.box.length === 4, { pixels: d.pixels, box: d.box });
+  });
+
+  await attempt("sheet", async () => {
+    const r = await c.sheet(undefined, { out: join(OUT, "sheet.png") });
+    check("sheet", r.rows.join() === "Plain,Primary,Danger" && r.columns.join() === "Rest,Disabled" && r.appearances.join() === "light,dark" && existsSync(r.path), { rows: r.rows, columns: r.columns, size: r.size });
+    const st = await c.status();
+    check("sheet.restores-appearance", st.settings.dark === false, {});
+  });
+
+  await attempt("override", async () => {
+    const before = await c.find("cell=Primary/Rest >> role=button");
+    await c.try("cell=Primary/Rest >> role=button", "px-2.5");
+    const after = await c.find("cell=Primary/Rest >> role=button");
+    check("override.classes", near(before.points[2] - after.points[2], 4, 0.05), { before: before.points[2], after: after.points[2] });
+    const bad = await c.try("cell=Primary/Rest >> role=button", "px-bogus").then(() => null, (e) => e);
+    check("override.error", bad && /px-bogus/.test(bad.message), { error: bad?.message });
+    await c.try("cell=Primary/Rest >> role=button", "h-8 px-1", { replace: true });
+    const rep = await c.measure("cell=Primary/Rest >> role=button", { ink: false });
+    check("override.replace", rep.style.radius === undefined && JSON.stringify(rep.style.padding) === "[0,4,0,4]", { style: rep.style });
+    await c.reset();
+    const reset = await c.find("cell=Primary/Rest >> role=button");
+    check("override.reset", near(reset.points[2], before.points[2]) && (await c.overrides()).length === 0, { width: reset.points[2] });
+  });
+
+  await attempt("source", async () => {
+    const s = await c.source("cell=Primary/Rest >> role=button");
+    const ui = readFileSync(join(KIT, "apps", "demo", "src", "ui.tsx"), "utf8").split("\n");
+    const used = ui.findIndex((l) => l.trim() === "<ButtonBox") + 1, decl = ui.findIndex((l) => l.startsWith("const ButtonBox")) + 1;
+    check("source", s.component?.usedAt.file === "apps/demo/src/ui.tsx" && s.component.usedAt.line === used && s.component.declaredAt?.line === decl,
+      { usedAt: s.component?.usedAt, declaredAt: s.component?.declaredAt, expected: [used, decl] });
+    const f = await c.find(`src=ui.tsx:${used}`);
+    check("source.find-by-line", f.matches === 6, { matches: f.matches });
+  });
+
+  await attempt("knobs", async () => {
+    await c.open("Control/Probe");
+    const k = await c.knobs();
+    check("knobs.schema", k.schema.label?.value === "Probe" && k.schema.fail?.value === false, k);
+    await c.knobs({ label: "Changed" });
+    const n = await c.node("#probe-label");
+    check("knobs.set", n.text === "Changed", { text: n.text });
+    await c.knobs({ fail: true });
+    check("knobs.entry-error", /fails on purpose/.test(c.last.entryError ?? ""), { entryError: c.last.entryError });
+    await c.knobs({ fail: false });
+  });
+
+  await attempt("hot-update", async () => {
+    await c.open("Control/Probe");
+    const src = readFileSync(PROBE, "utf8");
+    const times = [];
+    for (const [cls, h] of [["h-10", 40], ["h-12", 48], ["h-8", 32]]) {
+      writeFileSync(PROBE, src.replace(/h-8 w-32/, `${cls} w-32`));
+      const t = Date.now();
+      const r = await c.shot("#probe", { pad: 0 });
+      times.push(Date.now() - t);
+      if (r.size[1] !== h) throw new Error(`after saving ${cls}, the probe is ${r.size[1]} high, not ${h}`);
+    }
+    check("hot-update", true, { saveToPictureMs: times });
+    writeFileSync(PROBE, src.replace(/h-8 w-32/, "h-banana w-32"));
+    const e = await c.shot("#probe").then(() => null, (x) => x);
+    check("hot-update.class-error", e?.kind === "build" && /h-banana/.test(e.message) && /probe\.canvas\.tsx:\d+/.test(e.message), { error: e?.message?.slice(0, 160) });
+    writeFileSync(PROBE, src + "\nexport const Oops = (\n");
+    const e2 = await c.shot("#probe").then(() => null, (x) => x);
+    check("hot-update.syntax-error", e2?.kind === "build", { error: e2?.message?.slice(0, 160) });
+    writeFileSync(PROBE, src);
+    const ok = await c.shot("#probe", { pad: 0 });
+    check("hot-update.recovers", ok.size[1] === 32, { size: ok.size });
+    await c.try("#probe", "h-12");
+    writeFileSync(PROBE, src.replace("w-32", "w-32 "));
+    await c.sync();
+    check("hot-update.clears-overrides", (await c.overrides()).length === 0, {});
+    writeFileSync(PROBE, src);
+  });
+
+  // Motion, through `drawn`: a change the entry's own code makes animates; what the control API
+  // changes lands at once; a forced press does not move or scale the control.
+  await attempt("motion", async () => {
+    await c.open("Control/Probe");
+    await c.knobs({ wide: false });
+    const w = (s) => s.bounds?.[2];
+    const knob = await c.drawn("#probe", { for: 500, during: { op: "knobs", set: { wide: true } } });
+    const mid = knob.samples.map(w).filter((x) => x > 128.5 && x < 159.5);
+    check("motion.drawn-samples-app-motion", knob.end.bounds[2] === 160 && mid.length >= 2,
+      { samples: knob.samples.length, between: mid.slice(0, 8), end: knob.end.bounds });
+    await c.knobs({ wide: false });
+    const tried = await c.drawn("#probe", { for: 400, during: { op: "override", target: "#probe", classes: "w-40" } });
+    const tmid = tried.samples.map(w).filter((x) => x > 128.5 && x < 159.5);
+    check("motion.override-lands-at-once", tried.end.bounds[2] === 160 && tmid.length === 0,
+      { widths: [...new Set(tried.samples.map(w))], end: tried.end.bounds });
+    await c.reset();
+
+    await c.open("Demo/Components/Button");
+    const btn = "cell=Primary/Rest >> role=button";
+    const rest = await c.drawn(btn);
+    const edge = [rest.bounds[0] + 5, rest.bounds[1] + rest.bounds[3] / 2]; // on the fill, beside the label
+    const restColour = (await c.sample(edge)).color;
+    const pressed = await c.drawn(btn, { for: 300, during: { op: "state", target: btn, states: ["press"] } });
+    const moved = pressed.samples.filter((s) => JSON.stringify(s.bounds) !== JSON.stringify(rest.bounds) || s.scale !== rest.scale || s.moving);
+    const heldColour = (await c.sample(edge)).color;
+    await c.state(btn, { press: false });
+    const back = (await c.sample(edge)).color;
+    // The pressed fill is the theme's accent-active token (light appearance), read from the theme.
+    const token = /--color-accent-active:\s*light-dark\((#[0-9a-fA-F]{6})/.exec(readFileSync(join(KIT, "design/theme.css"), "utf8"))?.[1]?.toLowerCase();
+    check("motion.press-stays-put", moved.length === 0 && JSON.stringify(pressed.end.bounds) === JSON.stringify(rest.bounds) && heldColour === token && back === restColour,
+      { rest: rest.bounds, moved: moved.slice(0, 3), colours: [restColour, heldColour, back], accentActive: token });
+  });
+  await attempt("cli", async () => {
+    await c.open("Demo/Components/Button");
+    let p = kit("measure", "cell=Primary/Rest >> role=button", "--json");
+    const j = JSON.parse(p.stdout);
+    check("cli.json", p.status === 0 && j.result?.style?.height === 32 && j.sync && typeof j.ms === "number", { status: p.status, stderr: p.stderr.slice(0, 300) });
+    p = kit("shot", "cell=Primary/Rest", "--magnify", "3", "--out", join(OUT, "cli.png"));
+    check("cli.shot", p.status === 0 && p.stdout.includes("cli.png") && /360×96 px/.test(p.stdout), { out: p.stdout.trim().split("\n").slice(0, 2) });
+    p = kit("find", "role=nothing");
+    check("cli.error-exit", p.status === 1 && /nothing on the stage matches/.test(p.stderr), { stderr: p.stderr.trim() });
+    p = kit("stage", "--live");
+    check("cli.live-needs-a-live-canvas", p.status === 1 && /no canvas|not running|open/i.test(p.stderr), { stderr: p.stderr.trim() });
+  });
+
+  await attempt("stage", async () => {
+    let r = await c.stage({ appearance: "dark", scale: 2, background: "checker", size: "320x200" });
+    check("stage.set", r.settings.dark === true && r.scale === 2 && r.frameSize.join() === "320,200" && r.settings.background === "checker", { settings: r.settings, scale: r.scale, frame: r.frameSize });
+    const s = await c.shot("stage", { pad: 0 });
+    check("stage.shot-follows", s.size.join() === "640,400" && s.appearance.join() === "dark", { size: s.size });
+    r = await c.stage({ appearance: "light", scale: 1, background: "preferred", size: "preferred" });
+    check("stage.reset", r.scale === 1 && r.settings.dark === false, {});
+  });
+
+  // The owner's kind of canvas (here started headless): looking is allowed, changing it needs live.
+  await attempt("live", async () => {
+    const lf = [join(KIT, "apps", "canvas")];
+    const lrec = await startHeadless({ folders: lf, live: true });
+    try {
+      const look = new Canvas(lrec);
+      const before = await look.status();
+      const shot = await look.shot("stage", { out: join(OUT, "live.png") });
+      const refused = await look.stage({ appearance: "dark" }).then(() => null, (e) => e);
+      const refusedState = await look.state("role=button", ["press"]).then(() => null, (e) => e);
+      const after = await look.status();
+      look.close();
+      check("live.look-only", before.mode === "live" && existsSync(shot.path) && /--live/.test(refused?.message ?? "") && /--live/.test(refusedState?.message ?? "") && after.settings.dark === before.settings.dark,
+        { refused: refused?.message, overrides: after.overrides });
+      const live = await canvas({ folders: lf, live: true });
+      const r = await live.stage({ appearance: "dark" });
+      await live.stage({ appearance: "light" });
+      live.close();
+      check("live.with-flag", r.settings.dark === true, {});
+    } finally {
+      await stopHeadless(lrec);
+    }
+  });
+} finally {
+  c.close();
+  await stopHeadless(rec);
+  rmSync(SCRATCH, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);

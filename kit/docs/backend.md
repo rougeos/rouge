@@ -79,6 +79,28 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 
+**Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an
+interface precisely (the canvas's control API, [canvas-control.md](canvas-control.md)). The core
+answers them; a backend only gives, through three more `Inspector` methods, where elements were
+drawn (`layout`), read and write access to the core's tree and overrides on the drawing thread
+(`read_core`, `write_core`), and a window resize (`resize`). Each has a default that refuses.
+
+| Request | Answer |
+| --- | --- |
+| `{"op":"layout"}` | Every drawn element: `id`, `rect` in window points as drawn, and for text `baseline`, `text_size` and `font`; the device `scale` and the `window` size. |
+| `{"op":"node","id":S}` | One element: kind, role, label, text, `src`, its `path` from the root, children, `declared` (`tw`, `style`) and resolved `style` (after variants and states, overrides included), `font`, `override`. |
+| `{"op":"nodes"}` | The core's tree, compactly. |
+| `{"op":"force","id":S,"states":{"press":true}}` | Forces states for the next frames: `hover`, `press`, `focus` (the focus style and ring drawn always, as keyboard focus shows them; real focus does not move), `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `false` releases one. `press` and `focus` are the states the `force` prop sets ([protocol.md](protocol.md)): the core joins the two and paints them in one place (`Style::forced`), so it works for any element, not only our components. |
+| `{"op":"override","id":S,"style":{…},"replace":B,"label":L}` | Tries a style object on an element, merged after its own (or, with `replace`, instead of its classes); `"style":null` removes it. |
+| `{"op":"overrides"}`, `{"op":"clear"[,"id":S]}` | The overrides in effect; remove all, or one element's. |
+| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points. |
+
+Overrides live in the core (`crates/core/src/overrides.rs`, `Overrides::effective_style`): the
+backend asks it for the style to draw instead of merging `tw` and `style` itself, which without
+overrides gives exactly the same style. The Rune backend maps `layout` from Rune's inspect tree
+(rectangles, baselines, text styles), runs the tree closures inside `AppHandle::update_if`, turns
+a forced focus into Rune's `focus(key, ring)` and the resize into Rune's `window.resize`.
+
 The Rune backend serves this socket itself and answers from Rune's inspect socket, which it
 opens next to ours (`<path>.renderer`). It maps Rune's accessibility roles to ours, Rune's keys
 to ids and Rune's names to labels, and it hides Rune's tree revisions: Rune acts on a node of a

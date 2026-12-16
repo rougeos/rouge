@@ -11,10 +11,13 @@
 
 pub mod backend;
 pub mod bindings;
+pub mod describe;
 pub mod inspect;
 pub mod motion;
+pub mod overrides;
 pub mod props;
 pub mod protocol;
+pub mod review;
 pub mod role;
 pub mod style;
 pub mod surface;

@@ -84,9 +84,13 @@ fn grid24() -> u32 {
 }
 
 /// Interaction states an element is painted in whatever the pointer and keyboard do, for
-/// previews (the canvas) and snapshots. A shipping app does not set them.
+/// previews (the canvas) and snapshots. A shipping app does not set them. Two ways set them: the
+/// `force` prop (a component inside a preview) and a review tool's `force` request
+/// (kit_core::overrides); `Overrides::effective_style` joins both and `Style::forced` paints them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Forced {
+    /// Painted as hovered (review requests only).
+    pub hover: bool,
     /// Painted as pressed.
     pub press: bool,
     /// Painted as focused from the keyboard: the focus style and the focus ring.
@@ -201,7 +205,7 @@ impl Props {
     /// The interaction states painted regardless of input.
     pub fn forced(&self) -> Forced {
         let has = |s: &str| self.force.as_ref().is_some_and(|f| f.iter().any(|x| x == s));
-        Forced { press: has("press"), focus: has("focus") }
+        Forced { hover: false, press: has("press"), focus: has("focus") }
     }
 
     /// Whether a style here has lengths relative to the window.

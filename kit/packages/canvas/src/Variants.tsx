@@ -42,7 +42,7 @@ export function Variants<R, C>({ rows, columns, render, columnWidth = 160, label
             <text className="text-xs text-secondary truncate">{rname}</text>
           </view>
           {cols.map(([cname, c]) => (
-            <view key={cname} className="flex flex-row items-center" style={{ w: columnWidth }}>
+            <view key={cname} testID={`variants-cell:${rname}/${cname}`} className="flex flex-row items-center" style={{ w: columnWidth }}>
               {render(r, c, { row: rname, column: cname })}
             </view>
           ))}

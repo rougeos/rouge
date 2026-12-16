@@ -295,6 +295,23 @@ def t_canvas():
         shutil.rmtree(broken, ignore_errors=True)
 
 
+def t_canvas_control():
+    """The canvas's control API (apps/canvas/AGENTS.md): a headless canvas answers every request
+    (canvas-control.mjs prints one check per line)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    p = subprocess.run([NODE, os.path.join(here, "canvas-control.mjs")], capture_output=True, text=True, timeout=300)
+    seen = 0
+    for line in p.stdout.splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        seen += 1
+        check(r["name"], r["ok"], r.get("detail", {}))
+    if p.returncode != 0 and seen == 0:
+        check("canvas-control", False, {"exit": p.returncode, "stderr": p.stderr[-600:]})
+
+
 def t_motion():
     """Motion from app code (tests/conformance/motion/main.tsx): a change the app's own code
     makes, on an element with a transition or spring class, animates: what is drawn passes
@@ -547,11 +564,11 @@ def t_motion():
         a.stop()
 
 
-TESTS = {"motion": t_motion, "canvas": t_canvas,"inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"motion": t_motion, "canvas": t_canvas, "canvas-control": t_canvas_control, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,canvas-control")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

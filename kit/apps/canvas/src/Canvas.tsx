@@ -5,6 +5,7 @@ import { addKeyListener, instantly, native, request, type HostNode, type ZoomEve
 import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
 import { saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
+import { useControl } from "./control.ts";
 
 // ------------------------------------------------------------------ small controls
 
@@ -266,6 +267,8 @@ export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settin
     else if (key === "-" || key === "_") { const [x, y] = stageCentre(); zoom.zoomBy(1 / KEY_STEP, x, y, true); }
     else if (key === "0") { const [x, y] = stageCentre(); zoom.zoomTo(1, x, y); }
   }), [stageCentre, zoom.zoomBy, zoom.zoomTo]);
+  // The control API (kit-canvas … --live) reads and changes the stage through this.
+  useControl({ files, loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
   return (
     <view className="flex flex-row w-full h-full bg-surface-1">
       <Sidebar items={items} shown={shown} loaded={loaded} settings={settings} set={set} onScale={onScale} />

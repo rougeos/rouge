@@ -26,7 +26,7 @@ the working name are listed at the end of this page.
 | `packages/components` | The component library, later. A README only. |
 | `apps/demo` | The proof's demo: basics, a SQLite task list, 10,000 rows, text, motion, measurements. |
 | `packages/canvas` | `@rouge-kit/canvas`: what canvas entry files import (`entry`, `variants`, fake data helpers) and the command `kit-canvas` (show entries with hot reload, or render them to images headless). |
-| `apps/canvas` | The canvas for reviewing components and prototypes (spec 13, section 8.1): its window, its own entries (tokens, type, motion, the demo's pieces), and `dev/open` to show it in the Linux VM. See its README. |
+| `apps/canvas` | The canvas for reviewing components and prototypes (spec 13, section 8.1): its window, its own entries (tokens, type, motion, the demo's pieces), and `dev/open` to show it in the Linux VM. See its README; agents start with its [AGENTS.md](apps/canvas/AGENTS.md) (look at, measure and adjust any part of an entry). |
 | `fonts` | `fetch.sh` downloads the interface and code fonts (Inter, Fira Code) into the gitignored `fonts/files/`; the launcher uses them when present. |
 | `design` | The design language: tokens, the component inventory, the measured gaps. |
 | `patches/rune` | Patches we carry on Rune, a note for each, and the script that builds against them. |

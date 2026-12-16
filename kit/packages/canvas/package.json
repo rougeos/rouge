@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./fake": "./src/fake.ts",
-    "./node/discover": "./node/discover.mjs"
+    "./node/discover": "./node/discover.mjs",
+    "./control": "./node/control/client.mjs"
   },
   "bin": {
     "kit-canvas": "./node/cli.mjs"

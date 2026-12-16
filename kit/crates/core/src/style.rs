@@ -590,12 +590,17 @@ impl Style {
         s
     }
 
-    /// A resolved style painted as if in the interaction states `f` forces: the press part
-    /// merged into the base; for focus, the focus part merged and the focus ring returned, to be
-    /// drawn as a ring that always shows (keyboard focus's ring when there is one).
+    /// A resolved style painted as if in the interaction states `f` forces: the hover and press
+    /// parts merged into the base (the press part's colours only: a pressed control stays put,
+    /// so its scale and offset are left out); for focus, the focus part merged and the focus
+    /// ring returned, to be drawn as a ring that always shows (keyboard focus's ring when there
+    /// is one). The one place that decides what a forced state paints.
     pub fn forced(&self, f: crate::props::Forced) -> (Style, Option<Ring>) {
         let mut s = self.clone();
         let mut ring = None;
+        if f.hover && let Some(p) = &self.hover {
+            s.merge(p)
+        }
         if f.focus {
             if let Some(p) = &self.focus {
                 let mut p = (**p).clone();
@@ -607,7 +612,10 @@ impl Style {
             }
         }
         if f.press && let Some(p) = &self.press {
-            s.merge(p)
+            let mut p = (**p).clone();
+            p.scale = None;
+            p.off = None;
+            s.merge(&p)
         }
         (s, ring)
     }

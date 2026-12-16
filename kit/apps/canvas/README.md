@@ -169,6 +169,13 @@ Style entries with `className`, as in an app. The classes are compiled at build 
 
 In snapshots, fake requests with a finite delay settle at once, so they show their "done" or "error" state.
 
+## The control API (for agents)
+
+To look at one part of an entry, measure it and try changes, agents use a headless canvas that
+stays up with hot reload (`kit-canvas start`) and the commands `shot`, `measure`, `try`, `source`
+and others: [AGENTS.md](AGENTS.md) is the guide, [the protocol](../../docs/canvas-control.md) the
+detail. `tests/conformance/run.sh --only canvas-control` checks it.
+
 ## Snapshots (headless, for agents)
 
 On Linux (the build machine), with sway installed and the native module built:

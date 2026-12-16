@@ -150,7 +150,21 @@ function toWire(type: string, p: Props): Props {
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
+  // Dev mode: where the element was written, and where the component that rendered it was used
+  // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
+  // NODE_ENV, so this line is not in its bundle.
+  if (process.env.NODE_ENV !== "production" && (p.__kitSrc || p.__kitUse)) w.src = srcOf(p.__kitSrc ?? null, p.__kitUse ?? null);
   return w;
+}
+
+// One `src` object per pair of places, so an update compares it by identity, not as JSON.
+const srcs = new Map<unknown, Map<unknown, Props>>();
+function srcOf(at: unknown, use: unknown): Props {
+  let m = srcs.get(at);
+  if (!m) srcs.set(at, (m = new Map()));
+  let s = m.get(use);
+  if (!s) m.set(use, (s = { at, use }));
+  return s;
 }
 
 function same(a: unknown, b: unknown) {

@@ -30,6 +30,10 @@ pub struct Host {
     built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
+    /// States and styles a review tool forces on elements (kit_core::overrides).
+    pub overrides: kit_core::overrides::Overrides,
+    /// The environment of the last view run, for the review requests.
+    pub env: Cell<Option<Env>>,
 }
 
 impl Host {
@@ -156,14 +160,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
-    let mut st = Style::default();
-    if let Some(t) = &p.tw {
-        st.merge(t)
-    }
-    if let Some(s) = &p.style {
-        st.merge(s)
-    }
-    let (mut st, forced_ring) = st.resolve(&env, p.states()).forced(p.forced());
+    // tw, then style, resolved for the environment and states, with the forced interaction
+    // states (the `force` prop and review requests, joined in the core) painted in.
+    let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
     if n.kind == Kind::Input
@@ -492,6 +491,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width, height };
+    h.env.set(Some(env));
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE);

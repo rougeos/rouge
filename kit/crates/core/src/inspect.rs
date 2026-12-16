@@ -105,6 +105,25 @@ pub trait Inspector: Send + Sync {
     fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
         Err("this backend cannot report what it draws".into())
     }
+    // The review requests (crate::review) need these three.
+    /// Where the elements were drawn in the last frame, and the device scale.
+    fn layout(&self) -> Result<crate::review::Layout, String> {
+        Err("this backend cannot report its layout".into())
+    }
+    /// Runs `f` on the drawing thread with read access to the core's tree and overrides.
+    fn read_core(&self, _f: crate::review::ReadFn) -> Result<Value, String> {
+        Err("this backend gives no access to the core's tree".into())
+    }
+    /// Runs `f` on the drawing thread with write access, then applies the focus effects it
+    /// queued and draws again.
+    fn write_core(&self, _f: crate::review::EditFn) -> Result<Value, String> {
+        Err("this backend gives no access to the core's tree".into())
+    }
+    /// Asks for the window's content to be this size in points (a test or review tool's request;
+    /// the platform may refuse).
+    fn resize(&self, _width: f32, _height: f32) -> Result<(), String> {
+        Err("this backend cannot resize its window".into())
+    }
 }
 
 /// Answers one request line.
@@ -175,7 +194,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 }
                 Ok(Value::Object(out))
             }
-            o => Err(format!("unknown inspect op {o:?}")),
+            o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }
     })();
     match reply {

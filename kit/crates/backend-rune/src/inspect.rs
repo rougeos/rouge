@@ -10,7 +10,9 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
+use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
+use kit_core::style::Env;
 use serde_json::{Value, json};
 
 /// Where Rune's own socket goes, for our socket at `path`.
@@ -166,6 +168,78 @@ impl Inspector for RuneInspector {
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
     }
+
+    // The review requests (kit_core::review): Rune's element dump for the layout, and the
+    // core's state reached on the drawing thread through the app handle.
+
+    fn layout(&self) -> Result<Layout, String> {
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let t = r.get("tree").ok_or("no tree")?;
+        Ok(convert_layout(t))
+    }
+
+    fn resize(&self, width: f32, height: f32) -> Result<(), String> {
+        self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10)).map(|_| ())
+    }
+
+    fn read_core(&self, f: ReadFn) -> Result<Value, String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let env = s.env.get().unwrap_or(Env { dark: false, width: 0.0, height: 0.0 });
+            let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
+            false
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
+    }
+
+    fn write_core(&self, f: EditFn) -> Result<Value, String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let env = s.env.get().unwrap_or(Env { dark: false, width: 0.0, height: 0.0 });
+            let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
+            let _ = tx_r.send(r);
+            true
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
+    }
+}
+
+/// Rune's element dump (`tree.elements`) as the core's [`Layout`]: keyed elements only.
+fn convert_layout(t: &Value) -> Layout {
+    let f = |v: Option<&Value>| v.and_then(Value::as_f64).map(|x| x as f32);
+    let arr = |v: Option<&Value>| -> Option<Vec<f32>> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).map(|x| x as f32).collect()) };
+    let viewport = arr(t.get("viewport")).unwrap_or_default();
+    let elements = t
+        .get("elements")
+        .and_then(Value::as_array)
+        .map(|els| {
+            els.iter()
+                .filter_map(|e| {
+                    let id = e.get("key").and_then(Value::as_str)?.to_string();
+                    let r = arr(e.get("rect"))?;
+                    let font = e.get("textStyle").map(|ts| DrawnFont {
+                        size: f(ts.get("size")).unwrap_or(0.0),
+                        weight: f(ts.get("weight")).unwrap_or(0.0),
+                        line_height: f(ts.get("lineHeight")).unwrap_or(0.0),
+                        letter_spacing: f(ts.get("tracking")).unwrap_or(0.0),
+                        family: ts.get("family").and_then(Value::as_str).map(str::to_string),
+                    });
+                    Some(Placed {
+                        id,
+                        rect: [r.first().copied()?, r.get(1).copied()?, r.get(2).copied()?, r.get(3).copied()?],
+                        baseline: f(e.get("baseline")),
+                        text_size: arr(e.get("textSize")).filter(|v| v.len() == 2).map(|v| [v[0], v[1]]),
+                        font,
+                        scale: f(e.get("scale")).unwrap_or(1.0),
+                        clips: e.get("clips").and_then(Value::as_bool).unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Layout { scale: f(t.get("scale")).unwrap_or(1.0), window: [viewport.first().copied().unwrap_or(0.0), viewport.get(1).copied().unwrap_or(0.0)], elements }
 }
 
 /// One element of Rune's tree dump as our [`Drawn`].

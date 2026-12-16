@@ -158,7 +158,7 @@ export function Frame({ item, settings, version, onError, onReady, testID = "can
     <>
       {bg === "checker" ? <Checker w={pw} h={ph} /> : null}
       {bg === "image" ? <Backdrop w={pw} h={ph} /> : null}
-      <view className={center ? "flex flex-col grow items-center justify-center" : "flex flex-col grow"} style={{ pt: pad, pr: pad, pb: pad, pl: pad, min_h: 0 }}>
+      <view testID="canvas-entry" className={center ? "flex flex-col grow items-center justify-center" : "flex flex-col grow"} style={{ pt: pad, pr: pad, pb: pad, pl: pad, min_h: 0 }}>
         <EntryHost key={item.id} item={item} version={version} onError={onError} onReady={onReady} />
       </view>
     </>

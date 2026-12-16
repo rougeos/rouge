@@ -19,6 +19,10 @@ export const KIT = resolve(here, "../../..");
 export const APP = join(KIT, "apps/canvas");
 
 const argv = process.argv.slice(2);
+// The control API's commands: start a headless canvas, look, measure, adjust (control/cli.mjs;
+// kit/apps/canvas/AGENTS.md).
+const control = await import("./control/cli.mjs");
+if (control.COMMANDS.includes(argv[0])) process.exit(await control.main(argv));
 const COMMANDS = ["dev", "snapshot", "list"];
 const cmd = COMMANDS.includes(argv[0]) ? argv.shift() : "dev";
 const opts = {};
@@ -55,6 +59,7 @@ switch (cmd) {
     process.env.KIT_TITLE ??= "Canvas";
     process.env.KIT_CANVAS_STATE = stateFile(folders);
     process.env.KIT_CANVAS_FOLDERS = JSON.stringify(folders);
+    (await import("./control/session.mjs")).prepareDev(folders); // the control API's socket
     await launch({
       dev: join(APP, "src/main.tsx"),
       css: join(APP, "src/app.css"),
