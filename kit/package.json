@@ -12,7 +12,8 @@
     "packages/icons",
     "packages/components",
     "packages/canvas",
-    "apps/canvas"
+    "apps/canvas",
+    "apps/prototypes"
   ],
   "scripts": {
     "typecheck": "tsc -p .",
