@@ -189,6 +189,45 @@ and the rest move down, as in a Mac table: the backend turns anchoring off for a
 known offset is its top. Checked by `lists.insert-at-top-shows` and
 `lists.insert-above-keeps-view` (in the motion group, on the template list).
 
+## No asynchronous loading: the rule for apps
+
+D76 (the owner, 2026-12-16): the app's JavaScript updates the interface in one pass, "and not
+do async list load or anything like that". A list never draws a row as a blank or a placeholder
+that is filled in later: not when it is mounted, not after a jump, not when its data changes,
+and not while the app's JavaScript is busy.
+
+The framework keeps its side of this:
+- A template list builds its rows in the core, from data it already holds.
+- A React list's frame waits for the rows it is about to show. The app runs `renderRow` for the
+  rows the core asks for and answers in one batch. While the app is busy, scrolling stalls; it
+  does not show blanks. Past the busy limit, the window is drawn busy (docs/threads.md).
+
+What an app must do:
+- **Hold the data before the list shows it.** Give a list its items, or a live query's rows read
+  synchronously, in the same render that mounts it. Do not mount an empty list and fill it from
+  a promise. If the data truly comes later (a network fetch), show the list when it is there,
+  or show a state that says so, such as an empty list with a message. Do not show rows of
+  placeholders.
+- **Render a row from the item alone, synchronously.** No `useEffect` that loads a row's
+  content, no Suspense in a row, and no image or text that arrives a task later. A thumbnail
+  that must load is drawn as a fixed placeholder that is part of the design, not as a blank row,
+  and the row is complete without it.
+- **Change data in one update.** Replace the items in one state update, so the next frame shows
+  the new rows. Do not clear and refill.
+- **Keep `renderRow` cheap.** A frame waits for it during a scroll. A slow row costs a stall,
+  measured below, not blanks.
+
+The check: the conformance group `no-async-load` (`tests/conformance/run.py`, the fixture
+`tests/bench/threads`) records every frame while it does five things, for both lists:
+- mounts the lists;
+- renames every row;
+- jumps far down;
+- flings the React list while a press handler blocks the app for 500 ms;
+- flings the template list during the same.
+
+It fails if any frame shows an empty row slot. It also records the longest gap between frames
+while a list moves.
+
 ## Measuring and checking it
 
 The backend samples every frame it draws (the renderer's per-frame hook, which changes nothing

@@ -781,6 +781,90 @@ def t_busy():
         a.stop()
 
 
+def t_no_async_load():
+    """No asynchronous list loading (D76, docs/lists.md): neither list, the React list or the
+    template list, draws a blank row that is filled in later: when it is mounted, when the data
+    changes, on a jump far down, and during a fling while the app's JavaScript is busy for 500 ms
+    (tests/bench/threads). For the last, the longest time between two frames while the list moves
+    is recorded: the React list waits for its rows, so it stalls instead of drawing blanks."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench"))
+    import lists  # noqa: E402
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "threads.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    a = App(bundle=bundle, size="900x700", n=8)
+
+    def press(name):
+        x, y = centre(a, name)
+        pointer("move", int(x), int(y))
+        pointer("click")
+
+    def recorded(step):
+        a.inspect.call("lists", record=True)
+        step()
+        a.inspect.idle(5)
+        return a.inspect.call("lists", record=False)
+
+    def blanks(rec):
+        out = {}
+        for lid in ("rlist", "tlist"):
+            fs = [f for f in rec["frames"] if any(x.get("id") == lid for x in f["lists"])]
+            out[lid] = {"frames": len(fs), "blank_frames": sum(1 for f in fs if any(x["empty"] for x in f["lists"] if x.get("id") == lid))}
+        return out
+
+    def stall(rec, lid, t0):
+        """The longest gap between drawn frames from the fling until the list stops moving."""
+        fs = [f for f in rec["frames"] if f["at"] >= t0]
+        moving = [i for i in range(1, len(fs)) if [x.get("offset") for x in fs[i]["lists"] if x.get("id") == lid] != [x.get("offset") for x in fs[i - 1]["lists"] if x.get("id") == lid]]
+        if not moving:
+            return None
+        span = fs[: moving[-1] + 1]
+        return round(max(b["at"] - p["at"] for p, b in zip(span, span[1:])), 1) if len(span) > 1 else None
+
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        seen = {}
+        press("lists")  # unmount both lists
+        time.sleep(0.6)
+        seen["mount"] = blanks(recorded(lambda: (press("lists"), time.sleep(1.0))))
+        seen["data"] = blanks(recorded(lambda: (press("data"), time.sleep(1.0))))
+
+        def jump():
+            for y in (150000, 3000, 240000):
+                a.inspect.call("scroll", id="rlist", y=y)
+                a.inspect.call("scroll", id="tlist", y=y)
+                time.sleep(0.6)
+        seen["jump"] = blanks(recorded(jump))
+        for lid in ("rlist", "tlist"):
+            box = {}
+
+            def busy_fling():
+                press("slow-500")
+                time.sleep(0.05)
+                x, y = centre(a, lid)
+                pointer("move", int(x), int(y))
+                box["t0"] = time.time() * 1000
+                pointer("swipe", 40, 6, 8)
+                time.sleep(2.5)
+            rec = recorded(busy_fling)
+            r = blanks(rec)[lid]
+            r["longest_stall_ms"] = stall(rec, lid, box["t0"])
+            r["waits"] = lists.stats_ms([w["ms"] for w in rec["waits"]])
+            seen[f"busy-fling-{lid}"] = r
+        total = sum(v["blank_frames"] for k, v in seen.items() if k.startswith("busy")) + sum(
+            v[l]["blank_frames"] for k, v in seen.items() if not k.startswith("busy") for l in ("rlist", "tlist"))
+        counted = sum(v["frames"] for k, v in seen.items() if k.startswith("busy")) + sum(
+            v[l]["frames"] for k, v in seen.items() if not k.startswith("busy") for l in ("rlist", "tlist"))
+        seen["model"] = os.environ.get("KIT_THREAD") or "worker"
+        check("no-async-load.no-blank-row", counted > 50 and total == 0, seen)
+        check("no-async-load.mounted-with-rows", seen["mount"]["rlist"]["frames"] > 0 and seen["mount"]["tlist"]["frames"] > 0, seen["mount"])
+    finally:
+        a.stop()
+
+
 def t_one_pass():
     """One update in one pass (D76, docs/threads.md): a React update reaches the screen whole.
     The fixture (tests/bench/onepass) steps 300 times; each step changes 500 boxes, replaces half
@@ -839,11 +923,11 @@ def t_one_pass():
         a.stop()
 
 
-TESTS = {"one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,one-pass,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

@@ -8,6 +8,9 @@ import { render, TemplateList, VirtualList } from "@rouge-kit/react";
 import { useState } from "react";
 
 const ROWS = Array.from({ length: 10000 }, (_, i) => ({ id: i, name: `Row ${i}` }));
+// The same rows renamed: a data change (button `data`), for the check that no list draws a
+// blank row it fills in later (tests/conformance/run.py, `no-async-load`).
+const RENAMED = ROWS.map((r) => ({ id: r.id, name: `Item ${r.id}` }));
 
 function busy(ms: number) {
   const end = performance.now() + ms;
@@ -28,6 +31,9 @@ function App() {
   const [count, setCount] = useState(0);
   const [text, setText] = useState("");
   const [spin, setSpin] = useState(false);
+  const [lists, setLists] = useState(true);
+  const [renamed, setRenamed] = useState(false);
+  const rows = renamed ? RENAMED : ROWS;
   return (
     <view className="flex flex-col gap-2 p-3 w-full h-full">
       <view className="flex flex-row gap-2 items-center">
@@ -38,18 +44,20 @@ function App() {
         <Button id="later-50" onPress={() => setTimeout(() => busy(50), 300)} />
         <Button id="later-500" onPress={() => setTimeout(() => busy(500), 300)} />
         <Button id="spin" onPress={() => setSpin((s) => !s)} />
+        <Button id="lists" onPress={() => setLists((l) => !l)} />
+        <Button id="data" onPress={() => setRenamed((r) => !r)} />
         {spin ? <view testID="spinner" className="size-4 rounded-sm bg-blue-500 animate-spin" /> : null}
         <text testID="count" aria-label={`Count ${count}`} className="text-xs">{`Count ${count}`}</text>
       </view>
       <input testID="field" aria-label={`Field ${text}`} value={text} onChangeText={setText} className="h-7 w-64 px-2 rounded bg-white" />
       <text testID="echo" aria-label={`Echo ${text}`} className="text-xs">{`Echo ${text}`}</text>
       <view testID="bar" className="h-2 w-full bg-blue-300" />
-      <view className="flex flex-row gap-2 grow min-h-0">
-        <VirtualList testID="rlist" className="h-full w-64" items={ROWS} rowHeight={28} getKey={(r) => r.id}
+      {lists ? <view className="flex flex-row gap-2 grow min-h-0">
+        <VirtualList testID="rlist" className="h-full w-64" items={rows} rowHeight={28} getKey={(r) => r.id}
           renderRow={(r) => <view testID={`r-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
-        <TemplateList testID="tlist" className="h-full w-64" items={ROWS} keyField="id" rowHeight={28}
+        <TemplateList testID="tlist" className="h-full w-64" items={rows} keyField="id" rowHeight={28}
           row={(r) => <view testID={`t-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
-      </view>
+      </view> : null}
     </view>
   );
 }
