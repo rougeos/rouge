@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::NodeId;
+use crate::styles::StyleTable;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -150,8 +151,16 @@ fn u64_at(a: &[Value], i: usize) -> u64 {
     a.get(i).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`).
+/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`) that uses no
+/// shared styles from earlier batches (tests and tools).
 pub fn decode_batch(s: &str) -> Result<Batch, String> {
+    decode_batch_with(&mut StyleTable::default(), s)
+}
+
+/// Decodes one batch of an interface whose shared styles are in `styles`: its `st` ops define
+/// styles there, and the `tws` ids of its elements are replaced by the styles they name
+/// ([`crate::styles`]).
+pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
     let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
@@ -164,11 +173,22 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
         let a = op.as_array().ok_or("op is not an array")?;
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
+            "st" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("st: expected a style id")?;
+                styles.define(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
             "c" => {
                 let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
-                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props: obj_at(a, 3) }
+                let mut props = obj_at(a, 3);
+                styles.expand(&mut props)?;
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props }
             }
-            "u" => Op::Patch { id: id_at(a, 1)?, changes: obj_at(a, 2) },
+            "u" => {
+                let mut changes = obj_at(a, 2);
+                styles.expand(&mut changes)?;
+                Op::Patch { id: id_at(a, 1)?, changes }
+            }
             "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },

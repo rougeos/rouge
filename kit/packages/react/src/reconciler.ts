@@ -157,12 +157,16 @@ const EV: [string, number][] = [
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048],
 ];
 
-export function toWire(type: string, p: Props): Props {
+/** `share`: send the style as a shared style id (`tws`, below); templates keep it inline. */
+export function toWire(type: string, p: Props, share = false): Props {
   const w: Props = {};
   let ev = 0;
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
   if (ev) w.ev = ev;
-  if (p.tw) w.tw = p.tw;
+  if (p.tw) {
+    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    else w.tw = p.tw;
+  }
   if (p.style) w.style = p.style;
   const id = p.testID ?? p.id;
   if (id != null) w.id = String(id);
@@ -217,6 +221,30 @@ export function toWire(type: string, p: Props): Props {
   // NODE_ENV, so this line is not in its bundle.
   if (process.env.NODE_ENV !== "production" && (p.__kitSrc || p.__kitUse)) w.src = srcOf(p.__kitSrc ?? null, p.__kitUse ?? null);
   return w;
+}
+
+// Shared styles (docs/protocol.md, "Shared styles"): each distinct resolved style is sent once,
+// as ["st", id, tw], in the batch that first uses it and ahead of that element; elements carry
+// `tws: id`. An id names one content for the life of this thread: a style whose content changes
+// (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
+// inline (they are sent once per list anyway).
+const styleOf = new WeakMap<object, number>();
+const styleIds = new Map<string, number>();
+let nextStyle = 1;
+
+function styleId(tw: object): number {
+  let id = styleOf.get(tw);
+  if (id === undefined) {
+    const json = JSON.stringify(tw);
+    id = styleIds.get(json);
+    if (id === undefined) {
+      id = nextStyle++;
+      styleIds.set(json, id);
+      ops.push(["st", id, tw]);
+    }
+    styleOf.set(tw, id);
+  }
+  return id;
 }
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
@@ -390,7 +418,7 @@ function create(type: string, props: Props): HostNode {
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
-  node.wire = toWire(type, props);
+  node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
     node.nativeValue = props.value ?? props.defaultValue ?? "";
@@ -489,7 +517,7 @@ const hostConfig: any = {
     ops.push(["t", node.id, text]);
   },
   commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
-    const wire = toWire(type, next);
+    const wire = toWire(type, next, true);
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
     const prevItems = node.props.items;

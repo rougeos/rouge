@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kit_core::backend::{Backend, Fonts, PlatformBehavior, WindowSpec};
-use kit_core::protocol::{Event, Request, decode_batch};
+use kit_core::protocol::{Event, Request, decode_batch_with};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -100,7 +100,12 @@ pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    let b = decode_batch(&batch).map_err(Error::from_reason)?;
+    // The shared styles of the interface on this thread (kit_core::styles): one table per
+    // JavaScript thread, so a worker started again begins with an empty one.
+    thread_local! {
+        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+    }
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
     Ok(n)
