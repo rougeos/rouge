@@ -1,0 +1,55 @@
+// Labels centred by their cap height, measured from the font (the canvas control API's measure:
+// the text's laid-out baseline and cap top), not from the ink, whose top depends on the letters
+// (an ascender in "Default", none in "Item"). For the scale in use, every label of every control
+// at every size in the "Control sizes" entry: the cap height's centre within TOL of the control's
+// centre, at scale 2 and at scale 1. Inside the build machine, from kit/:
+//   node packages/components/test/cap-centring.mjs
+//
+// Baselines land on device pixels, so the tolerance is per scale: a quarter point at scale 2; at
+// scale 1, 0.3 pt, as a whole pixel allows no better for 13 pt Inter in 24 (0.27 low; 0.23 high
+// at scale 2). At scale 2 the session's output holds the row only up to about 960 pt: controls
+// beyond it are measured at scale 1 only.
+import { Canvas, startHeadless, stopHeadless } from "../../canvas/node/control/client.mjs";
+import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const TOL = { 2: 0.25, 1: 0.3 };
+const here = dirname(fileURLToPath(import.meta.url));
+const k = Object.keys(CANDIDATES).find((x) => CANDIDATES[x] === SCALE);
+const WHAT = ["button", "default", "icon-label", "select", "segments", "checkbox", "radio", "switch", "field"];
+// A headless canvas of its own, wide enough for the entry's rows (the default window is 1000 pt).
+const rec = await startHeadless({ folders: [join(here, "..")], size: "1600x900" });
+const c = new Canvas(rec);
+let failures = 0, measured = 0;
+try {
+  for (const scale of [1, 2]) {
+    await c.open("Control sizes", { scale });
+    for (const size of CONTROL_SIZES) {
+      for (const what of WHAT) {
+        const id = `size-${k}-${size}-${what}`;
+        let m;
+        try { m = await c.measure(`#${id}`, { scale }); }
+        catch (e) {
+          if (scale === 2 && /outside the frame/.test(e.message)) continue;
+          failures++; console.log(`FAIL @${scale} ${id}: ${e.message}`); continue;
+        }
+        const [, y, , h] = m.bounds.points;
+        // The label: the first text with a cap height (a field's placeholder; a segmented
+        // control's first segment).
+        const t = (m.text ?? []).find((x) => x.capTop != null);
+        if (!t) { failures++; console.log(`FAIL @${scale} ${id}: no text`); continue; }
+        measured++;
+        const dy = Math.round(((t.capTop + t.baseline) / 2 - (y + h / 2)) * 100) / 100;
+        const ok = Math.abs(dy) <= TOL[scale];
+        if (!ok) failures++;
+        console.log(`${ok ? "ok  " : "FAIL"} @${scale} ${id}: cap centre ${dy > 0 ? "+" : ""}${dy} pt from the control's centre (baseline ${t.baseline}, cap top ${t.capTop}, ${t.font.size}/${t.font.line_height})`);
+      }
+    }
+  }
+} finally {
+  c.close();
+  await stopHeadless(rec);
+}
+console.log(`${measured} measured, ${failures} failures`);
+process.exit(failures ? 1 : 0);

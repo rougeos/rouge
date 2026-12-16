@@ -21,7 +21,7 @@ import { check, minus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 
 /** A value that is either controlled (`value` + `onChange`) or kept inside (`defaultValue`). */
 function useControlled<T>(value: T | undefined, defaultValue: T, onChange?: (v: T) => void): [T, (v: T) => void] {
@@ -77,7 +77,7 @@ export function Switch({ checked, defaultChecked = false, onChange, label, child
   }
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={on}>
-      <text className="truncate flex-1">{children}</text>
+      <text className="truncate flex-1" style={labelStyle(m)}>{children}</text>
       <SwitchTrack aria-checked={on} role="none" forceState={forced.forceState}>
         <SwitchThumb $on={on} testID={p.testID && `${p.testID}-thumb`} />
       </SwitchTrack>
@@ -119,7 +119,7 @@ export function Checkbox({ checked, defaultChecked = false, onChange, children, 
       <CheckBox style={{ w: m.box, h: m.box }} aria-checked={filled} role="none" forceState={forced.forceState}>
         {filled ? <Icon icon={mixed ? minus : check} size={m.box - 2} stroke={3} /> : null}
       </CheckBox>
-      {children ? <text className="truncate">{children}</text> : null}
+      {children ? <text className="truncate" style={labelStyle(m)}>{children}</text> : null}
     </CheckRow>
   );
 }
@@ -133,7 +133,9 @@ const RadioCircle = tiwi.view`
   dark:checked:bg-accent dark:checked:active:bg-accent-active
   focus-visible:ring-2 ring-focus-ring
 `;
-const RadioDot = tiwi.view`size-1.5 rounded-full bg-on-accent`;
+// The dot scales with the circle: 3/7 of it, to the half point (6 in 14, as before).
+const RadioDot = tiwi.view`rounded-full bg-on-accent`;
+const dotOf = (box: number) => Math.round((box * 3) / 7 * 2) / 2;
 
 export interface RadioOption<V extends string> {
   value: V;
@@ -173,9 +175,9 @@ function RadioRow<V extends string>({ option, on, disabled, size, force, testID,
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={on}>
       <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={on} role="none" forceState={forced.forceState}>
-        {on ? <RadioDot /> : null}
+        {on ? <RadioDot style={{ w: dotOf(m.box), h: dotOf(m.box) }} /> : null}
       </RadioCircle>
-      <text className="truncate">{option.label}</text>
+      <text className="truncate" style={labelStyle(m)}>{option.label}</text>
     </CheckRow>
   );
 }
@@ -239,7 +241,7 @@ function SegmentItem<V extends string>({ option, on, disabled, equal, size, forc
   return (
     <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={equal} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} aria-checked={on} aria-selected={on}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : null}
-      {option.iconOnly && option.icon ? null : <text className="truncate">{option.label}</text>}
+      {option.iconOnly && option.icon ? null : <text className="truncate" style={labelStyle(m)}>{option.label}</text>}
     </Segment>
   );
 }

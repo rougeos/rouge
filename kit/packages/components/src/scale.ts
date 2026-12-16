@@ -29,6 +29,13 @@ export interface ControlMetrics {
   gap: number;
   /** The checkbox's and radio's box (pt). */
   box: number;
+  /**
+   * Lowers a control's label by this much (pt), where the font leaves the text's cap height
+   * above the centre: Inter at 12 pt on any line sits 0.37 pt high in its box (measured); half a
+   * point puts it 0.12 pt low at scale 2, the nearest a device pixel allows. Applied to the label
+   * only (`labelStyle`), so icons and boxes beside it stay centred.
+   */
+  lower?: number;
 }
 
 export interface Scale {
@@ -37,7 +44,15 @@ export interface Scale {
   sizes: Record<ControlSize, ControlMetrics>;
 }
 
-/** The candidate scales put to the owner (canvas: "Control sizes"). */
+/**
+ * The candidate scales put to the owner (canvas: "Control sizes: compare"). B is in use (the
+ * owner, 2026-12-16); A and C stay while the choice may still change.
+ *
+ * Checkbox and radio boxes follow the text, not the platform: macOS 27 draws them at 14, 16 and
+ * 18 pt (small, regular, large), which the owner found too big at regular and large. Here a box
+ * is 12 pt beside 12 pt text, 14 beside 13, 16 beside 14 and 10 beside 11, in every candidate, so
+ * the comparison stays fair. The check mark is the box less 2 pt; the radio's dot is 3/7 of it.
+ */
 export const CANDIDATES: Record<"A" | "B" | "C", Scale> = {
   A: {
     name: "A · 22 / 26 / 32",
@@ -50,11 +65,13 @@ export const CANDIDATES: Record<"A" | "B" | "C", Scale> = {
   },
   B: {
     name: "B · 20 / 24 / 28",
-    source: "current macOS (26 and later): small, regular and large, measured",
+    source: "current macOS (26 and later): small, regular and large, measured; small at 12 pt text",
     sizes: {
-      small: { height: 20, radius: 7, text: 13, line: 18, pad: 6, icon: 14, gap: 4, box: 14 },
-      regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 16 },
-      large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 18 },
+      // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
+      // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
+      small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
+      regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
+      large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
     },
   },
   C: {
@@ -62,15 +79,15 @@ export const CANDIDATES: Record<"A" | "B" | "C", Scale> = {
     source: "classic macOS (AppKit, 11 to 15): small, regular and large, measured; 11 / 13 / 13 pt text",
     sizes: {
       // 13 pt Inter needs its line cut from 18 to 16 to sit in 20 with a 1 pt border and 1 pt to spare.
-      small: { height: 16, radius: 5, text: 11, line: 14, pad: 5, icon: 12, gap: 3, box: 12 },
+      small: { height: 16, radius: 5, text: 11, line: 14, pad: 5, icon: 12, gap: 3, box: 10 },
       regular: { height: 20, radius: 7, text: 13, line: 16, pad: 7, icon: 14, gap: 4, box: 14 },
-      large: { height: 28, radius: 10, text: 13, line: 18, pad: 10, icon: 16, gap: 6, box: 18 },
+      large: { height: 28, radius: 10, text: 13, line: 18, pad: 10, icon: 16, gap: 6, box: 14 },
     },
   },
 };
 
 /** The scale every control uses. Switching scale is this one line. */
-export const SCALE: Scale = CANDIDATES.A;
+export const SCALE: Scale = CANDIDATES.B;
 
 /** Which scale the controls below use (the canvas's comparison only; apps use `SCALE`). */
 export const ScaleContext = createContext<Scale>(SCALE);
@@ -88,4 +105,9 @@ export function controlStyle(m: ControlMetrics, opts: { pill?: boolean; pad?: bo
   if (opts.pad !== false) { s.pl = m.pad; s.pr = m.pad; }
   if (opts.gap !== false) s.gap = m.gap;
   return s;
+}
+
+/** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred. */
+export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
+  return m.lower ? { pt: m.lower * 2 } : undefined;
 }

@@ -78,9 +78,10 @@ const ClearDisc = tiwi.view`flex items-center justify-center rounded-full bg-fil
 // Side padding from the scale; vertical padding centres the line in the field, inside its
 // 1 pt border (borders take room in layout, as in CSS).
 function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: boolean) {
-  const pad = (m.height - 2 - m.line) / 2;
+  // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
+  const pad = (m.height - 2 - m.line) / 2, lower = m.lower ?? 0;
   const s = controlStyle(m, { gap: false });
-  return { ...s, pt: pad, pb: pad, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
+  return { ...s, pt: pad + lower, pb: pad - lower, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
 }
 
 export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, forceState, testID }: TextInputProps) {

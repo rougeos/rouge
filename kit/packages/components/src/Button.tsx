@@ -11,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 
 /** What every pressable control takes. */
 export interface PressableProps {
@@ -101,7 +101,7 @@ export function Button({ children, variant, size = "regular", pill, icon, iconFi
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : null}
-      <text className="truncate">{children}</text>
+      <text className="truncate" style={labelStyle(m)}>{children}</text>
     </ButtonFrame>
   );
 }

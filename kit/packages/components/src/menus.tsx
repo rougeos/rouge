@@ -14,7 +14,7 @@ import { check, chevronDown, chevronsUpDown, type Icon as IconData } from "@roug
 import { Icon, IconContext } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced, useInPreview } from "./preview.tsx";
-import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { formatShortcut } from "./shortcut-notation.ts";
 
 /** One line of a menu: an item, a separator or a group's label. */
@@ -314,7 +314,7 @@ export function Select({ label, options, value, defaultValue, onChange, placemen
         {...pressable({ ...p, label, popup: "listbox", open: !!open || forced.open, onPress: show }, forced)}
         testID={key}
       >
-        <Value>{chosen?.label ?? ""}</Value>
+        <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
         <Chevron><Icon icon={over ? chevronsUpDown : chevronDown} size={m.icon} stroke={1.75} /></Chevron>
         {over ? <Point style={at} testID={`${key}-at`} role="none" /> : null}
       </Trigger>

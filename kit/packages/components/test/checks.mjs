@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng, dominant, inkBand, ink, extreme, at, devBox, round } from "./picture.mjs";
-import { CANDIDATES, CONTROL_SIZES } from "../src/scale.ts";
+import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
 
 /** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
 export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
@@ -16,8 +16,8 @@ export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
   [/ring uneven/, "pill and switch rings drawn uneven by the pinned renderer; held once the continuous-corners renderer commit is pinned"],
+  [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
   [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
-  [/#size-[ABC]-small-text12-/, "the Control sizes entry's 12 / 16 comparison rows: 12 pt Inter in a 16 pt line sits 0.4 pt high, a finding for the owner's choice of small text; held once the small text is chosen (the comparison rows go) and, if 12, the line set so the cap height is centred"],
   [/#size-C-small-(icon-label|field) /, "scale C's 16 pt small row: textPart does not separate a 12 pt icon from an 11 pt label, and the placeholder offset differs at 11 pt; held once the text checks measure from the font's cap height and baseline (the canvas control API's measure) instead of the ink band"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
@@ -230,9 +230,11 @@ export function checkFolder(dir) {
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
     for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
-    if (slug === "components-control-sizes--control-sizes") {
-      // Every control at every size of every candidate scale is that scale's height (a checkbox or
-      // radio row too), and a row's controls share one centre line.
+    if (slug === "components-control-sizes--control-sizes" || slug === "components-control-sizes--control-sizes-compare") {
+      // Every control at every size of the scale in use (and, in the comparison, of every
+      // candidate) is that scale's height (a checkbox or radio row too), and a row's controls
+      // share one centre line.
+      const keys = slug.endsWith("-compare") ? Object.keys(CANDIDATES) : Object.keys(CANDIDATES).filter((k) => CANDIDATES[k] === SCALE);
       const byRow = {};
       (function walk(n) {
         const m = /^size-([ABC])-(small|regular|large)-(button|default|icon-label|icon|field|segments|checkbox|select|radio|switch)$/.exec(n.id ?? "");
@@ -244,7 +246,7 @@ export function checkFolder(dir) {
         }
         for (const c of n.children ?? []) walk(c);
       })(tree);
-      for (const k of Object.keys(CANDIDATES)) for (const s of CONTROL_SIZES) {
+      for (const k of keys) for (const s of CONTROL_SIZES) {
         const r = byRow[`${k} ${s}`] ?? [];
         if (r.length < 10) failures.push(`control sizes: ${r.length} controls found at ${k} ${s}, expected 10`);
         const mids = r.map((x) => x.mid);
