@@ -210,3 +210,4 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D72](D072-a-stuck-app-shows-its-last-frame-under-a-loader.md) | A window whose app is not answering shows its last frame under a loader | decided | 2026-12-15 |
 | [D73](D073-one-repository-for-now.md) | One repository for the OS, the shell and the framework, for now | decided | 2026-12-15 |
 | [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
+| [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |

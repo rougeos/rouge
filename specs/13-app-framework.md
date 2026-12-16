@@ -15,6 +15,7 @@ The framework used to build the desktop shell, the apps we ship, and third-party
 - **The app's JavaScript runs on the interface thread, for now (D71),** as a trial: "Let's try on the UI thread for now." A worker stays an explicit option. **A window whose app is not answering shows its last frame under a loader (D72).**
 - **Our look on every platform, for now (D74);** one repository, for now (D73); no web apps as a kind of app, for now (D69 as refined).
 - **American spelling in everything a developer writes against** (owner, 2026-12-15: "American spelling."): prop, type, function and class names use `color`, `center`, `onMinimize`. Prose in specs and docs is not affected. A check keeps other spellings out of exported names.
+- **Localization is a design goal (D75; the OS's goal is D154):** "make it easy to have localization, to have multiple languages, multiple internationals, formats, and everything." Translated text with plurals, formats that follow the user's region, and right-to-left layout, in both interfaces and from one catalog. Not designed yet (Q86); from now the component library uses start and end in place of left and right, and ships no fixed text.
 - **The Rust interface is React-like, for now (D64).** The desktop shell is written in Rust eventually and may be prototyped in TypeScript (D66).
 - **Tiwi itself, with a patch we carry, on the TypeScript side; a `tiwi` macro on the Rust side (D65).**
 - **Changes to Rune are patches on our own fork (D67).**
@@ -206,8 +207,8 @@ In the OS image the framework is a BuildStream element like everything else of o
 
 ## 13. Open
 
-- Q84: how Chromium is embedded as the web view. Q85: what remains of it, how restricted a template row may be. Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q76: the remaining details of D57. Q74: UI-thread code.
-- Not designed: packaging an app (a Node app as a Flatpak, spec 03), the debugger and developer tools, internationalisation of the component library, and the accessibility pass (D56).
+- Q84: how Chromium is embedded as the web view. Q85: what remains of it, how restricted a template row may be. Q86: how localization is done (D75). Q77: hybrid apps. Q79: the name (`kit` for now; a rename is expected). Q76: the remaining details of D57. Q74: UI-thread code.
+- Not designed: packaging an app (a Node app as a Flatpak, spec 03), the debugger and developer tools, and the accessibility pass (D56).
 
 ## 14. The web view and the browser (D69; long term)
 
