@@ -172,16 +172,27 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 ### 5.1 How an app asks for more: one dialog at first launch (D143)
 
-**Decided (D143):** the first time an app is launched, one dialog shows where the app comes from and every permission it requests, and the user can block each one. After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares. The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md).
+**Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
+
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. Everything defaults to yes for now.
+- After that the app causes no permission dialogs: what was allowed is allowed, what was blocked is refused without asking. Two exceptions, by rule:
+  - an update that requests new permissions shows the dialog again, with the new ones;
+  - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
+- "Files" is one yes/no switch for the app's access to the `user` folder (D26's default). It replaces the "files only through the picker" switch in the table above.
+- The microphone must be blockable on its own.
+- The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
+- Possible, not decided: an app states why it wants each permission, through extended Flatpak metadata, and the dialog shows it.
+
+The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares.
 
 **Not built, and open (Q141).** What carrying it out on Flatpak involves:
 
-- **Two kinds of permission feed one list.** Static permissions come from the app's manifest; blocking one becomes a per-app override, recorded in `app.toml` (section 4.2). Portal permissions (camera, location, screen capture, background) are normally asked at the moment of use; here the answer is written into the portal permission store at first launch, so the portal never has to ask.
-- **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer.
-- **Limits today.** Microphone and sound output share one socket, so the microphone cannot be blocked alone until Flatpak's microphone portal exists (section 3). An app can only be asked about what its manifest declares or a portal mediates.
-- **Later changes** are made in Settings (the permission UI, section 1). What happens when an update asks for something new is open.
-
-The file picker is not affected: it is the app's own Open dialog, started by the user.
+- **Two kinds of permission feed one list.** Static permissions come from the app's manifest; blocking one becomes a per-app override, recorded in `app.toml` (section 4.2). Portal permissions (camera, location, screen capture, background) are normally asked at the moment of use; here the answer is written into the portal permission store at first launch, so the portal has nothing to ask. The single second request is the one case where our portal backend shows a prompt, and the system keeps the count per app and permission.
+- **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
+- **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours: Flatpak's planned microphone portal carried early, a per-app rule in PipeWire, or a patch. To compare.
+- **What can be listed.** Only what a manifest declares or a portal mediates.
+- **The risk line.** What counts as a potential risk is not defined (Q141).
+- **Later changes** are made in Settings (the permission UI, section 1).
 
 ### What D26 costs, and what limits the damage
 
@@ -327,7 +338,7 @@ Measure disk use per app and in total, and cold-start time against a default Fla
 - **Q15:** all of Flathub, a curated subset (for example verified apps without home or host access), or our own mirror (section 7)? **Decided:** all of Flathub (D124), through Flathub's own servers at first, mirrored later (D127). Still open: are apps needing broad access allowed at all, given the global override? Are proprietary apps in scope on day one?
 - **Q16 (closed by D108):** we carry the Flatpak patch (data directory, system override applied to user installations) and offer it upstream (section 4.4).
 - **Q112:** which further Flatpak patches we need, for example for installing from OCI remotes. Not verified.
-- **Q141:** the first-launch permission dialog (D143, section 5.1): updates that ask for more, what "files" covers, defaults, and how portal answers are written ahead of time.
+- **Q141:** building the first-launch permission dialog (D143, section 5.1): what counts as a risk in the source line, blocking the microphone alone, portal answers written ahead of time, and whether apps can state why they want a permission.
 - **Q17:** is per-app network policy a v1 requirement?
 - **Q18:** paid apps or a store business? Flathub has no payments.
 - **Q11 (closed by D118):** X11 apps are allowed through an optional XWayland in a separate process.
