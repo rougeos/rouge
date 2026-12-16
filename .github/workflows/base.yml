@@ -11,9 +11,10 @@ on:
   # main gets its own runs, so that it has a tested head and a warm cache
   # that every branch can restore from; base/week5 is this week's work;
   # base/layers is the image layers' work (spec 29); base/updates-revert is
-  # the fix for an update back to an earlier image (spec 08 section 10.1).
+  # the fix for an update back to an earlier image (spec 08 section 10.1);
+  # base/startup is the start-up work (spec 24 section 12).
   push:
-    branches: [main, base/week3, base/week4, base/week5, base/layers, base/updates-revert]
+    branches: [main, base/week3, base/week4, base/week5, base/layers, base/updates-revert, base/startup]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -174,7 +175,7 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: env.OWN_CACHE_SAVE == 'true'
       run: |
-        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
+        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
         if [ "${KERNEL}" = rouge ]; then

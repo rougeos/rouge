@@ -359,6 +359,90 @@ def t_baseline():
         return st
 
 
+# S1 (spec 24 section 12): which network-waiting units the boot started. A
+# unit that never left the inactive state has both timestamps at 0; one that
+# left it after the boot finished (the manager's FinishTimestampMonotonic) was
+# started later, by a timer for instance (fwupd-refresh.timer fires within
+# the hour), and is reported but not counted. Template instances
+# (systemd-networkd-wait-online@eth0.service) are listed only once loaded,
+# which is enough: an instance the boot never loaded never ran.
+NET_WAIT_UNITS = (
+    "echo \"finish $(systemctl show -P FinishTimestampMonotonic)\"; "
+    "for u in network-online.target $( { systemctl list-unit-files --no-legend --plain '*-wait-online*.service'; "
+    "systemctl list-units --all --no-legend --plain '*-wait-online*.service'; } "
+    "| awk '{print $1}' | grep -v '@\\.service$' | sort -u); do "
+    "echo \"unit $u $(systemctl show -P InactiveExitTimestampMonotonic \"$u\") "
+    "$(systemctl show -P ActiveEnterTimestampMonotonic \"$u\") $(systemctl show -P ActiveState \"$u\")\"; done")
+
+
+def t_startup():
+    """S1: nothing in the boot waits for the network; start-up timings recorded.
+
+    No time threshold: these are timings in a VM on a shared CI runner, not
+    on hardware. The check that fails is the network wait."""
+    title = "Start-up: nothing waits for the network; systemd-analyze recorded"
+    crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
+            "any *-wait-online.service unit was started before the boot finished; the systemd-analyze line, the top 15 of "
+            "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
+    d = overlay("S1")
+    with vm(d, "S1") as v:
+        try:
+            secs = v.login(300)
+        except vmtest.Timeout as e:
+            record("S1", title, crit, False, f"{e}\n{tail(v)}")
+            return
+        out = {}
+        try:
+            _, out["system state"] = v.run("systemctl is-system-running --wait", timeout=300)
+        except vmtest.Timeout as e:
+            out["system state"] = f"timeout: {e}"
+        for name, cmd in [
+            ("systemd-analyze", "systemd-analyze 2>&1"),
+            ("blame (top 15)", "systemd-analyze blame --no-pager 2>&1 | head -15"),
+            # Device units fill the top of blame in a VM; the services are what we control.
+            ("blame without devices (top 15)", "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -15"),
+            ("critical-chain", "systemd-analyze critical-chain --no-pager 2>&1"),
+            ("network waits", NET_WAIT_UNITS),
+            ("what would pull network-online.target", "systemctl list-dependencies --reverse --plain --no-pager network-online.target 2>&1"),
+            ("jobs still queued", "systemctl list-jobs --no-legend --plain 2>&1"),
+            # For the inventory of what runs at boot (spec 24 section 12).
+            ("blame (all)", "systemd-analyze blame --no-pager 2>&1"),
+            ("sockets, timers and paths", "systemctl list-units --type=socket,timer,path --no-legend --plain --no-pager 2>&1"),
+            ("network", "networkctl --no-pager 2>&1 | head -8; ip -color=never -4 -br addr"),
+            ("failed units", "systemctl --failed --no-legend --plain | head -20"),
+        ]:
+            try:
+                _, out[name] = v.run(cmd, timeout=120)
+            except vmtest.Timeout as e:
+                out[name] = f"timeout: {e}"
+        v.poweroff()
+    started, later = [], []
+    seen, finish = 0, 0
+    for line in out["network waits"].splitlines():
+        f = line.split()
+        if len(f) == 2 and f[0] == "finish" and f[1].isdigit():
+            finish = int(f[1])
+        elif len(f) >= 4 and f[0] == "unit":
+            seen += 1
+            left = int(f[2]) if f[2].isdigit() else 0
+            if left == 0 and f[3].isdigit() and int(f[3]) > 0:
+                left = int(f[3])
+            if left > 0:
+                (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
+    # The check must have seen network-online.target and the boot's end, or
+    # it proves nothing.
+    ok = seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
+    ev = (f"login after {secs:.0f} s\n"
+          f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
+          f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
+          + fmt_state(out))
+    record("S1", title, crit, ok, ev, boot_seconds=round(secs, 1),
+           systemd_analyze=out["systemd-analyze"], blame_top15=out["blame (top 15)"],
+           blame_top15_without_devices=out["blame without devices (top 15)"],
+           critical_chain=out["critical-chain"], network_waits_started=started,
+           network_waits_started_later=later)
+
+
 # Written by E1 and expected to survive a reboot: the users' folders and the
 # machine's area are the only places outside the ESP that persist (spec 04
 # section 1.3; spec 21 section 2.6).
@@ -818,7 +902,7 @@ def t_update():
            f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
 
 
-TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
+TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro}
 
 
@@ -843,7 +927,7 @@ def main():
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = ["B0", "V1", "P0", "E1", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
+    order = ["B0", "S1", "V1", "P0", "E1", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
     if A.only:
         order = [t for t in order if t in A.only.split(",")]
     for t in order:
