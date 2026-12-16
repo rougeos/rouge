@@ -63,6 +63,6 @@ export const Controls = entry("Window controls", () => (
     <WindowFrame title="Pointer over controls" width={320} height={90} showGlyphs />
     <WindowFrame title="Inactive" active={false} width={320} height={90} />
     <WindowFrame title="Inactive, pointer over controls" active={false} width={320} height={90} showGlyphs />
-    <WindowFrame title="A long title runs past the centre to the edge before it is cut" width={320} height={90} />
+    <WindowFrame title="A long title runs past the center to the edge before it is cut" width={320} height={90} />
   </view>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });

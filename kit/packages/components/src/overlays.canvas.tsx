@@ -45,7 +45,7 @@ const ARRANGE: MenuEntry[] = [
   { separator: true },
   { value: "align", label: "Align", submenu: [
     { value: "start", label: "Start Edges", icon: icons.alignLeft },
-    { value: "centre", label: "Centres", icon: icons.alignCenter },
+    { value: "centre", label: "Centers", icon: icons.alignCenter },
     { value: "end", label: "End Edges", icon: icons.alignRight },
     { separator: true },
     { value: "top", label: "Top Edges" },
