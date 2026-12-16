@@ -94,3 +94,13 @@ The owner chose the scale after seeing three candidates side by side in the canv
 - The same message asked for a correction: "the checkboxes and radio controls look too big at regular and large, so we need to fix that." Their boxes (16 and 18 pt in the candidate as drawn) are to be reduced, measured against the platform's own checkbox and radio at each control size.
 - The reason given is the choice of the macOS sizes; no further reason was given. It fits D63 (behaviour follows the classic macOS guidelines) and D74 (our own look, on every platform).
 - The choice is provisional. The owner, the same day: "I'm still 40% on the fence, so I might come back on this size decision." So the other two candidates stay in the code and in a comparison entry of the canvas, and changing the scale stays a one-line change.
+
+## Refinement, 2026-12-16: the sidebar, the toolbar and the window after the first prototype
+
+After using the Files prototype in the canvas, the owner asked for three changes, the last two as trials:
+
+- **Sidebar rows start with their icon,** aligned with the section titles, with no column kept for a disclosure arrow. The arrow is a button that shows while the pointer is over the row ("We can have the collapse chevron button on hover, like in [the reference app]"). This is an exception to "nothing changes on hover", limited to controls a row reveals; the button also shows while the row has keyboard focus, so it does not depend on a pointer.
+- **Toolbar controls one size up,** 28 pt, "so that they're the same size as the sidebar rows". A trial: the regular size stays in a compare entry.
+- **A unified window:** "The toolbar doesn't have a separator, the top background and sidebar background are just one background. The content section is rounded, and has a padding in all directions (small right/bottom)." A trial: the divided layout stays as a choice of the window component and in a compare entry.
+
+No reason was given beyond the wish to try them and the likeness to the reference app. The rounded content area is what makes scroll bar insets necessary (spec 13).
