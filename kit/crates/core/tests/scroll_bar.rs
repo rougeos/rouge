@@ -9,6 +9,9 @@ fn the_theme_gives_the_measured_bar() {
     let b = scroll_bar();
     assert_eq!((b.width, b.width_hover, b.edge, b.inset, b.min_length), (6.0, 11.0, 3.0, 3.0, 26.0));
     assert!((b.hold - 0.55).abs() < 1e-6 && (b.fade_out - 0.24).abs() < 1e-6 && (b.widen - 0.085).abs() < 1e-6);
+    // AppKit's holds after a glide stops and after the pointer leaves; its page and its glide.
+    assert!((b.hold_glide - 0.7).abs() < 1e-6 && (b.hold_leave - 0.8).abs() < 1e-6);
+    assert!((b.page - 10.0).abs() < 1e-6 && (b.page_glide - 0.24).abs() < 1e-6);
     // AppKit's knob: black at 0.50 in light, white at about 0.55 in dark; its track at 0.05.
     assert_eq!(
         b.thumb,

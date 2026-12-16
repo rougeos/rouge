@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use rune::{Anim, Curve, Easing, El};
+use rune::{Anim, Curve, Easing, El, Spring};
 use rune_kit_core::{ScrollBar as _, ScrollBarStyle};
 
 use crate::paint::color;
@@ -36,6 +36,15 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
         .track_inset(t.inset)
         .min_thumb(t.min_length)
         .hold(Duration::from_secs_f32(t.hold))
+        // The hold counts from the fingers lifting, and is its own after a glide and after the
+        // pointer leaves the bar (AppKit's three).
+        .hold_from_lift()
+        .hold_after_glide(t.hold_glide)
+        .hold_after_leave(t.hold_leave)
+        // A click on the track pages by the length less a little, gliding there.
+        .track_page(t.page, if t.page_glide > 0.0 { Spring::new(t.page_glide, 0.0) } else { Spring::NONE })
+        // The thumb in whole points: its length floored, its place rounded.
+        .whole_points()
         // At once in (AppKit shows its knob on the first event), eased out.
         .fade(Anim::INSTANT, Anim::new(Curve::tween(t.fade_out, Easing::EASE_IN_OUT)))
         .widen(t.widen)

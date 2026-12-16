@@ -180,10 +180,19 @@ pub struct ScrollBar {
     pub inset: f32,
     /// The thumb's least length.
     pub min_length: f32,
-    /// How long the bar stays after the last scroll, in seconds.
+    /// How long the bar stays after the last scroll event (a trackpad's: the fingers lifting),
+    /// in seconds.
     pub hold: f32,
+    /// How long it stays after a glide's content stops moving.
+    pub hold_glide: f32,
+    /// How long it stays after the pointer leaves it.
+    pub hold_leave: f32,
     /// How long it then fades out (ease-in-out), in seconds.
     pub fade_out: f32,
+    /// A click on the track pages by the scrolling element's length less this many points.
+    pub page: f32,
+    /// How long the page's glide takes, in seconds.
+    pub page_glide: f32,
     /// How long the thumb takes to widen under the pointer, in seconds.
     pub widen: f32,
     /// The thumb.
@@ -239,7 +248,11 @@ pub fn scroll_bar_from(css: &str) -> ScrollBar {
         inset: num("scroll-bar-inset", "px", 3.0),
         min_length: num("scroll-bar-min-length", "px", 26.0),
         hold: ms("scroll-bar-hold", 0.55),
+        hold_glide: ms("scroll-bar-hold-glide", 0.7),
+        hold_leave: ms("scroll-bar-hold-leave", 0.8),
         fade_out: ms("scroll-bar-fade-out", 0.24),
+        page: num("scroll-bar-page", "px", 10.0),
+        page_glide: ms("scroll-bar-page-glide", 0.24),
         widen: ms("scroll-bar-widen", 0.085),
         thumb: colour("scroll-bar-thumb", 0x80, 0x8c),
         track_hover: colour("scroll-bar-track-hover", 0x0d, 0x0d),
