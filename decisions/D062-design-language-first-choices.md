@@ -93,4 +93,4 @@ The owner chose the scale after seeing three candidates side by side in the canv
 - Small, regular and large controls are 20, 24 and 28 pt high. Text is 12 pt at small; regular and large keep the candidate's 13 and 14 pt.
 - The same message asked for a correction: "the checkboxes and radio controls look too big at regular and large, so we need to fix that." Their boxes (16 and 18 pt in the candidate as drawn) are to be reduced, measured against the platform's own checkbox and radio at each control size.
 - The reason given is the choice of the macOS sizes; no further reason was given. It fits D63 (behaviour follows the classic macOS guidelines) and D74 (our own look, on every platform).
-- The other two candidates leave the code and the canvas.
+- The choice is provisional. The owner, the same day: "I'm still 40% on the fence, so I might come back on this size decision." So the other two candidates stay in the code and in a comparison entry of the canvas, and changing the scale stays a one-line change.
