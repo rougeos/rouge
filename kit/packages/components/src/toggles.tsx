@@ -204,7 +204,7 @@ const Segment = tiwi.view`
   text-secondary active:bg-fill-2
   selected:text-primary selected:bg-surface-1 selected:shadow-xs dark:selected:bg-fill-4 selected:active:bg-surface-1 dark:selected:active:bg-fill-4
   focus-visible:ring-2 ring-focus-ring ring-inset
-  ${{ equal: "flex-1 min-w-0", dim: "inactive:text-tertiary selected:inactive:text-tertiary" }}
+  ${{ equal: "flex-1 min-w-0", dim: "inactive:text-tertiary selected:inactive:text-tertiary", off: "text-tertiary" }}
 `;
 
 export interface SegmentOption<V extends string> {
@@ -214,6 +214,9 @@ export interface SegmentOption<V extends string> {
   icon?: import("@rouge-kit/icons").Icon;
   /** Show only the icon (the label names it). */
   iconOnly?: boolean;
+  /** This segment cannot be chosen (the rest of the control can): its ink turns tertiary, as
+   *  AppKit draws a disabled segment's (the whole control disabled fades instead). */
+  disabled?: boolean;
 }
 
 export interface SegmentedControlProps<V extends string> {
@@ -239,19 +242,19 @@ export function SegmentedControl<V extends string>({ options, value, defaultValu
     <SegBox>
     <SegTrack style={{ h: m.height, radius: m.radius }} $equal={equal} role="radiogroup" aria-label={label} focusGroup disabled={disabled} testID={testID}>
       {options.map((o) => (
-        <SegmentItem key={o.value} option={o} on={v === o.value} disabled={disabled} equal={equal} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => set(o.value)} />
+        <SegmentItem key={o.value} option={o} on={v === o.value} disabled={disabled || o.disabled} off={!disabled && !!o.disabled} equal={equal} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => set(o.value)} />
       ))}
     </SegTrack>
     </SegBox>
   );
 }
 
-function SegmentItem<V extends string>({ option, on, disabled, equal, size, force, testID, onPick }: { option: SegmentOption<V>; on: boolean; disabled?: boolean; equal?: boolean; size: ControlSize; force?: ("press" | "focus")[]; testID?: string; onPick: () => void }) {
+function SegmentItem<V extends string>({ option, on, disabled, off, equal, size, force, testID, onPick }: { option: SegmentOption<V>; on: boolean; disabled?: boolean; off?: boolean; equal?: boolean; size: ControlSize; force?: ("press" | "focus")[]; testID?: string; onPick: () => void }) {
   const forced = useForced(force);
   const dim = useInToolbar();
   const m = useMetrics(size);
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={equal} $dim={dim} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} aria-checked={on} aria-selected={on}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={equal} $dim={dim} $off={off} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} aria-checked={on} aria-selected={on}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : null}
       {option.iconOnly && option.icon ? null : <text className="truncate" style={labelStyle(m)}>{option.label}</text>}
     </Segment>

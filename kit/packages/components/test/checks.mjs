@@ -277,7 +277,9 @@ export function checkFolder(dir) {
   const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
     const slug = f.slice(0, -".tree.json".length);
-    if (!slug.startsWith("components-")) continue;
+    // The component library's entries, and the prototypes' screens built from it.
+    if (!slug.startsWith("components-") && !slug.startsWith("prototypes-")) continue;
+    const proto = slug.startsWith("prototypes-");
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
     for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
@@ -337,8 +339,13 @@ export function checkFolder(dir) {
       }
       for (const n of nodes(tree)) {
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
-        const what = `${slug.replace("components-", "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
+        const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
+        // A prototype's fields and rows hold real content (file names with descenders in every
+        // cell, a search typed with no descender), which tips an ink band: their text placement is
+        // the components' own, measured on the components' entries with chosen labels and by
+        // test/cap-centring.mjs from the font's metrics. The rest is measured here as there.
+        const content = proto && (n.role === "textbox" || n.role === "row" || n.role === "option");
         // A trigger whose popup is open is measured closed in its own entry: the popup's edge and
         // shadow, 2 pt away, fall inside the box the label is measured in.
         if ((n.states ?? []).includes("expanded")) continue;
@@ -353,6 +360,8 @@ export function checkFolder(dir) {
             row.label = c;
             if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: label ${c.dy} pt off centre vertically`);
           }
+        } else if (content) {
+          // (see above)
         } else if (n.role === "textbox" && box[3] <= 32) {
           // A single-line field: its text (value or placeholder) centred vertically, like a label.
           // Only the left part is measured, away from a trailing button in the field.

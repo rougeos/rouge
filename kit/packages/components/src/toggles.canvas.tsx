@@ -54,9 +54,10 @@ export const Segmented = entry("Segmented control", () => (
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List", icon: list }, { value: "grid", label: "Grid", icon: layoutGrid }]} />
       <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Center", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
       <SegmentedControl label="Forced" defaultValue="a" forceOptionState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
+      <SegmentedControl label="One Disabled" defaultValue="a" options={[{ value: "a", label: "Day" }, { value: "b", label: "Week", disabled: true }, { value: "c", label: "Month" }]} />
       <SegmentedControl label="Disabled" defaultValue="a" disabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
     </view>
-    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects.</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects. A single disabled segment (Week) takes tertiary ink and is skipped, as AppKit's; the whole control disabled fades.</text>
   </Preview>
 ), { group: "Components/Segmented control", size: "content" });
 

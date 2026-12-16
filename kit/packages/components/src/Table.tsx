@@ -21,9 +21,9 @@
 // does; the columns are fixed for the table's life (the row is captured at the first render).
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { TemplateList } from "@rouge-kit/react";
+import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -43,6 +43,8 @@ export interface TableColumn<T> {
   numeric?: boolean;
   /** A click on the header asks to sort by this column (`onSort`). */
   sortable?: boolean;
+  /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
+  icon?: (row: T) => IconData;
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -81,6 +83,17 @@ export interface TableProps<T> {
   testID?: string;
   /** Previews only: `focus` draws the table as keyboard-focused. */
   forceState?: readonly ForcedState[];
+  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  onOpen?: (keys: string[]) => void;
+  /** A key the table takes while it has the focus, before the table acts on it; return true to
+   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
+   *  folder). */
+  onKeyDown?: (e: KeyDownEvent) => boolean | void;
+  /** Take the focus when the table appears. */
+  autoFocus?: boolean;
+  /** Keep this row in view: scrolled to when the table appears and whenever the value changes
+   *  (a row the app just added or came back to). */
+  reveal?: string | null;
 }
 
 const MAX_COLUMNS = 8;
@@ -95,6 +108,9 @@ interface Rec {
   selected: boolean;
   sel: Sel;
   band: "even" | "odd";
+  /** The first column's icon, and whether the row is on the accent (the icon takes its ink). */
+  g0: IconData | null;
+  on: boolean;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -142,6 +158,9 @@ const Line = tiwi.view`
   }}
 `;
 const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
+// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
 
@@ -152,7 +171,7 @@ function widthStyle(c: TableColumn<unknown>) {
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  className, testID = "table", forceState,
+  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal,
 }: TableProps<T>) {
   const forced = useForced(forceState);
   const m = SCALE.sizes[size];
@@ -168,6 +187,27 @@ export function Table<T>({
   });
   const focused = s.focused || !!forced.forceState?.includes("focus");
   const accent = look === "accent" && focused;
+  const iconOf = cols[0]?.icon;
+
+  // The template's handlers are captured once: they reach the current props through this.
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  const onKey = (e: KeyDownEvent) => {
+    if (onKeyDown?.(e) === true) return;
+    s.onKey(e);
+  };
+  useEffect(() => {
+    if (autoFocus && s.wrapRef.current) native.focus(s.wrapRef.current);
+  }, []);
+  // A table that has just appeared has no viewport until its first frame is laid out: try again
+  // on the next frames, a few times.
+  useEffect(() => {
+    if (reveal == null) return;
+    let tries = 0, stop = false;
+    const go = () => void s.reveal(reveal).then((done) => { if (!done && !stop && ++tries < 20) setTimeout(go, 16); });
+    go();
+    return () => { stop = true; };
+  }, [reveal, reveal != null && order.includes(reveal)]);
 
   // A record keeps its identity while its row and its selection are unchanged, so a change of
   // selection sends only the records that changed.
@@ -184,7 +224,7 @@ export function Table<T>({
       if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, selected: on, sel, band,
+        key, selected: on, sel, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -216,7 +256,7 @@ export function Table<T>({
       focusable
       forceState={forced.forceState}
       keys={SELECTABLE_KEYS}
-      onKeyDown={s.onKey}
+      onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
     >
@@ -269,13 +309,17 @@ export function Table<T>({
                       aria-selected={r.selected}
                       focusable={false}
                       style={text}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
+                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                        // The second press of a double press opens what the first selected.
+                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) open.current?.([String(r.key)]);
+                      }}
                     >
                       {cols.map((c, i) => {
                         const T = c.numeric ? CellNumber : CellText;
                         return (
                           <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
+                            {i === 0 && iconOf ? <CellIcon role="none" $on={r.on}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
                         );

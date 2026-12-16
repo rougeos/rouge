@@ -51,13 +51,16 @@ export function useSelectable(o: SelectableOptions) {
     const [r, s] = await Promise.all([native.rect(bodyRef.current), native.scroll(list)]);
     return r && s ? { h: r[3], y: s[1], list } : null;
   };
-  const reveal = async (k: string | null) => {
+  /** Scrolls the row into view; false when the list is not laid out yet (no viewport to read). */
+  const reveal = async (k: string | null): Promise<boolean> => {
     const i = k == null ? -1 : o.order.indexOf(k);
     const v = await viewport();
-    if (i < 0 || !v) return;
+    if (i < 0) return true;
+    if (!v || v.h <= 0) return false;
     const top = i * o.rowHeight;
     if (top < v.y) native.scrollTo(v.list, 0, top);
     else if (top + o.rowHeight > v.y + v.h) native.scrollTo(v.list, 0, top + o.rowHeight - v.h);
+    return true;
   };
   // Home, End and the Page keys scroll and leave the selection, as AppKit's table view.
   const scroll = async (to: "top" | "end" | "up" | "down") => {
@@ -107,7 +110,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live,
+    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, reveal,
     clear: () => commit(EMPTY),
   };
 }
