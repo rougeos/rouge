@@ -1,0 +1,10 @@
+# TEST IMAGE ONLY: the units the TEST image adds to the product's list
+# (10-rouge.preset, which sorts after this file and ends with `disable *`).
+# Both elements also ship a static link, so the units run either way; naming
+# them here keeps every enabled unit on a list of ours (integrity test S1).
+# Evidence for a stuck suspend or resume (spec 22): the journal kept on disk
+# (test/sleep-evidence.bst) and the kernel's crash logs copied into the
+# machine area (rouge/crash-logs.bst, in the TEST image until the owner
+# decides for the product).
+enable rouge-test-journal.service
+enable rouge-crash-logs.service

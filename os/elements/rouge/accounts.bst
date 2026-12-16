@@ -38,3 +38,24 @@ config:
     for u in systemd-homed systemd-homed-activate systemd-homed-firstboot; do
       install -Dm644 own/50-rouge-no-homed.conf "%{install-root}%{unitdir}/${u}.service.d/50-rouge-no-homed.conf"
     done
+
+# homed's PAM module out of the common PAM stack (spec 24 section 12, spec 26
+# section 9). freedesktop-sdk's system-auth and password-auth (its
+# components/linux-pam.bst, left unchanged) call pam_systemd_home first for
+# every PAM login, which would reach homed directly. Run on the composed root
+# when an image is made (fdsdk's prepare-image.sh runs the initial scripts),
+# so only images with this service get it; accounts=homed keeps the module.
+# homed's units are not enabled either: rouge/presets.bst names none of them.
+public:
+  initial-script:
+    script: |
+      #!/bin/sh
+      set -eu
+      sysroot="${1}"
+      for f in system-auth password-auth; do
+        p="${sysroot}/etc/pam.d/${f}"
+        if [ -f "${p}" ]; then
+          sed -i '/pam_systemd_home\.so/d' "${p}"
+          if grep -q pam_systemd_home "${p}"; then exit 1; fi
+        fi
+      done

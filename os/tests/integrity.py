@@ -375,14 +375,83 @@ NET_WAIT_UNITS = (
     "$(systemctl show -P ActiveEnterTimestampMonotonic \"$u\") $(systemctl show -P ActiveState \"$u\")\"; done")
 
 
+# What is enabled (spec 24 section 12): our preset files' rules, and every
+# enable link under /etc/systemd (made by preset-all when the image was
+# composed; /etc is rebuilt from the image at every boot).
+OUR_PRESETS = ("for f in /usr/lib/systemd/system-preset/*rouge*.preset /usr/lib/systemd/user-preset/*rouge*.preset; do "
+               "grep -Ev '^[[:space:]]*(#|$)' \"$f\" | sed \"s|^|rule $f |\"; done")
+ENABLE_LINKS = "find /etc/systemd/system /etc/systemd/user -type l -printf 'link %p %l\\n' | sort"
+# Units that systemd runs when /etc or /var looks newer than /usr
+# (ConditionNeedsUpdate=). The image ships the stamps, so none may run.
+NEEDS_UPDATE = ("ldconfig.service", "systemd-sysusers.service", "systemd-hwdb-update.service",
+                "systemd-journal-catalog-update.service", "systemd-update-done.service")
+NEEDS_UPDATE_CMD = ("for u in " + " ".join(NEEDS_UPDATE) + "; do "
+                    "echo \"unit $u $(systemctl show -P ConditionResult $u) $(systemctl show -P ExecMainStartTimestampMonotonic $u)\"; done; "
+                    "echo \"catalog $(journalctl --list-catalog --no-pager 2>/dev/null | grep -c .)\"")
+
+
+def check_enabled(presets_out, links_out):
+    """Compare the enable links with our preset files' rules.
+
+    Returns (problems, table): a problem is a unit enabled although the first
+    of our rules that matches it is not `enable` (or none does), an `enable`
+    rule that names no enabled unit, or a file of ours (10-rouge.preset) whose
+    last rule is not `disable *`."""
+    import fnmatch
+    rules = {"system": [], "user": []}  # (file, action, pattern), in file-name order
+    for line in presets_out.splitlines():
+        f = line.split()
+        if len(f) >= 4 and f[0] == "rule" and f[2] in ("enable", "disable"):
+            scope = "user" if "/user-preset/" in f[1] else "system"
+            rules[scope].append((f[1], f[2], f[3]))
+    for scope in rules:
+        rules[scope].sort(key=lambda r: os.path.basename(r[0]))
+    enabled = {"system": {}, "user": {}}  # unit -> [link paths]
+    masked = []
+    for line in links_out.splitlines():
+        f = line.split()
+        if len(f) != 3 or f[0] != "link":
+            continue
+        scope = "user" if f[1].startswith("/etc/systemd/user/") else "system"
+        if f[2] == "/dev/null":
+            masked.append(f[1])
+            continue
+        enabled[scope].setdefault(os.path.basename(f[2]), []).append(f[1])
+    problems, table, used = [], [], set()
+    for scope in ("system", "user"):
+        ours = [r for r in rules[scope] if os.path.basename(r[0]) == "10-rouge.preset"]
+        if not ours or (ours[-1][1], ours[-1][2]) != ("disable", "*"):
+            problems.append(f"{scope}: 10-rouge.preset missing or its last rule is not 'disable *'")
+        for unit in sorted(enabled[scope]):
+            first = next((r for r in rules[scope] if fnmatch.fnmatchcase(unit, r[2])), None)
+            if first is None or first[1] != "enable":
+                problems.append(f"{scope}: {unit} is enabled but not on our list "
+                                f"({'no rule of ours' if first is None else 'first rule: ' + ' '.join(first)})")
+                table.append(f"{scope} {unit} NOT ON THE LIST")
+            else:
+                used.add((scope,) + first)
+                table.append(f"{scope} {unit} {os.path.basename(first[0])}")
+        for r in rules[scope]:
+            if r[1] == "enable" and (scope,) + r not in used:
+                problems.append(f"{scope}: '{r[1]} {r[2]}' in {os.path.basename(r[0])} names no enabled unit")
+    if masked:
+        table.append("masked: " + ", ".join(masked))
+    return problems, table
+
+
 def t_startup():
-    """S1: nothing in the boot waits for the network; start-up timings recorded.
+    """S1: nothing in the boot waits for the network; only our list of units
+    is enabled; nothing redoes at boot what the image already holds;
+    start-up timings recorded.
 
     No time threshold: these are timings in a VM on a shared CI runner, not
-    on hardware. The check that fails is the network wait."""
-    title = "Start-up: nothing waits for the network; systemd-analyze recorded"
+    on hardware."""
+    title = "Start-up: nothing waits for the network; only our units are enabled; systemd-analyze recorded"
     crit = ("Once the boot has finished (systemctl is-system-running --wait), neither network-online.target nor "
-            "any *-wait-online.service unit was started before the boot finished; the systemd-analyze line, the top 15 of "
+            "any *-wait-online.service unit was started before the boot finished; every enabled system and user unit "
+            "is enabled by a rule of our preset files, every 'enable' rule of ours names an enabled unit, and our "
+            "10-rouge.preset files end with 'disable *'; none of the ConditionNeedsUpdate units (" + ", ".join(NEEDS_UPDATE) +
+            ") ran, and the journal's catalog is readable; the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold")
     d = overlay("S1")
     with vm(d, "S1") as v:
@@ -410,6 +479,12 @@ def t_startup():
             ("sockets, timers and paths", "systemctl list-units --type=socket,timer,path --no-legend --plain --no-pager 2>&1"),
             ("network", "networkctl --no-pager 2>&1 | head -8; ip -color=never -4 -br addr"),
             ("failed units", "systemctl --failed --no-legend --plain | head -20"),
+            ("our presets", OUR_PRESETS),
+            ("enable links", ENABLE_LINKS),
+            ("needs-update units", NEEDS_UPDATE_CMD),
+            ("counts", "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
+                       "echo \"units active $(systemctl list-units --state=active --no-legend --plain | wc -l)\"; "
+                       "echo \"enable links $(find /etc/systemd/system /etc/systemd/user -type l | wc -l)\""),
         ]:
             try:
                 _, out[name] = v.run(cmd, timeout=120)
@@ -429,18 +504,35 @@ def t_startup():
                 left = int(f[3])
             if left > 0:
                 (started if finish == 0 or left <= finish else later).append(" ".join(f[1:]))
+    problems, enabled_table = check_enabled(out["our presets"], out["enable links"])
+    ran, catalog, checked = [], 0, 0
+    for line in out["needs-update units"].splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[0] == "unit":
+            checked += 1
+            if f[2] == "yes":
+                ran.append(f[1])
+        elif len(f) == 2 and f[0] == "catalog" and f[1].isdigit():
+            catalog = int(f[1])
     # The check must have seen network-online.target and the boot's end, or
-    # it proves nothing.
-    ok = seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
+    # it proves nothing; likewise the preset rules and the needs-update units.
+    ok = (seen > 0 and finish > 0 and not started and "Startup finished" in out["systemd-analyze"]
+          and bool(enabled_table) and not problems and checked == len(NEEDS_UPDATE) and not ran and catalog > 0)
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
+          f"enabled units not on our list, or rules of ours that enable nothing: {len(problems)}\n"
+          + "".join(f"  {p}\n" for p in problems)
+          + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
+          f"journal catalog lines: {catalog}\n"
+          + "[enabled units and the file of ours that enables each]\n" + "\n".join(enabled_table) + "\n"
           + fmt_state(out))
     record("S1", title, crit, ok, ev, boot_seconds=round(secs, 1),
            systemd_analyze=out["systemd-analyze"], blame_top15=out["blame (top 15)"],
            blame_top15_without_devices=out["blame without devices (top 15)"],
            critical_chain=out["critical-chain"], network_waits_started=started,
-           network_waits_started_later=later)
+           network_waits_started_later=later, enabled_units=enabled_table,
+           enabled_problems=problems, needs_update_ran=ran, counts=out["counts"])
 
 
 # Written by E1 and expected to survive a reboot: the users' folders and the

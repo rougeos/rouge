@@ -26,6 +26,25 @@ config:
        --seed "%{sysroot-seed}" \
        --noroot --noboot >/dev/null
   - systemd-sysusers --root /layer
+  # Work done once here instead of at every boot (spec 24 section 12). /etc
+  # is rebuilt from the image at every boot, so without this stamp systemd's
+  # ConditionNeedsUpdate=/etc would find it older than /usr each time and
+  # rerun ldconfig and systemd-sysusers, whose results the image already
+  # holds. Same content as systemd-update-done writes, same time as /usr.
+  - |
+    printf '%s\n' '# This file was created by systemd-update-done. Its only' \
+      '# purpose is to hold a timestamp of the time this directory' \
+      '# was updated. See man:systemd-update-done.service(8).' \
+      "TIMESTAMP_NSEC=${SOURCE_DATE_EPOCH}000000000" > /layer/etc/.updated
+    touch -h --date="@${SOURCE_DATE_EPOCH}" /layer/etc/.updated
+  # The journal's message catalog, which systemd-journal-catalog-update would
+  # otherwise build into the in-memory /var at every boot; rouge/presets.bst
+  # links it into place and stamps /var.
+  - |
+    test ! -e /layer/var/lib
+    journalctl --root /layer --update-catalog
+    install -Dm644 /layer/var/lib/systemd/catalog/database /layer%{indep-libdir}/rouge/journal-catalog.database
+    rm -r /layer/var/lib
   # Identity. A placeholder until the product name is final.
   - |
     rm -f /layer/etc/os-release /layer/usr/lib/os-release
