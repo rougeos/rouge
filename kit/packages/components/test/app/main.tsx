@@ -4,7 +4,10 @@
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { search } from "@rouge-kit/icons";
-import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, Slider, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry } from "../../src/index.ts";
+import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, Slider, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry, type MenuRowSize } from "../../src/index.ts";
+
+// The menus' row size: large (the default) or regular, for the run at 24 pt (behaviour.py).
+const ROW = ((globalThis as any).process?.env?.KIT_MENU_ROW ?? "large") as MenuRowSize;
 
 const MENU: MenuEntry[] = [
   { value: "new", label: "New Folder" },
@@ -77,12 +80,12 @@ function App() {
       <view className="w-64"><TextInput testID="search" label="Search" clearable value={search2} onChange={setSearch2} /></view>
       <view className="w-64"><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></view>
       <view className="flex flex-row gap-3 items-center">
-        <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
-        <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
-        <Select testID="selo" label="Size, over" options={SIZES} value={selo} onChange={setSelo} placement="over" width={110} />
+        <Menu testID="menu" rowSize={ROW} label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
+        <Select testID="sel" rowSize={ROW} label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
+        <Select testID="selo" rowSize={ROW} label="Size, over" options={SIZES} value={selo} onChange={setSelo} placement="over" width={110} />
         <Tooltip label="Help" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
         <Button testID="dlg-open" onPress={() => setDlg(true)}>Rename…</Button>
-        <ContextMenu testID="ctx" label="Edit" entries={[{ value: "cut", label: "Cut" }, { value: "copy", label: "Copy" }]} onAction={setCtx}>
+        <ContextMenu testID="ctx" rowSize={ROW} label="Edit" entries={[{ value: "cut", label: "Cut" }, { value: "copy", label: "Copy" }]} onAction={setCtx}>
           <view className="w-24 h-7 bg-fill-2 rounded-lg" />
         </ContextMenu>
       </view>
@@ -92,8 +95,8 @@ function App() {
         <view className="w-24"><Slider testID="slider-off" label="Off" disabled defaultValue={0.5} /></view>
       </view>
       <view className="flex flex-row items-center justify-between">
-        <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
-        <Menu testID="arr-edge" label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={(t) => <Button {...t}>Edge</Button>} />
+        <Menu testID="arr" rowSize={ROW} label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
+        <Menu testID="arr-edge" rowSize={ROW} label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={(t) => <Button {...t}>Edge</Button>} />
       </view>
       {dlg ? (
         <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>

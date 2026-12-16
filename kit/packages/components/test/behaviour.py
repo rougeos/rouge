@@ -18,7 +18,12 @@ import interrupted  # noqa: E402
 failures = []
 
 
+# A prefix for the checks of a second run (the menus at 24 pt rows).
+PREFIX = ""
+
+
 def check(name, ok, seen):
+    name = PREFIX + name
     print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
     if not ok:
         failures.append(name)
@@ -699,6 +704,66 @@ def tables():
         a.stop()
 
 
+def menu_rows_checks(a, h):
+    """The menus' placement, keys, type-select and choosing, with rows of `h` points."""
+    click(a, "menu")
+    tb, mb, rb = bounds(a, "menu"), bounds(a, "menu-menu"), bounds(a, "menu-menu-new")
+    check("menu.below-trigger", tb and mb and abs(mb[1] - (tb[1] + tb[3] + 2)) < 0.6 and abs(mb[0] - tb[0]) < 0.6, [tb, mb])
+    check("menu.row-height", rb and abs(rb[3] - h) < 0.1, rb)
+    key("Down")
+    key("Down")
+    key("Return")
+    check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
+    click(a, "menu")
+    typed("du")
+    key("Return")
+    check("menu.type-ahead", out(a, "menu") == "duplicate", out(a, "menu"))
+    click(a, "menu")
+    x, y = centre(a, "menu-menu-delete")
+    pointer("move", int(x), int(y))
+    time.sleep(0.25)
+    key("Return")
+    check("menu.pointer-highlights", out(a, "menu") == "delete", out(a, "menu"))
+    click(a, "sel")
+    tb, lb, rb = bounds(a, "sel"), bounds(a, "sel-list"), bounds(a, "sel-list-small")
+    check("select.opens-below", tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5 and rb and abs(rb[3] - h) < 0.1, [tb, lb, rb])
+    click(a, "sel-list-large")
+    check("select.click-chooses", out(a, "sel") == "large" and not find(a.tree(), "sel-list"), out(a, "sel"))
+    a.action("sel", "focus")
+    key("space")
+    key("Up")
+    key("Return")
+    check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
+    a.action("sel", "focus")
+    key("space")
+    typed("l")
+    key("Return")
+    check("select.type-select", out(a, "sel") == "large", out(a, "sel"))
+    click(a, "selo")
+    tb, rb = bounds(a, "selo"), bounds(a, "selo-list-medium")
+    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb])
+    key("Down")
+    key("Return")
+    check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
+
+
+def menus_at_24():
+    """The menu, select and submenu checks again with rows of 24 pt (the regular row size)."""
+    global PREFIX
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_MENU_ROW": "regular"})
+    PREFIX = "rows24."
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        menu_rows_checks(a, 24)
+        submenu_checks(a)
+    finally:
+        PREFIX = ""
+        a.stop()
+
+
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
     a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
@@ -908,6 +973,7 @@ def main():
         submenu_checks(a)
     finally:
         a.stop()
+    menus_at_24()
     desktop()
     tables()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

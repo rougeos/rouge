@@ -105,6 +105,45 @@ export const SelectPlacements = entry("Select: below and over", () => (
   </Stage>
 ), { group: "Components/Select", size: [720, 500] });
 
+const VIEW: MenuEntry[] = [
+  { value: "icons", label: "As Icons", icon: icons.layoutGrid, shortcut: "Mod+1" },
+  { value: "list", label: "As List", icon: icons.list, shortcut: "Mod+2", checked: true },
+  { value: "gallery", label: "As Gallery", icon: icons.image, shortcut: "Mod+3", disabled: true },
+  { separator: true },
+  { group: "Arrange" },
+  { value: "sort", label: "Sort By", icon: icons.arrowUpDown, submenu: [
+    { value: "name", label: "Name", checked: true },
+    { value: "date", label: "Date Modified", checked: false },
+    { value: "size", label: "Size", checked: false },
+  ] },
+  { value: "preview", label: "Show Preview", icon: icons.eye, shortcut: "Mod+Shift+P" },
+];
+
+// The owner asked for both row heights side by side: one matching the 28 pt (large) button, one
+// matching the 24 pt (regular) one.
+export const MenuRowHeights = entry("Menu: row height (compare)", () => (
+  <Stage>
+    <Note>Rows as tall as a button of the same size. At 28 pt: the 18 pt line with 5 pt above and below. At 24 pt: 3 pt above and below. At both (ours): the 14 pt icon and check mark, the 8 pt row radius and 4 pt inset from the surface, the surface's 4 pt padding, the separator's 4 pt above and below, a group label as tall as a row with its line 1 pt below the middle, and a submenu's first row on its item with 5 pt of overlap. The default stays 28 until the owner picks.</Note>
+    <Row $gap="6" $align="start">
+      {(["large", "regular"] as const).map((sz) => (
+        <view key={sz} className="flex flex-col items-start gap-2 w-[420px]">
+          <Text $weight="medium">{sz === "large" ? "28 pt Rows, Beside a 28 pt Button" : "24 pt Rows, Beside a 24 pt Button"}</Text>
+          <Row $gap="2">
+            <Menu label="View" entries={VIEW} onAction={() => {}} defaultSubmenu="sort" rowSize={sz} testID={`rows-${sz}`}
+              trigger={(t) => <Button {...t} size={sz}>View</Button>} />
+            <Button size={sz}>Share</Button>
+          </Row>
+          <view className="h-[230px]" />
+          <Row $gap="2">
+            <Select label={`Size, ${sz}`} options={SIZES} defaultValue="medium" width={140} size={sz} rowSize={sz} defaultOpen testID={`rows-select-${sz}`} />
+          </Row>
+          <view className="h-[130px]" />
+        </view>
+      ))}
+    </Row>
+  </Stage>
+), { group: "Components/Menu", size: [1000, 700] });
+
 export const SelectClosed = entry("Select", () => (
   <Stage>
     <Row $gap="4">
