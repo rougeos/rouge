@@ -1,0 +1,99 @@
+// The list and table selection (src/selection.ts) against the sequences measured on AppKit's
+// NSTableView (macOS 27, the test VM): each step's expected selection is what AppKit showed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EMPTY, key, press, prune, typeSelect } from "../src/selection.ts";
+
+const rows = { order: Array.from({ length: 20 }, (_, i) => String(i)) };
+const sel = (st) => [...st.selected].map(Number).sort((a, b) => a - b);
+const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const M = "multiple";
+
+test("arrows and Shift-arrows from the anchor, as AppKit", () => {
+  let st = press(EMPTY, rows, "5", {}, M);
+  const steps = [
+    ["ArrowDown", {}, [6]],
+    ["ArrowDown", { shift: true }, [6, 7]],
+    ["ArrowDown", { shift: true }, [6, 7, 8]],
+    ["ArrowUp", { shift: true }, [6, 7]],
+    ["ArrowUp", {}, [6]],
+    ["ArrowUp", { shift: true }, [5, 6]],
+    ["ArrowUp", { shift: true }, [4, 5, 6]],
+    ["ArrowDown", { shift: true }, [5, 6]],
+    ["ArrowDown", { shift: true }, [6]],
+    ["ArrowDown", { shift: true }, [6, 7]],
+    ["ArrowDown", {}, [8]],
+  ];
+  for (const [k, mods, want] of steps) {
+    st = key(st, rows, k, mods, M) ?? st;
+    assert.deepEqual(sel(st), want, `${k} ${JSON.stringify(mods)}`);
+  }
+  st = key(st, rows, "SelectAll", {}, M);
+  assert.deepEqual(sel(st), span(0, 19));
+  st = key(st, rows, "ArrowDown", { alt: true }, M);
+  assert.deepEqual(sel(st), [19]);
+  st = key(st, rows, "ArrowUp", { alt: true }, M);
+  assert.deepEqual(sel(st), [0]);
+  st = press(st, rows, "5", {}, M);
+  st = key(st, rows, "ArrowDown", { alt: true, shift: true }, M);
+  assert.deepEqual(sel(st), span(5, 19));
+});
+
+test("clicks: Cmd toggles and moves the anchor, Shift replaces the last range", () => {
+  let st = EMPTY;
+  const steps = [
+    ["1", {}, [1]],
+    ["4", { cmd: true }, [1, 4]],
+    ["7", { shift: true }, [1, 4, 5, 6, 7]],
+    ["9", { cmd: true }, [1, 4, 5, 6, 7, 9]],
+    ["11", { shift: true }, [1, 4, 5, 6, 7, 9, 10, 11]],
+    ["2", { shift: true }, span(1, 9)],
+    ["4", { cmd: true }, [1, 2, 3, 5, 6, 7, 8, 9]],
+    ["3", {}, [3]],
+    ["0", { shift: true }, [0, 1, 2, 3]],
+    ["5", { shift: true }, [3, 4, 5]],
+    ["8", { cmd: true, shift: true }, [3, 4, 5, 8]],
+  ];
+  for (const [k, mods, want] of steps) {
+    st = press(st, rows, k, mods, M);
+    assert.deepEqual(sel(st), want, `click ${k} ${JSON.stringify(mods)}`);
+  }
+});
+
+test("single selection ignores the modifiers; disabled rows are skipped and left out of ranges", () => {
+  let st = press(EMPTY, rows, "2", {}, "single");
+  st = press(st, rows, "6", { shift: true }, "single");
+  assert.deepEqual(sel(st), [6]);
+  assert.equal(key(st, rows, "SelectAll", {}, "single"), null);
+  const r = { order: rows.order, disabled: new Set(["3", "4"]) };
+  st = press(EMPTY, r, "2", {}, M);
+  st = key(st, r, "ArrowDown", {}, M);
+  assert.deepEqual(sel(st), [5]);
+  st = press(st, r, "1", { shift: true }, M);
+  assert.deepEqual(sel(st), [1, 2, 5]);
+  assert.equal(press(st, r, "3", {}, M), st, "a disabled row does not take a click");
+});
+
+test("at an end, a plain arrow collapses a multiple selection and is otherwise unused", () => {
+  let st = press(EMPTY, rows, "19", {}, M);
+  assert.equal(key(st, rows, "ArrowDown", {}, M), null);
+  st = press(st, rows, "17", { shift: true }, M);
+  st = key(st, rows, "ArrowUp", { alt: true, shift: true }, M);
+  assert.deepEqual(sel(st), span(0, 19));
+  assert.deepEqual(sel(key(st, rows, "ArrowUp", {}, M)), [0]);
+});
+
+test("prune drops rows that went away; type-select finds by prefix from the cursor", () => {
+  const st = press(press(EMPTY, rows, "3", {}, M), rows, "5", { shift: true }, M);
+  const p = prune(st, { order: ["3", "5", "9"] });
+  assert.deepEqual(sel(p), [3, 5]);
+  assert.equal(p.cursor, "5");
+  const names = { a: "Apple", b: "Banana", c: "Cherry", d: "Charlie", e: "Date" };
+  const r = { order: Object.keys(names) };
+  const text = (k) => names[k];
+  assert.equal(typeSelect(r, text, "a", "c"), "c");
+  assert.equal(typeSelect(r, text, "c", "c"), "d", "the same letter again goes to the next match");
+  assert.equal(typeSelect(r, text, "c", "ch"), "c", "a longer prefix may stay");
+  assert.equal(typeSelect(r, text, "c", "cha"), "d");
+  assert.equal(typeSelect(r, text, "a", "z"), null);
+});

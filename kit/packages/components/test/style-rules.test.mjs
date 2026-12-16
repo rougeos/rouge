@@ -82,7 +82,7 @@ test("one focus ring for every component", () => {
       if (!focusClasses.length && !ringClasses.length) continue;
       const one = [FOCUS_RING, FIELD_FOCUS_RING].filter((r) => t.text.includes(r));
       const expected = one.length === 1 ? one[0].split(" ") : [];
-      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "List") && c === "ring-inset"));
+      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !((t.name === "Segment" || t.name === "List" || t.name === "Rows") && c === "ring-inset"));
       if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
     }
   }

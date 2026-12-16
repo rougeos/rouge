@@ -17,3 +17,6 @@ export { Slider, type SliderProps } from "./Slider.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps } from "./Toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./SearchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./Sidebar.tsx";
+export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./Table.tsx";
+export { List, type ListProps, type ListItem } from "./List.tsx";
+export { type SelectionMode } from "./selection.ts";

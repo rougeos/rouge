@@ -163,7 +163,7 @@ export const RING = { width: 2, offset: 0, tol: 0.35, colour: 16 };
 
 // ---------------------------------------------------------------- the run
 
-const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slider"]);
+const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slider", "row", "option"]);
 
 /** A slider's knob (`box`) against its track: the track's drawn rows, read in a column 4 pt past
  *  the knob's end (or before its start, where the knob is at the end), centred on the knob's
@@ -183,7 +183,13 @@ export function sliderCentring(pic, box, bg) {
 
 function nodes(tree) {
   const out = [];
-  (function walk(n) { if (ROLES.has(n.role)) out.push(n); for (const c of n.children ?? []) walk(c); })(tree);
+  // A node a scroll view clips (wholly or in part) is not measured: not all of it is drawn.
+  const inside = ([x, y, w, h], [cx, cy, cw, ch]) => x >= cx - 0.5 && y >= cy - 0.5 && x + w <= cx + cw + 0.5 && y + h <= cy + ch + 0.5;
+  (function walk(n, clip) {
+    if (clip && !inside(n.bounds, clip)) return;
+    if (ROLES.has(n.role)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
+  })(tree, null);
   return out;
 }
 
@@ -193,11 +199,15 @@ const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasCon
 /** Nodes that reach outside the stage (the tree's root box): the picture would clip them. */
 export function overflow(tree, tol = 0.5) {
   const [fx, fy, fw, fh] = tree.bounds, out = [];
-  (function walk(n) {
-    const [x, y, w, h] = n.bounds;
-    if (w > 0 && h > 0 && (x < fx - tol || y < fy - tol || x + w > fx + fw + tol || y + h > fy + fh + tol)) out.push(n);
-    for (const c of n.children ?? []) walk(c);
-  })(tree);
+  const outside = ([x, y, w, h], [cx, cy, cw, ch]) => x < cx - tol || y < cy - tol || x + w > cx + cw + tol || y + h > cy + ch + tol;
+  (function walk(n, clip) {
+    // What a scroll view holds beyond its edges is clipped by it (a list's rows built ahead of
+    // the scroll position): not drawn, so not reaching outside the stage.
+    if (clip && outside(n.bounds, clip)) return;
+    const [, , w, h] = n.bounds;
+    if (w > 0 && h > 0 && outside(n.bounds, tree.bounds)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
+  })(tree, null);
   return out;
 }
 
@@ -358,6 +368,21 @@ export function checkFolder(dir) {
             // (a renderer matter, reported); an empty field is held to that offset, not hidden by it.
             const want = n.value ? 0 : -0.3;
             if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
+          }
+        } else if ((n.role === "row" || n.role === "option") && box[3] <= 28 && box[2] > box[3]
+          // Rows built ahead of the scroll position (overscan) lie outside the picture.
+          && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
+          // A table's row and its header (all their cells together, so one word's descender does
+          // not tip the band), a one-line list row: the text centred vertically
+          // in its row (a list row's icon is left out by textPart, as a field's).
+          // A header row is measured in the 27 pt above its hairline, 2 pt in from its top and
+          // bottom and 4 from its sides, clear of a keyboard focus ring drawn inside the table.
+          const header = (n.children ?? []).some((k) => k.role === "columnheader");
+          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : box;
+          const c = labelCentring(pic, part, header ? 4 : part === box ? 2 : 1);
+          if (c) {
+            row.label = c;
+            if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
         } else if (n.role === "slider") {
           const c = sliderCentring(pic, box, under);

@@ -1,0 +1,186 @@
+// List and table: the components, their states, a 10,000-row table, and the choices put to the
+// owner (row height, alternating rows, the selection's look).
+import { entry } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
+import { fileText, folder, image, music, video } from "@rouge-kit/icons";
+import { useMemo, useState } from "react";
+import { Table, type TableColumn, type TableProps, type TableSort } from "./Table.tsx";
+import { List, type ListItem } from "./List.tsx";
+import { Preview } from "./preview.tsx";
+
+const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
+const Caption = tiwi.text`text-xs text-secondary`;
+const Pane = tiwi.view`flex flex-col bg-surface-1 rounded-lg corner-continuous border-hairline border-line-1 overflow-hidden`;
+
+export interface File { id: string; name: string; kind: string; size: number; modified: string; stamp: number; locked?: boolean }
+
+const NAMES = ["Annual Report", "Budget", "Brochure", "Contract", "Draft", "Floor Plan", "Invoice", "Letter", "Minutes", "Notes", "Photo", "Poster", "Proposal", "Recording", "Schedule", "Summary"];
+const KINDS = ["Document", "Spreadsheet", "Image", "Audio", "Folder"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function files(n: number): File[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `f${i}`,
+    name: `${NAMES[i % NAMES.length]} ${Math.floor(i / NAMES.length) + 1}`,
+    kind: KINDS[(i * 7) % KINDS.length]!,
+    size: ((i * 7919) % 98000) + 12,
+    modified: `${MONTHS[(i * 5) % 12]} ${(i * 3) % 28 + 1}, 2026`,
+    stamp: ((i * 5) % 12) * 100 + (i * 3) % 28 + 1,
+  }));
+}
+
+const fmtSize = (kb: number) => (kb >= 1000 ? `${(kb / 1000).toFixed(1)} MB` : `${kb} KB`);
+export const COLUMNS: TableColumn<File>[] = [
+  { id: "name", title: "Name", value: (f) => f.name, sortable: true },
+  { id: "modified", title: "Date Modified", value: (f) => f.modified, width: 130, sortable: true },
+  { id: "size", title: "Size", value: (f) => fmtSize(f.size), width: 84, numeric: true, sortable: true },
+  { id: "kind", title: "Kind", value: (f) => f.kind, width: 110, sortable: true },
+];
+
+function sortFiles(rows: File[], sort: TableSort | null): File[] {
+  if (!sort) return rows;
+  const key = (f: File) => (sort.column === "size" ? f.size : sort.column === "modified" ? f.stamp : (f as any)[sort.column] as string);
+  const out = [...rows].sort((a, b) => {
+    const x = key(a), y = key(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  return sort.direction === "ascending" ? out : out.reverse();
+}
+
+/** A table that sorts its rows when a header asks. */
+export function FilesTable(p: Omit<TableProps<File>, "rows" | "rowKey" | "columns" | "label"> & { count?: number; data?: File[]; label?: string; initialSort?: TableSort | null }) {
+  const base = useMemo(() => p.data ?? files(p.count ?? 40), [p.data, p.count]);
+  const [sort, setSort] = useState<TableSort | null>(p.initialSort === undefined ? { column: "name", direction: "ascending" } : p.initialSort);
+  const rows = useMemo(() => sortFiles(base, sort), [base, sort]);
+  return (
+    <Table label={p.label ?? "Files"} rows={rows} rowKey={(f) => f.id} columns={COLUMNS} isDisabled={(f) => !!f.locked}
+      sort={sort} onSort={setSort} {...p} />
+  );
+}
+
+const SOME = files(14).map((f, i) => (i === 5 ? { ...f, name: "Locked Archive", locked: true } : f));
+
+export const Tables = entry("Table", () => (
+  <view className="flex flex-row gap-6">
+    <Pane className="w-[560px] h-[380px]"><FilesTable data={SOME} defaultSelected={["f2", "f1", "f8"]} testID="table" /></Pane>
+    <view className="flex flex-col gap-2 w-[300px]">
+      <Note>Click selects a row; Shift-click selects from the anchor, Command-click (Control elsewhere) toggles a row; Up and Down move, with Shift they extend from the anchor, with Option they go to the ends; Command-A selects all; typing selects by name. Home, End and the Page keys scroll and leave the selection, as AppKit's. A click on a header sorts by it, again to reverse; the app sorts, the table shows the chevron. Locked Archive is disabled. Numbers align to the end with digits of equal width.</Note>
+      <Note>Measured on macOS (NSTableView, inset style, and Finder's list view): rows 24 pt; the header 28 pt with 11 pt titles in line with the cells' text; a 1 pt separator 16 pt tall at each column's end; the selection inset 10 pt from the sides, adjacent selected rows merged into one shape; no lines between rows. Ours: rows 20, 24 or 28 pt by control size; header titles 12 pt in secondary ink; the selection fill-3 (fill-2 in an inactive window) with the 8 pt continuous corner; the chevron a 16 pt Lucide chevron at stroke 2.</Note>
+    </view>
+  </view>
+), { group: "Components/List and Table", size: [920, 420] });
+
+const LIST: ListItem[] = [
+  { id: "inbox", title: "Annual Report", subtitle: "Edited Yesterday", icon: fileText, accessory: "2.4 MB" },
+  { id: "photos", title: "Summer Photos", subtitle: "248 Items", icon: image, accessory: "1.1 GB" },
+  { id: "music", title: "Recordings", subtitle: "12 Items", icon: music, accessory: "340 MB" },
+  { id: "video", title: "Product Video", subtitle: "Shared With You", icon: video, accessory: "88 MB" },
+  { id: "folder", title: "Archive", subtitle: "Locked", icon: folder, disabled: true },
+  { id: "notes", title: "Meeting Notes With a Title Long Enough to Truncate", subtitle: "Edited Today", icon: fileText, accessory: "14 KB" },
+];
+const PLAIN: ListItem[] = LIST.map(({ subtitle: _s, ...i }) => i);
+
+export const Lists = entry("List", () => (
+  <view className="flex flex-row gap-6">
+    <view className="flex flex-col gap-2">
+      <Caption>One Line</Caption>
+      <Pane className="w-[300px] h-[200px]"><List label="Files" items={PLAIN} defaultSelected={["photos"]} testID="list-plain" /></Pane>
+    </view>
+    <view className="flex flex-col gap-2">
+      <Caption>With Subtitles, Multiple Selection</Caption>
+      <Pane className="w-[300px] h-[280px]"><List label="Files" items={LIST} selectionMode="multiple" defaultSelected={["photos", "music"]} testID="list-two" /></Pane>
+    </view>
+    <view className="flex flex-col gap-2 w-[240px]">
+      <Note>A list box: an icon, a title, an optional subtitle and an accessory at the end in secondary ink with digits of equal width. The same selection and keys as the table. Ours: 24 pt rows (40 with subtitles, a 13 pt title over a 12 pt subtitle); the icon 16 pt in a 22 pt column, as the sidebar's.</Note>
+    </view>
+  </view>
+), { group: "Components/List and Table", size: [900, 340] });
+
+const states: [string, Partial<TableProps<File>>, boolean][] = [
+  ["Not Focused", {}, false],
+  ["Keyboard Focus", { forceState: ["focus"] }, false],
+  ["Inactive Window", {}, true],
+];
+
+export const TableStates = entry("Table: states", () => (
+  <Preview>
+    <view className="flex flex-col gap-4">
+      <view className="flex flex-row gap-4">
+        {states.map(([name, p, inactive]) => (
+          <view key={name} className="flex flex-col gap-2">
+            <Caption>{name}</Caption>
+            <view inactive={inactive}>
+              <Pane className="w-[480px] h-[220px]"><FilesTable data={SOME} defaultSelected={["f2", "f1", "f8"]} {...p} testID={`ts-${name}`} /></Pane>
+            </view>
+          </view>
+        ))}
+      </view>
+      <view className="flex flex-row gap-4">
+        <view className="flex flex-col gap-2">
+          <Caption>Empty</Caption>
+          <Pane className="w-[480px] h-[160px]"><FilesTable data={[]} testID="ts-empty" /></Pane>
+        </view>
+        <view className="flex flex-col gap-2">
+          <Caption>Unsorted, Small</Caption>
+          <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} initialSort={null} size="small" defaultSelected={["f1"]} testID="ts-small" /></Pane>
+        </view>
+        <view className="flex flex-col gap-2">
+          <Caption>Sorted by Size, Descending, Large</Caption>
+          <Pane className="w-[480px] h-[160px]"><FilesTable data={SOME} initialSort={{ column: "size", direction: "descending" }} size="large" testID="ts-large" /></Pane>
+        </view>
+      </view>
+    </view>
+  </Preview>
+), { group: "Components/List and Table", size: [1520, 500] });
+
+export const TableLong = entry("Table: 10,000 rows", () => (
+  <Pane className="w-[620px] h-[420px]"><FilesTable count={10000} defaultSelected={["f3"]} testID="table-long" /></Pane>
+), { group: "Components/List and Table", size: [660, 460] });
+
+export const TableRowHeights = entry("Table: row height (compare)", () => (
+  <view className="flex flex-col gap-3">
+    <Note className="w-[820px]">For the owner to choose; 24 is the default. 24 is AppKit's inset table at every size (measured) and our regular control height; 28 is the sidebar's row (the reference app's).</Note>
+    <view className="flex flex-row gap-4">
+      {[24, 28].map((h) => (
+        <view key={h} className="flex flex-col gap-2">
+          <Caption>{`${h} pt`}</Caption>
+          <Pane className="w-[480px] h-[260px]"><FilesTable data={SOME} rowHeight={h} defaultSelected={["f2"]} testID={`th-${h}`} /></Pane>
+        </view>
+      ))}
+    </view>
+  </view>
+), { group: "Components/List and Table", size: [1020, 340] });
+
+export const TableAlternating = entry("Table: alternating rows (compare)", () => (
+  <view className="flex flex-col gap-3">
+    <Note className="w-[820px]">For the owner to choose; off is the default, as AppKit's. On: every other row on a fill-1 band (black 3% in light, white 5% in dark; AppKit measures black 3.5% and white 5%), inset and rounded as the selection.</Note>
+    <view className="flex flex-row gap-4">
+      {[false, true].map((alt) => (
+        <view key={String(alt)} className="flex flex-col gap-2">
+          <Caption>{alt ? "Alternating" : "Plain"}</Caption>
+          <Pane className="w-[480px] h-[260px]"><FilesTable data={SOME} alternating={alt} defaultSelected={["f2"]} testID={`ta-${alt}`} /></Pane>
+        </view>
+      ))}
+    </view>
+  </view>
+), { group: "Components/List and Table", size: [1020, 340] });
+
+export const TableLooks = entry("Table: selection look (compare)", () => (
+  <Preview>
+    <view className="flex flex-col gap-3">
+      <Note className="w-[820px]">For the owner to choose, as for the sidebar. Fill (the default): fill-3 with primary ink whether the table has the focus or not. Accent (macOS): the accent with on-accent ink while the table has the focus, fill-3 when it does not. Shown with the table focused by the keyboard, then accent unfocused.</Note>
+      <view className="flex flex-row gap-4">
+        {(["fill", "accent"] as const).map((look) => (
+          <view key={look} className="flex flex-col gap-2">
+            <Caption>{look === "fill" ? "Fill, Focused" : "Accent, Focused"}</Caption>
+            <Pane className="w-[480px] h-[240px]"><FilesTable data={SOME} look={look} forceState={["focus"]} defaultSelected={["f2", "f1", "f8"]} testID={`tl-${look}`} /></Pane>
+          </view>
+        ))}
+        <view className="flex flex-col gap-2">
+          <Caption>Accent, Not Focused</Caption>
+          <Pane className="w-[480px] h-[240px]"><FilesTable data={SOME} look="accent" defaultSelected={["f2", "f1", "f8"]} testID="tl-accent-rest" /></Pane>
+        </view>
+      </view>
+    </view>
+  </Preview>
+), { group: "Components/List and Table", size: [1520, 360] });

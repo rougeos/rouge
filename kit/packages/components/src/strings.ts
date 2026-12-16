@@ -13,6 +13,8 @@ export const strings = {
   collapse: "Collapse",
   /** A search field's name and placeholder. */
   search: "Search",
+  /** What an empty list or table shows. */
+  noItems: "No Items",
   /** A field's clear button (announced). */
   clear: "Clear",
   /** A dialog's two buttons, when the caller names neither. */

@@ -51,7 +51,7 @@ export const Sidebars = entry("Sidebar", () => (
       <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in secondary ink; the 8 pt continuous corner; headers 13 pt semibold in tertiary ink at the bottom of a full row; the focus ring (keyboard only) inside the list's edge.</Note>
     </view>
   </view>
-), { group: "Sidebar", size: [640, 600] });
+), { group: "Components/Sidebar", size: [640, 600] });
 
 const states: [string, Partial<SidebarProps>, boolean][] = [
   ["Selected", {}, false],
@@ -73,7 +73,7 @@ export const SidebarStates = entry("Sidebar: states", () => (
       ))}
     </view>
   </Preview>
-), { group: "Sidebar", size: [960, 460] });
+), { group: "Components/Sidebar", size: [960, 460] });
 
 export const SidebarRowHeights = entry("Sidebar: row height (compare)", () => (
   <view className="flex flex-col gap-3">
@@ -87,7 +87,7 @@ export const SidebarRowHeights = entry("Sidebar: row height (compare)", () => (
       ))}
     </view>
   </view>
-), { group: "Sidebar", size: [740, 540] });
+), { group: "Components/Sidebar", size: [740, 600] });
 
 export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
   <Preview>
@@ -107,7 +107,7 @@ export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
       </view>
     </view>
   </Preview>
-), { group: "Sidebar", size: [740, 400] });
+), { group: "Components/Sidebar", size: [740, 470] });
 
 // A long sidebar: 2,000 rows scroll with no JavaScript work, the scroll bar on.
 const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
@@ -117,4 +117,4 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
 
 export const SidebarLong = entry("Sidebar: 2,000 rows", () => (
   <Pane className="h-[420px]"><Sidebar label="Projects" sections={LONG} defaultSelected="s0-3" testID="sb-long" /></Pane>
-), { group: "Sidebar", size: [260, 460] });
+), { group: "Components/Sidebar", size: [260, 460] });

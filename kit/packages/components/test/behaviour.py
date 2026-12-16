@@ -558,6 +558,119 @@ def toolbar_checks(a):
     check("search.clear-button", out(a, "q") == "", out(a, "q"))
 
 
+def modclick(a, id, mod):
+    """A click with a modifier held (`shift`, `ctrl`: Control is the shortcut modifier on Linux)."""
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    held = subprocess.Popen(["wtype", "-M", mod, "-s", "700", "-m", mod])
+    time.sleep(0.3)
+    pointer("click")
+    held.wait(timeout=5)
+    time.sleep(0.25)
+
+
+def chord(mod, k):
+    subprocess.run(["wtype", "-M", mod, "-k", k, "-m", mod], check=True, timeout=10)
+    time.sleep(0.25)
+
+
+def in_view(a, list_id, row_id):
+    for _ in range(10):
+        if bounds(a, row_id):
+            break
+        time.sleep(0.15)
+    lb, rb = bounds(a, list_id), bounds(a, row_id)
+    return bool(lb and rb and rb[1] >= lb[1] - 0.5 and rb[1] + rb[3] <= lb[1] + lb[3] + 0.5), [lb, rb]
+
+
+def table_checks(a):
+    """The table and the list (src/Table.tsx, src/List.tsx, src/selection.ts): AppKit's selection
+    rules with real pointer and keyboard input, sorting, keeping the cursor in view, accessibility."""
+    states = lambda id: node(a, id).get("states") or []
+    t, h, r0 = node(a, "t"), node(a, "t-h-name"), node(a, "t-r0")
+    check("table.a11y", t.get("role") == "grid" and t.get("label") == "Files" and h.get("role") == "columnheader"
+          and h.get("label") == "Name" and r0.get("role") == "row" and "multiselectable" in states("t") and "multiselectable" not in states("l"),
+          [t.get("role"), t.get("label"), h.get("role"), h.get("label"), r0.get("role"), states("t"), states("l")])
+    check("table.a11y-sort", "ascending" in states("t-h-name") and not {"ascending", "descending"} & set(states("t-h-size")), [states("t-h-name"), states("t-h-size")])
+    cells = [n.get("role") for n in walk(r0)]
+    check("table.a11y-cells", cells.count("gridcell") == 2, cells)
+    click(a, "t-r1")
+    check("table.click-selects", out(a, "tsel") == "r1" and "selected" in states("t-r1") and "t" in focused(a), [out(a, "tsel"), states("t-r1"), focused(a)])
+    seen = []
+    for k, want in [("Down", "r2"), ("shift+Down", "r2,r3"), ("shift+Down", "r2,r3,r5"), ("shift+Up", "r2,r3"), ("Up", "r2")]:
+        key(k)
+        seen.append((k, out(a, "tsel"), want))
+    check("table.arrows-extend-from-anchor-skip-disabled", all(s == w for _, s, w in seen), seen)
+    key("shift+Down")
+    modclick(a, "t-r8", "ctrl")
+    check("table.cmd-click-toggles", out(a, "tsel") == "r2,r3,r8", out(a, "tsel"))
+    modclick(a, "t-r10", "shift")
+    check("table.shift-click-range-from-anchor", out(a, "tsel") == "r2,r3,r8,r9,r10", out(a, "tsel"))
+    modclick(a, "t-r9", "ctrl")
+    check("table.cmd-click-toggles-off", out(a, "tsel") == "r2,r3,r8,r10", out(a, "tsel"))
+    chord("ctrl", "a")
+    n = len((out(a, "tsel") or "").split(","))
+    check("table.select-all", n == 29 and "r4" not in (out(a, "tsel") or "").split(","), [n, out(a, "tsel")])
+    click(a, "t-r6")
+    typed("gr")
+    check("table.type-select", out(a, "tsel") == "r7", out(a, "tsel"))
+    key("Return")
+    key("space")
+    check("table.return-space-keep-selection", out(a, "tsel") == "r7", out(a, "tsel"))
+    # Sorting: the app sorts; the header reports it.
+    click(a, "t-h-name")
+    check("table.sort-toggles", out(a, "sort") == "name:descending" and "descending" in states("t-h-name"),
+          [out(a, "sort"), states("t-h-name")])
+    rows = [n.get("id") for n in walk(node(a, "t-list")) if n.get("role") == "row"]
+    check("table.sorted-rows", rows[:2] == ["t-r29", "t-r28"] and "selected" in states("t-r7"), [rows[:3], states("t-r7")])
+    click(a, "t-h-size")
+    check("table.sort-other-column", out(a, "sort") == "size:ascending" and not {"ascending", "descending"} & set(states("t-h-name"))
+          and "ascending" in states("t-h-size"), [out(a, "sort"), states("t-h-name"), states("t-h-size")])
+    # 10,000 rows: End, Home and the Page keys scroll and leave the selection; the arrows keep the
+    # cursor's row in view. (Option-arrows are checked in test/selection.test.mjs: the test
+    # session's virtual keyboard delivers Alt without its modifier.)
+    click(a, "tl-r2")
+    key("End")
+    ok, seen = in_view(a, "tl-list", "tl-r9999")
+    check("table.end-scrolls-only", out(a, "long") == "r2" and ok, [out(a, "long"), seen])
+    click(a, "tl-r9998")
+    key("Down")
+    key("Down")
+    check("table.arrow-at-end-stays", out(a, "long") == "r9999", out(a, "long"))
+    key("Home")
+    ok, seen = in_view(a, "tl-list", "tl-r0")
+    check("table.home-scrolls-only", out(a, "long") == "r9999" and ok, [out(a, "long"), seen])
+    key("Next")
+    ok, seen = in_view(a, "tl-list", "tl-r12")
+    check("table.page-down-scrolls-only", out(a, "long") == "r9999" and ok and not in_view(a, "tl-list", "tl-r0")[0], [out(a, "long"), seen])
+    key("shift+Up")
+    key("shift+Up")
+    ok, seen = in_view(a, "tl-list", "tl-r9997")
+    check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # The list: a list box of options; the keys skip the disabled one.
+    l, la = node(a, "l"), node(a, "l-a")
+    check("list.a11y", l.get("role") == "listbox" and l.get("label") == "Things" and la.get("role") == "option" and la.get("label") == "Alpha",
+          [l.get("role"), l.get("label"), la.get("role"), la.get("label")])
+    click(a, "l-b")
+    key("Down")
+    check("list.keys-skip-disabled", out(a, "lsel") == "d" and "selected" in states("l-d") and "selected" not in states("l-b"), [out(a, "lsel"), states("l-d")])
+    modclick(a, "l-a", "shift")
+    check("list.single-ignores-shift", out(a, "lsel") == "a", out(a, "lsel"))
+
+
+def tables():
+    """The list and the table (test/app/tables.tsx), in their own window."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        table_checks(a)
+    finally:
+        a.stop()
+
+
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
     a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
@@ -766,6 +879,7 @@ def main():
     finally:
         a.stop()
     desktop()
+    tables()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 
