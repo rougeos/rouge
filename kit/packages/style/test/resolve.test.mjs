@@ -117,7 +117,9 @@ test("insets keep every edge (defect 2), unset values are explicit", () => {
   assert.deepEqual(resolve("h-10 md:h-auto max-w-none").style, { h: 40, max_w: "auto", md: { h: "auto" } });
   assert.deepEqual(resolve("hidden md:flex").style, { hidden: true, md: { dir: "row", hidden: false } });
   assert.deepEqual(errorsOf("left-2"), ["left-2"], "insets without absolute");
-  assert.deepEqual(errorsOf("absolute start-0"), ["start-0"], "logical insets follow the reading direction");
+  // Inline-start and inline-end are left and right while text runs left to right (D75).
+  assert.deepEqual(resolve("absolute inset-s-2 top-0").style.abs, [8, 0]);
+  assert.deepEqual(resolve("absolute inset-e-1 top-0").style.abs, [null, 0, 4, null]);
 });
 
 test("shadows keep every part, inset ones included (defect 4)", () => {

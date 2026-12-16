@@ -15,6 +15,19 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
     color(c.resolve(dark))
 }
 
+/// The core's caret as the renderer's caret style: width, round ends, the share of the line box,
+/// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the
+/// system asks for no blinking or for reduced motion).
+pub fn caret_style(c: &theme::Caret) -> rune::CaretStyle {
+    let secs = std::time::Duration::from_secs_f32;
+    let b = c.blink;
+    rune::CaretStyle::new()
+        .width(c.width)
+        .radius(c.radius)
+        .extent(c.extent)
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+}
+
 pub fn spring((d, b): (f32, f32)) -> Spring {
     Spring::new(d, b)
 }

@@ -527,8 +527,9 @@ export const PROPS = {
   "inset-block": inset("top", "bottom"),
   top: inset("top"), left: inset("left"), right: inset("right"), bottom: inset("bottom"),
   "inset-block-start": inset("top"), "inset-block-end": inset("bottom"),
-  "inset-inline-start": () => no("inline-start insets follow the reading direction, which is not mapped (use left-*)"),
-  "inset-inline-end": () => no("inline-end insets follow the reading direction, which is not mapped (use right-*)"),
+  // Inline-start and inline-end are left and right while the reading direction is left to right,
+  // as padding-inline-start and margin-inline-start already are (D75; right to left is open, Q86).
+  "inset-inline-start": inset("left"), "inset-inline-end": inset("right"),
   "z-index": () => no("z-index: elements paint in tree order"),
   overflow: (v) => (v.trim() === "hidden" || v.trim() === "clip" ? r({ clip: true }) : v.trim() === "visible" ? r({ clip: false }) : no("scrolling is the <scroll> element, not a class")),
   "overflow-x": () => no("clipping one axis only"),
@@ -597,8 +598,8 @@ export const PROPS = {
       const ring = parseShadows(sub("--tw-ring-shadow"));
       if (ring.no) return no(ring.no);
       const rr = ring.list[0];
-      if (rr?.[5]) return no("inset rings");
-      if (rr) out.ring = [rr[3], 0, rr[4]];
+      // An inset ring is drawn inside the edge: offset by minus its width.
+      if (rr) out.ring = [rr[3], rr[5] ? -rr[3] : 0, rr[4]];
     }
     return r(out);
   },
@@ -762,13 +763,30 @@ export async function createResolver({ cssFile, css } = {}) {
   const twDir = dirname(require.resolve("tailwindcss/package.json"));
   const input = css ?? (cssFile ? readFileSync(cssFile, "utf8") : DEFAULT_CSS);
   const base = cssFile ? dirname(resolvePath(cssFile)) : process.cwd();
+  // Tokens that are not colours and still differ in dark: custom properties in a
+  // `@media (prefers-color-scheme: dark)` block (the theme's disabled fade).
+  const darkVars = new Map();
+  const readDark = (text) => {
+    for (const m of text.matchAll(/@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{/g)) {
+      let d = 1, j = m.index + m[0].length;
+      for (; j < text.length && d > 0; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; }
+      const body = text.slice(m.index + m[0].length, j).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const v of body.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)) darkVars.set(v[1], v[2].trim());
+    }
+  };
+  readDark(input);
+  // Every stylesheet read, for a host that compiles again when one of them is saved (plugins.mjs).
+  const files = new Set(cssFile ? [resolvePath(cssFile)] : []);
   const ds = await __unstable__loadDesignSystem(input, {
     base,
     async loadStylesheet(id, from) {
       let file = ownStylesheet(id);
       if (!file && (id === "tailwindcss" || id.startsWith("tailwindcss/"))) file = join(twDir, (id === "tailwindcss" ? "index" : id.slice(12)) + ".css");
       file ??= resolvePath(from, id);
-      return { path: file, base: dirname(file), content: readFileSync(file, "utf8") };
+      const content = readFileSync(file, "utf8");
+      files.add(resolvePath(file));
+      readDark(content);
+      return { path: file, base: dirname(file), content };
     },
   });
   const cache = new Map();
@@ -840,6 +858,14 @@ export async function createResolver({ cssFile, css } = {}) {
       const key = path.join(".");
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ cls, decls: d.decls });
+      // An opacity token with a dark value: the same class under `dark:` with that value, first in
+      // its group so a `dark:` class the author wrote still wins.
+      const dv = !path.includes("dark") && utility.startsWith("opacity-") ? darkVars.get(`--${utility}`) : undefined;
+      if (dv != null) {
+        const dkey = ["dark", ...path].join(".");
+        if (!groups.has(dkey)) groups.set(dkey, []);
+        groups.get(dkey).unshift({ cls, decls: [["opacity", dv]] });
+      }
     }
     const style = {};
     const baseVars = { __theme: themeVar };
@@ -943,5 +969,5 @@ export async function createResolver({ cssFile, css } = {}) {
     return { style, issues };
   }
 
-  return { resolveClasses, designSystem: ds, utilityDecls, themeVar };
+  return { resolveClasses, designSystem: ds, utilityDecls, themeVar, files };
 }

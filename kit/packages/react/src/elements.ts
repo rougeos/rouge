@@ -12,7 +12,7 @@ export type CompiledStyle = Readonly<Record<string, unknown>>;
 
 export type Role =
   | "button" | "checkbox" | "switch" | "list" | "listitem" | "heading" | "link" | "tab" | "tablist" | "tabpanel"
-  | "textbox" | "status" | "dialog" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
+  | "textbox" | "status" | "dialog" | "window" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
   | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip";
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
@@ -40,7 +40,8 @@ export interface BaseProps {
   id?: string;
   role?: Role;
   "aria-label"?: string;
-  "aria-checked"?: boolean;
+  /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
+  "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
   /** A toggle button's state (reported as checked; selects `checked:` styles). */
   "aria-pressed"?: boolean;
@@ -60,6 +61,8 @@ export interface BaseProps {
   focusFollows?: boolean;
   /** The window's default action: Return presses it unless the focused control uses Return. */
   defaultAction?: boolean;
+  /** The window's cancel action: Escape presses it unless a popup or the focused field uses Escape. */
+  cancelAction?: boolean;
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
@@ -89,6 +92,39 @@ export interface BaseProps {
   onHoverOut?: () => void;
   /** A zoom asked for over this element: a pinch, or Control with the wheel. */
   onZoom?: (e: ZoomEvent) => void;
+  /** Drawn in the window's overlay layer, above the content, placed against an anchor
+   *  (docs/overlays.md). */
+  overlay?: OverlaySpec;
+  /** A modal overlay asks to close (a press outside it, or Escape); remove it to close it. */
+  onDismiss?: () => void;
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  onContextMenu?: (at: { x: number; y: number }) => void;
+}
+
+/** Where an overlay goes and how it behaves (docs/overlays.md). */
+export interface OverlaySpec {
+  /** The key (`testID`) of the element it is placed against. */
+  anchor?: string;
+  /** Or a point in the window, in points. */
+  at?: [number, number];
+  /** Default: bottom. `start` and `end` follow the reading direction. */
+  side?: "top" | "bottom" | "start" | "end";
+  /** Default: start. */
+  align?: "start" | "center" | "end";
+  /** Distance from the anchor, in points. */
+  gap?: number;
+  /** Distance kept from the window's edges (default 8). */
+  margin?: number;
+  /** At most as long as the room on its side; a long list inside scrolls. */
+  fit?: boolean;
+  /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
+  modal?: boolean;
+  /** With `modal`: whether a press outside dismisses (default true). */
+  outside?: boolean;
+  /** Focus goes back to the anchor when it closes (default true). */
+  restore?: boolean;
+  /** Pointer and keyboard pass through it (a tooltip). */
+  passive?: boolean;
 }
 
 /** A zoom step (protocol event `zoom`). */

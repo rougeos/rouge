@@ -118,6 +118,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             },
         )
         .virtual_rows_version(ver);
+    let rows = crate::rows::anchoring(rows, id);
     col().scroll(ScrollSpec::default()).min_h(0.0).on_scroll_offset(move |pos| {
         shared().scrolls.insert(id, pos.offset);
         crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);

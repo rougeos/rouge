@@ -4,7 +4,7 @@
 // count and the JavaScript heap and resident memory after mounting.
 import { useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
-import { render, notifyOnNextCommit, heapBytes, log } from "@rouge-kit/react";
+import { render, notifyOnNextCommit, heapBytes, log, stats, native } from "@rouge-kit/react";
 import { Button, Switch } from "../../src/index.ts";
 
 const N = 500;
@@ -23,7 +23,7 @@ function Many() {
   }
   return (
     <view className="flex flex-row flex-wrap gap-1">
-      {ids.map((i) => <Button key={`b${i}`} size="compact">{`Item ${i}`}</Button>)}
+      {ids.map((i) => <Button key={`b${i}`} size="small">{`Item ${i}`}</Button>)}
       {ids.map((i) => <Switch key={`s${i}`} label={`Setting ${i}`} defaultChecked={i % 2 === 0} />)}
     </view>
   );
@@ -39,8 +39,18 @@ function App() {
       setOn(true);
       const p = await presented;
       const ms = performance.now() - t0;
+      // Per stage: React's render phase (state change to commit), the commit phase (host
+      // operations, with the bridge's share), the core applying the batch and building the
+      // renderer's elements, and the rest (the renderer's layout, paint and present).
+      const react = stats.lastCommitAt - t0, commit = stats.lastCommitPhaseMs, bridge = stats.lastBridgeMs;
+      const ns = await native.stats();
+      const apply = (ns.lastApplyUs ?? 0) / 1000, build = (ns.lastViewUs ?? 0) / 1000;
+      const r1 = (x: number) => Math.round(x * 10) / 10;
       setTimeout(async () => {
-        log(JSON.stringify({ kind, n: 2 * N, mount_to_frame_ms: Math.round(ms * 10) / 10, heap_mb: Math.round(((await heapBytes()) - before.heap) / 1e5) / 10, rss_mb: Math.round((rssKb() - before.rss) / 100) / 10 }));
+        log(JSON.stringify({ kind, n: 2 * N, mount_to_frame_ms: r1(ms),
+          stages_ms: { react_render: r1(react), commit: r1(commit - bridge), bridge: r1(bridge), core_apply: r1(apply), core_build: r1(build), renderer: r1(ms - react - commit - apply - build) },
+          ops: stats.lastOps, bytes: stats.lastBytes,
+          heap_mb: Math.round(((await heapBytes()) - before.heap) / 1e5) / 10, rss_mb: Math.round((rssKb() - before.rss) / 100) / 10 }));
         process.exit(0);
       }, 500);
       void p;

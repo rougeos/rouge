@@ -29,18 +29,39 @@ function withInlineMap(out) {
  * design tokens), strict (warnings fail the build too), verbose, include (RegExp on the module id).
  */
 export function styleCompiler(opts = {}) {
-  let resolver;
+  let resolver = null; // a promise of the resolver: made once, again after a stylesheet is saved
+  let watcher = null;
   const include = opts.include ?? FILTER;
   const index = createModuleIndex();
   const dependents = new Map(); // base module file -> modules that extend a component of it
+  const compiled = new Set(); // the modules compiled with a resolver
+  const sheets = new Set(); // the stylesheets a resolver read
+  const getResolver = () => {
+    if (!resolver) {
+      resolver = createResolver({ cssFile: opts.css });
+      // The stylesheets it read (the design tokens, our utilities, the app's CSS) are watched:
+      // a saved one compiles again every module that holds values from it (hotUpdate below).
+      resolver.then((r) => {
+        for (const f of r.files ?? []) sheets.add(f);
+        watcher?.add([...sheets]);
+        // For a host that waits for saved files to be applied (the canvas's control API).
+        if (watcher) globalThis.__kitStyleSheets = sheets;
+      }, () => {});
+    }
+    return resolver;
+  };
   return {
     name: "style-compiler",
     enforce: "pre",
+    configureServer(server) {
+      watcher = server.watcher;
+    },
     async transform(code, id) {
       if (!include.test(id) || skip(id)) return null;
-      resolver ??= await createResolver({ cssFile: opts.css });
-      const out = transformSource(code, id, resolver, { ...opts, index });
+      const r = await getResolver();
+      const out = transformSource(code, id, r, { ...opts, index });
       if (!out) return null;
+      compiled.add(id); // a module with no classes holds nothing from the stylesheets
       for (const dep of out.deps ?? []) {
         if (!dependents.has(dep)) dependents.set(dep, new Set());
         dependents.get(dep).add(id);
@@ -57,6 +78,38 @@ export function styleCompiler(opts = {}) {
     // A base component's classes are compiled into the modules that extend it (the context
     // rule): when its file changes, those modules are compiled again and hot-updated with it.
     hotUpdate({ file, modules }) {
+      // A stylesheet a resolver read: every module compiled holds values from it. The next
+      // compile makes a new resolver, which reads the stylesheets again. The compiled modules an
+      // update can reach without reloading the program (a module that accepts itself, or whose
+      // importers all accept it or are reached so) are compiled again and hot-updated. One more
+      // would turn the whole update into a program reload, which a module runner skips for a
+      // file that is not a module (this stylesheet), so nothing would change; a module with no
+      // such way up (the renderer's own lists, the canvas's frame) keeps its old values until it
+      // is loaded again. Called once per environment (the client's and the server's).
+      if (sheets.has(file)) {
+        resolver = null;
+        const graph = this.environment.moduleGraph;
+        const reach = new Map();
+        const reachable = (m, seen = new Set()) => {
+          if (reach.has(m)) return reach.get(m);
+          if (seen.has(m)) return false;
+          seen.add(m);
+          const ok = m.isSelfAccepting || (m.importers.size > 0 && [...m.importers].every((i) => i.acceptedHmrDeps?.has(m) || reachable(i, seen)));
+          reach.set(m, ok);
+          return ok;
+        };
+        const hot = [];
+        for (const id of compiled) {
+          for (const m of graph.getModulesByFile(id) ?? []) {
+            if (!reachable(m)) continue;
+            graph.invalidateModule(m);
+            hot.push(m);
+          }
+        }
+        // For a host that waits for this update to be drawn (the canvas's control API).
+        if (this.environment.name === "ssr") globalThis.__kitStyleUpdated?.({ sheet: file, files: hot.map((m) => m.file) });
+        return [...modules, ...hot];
+      }
       const ids = dependents.get(file);
       if (!ids?.size) return;
       const graph = this.environment.moduleGraph;

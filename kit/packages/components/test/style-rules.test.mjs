@@ -1,0 +1,165 @@
+// Static rules over the components' styles and the apps' (run by `npm test`).
+//
+// 1. Continuous corners are a choice (the `corner-continuous` class; a plain `rounded-*` is a
+//    circular arc), and every rounded shape of ours makes it: each styled template that sets a
+//    radius also sets `corner-continuous`, except true circles listed below.
+// 2. No visual change on hover for controls (D63): no `hover:` class and no `group-hover:` in the
+//    components or the apps, outside the allow-list below.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const here = new URL(".", import.meta.url).pathname;
+const kit = join(here, "../../..");
+const components = join(here, "../src");
+
+function files(dir, out = []) {
+  for (const n of readdirSync(dir)) {
+    if (n === "node_modules" || n === "dist" || n.startsWith(".")) continue;
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) files(p, out);
+    else if (/\.(tsx|ts|mjs)$/.test(n)) out.push(p);
+  }
+  return out;
+}
+
+/** The styled templates of a file: `const Name = tiwi.kind\`...\`` with their class text. */
+function templates(src) {
+  const out = [];
+  const re = /(?:const|let)\s+(\w+)\s*=\s*tiwi\.\w+`/g;
+  let m;
+  while ((m = re.exec(src))) {
+    let i = re.lastIndex, depth = 0;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (c === "$" && src[i + 1] === "{") { depth++; i++; continue; }
+      if (c === "}" && depth > 0) { depth--; continue; }
+      if (c === "`" && depth === 0) break;
+    }
+    out.push({ name: m[1], text: src.slice(re.lastIndex, i) });
+  }
+  return out;
+}
+
+// True circles: a round dot or button whose two sides are equal is drawn as a circle, as macOS
+// draws its window controls and radio dots.
+const CIRCLES = new Set(["RadioCircle", "RadioDot", "Light", "Dim", "ClearDisc"]);
+
+test("every rounded template of ours chooses continuous corners", () => {
+  const bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx")) continue;
+    for (const t of templates(readFileSync(f, "utf8"))) {
+      if (!/\brounded(-(?!none\b)[\w\[\].-]+)?\b/.test(t.text)) continue;
+      if (CIRCLES.has(t.name)) continue;
+      if (!t.text.includes("corner-continuous")) bad.push(`${relative(kit, f)}: ${t.name}`);
+    }
+  }
+  assert.deepEqual(bad, [], `templates with a radius but no corner-continuous:\n${bad.join("\n")}`);
+});
+
+// The one focus treatment (src/focus.ts): every template that styles focus writes exactly one of
+// the two shared ring strings, and no other focus style except the ones listed here.
+const { FOCUS_RING, FIELD_FOCUS_RING } = await import("../src/focus.ts").catch(() => ({}));
+const FOCUS_ALLOWED = new Set([
+  // The light field (fill-2 at rest) takes the field's surface when focused, under the ring.
+  "focus:bg-surface-2",
+]);
+
+const HAIRLINE_RINGS = new Set(["Frame"]);
+
+test("one focus ring for every component", () => {
+  assert.ok(FOCUS_RING && FIELD_FOCUS_RING, "src/focus.ts exports FOCUS_RING and FIELD_FOCUS_RING");
+  const bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx")) continue;
+    for (const t of templates(readFileSync(f, "utf8"))) {
+      const focusClasses = (t.text.match(/[\w-]*focus[\w-]*:[^\s"'`]+/g) ?? []).filter((c) => !FOCUS_ALLOWED.has(c));
+      // A hairline edge drawn as a ring on a surface that takes no focus (the window frame) is
+      // not a focus style.
+      const ringClasses = (t.text.match(/(?<![\w:-])ring-[^\s"'`]+/g) ?? []).filter((c) => !(HAIRLINE_RINGS.has(t.name) && /^ring-(\[0\.5px\]|line-\d)$/.test(c)));
+      if (!focusClasses.length && !ringClasses.length) continue;
+      const one = [FOCUS_RING, FIELD_FOCUS_RING].filter((r) => t.text.includes(r));
+      const expected = one.length === 1 ? one[0].split(" ") : [];
+      const extra = [...focusClasses, ...ringClasses].filter((c) => !expected.includes(c) && !(t.name === "Field" && c === "ring-danger/50") && !(t.name === "Segment" && c === "ring-inset"));
+      if (one.length !== 1 || extra.length) bad.push(`${relative(kit, f)}: ${t.name} (${one.length ? "" : "no shared ring; "}${extra.join(" ")})`);
+    }
+  }
+  assert.deepEqual(bad, [], `focus styles other than the shared ring:\n${bad.join("\n")}`);
+});
+
+// One control scale (src/scale.ts): the controls take their height, radius, text and padding
+// from the scale, so no control template has size variants or a height class of its own.
+const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle"]);
+test("controls take their metrics from the one control scale", () => {
+  const bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx")) continue;
+    for (const t of templates(readFileSync(f, "utf8"))) {
+      if (!SCALED.has(t.name)) continue;
+      if (/\bsize:\s*\{/.test(t.text)) bad.push(`${relative(kit, f)}: ${t.name} has size variants`);
+      for (const c of t.text.split(/[\s"'`{}]+/)) {
+        if (/^(h|size|min-h|text)-(?!primary|secondary|tertiary|on-|danger|white)[\w.\[\]-]+$/.test(c) || /^rounded-(?!full$|box$)/.test(c) || /^px-/.test(c)) bad.push(`${relative(kit, f)}: ${t.name} sets ${c}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, [], `control metrics set outside the scale:\n${bad.join("\n")}`);
+});
+
+// Hover is allowed only here: the window controls' glyphs appear when the pointer is over the
+// group, as on macOS. Nothing else reacts to the pointer (rows neither); menu items will, when
+// menus exist.
+const HOVER_ALLOWED = [/packages\/components\/src\/Window\.tsx$/];
+
+test("no hover change in the components or the apps", () => {
+  const bad = [];
+  for (const f of [...files(components), ...files(join(kit, "apps"))]) {
+    if (HOVER_ALLOWED.some((r) => r.test(f))) continue;
+    readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+      if (/(^|[\s"'`{:])(group-)?hover:/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${relative(kit, f)}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(bad, [], `hover styles outside the allow-list:\n${bad.join("\n")}`);
+});
+
+// ---------------------------------------------------------------- localization (D75)
+
+/** The component sources: everything in src but the canvas entries. */
+const componentSources = () => files(components).filter((f) => !/\.canvas\.tsx$/.test(f));
+
+// Physical directions, where the meaning is leading or trailing: start and end instead (D75).
+const PHYSICAL = /^-?(ml|mr|pl|pr|left|right|text-left|text-right|rounded-[lr]|rounded-[tb][lr]|border-[lr]|scroll-[mp][lr]|inset-x)(-.+)?$/;
+// Where the thing is physical: [file, template, class, why]. None so far. (The window controls'
+// top-left corner is physical by design, but it is drawn by order in a row, not by a class.)
+const PHYSICAL_ALLOWED = [];
+
+test("start and end, not left and right, in component styling", () => {
+  const found = [];
+  const check = (f, where, cls) => {
+    const bare = cls.split(":").pop();
+    if (PHYSICAL.test(bare) && !PHYSICAL_ALLOWED.some(([file, name, c]) => f.endsWith(file) && where === name && c === bare)) found.push(`${relative(kit, f)} ${where}: ${cls}`);
+  };
+  for (const f of componentSources()) {
+    const src = readFileSync(f, "utf8");
+    for (const t of templates(src)) for (const cls of t.text.split(/[\s"'`{}:,]+/)) check(f, t.name, cls);
+    for (const m of src.matchAll(/className=["`]([^"`]*)["`]/g)) for (const cls of m[1].split(/\s+/)) check(f, "className", cls);
+  }
+  assert.deepEqual(found, [], `physical directions where start and end are meant:\n${found.join("\n")}`);
+});
+
+// Every string a component shows or announces by itself comes from strings.ts (D75).
+test("no fixed user-visible text in the components", () => {
+  const found = [];
+  for (const f of componentSources()) {
+    if (f.endsWith("strings.ts")) continue;
+    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    // Text given as an attribute that is shown or announced.
+    for (const m of src.matchAll(/\b(aria-label|aria-description|label|placeholder|title|alt)=(?:"([^"]*)"|\{\s*["'`]([^"'`]*)["'`]\s*\})/g)) found.push(`${relative(kit, f)}: ${m[1]}="${m[2] ?? m[3]}"`);
+    // Text written as a JSX child.
+    for (const m of src.matchAll(/>\s*([A-Za-z][A-Za-z ,.'!?-]*[A-Za-z.!?])\s*<\//g)) found.push(`${relative(kit, f)}: text "${m[1]}"`);
+    // Defaults given in code: `?? "Word"` or `|| "Word"`.
+    for (const m of src.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
+  }
+  assert.deepEqual(found, [], `user-visible text not from strings.ts:\n${found.join("\n")}`);
+});

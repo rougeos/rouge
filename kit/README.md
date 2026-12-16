@@ -35,9 +35,12 @@ the working name are listed at the end of this page.
 
 ## Process model
 
-One Node process per app. The drawing loop runs on the main thread (macOS requires it) and
-blocks there; the app's JavaScript runs in a worker thread, so a busy script never stalls a
-frame. On Linux, with the native module built against the patched renderer
+One Node process per app. The drawing loop runs on the main thread (macOS requires it) and the
+app's JavaScript in a worker thread, so a busy script never stalls a frame or a scroll; each
+React commit reaches the interface in one pass (D76, docs/threads.md). Running the app's
+JavaScript on the interface thread instead (Node's event loop run from inside the drawing loop)
+is an option (`kit-react start --interface`) that works on Linux; on macOS it does not draw a
+real window's first frame yet. On Linux, with the native module built against the patched renderer
 (`patches/rune/README.md`), the single-context variant runs the drawing loop on a thread of the
 native module's own and the app on the main thread, saving the second JavaScript context
 (`kit-react start --single`).
@@ -110,8 +113,8 @@ Not built or tested in this step; nothing in the build is Linux-only except behi
 
 - The native module builds as `libkit_node_host.dylib`; `build-addon.sh` copies it to
   `kit_node_host.node` on Darwin. napi-build already links with `-undefined dynamic_lookup`.
-- The two-context model is what AppKit needs (the drawing loop on the main thread); the
-  single-context variant is refused on macOS.
+- AppKit needs the drawing loop on the main thread, which both the default model and the
+  worker model keep; the single-context variant is refused on macOS.
 - `live-query` watches the database with `fs.watch`, which uses FSEvents on macOS; the proof
   needed no change to the React folder. (The kqueue watcher it mentions replaced inotify in a
   Rust demo, not here.)
@@ -133,6 +136,6 @@ are Linux only by nature (they need sway and `/proc`).
 - The npm scope `@rouge-kit/` in the package names, the imports, `tsconfig.json`
   (`jsxImportSource`) and the dev and build tools' `JSX_SOURCE`; the command `kit-react`.
 - Environment variables `KIT_ADDON`, `KIT_INSPECT`, `KIT_DEBUG`, `KIT_DEBUG_DB`,
-  `KIT_LAUNCHED_AT`, `KIT_TITLE`, `KIT_NODE`, `KIT_HOME`, `KIT_VINPUT`; the default window title
+  `KIT_LAUNCHED_AT`, `KIT_TITLE`, `KIT_NODE`, `KIT_HOME`, `KIT_VINPUT`, `KIT_TRACE`; the default window title
   `kit`; the warning prefix `kit:`; the root node's key `kit-root`; the thread name `kit-ui`.
 - The folder name `kit/` and the default machine folder `~/kit`.

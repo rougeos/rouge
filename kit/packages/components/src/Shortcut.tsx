@@ -24,7 +24,7 @@ export function Shortcut({ shortcut, form = "caps", platform = currentPlatform()
         <Fragment key={i}>
           <view className="flex flex-row items-center gap-0.5">
             {keys.map((k, j) => (
-              <view key={j} className="flex items-center justify-center h-4 min-w-4 px-1 rounded-md corner-continuous bg-fill-2" role="none">
+              <view key={j} className="flex items-center justify-center h-4 min-w-4 px-1 rounded corner-continuous bg-fill-2" role="none">
                 <text className="text-xs font-medium leading-none text-secondary">{k}</text>
               </view>
             ))}

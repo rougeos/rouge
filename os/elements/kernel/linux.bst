@@ -111,6 +111,39 @@ config:
     # many devices fills more of it at boot than a virtual machine does
     # (spec 25; also the lab's first update that changes the kernel).
     value LOG_BUF_SHIFT 19
+    # The suspend watchdog (spec 22, "Evidence for a stuck suspend or
+    # resume"): a device whose suspend or resume callback has not returned
+    # after 10 s gets a warning with the stuck task's stack in the kernel
+    # log; after 60 s the kernel panics naming the device, and the panic is
+    # saved by pstore (efi_pstore on PCs). Both can be lowered at run time
+    # (sysctl kernel.dpm_watchdog_timeout_secs and
+    # kernel.dpm_watchdog_warning_timeout_secs); 60 s is also the most they
+    # can be raised to. x86_64 only: fdsdk's aarch64 configuration has no
+    # PM_DEBUG, which the watchdog needs.
+    if [ "%{arch}" = x86_64 ]; then
+      # The watchdog depends on EXPERT. EXPERT itself changes some defaults;
+      # the lines after it put back every value it changed, so that the only
+      # differences are EXPERT, the watchdog and two symbols that only make
+      # menus visible (ARCH_HAS_ZONE_DMA_SET, MEDIA_HIDE_ANCILLARY_SUBDRV).
+      # Checked against freedesktop-sdk 26.08.6 and Linux 7.3.8; recheck
+      # with each kernel bump (spec 22).
+      enable EXPERT
+      enable DPM_WATCHDOG
+      enable DPM_WATCHDOG_ENABLED
+      value DPM_WATCHDOG_TIMEOUT 60
+      value DPM_WATCHDOG_WARNING_TIMEOUT 10
+      scripts/config --keep-case --set-val RANDOMIZE_MEMORY_PHYSICAL_PADDING 0xa
+      scripts/config --keep-case -e I2C_MUX
+      scripts/config --keep-case -d SND_SOC_SDW_MOCKUP
+      for c in HID_PICOLCD_FB HID_PICOLCD_BACKLIGHT HID_PICOLCD_LEDS HID_PICOLCD_CIR \
+               MEDIA_SUPPORT_FILTER MEDIA_SUBDRV_AUTOSELECT; do
+        scripts/config --keep-case -e "$c"
+      done
+      for c in MEDIA_ANALOG_TV_SUPPORT MEDIA_DIGITAL_TV_SUPPORT MEDIA_SDR_SUPPORT \
+               MEDIA_PLATFORM_SUPPORT MEDIA_TEST_SUPPORT; do
+        scripts/config --keep-case -d "$c"
+      done
+    fi
     make -j1 olddefconfig
     missing_configs=0
     for config in $(cat expected-configs); do
@@ -120,7 +153,7 @@ config:
       fi
     done
     [ "${missing_configs}" = 0 ]
-    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
+    grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 
     # Build and install.
     make -j"${MAXJOBS}"
@@ -150,6 +183,18 @@ config:
     install -m755 .rouge/relink-kit "${kit}/relink-kit"
     du -sh "${kit}"
 
+    # TEST IMAGE ONLY: a module with a device whose suspend or resume never
+    # returns, for the VM tests of the suspend watchdog (spec 22). Built
+    # against this tree, after the kit, installed outside the kernel's own
+    # module directories and not listed by depmod (the tests load it by its
+    # path). Split domain rouge-test: the product image excludes it.
+    if [ "%{arch}" = x86_64 ]; then
+      make -j"${MAXJOBS}" M="$(pwd)/.rouge/test-sleep-hang" modules
+      install -Dm644 .rouge/test-sleep-hang/rouge_test_sleep_hang.ko \
+        "%{install-root}%{indep-libdir}/modules/${release}/rouge-test/rouge_test_sleep_hang.ko"
+      strip --strip-debug "%{install-root}%{indep-libdir}/modules/${release}/rouge-test/rouge_test_sleep_hang.ko"
+    fi
+
 public:
   bst:
     split-rules:
@@ -157,3 +202,6 @@ public:
         (>):
         - '%{kitdir}'
         - '%{kitdir}/**'
+      rouge-test:
+      - '%{indep-libdir}/modules/*/rouge-test'
+      - '%{indep-libdir}/modules/*/rouge-test/**'

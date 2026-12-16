@@ -151,11 +151,13 @@ SCRIPTS = {"slow": s_slow, "wheel": s_wheel, "fling-1200": fling(10), "fling-250
 
 
 def run_one(args, script):
-    env = {"KIT_LIST_TRACE": "1"}
+    env = {"KIT_TRACE": "1"}
     if args.mode in ("async", "fixed"):
         env["KIT_ROWS_SYNC"] = "0"
     if args.mode == "fixed":
         env["KIT_VLIST_AHEAD"] = "fixed"
+    if getattr(args, "cap", None) is not None:
+        env["KIT_VLIST_MAX"] = str(args.cap)
     a = App(tab=args.tab, size=args.size, painter=args.painter, single=args.single, env=env, db=os.path.join(RUN, "lists.db"))
     a.list_id = LIST[args.tab]
     try:
@@ -194,6 +196,7 @@ if __name__ == "__main__":
     ap.add_argument("--mode", default="sync", choices=["sync", "async", "fixed"])
     ap.add_argument("--painter", default="cpu")
     ap.add_argument("--single", action="store_true")
+    ap.add_argument("--cap", type=int, default=None, help="most React rows mounted (KIT_VLIST_MAX; 0: no cap)")
     ap.add_argument("--scripts", default=",".join(SCRIPTS))
     ap.add_argument("--repeat", type=int, default=1)
     ap.add_argument("--out", default=None)
@@ -203,7 +206,7 @@ if __name__ == "__main__":
         for s in args.scripts.split(","):
             r = run_one(args, s)
             r.update(mode=args.mode, tab=args.tab, size=args.size, single=args.single)
-            print(json.dumps({k: r[k] for k in ("script", "load", "frames", "blank_frames", "most_empty_rows", "blank_ms", "frame_ms", "frame_work_ms", "over_budget", "waits", "unanswered", "cpu_ms_per_s", "pss_kb")}), flush=True)
+            print(json.dumps({k: r[k] for k in ("script", "load", "frames", "blank_frames", "most_empty_rows", "blank_ms", "frame_ms", "frame_work_ms", "over_budget", "waits", "unanswered", "cpu_ms_per_s", "pss_kb", "js_heap_mb")}), flush=True)
             out.append(r)
     path = args.out or os.path.join(RESULTS, f"lists-{args.tab}-{args.mode}-{args.size}{'-single' if args.single else ''}.json")
     json.dump(out, open(path, "w"), indent=1)

@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { Canvas, canvas, startHeadless, stopHeadless } from "../../packages/canvas/node/control/client.mjs";
 import { runDir } from "../../packages/canvas/node/control/session.mjs";
 import { readPng } from "../../packages/canvas/node/control/png.mjs";
+import { inspectClient } from "../../packages/canvas/node/control/inspect-client.mjs";
 
 const KIT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLI = join(KIT, "packages", "canvas", "node", "cli.mjs");
@@ -115,7 +116,8 @@ try {
     const m = await c.measure("cell=Primary/Rest >> role=button", { scale: 2 });
     const okStyle = m.style.height === 32 && JSON.stringify(m.style.padding) === "[0,12,0,12]" && m.style.radius === 10;
     const okInk = m.ink?.box && Math.abs(m.ink.offCenter.x) <= 0.5 && Math.abs(m.ink.offCenter.y) <= 0.5;
-    const okText = m.text?.length === 1 && m.text[0].baseline > m.bounds.points[1] && m.text[0].capTop < m.text[0].baseline;
+    // A cap top of null (no font metrics) fails: `null < baseline` would read it as zero.
+    const okText = m.text?.length === 1 && m.text[0].baseline > m.bounds.points[1] && typeof m.text[0].capTop === "number" && m.text[0].capTop < m.text[0].baseline;
     check("measure", okStyle && okInk && okText && m.bounds.device[3] === 64 && m.path.endsWith("view[button]") && m.font.size === 14,
       { style: { h: m.style.height, padding: m.style.padding, radius: m.style.radius }, ink: m.ink?.offCenter, text: m.text?.[0], grid: m.bounds.onPixelGrid });
     check("measure.pixel-grid", m.bounds.onPixelGrid.left === true && m.bounds.onPixelGrid.top === true, { grid: m.bounds.onPixelGrid });
@@ -240,6 +242,42 @@ try {
     writeFileSync(PROBE, src);
   });
 
+  // The design tokens hot-reload: a saved kit/design/theme.css recompiles every style that uses
+  // the token, and the drawn picture shows the new value (a light-dark colour, then a radius).
+  // The file is put back afterwards.
+  await attempt("theme", async () => {
+    await c.open("Control/Probe");
+    await c.knobs({ wide: false });
+    const THEME = join(KIT, "design", "theme.css");
+    const orig = readFileSync(THEME, "utf8");
+    const ACCENT = "--color-accent: light-dark(#f0b100, #d08700);";
+    const RADIUS = "--radius-lg: 10px;";
+    if (!orig.includes(ACCENT) || !orig.includes(RADIUS)) throw new Error("theme.css no longer has the tokens this check edits");
+    const pixels = async () => {
+      const r = await c.shot("#probe", { pad: 0, scale: 1 });
+      const img = readPng(r.path);
+      return { middle: img.at(4, Math.floor(img.height / 2)), corner: img.at(0, 0) };
+    };
+    const red = (p) => p[0] > 230 && p[1] < 30 && p[2] < 30;
+    try {
+      const before = await pixels();
+      let t = Date.now();
+      writeFileSync(THEME, orig.replace(ACCENT, "--color-accent: light-dark(#ff0000, #ff0000);"));
+      const colour = await pixels();
+      const colourMs = Date.now() - t;
+      check("theme.colour", !red(before.middle) && red(colour.middle), { before: before.middle, after: colour.middle, saveToPictureMs: colourMs });
+      t = Date.now();
+      writeFileSync(THEME, orig.replace(ACCENT, "--color-accent: light-dark(#ff0000, #ff0000);").replace(RADIUS, "--radius-lg: 0px;"));
+      const square = await pixels();
+      check("theme.radius", !red(before.corner) && red(square.corner), { before: before.corner, after: square.corner, saveToPictureMs: Date.now() - t });
+    } finally {
+      writeFileSync(THEME, orig);
+      await c.sync();
+    }
+    const back = await pixels();
+    check("theme.restored", !red(back.middle), { middle: back.middle });
+  });
+
   // Motion, through `drawn`: a change the entry's own code makes animates; what the control API
   // changes lands at once; a forced press does not move or scale the control.
   await attempt("motion", async () => {
@@ -330,6 +368,48 @@ try {
       check("live.with-flag", r.settings.dark === true, {});
     } finally {
       await stopHeadless(lrec);
+    }
+  });
+  // An entry that draws outside its stage on purpose (magnified eight times, and a box wider than
+  // the window) stays inside it, in the owner's kind of canvas (sidebar and toolbar) at 1200x760:
+  // in a picture of the whole window, no pixel of its colour lies outside the stage's bounds.
+  await attempt("stage-clips", async () => {
+    const dir = mkdtempSync(join(KIT, "build", "canvas-overflow-"));
+    writeFileSync(join(dir, "overflow.canvas.tsx"), [
+      `import { entry } from "@rouge-kit/canvas";`,
+      `export const Overflow = entry("Overflow", () => (`,
+      `  <view className="flex flex-col gap-2">`,
+      `    <view className="w-[600px] h-24 mt-24 bg-[#ff00ff] scale-200"><text className="text-sm">Magnified</text></view>`,
+      `    <view className="w-[3000px] h-4 mt-24 bg-[#ff00ff]" />`,
+      `  </view>`,
+      `), { group: "Control", size: "content" });`,
+      ``].join("\n"));
+    const lrec = await startHeadless({ folders: [dir], live: true, size: "1200x760" });
+    const live = await canvas({ folders: [dir], live: true });
+    const ins = inspectClient(lrec.inspect);
+    try {
+      await live.open("Control/Overflow");
+      await ins.call({ op: "idle", timeout: 3 }).catch(() => {});
+      const find = (n, id) => n.id === id ? n : (n.children ?? []).reduce((f, k) => f ?? find(k, id), null);
+      const tree = await ins.call({ op: "tree" });
+      const stage = find(tree, "canvas-stage");
+      const pic = join(OUT, "stage-clips.png");
+      await ins.call({ op: "snapshot", path: pic });
+      const img = readPng(pic);
+      const k = img.width / tree.bounds[2];
+      const [sx, sy, sw, sh] = stage.bounds.map((v) => v * k);
+      let outside = 0, inside = 0;
+      for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+        const [r, g, b] = img.at(x, y);
+        if (!(r > 200 && g < 60 && b > 200)) continue;
+        if (x >= sx - 1 && x < sx + sw + 1 && y >= sy - 1 && y < sy + sh + 1) inside++; else outside++;
+      }
+      check("stage-clips", inside > 0 && outside === 0, { stage: stage.bounds, scale: k, inside, outside, picture: pic });
+    } finally {
+      ins.close();
+      live.close();
+      await stopHeadless(lrec);
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 } finally {

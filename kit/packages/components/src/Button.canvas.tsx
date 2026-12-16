@@ -33,7 +33,7 @@ export const Buttons = entry("Button", () => (
 export const ButtonSizes = entry("Button sizes", () => (
   <Preview>
     {variants(
-      { Compact: "compact" as const, Regular: "regular" as const, Large: "large" as const, "Extra large": "extraLarge" as const },
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
       { Base: { variant: "base" as const }, Primary: { variant: "primary" as const }, Icon: { variant: "base" as const, icon: plus }, Pill: { variant: "base" as const, pill: true } },
       (size, col) => <Button size={size} {...col}>Continue</Button>,
       { columnWidth: 120 },
@@ -62,7 +62,7 @@ export const IconButtons = entry("Icon button", () => (
 export const IconButtonSizes = entry("Icon button sizes", () => (
   <Preview>
     {variants(
-      { Tiny: "tiny" as const, Small: "small" as const, Regular: "regular" as const, Large: "large" as const, "Extra large": "extraLarge" as const },
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
       { Base: {}, Pressed: { forceState: ["press"] as ForcedState[] }, Primary: { variant: "primary" as const }, Round: { round: true } },
       (size, col) => <IconButton icon={plus} label="Add" size={size} {...col} />,
       { columnWidth: 72 },
@@ -70,15 +70,14 @@ export const IconButtonSizes = entry("Icon button sizes", () => (
   </Preview>
 ), { group: "Components/Icon button", size: "content" });
 
-// The owner's choice: with no hover, a borderless icon button gives no sign of being a control
-// until it is pressed. Three resting treatments, each exactly specified.
-export const IconButtonResting = entry("Icon button at rest: choose", () => (
+// The two icon button styles kept (owner, 2026-12-15): the standard button's fill at rest (the
+// default, as pre-Liquid Glass macOS toolbars), and bare. Apps will show which one they need.
+export const IconButtonStyles = entry("Icon button: filled and bare", () => (
   <Preview>
     {variants(
       {
-        "A. Nothing (decided)": { rest: "none" as const },
-        "B. Faint fill": { rest: "fill" as const },
-        "C. Primary ink": { rest: "ink" as const },
+        "Filled (default)": { bare: false },
+        Bare: { bare: true },
       },
       { Toolbar: {}, Pressed: { forceState: ["press"] as ForcedState[] } },
       (row, col) => (
@@ -86,16 +85,14 @@ export const IconButtonResting = entry("Icon button at rest: choose", () => (
           <IconButton icon={panelLeft} label="Sidebar" {...row} {...col} />
           <IconButton icon={search} label="Search" {...row} />
           <IconButton icon={share} label="Share" {...row} />
-          <IconButton icon={star} label="Favourite" {...row} selected filled />
+          <IconButton icon={star} label="Favorite" {...row} checked iconFilled />
           <IconButton icon={ellipsis} label="More" {...row} />
         </ToolbarGroup>
       ),
       { columnWidth: 168, labelWidth: 150 },
     )}
     <view className="flex flex-col gap-1 mt-5 w-[520px]">
-      <text className="text-xs text-secondary whitespace-normal">A. Nothing at rest: secondary ink (text-secondary), no fill; fill-3 and primary ink while pressed. As decided.</text>
-      <text className="text-xs text-secondary whitespace-normal">B. A faint resting fill, as classic toolbars gave their buttons a shape: fill-1 (black 3%, white 5%) at rest, fill-3 pressed.</text>
-      <text className="text-xs text-secondary whitespace-normal">C. Primary ink at rest instead of secondary, no fill; fill-3 pressed. The star is a selected toggle in all three (fill-2, primary ink, its filled twin).</text>
+      <text className="text-xs text-secondary whitespace-normal">Filled: fill-2 at rest, fill-4 pressed, as the standard button. Bare: no fill at rest, fill-3 pressed. A checked toggle (the star) is fill-4 with primary ink and its filled twin in both.</text>
     </view>
   </Preview>
 ), { group: "Components/Icon button", size: "content" });
@@ -104,13 +101,14 @@ export const Groups = entry("Button group and toolbar group", () => (
   <Preview>
     <view className="flex flex-col gap-6">
       <ButtonGroup>
-        <Button variant="light">Cancel</Button>
+        <Button variant="light" isCancel>Cancel</Button>
         <Button>Duplicate</Button>
-        <Button variant="primary" isDefault>Save</Button>
+        <Button isDefault>Save</Button>
       </ButtonGroup>
+      {/* A destructive action is never the default: Return keeps the safe choice. */}
       <ButtonGroup>
-        <Button size="extraLarge" variant="light">Cancel</Button>
-        <Button size="extraLarge" variant="primary" isDefault>Delete</Button>
+        <Button size="large">Delete</Button>
+        <Button size="large" isDefault isCancel>Cancel</Button>
       </ButtonGroup>
       <ToolbarGroup label="Formatting">
         <IconButton icon={plus} label="New" />

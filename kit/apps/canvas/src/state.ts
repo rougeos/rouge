@@ -22,7 +22,14 @@ export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS
 
 const path = process.env.KIT_CANVAS_STATE;
 
+// The settings in effect, kept on the global object so they outlive a hot update of this module
+// or of the Canvas. A hot update that remounts the Canvas (a change to its hooks) starts it from
+// these; it used to start from what was read at launch, which put back the launch's entry and
+// settings and saved them, so the entry chosen since was lost at the next restart.
+const g = globalThis as { __kitCanvasSettings?: Settings };
+
 export function loadSettings(): Settings {
+  if (g.__kitCanvasSettings) return { ...g.__kitCanvasSettings };
   if (!path) return { ...DEFAULTS };
   try {
     return { ...DEFAULTS, ...JSON.parse(readFileSync(path, "utf8")) };
@@ -32,15 +39,32 @@ export function loadSettings(): Settings {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-export function saveSettings(s: Settings) {
+let pending: Settings | null = null;
+
+function write(s: Settings) {
   if (!path) return;
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    try {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, JSON.stringify(s, null, 2) + "\n");
-    } catch (e) {
-      console.error("canvas: could not save its settings:", (e as Error).message);
-    }
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(s, null, 2) + "\n");
+  } catch (e) {
+    console.error("canvas: could not save its settings:", (e as Error).message);
+  }
+}
+
+// Written 150 ms after the first change not yet saved, with the latest settings. The timer is not
+// restarted by later changes: a zoom glide changes the scale every frame, and restarting it held
+// the save back until the glide ended (long on an entry that is slow to draw).
+export function saveSettings(s: Settings) {
+  g.__kitCanvasSettings = s;
+  if (!path) return;
+  pending = s;
+  timer ??= setTimeout(() => {
+    timer = undefined;
+    const latest = pending;
+    pending = null;
+    if (latest) write(latest);
   }, 150);
 }
+
+// A change made just before the canvas quits is written on the way out.
+process.on("exit", () => { if (pending) write(pending); });

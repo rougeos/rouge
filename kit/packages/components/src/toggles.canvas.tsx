@@ -20,7 +20,7 @@ export const Switches = entry("Switch", () => (
       (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
       { columnWidth: 80 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4">The reference's switch. Pressed: no change. Moves on the toggle spring (0.25 s, bounce 0.3).</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4">Pressed: the track one rung darker (fill-5, or accent-active when on), on the press curve. Turned on or off, the thumb moves on the toggle spring (0.25 s, bounce 0.3) and the track fades between the off fill and the accent over the same 0.25 s, without bounce.</text>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
 
@@ -40,7 +40,7 @@ export const Radios = entry("Radio group", () => (
   <Preview>
     <view className="flex flex-row gap-10">
       <RadioGroup label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Automatic" }]} />
-      <RadioGroup label="Forced" defaultValue="b" forceState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", disabled: true }]} />
+      <RadioGroup label="Forced" defaultValue="b" forceOptionState={{ a: ["press"], b: ["focus"] }} options={[{ value: "a", label: "Pressed" }, { value: "b", label: "Focused, on" }, { value: "c", label: "Disabled", disabled: true }]} />
       <RadioGroup label="Disabled" defaultValue="x" disabled options={[{ value: "x", label: "On" }, { value: "y", label: "Off" }]} />
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: 14 px circles in 26 px rows; on, the accent with a 6 px white dot. Arrow keys move the selection; Tab enters at the selected option.</text>
@@ -53,7 +53,7 @@ export const Segmented = entry("Segmented control", () => (
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List" }, { value: "grid", label: "Grid" }, { value: "columns", label: "Columns" }]} />
       <SegmentedControl label="View" defaultValue="list" options={[{ value: "list", label: "List", icon: list }, { value: "grid", label: "Grid", icon: layoutGrid }]} />
       <view className="w-40"><SegmentedControl label="Align" defaultValue="center" equal options={[{ value: "left", label: "Left", icon: alignLeft, iconOnly: true }, { value: "center", label: "Centre", icon: alignCenter, iconOnly: true }, { value: "right", label: "Right", icon: alignRight, iconOnly: true }]} /></view>
-      <SegmentedControl label="Forced" defaultValue="a" forceState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
+      <SegmentedControl label="Forced" defaultValue="a" forceOptionState={{ b: ["press"], c: ["focus"] }} options={[{ value: "a", label: "Selected" }, { value: "b", label: "Pressed" }, { value: "c", label: "Focused" }]} />
       <SegmentedControl label="Disabled" defaultValue="a" disabled options={[{ value: "a", label: "Day" }, { value: "b", label: "Week" }, { value: "c", label: "Month" }]} />
     </view>
     <text className="text-xs text-tertiary whitespace-normal mt-4 w-[520px]">Ours: a 26 px fill-2 track, 2 px inset; the selected segment is surface-1 (dark: fill-4) with shadow-xs, radius 8 inside the track's 10. Arrow keys move focus, Space selects.</text>
@@ -63,18 +63,16 @@ export const Segmented = entry("Segmented control", () => (
 export const Settings = entry("In a settings list", () => (
   <Preview>
     <view className="flex flex-col w-[360px]">
-      {[["Wi-Fi", true], ["Bluetooth", false], ["Do not disturb", false]].map(([name, on]) => (
-        <view key={name as string} className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
-          <Text>{name as string}</Text>
-          <Switch label={name as string} defaultChecked={on as boolean} />
+      {/* Settings that take effect at once are switches, each with its visible label as part
+          of its target; a checkbox belongs to a form that is applied with a button. */}
+      {[["Wi-Fi", true], ["Bluetooth", false], ["Do Not Disturb", false], ["Show in Menu Bar", true]].map(([name, on]) => (
+        <view key={name as string} className="flex flex-col justify-center min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
+          <Switch defaultChecked={on as boolean}>{name as string}</Switch>
         </view>
       ))}
-      <view className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
+      <view className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25">
         <Text>Appearance</Text>
         <SegmentedControl label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Auto" }]} />
-      </view>
-      <view className="flex flex-row items-center min-h-9 py-1.5">
-        <Checkbox defaultChecked>Show in menu bar</Checkbox>
       </view>
     </view>
   </Preview>

@@ -327,7 +327,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/archive.svg"
+   }
   },
   "archive-arrow-down": {
    "outline": {
@@ -339,7 +342,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/archive-arrow-up.svg"
+   }
   },
   "archive-x": {
    "outline": {
@@ -1323,7 +1329,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/book-bookmark.svg"
+   }
   },
   "book-check": {
    "outline": {
@@ -1503,7 +1512,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/bot.svg"
+   }
   },
   "bot-check": {
    "outline": {
@@ -1515,7 +1527,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/bot-message-square.svg"
+   }
   },
   "bot-minus": {
    "outline": {
@@ -1569,7 +1584,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/box.svg"
+   }
   },
   "box-dashed": {
    "outline": {
@@ -1581,7 +1599,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/boxes.svg"
+   }
   },
   "boxes-linked": {
    "outline": {
@@ -1665,7 +1686,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/briefcase.svg"
+   }
   },
   "briefcase-business": {
    "outline": {
@@ -2004,7 +2028,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/camera.svg"
+   }
   },
   "camera-off": {
    "outline": {
@@ -2682,7 +2709,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/circle-arrow-up.svg"
+   }
   },
   "circle-arrow-up-left-exit": {
    "outline": {
@@ -2706,7 +2736,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/circle-check.svg"
+   }
   },
   "circle-check-big": {
    "outline": {
@@ -2826,7 +2859,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/circle-exclamation-point.svg"
+   }
   },
   "circle-fading-arrow-up": {
    "outline": {
@@ -3411,7 +3447,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/cloud.svg"
+   }
   },
   "cloud-backup": {
    "outline": {
@@ -3675,7 +3714,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/container.svg"
+   }
   },
   "contrast": {
    "outline": {
@@ -3687,7 +3729,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/cookie.svg"
+   }
   },
   "cooking-pot": {
    "outline": {
@@ -3810,7 +3855,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/credit-card.svg"
+   }
   },
   "credit-card-check": {
    "outline": {
@@ -3864,7 +3912,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/crosshair.svg"
+   }
   },
   "crown": {
    "outline": {
@@ -4320,7 +4371,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/earth.svg"
+   }
   },
   "earth-lock": {
    "outline": {
@@ -5118,7 +5172,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/folder-code.svg"
+   }
   },
   "folder-cog": {
    "outline": {
@@ -5148,7 +5205,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/folder-git-2.svg"
+   }
   },
   "folder-heart": {
    "outline": {
@@ -5223,7 +5283,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/folder-plus.svg"
+   }
   },
   "folder-plus-corner": {
    "outline": {
@@ -5490,7 +5553,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/git-branch.svg"
+   }
   },
   "git-branch-minus": {
    "outline": {
@@ -5532,7 +5598,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/git-fork.svg"
+   }
   },
   "git-graph": {
    "outline": {
@@ -5544,7 +5613,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/git-merge.svg"
+   }
   },
   "git-merge-conflict": {
    "outline": {
@@ -5556,7 +5628,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/git-pull-request.svg"
+   }
   },
   "git-pull-request-arrow": {
    "outline": {
@@ -5604,7 +5679,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/globe.svg"
+   }
   },
   "globe-ban": {
    "outline": {
@@ -6093,7 +6171,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/hexagon.svg"
+   }
   },
   "highlighter": {
    "outline": {
@@ -6273,7 +6354,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/image-down.svg"
+   }
   },
   "image-exclamation-point": {
    "outline": {
@@ -6438,7 +6522,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/key-round.svg"
+   }
   },
   "key-square": {
    "outline": {
@@ -6576,7 +6663,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/layers.svg"
+   }
   },
   "layers-2": {
    "outline": {
@@ -6636,7 +6726,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/layout-grid.svg"
+   }
   },
   "layout-grid-circles": {
    "outline": {
@@ -6888,7 +6981,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/library-big.svg"
+   }
   },
   "life-buoy": {
    "outline": {
@@ -7182,7 +7278,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/locate-fixed.svg"
+   }
   },
   "locate-off": {
    "outline": {
@@ -7657,7 +7756,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/message-square.svg"
+   }
   },
   "message-square-check": {
    "outline": {
@@ -7699,7 +7801,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/message-square-heart.svg"
+   }
   },
   "message-square-lock": {
    "outline": {
@@ -8371,7 +8476,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/package.svg"
+   }
   },
   "package-2": {
    "outline": {
@@ -8524,7 +8632,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/panel-left-open.svg"
+   }
   },
   "panel-left-right-dashed": {
    "outline": {
@@ -8536,7 +8647,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/panel-right.svg"
+   }
   },
   "panel-right-close": {
    "outline": {
@@ -8554,7 +8668,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/panel-right-open.svg"
+   }
   },
   "panel-top": {
    "outline": {
@@ -8602,7 +8719,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/panels-top-left.svg"
+   }
   },
   "paper-bag": {
    "outline": {
@@ -8842,7 +8962,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/phone.svg"
+   }
   },
   "phone-call": {
    "outline": {
@@ -8854,7 +8977,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/phone-forwarded.svg"
+   }
   },
   "phone-incoming": {
    "outline": {
@@ -8968,7 +9094,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/pipette.svg"
+   }
   },
   "pizza": {
    "outline": {
@@ -9043,7 +9172,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/plug.svg"
+   }
   },
   "plug-2": {
    "outline": {
@@ -9188,7 +9320,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/quote.svg"
+   }
   },
   "rabbit": {
    "outline": {
@@ -9518,7 +9653,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/rocket.svg"
+   }
   },
   "rocking-chair": {
    "outline": {
@@ -9662,7 +9800,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/ruler.svg"
+   }
   },
   "ruler-dimension-line": {
    "outline": {
@@ -10037,7 +10178,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/shapes.svg"
+   }
   },
   "share": {
    "outline": {
@@ -10370,7 +10514,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/skip-forward.svg"
+   }
   },
   "skull": {
    "outline": {
@@ -10484,7 +10631,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/sparkles.svg"
+   }
   },
   "speaker": {
    "outline": {
@@ -10562,7 +10712,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/square.svg"
+   }
   },
   "square-activity": {
    "outline": {
@@ -11132,7 +11285,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/square-mouse-pointer.svg"
+   }
   },
   "square-off": {
    "outline": {
@@ -11192,7 +11348,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/square-pen.svg"
+   }
   },
   "square-percent": {
    "outline": {
@@ -11222,7 +11381,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/square-plus.svg"
+   }
   },
   "square-plus-corner": {
    "outline": {
@@ -11282,7 +11444,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/square-stack.svg"
+   }
   },
   "square-star": {
    "outline": {
@@ -11546,7 +11711,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/sticky-note-plus.svg"
+   }
   },
   "sticky-note-x": {
    "outline": {

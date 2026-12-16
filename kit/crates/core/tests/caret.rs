@@ -1,0 +1,49 @@
+//! The text caret the core reads from the design tokens (kit/docs/caret.md).
+
+use kit_core::style::{Color, ColorValue};
+use kit_core::theme::{caret, caret_from};
+
+#[test]
+fn the_theme_gives_the_measured_caret() {
+    let c = caret();
+    assert_eq!((c.width, c.radius, c.extent), (2.0, 1.0, 1.0));
+    assert_eq!(c.ink, None, "the field's text colour until the owner picks the accent");
+    let b = c.blink;
+    assert_eq!((b.on, b.fade_out, b.off, b.fade_in, b.steps), (0.5, 0.15, 0.2, 0.15, 4));
+    assert!((b.period() - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn the_cycle_holds_then_fades_in_held_steps() {
+    let b = caret().blink;
+    // (seconds after the last key, opacity), as AppKit's caret was sampled in the macOS test VM.
+    let samples = [
+        (0.0, 1.0),
+        (0.6, 1.0),
+        (0.66, 1.0),
+        (0.70, 0.75),
+        (0.74, 0.5),
+        (0.78, 0.25),
+        (0.81, 0.0),
+        (0.99, 0.0),
+        (1.01, 0.0),
+        (1.04, 0.25),
+        (1.08, 0.5),
+        (1.12, 0.75),
+        (1.16, 1.0),
+        (1.64, 1.0),
+        (1.70, 0.75),
+    ];
+    for (t, want) in samples {
+        assert_eq!(b.opacity_at(t), want, "at {t} s");
+    }
+}
+
+#[test]
+fn ink_reads_a_colour_token_and_bad_tokens_fall_back() {
+    let css = "--color-accent: light-dark(#f0b100, #d08700);\n--caret-ink: var(--color-accent);\n--caret-width: wide;";
+    let c = caret_from(css);
+    assert_eq!(c.ink, Some(ColorValue::LightDark { l: Color::rgb(0xf0b100), d: Color::rgb(0xd08700) }));
+    assert_eq!(c.width, 2.0, "an unreadable width falls back to the measured one");
+    assert_eq!(c.blink.steps, 4, "a missing token falls back too");
+}

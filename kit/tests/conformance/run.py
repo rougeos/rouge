@@ -12,7 +12,7 @@ dev/checks.py and dev/shots.py), with pass conditions written down.
 import argparse, json, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer, screenshot  # noqa: E402
+from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer, screenshot, window_rect  # noqa: E402
 
 results = {}
 failures = []
@@ -342,6 +342,43 @@ def t_canvas_control():
         check("canvas-control", False, {"exit": p.returncode, "stderr": p.stderr[-600:]})
 
 
+SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
+SWITCH_MEDIAN_FRAMES = 2    # the median switch
+
+
+def t_switch():
+    """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
+    mode as the owner uses it: every switch, first visit and repeat, from the press reaching
+    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
+    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py)."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "switch")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
+               XDG_STATE_HOME=os.path.join(run, "state"))
+    log = open(os.path.join(run, "canvas.log"), "w")
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", os.path.join(kit, "apps", "canvas")],
+                         cwd=kit, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        for _ in range(300):
+            if '"first-frame"' in open(os.path.join(run, "canvas.log")).read():
+                break
+            time.sleep(0.1)
+        b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", "2",
+                            "--check", str(SWITCH_BUDGET_FRAMES)], capture_output=True, text=True, timeout=600)
+        lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
+        s = next((l for l in lines if l.get("event") == "summary"), {})
+        json.dump(lines, open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
+        check("canvas.switch", b.returncode == 0 and s.get("switches", 0) >= 20 and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES,
+              {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+               "late": s.get("late"), "missing": s.get("missing"), "load": s.get("load"), "stderr": b.stderr[-300:]})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
 def t_motion():
     """Motion from app code (tests/conformance/motion/main.tsx): a change the app's own code
     makes, on an element with a transition or spring class, animates: what is drawn passes
@@ -643,6 +680,22 @@ def t_motion():
         whole = all(f["t--2001"]["opacity"] == 1 and f["t--2001"]["scale"] == 1 for f in frames)
         check("motion.template-insert-lands", len(frames) > 0 and still and whole,
               {"samples": len(frames), "first": frames[0] if frames else None, "end": end})
+
+        # At its top, a list shows a row inserted first (as a Mac table does); scrolled away, it
+        # keeps the rows in view where they are (docs/lists.md, "Inserting at the top").
+        def offset(list_id):
+            return next((l["offset"] for l in ins.call("lists")["lists"] if l["id"] == list_id), None)
+        box = drawn("tlist")["tlist"]
+        top = {"offset": offset("tlist"), "new_y": end["t--2001"] and end["t--2001"]["bounds"][1], "list_y": box["bounds"][1]}
+        check("lists.insert-at-top-shows", top["offset"] == 0 and top["new_y"] == top["list_y"], top)
+        a.inspect.call("scroll", id="tlist", y=400)
+        ins.idle(3)
+        seen = drawn("t-22")["t-22"]
+        a.action("t-insert")
+        ins.idle(3)
+        after = drawn("t-22")["t-22"]
+        away = {"offset_before": 400, "offset_after": offset("tlist"), "t-22_before": seen and seen["bounds"][1], "t-22_after": after and after["bounds"][1]}
+        check("lists.insert-above-keeps-view", seen is not None and after is not None and seen["bounds"][1] == after["bounds"][1], away)
     finally:
         a.stop()
 
@@ -673,11 +726,622 @@ def t_lists():
         check(f"lists.{tab}.frame-times", all(times.values()), {s: (t, worst["scripts"][s]["over_budget"]) for s, t in times.items()})
 
 
-TESTS = {"motion": t_motion, "lists": t_lists, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_busy():
+    """The busy state (docs/threads.md): a handler that blocks for 3 s (tests/bench/threads).
+    The app's not answering is noticed within the limit, through an inspect request answered off
+    the interface thread, and ends when the handler returns, with its new state shown. With the
+    app on the interface thread (KIT_THREAD=interface), no frame is drawn while it is stuck: the
+    window keeps its last frame and shows nothing the app has not produced. With the app in a
+    worker (the default), a jump in the React list during the handler waits for rows past the
+    limit, and the window is then drawn busy (dimmed, a loader, no input) until the app answers."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "threads.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    model = os.environ.get("KIT_THREAD") or "worker"
+    a = App(bundle=bundle, size="900x700", n=6)
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        ins = a.inspect
+        limit = ins.call("busy")["limit_ms"]
+        before = find(a.tree(), "count").get("label")
+        ins.call("lists", record=True)
+        x, y = centre(a, "slow-3000")
+        pointer("move", int(x), int(y))
+        t0 = time.time() * 1000
+        pointer("click")
+        if model == "worker":
+            time.sleep(0.2)
+            ins.call("scroll", id="rlist", y=150000)  # rows the app cannot give for 3 s
+        noticed, shown, t = None, False, time.time()
+        while time.time() - t < 8:
+            b = ins.call("busy")
+            if b["busy"] and noticed is None:
+                noticed = round(time.time() * 1000 - t0)
+            shown |= bool(b["shown"])
+            if noticed is not None and not b["busy"]:
+                break
+            time.sleep(0.05)
+        ins.idle(5)
+        rec = ins.call("lists", record=False)
+        b = ins.call("busy")
+        after = find(a.tree(), "count").get("label")
+        stall = b["stalls"][-1] if b["stalls"] else None
+        during = [round(f["at"] - t0) for f in rec["frames"] if t0 + 150 < f["at"] < t0 + 2850]
+        seen = {"model": model, "limit_ms": limit, "noticed_after_ms": noticed, "stall": stall, "count": [before, after], "frames_while_stuck": during[:20]}
+        check("busy.noticed", noticed is not None and noticed <= limit + 600 + (200 if model == "worker" else 0), seen)
+        check("busy.answered", stall is not None and stall["ms"] >= 1800 and not b["busy"] and after != before, seen)
+        if model == "worker":
+            check("busy.drawn-busy", shown and not b["shown"], seen)
+        else:
+            check("busy.no-frame-while-stuck", not during, seen)
+    finally:
+        a.stop()
+
+
+def t_no_async_load():
+    """No asynchronous list loading (D76, docs/lists.md): neither list, the React list or the
+    template list, draws a blank row that is filled in later: when it is mounted, when the data
+    changes, on a jump far down, and during a fling while the app's JavaScript is busy for 500 ms
+    (tests/bench/threads). For the last, the longest time between two frames while the list moves
+    is recorded: the React list waits for its rows, so it stalls instead of drawing blanks."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench"))
+    import lists  # noqa: E402
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "threads.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/threads/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/threads/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    a = App(bundle=bundle, size="900x700", n=8)
+
+    def press(name):
+        x, y = centre(a, name)
+        pointer("move", int(x), int(y))
+        pointer("click")
+
+    def recorded(step):
+        a.inspect.call("lists", record=True)
+        step()
+        a.inspect.idle(5)
+        return a.inspect.call("lists", record=False)
+
+    def blanks(rec):
+        out = {}
+        for lid in ("rlist", "tlist"):
+            fs = [f for f in rec["frames"] if any(x.get("id") == lid for x in f["lists"])]
+            out[lid] = {"frames": len(fs), "blank_frames": sum(1 for f in fs if any(x["empty"] for x in f["lists"] if x.get("id") == lid))}
+        return out
+
+    def stall(rec, lid, t0):
+        """The longest gap between drawn frames from the fling until the list stops moving."""
+        fs = [f for f in rec["frames"] if f["at"] >= t0]
+        moving = [i for i in range(1, len(fs)) if [x.get("offset") for x in fs[i]["lists"] if x.get("id") == lid] != [x.get("offset") for x in fs[i - 1]["lists"] if x.get("id") == lid]]
+        if not moving:
+            return None
+        span = fs[: moving[-1] + 1]
+        return round(max(b["at"] - p["at"] for p, b in zip(span, span[1:])), 1) if len(span) > 1 else None
+
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        seen = {}
+        press("lists")  # unmount both lists
+        time.sleep(0.6)
+        seen["mount"] = blanks(recorded(lambda: (press("lists"), time.sleep(1.0))))
+        seen["data"] = blanks(recorded(lambda: (press("data"), time.sleep(1.0))))
+
+        def jump():
+            for y in (150000, 3000, 240000):
+                a.inspect.call("scroll", id="rlist", y=y)
+                a.inspect.call("scroll", id="tlist", y=y)
+                time.sleep(0.6)
+        seen["jump"] = blanks(recorded(jump))
+        for lid in ("rlist", "tlist"):
+            box = {}
+
+            def busy_fling():
+                press("slow-500")
+                time.sleep(0.05)
+                x, y = centre(a, lid)
+                pointer("move", int(x), int(y))
+                box["t0"] = time.time() * 1000
+                pointer("swipe", 40, 6, 8)
+                time.sleep(2.5)
+            rec = recorded(busy_fling)
+            r = blanks(rec)[lid]
+            r["longest_stall_ms"] = stall(rec, lid, box["t0"])
+            r["waits"] = lists.stats_ms([w["ms"] for w in rec["waits"]])
+            seen[f"busy-fling-{lid}"] = r
+        total = sum(v["blank_frames"] for k, v in seen.items() if k.startswith("busy")) + sum(
+            v[l]["blank_frames"] for k, v in seen.items() if not k.startswith("busy") for l in ("rlist", "tlist"))
+        counted = sum(v["frames"] for k, v in seen.items() if k.startswith("busy")) + sum(
+            v[l]["frames"] for k, v in seen.items() if not k.startswith("busy") for l in ("rlist", "tlist"))
+        seen["model"] = os.environ.get("KIT_THREAD") or "worker"
+        check("no-async-load.no-blank-row", counted > 50 and total == 0, seen)
+        check("no-async-load.mounted-with-rows", seen["mount"]["rlist"]["frames"] > 0 and seen["mount"]["tlist"]["frames"] > 0, seen["mount"])
+    finally:
+        a.stop()
+
+
+def t_one_pass():
+    """One update in one pass (D76, docs/threads.md): a React update reaches the screen whole.
+    The fixture (tests/bench/onepass) steps 300 times; each step changes 500 boxes, replaces half
+    of a list and sets a marker from a layout effect (a second commit in the same task), while a
+    spinner keeps the renderer drawing at full rate. Every frame drawn meanwhile is recorded with
+    the props of some of those elements as the tree held them for that frame (the inspect request
+    `lists` with KIT_WATCH_NODES): no frame may show part of a step."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "onepass.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/onepass/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    boxes = ["b-0", "b-1", "b-250", "b-499"]
+    watch = boxes + ["marker", "ilast", "i-0", "i-74"]
+    a = App(bundle=bundle, size="900x700", n=7, env={"KIT_WATCH_NODES": ",".join(watch)})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        ins = a.inspect
+        ins.call("lists", record=True)
+        x, y = centre(a, "run")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        t = time.time()
+        while time.time() - t < 30:
+            time.sleep(0.25)
+            d = find(a.tree(), "done")
+            if d and str(d.get("label", "")).startswith("done") and d.get("label") != "done 0":
+                break
+        time.sleep(0.3)
+        rec = ins.call("lists", record=False)
+        num = lambda raw, p: next((int(v[1:]) for v in (raw or {}).values() if isinstance(v, str) and v[:1] == p and v[1:].isdigit()), None)
+        frames, partial, steps = 0, [], set()
+        for f in rec["frames"]:
+            w = f.get("watched") or {}
+            if not all(k in w for k in boxes + ["marker", "ilast"]):
+                continue
+            frames += 1
+            ps = [num(w[k], "p") for k in boxes + ["ilast"]]
+            m = num(w["marker"], "m")
+            s = ps[0]
+            steps.add(s)
+            odd = s is not None and s % 2 == 1
+            whole = len(set(ps)) == 1 and m == s and (("i-74" in w) == odd) and (("i-0" in w) == (not odd))
+            if not whole:
+                partial.append({"seq": f.get("seq"), "p": ps, "m": m, "i0": "i-0" in w, "i74": "i-74" in w})
+        seen = {"frames": frames, "steps_drawn": len(steps), "partial_frames": len(partial), "first_partial": partial[:5],
+                "frame_gap_ms": None}
+        ats = [f["at"] for f in rec["frames"]]
+        if len(ats) > 2:
+            gaps = sorted(b - a_ for a_, b in zip(ats, ats[1:]))
+            seen["frame_gap_ms"] = {"median": round(gaps[len(gaps) // 2], 1), "max": round(gaps[-1], 1)}
+        check("one-pass.exercised", frames >= 100 and len(steps) >= 50, seen)
+        check("one-pass.no-partial-frame", frames > 0 and not partial, seen)
+    finally:
+        a.stop()
+
+
+def t_scroll_record():
+    """The scroll recorder in the canvas, started as the owner starts it (dev mode on kit/ with
+    KIT_SCROLL_RECORD) with "Scrolling: compare" opened from the sidebar: a fling over each of its
+    three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
+    (`fr`), the three scrolling modes the window switched to over them (`mode`: own,
+    system-glide, platform) and every frame the window ended (`enc`) in the recording
+    (crates/backend-rune/src/scroll_record.rs). The display's refresh rate and present times
+    (`enc`'s `hz`, `pr`) are reported, not required: a headless session has neither; macOS
+    gives both."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "scroll-record")
+    KEYS = ("scroll-own", "scroll-system-glide", "scroll-platform")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    sock = os.path.join(run, "inspect.sock")
+    rec = os.path.join(run, "rec.jsonl")
+    env = dict(os.environ, KIT_SCROLL_RECORD=rec, KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"))
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", kit],
+                         cwd=kit, env=env, stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+
+    def nodes(n, acc):
+        for c in n if isinstance(n, list) else [n]:
+            acc.append(c)
+            nodes(c.get("children") or [], acc)
+        return acc
+    try:
+        entry = None
+        for _ in range(600):
+            try:
+                all_ = nodes(call("tree").get("ok") or [], [])
+                entry = next((n for n in all_ if str(n.get("id", "")).startswith("entry:") and (n.get("label") or "").endswith("Scrolling: compare")), None)
+                if entry:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        call("act", id=entry["id"], action="press")
+        lists = {}
+        for _ in range(100):
+            time.sleep(0.1)
+            try:
+                all_ = nodes(call("tree").get("ok") or [], [])
+            except Exception:
+                continue
+            lists = {k: next((n for n in all_ if str(n.get("id", "")).endswith(k)), None) for k in KEYS}
+            if all(lists.values()):
+                break
+        o = window_rect(p.pid)
+        for k, n in lists.items():
+            b = n["bounds"]
+            pointer("move", int(o["x"] + b[0] + b[2] / 2), int(o["y"] + b[1] + b[3] / 2))
+            time.sleep(0.3)
+            pointer("swipe", 20, 6, 8)
+            time.sleep(2.0)
+        time.sleep(0.5)
+        lines = [json.loads(l) for l in open(rec)] if os.path.exists(rec) else []
+        kinds = {}
+        for l in lines:
+            kinds[l["k"]] = kinds.get(l["k"], 0) + 1
+        both = [l for l in lines if l["k"] == "fr" and set(KEYS) <= set(l.get("y", {}))]
+        moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in KEYS}
+        modes = sorted({l.get("mode") for l in lines if l["k"] == "mode"} - {None})
+        hz = [l["hz"] for l in lines if l["k"] == "enc" and l.get("hz")]
+        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and modes == ["own", "platform", "system-glide"]
+              and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0)
+        check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_all": len(both), "moved": moved, "modes": modes, "hz": hz[-1] if hz else None,
+                                           "keys": [l["found"] for l in lines if l["k"] == "keys"][-1:]})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
+REDRAW_ENTRY = """import { entry } from "@rouge-kit/canvas";
+
+const ROWS = Array.from({ length: 40 }, (_, i) => i);
+
+export const Redraw = entry("Redraw", () => (
+  <view className="flex flex-col gap-2 h-64">
+    <text testID="redraw-version" className="text-sm">Version 1</text>
+    <scroll testID="redraw-list" className="grow min-h-0">
+      <view className="flex flex-col">
+        {ROWS.map((i) => <text key={i} className="h-7 text-sm">Row {i}</text>)}
+      </view>
+    </scroll>
+  </view>
+), { size: [240, 300] });
+"""
+
+
+def t_redraw():
+    """Changes reach the screen with no input: in the canvas's real window (on macOS opened
+    behind, never clicked, as open-mac --background does), an inspect scroll is drawn within three
+    frames and 250 ms, and a hot update of the shown entry is in the committed tree (which only a
+    frame commits) within 2 s of the save. Runs on Linux in the sway session and on macOS as is.
+    On macOS a window covered whole draws nothing until it is uncovered, then at once."""
+    import shutil, signal, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "redraw")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    # Not under tests/ (dev mode does not watch it); inside kit/ so the entry resolves the
+    # workspace's packages; build/ is ignored by git.
+    os.makedirs(os.path.join(kit, "build"), exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="redraw-", dir=os.path.join(kit, "build"))
+    src = os.path.join(scratch, "redraw.canvas.tsx")
+    open(src, "w").write(REDRAW_ENTRY)
+    sock = os.path.join(run, "inspect.sock")
+    rec = os.path.join(run, "rec.jsonl")
+    env = dict(os.environ, KIT_SCROLL_RECORD=rec, KIT_SCROLL_RECORD_KEYS="redraw-list", KIT_CANVAS_DARK="0", KIT_INSPECT=sock,
+               RUNE_OPEN_INACTIVE="1", XDG_STATE_HOME=os.path.join(run, "state"))
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", scratch],
+                         cwd=kit, env=env, stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+
+    def nodes():
+        acc, stack = [], [call("tree").get("ok") or []]
+        while stack:
+            n = stack.pop()
+            for c in n if isinstance(n, list) else [n]:
+                acc.append(c)
+                stack.append(c.get("children") or [])
+        return acc
+
+    def lines(k):
+        return [json.loads(l) for l in open(rec) if f'"k":"{k}"' in l] if os.path.exists(rec) else []
+    seen = {}
+    try:
+        entry = None
+        for _ in range(600):
+            try:
+                entry = next((n for n in nodes() if str(n.get("id", "")).startswith("entry:") and (n.get("label") or "").endswith("Redraw")), None)
+                if entry:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        call("act", id=entry["id"], action="press")
+        for _ in range(100):
+            if any(n.get("id") == "redraw-list" for n in nodes()):
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        # An inspect scroll: drawn within three frames.
+        enc0 = max((e["seq"] for e in lines("enc")), default=0)
+        t0 = time.time()
+        call("scroll", id="redraw-list", y=40.0)
+        fr = None
+        while time.time() - t0 < 2.0 and not fr:
+            fr = next((f for f in lines("fr") if f["enc"] > enc0 and f["y"].get("redraw-list") == 40.0), None)
+            time.sleep(0.01)
+        seen["scroll"] = {"ms": round((time.time() - t0) * 1000), "frames": fr["enc"] - enc0 if fr else None}
+        # A hot update: in the committed tree within 2 s of the save.
+        open(src, "w").write(REDRAW_ENTRY.replace("Version 1", "Version 2"))
+        t0 = time.time()
+        shown = False
+        while time.time() - t0 < 5.0 and not shown:
+            try:
+                shown = any((n.get("label") or "") == "Version 2" for n in nodes())
+            except Exception:
+                pass
+            time.sleep(0.02)
+        seen["hot_update"] = {"ms": round((time.time() - t0) * 1000) if shown else None}
+        log = open(os.path.join(run, "canvas.log")).read()
+        seen["hmr"] = [json.loads(l).get("saveToFrameMs") for l in log.splitlines() if '"hmr"' in l and l.startswith("{")]
+        ok = (seen["scroll"]["frames"] is not None and seen["scroll"]["frames"] <= 3 and seen["scroll"]["ms"] <= 250
+              and seen["hot_update"]["ms"] is not None and seen["hot_update"]["ms"] <= 2000)
+        check("canvas.redraw", ok, seen)
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def t_scroll_replay():
+    """Our scrolling physics against AppKit's, gesture by gesture: each fixture in
+    tests/data/scroll holds the scroll events an NSScrollView received for a gesture and the
+    offsets it drew (tests/bench/scroll_fixture.py, docs/scrolling.md). The same events go
+    through our physics headless (crates/backend-rune/examples/scroll_trace.rs, KIT_SCROLL_TRACE
+    or target/release/examples/scroll_trace). AppKit draws 20 ms behind its events (measured on
+    a drag, APPKIT_LAG) and in whole points at scale 1 (an offset rounded towards zero), so at
+    every frame it drew after the fingers lifted, ours (aligned within a frame of that lag) must
+    round to what it drew within half a point, with the same resting place within half a point
+    and the deepest stretch within a point.
+
+    A fixture with "mode": "system-glide" goes through the platform's glide with our edges (the
+    system's momentum events followed): there the frames compared are those from the moment the
+    glide crosses the end (each side's own; the momentum AppKit is sent in the VM is scripted, and
+    AppKit glides farther than it, so the fixture's start puts the end where the events arrive at
+    the speed AppKit arrived at), for the stretch and return AppKit draws there. A fixture with
+    "expect" instead of AppKit's frames states where ours must rest and how deep it may stretch."""
+    import glob, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
+    if not os.path.exists(tool):
+        check("scroll.replay", False, {"error": f"no {tool}: cargo build --release -p kit-backend-rune --example scroll_trace"})
+        return
+    lead = 0.1  # scroll_trace posts the first event 0.1 s into its trace
+    APPKIT_LAG = 0.020
+
+    def ours_at(s, t):
+        t += lead
+        for i in range(1, len(s)):
+            if s[i][0] >= t:
+                (t0, y0), (t1, y1) = s[i - 1], s[i]
+                return y0 + (y1 - y0) * (t - t0) / (t1 - t0) if t1 > t0 else y1
+        return s[-1][1]
+
+    for path in sorted(glob.glob(os.path.join(kit, "tests", "data", "scroll", "*.json"))):
+        fx = json.load(open(path))
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": fx["name"], "start": fx["start"], "events": fx["events"]}, f)
+        mode = fx.get("mode", "own")
+        r = subprocess.run([tool, f.name, "120"], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE=mode))
+        os.unlink(f.name)
+        s = json.loads(r.stdout)["samples"]
+        if "expect" in fx:
+            # No AppKit recording: what the mode must do (where it rests, how deep it stretches).
+            want = fx["expect"]
+            got = {"end": round(s[-1][1], 2), "stretch": round(min(0, min(y for _, y in s)), 2)}
+            ok = abs(got["end"] - want["end"]) <= 0.5 and abs(got["stretch"] - want["stretch"]) <= 1.0
+            check(f"scroll.replay.{fx['name']}", ok, {"mode": mode, "ours": got, "expected": want})
+            continue
+        ak = fx["appkit"]
+        # Compared after the fingers lift; a mouse wheel has no fingers, so every frame.
+        lift = max((e["t"] for e in fx["events"] if e["phase"] in (4, 8)), default=0.0)
+        def off(y, v):
+            # How far ours (v) is from the interval of true offsets AppKit's whole point y shows.
+            lo, hi = (y - 1, y) if y <= 0 else (y, y + 1)
+            if y == 0:
+                lo, hi = -1, 1
+            return 0.0 if lo - 0.5 < v <= hi + 0.5 else (v - hi if v > hi else v - lo)
+        # The shape, not the latency: the best alignment within a frame of AppKit's lag (each
+        # side's own frame timing moves its curve by up to a frame; latency is measured apart).
+        base, since = APPKIT_LAG, lift
+        if mode == "system-glide":
+            ak_cross = next((t for t, y in ak if t >= lift and y <= 0), None)
+            our_cross = next((t - lead for t, y in s if t - lead >= lift and y <= 0), None)
+            if ak_cross is not None and our_cross is not None:
+                base, since = ak_cross - our_cross, ak_cross
+            else:
+                since = float("inf")  # no crossing on one side: resting place and stretch only
+        best = None
+        for shift in (base + k / 1000 for k in range(-17, 18)):
+            after = [(t, y, ours_at(s, t - shift)) for t, y in ak if t >= since]
+            w = max(after, key=lambda x: abs(off(x[1], x[2]))) if after else None
+            score = sum(abs(off(y, v)) for _, y, v in after)
+            if best is None or score < best[0]:
+                best = (score, w, shift)
+        worst = best[1]
+        end_diff = s[-1][1] - ak[-1][1]
+        stretch_ak = min(0, min(y for _, y in ak))
+        stretch_ours = min(0, min(y for _, y in s))
+        ok = abs(end_diff) <= 0.5 and abs(stretch_ours - stretch_ak) <= 1.0 and (worst is None or off(worst[1], worst[2]) == 0.0)
+        check(f"scroll.replay.{fx['name']}", ok, {"mode": mode,
+            "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
+            "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
+            "aligned_ms": round(best[2] * 1000)})
+
+
+def frame_work(path):
+    """Where each frame's time went while a list moved, from the renderer's frame log (written
+    only by a native module built with the `frame-profile` feature; None without one): per burst
+    of frames (split at gaps over 400 ms; bursts under 10 frames skipped), the frame's total work
+    and its painting stages, median and slowest, in ms."""
+    if not os.path.exists(path):
+        return None
+    fr = []
+    for line in open(path):
+        try:
+            f = json.loads(line)
+        except ValueError:
+            continue
+        if "t" in f and "total" in f:
+            fr.append(f)
+    ms = lambda v: (v or 0) / 1e6
+    bursts, cur = [], []
+    for f in fr:
+        end = ms(f["t"]) + ms(f["total"])
+        if cur and end - cur[-1][0] > 400:
+            bursts.append(cur); cur = []
+        cur.append((end, f))
+    if cur:
+        bursts.append(cur)
+    out = []
+    for b in bursts:
+        if len(b) < 10:
+            continue
+        row = {"frames": len(b)}
+        for k in ("total", "paint", "upload", "encode", "submit", "acquire", "present", "layout", "commit"):
+            v = sorted(ms(f.get(k)) for _, f in b)
+            row[k] = [round(v[len(v) // 2], 1), round(v[-1], 1)]
+        row["over_budget"] = sum(1 for _, f in b if ms(f.get("total")) > 1000 / 60)
+        out.append(row)
+    return out
+
+
+def group_cpu(pgid):
+    """Linux: CPU time (ms) of every thread of the processes in a process group, by thread name
+    (summed over threads of the same name); {} elsewhere."""
+    out = {}
+    if not os.path.isdir("/proc"):
+        return out
+    hz = os.sysconf("SC_CLK_TCK")
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            st = open(f"/proc/{pid}/stat").read()
+            if int(st.rsplit(")", 1)[1].split()[2]) != pgid:
+                continue
+            for tid in os.listdir(f"/proc/{pid}/task"):
+                t = open(f"/proc/{pid}/task/{tid}/stat").read()
+                name = t[t.index("(") + 1:t.rindex(")")]
+                f = t.rsplit(")", 1)[1].split()
+                out[name] = out.get(name, 0) + (int(f[11]) + int(f[12])) * 1000 / hz
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
+def t_sidebar():
+    """Scrolling the canvas's sidebar with the pointer resting on its rows (the owner's report of
+    missed frames): two flings of the entry list, down and back, in dev mode on kit/. Scrolling
+    is the drawing thread's alone: no event reaches JavaScript and no batch comes back while the
+    list moves (KIT_TRACE's trace-in and trace-batch lines). Frames drawn against due at 60 Hz
+    (the inspect frame counter, read every 5 ms) are reported, not required: they depend on the
+    machine (the Linux build machine paints on the CPU; the macOS test VM missed 0 to 2 of about
+    125 per fling, idle or loaded). On Linux each fling also reports its threads' CPU time, and
+    per frame drawn, and the test session's compositor's; with a native module built with `frame-profile` on the GPU painter,
+    frame_work says how long each frame's work took by stage (frame_work(); the CPU painter
+    writes no frame log)."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "sidebar")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    sock = os.path.join(run, "inspect.sock")
+    frames_log = os.path.join(run, "frames.jsonl")
+    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"),
+               RUNE_FRAME_LOG=frames_log)
+    logp = os.path.join(run, "canvas.log")
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", kit],
+                         cwd=kit, env=env, stdout=open(logp, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+
+    class A:  # what kitapp.centre needs
+        pass
+    a = A(); a.p = p
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+    try:
+        tree = None
+        for _ in range(600):
+            try:
+                tree = call("tree").get("ok")
+                if tree and re.search(r"\d+ of \d+ entries", json.dumps(tree)):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        list_node = find(tree, "canvas-list")
+        o = window_rect(p.pid)
+        b = list_node["bounds"]
+        x, y = o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
+        pointer("move", int(x), int(y))
+        time.sleep(1.0)
+        before = open(logp).read().count("\n")
+        samples, late, flings = [], [], []
+        # The test session's compositor (tests/lib/session.sh), its own process group.
+        try:
+            compositor = int(open(os.path.join(os.environ.get("SESS_STATE", ""), "sway.pid")).read())
+        except (OSError, ValueError):
+            compositor = None
+        for px in (20, -20):
+            t0 = time.time()
+            cpu0 = group_cpu(p.pid)
+            comp0 = sum(group_cpu(compositor).values()) if compositor else 0
+            pointer("swipe", px, 6, 8)
+            s = []
+            while time.time() - t0 < 2.5:
+                s.append((time.time(), call("frames")["ok"]))
+                time.sleep(0.005)
+            # The motion: from the first frame after the swipe to the last one.
+            moving = [s[i] for i in range(1, len(s)) if s[i][1] != s[i - 1][1]]
+            if len(moving) < 2:
+                flings.append({"frames": len(moving)}); continue
+            span = moving[-1][0] - moving[0][0]
+            drawn = moving[-1][1] - moving[0][1]
+            due = round(span * 60)
+            gaps = [moving[i][0] - moving[i - 1][0] for i in range(1, len(moving))]
+            cpu = group_cpu(p.pid)
+            busy = sorted(((round(v - cpu0.get(k, 0)), k) for k, v in cpu.items()), reverse=True)
+            fling = {"drawn": drawn, "due": due, "ms": round(span * 1000), "longest_gap_ms": round(max(gaps) * 1000, 1)}
+            if busy:
+                # The 2.5 s window's CPU by thread (the fling and its tail), and per frame drawn.
+                fling["cpu_ms_by_thread"] = {k: v for v, k in busy[:5] if v > 0}
+                fling["cpu_ms_per_frame"] = {k: round(v / max(drawn, 1), 1) for v, k in busy[:3] if v > 0}
+            if compositor:
+                fling["compositor_cpu_ms"] = round(sum(group_cpu(compositor).values()) - comp0)
+            flings.append(fling)
+            time.sleep(0.5)
+        lines = open(logp).read().splitlines()[before:]
+        js = [l for l in lines if '"trace-in"' in l or '"trace-batch"' in l]
+        ok = all(f.get("drawn", 0) >= 10 for f in flings) and not js
+        check("canvas.sidebar-scroll", ok, {"flings": flings, "frame_work": frame_work(frames_log), "javascript": js[:5], "load": loadavg()})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
+TESTS = {"sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,lists,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,sidebar,scroll-replay,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

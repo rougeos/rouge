@@ -51,6 +51,18 @@ EOF
   # A persistent virtual pointer (vinput) and a held virtual keyboard, so the
   # seat keeps both capabilities: the headless backend has no input devices of its own.
   export WAYLAND_DISPLAY=$sock
+  # A vinput older than its source lacks the newer commands (a stale one makes swipes do
+  # nothing, and the list checks fail for no reason of their own): rebuild the workspace's own,
+  # warn about one named with KIT_VINPUT.
+  src=$root/tests/tools/vinput
+  if [ ! -x "$vinput" ] || [ -n "$(find "$src/src" "$src/Cargo.toml" -newer "$vinput" 2>/dev/null | head -1)" ]; then
+    if [ -z "${KIT_VINPUT:-}" ]; then
+      echo "session: vinput is missing or older than its source; building it" >&2
+      (cd "$root" && CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} nice -n 10 cargo build -q --release -p vinput) >&2 || { echo "session: vinput did not build" >&2; exit 1; }
+    else
+      echo "session: warning: $vinput is older than tests/tools/vinput; rebuild it" >&2
+    fi
+  fi
   mkfifo "$state/vinput"
   lw=$(awk "BEGIN{printf \"%d\", $resw/$scale}"); lh=$(awk "BEGIN{printf \"%d\", $resh/$scale}")
   setsid "$vinput" "$state/vinput" "$lw" "$lh" >"$state/vinput.log" 2>&1 </dev/null &

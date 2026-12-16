@@ -1,0 +1,19 @@
+# TEST IMAGE ONLY (spec 22): the journal's directory on disk. /var is in
+# memory on this image; /var/log/journal is bound to a directory on the
+# machine's subvolume (@machine, not encrypted) before journald moves its
+# log there. The product image keeps the journal in memory (spec 04
+# section 4.3).
+[Unit]
+Description=TEST IMAGE: keep the journal on the machine's subvolume
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/rouge/machine
+Before=systemd-journal-flush.service
+ConditionPathIsMountPoint=/var/lib/rouge/machine
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'mkdir -p /var/lib/rouge/machine/test-journal /var/log/journal && mount --bind /var/lib/rouge/machine/test-journal /var/log/journal'
+
+[Install]
+WantedBy=systemd-journal-flush.service

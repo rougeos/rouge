@@ -27,13 +27,13 @@ pub struct WindowSpec {
     pub backend_args: Vec<String>,
     /// Whose behaviour the window follows where a platform has its own (scrolling, text
     /// rasterisation, pop-up menus). Our OS's behaviour by default, on every platform.
-    pub platform: PlatformBehaviour,
+    pub platform: PlatformBehavior,
 }
 
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,
 /// drawn and computed by the renderer) or the host platform's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Behaviour {
+pub enum Behavior {
     /// Ours: the same on every platform, as on our OS.
     #[default]
     Own,
@@ -41,32 +41,32 @@ pub enum Behaviour {
     Platform,
 }
 
-impl Behaviour {
-    fn parse(v: &str) -> Option<Behaviour> {
+impl Behavior {
+    fn parse(v: &str) -> Option<Behavior> {
         match v.trim() {
-            "own" => Some(Behaviour::Own),
-            "platform" | "native" => Some(Behaviour::Platform),
+            "own" => Some(Behavior::Own),
+            "platform" | "native" => Some(Behavior::Platform),
             _ => None,
         }
     }
 }
 
 /// Where a host platform (macOS today) would otherwise substitute its own behaviour for ours.
-/// On our OS both choices are the same thing. Defaults: all [`Behaviour::Own`], so a preview on
+/// On our OS both choices are the same thing. Defaults: all [`Behavior::Own`], so a preview on
 /// another platform shows what our OS shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PlatformBehaviour {
+pub struct PlatformBehavior {
     /// Trackpad scrolling. Own: the momentum after the fingers lift and the elastic edges are
     /// computed from the raw finger deltas, and the platform's momentum events are ignored.
     /// Platform: the platform's momentum drives the coasting (on macOS: AppKit's, and the
     /// offset stops dead at the ends).
-    pub scrolling: Behaviour,
+    pub scrolling: Behavior,
     /// How glyphs are rasterised. Own: our OS's rasteriser and weights. Platform: the
     /// platform's look (on macOS: CoreText's font smoothing, reproduced).
-    pub text: Behaviour,
+    pub text: Behavior,
     /// Pop-up and context menus the renderer would open by itself (a text field's menu).
     /// Own: none open, as on our OS until the framework draws its own. Platform: native menus.
-    pub menus: Behaviour,
+    pub menus: Behavior,
     /// How touch and trackpad scrolling moves when the renderer computes it (Own scrolling, and
     /// touchscreens everywhere): the stretch past an end, the return to it, the momentum.
     pub scroll_physics: ScrollPhysics,
@@ -83,17 +83,17 @@ pub enum ScrollPhysics {
     Renderer,
 }
 
-impl PlatformBehaviour {
+impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_SCROLLING`, `KIT_PLATFORM_TEXT` and
     /// `KIT_PLATFORM_MENUS`, each `own` (the default) or `platform`, and `KIT_SCROLL_PHYSICS`,
     /// `classic` (the default) or `renderer`.
-    pub fn from_env() -> PlatformBehaviour {
+    pub fn from_env() -> PlatformBehavior {
         let get = |k: &str| match std::env::var(k) {
-            Ok(v) => Behaviour::parse(&v).unwrap_or_else(|| {
+            Ok(v) => Behavior::parse(&v).unwrap_or_else(|| {
                 eprintln!("kit: {k}={v}: expected `own` or `platform`; using `own`");
-                Behaviour::Own
+                Behavior::Own
             }),
-            Err(_) => Behaviour::Own,
+            Err(_) => Behavior::Own,
         };
         let scroll_physics = match std::env::var("KIT_SCROLL_PHYSICS").as_deref() {
             Err(_) | Ok("classic") => ScrollPhysics::Classic,
@@ -103,7 +103,7 @@ impl PlatformBehaviour {
                 ScrollPhysics::Classic
             }
         };
-        PlatformBehaviour {
+        PlatformBehavior {
             scrolling: get("KIT_PLATFORM_SCROLLING"),
             text: get("KIT_PLATFORM_TEXT"),
             menus: get("KIT_PLATFORM_MENUS"),

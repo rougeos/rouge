@@ -33,7 +33,7 @@ let notifyNext = false;
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
 
-export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
+export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
 const presentedWaiters = new Map<number, (ms: number) => void>();
 const commitListeners = new Set<(seq: number) => void>();
 
@@ -61,7 +61,7 @@ let instantDepth = 0;
 
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
- * The commit happens before `instantly` returns.
+ * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
  */
 export function instantly<T>(fn: () => T): T {
   instantDepth++;
@@ -75,27 +75,83 @@ export function instantly<T>(fn: () => T): T {
 // Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
 // them, even with no ops, so the waiting frame learns at once that nothing more is coming.
 let answering: number | undefined;
-// Diagnostics for list measurements (KIT_LIST_TRACE=1): when the range and rows events this batch
-// answers reached JavaScript, and when the commit began, as wall-clock milliseconds.
-const tracing = !!process.env.KIT_LIST_TRACE;
-let trace: { ranges: number[][]; rows: number[][]; commitStart?: number } | undefined;
+// Diagnostics (KIT_TRACE=1): each batch carries `trace`, what led to it as wall-clock
+// milliseconds: the range and rows events it answers (list measurements, docs/lists.md), the press
+// or key that caused it (`event`), when the commit began and when it was flushed; the backend keeps
+// them with what it measures itself. A batch caused by a press or key also asks to be told when it
+// reaches the screen, and then logs one line with its stages on this thread
+// (`{"event":"trace", ...}`, read by tests/bench/switch.py).
+const tracing = !!process.env.KIT_TRACE;
+// The same stages for every press or key, given to a recorder (the canvas's switch recorder,
+// apps/canvas/src/recorder.ts) without the log lines; set with `recordInputs`.
+export interface InputTiming {
+  t: string; at: number; seq: number; handlerMs: number; renderMs: number; commitMs: number; encodeMs: number; applyMs: number;
+  ops: number; bytes: number; presentedMs: number; totalMs: number;
+}
+let inputRecorder: ((t: InputTiming) => void) | null = null;
+export function recordInputs(fn: ((t: InputTiming) => void) | null) {
+  inputRecorder = fn;
+}
+const timingInputs = () => tracing || inputRecorder !== null;
+type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
+let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
+const tracer = () => (trace ??= { ranges: [], rows: [] });
+
+// One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
+// batch, at the end of the task. A layout effect that sets state (measure, then update) makes
+// React commit a second time before the task ends; sent as it came, the first commit could be
+// drawn without the second. A batch animates only if every commit in it does.
+let pendingAnimate: boolean | undefined;
+let flushQueued = false;
+function commitDone() {
+  const animate = committed && instantDepth === 0;
+  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
+  scheduleFlush();
+}
+function scheduleFlush() {
+  if (flushQueued) return;
+  flushQueued = true;
+  queueMicrotask(() => {
+    flushQueued = false;
+    flush();
+  });
+}
 
 function flush(force = false) {
   if (ops.length === 0 && !(force && answering !== undefined)) return;
   seq++;
   const t0 = performance.now();
-  const animate = committed && instantDepth === 0;
+  const animate = pendingAnimate ?? (committed && instantDepth === 0);
+  pendingAnimate = undefined;
   committed = true;
+  const traced = trace;
+  if (traced?.event) notifyNext = true;
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
-  if (trace) msg.trace = { ...trace, flushed: wall() };
+  if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   answering = undefined;
   trace = undefined;
   const batch = JSON.stringify(msg);
+  const tEncoded = performance.now();
   notifyNext = false;
   host.apply(batch);
   const dt = performance.now() - t0;
+  if (traced?.event) {
+    const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
+    const line = {
+      event: "trace", seq: s, t: e.t, at: e.at, handlerMs: e.handlerEnd - e.at, renderMs: start - e.handlerEnd,
+      commitMs: performance.timeOrigin + performance.now() - start, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded,
+      ops: ops.length, bytes: batch.length,
+    };
+    presentedWaiters.set(s, (ms) => {
+      const full = { ...line, presentedMs: ms, totalMs: ms - e.at };
+      if (tracing) log(JSON.stringify(full));
+      inputRecorder?.(full);
+    });
+  } else if (tracing) {
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+  }
   stats.commits++;
   stats.ops += ops.length;
   stats.bytes += batch.length;
@@ -113,15 +169,19 @@ function flush(force = false) {
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
-  ["onKeyDown", 512],
+  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048],
 ];
 
-export function toWire(type: string, p: Props): Props {
+/** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
+export function toWire(type: string, p: Props, share = false): Props {
   const w: Props = {};
   let ev = 0;
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
   if (ev) w.ev = ev;
-  if (p.tw) w.tw = p.tw;
+  if (p.tw) {
+    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    else w.tw = p.tw;
+  }
   if (p.style) w.style = p.style;
   const id = p.testID ?? p.id;
   if (id != null) w.id = String(id);
@@ -129,7 +189,8 @@ export function toWire(type: string, p: Props): Props {
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
   const checked = p["aria-checked"] ?? p.checked;
-  if (checked != null) w.checked = !!checked;
+  if (checked === "mixed") { w.checked = true; w.mixed = true; }
+  else if (checked != null) w.checked = !!checked;
   if (p.disabled || p["aria-disabled"]) w.disabled = true;
   if (p.focusable != null) w.focusable = !!p.focusable;
   // Component states: they select the style's state variants and are reported to assistive
@@ -143,8 +204,10 @@ export function toWire(type: string, p: Props): Props {
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;
+  if (p.cancelAction) w.cancel_action = true;
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
+  if (p.overlay) w.overlay = p.overlay;
   if (type === "text") {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
@@ -156,7 +219,10 @@ export function toWire(type: string, p: Props): Props {
     if (p.autoFocus) w.autofocus = true;
   }
   if (type === "icon") {
-    if (p.glyph) w.glyph = p.glyph;
+    if (p.glyph) {
+      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      else w.glyph = p.glyph;
+    }
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
@@ -174,6 +240,34 @@ export function toWire(type: string, p: Props): Props {
   if (process.env.NODE_ENV !== "production" && (p.__kitSrc || p.__kitUse)) w.src = srcOf(p.__kitSrc ?? null, p.__kitUse ?? null);
   return w;
 }
+
+// Shared styles (docs/protocol.md, "Shared styles and glyphs"): each distinct resolved style is sent once,
+// as ["st", id, tw], in the batch that first uses it and ahead of that element; elements carry
+// `tws: id`. An id names one content for the life of this thread: a style whose content changes
+// (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
+// inline (they are sent once per list anyway).
+// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+function sharer(op: string): (value: object) => number {
+  const byObject = new WeakMap<object, number>();
+  const byJson = new Map<string, number>();
+  let next = 1;
+  return (value) => {
+    let id = byObject.get(value);
+    if (id === undefined) {
+      const json = JSON.stringify(value);
+      id = byJson.get(json);
+      if (id === undefined) {
+        id = next++;
+        byJson.set(json, id);
+        ops.push([op, id, value]);
+      }
+      byObject.set(value, id);
+    }
+    return id;
+  };
+}
+const styleId = sharer("st");
+const glyphId = sharer("gl");
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
 const srcs = new Map<unknown, Map<unknown, Props>>();
@@ -250,12 +344,17 @@ function dispatch(json: string) {
   }
   if (m.t === "closed") process.exit(0);
   if (m.t === "error") return log("[react] host error:", m.message);
+  // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
+  // that must not reach it (scrolling) to none.
+  if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
+    const at = wall();
     try {
       const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
       for (const l of [...keyListeners]) l(e);
+      if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
     } finally {
@@ -302,16 +401,18 @@ function dispatch(json: string) {
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
+      case "dismiss": p.onDismiss?.(); break;
+      case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
       case "row": p.onRowAction?.(m.key, m.action); break;
       case "range":
-        if (tracing) (trace ??= { ranges: [], rows: [] }).ranges.push([m.first, m.last, wall()]);
+        if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
         instantly(() => p.onRange?.(m.first, m.last));
         break;
       case "rows": {
         // A frame is waiting for these rows: render them now, synchronously and without
         // motion, ahead of anything scheduled, and answer even if nothing changed (the rows
         // may be in a batch in flight).
-        if (tracing) (trace ??= { ranges: [], rows: [] }).rows.push([m.req, m.first, m.last, wall()]);
+        if (tracing) tracer().rows.push([m.req, m.first, m.last, wall()]);
         answering = Math.max(answering ?? 0, m.req);
         instantly(() => (p.onRows ?? p.onRange)?.(m.first, m.last));
         flush(true);
@@ -325,6 +426,7 @@ function dispatch(json: string) {
   } finally {
     currentPriority = prev;
     const dt = performance.now() - t0;
+    if (timingInputs() && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
     stats.events++;
     stats.handlerMs += dt;
     stats.lastHandlerMs = dt;
@@ -338,7 +440,7 @@ function create(type: string, props: Props): HostNode {
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
-  node.wire = toWire(type, props);
+  node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
     node.nativeValue = props.value ?? props.defaultValue ?? "";
@@ -398,11 +500,12 @@ const hostConfig: any = {
   getPublicInstance: (i: Instance) => i,
   prepareForCommit: () => {
     commitStart = performance.now();
+    stats.lastCommitAt = commitStart;
     if (trace) trace.commitStart = performance.timeOrigin + commitStart;
     return null;
   },
   resetAfterCommit: () => {
-    flush();
+    commitDone();
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
@@ -436,7 +539,7 @@ const hostConfig: any = {
     ops.push(["t", node.id, text]);
   },
   commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
-    const wire = toWire(type, next);
+    const wire = toWire(type, next, true);
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
     const prevItems = node.props.items;
@@ -519,6 +622,6 @@ export const native = {
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   value: (name: string) => request<number | null>({ op: "value", name }),
-  focus: (n: HostNode) => { ops.push(["f", n.id]); flush(); },
-  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); flush(); },
+  focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
+  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
 };

@@ -1,11 +1,13 @@
 //! The Node-API module Node loads (napi-rs): the protocol's calls over the core and a backend.
 //!
-//! Process model (specs/13-app-framework.md, section 4): the launcher calls `run` on Node's
-//! main thread, where the backend's drawing loop blocks until the window closes, and the app's
-//! JavaScript runs in a worker thread that calls `connect` and then `apply` once per commit.
-//! On Linux, with the backend built against the patched renderer, `runOnThread` starts the
-//! drawing loop on a thread of the backend's own instead, so the app's JavaScript can stay on
-//! the main thread and the process has one JavaScript context, not two.
+//! Process model (specs/13-app-framework.md, section 4). The default: the launcher calls
+//! `runHere` on Node's main thread, the backend's drawing loop runs there, and the app's
+//! JavaScript runs on the same thread, Node's event loop run from inside the drawing loop
+//! (`here.rs`). The worker model, on request: the launcher calls `run` on the main thread,
+//! where the drawing loop blocks until the window closes, and the app's JavaScript runs in a
+//! worker thread that calls `connect` and then `apply` once per commit. On Linux, with the
+//! backend built against the patched renderer, `runOnThread` starts the drawing loop on a
+//! thread of the backend's own instead (the single-context variant, kept for comparison).
 //!
 //! Batches and requests are decoded here, on the JavaScript thread, so the drawing thread never
 //! parses JSON; events are encoded on the drawing thread and handed to JavaScript through a
@@ -17,14 +19,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use kit_core::backend::{Backend, Fonts, PlatformBehaviour, WindowSpec};
-use kit_core::protocol::{Event, Request, decode_batch};
+use kit_core::backend::{Backend, Fonts, PlatformBehavior, WindowSpec};
+use kit_core::protocol::{Event, Request, decode_batch_with};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 #[cfg(feature = "web")]
 mod web;
+mod here;
 
 /// The backend this module is built with: the one place that chooses it.
 fn backend() -> &'static impl Backend {
@@ -39,7 +42,7 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
         fonts: Fonts::from_env(),
         backend_args: args,
-        platform: PlatformBehaviour::from_env(),
+        platform: PlatformBehavior::from_env(),
     }
 }
 
@@ -58,11 +61,33 @@ pub fn run_on_thread(title: String, width: f64, height: f64, args: Vec<String>) 
     backend().run_detached(window(title, width, height, args)).map_err(Error::from_reason)
 }
 
+/// Main thread, while the main script runs: open the window and run the drawing loop here, with
+/// the app's JavaScript on this same thread (`here.rs`). `start` loads the app once the window
+/// exists; `drain` runs pending ticks and promise reactions (`process._tickCallback`). Blocks
+/// until the window closes.
+#[napi]
+pub fn run_here(env: Env, title: String, width: f64, height: f64, args: Vec<String>, start: Function<(), ()>, drain: Function<(), ()>) -> Result<()> {
+    let w = window(title, width, height, args);
+    here::run_here(env.raw(), start.value().value, drain.value().value, move || backend().run(w)).map_err(Error::from_reason)
+}
+
+pub(crate) fn backend_ready(t: Duration) -> std::result::Result<(), String> {
+    backend().wait_ready(t)
+}
+
+pub(crate) fn post_ui() -> kit_core::surface::PostUi {
+    backend().post_ui().expect("the backend runs tasks on its thread")
+}
+
 type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
 
 /// JavaScript thread: register the event callback and wait (up to 10 s) for the window.
 #[napi]
-pub fn connect(on_event: Function<String, ()>) -> Result<()> {
+pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
+    if here::connect(env.raw(), on_event.value().value) {
+        backend().set_sink(Arc::new(|e: Event| here::deliver(e.encode())));
+        return Ok(());
+    }
     interactive_thread();
     let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
     backend().set_sink(Arc::new(move |e: Event| {
@@ -75,7 +100,12 @@ pub fn connect(on_event: Function<String, ()>) -> Result<()> {
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    let b = decode_batch(&batch).map_err(Error::from_reason)?;
+    // The shared styles of the interface on this thread (kit_core::styles): one table per
+    // JavaScript thread, so a worker started again begins with an empty one.
+    thread_local! {
+        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+    }
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
     Ok(n)

@@ -19,6 +19,11 @@ The backend lays out a list of `count` rows of an estimated height and builds th
 mounts, by index, during layout, on the drawing thread: the visible rows and up to two
 viewports either side, filled in over a few frames. Scrolling never runs the app's view.
 
+Choosing between the two lists comes down to one trade. A React list waits for the app's rows,
+so it stalls while the app is busy. In the `no-async-load` check, a fling during a 500 ms
+handler stalled it for about 350 ms (348 to 367 ms), with no blank row. A template list keeps
+scrolling meanwhile: its longest gap between frames in the same fling was 47 ms.
+
 ### A React list: rows waited for
 
 1. **Ahead of time.** When the visible rows change, the core sends `range`. `<VirtualList>` keeps
@@ -26,6 +31,11 @@ viewports either side, filled in over a few frames. Scrolling never runs the app
    in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
    come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up
    to about 0.25 MB (JavaScript, the core and the renderer together), hence the cap.
+   Measured with `tests/bench/lists.py --cap N` (`KIT_VLIST_MAX`, 0 for none) at 800x600, load
+   about 2, two runs each: 200, 400 and 600 rows give the same frame work within noise (jump
+   14 to 24 ms median, glide p95 23 to 41 ms); 800 and no cap add waits of 220 to 340 ms on a
+   jump or glide, when a large band is rendered at once, and no cap holds about 600 MB against
+   about 200 to 250 MB for 200 rows. 200 is kept: the least memory, no cost in frame work.
 2. **On demand.** When layout needs a row the core lacks, the frame does not draw an empty slot.
    The backend sends `rows` (`id`, `first`, `last`, `req`) for a viewport and a half past the row
    in the direction it lies and half a viewport behind it, and blocks the drawing thread until
@@ -38,9 +48,14 @@ viewports either side, filled in over a few frames. Scrolling never runs the app
    applied to the real tree before the next frame, as always, and the small tree is dropped.
    A row built this way has the same key as it will have in the real tree, so it is not built
    again.
-4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default; a proposal,
-   see "Open"), the list stops waiting, shows the slots empty, logs it, and waits again once the
-   interface answers. Without it a script stuck in a loop would freeze the whole window.
+4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default), the list
+   stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
+   batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
+   whole window.
+5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
+   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
+   app, which answers before the call returns. The cost of rows is then the app's render time,
+   inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/VirtualList.tsx`, and the `rows` case in
@@ -152,8 +167,10 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, shown}, styles: [{by, cases}],
-on: {press: n}, children}`. Expressions: a field path `{"f": "author.name"}`; a literal; text
+A template node: `{kind, props, bind: {id, label, text, checked, shown, glyph, filled}, styles:
+[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text` or `icon`. An icon's
+glyph may be bound (usually a choice of glyphs by a field: a component given the field with
+`.is(...)` that picks an icon per value becomes such a choice), and so may its fill. Expressions: a field path `{"f": "author.name"}`; a literal; text
 joined from parts `{"cat": [...]}`; a format `{"fmt": "bytes" | "date" | "time" | "datetime" |
 "number" | "relative", "of": E}`; plural text `{"plural": E, "one": "# file", "other": "# files"}`;
 `{"not": E}`, `{"eq": [E, E]}`; a choice `{"case": E, "cases": {...}, "else": E}`. Truthiness is
@@ -169,6 +186,53 @@ each row's root element, whatever its classes ask; the elements inside a row kee
 motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
 `motion.template-insert-lands`.
 
+## Inserting at the top
+
+Scrolled away from its top, a list keeps the rows in view where they are when rows are inserted
+or removed above them (the renderer's scroll anchoring). At its top, a row inserted first shows
+and the rest move down, as in a Mac table: the backend turns anchoring off for a list whose last
+known offset is its top. Checked by `lists.insert-at-top-shows` and
+`lists.insert-above-keeps-view` (in the motion group, on the template list).
+
+## No asynchronous loading: the rule for apps
+
+D76 (the owner, 2026-12-16): the app's JavaScript updates the interface in one pass, "and not
+do async list load or anything like that". A list never draws a row as a blank or a placeholder
+that is filled in later: not when it is mounted, not after a jump, not when its data changes,
+and not while the app's JavaScript is busy.
+
+The framework keeps its side of this:
+- A template list builds its rows in the core, from data it already holds.
+- A React list's frame waits for the rows it is about to show. The app runs `renderRow` for the
+  rows the core asks for and answers in one batch. While the app is busy, scrolling stalls; it
+  does not show blanks. Past the busy limit, the window is drawn busy (docs/threads.md).
+
+What an app must do:
+- **Hold the data before the list shows it.** Give a list its items, or a live query's rows read
+  synchronously, in the same render that mounts it. Do not mount an empty list and fill it from
+  a promise. If the data truly comes later (a network fetch), show the list when it is there,
+  or show a state that says so, such as an empty list with a message. Do not show rows of
+  placeholders.
+- **Render a row from the item alone, synchronously.** No `useEffect` that loads a row's
+  content, no Suspense in a row, and no image or text that arrives a task later. A thumbnail
+  that must load is drawn as a fixed placeholder that is part of the design, not as a blank row,
+  and the row is complete without it.
+- **Change data in one update.** Replace the items in one state update, so the next frame shows
+  the new rows. Do not clear and refill.
+- **Keep `renderRow` cheap.** A frame waits for it during a scroll. A slow row costs a stall,
+  measured below, not blanks.
+
+The check: the conformance group `no-async-load` (`tests/conformance/run.py`, the fixture
+`tests/bench/threads`) records every frame while it does five things, for both lists:
+- mounts the lists;
+- renames every row;
+- jumps far down;
+- flings the React list while a press handler blocks the app for 500 ms;
+- flings the template list during the same.
+
+It fails if any frame shows an empty row slot. It also records the longest gap between frames
+while a list moves.
+
 ## Measuring and checking it
 
 The backend samples every frame it draws (the renderer's per-frame hook, which changes nothing
@@ -183,7 +247,7 @@ list the visible rows and which of them were empty slots. The inspect request `l
   `jump` (scroll-bar jumps far down and back), `glide` (programmatic glides of 300 ms across most
   of the list), `pagedown` (Page Down held for three seconds). Modes: `sync` (this design),
   `async` (rows not waited for), `fixed` (also the old 20-row render-ahead: the design before
-  this one). `KIT_LIST_TRACE=1` makes the renderer time each range and rows event through
+  this one). `KIT_TRACE=1` makes the renderer time each range and rows event through
   render, commit and hand-off.
 - `tests/bench/lists.sh` runs every script in every mode, for both lists, at 800x600 and in a
   large window at scale 2; `tests/bench/lists_table.py` turns the results into tables.
@@ -199,12 +263,10 @@ list: compare a frame's own work between designs, and intervals only within one 
 
 ## Open
 
-- **The watchdog.** For now: wait up to 1 s, then show the slots empty and log it. Whether a
-  busy state in the list (a placeholder the app styles) should replace the empty slots, and the
-  number, are the owner's to decide.
+- **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
+  itself: the whole window, its last frame with a loader over it.
 - **How restricted a template row may be.** For now what a template cannot express is an error
   at its first render. `<VirtualList>` stays public for rows a template cannot express.
-- **A live query run by the core** as the next step (below).
 
 ## What is designed but not built
 
@@ -212,7 +274,9 @@ list: compare a frame's own work between designs, and intervals only within one 
   `<TemplateList>` the way the first render does and reports what a template cannot express as
   a build error, with the file and line, so the error is not first seen when the list renders.
 
-- **Data that lives on the Rust side.** A `tlist` whose records come from a live query the core
+- **Data that lives on the Rust side (a later option, not planned).** Live queries stay on the
+  JavaScript side for now: a query run by the core adds more complexity than it gives today. The
+  design is kept here in case that changes. A `tlist` whose records come from a live query the core
   runs itself: props `source: {db, sql, params, tables, key}`. The core opens the database
   read-only, runs the query, keeps rows by primary key with their identity as the JavaScript
   live query does, and re-runs it when a write through the app's wrapper names one of its

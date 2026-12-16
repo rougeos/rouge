@@ -37,6 +37,14 @@ The owner's words: "In general, let's make sure you integrate the core Apple HIG
 - The guidelines are a reference for interaction, not for looks: our look is our own (D62).
 - They were written for the Mac; where our platform differs (no global menu bar is decided, agents as users, containers), we still have to decide ourselves.
 
+## Refinement, 2026-12-15: first rules taken from the guidelines, and one departure
+
+Decided by the owner after a review of the first components against the guidelines.
+
+- **Tab reaches every control** (owner: "Every control."), not only text fields and lists. This departs from the macOS default, where reaching every control is a setting that is off. The window controls and the accessories inside a field (a clear button) are not stops.
+- **Labels of buttons and settings use title case,** as the guidelines ask.
+- **Switches and checkboxes are not mixed for the same kind of setting in one list.** A switch is for a change that applies at once; a checkbox belongs to a form that is submitted. This becomes a written rule of the component library.
+
 ## Supersedes and superseded by
 
 Builds on D49 and D51. Accompanies D62.

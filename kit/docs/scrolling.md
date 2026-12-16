@@ -1,0 +1,227 @@
+# Scrolling: ours against AppKit
+
+The framework's own trackpad scrolling follows classic macOS (D63): the model and its values
+are in docs/backend.md, "Scrolling physics". This page says how close it is to AppKit's
+`NSScrollView`, gesture by gesture, how that is measured, and what is not measured yet.
+
+## Recording and comparing
+
+On a Mac, under real fingers (the owner's recordings):
+
+1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Scrolling: compare", keep the window visible, scroll each list.
+2. `python3 kit/tests/bench/scroll_analyze.py build/scroll/rec.jsonl` per gesture: latency, glide, stretch, return, frames presented against due at the display's rate.
+3. Add `--replay target/release/examples/scroll_trace` to run the same finger events through our physics headless, for a gesture made in the platform's list.
+
+The recorder's lines are described in `crates/backend-rune/src/scroll_record.rs`. A window
+covered whole draws nothing, so records nothing; its `vis` lines say when.
+
+## The AppKit reference
+
+`tests/bench/appkit/` holds the tools, run in the macOS test virtual machine:
+
+- `akref.swift`: a plain `NSScrollView` with the overlay scroller, recording every scroll event
+  it receives and, at every display-link frame where something changed, its offset and scroller.
+- `gplay.swift`: posts a scripted gesture through the system (CGEvent at the HID tap), with
+  scroll and momentum phases.
+- `gestures.py`: the acceptance gestures, as gplay files.
+
+`tests/bench/scroll_fixture.py` turns an `akref` recording into a fixture in `tests/data/scroll/`:
+the events AppKit received and the offsets it drew. The `scroll-replay` conformance check feeds
+each fixture's events to our physics headless (`crates/backend-rune/examples/scroll_trace.rs`)
+and compares frame by frame.
+
+What the check allows for, all measured in the virtual machine:
+
+- AppKit draws in whole points at scale 1, an offset rounded towards zero, so ours must round to
+  what it drew within half a point.
+- AppKit draws about 20 ms behind its events (a drag: median 20 ms, 17 to 32 ms), so ours is
+  aligned within a frame of that lag before comparing.
+- Posted point deltas are whole points, so the gestures are written in whole points.
+
+| Fixture | Resting place, ours / AppKit | Deepest stretch, ours / AppKit | Worst frame after lift, ours / AppKit |
+|---|---|---|---|
+| slow-drag | 300 / 300 | none | none (no glide) |
+| fast-drag | 600 / 600 | none | none |
+| tiny (sub-point and start-threshold moves) | 208 / 208 | none | none |
+| drag-past-top (240 pt pull, held, released) | 0 / 0 | -17.8 / -17 | -14.59 / -15 |
+| regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -9.18 / -9 | -6.65 / -7 |
+| wheel-5 (five mouse-wheel notches, no smooth scrolling) | 250 / 250 | none | every frame within half a point (10 pt a notch, at once; the renderer's default, 40 pt eased over 200 ms, reached 383) |
+| glide-into-top (the platform's glide with our edges: momentum reaching the top at about 1000 pt/s) | 0 / 0 | -8.8 / -8 | -3.45 / -2 (the first frame past the top), every frame from the crossing within half a point |
+
+The wheel row holds on macOS only. There each scroll event carries the system's line count
+(`scrollingDeltaY`), already scaled by its wheel acceleration, and AppKit scrolls 10 points a
+line at once; our own scrolling does the same there. Elsewhere a notch arrives as one line with
+no acceleration, so 10 points would crawl: the renderer's own wheel stays (120 points a line on
+Linux, eased) until the wheel is designed with our compositor. The fixture's notches were posted
+as one line each, 60 ms apart; what a real mouse delivers (fractional and accelerated line
+counts) is not measured yet.
+
+A diagonal fixture (more horizontal than vertical over a vertical-only list) is not kept yet.
+AppKit locks the gesture to its dominant axis, so the list does not move; ours moved it 120 pt.
+The fix is a renderer change (a scroll physics option that leaves a vertical-only list still
+under a mostly horizontal trackpad gesture). The fixture joins the check when that change is
+pinned.
+
+## Acceptance run: whole gestures, live
+
+The same gestures posted through the system to AppKit's `NSScrollView` and to our window
+(`tests/bench/scrollref`, 300 rows of 28 pt, the renderer with the diagonal change), in the
+macOS test virtual machine at 60 Hz, scale 1. "Ours" uses our physics and drops the system's
+momentum; "platform" follows the system's momentum (the renderer's own default on macOS).
+Frame by frame, a live run differs more than a replay: the system coalesces events differently
+for each window, so the per-frame columns below take out AppKit's drawing lag (the best shift
+of 0 to 50 ms) and round ours to whole points as AppKit draws. Latency is from an event's
+system timestamp to the first frame drawn after it (AppKit: the frame whose display-link time
+follows it).
+
+| Gesture | Momentum | Resting place, ours / AppKit | Worst frame, ours minus AppKit | Glide after lift, ours / AppKit | Stretch, ours / AppKit | Latency, ours / AppKit | Frames drawn / due while moving |
+|---|---|---|---|---|---|---|---|
+| slow drag | none | 300 / 300 | -2.7 pt | none | none | 19 / 18 ms | 118 / 120 |
+| fast drag | none | 600 / 600 | -24.9 pt (coalescing) | none | none | 3 / 23 ms | 25 / 26 |
+| tiny moves | none | 208 / 208 | -1.2 pt | none | none | 4 / 34 ms | 6 / 6 |
+| drag past top, release | ours | 0 / 0 | 5.0 pt during the return | 16 / 15 pt, 0.46 / 0.32 s | -17.8 / -17 | 17 / 89 ms | 88 / 105 (held still for 0.3 s) |
+| release during bounce-back, grab again | ours | 0 / 0 | -1.9 pt | 5.5 / 5.1 pt | -9.2 / -8 | 4 / 93 ms | 77 / 95 (held) |
+| flick and glide | ours | 704 / 1117 | -438 pt | 536 pt in 1.92 s / 1013 pt in 0.85 s | none | 7 / 32 ms | 121 / 121 |
+| flick and glide | system's | 813 / 1117 | -379 pt | 651 pt in 1.38 s / 1013 pt in 0.85 s | none | 15 / 32 ms | 87 / 88 |
+| fast flick | ours | 851 / 1404 | -577 pt | 728 pt in 2.02 s / 1354 pt in 0.98 s | none | 1 / 27 ms | 125 / 124 |
+| flick into the top | ours | 532 / 0 | 623 pt | 731 / 1334 pt | 0 / -8 | 5 / 20 ms | 127 / 127 |
+| second flick during a glide | ours | 1272 / 1947 | -698 pt | 564 / 1027 pt | none | 3 / 30 ms | 147 / 146 |
+| touch that stops a glide | ours | 559 / 969 | -379 pt | stopped / stopped | none | 11 / 23 ms | 23 / 23 |
+| diagonal over a vertical list | none | 200 / 200 (neither moves) | 0 | none | none | | |
+| horizontal list | none | 400 / 400 | 9.1 pt | none | none | 1 / 22 ms | 32 / 31 |
+| nested: inner horizontal list, horizontal drag | none | 200 / 200 | 6.5 pt | none | none | 9 / 33 ms | 21 / 21 |
+| nested: vertical drag over the inner list | none | 300 / 0 | 272 pt | none | none | 15 ms / no movement | 30 / 30 |
+| nested: diagonal over the inner list | none | 0 / 0 (neither moves) | 0 | none | none | | |
+| wheel, one notch | none | 210 / 210 | within a point (AppKit's frame comes later) | none | none | 5 / 25 ms | 1 |
+| wheel, five notches | none | 250 / 250 | 6.9 pt (timing of a notch) | none | none | 5 / 32 ms | 5 |
+
+What the table says:
+
+- **Drags, edges, wheel, tiny moves, axes:** the same resting places, the same stretch within a
+  point, and per-frame differences that come from when each window received its events; fed
+  the very events AppKit received, ours is within half a point of every frame (the replay
+  table above). Ours draws an event 1 to 19 ms after it happened; AppKit 18 to 34 ms on drags
+  and about 90 ms at the start of a pull past an edge. Our glides drew every frame due (the platform mode missed 6 of 113 in one);
+  the counts short of due elsewhere are the 0.3 s holds where nothing moves.
+- **Glides do not match, and this run cannot say by how much.** Momentum here is scripted
+  (`gestures.py`: an exponential decay at 60 Hz). Given it, AppKit glides about 1.5 times as
+  far as the momentum it was sent, in under a second; the platform mode follows the momentum
+  it was sent exactly; ours ignores it and glides about half AppKit's distance over twice the
+  time: a long, slow tail (an exponential decay at 4.0 per second). A real
+  trackpad's momentum is the reference, so the owner's recordings decide the fit.
+- **Nested, vertical over a horizontal inner list:** AppKit's inner view takes the vertical
+  gesture and nothing moves; ours passes it to the outer list, which scrolls. We keep ours, a
+  deliberate difference until the owner decides (D63 follows AppKit's behaviour elsewhere).
+- **Diagonal:** fixed by the renderer change; both stay still.
+- **Overlay scroll bar:** ours draws none; AppKit's is measured below.
+
+## The platform's glide with our edges
+
+A third trackpad mode, for comparison and not the default: `request({op: "scrolling", mode:
+"system-glide"})` (the others are `"own"` and `"platform"`), the middle list of the canvas entry
+"Scrolling: compare". The fingers drag and stretch as in ours. Once they lift in bounds, the
+system's momentum events move the list point for point (on macOS; elsewhere none arrive, so
+nothing glides). Where that glide would cross an end it stops there and leaves at the
+momentum's own speed (over its last two events), so the stretch and return are ours; the rest
+of that momentum is ignored. Momentum after fingers lift past an end is ignored too: our return
+runs from there. In the renderer this is `ScrollPhysics::system_momentum` with its own trackpad
+scrolling on.
+
+The stretch where a glide crosses an end is `carry v t e^(-rate t)`; AppKit's glide reaching its
+top at about 1000 pt/s stretches 8 whole points, which fits a carry of 0.26 to 0.29 at our
+return rate (we use 0.27; WebKit's published 0.31 stretched 10). It applies to our own glide too.
+Replay fixtures: `glide-into-top` (AppKit's events, the top placed where their momentum arrives at
+AppKit's arrival speed, compared from each side's crossing) and `glide-to-top` (the same events
+started where their momentum ends exactly at the top: no stretch, at rest there).
+
+The same gestures live, in the macOS test virtual machine (60 Hz, scale 1, load 1.7 to 3.4),
+against an `NSScrollView` fed the same events:
+
+| Gesture | Resting place, ours / AppKit | Glide after lift, ours / AppKit | Stretch, ours / AppKit | Latency, ours / AppKit | Frames drawn / due while moving |
+|---|---|---|---|---|---|
+| slow drag | 300 / 300 | none | none | 4 / 22 ms | 119 / 121 |
+| fast drag | 600 / 600 | none | none | 12 / 21 ms | 25 / 25 |
+| tiny moves | 208 / 208 | none | none | 13 / 32 ms | 5 / 5 |
+| drag past top, release | 0 / 0 | 16 / 15 pt, 0.47 / 0.29 s | -17.8 / -17 | 3 / 86 ms | 90 / 107 (held still for 0.3 s) |
+| release during bounce-back, grab again | 0 / 0 | 5.9 / 5.2 pt | -9.2 / -8 | 10 / 87 ms | 76 / 95 (held) |
+| flick and glide | 813 / 1154 | 690 pt in 1.38 s / 1051 pt in 0.88 s | none | 12 / 32 ms | 80 / 88 |
+| fast flick | 1114 / 1341 | 995 pt in 1.52 s / 1293 pt in 0.93 s | none | 4 / 20 ms | 93 / 94 |
+| the same flick with room to glide | 1962 / 1435 | 850 pt in 1.46 s / 1398 pt in 0.95 s | none | 4 / 32 ms | 77 / 94 |
+| flick into the top (from 1500) | 462 / 24 | 811 / 1307 pt | none / none (AppKit stopped 24 pt short this time; in the run above it reached the top with 8) | 8 / 30 ms | 91 / 94 |
+| the same flick from 900: its momentum reaches the top | 0 / 0 | 685 / 747 pt | -4.4 / -52 (ours arrives at the end of the sent momentum, AppKit at full glide); ours at rest 0.6 s after the crossing and still while the system's momentum went on to 0.9 s after it | 8 / 22 ms | 75 / 77 |
+| second flick during a glide | 1343 / 1686 | 652 / 996 pt | none | 3 / 28 ms | 109 / 114 |
+| touch that stops a glide | 530 / 863 | 370 pt, stopped by the touch / 759 pt, stopped | none | 5 / 32 ms | 22 / 23 |
+| diagonal over a vertical list | 200 / 200 (neither moves; a later run, with the diagonal change in the renderer) | none | none | | |
+| horizontal list | 400 / 400 | none | none | 4 / 36 ms | 31 / 31 |
+| nested: inner horizontal list | 200 / 200 | none | none | 4 / 19 ms | 21 / 21 |
+| nested: vertical drag over the inner list | 300 / 0 | none | none | 7 ms / no movement | 31 / 31 |
+| wheel, one and five notches | 210 / 210, 250 / 250 | at once / at once | none | 4 / 29 ms | |
+
+- **Glides are the system's**, the momentum it sends, to the point: so in the virtual machine,
+  where momentum is scripted, they are as short as the platform mode's, and AppKit glides 1.5
+  times farther than the momentum it is sent. Which of the three matches AppKit under a real
+  trackpad is for the owner's recordings and hands.
+- **Ends:** the glide stops at an end and turns into our stretch and return; no momentum is
+  replayed after the return (the replay fixtures above, and the scroll-record check flings each
+  of the three lists).
+- **Everything else is ours:** drags, the stretch under the fingers, the return, wheel and axes
+  match as in the run above.
+
+## The overlay scroll bar
+
+**Ours draws no scroll bar.** A list is the renderer's plain scroll viewport, which has none;
+the renderer's scroll bar is a component in its own component library, which the backend does
+not use. Captures of both windows in the middle of the same drag show AppKit's knob and nothing
+in ours.
+
+AppKit's overlay scroller (`NSScrollView`, overlay style, 400 by 600 point list, macOS 27 test
+VM at scale 1), recorded every frame by the reference app (`tests/bench/appkit/akref.swift`, the
+knob's rectangle and the scroller's own knob and track alpha) and read from screen captures:
+
+| | AppKit |
+|---|---|
+| Knob | a pill 6 points wide, 3 points in from the right edge, its track 3 points in from the top and bottom |
+| Knob length | the visible share of the track, in whole points (41 for 600 of 8,400); 26 at the shortest (600 of 140,000) |
+| Past an end | it hardly shrinks: 41 to 40 points at 17 points of stretch |
+| Colour | light appearance: black at 0.50; dark appearance: white at about 0.55, whatever the content under it |
+| Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
+| Hiding | after a drag that stops: full for about 0.55 s after the last event, then a fade of about 0.24 s, slow at both ends (gone 0.78 s after the last event); after a flick: gone 0.29 to 0.37 s after the momentum's last event |
+| Pointer over the edge, knob hidden | nothing: the pointer alone does not bring a hidden knob back |
+| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05, the length of the viewport less 3 points at each end; the knob stays while the pointer is there and fades about a second after it leaves |
+
+The renderer's scroll bar component comes close and can be set to most of this (width, width
+under the pointer, track inset, shortest thumb, hold, fade curves, colours, only scrolling
+showing it). Its defaults differ in a fade in where AppKit shows at once, a pointer near the
+edge revealing a hidden bar, a hold of 0.75 s (AppKit about 0.55) and a shortest thumb of 24
+(AppKit 26); and its gap from the edge is fixed at 2 points (AppKit 3), which only a change in
+the renderer can set. Drawing a bar is for the design (`design/README.md`: we draw our own on
+Linux); these are the numbers it can be built to.
+
+## What the virtual machine cannot measure
+
+- **Real momentum.** macOS makes momentum only from a real trackpad, so every glide in the
+  fixtures is scripted. AppKit follows scripted momentum and then adds a glide of its own; the
+  deceleration (4.0 per second) is fitted to that, not to the system's own. It waits for the
+  owner's recordings.
+- **120 Hz.** The virtual machine's display runs at 60 Hz, and it reports no present times
+  (Metal's `presentedTime` is always 0). The recorder logs the display's rate (`enc` lines) and
+  each frame's present time (`pr`) so the owner's recordings answer it.
+- **Scale 2.** The virtual machine runs at scale 1, so pixel snapping at 2x is not compared.
+- **Feel.** For a person to judge.
+
+## Window states (macOS)
+
+Measured in the virtual machine with no input, the canvas started as `open-mac --background`
+starts it:
+
+| Window | Inspect act drawn | Inspect scroll drawn | Hot update drawn |
+|---|---|---|---|
+| Active | 1 ms | 2 ms | about 150 ms after the save |
+| Visible, not key | 0 to 31 ms | 3 ms | 54 to 162 ms |
+| Covered whole | not until uncovered | not until uncovered | not until uncovered |
+| Uncovered | everything queued lands in the first frame, within 4 ms of the system saying so (64 to 89 ms after the cover closed) | | |
+| On another Space | not verified | | |
+
+A covered window draws nothing, by the system's and the renderer's design. Its inspect tree
+stays at the last frame, and the inspect `snapshot` renders offscreen instead. The `redraw`
+conformance check covers the first two rows on macOS and Linux.

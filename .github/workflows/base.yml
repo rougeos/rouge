@@ -181,7 +181,8 @@ jobs:
       run: |
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
-             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
+             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
+             test/sleep-evidence.bst rouge/crash-logs.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
@@ -228,6 +229,11 @@ jobs:
         done
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
+        # Test-only files (spec 22) must not reach the product image.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml /usr/libexec/rouge/crash-logs 2>/dev/null' | grep .; then
+          echo "the product image carries test-only files" >&2; exit 1
+        fi
         for v in rouge rouge-test; do
           zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
           echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt

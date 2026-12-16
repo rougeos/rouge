@@ -17,6 +17,7 @@ from kitapp import App, DEMO, RESULTS, find, loadavg  # noqa: E402
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RESULTS, "hmr.json")
 BASICS = os.path.join(DEMO, "src/Basics.tsx")
 UI = os.path.join(DEMO, "src/ui.tsx")
+APP_CSS = os.path.join(DEMO, "src/app.css")
 
 EDITS = {
     "class": (BASICS, "tiwi.text`text-xl font-semibold text-ink min-w-24`", "tiwi.text`text-2xl font-semibold text-ink min-w-24`"),
@@ -25,7 +26,9 @@ EDITS = {
                   "  const [count, setCount] = useState(0);\n  const [step] = useState(5);\n  return ("),
     "shared-component": (UI, "flex items-center justify-center h-8 px-3 rounded-lg", "flex items-center justify-center h-9 px-4 rounded-lg"),
     # A variant of a component in another module (the + button is `primary`).
-    "variant": (UI, 'primary: "bg-accent hover:bg-violet-600 text-white"', 'primary: "bg-violet-500 hover:bg-violet-600 text-white"'),
+    "variant": (UI, 'primary: "bg-accent active:bg-accent-active text-white"', 'primary: "bg-violet-500 active:bg-accent-active text-white"'),
+    # A token in the app's stylesheet (its theme): every module that uses it is compiled again.
+    "theme-token": (APP_CSS, "--color-accent-soft: light-dark(#e6e2ff, #3a3366);", "--color-accent-soft: light-dark(#ff0000, #ff0000);"),
 }
 
 
@@ -50,7 +53,10 @@ host_pid = a.p.pid
 res = {"runtime": "node", "load": loadavg(), "dev_first_frame": a.first,
        "dev_ready": events(a.err_path, "dev-ready"), "runs": []}
 
+ONLY = os.environ.get("HMR_KINDS")  # comma-separated kinds, to run some only
 for kind, (path, old, new) in EDITS.items():
+    if ONLY and kind not in ONLY.split(","):
+        continue
     for run in range(3):
         src = open(path).read()
         assert old in src, (kind, "pattern missing")

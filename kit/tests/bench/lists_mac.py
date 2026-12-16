@@ -28,7 +28,7 @@ def run(tab, script, size, scale, mode):
     # to 104 bytes on macOS, and a checkout's absolute path can be longer.
     os.chdir(ROOT)
     sock = os.path.relpath(os.path.join(tmp, "i.sock"), ROOT)
-    env = dict(os.environ, KIT_INSPECT=sock, DEMO_TAB=tab, DEMO_DB=os.path.join(tmp, "demo.db"), KIT_LIST_TRACE="1")
+    env = dict(os.environ, KIT_INSPECT=sock, DEMO_TAB=tab, DEMO_DB=os.path.join(tmp, "demo.db"), KIT_TRACE="1")
     if mode != "sync":
         env["KIT_ROWS_SYNC"] = "0"
     if mode == "fixed":

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::NodeId;
+use crate::styles::StyleTable;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -120,6 +121,10 @@ pub mod listen {
     pub const ZOOM: u32 = 256;
     /// The keys named in the `keys` prop, while the element or a descendant has focus.
     pub const KEY: u32 = 512;
+    /// An overlay asks to close ([`super::Event::Dismiss`]).
+    pub const DISMISS: u32 = 1024;
+    /// A secondary press (right-click, Control-click) over the node ([`super::Event::Context`]).
+    pub const CONTEXT: u32 = 2048;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -146,8 +151,16 @@ fn u64_at(a: &[Value], i: usize) -> u64 {
     a.get(i).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`).
+/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`) that uses no
+/// shared styles from earlier batches (tests and tools).
 pub fn decode_batch(s: &str) -> Result<Batch, String> {
+    decode_batch_with(&mut StyleTable::default(), s)
+}
+
+/// Decodes one batch of an interface whose shared styles and glyphs are in `styles`: its `st` and
+/// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
+/// they name ([`crate::styles`]).
+pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
     let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
@@ -160,11 +173,27 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
         let a = op.as_array().ok_or("op is not an array")?;
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
+            "st" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("st: expected a style id")?;
+                styles.define(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
+            "gl" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("gl: expected a glyph id")?;
+                styles.define_glyph(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
             "c" => {
                 let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
-                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props: obj_at(a, 3) }
+                let mut props = obj_at(a, 3);
+                styles.expand(&mut props)?;
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props }
             }
-            "u" => Op::Patch { id: id_at(a, 1)?, changes: obj_at(a, 2) },
+            "u" => {
+                let mut changes = obj_at(a, 2);
+                styles.expand(&mut changes)?;
+                Op::Patch { id: id_at(a, 1)?, changes }
+            }
             "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
             "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
             "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
@@ -275,6 +304,14 @@ pub enum Event {
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
+    /// removing it; nothing closes by itself.
+    #[serde(rename = "dismiss")]
+    Dismiss { id: NodeId },
+    /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
+    /// context menu opens.
+    #[serde(rename = "context")]
+    Context { id: NodeId, x: f32, y: f32 },
 }
 
 impl Event {
@@ -299,6 +336,41 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
+    /// Measurements: whose trackpad scrolling the window uses from now on, to compare them under
+    /// the same hands: `{"op":"scrolling","mode":"own"|"system-glide"|"platform"}` (or the
+    /// older `"platform": true`, the platform's).
+    Scrolling { mode: ScrollingMode },
+}
+
+/// Whose trackpad scrolling a window uses (`Request::Scrolling`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollingMode {
+    /// Ours: the glide after the fingers lift and the stretch and return at the ends are
+    /// computed from the finger deltas; the platform's momentum events are ignored.
+    #[default]
+    Own,
+    /// The platform's glide with our ends: its momentum events move the content after the
+    /// fingers lift (on macOS, AppKit's), and where that glide reaches an end it becomes our
+    /// stretch and return; the rest of the platform's momentum is ignored. The fingers drag and
+    /// stretch as in ours.
+    SystemGlide,
+    /// The platform's: its momentum moves the content and stops dead at the ends (on macOS);
+    /// no stretch.
+    Platform,
+}
+
+impl ScrollingMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            ScrollingMode::Own => "own",
+            ScrollingMode::SystemGlide => "system-glide",
+            ScrollingMode::Platform => "platform",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ScrollingMode> {
+        [ScrollingMode::Own, ScrollingMode::SystemGlide, ScrollingMode::Platform].into_iter().find(|m| m.name() == s)
+    }
 }
 
 impl Request {
@@ -312,6 +384,13 @@ impl Request {
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "marks" => Request::Marks,
+            "scrolling" => Request::Scrolling {
+                mode: match v.get("mode").and_then(Value::as_str) {
+                    Some(m) => ScrollingMode::parse(m).ok_or_else(|| format!("unknown scrolling mode {m}"))?,
+                    None if v.get("platform").and_then(Value::as_bool) == Some(true) => ScrollingMode::Platform,
+                    None => ScrollingMode::Own,
+                },
+            },
             o => return Err(format!("unknown request {o}")),
         })
     }

@@ -58,6 +58,10 @@ export HOME=$KIT_MAC_BUILD/home
 # The system's appearance is the canvas's first one; after that its own control decides.
 if defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark; then export KIT_CANVAS_DARK=1; else export KIT_CANVAS_DARK=0; fi
 export KIT_INSPECT=$MAC_RUN/inspect.sock KIT_TITLE=Canvas
+# Each change of entry and each hot update, timed (apps/canvas/src/recorder.ts); read it with
+# python3 kit/tests/bench/switches-report.py build/kit-mac/switches.jsonl. The main checkout's
+# canvas only: the recorder writes inside the checkout it runs from.
+[[ -n $MAC_KEY ]] || export KIT_CANVAS_SWITCH_LOG=$KIT_MAC_BUILD/switches.jsonl
 (( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 

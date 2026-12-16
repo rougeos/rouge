@@ -1,6 +1,8 @@
 // Template lists (kit/docs/lists.md): three rows written once in TSX and built by the core for
 // every record, with no JavaScript while scrolling. Fake data: 2,000 records per list.
 import { entry } from "@rouge-kit/canvas";
+import { Icon } from "@rouge-kit/components";
+import { file, folder, star } from "@rouge-kit/icons";
 import { TemplateList, plural, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useState } from "react";
@@ -10,11 +12,11 @@ const NAMES = ["Quarterly report", "notes", "IMG_2041", "budget", "Invoice 118",
 const EXT = ["pdf", "txt", "heic", "numbers", "pdf", "key", "log", "zip"];
 const PEOPLE = ["Ada Byron", "Grace Hopper", "Alan Kay", "Barbara Liskov", "Ken Thompson", "Radia Perlman"];
 
-type File = { id: number; name: string; kind: "folder" | "file"; size: number; modified: number; items: number };
+type File = { id: number; name: string; kind: "folder" | "file"; size: number; modified: number; items: number; starred: boolean };
 const files: File[] = Array.from({ length: 2000 }, (_, i) => {
   const folder = i % 7 === 0;
   return { id: i + 1, name: folder ? `Folder ${i + 1}` : `${NAMES[i % 8]} ${i + 1}.${EXT[i % 8]}`, kind: folder ? "folder" : "file",
-    size: (i * 7919 * 1031) % 90_000_000, modified: NOW - ((i * 3_600_000 * 7) % (90 * 86_400_000)), items: (i * 13) % 40 };
+    size: (i * 7919 * 1031) % 90_000_000, modified: NOW - ((i * 3_600_000 * 7) % (90 * 86_400_000)), items: (i * 13) % 40, starred: i % 5 === 2 };
 });
 
 type Message = { id: number; from: string; initials: string; hue: "a" | "b" | "c"; subject: string; preview: string; at: number; unread: boolean };
@@ -30,8 +32,11 @@ const initialTasks: Task[] = Array.from({ length: 2000 }, (_, i) => ({ id: i + 1
 
 // ------------------------------------------------------------------ a file row: icon, name, size, date
 
-const FileRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-3 hover:bg-fill-1`;
-const Icon = tiwi.view`w-4 h-4 rounded-sm ${{ kind: { folder: "bg-accent", file: "bg-fill-4" } }}`;
+const FileRow = tiwi.view`flex flex-row items-center gap-2 h-7 px-3`;
+// The icon chosen by the record's kind: the component runs once per kind, and the template binds
+// the glyph and its fill to the field.
+const KindIcon = ({ kind }: { kind: "folder" | "file" }) =>
+  kind === "folder" ? <Icon icon={folder} filled className="text-accent" /> : <Icon icon={file} className="text-tertiary" />;
 const Name = tiwi.text`text-xs text-primary grow truncate`;
 const Meta = tiwi.text`text-xs text-tertiary w-20`;
 
@@ -39,8 +44,11 @@ export const Files = entry("Template list: files", () => (
   <TemplateList items={files} keyField="id" rowHeight={28} testID="files" className="w-full h-full rounded-lg bg-surface"
     row={(f) => (
       <FileRow testID={`file-${f.id}`} role="listitem" aria-label={f.name} onPress={() => console.log("open", f.id)}>
-        <Icon $kind={f.kind.is("folder", "file")} />
+        <KindIcon kind={f.kind.is("folder", "file")} />
         <Name>{f.name}</Name>
+        {/* A glyph's fill bound to a field directly. */}
+        <icon glyph={star} filled={f.starred} stroke={1.75} style={{ w: 14, h: 14, shrink: 0 }} className="text-amber-400" />
+
         {when(f.kind.eq("file"), <Meta>{f.size.format("bytes")}</Meta>)}
         {when(f.kind.eq("folder"), <Meta>{plural(f.items, { one: "# item", other: "# items" })}</Meta>)}
         <Meta>{f.modified.format("date")}</Meta>
@@ -50,7 +58,7 @@ export const Files = entry("Template list: files", () => (
 
 // ------------------------------------------------------------------ a message row: avatar, two lines, unread dot
 
-const MessageRow = tiwi.view`flex flex-row items-center gap-3 h-14 px-3 hover:bg-fill-1`;
+const MessageRow = tiwi.view`flex flex-row items-center gap-3 h-14 px-3`;
 const Avatar = tiwi.view`w-9 h-9 rounded-full items-center justify-center ${{ hue: { a: "bg-accent", b: "bg-fill-4", c: "bg-fill-3" } }}`;
 const Initials = tiwi.text`text-xs font-semibold text-primary`;
 const Lines = tiwi.view`flex flex-col grow min-w-0`;
@@ -74,12 +82,15 @@ export const Messages = entry("Template list: messages", () => (
     )} />
 ), { group: "Lists", size: [560, 320] });
 
-// ------------------------------------------------------------------ a checkbox row with a hover action
+// ------------------------------------------------------------------ a checkbox row with a delete button
 
-const TaskRow = tiwi.view`group flex flex-row items-center gap-2 h-8 px-3 hover:bg-fill-1`;
+// Rows do not react to the pointer, and nothing appears only on hover (macOS; owner, 2026-12-15).
+const TaskRow = tiwi.view`flex flex-row items-center gap-2 h-8 px-3`;
 const Box = tiwi.view`w-4 h-4 rounded-sm ${{ done: { yes: "bg-accent", no: "bg-fill-2" } }}`;
 const Title = tiwi.text`text-xs grow truncate ${{ done: { yes: "text-tertiary", no: "text-primary" } }}`;
-const Delete = tiwi.view`px-2 h-6 rounded-md items-center justify-center scale-0 group-hover:scale-100 bg-fill-2`;
+// A small button on the control scale (22 pt, radius 8), always visible. A text label: a
+// template row holds views and texts only, so it cannot carry an icon yet.
+const Delete = tiwi.view`h-5.5 px-1.5 rounded-lg corner-continuous items-center justify-center bg-fill-2 active:bg-fill-4`;
 
 function TaskList() {
   const [tasks, setTasks] = useState(initialTasks);

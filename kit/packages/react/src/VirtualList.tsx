@@ -20,8 +20,9 @@ const BEHIND_VIEWPORTS = 2.5;
 const AHEAD_VIEWPORTS = 3;
 /** How far ahead of a moving list to render, in milliseconds of travel at its current speed. */
 const LOOKAHEAD_MS = 250;
-/** The most rows mounted at once. */
-const MAX_ROWS = 200; // about 0.25 MB per mounted row at most (docs/lists.md)
+// At most this many rows mounted (about 0.25 MB each at most, docs/lists.md). KIT_VLIST_MAX
+// overrides it for measurements; 0 means no cap.
+const MAX_ROWS = ((n) => (n === 0 ? Infinity : n > 0 ? n : 200))(Number(process.env.KIT_VLIST_MAX ?? -1));
 /** The window before the first range event: a large viewport's worth plus the band. */
 const INITIAL: [number, number] = [0, 120];
 /** The proof's fixed overscan, kept for comparison (KIT_VLIST_AHEAD=fixed). */

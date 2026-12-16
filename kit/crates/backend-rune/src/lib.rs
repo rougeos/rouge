@@ -13,12 +13,15 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod busy;
 mod icons;
 mod inspect;
 mod live;
 mod motion;
+mod overlay;
 mod paint;
 mod platform;
+mod scroll_record;
 pub mod surface;
 mod rows;
 mod template;
@@ -55,6 +58,7 @@ fn set_start(s: Start) {
 
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
+    rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         s(e)
@@ -90,6 +94,35 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_apply_us: 0.0,
     last_ops: 0,
 });
+
+/// The framework's own scrolling physics (classic macOS), for the scroll replay example and its
+/// check (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay`).
+#[doc(hidden)]
+pub fn classic_scroll_physics() -> rune::ScrollPhysics {
+    platform::classic_scrolling()
+}
+
+/// Points one mouse-wheel line scrolls in the framework's own scrolling, shown at once (no
+/// easing), for the same example and check.
+#[doc(hidden)]
+pub fn classic_wheel_line() -> f32 {
+    platform::CLASSIC_WHEEL_LINE
+}
+
+/// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
+/// that asks for rows has its answer when `emit` returns, and does not wait.
+pub fn set_js_on_interface_thread(on: bool) {
+    rows::set_js_here(on);
+}
+
+/// JavaScript starts or ends a run on the interface thread (the busy watchdog, busy.rs).
+pub fn js_enter() {
+    busy::js_enter();
+}
+
+pub fn js_leave() {
+    busy::js_leave();
+}
 
 // ---------------------------------------------------------------------------------------------
 // The backend
@@ -148,14 +181,19 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
-    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs).
-    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(rows::frame_encoded);
+    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
+    // recorded with the scrolling (scroll_record.rs).
+    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+        rows::frame_encoded(f);
+        scroll_record::encoded(f);
+    });
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
     {
         eprintln!("kit: inspect socket {path}: {e}");
     }
+    busy::start_watchdog();
     set_start(Start::Ready);
     app.run();
     emit(Event::Closed);
@@ -228,7 +266,9 @@ impl Backend for RuneBackend {
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
             rows::applied(seq);
-            changed
+            rows::watch(host, seq);
+            // The app answered: a busy window is drawn as usual again.
+            changed | busy::answered()
         });
         Ok(())
     }
@@ -258,6 +298,15 @@ impl Backend for RuneBackend {
                         // in the same frame (docs/protocol.md, "Motion").
                         tx.instant();
                         true
+                    })
+                }
+                json!(true)
+            }
+            Request::Scrolling { mode } => {
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_: &mut Host, tx: &mut Tx| {
+                        platform::set_scrolling(mode, tx);
+                        false
                     })
                 }
                 json!(true)

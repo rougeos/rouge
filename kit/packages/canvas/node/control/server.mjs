@@ -57,7 +57,16 @@ export function startControl({ vite, folders, css }) {
   const broken = new Set(); // files whose last build failed: checked again on every request
   const orig = globalThis.__scheduleRefresh;
   if (orig) globalThis.__scheduleRefresh = (...a) => { lastRefreshAt = Date.now(); return orig(...a); };
+  // When a React refresh last replaced components (dev-worker.mjs): a saved stylesheet reaches
+  // the screen through one, after other refreshes that may replace none.
+  let lastUpdatedAt = 0;
+  globalThis.__kitRefreshed = (r) => { if (r.updated > 0) lastUpdatedAt = Date.now(); };
+  // The modules the style compiler hot-updates for a saved stylesheet (packages/style).
+  let styleUpdate = { t: 0, files: [] };
+  globalThis.__kitStyleUpdated = (u) => { styleUpdate = { t: Date.now(), files: u.files }; };
   const onChange = (file) => {
+    // A saved stylesheet the `try` resolver read (the design tokens): read it again.
+    if (resolver?.files?.has(file)) resolver = null;
     try { seen.set(file, statSync(file).mtimeMs); } catch { seen.delete(file); }
     // The canvas reloads entry files itself (its entry list's version moves) rather than
     // through a React refresh: either tells that the update reached the app.
@@ -119,8 +128,9 @@ export function startControl({ vite, folders, css }) {
   async function sync() {
     const t0 = Date.now();
     await waitApp();
-    // Files saved that the watcher has not reported yet.
-    const graph = graphFiles();
+    // Files saved that the watcher has not reported yet: modules, and the stylesheets the style
+    // compiler read (packages/style), which are in no module graph.
+    const graph = [...graphFiles(), ...(globalThis.__kitStyleSheets ?? [])];
     let pending = [];
     for (const f of graph) {
       const m = mtime(f);
@@ -144,12 +154,15 @@ export function startControl({ vite, folders, css }) {
     for (const f of pending) { onChange(f); vite.watcher.emit("change", f); } // the watcher missed it: tell Vite
     const inGraph = new Set(graphFiles());
     const entrySet = new Set(onDisk);
-    const fresh = changes.filter((c) => c.t >= lastSync - 50 && (inGraph.has(c.file) || entrySet.has(c.file) || known.has(c.file)));
+    // A stylesheet (the design tokens) is not in the module graph: the style compiler compiles
+    // every module again when one is saved, so it counts as an update too.
+    const fresh = changes.filter((c) => c.t >= lastSync - 50 && (inGraph.has(c.file) || entrySet.has(c.file) || known.has(c.file) || c.file.endsWith(".css")));
     const updated = [...new Set(fresh.map((c) => c.file))];
     const errors = [];
     for (const f of new Set([...updated, ...broken])) {
       // A file deleted since is not broken any more (the entry list drops it).
       if (!existsSync(f)) { broken.delete(f); continue; }
+      if (f.endsWith(".css")) continue; // compiled into modules, whose errors are reported for them
       const e = await buildError(f);
       if (e) { errors.push(e); broken.add(f); } else broken.delete(f);
     }
@@ -165,7 +178,17 @@ export function startControl({ vite, folders, css }) {
       // (an editor's save often arrives as two events, and the second may not cause a refresh).
       const firstChange = Math.min(...fresh.map((c) => c.t));
       const v0 = Math.min(...fresh.map((c) => c.version ?? 0));
-      const reached = () => lastRefreshAt >= firstChange || (app().info().version ?? 0) > v0;
+      // A saved stylesheet: the style compiler names the modules it hot-updates. Entry files
+      // among them reach the app through the canvas's reload of its entries (the version moves),
+      // the others through a React refresh that replaces components; wait for each that applies.
+      const sheet = fresh.some((c) => c.file.endsWith(".css"));
+      const sheetReached = () => {
+        if (styleUpdate.t < firstChange) return false;
+        const entries = styleUpdate.files.some((f) => entrySet.has(f) || known.has(f));
+        const others = styleUpdate.files.some((f) => !entrySet.has(f) && !known.has(f));
+        return (!entries || (app().info().version ?? 0) > v0) && (!others || lastUpdatedAt >= styleUpdate.t);
+      };
+      const reached = () => sheet ? sheetReached() : lastRefreshAt >= firstChange || (app().info().version ?? 0) > v0;
       while (!reached() && Date.now() - firstChange < 3000) await sleep(5);
       if (!reached()) slow = "the update did not reach the app within 3 s";
       // Overrides are for trying values: a hot update clears them.

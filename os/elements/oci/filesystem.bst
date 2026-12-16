@@ -10,3 +10,6 @@ config:
   - doc
   - extra
   - static-blocklist
+  # Test-only files that elements shared with the TEST image carry (our
+  # kernel's test module, kernel/linux.bst).
+  - rouge-test

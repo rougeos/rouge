@@ -251,6 +251,30 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
 
+### Scrolling: compare
+
+The entry "Scrolling: compare" shows three lists side by side, and the window switches as the pointer moves over each:
+
+- "Ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
+- "The platform's glide, our edges": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
+- "The platform's": the system's momentum, stopping dead at the ends.
+
+To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
+
+```sh
+KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
+python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
+```
+
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the three lists in every drawn frame. The script reports each gesture:
+
+- the delay from the event to the window and to the drawn frame;
+- the finger's travel and its speed at lift;
+- the glide after lift, as drawn and as the system's momentum would have made it;
+- the stretch past an end.
+
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics. A gesture made in the platform's list can then be compared with ours for the same fingers.
+
 ## Fonts
 
 `kit/fonts/fetch.sh` downloads Inter (the interface) and Fira Code (code) into the gitignored `kit/fonts/files/`. Both are under the SIL Open Font License, and the downloads are pinned by hash.

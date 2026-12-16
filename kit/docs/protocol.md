@@ -16,7 +16,8 @@ The native module (`crates/node-host`) exposes these to JavaScript (`packages/re
 
 | Call | Thread | What it does |
 | --- | --- | --- |
-| `run(title, width, height, backendArgs)` | main | Opens the window and runs the drawing loop; blocks until the window closes. |
+| `runHere(title, width, height, backendArgs, start, drain)` | main | The default model: opens the window and runs the drawing loop here, with the app's JavaScript on this same thread; Node's event loop is run from inside the drawing loop (docs/threads.md). Called from a tick before Node's loop has started. `start` loads the app once the window exists; `drain` is `process._tickCallback`. Blocks until the window closes. Events then go to the `connect` callback directly, on this thread. |
+| `run(title, width, height, backendArgs)` | main | The worker model: opens the window and runs the drawing loop; blocks until the window closes. |
 | `runOnThread(title, width, height, backendArgs)` | main | Linux only: starts the drawing loop on a thread of the module's own and returns, so the app's JavaScript can run on the main thread (the single-context variant; needs the patched renderer, `patches/rune/README.md`). |
 | `connect(onEvent)` | JS | Registers the event callback; waits up to 10 s for the window. Fails with the reason if the window could not start. |
 | `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |
@@ -94,6 +95,27 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["d", parent, child]` | Remove `child` and delete its subtree. |
 | `["f", id]`, `["b"]` | Focus a node; clear focus. |
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
+| `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
+| `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
+
+### Shared styles and glyphs
+
+Many elements carry the same resolved style (every button of a size, every switch). An
+interface may send each distinct style once, as `["st", id, style]`, and give elements
+`"tws": id` instead of `"tw": style`, in `c` and in `u` (`"tws": null` removes the style). The
+definition travels in the same batch as the first element that uses it, ahead of it, so one
+update still reaches the screen in one pass.
+
+The core replaces each `tws` by the style it names while it decodes the batch: no element holds
+an id, so nothing already drawn depends on the table. An id names one content for the interface
+that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
+definition always replaces what its id held. The table lives as long as the interface (for
+React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
+(`tlist`) keep their styles inline.
+
+An icon's glyph is shared the same way, with its own ids: `["gl", id, glyph]` defines it, and
+the icon carries `"gls": id` instead of `"glyph": glyph` (the same path data is otherwise sent
+once for every icon that shows it).
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others
@@ -113,12 +135,15 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
-| `default_action` | The window's default action: Return presses it unless the focused control uses Return itself (a button, a field with a submit handler). |
+| `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
+| `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
+| `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |
 | `focus_group` | Arrow keys move focus among the focusable nodes inside; Tab enters at the selected one and leaves the group. |
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
-| `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). |
+| `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048. |
+| `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
@@ -183,6 +208,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
 | `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
+| `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
+| `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `closed` | |

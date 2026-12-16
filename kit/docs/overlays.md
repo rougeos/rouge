@@ -1,90 +1,115 @@
-# Overlays: the core primitives under popups, tooltips and dialogs
+# Overlays: the core primitives under menus, popovers, tooltips and dialogs
 
-Status: designed, not built. This is the design the component library's second tranche (popup
-surface, tooltip, popover, menu, select, dialog; `kit/design/components.md`, sections 4 and 10
-to 13) builds on. Each primitive is named by what it means; how a backend draws it is the
-backend's business (for Rune, `docs/backend.md`).
+Status: built (in-window), for the component library's second tranche: menu, context menu,
+select, popover, tooltip and dialog (`kit/design/components.md`, sections 4 and 10 to 13). Each
+primitive is named by what it means; how a backend draws it is the backend's business (for
+Rune, `docs/backend.md`). What is not built is listed at the end.
 
 ## What the components need
 
 - A layer above the window's content, where a popup is drawn whatever clips or scrolls its
   trigger.
-- Placement relative to an anchor: a side and an alignment, a gap, kept a margin away from the
-  window's edges, flipped or shifted when it does not fit, sized to the space left, and hidden
-  when the anchor scrolls out of view.
-- Dismissal: a press outside, Escape, the anchor going away; the owner decides whether to close
-  (an overlay asks, it does not close itself).
-- Focus: moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
-  given back, without a ring, to where it was when it closes.
-- The leaving popup stays drawn until its exit motion ends.
-- Component states sent from React to the core: expanded, selected, highlighted, invalid (done:
-  `docs/protocol.md`, "Props").
+- Placement against an anchor (a node, or a point such as the pointer): a side and an
+  alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
+  not fit, and at most as long as the room left.
+- Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
+- Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
+  given back to where it was when it closes.
+- Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,
+  and is gone in the frame after it is removed. No entrance or exit motion, and never a frame
+  with an empty, unsized or misplaced popup.
+- Component states sent from React to the core: expanded, selected, highlighted, invalid
+  (`docs/protocol.md`, "Props").
 
 ## The primitives
 
 ### `overlay` (a prop on a view)
 
-`overlay: {"anchor": id | null, "side": "top"|"bottom"|"left"|"right"|"start"|"end"|"over",
-"align": "start"|"center"|"end", "gap": pt, "margin": pt, "fit": "none"|"width"|"min-width",
-"flip": bool, "shift": bool, "modal": bool, "scrim": bool}`
+```
+overlay: { anchor?: key, at?: [x, y], side?: "top"|"bottom"|"start"|"end",
+           align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool,
+           modal?: bool, outside?: bool (true), restore?: bool (true), passive?: bool }
+```
 
-The node and its subtree are drawn in the window's overlay layer instead of in place. Without an
-anchor it is placed in the window (a dialog: centred). With one, it is placed against the
-anchor's drawn rectangle. `over` places it over the anchor so that the descendant marked
-`overlay_target` lines up with the anchor (the macOS select: the menu opens over the button with
-the selected item where the button's label is). `fit: "width"` makes it as wide as the anchor,
-`min-width` at least as wide. `flip` moves it to the opposite side when the chosen side has no
-room; `shift` slides it along the side to stay inside the margin. A modal overlay makes the
-content below it inert; `scrim` draws the `scrim` colour behind it.
+The node and its subtree are drawn in the window's overlay layer instead of in place; they keep
+their place in the tree for events, state and accessibility. `start` and `end` follow the
+reading direction (D75). The node is placed in the same layout pass as the content, so the first
+frame that draws it draws it in place.
 
-The core keeps overlays in a stack in the order they opened; the backend draws them in that
-order above the content.
+- `anchor`: the key of the node it is placed against (its `id` prop, or `n<id>`). `at`: a point
+  in the window instead (a context menu). With neither, it is laid out in the layer by its own
+  style (a dialog's full-window scrim, which centres its panel).
+- `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
+  no room, and shifts along the side to stay `margin` points inside the window.
+- `fit`: at most as long as the room on its side.
+- `modal`: focus moves to its first focusable node and stays inside (Tab cycles); what is below
+  cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
+  outside it. A dialog answers `dismiss` as its Cancel button.
+- `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
+  that had it when it opened).
+- `passive`: the pointer and the keyboard pass through it (a tooltip).
 
-### `dismiss` (a bit in `ev`) and the `dismiss` event
+The overlays are drawn in the order they were added, above the content.
 
-With the dismiss bit (1024), the core sends `{"t": "dismiss", "id", "why": "outside"|"escape"|"anchor"}`
-when the overlay should close: a press outside it (and outside its anchor; the press is not
-passed through to what is below, so it does not also activate a control), Escape while focus is
-inside it, or its anchor leaving the tree or scrolling out of view. Only the topmost overlay
-receives outside presses and Escape. The client closes the overlay by removing it (or setting
-its exit state); nothing closes without the client.
+### The `dismiss` and `context` events
 
-### `focus_scope` (a prop on a view)
+- `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
+  while focus is inside, or (with `outside`) a press outside it. The press is not passed to what is
+  below it. The client closes the overlay by removing it.
+- `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
+  Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
+  menu opens there.
 
-`focus_scope: {"trap": bool, "initial": id | null, "restore": bool}`. When the node mounts, focus
-moves to `initial` (or the first focusable node inside, or the node itself). With `trap`, Tab
-and Shift+Tab cycle inside it. With `restore`, focus goes back to the node that had it before,
-without the keyboard ring, when the scope unmounts, unless the user has moved focus elsewhere
-since.
+### `keys: ["*"]`
 
-### `cancel_action` (a prop)
+In a node's `keys`, `*` stands for any typed printable character without Command or Control:
+it sends `keydown` with the character as `key`. Menus use it for type-ahead.
 
-The pair of `default_action`: Escape presses the node while focus is in the window (or in the
-modal overlay it belongs to), unless a field or an inner overlay uses Escape first. A dialog's
-Cancel button carries it.
+### No motion
 
-### Exit motion
+Overlays carry no enter or exit styles. Removal is immediate.
 
-An overlay given an `exit` style (`exit-fade`, `exit-scale`) is kept drawn after the client
-removes it, until the exit motion ends; it no longer takes input. (The enter and exit classes
-exist; what is new is that removal waits for them. Until the fix for changes made by app code
-lands, the motion may jump.)
+## How the components use them
 
-### Highlight tracking (menus and lists)
+- Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up
+  (last); `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
+- Select: below the trigger (default; `align: start`, at least as wide as the trigger), or over
+  it, the macOS placement: a zero-size point inside the trigger, at the place where the chosen
+  row's top-start corner must go, is the anchor, with `side: end, align: start, gap: 0`; the
+  list then has the chosen row over the trigger's label. Near the window's edges it shifts up or
+  down to stay inside, as on macOS.
+- Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`.
+- Popover: `{anchor, side: bottom, gap: 4, modal}`, closed by a press outside or Escape.
+- Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
+  700 ms of rest (at once within 400 ms of another closing).
+- Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
+  default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
+- Menu items track the pointer and the arrow keys in React: each change is a round trip (an
+  event in, a `highlighted` state out), within a frame on the machines measured.
 
-A `menu` or `listbox` role on a view with `highlight: "pointer+keys"` makes the core track one
-highlighted item among its `menuitem` or `option` descendants: under the pointer, and moved by
-the arrow keys, Home and End, and type-ahead on the items' labels; disabled items are skipped.
-The core sets the item's `highlighted` state (so `highlighted:` styles apply with no round trip)
-and sends `{"t": "highlight", "id", "item"}`. Return and Space press the highlighted item.
+In a canvas preview (`<Preview>`), an overlay shown open is not modal, so the canvas's own
+controls keep working; a dialog draws in place, over its stage.
 
-## Rune mapping (for `crates/backend-rune`)
+## Rune mapping (in `crates/backend-rune/src/overlay.rs`)
 
-`overlay` maps to Rune's portal into an overlay target with `anchored(key, side, align, gap)`,
-`anchored_fit`, `anchored_margin` and `anchored_round`; `modal` and `scrim` to `modal(...)` and
-`anchored_backdrop`; `dismiss` to Rune's outside-click and `on_escape` handlers; `focus_scope` to
-`modal_trap`, `autofocus` and `focus_return`; `cancel_action` to `on_escape` on the window's key
-layer; highlight tracking to `key_layer` with the arrow keys and Rune's hover tracking. What the
-renderer does not offer: the `over` side (placing a descendant over the anchor) needs the
-popup's own layout before placement; it can be done in the backend with one measure pass
-(`measure` the target's offset, then anchor with that offset) at the cost of a frame.
+The root of the window carries an overlay target; a node with `overlay` is portalled into it
+from where it stands (`El::portal`), so it keeps its logical owner. `anchor` maps to
+`anchored(key, side, align, gap)` (or `anchored_fit`) with `anchored_margin`; `at` to a
+zero-size stub at the point used as the anchor; `modal` to `modal_tx` (focus trap, inert
+background, Escape and, with `outside`, an outside press send `dismiss`);
+`restore` to `focus_return(anchor)`; `passive` to `inert`; `context` to `on_secondary_press`.
+
+## Not built yet
+
+- Another window for menus that leave the window. Rune has native popup menus and a popup
+  surface on Wayland; the core has no primitive for an overlay in its own window. Until one
+  exists, a menu near the window's edge flips or shifts inside the window.
+- Highlight tracking in the core (`highlight: "pointer+keys"` on a menu or listbox, with the
+  `highlighted` state set without a round trip). Today React tracks it.
+- `over` as a side of its own (placing a descendant of the popup over the anchor, read from the
+  popup's layout in the same pass). The select's over placement works around it with the point
+  inside the trigger, which assumes rows of 28 pt.
+- Scrolling inside a popup that is longer than the room (`fit` limits the length; the style has
+  no one-axis `overflow-y-auto` yet).
+- Near the window's end edge, the over placement flips to the start of its point rather than
+  shifting.

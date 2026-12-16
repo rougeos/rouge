@@ -110,6 +110,8 @@ pub struct Props {
     /// The accessible name.
     pub label: Option<String>,
     pub checked: Option<bool>,
+    /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
+    pub mixed: bool,
     pub disabled: bool,
     /// A popup or a region this element controls is open (ARIA's `expanded`).
     pub expanded: bool,
@@ -173,11 +175,16 @@ pub struct Props {
     pub focus_follows: bool,
     /// The window's default action: Return presses it unless the focused control uses Return.
     pub default_action: bool,
+    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
+    /// uses Escape first.
+    pub cancel_action: bool,
     /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
     /// technology; with `expanded`, whether it is open.
     pub popup: Option<String>,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
+    /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
+    pub overlay: Option<crate::overlay::Overlay>,
 }
 
 impl Props {

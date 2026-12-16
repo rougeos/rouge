@@ -15,6 +15,8 @@ kit-core.workspace = true
 kit-backend-rune.workspace = true
 napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
 napi-derive = "=3.8.0"
+# The interface-thread model (src/here.rs): a pipe and poll for the thread that watches Node's loop.
+libc = "0.2"
 # Web views (prototype, docs/web-view.md): the `web` feature, because the engine's binaries must
 # be fetched to build it (crates/web-cef/fetch.sh).
 kit-web = { workspace = true, optional = true }
@@ -23,6 +25,8 @@ serde_json = { workspace = true, optional = true }
 
 [features]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
+# Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
+frame-profile = ["kit-backend-rune/frame-profile"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

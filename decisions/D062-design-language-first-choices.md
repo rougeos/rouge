@@ -55,6 +55,16 @@ After using the first motion in the canvas, the owner narrowed the motion choice
 - **In the framework.** Entrance and exit motion stay available to app developers as styling choices; the rule is about our own components and apps, and about defaults: the framework never adds entrance motion an element did not ask for.
 - **Cost accepted.** Less visual softness than current desktop systems, in exchange for an interface that is exact in every frame; it fits the consistency rule for the framework (D70).
 
+## Refinement, 2026-12-15: buttons at rest, and what still moves
+
+Answers by the owner to questions the first components and their review raised.
+
+- **Icon buttons carry a standard button's background at rest.** With no hover change, a bare icon does not show that it can be pressed: "IconButtons for toolbars and such should probably have the same background as standard buttons if they have no hover. Like pre-liquid glass macOS. So we can try that. But depending on what it looks like when we start building apps, I might decide that we need both styles." Both styles are kept: the filled one is the default, the bare one stays as a variant.
+- **Borderless text buttons follow the same rule,** and both variants are kept until apps show which is needed.
+- **The window controls show their glyphs while the pointer is over them.** This is the one change on hover, as on macOS.
+- **The switch's thumb keeps its travel animation** ("the implementation is good"). It is the exception to "state changes are not animated"; other controls may get motion later.
+- **Still to be chosen by the owner, in the canvas, side by side:** the control scale (three candidates), the colour of marks on the accent (white, or a dark ink chosen for contrast), and the small size's text (12 px or 13 px).
+
 ## Supersedes and superseded by
 
 Answers Q80 except for the icon set. Builds on D49 and D60. The user-experience reference is D63.
@@ -75,3 +85,12 @@ Decided by the owner, after using the first components in the canvas.
 What is still open: the scale itself (how many sizes and which heights), which the owner settles from a canvas entry that lines every control up at each size.
 
 Cost accepted: components that looked right at the reference app's own sizes change size, and the size names a developer writes change before anything is released.
+
+## Refinement, 2026-12-16: the control scale is 20 / 24 / 28
+
+The owner chose the scale after seeing three candidates side by side in the canvas (22 / 26 / 32, nearest the reference app; 20 / 24 / 28, the heights measured on current macOS; 16 / 20 / 28, classic macOS): "For the sizes: let's do the macOS sizes of 20/24/28, with the 20 controls at font 12px."
+
+- Small, regular and large controls are 20, 24 and 28 pt high. Text is 12 pt at small; regular and large keep the candidate's 13 and 14 pt.
+- The same message asked for a correction: "the checkboxes and radio controls look too big at regular and large, so we need to fix that." Their boxes (16 and 18 pt in the candidate as drawn) are to be reduced, measured against the platform's own checkbox and radio at each control size.
+- The reason given is the choice of the macOS sizes; no further reason was given. It fits D63 (behaviour follows the classic macOS guidelines) and D74 (our own look, on every platform).
+- The choice is provisional. The owner, the same day: "I'm still 40% on the fence, so I might come back on this size decision." So the other two candidates stay in the code and in a comparison entry of the canvas, and changing the scale stays a one-line change.

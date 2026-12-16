@@ -122,6 +122,15 @@ KVM facts found on the way:
 - The KVM gives no picture unless a client holds its stream open (`/api/ws?stream=1`); screenshots return "Service Unavailable" otherwise. `kvm.sh shot` handles this: when a snapshot is not an image it starts `lab/kvm-view.py`, which watches the stream for 15 minutes, and tries again.
 - `GET /api/atx` exists but reports `enabled: false`: no power-button control is attached.
 
+## The machine's time
+
+The machine is shared between workstreams, and no test may hold it for long. The owner, on 2026-12-15: "we're going to need that machine for more things, so you can't plan more long 70min tests like that. Find other ways to debug the problem."
+
+- A test takes a few minutes, ten at most, and runs when nothing else needs the machine. A long soak is not a way to look for a rare fault.
+- A rare fault is caught by evidence that is always on, not by waiting for it: the kernel's suspend watchdog and the crash log that survives a restart (spec 22), so that any sleep in any other test that goes wrong leaves a record.
+- Before the power is cut on a hung machine, write down what can be seen from outside: the plug's power draw, whether the KVM has a video signal, whether the machine answers on the network, and the state of the KVM's USB link. The power cut destroys the rest.
+- Questions that do not need the machine (known faults of a driver, reading kernel code, tests in a VM) are answered away from it.
+
 ## Care
 
 - **Never cut power while firmware is on screen** (start-up, the boot menu, setup, diagnostics) or while it is saving settings. Cut power only while an operating system is running or the machine is off. On 2026-12-14 a cut at the firmware's boot menu left the machine reporting "Invalid configuration information" and then refusing to stay on after power returned; it needed someone at the machine. An experiment that needs a cut at any other moment is proposed to the orchestrator first.

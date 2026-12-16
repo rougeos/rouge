@@ -11,15 +11,20 @@ import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
+import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 
 /** What every pressable control takes. */
 export interface PressableProps {
-  /** Runs on release inside, on Space, and on Return while focused. */
+  /** Runs on release inside and on Space while focused (Return is the default button's, Escape the cancel button's). */
   onPress?: () => void;
   /** Takes no input, is skipped by Tab, and fades. */
   disabled?: boolean;
-  /** The window's default action: Return runs it unless the focused control uses Return. */
+  /** The window's default action: Return runs it whatever has focus (a field with a submit
+   *  handler excepted). A default button takes the primary look unless given a variant. Never
+   *  the default: a destructive action. */
   isDefault?: boolean;
+  /** The window's cancel action: Escape runs it, unless a popup or the focused field uses Escape. */
+  isCancel?: boolean;
   /** A popup this control opens is open: it looks pressed and reports expanded. */
   open?: boolean;
   /** The kind of popup this control opens. */
@@ -43,6 +48,7 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
     disabled: p.disabled,
     focusable: !p.disabled,
     defaultAction: p.isDefault,
+    cancelAction: p.isCancel,
     onPress: p.disabled ? undefined : p.onPress,
     forceState: forced.forceState,
     testID: p.testID,
@@ -52,33 +58,27 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
 // ---------------------------------------------------------------- Button
 
 export type ButtonVariant = "light" | "base" | "primary";
-export type ButtonSize = "compact" | "regular" | "large" | "extraLarge";
-
 const ButtonFrame = tiwi.view`
-  flex flex-row items-center justify-center min-w-0 gap-1.5 rounded-lg corner-continuous
+  flex flex-row items-center justify-center min-w-0 corner-continuous
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
   ${{
     variant: {
-      light: "text-secondary active:bg-fill-3 active:text-primary open:bg-fill-3 open:text-primary",
+      light: "text-secondary active:text-primary open:text-primary",
       base: "text-primary bg-fill-2 active:bg-fill-4 open:bg-fill-4",
       primary: "text-on-inverse bg-inverse active:bg-inverse/70 open:bg-inverse/70",
     },
-    size: {
-      compact: "h-6 px-1.5 py-0.5 text-sm",
-      regular: "h-6.5 px-2 py-1 text-xs",
-      large: "h-7 px-2 py-[5px] text-xs",
-      extraLarge: "h-8 px-3 py-1.5 text-sm",
-    },
-    pill: "rounded-full px-2.5",
-    $defaultVariants: { variant: "base", size: "regular" },
+    // The light (borderless) button at rest (owner, 2026-12-15): the standard button's fill, as
+    // pre-Liquid Glass macOS gave toolbar buttons a shape; \`bare\` keeps the fill-less style.
+    fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
+    $defaultVariants: { variant: "base", fill: "none" },
   }}
 `;
 
 export interface ButtonProps extends PressableProps {
   children: ReactNode;
   variant?: ButtonVariant;
-  size?: ButtonSize;
-  /** A pill instead of the 10 px rounded rectangle. */
+  size?: ControlSize;
+  /** A pill instead of the rounded rectangle. */
   pill?: boolean;
   /** A leading icon (14 px). */
   icon?: IconData;
@@ -86,18 +86,22 @@ export interface ButtonProps extends PressableProps {
   iconFilled?: boolean;
   /** The accessible name when the label is not plain text. */
   label?: string;
+  /** The light variant without its resting fill (the second style, kept until apps show which
+   *  one they need). */
+  bare?: boolean;
 }
 
-export function Button({ children, variant, size, pill, icon, iconFilled, label, ...p }: ButtonProps) {
+export function Button({ children, variant, size = "regular", pill, icon, iconFilled, label, bare, ...p }: ButtonProps) {
   const forced = useForced(p.forceState);
+  const m = useMetrics(size);
   return (
-    <ButtonFrame $variant={variant} $size={size} $pill={pill} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
+    <ButtonFrame $variant={variant ?? (p.isDefault ? "primary" : undefined)} $fill={variant === "light" ? (bare ? "bare" : "yes") : "none"} style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
-        <IconContext.Provider value={{ size: 14, stroke: 1.75 }}>
+        <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : null}
-      <text className="truncate">{children}</text>
+      <text className="truncate" style={labelStyle(m)}>{children}</text>
     </ButtonFrame>
   );
 }
@@ -105,70 +109,55 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
 // ---------------------------------------------------------------- IconButton
 
 export type IconButtonVariant = "light" | "base" | "primary" | "danger";
-export type IconButtonSize = "tiny" | "small" | "regular" | "large" | "extraLarge";
-/** How a borderless icon button looks at rest, with no hover (a choice put to the owner; see the canvas). */
-export type IconButtonRest = "none" | "fill" | "ink";
-
 const IconButtonFrame = tiwi.view`
-  flex flex-row items-center justify-center shrink-0 rounded-lg corner-continuous
-  focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
-  active:bg-fill-3 open:bg-fill-3 open:text-primary
+  flex flex-row items-center justify-center shrink-0 corner-continuous
+  focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled open:text-primary
   ${{
     variant: {
       light: "text-tertiary active:text-secondary",
       base: "text-secondary active:text-primary",
-      primary: "text-on-accent bg-accent active:bg-accent-active open:bg-accent-active open:text-on-accent disabled:bg-fill-4 disabled:text-secondary",
+      primary: "text-on-accent bg-accent active:bg-accent-active open:bg-accent-active open:text-on-accent",
       danger: "text-danger active:bg-danger/15 open:bg-danger/15 open:text-danger",
     },
-    size: {
-      tiny: "size-5 p-0.75 rounded-md",
-      small: "size-5.5 p-1 rounded-md",
-      regular: "size-6.5 p-1.5",
-      large: "size-7 p-1.5",
-      extraLarge: "size-8 p-2",
-    },
-    rest: {
-      none: "",
-      fill: "bg-fill-1",
-      ink: "text-primary",
-    },
-    selected: "text-primary bg-fill-2 active:bg-fill-4 open:bg-fill-4",
-    round: "rounded-full",
-    $defaultVariants: { variant: "base", size: "regular", rest: "none" },
+    // At rest (owner, 2026-12-15): the standard button's fill and state ladder; \`bare\` keeps
+    // the fill-less style. A checked toggle is one rung up.
+    fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
+    selected: "text-primary bg-fill-4 active:bg-fill-5 open:bg-fill-5",
+    $defaultVariants: { variant: "base", fill: "yes" },
   }}
 `;
 
 export interface IconButtonProps extends PressableProps {
   icon: IconData;
-  /** Draw the icon's filled twin (for example when selected). */
-  filled?: boolean;
+  /** Draw the icon's filled twin (as Button's `iconFilled`; for example while checked). */
+  iconFilled?: boolean;
   /** Required: names the control, and is its tooltip (tranche 2). */
   label: string;
   variant?: IconButtonVariant;
-  size?: IconButtonSize;
-  /** A toggle that is on: one rung up, reported as pressed. */
-  selected?: boolean;
+  /** The control scale (scale.ts); an icon button is a square of the control height. */
+  size?: ControlSize;
+  /** A toggle button: on is one rung up, reported as checked (as Switch's and Checkbox's `checked`). */
+  checked?: boolean;
   /** A circle instead of the rounded square. */
   round?: boolean;
-  /** Resting look of the light and base variants (a choice put to the owner). Default: none. */
-  rest?: IconButtonRest;
+  /** Without the resting fill (the second style, kept until apps show which one they need). */
+  bare?: boolean;
 }
 
-export function IconButton({ icon, filled, label, variant, size = "regular", selected, round, rest, ...p }: IconButtonProps) {
+export function IconButton({ icon, iconFilled, label, variant, size = "regular", checked, round, bare, ...p }: IconButtonProps) {
   const forced = useForced(p.forceState);
-  const px = size === "large" || size === "extraLarge" ? 16 : 14;
-  const accentedRest = variant === "primary" || variant === "danger" ? "none" : rest;
+  const m = useMetrics(size);
+  const fill = variant === "primary" || variant === "danger" ? "none" : bare ? "bare" : "yes";
   return (
     <IconButtonFrame
       $variant={variant}
-      $size={size}
-      $rest={selected ? "none" : accentedRest}
-      $selected={selected}
-      $round={round}
-      {...pressable({ ...p, label, pressed: selected === undefined ? undefined : selected }, forced)}
+      style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
+      $fill={fill}
+      $selected={checked}
+      {...pressable({ ...p, label, pressed: checked }, forced)}
     >
-      <IconContext.Provider value={{ size: px, stroke: 1.75 }}>
-        {filled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
+      <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+        {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
       </IconContext.Provider>
     </IconButtonFrame>
   );

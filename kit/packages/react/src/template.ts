@@ -144,7 +144,7 @@ export function withRecord<R>(rec: Record<string, unknown>, fn: () => R): R {
 // ------------------------------------------------------------------ walking the row
 
 export interface TNodeWire {
-  kind: "view" | "text";
+  kind: "view" | "text" | "icon";
   props: Record<string, unknown>;
   bind?: Record<string, Expr>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
@@ -250,7 +250,7 @@ class Walker {
   }
 
   host(type: string, props: any): TNodeWire {
-    if (type !== "view" && type !== "text") throw new TemplateError(`<${type}> cannot be part of a template row (views and texts only)`);
+    if (type !== "view" && type !== "text" && type !== "icon") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts and icons only)`);
     const bind: Record<string, Expr> = {};
     const plain: Record<string, any> = {};
     let press: number | undefined;
@@ -267,8 +267,9 @@ class Walker {
       }
       const m = metaOf(v);
       if (m) {
-        const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked" : undefined;
-        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked and variants)`);
+        const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked"
+          : type === "icon" && (k === "glyph" || k === "filled") ? k : undefined;
+        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, an icon's glyph and filled, and variants)`);
         bind[target] = m.expr;
         continue;
       }
@@ -283,14 +284,14 @@ class Walker {
       if (v && typeof v === "object" && JSON.stringify(v).includes("\u0001")) throw new TemplateError(`<${type}> ${k}: a field inside a style object cannot be part of a template`);
       plain[k] = v;
     }
-    const n: TNodeWire = { kind: type, props: this.toWire(type, { ...plain, children: type === "text" ? "" : undefined }) };
+    const n: TNodeWire = { kind: type as TNodeWire["kind"], props: this.toWire(type, { ...plain, children: type === "text" ? "" : undefined }) };
     delete n.props.text;
     if (press !== undefined) n.on = { press };
     if (type === "text") {
       const te = textExpr(props.children);
       if (typeof te === "string") n.props.text = te;
       else bind.text = te;
-    } else {
+    } else if (type !== "icon") {
       const kids: TNodeWire[] = [];
       const add = (c: unknown) => {
         if (Array.isArray(c)) return c.forEach(add);
@@ -326,8 +327,16 @@ function merge(outs: (TNodeWire | null)[], keys: string[], by: Expr, name: strin
     delete out.props.tw;
     out.styles = [...(first.styles ?? []), { by, cases: Object.fromEntries(keys.map((k, i) => [k, tws[i]])) }];
   }
-  for (const k of Object.keys(first.props)) {
-    if (k !== "tw" && !xs.every((x) => same(x.props[k], first.props[k]))) throw new TemplateError(`${name}: ${k} depends on a field in a way a template cannot express`);
+  const keysOf = new Set(xs.flatMap((x) => Object.keys(x.props)));
+  for (const k of keysOf) {
+    if (k === "tw" || xs.every((x) => same(x.props[k], first.props[k]))) continue;
+    // An icon's glyph or fill chosen by the variant: bound to the field, one value per case.
+    if (first.kind === "icon" && (k === "glyph" || k === "filled") && !first.bind?.[k]) {
+      delete out.props[k];
+      out.bind = { ...out.bind, [k]: { case: by, cases: Object.fromEntries(keys.map((key, i) => [key, { lit: xs[i]!.props[k] ?? null }])), else: { lit: null } } };
+      continue;
+    }
+    throw new TemplateError(`${name}: ${k} depends on a field in a way a template cannot express`);
   }
   if (first.children) out.children = first.children.map((_, i) => merge(xs.map((x) => x.children![i]!), keys, by, name)!);
   return out;

@@ -132,6 +132,11 @@ pub trait Inspector: Send + Sync {
     fn lists(&self, _record: Option<bool>) -> Result<Value, String> {
         Err("this backend cannot report its lists".into())
     }
+    /// The window's busy state (docs/threads.md): whether the app is answering, since when it has
+    /// not, and each period it did not past the limit. Answered without the interface thread.
+    fn busy(&self) -> Result<Value, String> {
+        Err("this backend cannot report a busy state".into())
+    }
     /// Scrolls the scroll area or list with this id to `y` points from its top: at once
     /// (`glide_ms` none), or gliding there over about `glide_ms` milliseconds, as a fling does.
     fn scroll(&self, _id: &str, _y: f32, _glide_ms: Option<f32>) -> Result<(), String> {
@@ -208,6 +213,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(Value::Object(out))
             }
             "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
+            "busy" => ins.busy(),
             "scroll" => {
                 let id = s("id").ok_or("scroll needs an id")?;
                 let y = v.get("y").and_then(Value::as_f64).ok_or("scroll needs y")? as f32;

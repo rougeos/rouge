@@ -8,8 +8,10 @@
 //! queued for the next frame as every batch is; this frame cannot change the tree in the middle
 //! of layout, so it builds the rows it needs from the batches not yet applied, kept in a small
 //! tree of their own ([`Late`]), which is dropped once the real tree has caught up. The wait has
-//! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and shows
-//! its empty slots, counted, until the interface answers again.
+//! a watchdog (`KIT_ROWS_WAIT_MS`, default 1000 ms): past it the list stops waiting and the
+//! window is drawn busy (busy.rs) until the interface answers again. With the app's JavaScript
+//! on this thread (the default) `rows` is answered inside the call that emits it, and there is
+//! nothing to wait for.
 //!
 //! **Probe.** For each list the drawing thread knows its offset and viewport (from the scroll
 //! callback, called in every frame that scrolls, before the frame draws) and which rows were last
@@ -153,7 +155,18 @@ pub fn key(h: &Host, list: NodeId, i: usize) -> String {
     }
 }
 
+/// The app's JavaScript runs on this thread (node-host's `here.rs`): `rows` is answered inside
+/// the call that emits it, so there is nothing to wait for.
+static JS_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_js_here(on: bool) {
+    JS_HERE.store(on, std::sync::atomic::Ordering::Release);
+}
+
 fn wait_limit() -> Duration {
+    if JS_HERE.load(std::sync::atomic::Ordering::Acquire) {
+        return Duration::ZERO;
+    }
     static MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     Duration::from_millis(*MS.get_or_init(|| std::env::var("KIT_ROWS_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1000)))
 }
@@ -224,8 +237,10 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
         return el;
     }
     if !answered {
-        eprintln!("kit: list {list}: the interface did not supply row {i} within {} ms; showing it empty", limit.as_millis());
+        // The window is drawn busy from the next frame until the app answers (busy.rs).
+        eprintln!("kit: list {list}: the interface did not supply row {i} within {} ms", limit.as_millis());
         BUSY.with(|b| b.borrow_mut().insert(list, req));
+        crate::busy::rows_unanswered(asked);
     }
     built(list, i, true);
     empty_slot(est)
@@ -317,6 +332,53 @@ struct Probe {
     applied: HashMap<u64, f64>,
     /// The latest state, for a request without `record`.
     last: Vec<Value>,
+    /// The last batch applied, and the watched nodes' props as it left them
+    /// (`KIT_WATCH_NODES`): what the next frame draws.
+    last_seq: u64,
+    watched: Value,
+    /// Fields edited since recording began: node id -> the text the edit left, and when.
+    edited: serde_json::Map<String, Value>,
+}
+
+/// Nodes whose props each recorded frame lists (`KIT_WATCH_NODES`, keys separated by commas):
+/// for checks that read what each drawn frame showed, such as one update in one pass
+/// (tests/conformance, `one-pass`).
+static WATCH: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+    std::env::var("KIT_WATCH_NODES").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
+});
+
+/// An event to the app: while recording, a field's text as the user's edit left it (`Input`),
+/// which the field draws from the next frame on, before the app has answered.
+pub fn note_event(e: &Event) {
+    if let Event::Input { id, v, .. } = e {
+        let mut p = PROBE.lock().unwrap();
+        if p.recording {
+            p.edited.insert(id.to_string(), json!({"v": v, "at": now_ms()}));
+        }
+    }
+}
+
+/// A batch was applied, on the drawing thread: while recording, the watched nodes' props as the
+/// tree holds them now, which is what the next frame draws (a batch is applied whole, between
+/// frames).
+pub fn watch(h: &Host, seq: u64) {
+    let mut p = PROBE.lock().unwrap();
+    if !p.recording {
+        return;
+    }
+    p.last_seq = seq;
+    if WATCH.is_empty() {
+        return;
+    }
+    let mut m = serde_json::Map::new();
+    for n in h.tree.nodes.values() {
+        if WATCH.iter().any(|k| *k == n.key) {
+            let mut raw = n.raw.clone();
+            raw.remove("children");
+            m.insert(n.key.clone(), Value::Object(raw));
+        }
+    }
+    p.watched = Value::Object(m);
 }
 
 static PROBE: std::sync::LazyLock<Mutex<Probe>> = std::sync::LazyLock::new(Default::default);
@@ -360,7 +422,12 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
     let lists = lists_json();
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        p.frames.push(json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone()}));
+        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq});
+        if !WATCH.is_empty() {
+            fr["watched"] = p.watched.clone();
+            fr["edited"] = Value::Object(p.edited.clone());
+        }
+        p.frames.push(fr);
     }
     p.last = lists;
 }
@@ -408,4 +475,13 @@ pub fn row_root() {
 /// Whether the element being built is a row's root (and clears it).
 pub fn take_row_root() -> bool {
     ROW_ROOT.with(|r| r.replace(false))
+}
+
+/// A list keeps its visible rows in place when rows are inserted or removed above them, but only
+/// once it is scrolled away from its top: at the top, a row inserted first shows, as in a Mac
+/// table. The renderer's virtual list anchors on its own, so it is turned off while the list's
+/// last known offset is its top.
+pub fn anchoring(list_el: El, list: NodeId) -> El {
+    let at_top = crate::live::shared().scrolls.get(&list).is_none_or(|o| o[1] <= 0.5);
+    if at_top { list_el.no_scroll_anchor() } else { list_el }
 }

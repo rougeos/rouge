@@ -207,6 +207,8 @@ def pss_kb(pid):
 
 
 def loadavg():
+    if not os.path.exists("/proc/loadavg"):  # macOS
+        return [f"{x:.2f}" for x in os.getloadavg()]
     return open("/proc/loadavg").read().split()[:3]
 
 

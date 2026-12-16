@@ -146,6 +146,8 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D150](D150-self-hosted-server.md) | A self-hosted server for people who want the cloud services without going through us | decided | 2026-12-15 |
 | [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
 | [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
+| [D153](D153-payment-services-for-apps.md) | Payment services for apps, without a 30% cut | decided | 2026-12-15 |
+| [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
 
 ### Agents and safety
 
@@ -204,3 +206,9 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D68](D068-lucide-with-our-own-filled-twins.md) | The icon set is Lucide, with filled twins and overrides we draw ourselves, for now | decided | 2026-12-15 |
 | [D69](D069-a-chromium-web-view-in-the-framework-and-a-browser-built-on-it.md) | The framework ships a Chromium-based web view, and our browser is built on it | decided | 2026-12-15 |
 | [D70](D070-consistency-before-responsiveness.md) | A synchronous design that sometimes slows down, over an asynchronous one that can be inconsistent | decided | 2026-12-15 |
+| [D71](D071-app-javascript-on-the-interface-thread-for-now.md) | The app's JavaScript runs on the interface thread, for now | superseded by D76 | 2026-12-15 |
+| [D72](D072-a-stuck-app-shows-its-last-frame-under-a-loader.md) | A window whose app is not answering shows its last frame under a loader | decided | 2026-12-15 |
+| [D73](D073-one-repository-for-now.md) | One repository for the OS, the shell and the framework, for now | decided | 2026-12-15 |
+| [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
+| [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |
+| [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) | The app's JavaScript may run on a worker, as long as an update reaches the interface in one pass | decided | 2026-12-16 |

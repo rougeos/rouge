@@ -15,5 +15,5 @@ if (process.env.KIT_CANVAS_MODE === "snapshot") {
   // The headless canvas agents drive (kit-canvas start; AGENTS.md).
   render(<AgentCanvas files={files} initial={loadSettings()} />);
 } else {
-  render(<Canvas files={files} initial={loadSettings()} />);
+  render(<Canvas files={files} />);
 }

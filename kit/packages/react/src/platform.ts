@@ -3,9 +3,10 @@
 // tested (D59); the Bun branches are the proof's and are kept, untested, so the seam stays real.
 //
 // Another runtime must provide (kit/README.md, "The runtime seam"):
-//   1. loading the native module (or an equivalent binding to the same calls: run, connect,
-//      apply, request, quit), and a thread for JavaScript other than the main thread, which the
-//      drawing loop owns (except with the Linux single-context variant);
+//   1. loading the native module (or an equivalent binding to the same calls: runHere, run,
+//      connect, apply, request, quit), and a way to run its event loop from inside the drawing
+//      loop on the main thread (the default model, docs/threads.md), or a thread for
+//      JavaScript other than the main thread (the worker model);
 //   2. a synchronous SQLite with prepared statements (openSqlite);
 //   3. a file watcher (watchPath) for writes to the database from other processes;
 //   4. a synchronous write to stderr (log), because a worker's console may be relayed through

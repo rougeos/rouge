@@ -1,0 +1,75 @@
+//! Overlays (`kit_core::overlay`, `docs/overlays.md`) on Rune: a portal into one overlay layer
+//! above the window's content, placed by Rune's anchored placement in the same layout pass, so an
+//! overlay is complete and in place in the first frame it is drawn (D70).
+use kit_core::NodeId;
+use kit_core::overlay::{Align, Overlay, Side};
+use kit_core::protocol::Event;
+use rune::{El, OverlayTarget, Tx, el};
+
+use crate::emit;
+
+/// The window's one overlay layer, mounted after the content.
+pub(crate) const LAYER: OverlayTarget = OverlayTarget::new("kit-overlays");
+
+/// The layer itself: the whole window, out of flow, drawn above the content.
+pub(crate) fn layer() -> El {
+    el().key("kit-overlays").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(LAYER)
+}
+
+fn side(s: Side) -> rune::Side {
+    // Start and end are left and right while text runs left to right (D75; right to left is Q86).
+    match s {
+        Side::Top => rune::Side::Top,
+        Side::Bottom => rune::Side::Bottom,
+        Side::Start => rune::Side::Left,
+        Side::End => rune::Side::Right,
+    }
+}
+
+fn align(a: Align) -> rune::Align {
+    match a {
+        Align::Start => rune::Align::Start,
+        Align::Center => rune::Align::Center,
+        Align::End => rune::Align::End,
+    }
+}
+
+/// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
+/// as a portal into the overlay layer, placed and behaving as `o` says.
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) -> El {
+    // What it is placed against: a node, a point (through a zero-size stand-in at that point in
+    // the layer, so the placement flips and shifts at the window's edges as for a node), or
+    // nothing (laid out by its own style).
+    let anchor = match (&o.anchor, o.at) {
+        (Some(k), _) => Some(k.clone()),
+        (None, Some([x, y])) => {
+            let k = format!("kit-at-{id}");
+            owner = owner.portal(LAYER, el().key(k.clone()).pin(Some(x), Some(y), None, None).w(0.0).h(0.0));
+            Some(k)
+        }
+        (None, None) => None,
+    };
+    if o.passive {
+        content = content.inert()
+    }
+    if o.modal {
+        // Escape always asks to close; a press outside only with `outside` (a menu, not a dialog).
+        content = content.modal_tx(o.outside, move |_h: &mut crate::Host, tx: &mut Tx| {
+            emit(Event::Dismiss { id });
+            tx.live_only();
+        });
+    }
+    match anchor {
+        Some(key) => {
+            let (s, a) = (side(o.side), align(o.align));
+            content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
+            content = content.anchored_margin(o.margin);
+            if o.restore && o.anchor.is_some() {
+                content = content.focus_return(key)
+            }
+            owner.portal(LAYER, content)
+        }
+        // Laid out in the layer as its style says (a dialog: a full-window scrim around it).
+        None => owner.portal(LAYER, content),
+    }
+}

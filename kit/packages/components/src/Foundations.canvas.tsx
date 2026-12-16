@@ -1,5 +1,6 @@
 // Foundations: text, rows and columns, icons, and the corner check.
 import { entry, variants } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
 import * as icons from "@rouge-kit/icons";
 import { Row, Column, Text } from "./layout.tsx";
 import { Icon } from "./Icon.tsx";
@@ -66,6 +67,30 @@ export const Icons = entry("Icons", () => (
   </Column>
 ), { group: "Components/Foundations", size: "content" });
 
+// Every icon that has a filled twin: the outline and the twin side by side at 14, 16, 20 and 24 px,
+// at the controls' stroke, for reviewing the twins (kit/design/icons/lucide-filled/). Look at it
+// with `--appearance both` for light and dark.
+const twinned = [...new Set(Object.values(icons))]
+  .filter((i): i is icons.FilledIcon => typeof i === "object" && !!(i as icons.Icon).f)
+  .sort((a, b) => a.name.localeCompare(b.name));
+export const IconTwins = entry("Icon twins", () => (
+  <Row $gap="6" $align="start" className="flex-wrap w-[1240px]">
+    {twinned.map((i) => (
+      <Column key={i.name} $gap="1" className="w-[290px]">
+        <Text $size="xs" $tone="tertiary" $truncate>{i.name}</Text>
+        <Row $gap="2">
+          {[14, 16, 20, 24].map((s) => (
+            <Row key={s} $gap="1">
+              <Icon icon={i} size={s} label={`${i.name}@${s}`} />
+              <Icon icon={i} filled size={s} label={`${i.name}-filled@${s}`} />
+            </Row>
+          ))}
+        </Row>
+      </Column>
+    ))}
+  </Row>
+), { group: "Components/Foundations", size: "content" });
+
 // The corner check: the same shape with circular and with continuous corners, outlined, large, so
 // the snapshot test can compare the curve with a circular arc (test/measure.test.mjs).
 export const Corners = entry("Corners", () => (
@@ -76,6 +101,31 @@ export const Corners = entry("Corners", () => (
       <view testID="pill-continuous" role="image" aria-label="pill-continuous" className="w-[200px] h-[52px] rounded-full corner-continuous bg-inverse" />
     </Row>
   </Preview>
+), { group: "Components/Foundations", size: "content" });
+
+// Continuous corners against an exact rendering of the curve (test/corners-vs-reference.mjs):
+// solid boxes at each radius the design uses, and a pill, each labelled with its radius.
+const CORNER_BOXES = [
+  ["r4", "rounded-[4px]"], ["r8", "rounded-[8px]"], ["r10", "rounded-[10px]"], ["r12", "rounded-[12px]"],
+  ["r16", "rounded-[16px]"], ["r24", "rounded-[24px]"], ["pill", "rounded-full"],
+] as const;
+const CornerBox = tiwi.view`h-12 corner-continuous bg-inverse ${{ pill: { no: "w-16", yes: "w-24 h-[26px]" }, $defaultVariants: { pill: "no" } }}`;
+// The same boxes without the continuous choice, in a second row: plain circular arcs, which the
+// continuous-corner curve must leave untouched (checked against an earlier rendering).
+const ArcBox = tiwi.view`h-12 bg-inverse ${{ pill: { no: "w-16", yes: "w-24 h-[26px]" }, $defaultVariants: { pill: "no" } }}`;
+export const CornerOutlines = entry("Corner outlines", () => (
+  <Column $gap="6">
+    <Row $gap="6" $align="start">
+      {CORNER_BOXES.map(([label, radius]) => (
+        <CornerBox key={label} $pill={label === "pill" ? "yes" : "no"} className={radius} role="image" aria-label={`corner@${label}`} />
+      ))}
+    </Row>
+    <Row $gap="6" $align="start">
+      {CORNER_BOXES.map(([label, radius]) => (
+        <ArcBox key={label} $pill={label === "pill" ? "yes" : "no"} className={radius} role="image" aria-label={`arc@${label}`} />
+      ))}
+    </Row>
+  </Column>
 ), { group: "Components/Foundations", size: "content" });
 
 // Icons against a reference renderer: each icon labelled, at 14 and 16 px, so test/icons-vs-resvg.mjs

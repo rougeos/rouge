@@ -33,7 +33,8 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `fill-1` | black 3% | white 5% | Resting card |
 | `fill-2` | black 6% | white 12% | Hover; resting base button; highlighted menu item; key caps; selected icon button at rest |
 | `fill-3` | black 10% | white 17% | Pressed; open trigger; selected item in a list |
-| `fill-4` | black 15% | white 22% | Pressed base button; switch track when off; disabled primary icon button |
+| `fill-4` | black 15% | white 22% | Pressed base button; switch track when off |
+| `fill-5` | black 22% | white 30% | Pressed switch track when off (ours) |
 
 ### Lines
 
@@ -56,6 +57,7 @@ Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and h
 | `primary-solid` | `#1a1a1a` | `#e7e7e7` |
 | `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
 | `tertiary-solid` | `#b3b3b3` | `#595959` |
+| `placeholder` | `#767676` | `#8c8c8c` | A field's placeholder: solid, about 4.5:1 on surface-2 (review, ours; the reference used tertiary at 30%) |
 
 Roles: primary for labels and content; secondary for supporting text, resting icons, shortcuts in menus, check marks; tertiary for placeholders, group labels, empty states, the lightest icon buttons.
 
@@ -66,8 +68,9 @@ Roles: primary for labels and content; secondary for supporting text, resting ic
 | `accent` | `#f0b100` | `#d08700` | Tailwind yellow-500 in light, yellow-600 in dark |
 | `accent-hover` | `#c18e00` | `#a86c00` | accent mixed with 15% black in Oklab |
 | `accent-active` | `#956c00` | `#805100` | 30% black |
-| `on-accent` | white | white | Icon on the primary icon button |
-| `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset |
+| `on-accent` | white | white | Icon on the primary icon button; the check and the radio dot (the ink on the accent is a choice put to the owner: canvas "Marks on the accent: choose") |
+| `knob` | white | white | The switch thumb |
+| `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset. The owner's choice (2026-12-16): an opaque, darker ring tried for contrast (`#b47a00`, 3.7:1 on white) was "way too strong". At 50% it is 1.4:1 on white and 2.5:1 on the dark window, below the 3:1 usually asked of a focus indicator; accepted for now, to be looked at again in the accessibility pass (D56) |
 | `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight |
 | `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |
 | `on-inverse` | white | `#1a1a1a` | Text on the inverse |
@@ -118,21 +121,16 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 
 | What | Measure |
 | --- | --- |
-| Button, regular | 18 px line + 3.5 top / 4.5 bottom padding = 26 px high; 8 px sides; 13 px text |
-| Button, compact | 20 px line + 2 + 2 = 24 px; 6 px sides; 14 px text |
-| Button, large | 18 + 4.5 + 5.5 = 28 px; 8 px sides; 13 px text |
-| Button, extra large | 20 + 5.5 + 6.5 = 32 px; 12 px sides; 14 px text (dialog actions) |
-| Rounded (pill) button | sides become 10 px; radius 12 / 14 / 14 / 16 px by size |
-| Icon in a button | 14 px, gap 6 px |
-| Icon button | icon 14 px with padding 3 (tiny, 20 px), 4 (small, 22), 6 (regular, 26); icon 16 px with padding 6 (large, 28) or 8 (extra large, 32). Stroke width 1.75 |
-| Text field | regular 26, large 28, extra large 32 px high (the button heights); 8 px sides; 1 px border |
+| Control scale (owner, 2026-12-15: the same sizes for every control) | One table for every row-height control (button, icon button, text input and area, select trigger, segmented control; checkbox and radio rows take its height, text and box): per size small, regular (the default) and large, the height, radius, text and line, side padding, icon, icon-to-label gap and box. It lives in `packages/components/src/scale.ts` (`SCALE`; switching scale is that one line). **B is in use** (owner, 2026-12-16: "the macOS sizes of 20/24/28, with the 20 controls at font 12px"): small 20 high, radius 7, 12 pt text on a 16 pt line, 6 pt sides, 12 pt icon, 4 pt gap; regular 24, radius 9, 13 / 18, 8 pt sides, 14 pt icon, 6 pt gap; large 28, radius 10, 14 / 20, 10 pt sides, 16 pt icon, 6 pt gap. Checkbox and radio boxes follow the text, not the platform (macOS 27 draws them at 14, 16 and 18 pt, measured, which the owner found too big at regular and large): 12 pt beside 12 pt text, 14 beside 13, 16 beside 14; the check mark is the box less 2 pt and the radio's dot 3/7 of it. The owner may still change the scale, so the other candidates stay in the code and in the canvas ("Control sizes: compare"), their boxes set by the same rule: **A** 22 / 26 / 32 (the review's proposal, nearest the reference); **C** 16 / 20 / 28 with 11 / 13 / 13 pt text (classic AppKit, macOS 11 to 15, measured). Replaces the reference's per-component sizes (button 24/26/28/32 with 14 px text at 24, icon button 20 to 32, fields 26/28/32) |
+| Rounded (pill) button | radius half the height, same sides |
+| Icon button | a square of the control height, the icon centred; stroke 1.75 |
 | Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |
 | Switch | track 38 × 20 px; thumb 22 × 16 px (a wide pill), inset 2 px, travels 12 px |
 | Menu and select row | 5 px top and bottom around an 18 px line = 28 px; 10 px sides; inset 4 px from the popup edge; popup padding 4 px top and bottom |
 | Menu columns | icon 14 px + 8 px gap; label; shortcut with 32 px lead; check 14 px with 12 px lead |
 | Group label | 14 px sides (aligned with item text), 6 px top, 4 px bottom |
 | Tooltip | 8 px sides, 4 px top and bottom, max width 288 px, 2 px from the trigger, 8 px from window edges |
-| Key cap | 16 px high, min 16 px wide, 4 px sides, radius 6, 13 px medium text, 2 px between keys of a chord, 4 px between chords |
+| Key cap | 16 px high, min 16 px wide, 4 px sides, radius 6 (`rounded`), 13 px medium text, 2 px between keys of a chord, 4 px between chords |
 | Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top; title, then 8 px, description, 12 px, body (8 px gaps), 16 px, actions (8 px gaps, right-aligned) |
 | Card | 12 px padding, 8 px gap, icon 16 px in a 20 px line box, label/description gap 2 px |
 | Empty state | 24 px sides, 40 px top and bottom, 12 px gap, icon 48 px with stroke 1 |
@@ -156,6 +154,8 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughly.
 
 **Continuous corners.** Where the engine supports it, every radius above is drawn as a superellipse (exponent 1.5) and enlarged by 1.25 so it reads the same size; pills use a gentler superellipse (1.1). On engines without it, plain arcs at the listed values. This is a large part of the look's softness (gaps.md).
+
+Exactly, as `corner-continuous` draws it: at a nominal radius r, each corner is a quarter of the superellipse |x|^n + |y|^n = 1 with n = 2^1.5 (about 2.83; the 1.5 is CSS's `superellipse()` parameter, the base-2 logarithm of the exponent), spanning 1.25 r along each edge and clamped to half the shorter side. When r reaches half the shorter side (a pill), the corner spans that half with n = 2^1.1 (about 2.14). With n above 2 the curvature falls to zero where the curve meets the straight edge, so the outline is curvature-continuous. At 45 degrees the curve sits 0.272 r in from the corner (a circular arc of radius r: 0.293 r). A ring or a border around such a shape grows its nominal radius by its offset divided by 1.25 (a pill stays a pill), so it stays even. Checked by `packages/components/test/corners-vs-reference.mjs` against an exact rendering.
 
 ## Borders
 
@@ -222,8 +222,9 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 
 - **Cursor:** the arrow everywhere, controls included (`cursor-default`); no pointing hand on buttons. Text cursor only in fields.
 - **Selection:** text is not selectable by default anywhere in the UI; fields are, and content areas opt in. Selected text uses `selection` (accent at 35%) instead of the system highlight.
-- **Focus:** buttons and switches show a 2 px `focus-ring` only for keyboard focus (focus-visible), with no offset, following the control's radius. Text fields show no ring: their border darkens (`line-0` to `line-2`; multi-line frames to `line-3`). Menu rows show keyboard position as the same `fill-2` highlight as hover. When focus is restored after a popup or dialog closes, it is restored without showing the ring.
-- **Disabled:** 40% opacity in light, 65% in dark, and no input.
+- **Caret:** the insertion point of every text field, matched to macOS (measured: [docs/caret.md](../docs/caret.md)). Plain properties in `theme.css`, read by the core, not classes: `--caret-width` 2px, `--caret-radius` 1px (fully round ends), `--caret-extent` 1 (the whole line box), and the blink: `--caret-on` 500ms, `--caret-fade-out` 150ms, `--caret-off` 200ms, `--caret-fade-in` 150ms, `--caret-fade-steps` 4 (each fade in four held steps), solid while typing and for fade-in + on after any key. `--caret-ink` is `currentColor` (the field's text colour) or a colour token such as `var(--color-accent)`; a field's `caret-*` class still wins. A system asking for no blinking or for reduced motion gets a solid caret.
+- **Focus:** one treatment for every component (owner, 2026-12-15: the field's own focus look was "very different from the yellow glow on the other components"): a 2 px `focus-ring`, no offset, following the control's shape. Controls show it for keyboard focus only (focus-visible); text fields show it however focus arrived, as on classic macOS, and their border does not change. An invalid field keeps its `danger` border under the ring (the ring's colour on an invalid field is put to the owner in the canvas). This replaces the reference's field treatment (the border darkening from `line-0` to `line-2`), which came from the reference app and not from the owner. Defined once in `packages/components/src/focus.ts`; checked by `test/style-rules.test.mjs` and measured by `test/checks.mjs`. Menu rows show keyboard position as the same `fill-2` highlight as hover. When focus is restored after a popup or dialog closes, it is restored without showing the ring.
+- **Disabled:** 40% opacity in light, 65% in dark, and no input, on the whole control (`disabled:opacity-disabled`; both style compilers give the dark value from the theme's dark block). Nothing else changes colour when disabled.
 
 ## Fonts and icons, and their licences
 
@@ -240,5 +241,5 @@ Translucent icons are composited as one layer (the strokes are drawn opaque and 
 
 - **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
 - **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
-- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for placeholders and decoration, not for anything that must be read.
+- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for decoration, not for anything that must be read. Placeholders use the solid `placeholder` ink. Edges the review found faint are shown before and after in the canvas ("Edges: before and after") for the owner to choose.
 - **High contrast and increased-contrast modes** are not covered by the reference.
