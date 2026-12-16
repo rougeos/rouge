@@ -17,7 +17,7 @@
 // Every value marked "ours" above is a proposal for the owner to judge in the canvas.
 import { useState } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { check, minus } from "@rouge-kit/icons";
+import { check } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
@@ -97,6 +97,16 @@ const CheckBox = tiwi.view`
   focus-visible:ring-2 ring-focus-ring
 `;
 
+// The mixed state's dash: the minus glyph's line (14 of 24 units long, stroke 3, round caps) as
+// a box, so its fill snaps to whole device pixels. Drawn as a stroked glyph it straddled two pixel
+// rows at scale 1 (a 1.5 pt line centred on a pixel edge) and showed pale; as a box it is two
+// solid rows at scale 1 and the same three at scale 2.
+const Dash = tiwi.view`rounded-full corner-continuous bg-on-accent shrink-0`;
+function MixedDash({ glyph }: { glyph: number }) {
+  const t = (3 * glyph) / 24;
+  return <Dash style={{ w: (14 * glyph) / 24 + t, h: t }} role="none" />;
+}
+
 export interface CheckboxProps extends ToggleProps {
   /** The visible label; it is part of the click target. */
   children?: string;
@@ -117,7 +127,7 @@ export function Checkbox({ checked, defaultChecked = false, onChange, children, 
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={mixed ? "mixed" : on}>
       <CheckBox style={{ w: m.box, h: m.box }} aria-checked={filled} role="none" forceState={forced.forceState}>
-        {filled ? <Icon icon={mixed ? minus : check} size={m.box - 2} stroke={3} /> : null}
+        {mixed ? <MixedDash glyph={m.box - 2} /> : on ? <Icon icon={check} size={m.box - 2} stroke={3} /> : null}
       </CheckBox>
       {children ? <text className="truncate" style={labelStyle(m)}>{children}</text> : null}
     </CheckRow>
