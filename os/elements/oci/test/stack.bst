@@ -5,3 +5,7 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+- test/sleep-evidence.bst
+# Crash logs in the machine area (spec 22), in the TEST image until the
+# owner decides for the product image.
+- rouge/crash-logs.bst

@@ -362,7 +362,10 @@ def t_baseline():
 # Written by E1 and expected to survive a reboot: the users' folders and the
 # machine's area are the only places outside the ESP that persist (spec 04
 # section 1.3; spec 21 section 2.6).
-PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker"]
+PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker",
+              # TEST IMAGE ONLY: the journal, bound from @machine (spec 22,
+              # "Evidence for a stuck suspend or resume").
+              "/var/log/journal/rouge-marker"]
 # The machine area (spec 23 section 2.1): an encrypted image file in
 # @machine, mounted at /var/lib/rouge/area, with homed's record directories
 # bind-mounted from it. It persists because @machine does.
@@ -374,9 +377,9 @@ def t_transient():
     area do not survive; writes inside them do; the machine ID is stable."""
     d = overlay("E1")
     crit = ("Files written as root to /etc, /var, /var/roothome and every other writable non-tmpfs mount "
-            "are gone after a reboot, except under /home (@homes), /var/lib/rouge/machine (@machine) and the machine "
-            "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories), which "
-            "survive; /usr cannot be written; /home and the machine area are btrfs subvolume mounts; the "
+            "are gone after a reboot, except under /home (@homes), /var/lib/rouge/machine (@machine), the machine "
+            "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories) and, in the "
+            "TEST image only, the journal (/var/log/journal, bound from @machine), which survive; /usr cannot be written; /home and the machine area are btrfs subvolume mounts; the "
             "machine ID is the same after the reboot")
     with vm(d, "E1") as v:
         v.login(300)
@@ -389,7 +392,7 @@ def t_transient():
         # The EFI system partition (/boot) is writable and persists by design:
         # what boots from it is checked by the firmware's signature check.
         targets = [l.split()[0] for l in mounts.splitlines()
-                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine") + AREA_MOUNTS]
+                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine", "/var/log/journal") + AREA_MOUNTS]
         writes += [t.rstrip("/") + "/rouge-marker-mount" for t in targets]
         res = []
         for w in writes + PERSISTENT:
@@ -818,8 +821,231 @@ def t_update():
            f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
 
 
+# --- sleep: the suspend watchdog and crash logs (spec 22) ---------------------
+#
+# Under QEMU only suspend-to-idle (s2idle, "freeze") can be tested: Secure
+# Boot needs SMM, and the VM is started with S3 turned off
+# (ICH9-LPC.disable_s3=1, os/tools/vmtest.py), as S3 is on the lab desktop.
+# The tests use the TEST image's test-only module (kernel/linux.bst,
+# os/files/kernel/test-sleep-hang), which adds a device whose suspend or
+# resume callback never returns when asked to.
+
+HANG_KO = "/usr/lib/modules/$(uname -r)/rouge-test/rouge_test_sleep_hang.ko"
+CRASH_DIR = "/var/lib/rouge/area/crash"
+SLEEP_STATE = ("echo \"mem_sleep: $(cat /sys/power/mem_sleep 2>&1)\"; echo \"state: $(cat /sys/power/state 2>&1)\"; "
+               "echo \"watchdog enabled: $(cat /sys/module/pm/parameters/dpm_watchdog_enabled 2>&1)\"; "
+               "echo \"watchdog timeout: $(cat /proc/sys/kernel/dpm_watchdog_timeout_secs 2>&1) s, warning after "
+               "$(cat /proc/sys/kernel/dpm_watchdog_warning_timeout_secs 2>&1) s\"; "
+               "echo \"panic: $(cat /proc/sys/kernel/panic) s ($(tr ' ' '\\n' < /proc/cmdline | grep '^panic=' || echo 'no panic= on the command line'))\"; "
+               "echo \"pstore backend: $(cat /sys/module/pstore/parameters/backend 2>&1); kmsg_bytes: $(cat /sys/module/pstore/parameters/kmsg_bytes 2>&1)\"; "
+               "echo \"pstore records: $(ls /sys/fs/pstore 2>&1 | grep -c .)\"; "
+               f"echo \"crash logs: $(ls {CRASH_DIR} 2>/dev/null | grep -c .)\"")
+STATS = "cat /sys/power/suspend_stats/success /sys/power/suspend_stats/fail | tr '\\n' ' '"
+
+
+def sleep_vars(st):
+    """Parse SLEEP_STATE output into a dict of a few numbers."""
+    out = {}
+    m = re.search(r"watchdog timeout: (\d+) s, warning after (\d+) s", st)
+    if m:
+        out["timeout"], out["warning"] = int(m.group(1)), int(m.group(2))
+    m = re.search(r"panic: (-?\d+) s", st)
+    if m:
+        out["panic"] = int(m.group(1))
+    out["enabled"] = "watchdog enabled: Y" in st
+    return out
+
+
+def relogin(v, since, timeout=300):
+    """After a restart in the same QEMU: wait for the automatic login that
+    follows `since`, then make the shell quiet as VM.login does."""
+    p, _ = v.wait([LOGIN], timeout, since=since)
+    if p is None:
+        return False
+    time.sleep(2)
+    for _ in range(20):
+        m = v.mark()
+        v.send("\nstty -echo; dmesg -n 1; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
+        p, _ = v.wait(r"READY42", 5, since=m)
+        if p:
+            return True
+    return False
+
+
+def sleep_once(v, seconds, timeout):
+    """One s2idle cycle woken by the RTC alarm. If the alarm does not wake
+    the VM, a key on the serial console does (the port is a wake source)."""
+    t0 = time.time()
+    try:
+        rc, out = v.run(f"rtcwake -m freeze -s {seconds} 2>&1", timeout=timeout)
+        how = "clock alarm"
+    except vmtest.Timeout:
+        v.send("\n")
+        rc, out = v.run("true", timeout=60)
+        rc, how = 1, "a key on the serial console (the clock alarm did not wake it)"
+    return rc, out, how, time.time() - t0
+
+
+def t_sleep_normal():
+    """S1: sleep and wake still work with the suspend watchdog on."""
+    crit = ("Suspend-to-idle three times for 10 s, woken by the clock alarm: each returns, /sys/power/suspend_stats/success "
+            "rises by 3 and fail does not; no DPM watchdog message; the watchdog is on (our kernel)")
+    d = overlay("S1")
+    with vm(d, "S1") as v:
+        v.login(300)
+        _, st = v.run(SLEEP_STATE)
+        sv = sleep_vars(st)
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup 2>/dev/null; true")
+        _, before = v.run(STATS)
+        cycles, ok = [], True
+        for i in range(3):
+            rc, out, how, secs = sleep_once(v, 10, 90)
+            cycles.append(f"cycle {i + 1}: rc={rc}, woken by {how}, {secs:.1f} s\n{out}")
+            ok = ok and rc == 0 and how == "clock alarm"
+        _, after = v.run(STATS)
+        _, pm = v.run("dmesg | grep -E 'PM: suspend (entry|exit)|DPM device timeout|PM: .*(failed|error)|Freezing' | tail -20")
+        v.poweroff()
+    b, a = [int(x) for x in before.split()], [int(x) for x in after.split()]
+    stats_ok = a[0] - b[0] == 3 and a[1] == b[1]
+    wd_ok = sv.get("enabled") and sv.get("timeout") == 60 if A.kernel == "rouge" else True
+    ok = ok and stats_ok and "DPM device timeout" not in pm and wd_ok
+    record("S1", "Sleep and wake (s2idle, clock alarm) with the suspend watchdog on", crit, ok,
+           f"{st}\nsuspend_stats success/fail before: {before}; after: {after}\n" + "\n".join(cycles) + f"\nkernel:\n{pm}")
+
+
+def t_sleep_stuck():
+    """S2: a device whose suspend never returns. The watchdog must panic within
+    its timeout, the machine restart by itself, and the panic's log be kept in
+    the machine area, naming the device, across later restarts."""
+    crit = ("With the test device's suspend never returning: the kernel log saved by pstore shows the DPM watchdog "
+            "firing for rouge-test-sleep-hang within 2 s of the configured timeout after its suspend callback was "
+            "entered, and the panic; the VM starts again by itself, with nothing done from outside, within timeout + "
+            "panic delay + 120 s of the sleep request; after the restart the records are in "
+            f"{CRASH_DIR}/<id>/ (log.txt and meta naming the device) and pstore is empty; after one more restart "
+            "the crash log is still there and nothing new was recorded")
+    if A.kernel != "rouge":
+        record("S2", "Stuck suspend: watchdog, restart, crash log", crit, "recorded", "not run: needs our kernel")
+        return
+    d = overlay("S2")
+    ev = []
+    with vm(d, "S2") as v:
+        v.login(300)
+        _, st = v.run(SLEEP_STATE)
+        sv = sleep_vars(st)
+        ev.append(st)
+        rc, o = v.run(f"insmod {HANG_KO} hang=1 && dmesg | grep rouge-test-sleep-hang | tail -2")
+        ev.append(f"insmod rc={rc}: {o}")
+        v.run("journalctl --sync")
+        timeout, panic = sv.get("timeout", 60), sv.get("panic", 0)
+        mark = v.mark()
+        t0 = time.time()
+        v.send("rtcwake -m freeze -s 300\n")
+        p, _ = v.wait([KERNEL_UP], timeout + max(panic, 0) + 120, since=mark)
+        restart_s = time.time() - t0 if p else None
+        ev.append(f"sleep requested; new kernel started after: {restart_s and round(restart_s, 1)} s (host clock)")
+        logged = p is not None and relogin(v, mark)
+        found, log, meta, left, collector, prev = "", "", "", "", "", ""
+        if logged:
+            for _ in range(60):
+                rc, found = v.run(f"ls -d {CRASH_DIR}/*/ 2>/dev/null")
+                if rc == 0 and found.strip():
+                    break
+                time.sleep(2)
+            _, meta = v.run(f"cat {CRASH_DIR}/*/meta; ls -l {CRASH_DIR}/*/")
+            _, log = v.run(f"cat {CRASH_DIR}/*/log.txt")
+            _, left = v.run("ls -la /sys/fs/pstore")
+            _, collector = v.run("journalctl -b -o cat -u rouge-crash-logs.service --no-pager | tail -5; "
+                                 "journalctl -b -o cat -u systemd-pstore.service --no-pager | tail -3")
+            _, prev = v.run("journalctl --list-boots --no-pager | tail -3; journalctl -b -1 -o short-monotonic --no-pager | tail -6")
+            # One more restart: the crash log stays, nothing new appears.
+            mark2 = v.mark()
+            v.send("\nsystemctl reboot\n")
+            again = relogin(v, mark2)
+            _, after = v.run(f"ls {CRASH_DIR}; ls /sys/fs/pstore | grep -c .") if again else (1, "no login after the second restart")
+        else:
+            after = "no login after the restart"
+        v.poweroff()
+    # Kernel timestamps in the saved log: the callback entered, the watchdog fired.
+    def ts(pattern):
+        m = re.search(r"\[\s*(\d+\.\d+)\][^\n]*" + pattern, log)
+        return float(m.group(1)) if m else None
+    t_enter = ts(r"rouge-test-sleep-hang: suspend callback entered")
+    # The warning (after the warning timeout) and the fatal message (after
+    # the timeout) are two different lines.
+    t_warn = ts(r"rouge-test-sleep-hang: \*\*\*\* DPM device timeout after \d+ seconds")
+    t_fire = ts(r"rouge-test-sleep-hang: \*\*\*\* DPM device timeout \*\*\*\*")
+    delta = (t_fire - t_enter) if t_enter is not None and t_fire is not None else None
+    wdelta = (t_warn - t_enter) if t_enter is not None and t_warn is not None else None
+    panic_line = re.search(r"Kernel panic - not syncing: [^\n]*", log)
+    names = bool(re.search(r"rouge-test-sleep-hang rouge-test-sleep-hang: unrecoverable failure", log))
+    fired_ok = delta is not None and abs(delta - timeout) <= 2
+    restart_ok = restart_s is not None and restart_s <= timeout + max(panic, 0) + 120
+    dirs = [l for l in found.splitlines() if l.strip()]
+    kept_ok = len(dirs) == 1 and names and "rouge-test-sleep-hang" in meta
+    empty_ok = "dmesg-" not in left
+    stays_ok = bool(re.search(r"^\d{8}T\d{6}Z-[0-9a-f]{8}\s*\n0\s*$", after.strip(), re.M))
+    ok = fired_ok and restart_ok and kept_ok and empty_ok and stays_ok
+    key = [l for l in log.splitlines() if re.search(r"rouge-test-sleep-hang|DPM device timeout|Kernel panic|PM: suspend entry|Freezing", l)]
+    record("S2", "Stuck suspend: the watchdog panics, the machine restarts, the crash log is kept and names the device",
+           crit, ok,
+           "\n".join(ev) + f"\ncallback entered at {t_enter} s, watchdog warned at {t_warn} s "
+           f"({wdelta and round(wdelta, 2)} s, configured {sv.get('warning')} s) and fired at {t_fire} s (kernel clock): "
+           f"{delta and round(delta, 2)} s, configured {timeout} s\npanic line: {panic_line and panic_line.group(0)}\n"
+           f"crash log directory: {found}\nmeta and files:\n{meta}\nkey lines of log.txt:\n" + "\n".join(key[:25]) +
+           f"\npstore after collection:\n{left}\ncollector:\n{collector}\nprevious boot in the journal:\n{prev}\n"
+           f"after one more restart (crash directories; pstore records):\n{after}\n"
+           f"checks: fired_in_time={fired_ok} restarted={restart_ok} kept_and_named={kept_ok} pstore_empty={empty_ok} still_there={stays_ok}",
+           watchdog_delta_s=delta and round(delta, 2), restart_s=restart_s and round(restart_s, 1))
+
+
+def t_sleep_hang_power_cut():
+    """S3: a resume that never returns, with the watchdog turned off, and a
+    power cut: what the TEST image's persistent journal keeps."""
+    crit = ("With the watchdog off and the test device's resume never returning, the VM does not come back; after a "
+            "power cut and a cold start the previous boot's journal is readable (journalctl -b -1) and ends with the "
+            "marker written just before sleeping; pstore holds nothing (no panic, nothing saved)")
+    if A.kernel != "rouge":
+        record("S3", "Hung resume and a power cut: the previous boot's journal", crit, "recorded", "not run: needs our kernel")
+        return
+    d = overlay("S3")
+    v = vm(d, "S3")
+    v.start()
+    ev = []
+    try:
+        v.login(300)
+        v.run("echo N > /sys/module/pm/parameters/dpm_watchdog_enabled")
+        rc, o = v.run(f"insmod {HANG_KO} hang=2 && dmesg | grep rouge-test-sleep-hang | tail -1")
+        ev.append(f"watchdog off; insmod rc={rc}: {o}")
+        _, boot = v.run("cat /proc/sys/kernel/random/boot_id")
+        v.run("echo 'rouge-test: going to sleep, resume will hang' > /dev/kmsg; journalctl --sync")
+        mark = v.mark()
+        v.send("rtcwake -m freeze -s 10\n")
+        p, _ = v.wait([KERNEL_UP, r"__END"], 90, since=mark)
+        ev.append(f"90 s after the sleep request: {'came back: ' + p if p else 'no answer, no restart'}")
+        vars_file, tpm_dir = v.vars_file, v.tpm_dir
+        v.power_cut()
+        time.sleep(3)
+        v = vmtest.VM(d, os.path.join(A.out, "serial-S3-after.log"), vars_file=vars_file, code=vmtest.firmware_x86(True)[0],
+                      secure_boot=True, tpm_dir=tpm_dir)
+        v.start()
+        v.login(300)
+        _, boots = v.run("journalctl --list-boots --no-pager | tail -3")
+        _, prev = v.run("journalctl -b -1 -o short-monotonic --no-pager | tail -8")
+        _, prevk = v.run("journalctl -b -1 -k -o short-monotonic --no-pager | tail -4")
+        _, mk = v.run("journalctl -b -1 -o cat --no-pager | grep -c 'rouge-test: going to sleep'")
+        _, pst = v.run("ls /sys/fs/pstore | grep -c .")
+        v.poweroff()
+    finally:
+        v.stop()
+    ok = p is None and mk.strip() == "1" and pst.strip() == "0"
+    record("S3", "Hung resume, watchdog off, power cut: the previous boot's journal survives", crit, ok,
+           "\n".join(ev) + f"\nboot id before the cut: {boot}\nboots:\n{boots}\nprevious boot, last journal lines:\n{prev}\n"
+           f"previous boot, last kernel lines:\n{prevk}\npstore records after the cut: {pst}")
+
+
 TESTS = {"B0": t_baseline, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
-         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro}
+         "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
+         "S1": t_sleep_normal, "S2": t_sleep_stuck, "S3": t_sleep_hang_power_cut}
 
 
 def main():
@@ -843,7 +1069,7 @@ def main():
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = ["B0", "V1", "P0", "E1", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
+    order = ["B0", "V1", "P0", "E1", "S1", "S2", "S3", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
     if A.only:
         order = [t for t in order if t in A.only.split(",")]
     for t in order:
