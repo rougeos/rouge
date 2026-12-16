@@ -204,7 +204,9 @@ A list is built at the place it should show and moved with the change that moves
 frame later (D70): `initialScroll` on `<TemplateList>` (the `scroll_start` prop), and
 `native.show` from a layout effect when the content changes. The components use them: a table's
 `reveal` row is where it is built, and its `contentKey` (a folder) shows the start again with
-the new rows. Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
+the new rows. A keyboard move in a list, table or sidebar sends `{"visible": key}` from the layout
+effect of the commit that changes the selection, so the selected row is never drawn outside
+the list (`table.held-down-row-always-in-view` in the components' behaviour suite). Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
 in the conformance suite.
 
 ## No asynchronous loading: the rule for apps

@@ -3,7 +3,7 @@
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
 import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, key, press, prune, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
 const TYPEAHEAD_MS = 1000;
@@ -24,6 +24,28 @@ export interface SelectableOptions {
 /** The keys a list or a table takes while it has the focus. `a` is for Cmd-A; `*` any character (type-select). */
 export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "a", "*"];
 
+/**
+ * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
+ * notes the row, and the layout effect of the commit that changes the selection asks the list to
+ * show it (`show` with `visible`: the smallest move), so the selection's records and the scroll
+ * travel in one batch. Never a frame with the selected row outside the list.
+ */
+export function useKeepInView(listRef: RefObject<HostNode | null>) {
+  const pending = useRef<string | null>(null);
+  const [, bump] = useState(0);
+  useLayoutEffect(() => {
+    const k = pending.current;
+    pending.current = null;
+    if (k != null && listRef.current) native.show(listRef.current, { visible: k });
+  });
+  return (k: string | null) => {
+    if (k == null) return;
+    pending.current = k;
+    // A commit even when the selection does not change (the row is already selected).
+    bump((x) => x + 1);
+  };
+}
+
 export function useSelectable(o: SelectableOptions) {
   const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
   const [own, setOwn] = useState<SelectionState>(() => {
@@ -37,6 +59,7 @@ export function useSelectable(o: SelectableOptions) {
   const listRef = useRef<HostNode>(null);
   const bodyRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
+  const keep = useKeepInView(listRef);
 
   const commit = (next: SelectionState) => {
     setOwn(next);
@@ -50,17 +73,6 @@ export function useSelectable(o: SelectableOptions) {
     if (!list || !bodyRef.current) return null;
     const [r, s] = await Promise.all([native.rect(bodyRef.current), native.scroll(list)]);
     return r && s ? { h: r[3], y: s[1], list } : null;
-  };
-  /** Scrolls the row into view; false when the list is not laid out yet (no viewport to read). */
-  const reveal = async (k: string | null): Promise<boolean> => {
-    const i = k == null ? -1 : o.order.indexOf(k);
-    const v = await viewport();
-    if (i < 0) return true;
-    if (!v || v.h <= 0) return false;
-    const top = i * o.rowHeight;
-    if (top < v.y) native.scrollTo(v.list, 0, top);
-    else if (top + o.rowHeight > v.y + v.h) native.scrollTo(v.list, 0, top + o.rowHeight - v.h);
-    return true;
   };
   // Home, End and the Page keys scroll and leave the selection, as AppKit's table view.
   const scroll = async (to: "top" | "end" | "up" | "down") => {
@@ -82,7 +94,7 @@ export function useSelectable(o: SelectableOptions) {
       case "ArrowDown":
       case "ArrowUp": {
         const next = key(st, rows, e.key, mods, o.mode);
-        if (next) { commit(next); void reveal(next.cursor); }
+        if (next) { commit(next); keep(next.cursor); }
         return;
       }
     }
@@ -97,7 +109,7 @@ export function useSelectable(o: SelectableOptions) {
     ty.text = now - ty.at < TYPEAHEAD_MS ? ty.text + e.key.toLowerCase() : e.key.toLowerCase();
     ty.at = now;
     const k = typeSelect(rows, o.text, st.cursor, ty.text);
-    if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); void reveal(k); }
+    if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); keep(k); }
   };
 
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
@@ -110,7 +122,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, reveal,
+    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live,
     clear: () => commit(EMPTY),
   };
 }

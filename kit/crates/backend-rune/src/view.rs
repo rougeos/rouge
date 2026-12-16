@@ -90,6 +90,8 @@ impl Host {
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+                // The smallest move, at once (the renderer's reveal is not animated).
+                kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
             },
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {

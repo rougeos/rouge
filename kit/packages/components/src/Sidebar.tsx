@@ -27,6 +27,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { strings as defaultStrings } from "./strings.ts";
+import { useKeepInView } from "./selectable.ts";
 
 export interface SidebarItem {
   id: string;
@@ -242,20 +243,9 @@ export function Sidebar({
     action: (k, a) => onAction?.(k, a),
   };
 
-  // Keeps a row in view after the keyboard moved to it.
-  const reveal = async (key: string) => {
-    const i = flat.findIndex((f) => f.key === key);
-    const list = listRef.current;
-    if (i < 0 || !list) return;
-    // The list fills its wrapper, which is measured (`measure`) for this.
-    const [r, s] = await Promise.all([wrapRef.current ? native.rect(wrapRef.current) : null, native.scroll(list)]);
-    if (!r || !s) return;
-    const y = s[1];
-    const top = i * rowHeight;
-    if (top < y) native.scrollTo(list, 0, top);
-    else if (top + rowHeight > y + r[3]) native.scrollTo(list, 0, top + rowHeight - r[3]);
-  };
-  const go = (key: string | undefined) => { if (key) { select(key); void reveal(key); } };
+  // Keeps a row in view after the keyboard moved to it, in the frame that draws the move.
+  const keep = useKeepInView(listRef);
+  const go = (key: string | undefined) => { if (key) { select(key); keep(key); } };
 
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {

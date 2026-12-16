@@ -97,14 +97,17 @@ pub struct Forced {
     pub focus: bool,
 }
 
-/// A place in a list or scroll area to show: its start, its end, or a template list's row by its
-/// record's key (`"start"`, `"end"`, `{"row": "<key>"}` on the wire).
+/// A place in a list or scroll area to show: its start, its end, a template list's row by its
+/// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
+/// brought into view by the smallest move, none if it is already fully visible
+/// (`{"visible": "<key>"}`: the keyboard moving a selection). `"start"` and `"end"` on the wire.
 #[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollPlace {
     Start,
     End,
     Row(String),
+    Visible(String),
 }
 
 /// The order a column header sorts its table in.

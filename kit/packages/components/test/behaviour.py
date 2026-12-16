@@ -647,6 +647,33 @@ def table_checks(a):
     key("shift+Up")
     ok, seen = in_view(a, "tl-list", "tl-r9997")
     check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # Down held through the 10,000 rows (the key repeating): every frame drawn shows the selected
+    # row whole inside the list (the selection and the scroll travel in one batch).
+    key("Home")
+    click(a, "tl-r0")
+    r0, r1, view = bounds(a, "tl-r0"), bounds(a, "tl-r1"), bounds(a, "tl-list")
+    h, vh = r1[1] - r0[1], view[3]
+    a.inspect.call("lists", record=True)
+    # The session's keyboard does not repeat a held key: 150 presses, 20 ms apart, stand in for
+    # the repeat (faster than the usual 30 a second).
+    subprocess.run(["wtype", "-d", "20"] + ["-k", "Down"] * 150, check=True, timeout=30)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    rec = a.inspect.call("lists", record=False)
+    drawn, outside, rows_seen = 0, [], set()
+    for f in rec["frames"]:
+        lab = ((f.get("watched") or {}).get("out-long") or {}).get("label") or ""
+        lst = next((l for l in f.get("lists") or [] if l.get("id") == "tl-list"), None)
+        if not lst or not lab.startswith("out-long=r"):
+            continue
+        i = int(lab.split("=r")[1].split(",")[0])
+        drawn += 1
+        rows_seen.add(i)
+        top, off = i * h, lst["offset"]
+        if top < off - 0.5 or top + h > off + vh + 0.5:
+            outside.append({"row": i, "top": top, "offset": off, "seq": f.get("seq")})
+    check("table.held-down-row-always-in-view", drawn > 0 and max(rows_seen, default=0) > 40 and not outside,
+          {"frames": drawn, "rows": len(rows_seen), "last": max(rows_seen, default=None), "row_h": h, "view_h": vh, "outside": outside[:5]})
     # The list: a list box of options; the keys skip the disabled one.
     l, la = node(a, "l"), node(a, "l-a")
     check("list.a11y", l.get("role") == "listbox" and l.get("label") == "Things" and la.get("role") == "option" and la.get("label") == "Alpha",
@@ -660,7 +687,7 @@ def table_checks(a):
 
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
