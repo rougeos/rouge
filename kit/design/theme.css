@@ -75,6 +75,23 @@
   /* Selected text: the accent at 35%. */
   --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
 
+  /* ------------------------------------------------------------------ text caret
+     The insertion point of every text field, as macOS AppKit draws it (measured; see
+     kit/docs/caret.md): a 2 px bar with fully rounded ends over the whole line box; solid while
+     typing and for fade-in + on (650 ms) after any key, click or caret move; then fading out in
+     four held steps, hidden, fading in, solid, once a second. Plain properties the core reads
+     (theme::caret), not classes; a field changes only its colour (`caret-*`). The ink is the
+     field's text colour; macOS draws it in the accent instead (the owner's to decide). */
+  --caret-width: 2px;
+  --caret-radius: 1px;
+  --caret-extent: 1;          /* share of the line box */
+  --caret-on: 500ms;          /* solid */
+  --caret-fade-out: 150ms;
+  --caret-off: 200ms;         /* hidden */
+  --caret-fade-in: 150ms;
+  --caret-fade-steps: 4;      /* each fade in four equal, held steps */
+  --caret-ink: currentColor;  /* or var(--color-accent) */
+
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);
