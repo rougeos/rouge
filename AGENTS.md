@@ -10,6 +10,7 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - Implementation and research are delegated to Claude 5.5 agents by default.
 - Codex Astra 6.2 (`codex exec`) is the escape hatch: use it when work is stuck or not making progress, or for a review or a second look.
 - If you are a delegated agent: stay inside the scope of your brief, and report what you did, what you verified, and what you could not verify.
+- Before the owner is told that something is ready to look at, the orchestrator looks at the running thing itself, opened the way the owner will open it (from `main`, after a clean install), and reads what it shows: its tree, its log and its pictures. Tests passing in an agent's own folder are not that check (owner, 2026-12-15: "Make sure to check the work.").
 - Delegated agents do not commit or push to `main`. The orchestrator commits there after reviewing the work. When a brief names a work branch (needed for anything that runs in GitHub Actions), the agent may commit and push to that branch only, from its own git worktree under `build/worktrees/`, and never force-pushes.
 - The repository is public. Never write secrets, personal details, or local machine paths into tracked files.
 - Commits carry no agent attribution. Do not add `Co-Authored-By` trailers, "Generated with" lines, or any other mention of the agent or model that wrote the change, in commit messages or pull request descriptions. This holds for every agent, whatever its own defaults say.
