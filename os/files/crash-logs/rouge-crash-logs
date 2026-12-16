@@ -1,0 +1,115 @@
+#!/bin/sh
+# Crash logs (spec 22, "Evidence for a stuck suspend or resume"): keep what
+# the kernel saved at its last panic or oops, so that it survives restarts
+# and can later feed error reporting (D138).
+#
+# When the kernel panics or oopses, pstore writes the end of the kernel log
+# to the platform's persistent store: on PCs, UEFI variables (efi_pstore),
+# about 10 KiB in 1 KiB variables. At the next boot the records appear as
+# files under /sys/fs/pstore. This copies them into the machine area
+# (spec 04 section 3.6), which is on disk and encrypted, and only then erases
+# them from pstore, which deletes the UEFI variables: that storage is small,
+# shared with the firmware, and must not fill up.
+#
+#   rouge-crash-logs        collect, then prune
+#
+# Layout: /var/lib/rouge/area/crash/<UTC time>-<boot id>/, one directory per
+# boot that found records, root only:
+#   dmesg-*     the records as pstore gives them (one per 1 KiB part)
+#   log.txt     the parts joined in order, oldest first
+#   meta        when and by which image they were collected, and the
+#               panic or oops line
+# Kept: the newest 20 directories and at most 4 MiB in all.
+#
+# If the machine area is not open (its TPM secret was refused), nothing is
+# copied or erased: the records stay in pstore for a later boot.
+#
+# systemd-pstore, where it is enabled, is told not to erase anything
+# (pstore.conf.d/50-rouge.conf) and only copies the records into the
+# journal. Records it moved anyway (an older configuration) are collected
+# from its directory too.
+set -eu
+
+area=/var/lib/rouge/area
+dst="${area}/crash"
+keep_dirs=20
+keep_kib=4096
+
+log() { echo "rouge-crash-logs: $*"; }
+
+records=$(find /sys/fs/pstore /var/lib/systemd/pstore -type f 2>/dev/null | sort || true)
+if [ -z "${records}" ]; then
+    exit 0
+fi
+n=$(printf '%s\n' "${records}" | wc -l)
+if ! mountpoint -q "${area}"; then
+    log "the machine area is not open; ${n} record(s) left in pstore for a later boot"
+    exit 0
+fi
+
+umask 077
+mkdir -p "${dst}"
+chmod 0700 "${dst}"
+# A run cut short leaves a temporary directory; its records were not erased.
+rm -rf "${dst}"/.*.tmp
+boot=$(cut -c1-8 /proc/sys/kernel/random/boot_id)
+id="$(date -u +%Y%m%dT%H%M%SZ)-${boot}"
+tmp="${dst}/.${id}.tmp"
+rm -rf "${tmp}"
+mkdir "${tmp}"
+
+# Copy every record, keeping its time (pstore sets it to the crash time).
+printf '%s\n' "${records}" | while IFS= read -r f; do
+    name=$(basename "$f")
+    [ -e "${tmp}/${name}" ] && name="$(basename "$(dirname "$f")")-${name}"
+    cp -p "$f" "${tmp}/${name}"
+done
+
+# The parts of one dump, oldest text first: pstore writes the newest part
+# as Part1, and each part starts with a "<Reason>#<n> Part<m>" header.
+for f in "${tmp}"/dmesg-*; do
+    [ -e "$f" ] || continue
+    part=$(sed -n '1s/^[A-Za-z]*#[0-9]* Part\([0-9]*\).*/\1/p' "$f")
+    printf '%s %s\n' "${part:-0}" "$f"
+done | sort -rn | while read -r _ f; do
+    cat "$f"
+    echo
+done > "${tmp}/log.txt"
+
+# The first panic line, else the first oops or BUG line; and the suspend
+# watchdog's line, which names the stuck device.
+reason=$(grep -m1 -h 'Kernel panic - not syncing' "${tmp}/log.txt" 2>/dev/null ||
+         grep -m1 -hE 'BUG:|Oops:' "${tmp}/log.txt" 2>/dev/null || true)
+watchdog=$(grep -h 'DPM device timeout' "${tmp}/log.txt" 2>/dev/null | tail -n1 || true)
+image=$(. /usr/lib/os-release && echo "${PRETTY_NAME:-unknown}")
+{
+    echo "collected=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "collected_boot_id=$(cat /proc/sys/kernel/random/boot_id)"
+    echo "collected_by_image=${image}"
+    echo "collected_by_kernel=$(uname -r)"
+    echo "records=${n}"
+    echo "reason=${reason}"
+    echo "dpm_watchdog=${watchdog}"
+} > "${tmp}/meta"
+
+# On disk before anything is erased.
+sync "${tmp}"/*
+mv "${tmp}" "${dst}/${id}"
+sync "${dst}"
+
+printf '%s\n' "${records}" | while IFS= read -r f; do
+    rm -f "$f" || log "could not erase $f"
+done
+erased=$(find /sys/fs/pstore -type f 2>/dev/null | wc -l)
+log "kept ${n} record(s) in ${dst}/${id}; left in pstore: ${erased}; ${reason:-no panic or oops line found}"
+
+# Prune: the newest ${keep_dirs} directories, at most ${keep_kib} KiB.
+while :; do
+    count=$(find "${dst}" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | wc -l)
+    kib=$(du -sk "${dst}" | cut -f1)
+    [ "${count}" -gt "${keep_dirs}" ] || [ "${kib}" -gt "${keep_kib}" ] || break
+    [ "${count}" -gt 1 ] || break
+    oldest=$(find "${dst}" -mindepth 1 -maxdepth 1 -type d ! -name '.*' | sort | head -n1)
+    log "pruning ${oldest}"
+    rm -rf "${oldest}"
+done
