@@ -1,0 +1,469 @@
+//! The user record (spec 26 section 3) and its signed identity copy in the
+//! folder's LUKS2 header.
+//!
+//! The record holds no secret: a password is right if it opens a key slot,
+//! and nothing else decides it. The machine area's copy is authoritative.
+//! The header copy (a LUKS2 token of type "rouge-account", bound to no key
+//! slot) holds the identity only, with an HMAC-SHA256 under the machine
+//! area's key over those fields and the volume's UUID, so that a folder can
+//! be taken back in when the area's records are lost, and an image planted on
+//! the disk cannot become an account.
+
+use hmac::{Hmac, KeyInit, Mac};
+use serde_json::{json, Value};
+use sha2::Sha256;
+
+pub type Res<T> = Result<T, String>;
+
+pub const TOKEN_TYPE: &str = "rouge-account";
+pub const KIND_PASSWORD: &str = "password";
+pub const KIND_RECOVERY: &str = "recovery";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Key {
+    pub slot: u32,
+    /// "password", "recovery", or a kind added later: operations change
+    /// only the slots of their own kind and keep every other one as it is.
+    pub kind: String,
+    /// The slot's fingerprint (spec 26 section 18.1): SHA-256 over its KDF
+    /// parameters, salt and encrypted key material, hex. A secret is
+    /// accepted only through a slot whose fingerprint the record holds.
+    pub fp: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Record {
+    pub user_name: String,
+    pub uid: u32,
+    pub gid: u32,
+    pub real_name: String,
+    pub admin: bool,
+    pub luks_uuid: String,
+    /// SHA-256 of the image's volume key (spec 26 section 18.1), hex: the
+    /// image a secret opens must be this account's. Empty in a record made
+    /// before the check existed, which is then refused.
+    pub vk_check: String,
+    pub keys: Vec<Key>,
+    /// Incremented by every change; the header copy carries it too.
+    pub generation: u64,
+    /// Taken back in from the header copy: the display name is not known
+    /// until the user's next sign-in reads the in-folder copy.
+    pub provisional: bool,
+}
+
+fn keys_json(keys: &[Key]) -> Value {
+    Value::Array(keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind, "fp": k.fp})).collect())
+}
+
+// Records and header copies come from places a disk holder or a folder's
+// owner may have written: every field is checked, nothing is truncated, and
+// nothing can make the parse panic.
+
+/// LUKS2 has 32 key slots.
+const SLOTS: u64 = 32;
+const KIND_MAX: usize = 32;
+const KEYS_MAX: usize = 32;
+/// A display name: at most this many characters, no control character and
+/// no colon (it becomes the GECOS field of the passwd entry).
+const REAL_NAME_MAX: usize = 256;
+
+fn keys_from(v: Option<&Value>) -> Res<Vec<Key>> {
+    let a = v.and_then(Value::as_array).ok_or("record: no keys")?;
+    if a.len() > KEYS_MAX {
+        return Err("record: too many keys".into());
+    }
+    a.iter()
+        .map(|k| {
+            let slot = k.get("slot").and_then(Value::as_u64).filter(|s| *s < SLOTS).ok_or("record: key without a valid slot")?;
+            let kind = k.get("kind").and_then(Value::as_str).ok_or("record: key without kind")?;
+            if kind.is_empty() || kind.len() > KIND_MAX || !kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                return Err("record: bad key kind".to_string());
+            }
+            let fp = k.get("fp").and_then(Value::as_str).unwrap_or("");
+            if !is_digest(fp) && !fp.is_empty() {
+                return Err("record: bad key fingerprint".to_string());
+            }
+            Ok(Key { slot: slot as u32, kind: kind.to_string(), fp: fp.to_string() })
+        })
+        .collect()
+}
+
+fn num(v: &Value, k: &str) -> Res<u64> {
+    v.get(k).and_then(Value::as_u64).ok_or_else(|| format!("record: no {k}"))
+}
+
+/// 64 lowercase hex digits (a SHA-256).
+pub fn is_digest(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn digest_field(v: &Value, k: &str, required: bool) -> Res<String> {
+    let d = v.get(k).and_then(Value::as_str).unwrap_or("");
+    if is_digest(d) || (d.is_empty() && !required) {
+        Ok(d.to_string())
+    } else {
+        Err(format!("record: bad {k}"))
+    }
+}
+
+/// The user and group IDs an account may have (spec 26 section 3).
+pub const UID_MIN: u32 = 1000;
+pub const UID_MAX: u32 = 59999;
+
+/// The names and IDs the image's own users and groups have, read once.
+pub fn system_names_and_ids() -> &'static (Vec<String>, Vec<u32>) {
+    static S: std::sync::OnceLock<(Vec<String>, Vec<u32>)> = std::sync::OnceLock::new();
+    S.get_or_init(|| {
+        let mut names = Vec::new();
+        let mut ids = Vec::new();
+        for f in ["/etc/passwd", "/etc/group", "/usr/lib/passwd", "/usr/lib/group"] {
+            for line in std::fs::read_to_string(f).unwrap_or_default().lines() {
+                let p: Vec<&str> = line.split(':').collect();
+                if p.len() >= 3 {
+                    names.push(p[0].to_string());
+                    if let Ok(n) = p[2].parse() {
+                        ids.push(n);
+                    }
+                }
+            }
+        }
+        (names, ids)
+    })
+}
+
+/// A record names an ordinary account, whatever wrote it (security
+/// re-review finding 1: the machine area is not proof against another
+/// system booted on the machine): IDs in the accounts' range, and no name
+/// or ID of the image's own users and groups.
+pub fn check_identity(name: &str, uid: u32, gid: u32) -> Res<()> {
+    for (k, id) in [("uid", uid), ("gid", gid)] {
+        if !(UID_MIN..=UID_MAX).contains(&id) {
+            return Err(format!("record: {k} {id} is outside {UID_MIN}..={UID_MAX}"));
+        }
+    }
+    let (names, ids) = system_names_and_ids();
+    if names.iter().any(|n| n == name) {
+        return Err(format!("record: {name:?} is a name the system uses"));
+    }
+    if ids.contains(&uid) || ids.contains(&gid) {
+        return Err("record: an ID the system uses".into());
+    }
+    Ok(())
+}
+
+fn id32(v: &Value, k: &str) -> Res<u32> {
+    u32::try_from(num(v, k)?).map_err(|_| format!("record: {k} out of range"))
+}
+
+fn user_name(v: &Value) -> Res<String> {
+    let n = text(v, "userName")?;
+    if !crate::util::valid_name(&n) {
+        return Err("record: bad userName".into());
+    }
+    Ok(n)
+}
+
+pub fn valid_real_name(s: &str) -> bool {
+    s.chars().count() <= REAL_NAME_MAX && !s.chars().any(|c| c.is_control() || c == ':')
+}
+
+fn real_name(v: &Value) -> Res<String> {
+    let n = text(v, "realName")?;
+    if !valid_real_name(&n) {
+        return Err("record: bad realName".into());
+    }
+    Ok(n)
+}
+
+fn text(v: &Value, k: &str) -> Res<String> {
+    v.get(k).and_then(Value::as_str).map(String::from).ok_or_else(|| format!("record: no {k}"))
+}
+
+impl Record {
+    pub fn to_json(&self) -> Value {
+        json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
+               "realName": self.real_name, "admin": self.admin, "luksUuid": self.luks_uuid,
+               "vkCheck": self.vk_check, "keys": keys_json(&self.keys), "generation": self.generation, "provisional": self.provisional})
+    }
+
+    pub fn from_json(v: &Value) -> Res<Record> {
+        if num(v, "version")? != 1 {
+            return Err("record: unknown version".into());
+        }
+        check_identity(&user_name(v)?, id32(v, "uid")?, id32(v, "gid")?)?;
+        Ok(Record {
+            user_name: user_name(v)?,
+            uid: id32(v, "uid")?,
+            gid: id32(v, "gid")?,
+            real_name: real_name(v)?,
+            admin: v.get("admin").and_then(Value::as_bool).ok_or("record: no admin")?,
+            luks_uuid: text(v, "luksUuid")?,
+            vk_check: digest_field(v, "vkCheck", false)?,
+            keys: keys_from(v.get("keys"))?,
+            generation: num(v, "generation")?,
+            provisional: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
+        })
+    }
+
+    /// The slot of the given kind (the first, if several).
+    pub fn slot(&self, kind: &str) -> Option<u32> {
+        self.keys.iter().find(|k| k.kind == kind).map(|k| k.slot)
+    }
+
+    pub fn password_slot(&self) -> Res<u32> {
+        self.slot(KIND_PASSWORD).ok_or_else(|| format!("{}: the record has no password slot", self.user_name))
+    }
+
+    /// The same record with the password in slot `new` (fingerprint `fp`)
+    /// instead of `old`, one generation on.
+    pub fn with_password_slot(&self, old: u32, new: u32, fp: &str) -> Record {
+        let mut r = self.clone();
+        for k in r.keys.iter_mut() {
+            if k.kind == KIND_PASSWORD && k.slot == old {
+                k.slot = new;
+                k.fp = fp.to_string();
+            }
+        }
+        r.generation += 1;
+        r
+    }
+
+    /// What the header copy holds and signs: no display name (D111 keeps
+    /// it unreadable offline).
+    fn identity(&self) -> Value {
+        json!({"version": 1, "userName": self.user_name, "uid": self.uid, "gid": self.gid,
+               "admin": self.admin, "vkCheck": self.vk_check, "keys": keys_json(&self.keys),
+               "generation": self.generation})
+    }
+
+    /// The LUKS2 token: the identity and its HMAC.
+    pub fn token_json(&self, key: &[u8]) -> Res<String> {
+        let id = self.identity();
+        let tag = mac(key, &self.luks_uuid, &id)?;
+        Ok(json!({"type": TOKEN_TYPE, "keyslots": [], "record": id, "mac": hex(&tag)}).to_string())
+    }
+
+    /// The record a header copy vouches for, if its HMAC verifies with this
+    /// machine's key for this volume and it names `name`. Marked
+    /// provisional: the display name is not in the header.
+    /// What a header copy signed by the area's key says about the image,
+    /// without the checks a record must pass to be served (security
+    /// re-review finding 1): to revoke or count an account whose record
+    /// cannot be read. Returns the volume-key check, the user ID and the
+    /// administrator flag.
+    pub fn token_identity(token: &str, key: &[u8], luks_uuid: &str, name: &str) -> Res<(String, u32, bool)> {
+        let v: Value = serde_json::from_str(token).map_err(|e| format!("token: {e}"))?;
+        if v.get("type").and_then(Value::as_str) != Some(TOKEN_TYPE) {
+            return Err("token: not a rouge-account token".into());
+        }
+        let id = v.get("record").ok_or("token: no record")?;
+        let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
+        verify(key, luks_uuid, id, &tag)?;
+        if user_name(id)? != name {
+            return Err("token: another name".into());
+        }
+        Ok((digest_field(id, "vkCheck", true)?, id32(id, "uid")?, id.get("admin").and_then(Value::as_bool).unwrap_or(false)))
+    }
+
+    pub fn from_token(token: &str, key: &[u8], luks_uuid: &str, name: &str) -> Res<Record> {
+        let v: Value = serde_json::from_str(token).map_err(|e| format!("token: {e}"))?;
+        if v.get("type").and_then(Value::as_str) != Some(TOKEN_TYPE) {
+            return Err("token: not a rouge-account token".into());
+        }
+        let id = v.get("record").ok_or("token: no record")?;
+        let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
+        verify(key, luks_uuid, id, &tag)?;
+        if num(id, "version")? != 1 {
+            return Err("token: unknown version".into());
+        }
+        let user_name = user_name(id)?;
+        if user_name != name {
+            return Err(format!("token: names {user_name:?}, image is {name:?}"));
+        }
+        check_identity(&user_name, id32(id, "uid")?, id32(id, "gid")?)?;
+        Ok(Record {
+            real_name: user_name.clone(),
+            user_name,
+            uid: id32(id, "uid")?,
+            gid: id32(id, "gid")?,
+            admin: id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?,
+            luks_uuid: luks_uuid.to_string(),
+            vk_check: digest_field(id, "vkCheck", true)?,
+            keys: {
+                let k = keys_from(id.get("keys"))?;
+                if k.iter().any(|k| k.fp.is_empty()) {
+                    return Err("token: a key without a fingerprint".into());
+                }
+                k
+            },
+            generation: num(id, "generation")?,
+            provisional: true,
+        })
+    }
+
+    /// The generation a header copy holds, without checking it (to find
+    /// copies that are out of date).
+    pub fn token_generation(token: &str) -> Option<u64> {
+        let v: Value = serde_json::from_str(token).ok()?;
+        v.get("record")?.get("generation")?.as_u64()
+    }
+}
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// serde_json's maps are sorted by key, so this text is the same for the
+/// same identity wherever it is computed.
+fn mac_input(luks_uuid: &str, id: &Value) -> Vec<u8> {
+    let mut m = b"rouge-account v1\n".to_vec();
+    m.extend_from_slice(luks_uuid.as_bytes());
+    m.push(b'\n');
+    m.extend_from_slice(id.to_string().as_bytes());
+    m
+}
+
+fn mac(key: &[u8], luks_uuid: &str, id: &Value) -> Res<Vec<u8>> {
+    let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
+    m.update(&mac_input(luks_uuid, id));
+    Ok(m.finalize().into_bytes().to_vec())
+}
+
+fn verify(key: &[u8], luks_uuid: &str, id: &Value, tag: &[u8]) -> Res<()> {
+    let mut m = <HmacSha256 as KeyInit>::new_from_slice(key).map_err(|e| format!("hmac: {e}"))?;
+    m.update(&mac_input(luks_uuid, id));
+    m.verify_slice(tag).map_err(|_| "token: the signature does not verify with this machine's key".to_string())
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Hex to bytes, on bytes (never slicing the string, which panics at a
+/// character boundary).
+fn unhex(s: &str) -> Res<Vec<u8>> {
+    let d = |c: u8| (c as char).to_digit(16).map(|x| x as u8);
+    let b = s.as_bytes();
+    if b.len() % 2 != 0 || b.len() > 128 {
+        return Err("bad hex".into());
+    }
+    b.chunks(2).map(|p| Ok(d(p[0]).ok_or("bad hex")? << 4 | d(p[1]).ok_or("bad hex")?)).collect()
+}
+
+#[cfg(test)]
+pub fn sample(name: &str) -> Record {
+    Record {
+        user_name: name.into(),
+        uid: 1000,
+        gid: 1000,
+        real_name: format!("{name} Example"),
+        admin: true,
+        luks_uuid: "0b7c2c5e-0000-4000-8000-000000000001".into(),
+        vk_check: "a".repeat(64),
+        keys: vec![Key { slot: 0, kind: KIND_PASSWORD.into(), fp: "b".repeat(64) },
+                   Key { slot: 1, kind: KIND_RECOVERY.into(), fp: "c".repeat(64) }],
+        generation: 1,
+        provisional: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_round_trip() {
+        let r = sample("u1");
+        assert_eq!(Record::from_json(&r.to_json()).unwrap(), r);
+    }
+
+    #[test]
+    fn token_verifies_and_is_bound_to_key_volume_and_name() {
+        let r = sample("u1");
+        let key = [7u8; 32];
+        let t = r.token_json(&key).unwrap();
+        assert!(!t.contains("Example"), "the display name stays out of the header");
+        let back = Record::from_token(&t, &key, &r.luks_uuid, "u1").unwrap();
+        assert_eq!((back.uid, back.admin, back.keys.clone(), back.provisional), (r.uid, r.admin, r.keys.clone(), true));
+        assert!(Record::from_token(&t, &[8u8; 32], &r.luks_uuid, "u1").is_err());
+        assert!(Record::from_token(&t, &key, "another-uuid", "u1").is_err());
+        assert!(Record::from_token(&t, &key, &r.luks_uuid, "u2").is_err());
+        // A forged administrator flag does not verify.
+        let mut v: Value = serde_json::from_str(&t).unwrap();
+        v["record"]["admin"] = json!(false);
+        assert!(Record::from_token(&v.to_string(), &key, &r.luks_uuid, "u1").is_err());
+        assert_eq!(Record::token_generation(&t), Some(1));
+    }
+
+    #[test]
+    fn hmac_matches_rfc4231_case_2() {
+        let mut m = <HmacSha256 as KeyInit>::new_from_slice(b"Jefe").unwrap();
+        m.update(b"what do ya want for nothing?");
+        assert_eq!(hex(&m.finalize().into_bytes()), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    }
+
+    // Security review finding 4: header copies and records come from a disk
+    // anyone may have written; no input makes the parse panic.
+    #[test]
+    fn hostile_tokens_and_records_are_errors_not_panics() {
+        let key = [7u8; 32];
+        let good = sample("u1");
+        let tok = good.token_json(&key).unwrap();
+        let mut cases: Vec<String> = vec![
+            "".into(), "{".into(), "null".into(), "[]".into(), "\"x\"".into(),
+            r#"{"type":"rouge-account"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"aéb"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"éé"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":"zz"}"#.into(),
+            r#"{"type":"rouge-account","record":{},"mac":5}"#.into(),
+            r#"{"type":"rouge-account","record":[],"mac":""}"#.into(),
+        ];
+        for (k, v) in [("mac", "\"aéb\""), ("mac", "\"0\""), ("record", "7")] {
+            let mut j: Value = serde_json::from_str(&tok).unwrap();
+            j[k] = serde_json::from_str(v).unwrap();
+            cases.push(j.to_string());
+        }
+        for c in &cases {
+            let r = std::panic::catch_unwind(|| Record::from_token(c, &key, &good.luks_uuid, "u1"));
+            assert!(matches!(r, Ok(Err(_))), "token {c:?}: {r:?}");
+        }
+        let mut recs: Vec<Value> = Vec::new();
+        for (k, v) in [("uid", json!(4294967296u64)), ("uid", json!(-1)), ("gid", json!(1u64 << 40)), ("keys", json!([{"slot": 1u64 << 33, "kind": "password"}])),
+                       ("keys", json!("x")), ("realName", json!("a:b")), ("realName", json!("a\nb")), ("userName", json!("../x")),
+                       ("realName", json!("x".repeat(10000)))] {
+            let mut j = good.to_json();
+            j[k] = v;
+            recs.push(j);
+        }
+        for j in &recs {
+            let r = std::panic::catch_unwind(|| Record::from_json(j));
+            assert!(matches!(r, Ok(Err(_))), "record {j}: {r:?}");
+        }
+    }
+
+    // Security re-review finding 1: a record or header copy written by
+    // someone else (another system booted on the machine) cannot name a
+    // system account or an ID outside the accounts' range.
+    #[test]
+    fn a_record_cannot_name_a_system_account() {
+        let key = [7u8; 32];
+        let mut cases = Vec::new();
+        for (k, v) in [("uid", json!(0)), ("gid", json!(0)), ("uid", json!(999)), ("uid", json!(60000)),
+                       ("gid", json!(65534)), ("uid", json!(4294967294u64))] {
+            let mut j = sample("u1").to_json();
+            j[k] = v;
+            cases.push(("u1", j));
+        }
+        let mut j = sample("root").to_json();
+        j["userName"] = json!("root");
+        cases.push(("root", j));
+        for (name, j) in &cases {
+            assert!(Record::from_json(j).is_err(), "record {j}");
+            // The same as a signed header copy.
+            let mut r = sample(name);
+            r.uid = j["uid"].as_u64().unwrap() as u32;
+            r.gid = j["gid"].as_u64().unwrap() as u32;
+            let t = r.token_json(&key).unwrap();
+            assert!(Record::from_token(&t, &key, &r.luks_uuid, name).is_err(), "token {j}");
+        }
+        assert!(Record::from_json(&sample("u1").to_json()).is_ok());
+    }
+}

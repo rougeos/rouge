@@ -65,18 +65,27 @@ depends:
 - freedesktop-sdk.bst:vm/config/resolved.bst
 - freedesktop-sdk.bst:vm/config/seatd.bst
 - freedesktop-sdk.bst:vm/config/sudo.bst
-- freedesktop-sdk.bst:vm/config/systemd-homed-firstboot.bst
 - freedesktop-sdk.bst:vm/config/useradd-default.bst
 - freedesktop-sdk.bst:vm/mesa-default.bst
 - rouge/bootc.bst
 - rouge/bootc-config.bst
 - rouge/machine-area.bst
-- rouge/accounts.bst
 - rouge/presets.bst
 
+(?):
+# The account service (spec 26): ours (the default), or the earlier front end
+# over systemd-homed with freedesktop-sdk's homed first-boot preset (spec 23).
+- accounts == "own":
+    depends:
+      (>):
+      - rouge/accounts.bst
+- accounts == "homed":
+    depends:
+      (>):
+      - rouge/accounts-homed.bst
+      - freedesktop-sdk.bst:vm/config/systemd-homed-firstboot.bst
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst).
-(?):
 - kernel == "fdsdk":
     depends:
       (>):

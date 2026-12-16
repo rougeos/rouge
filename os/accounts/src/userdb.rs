@@ -1,0 +1,392 @@
+//! systemd's user database interface (io.systemd.UserDatabase over Varlink),
+//! served from the records: how the rest of the OS (nss-systemd, so getent,
+//! id, ls, logind, polkit) learns about our users without /etc/passwd
+//! (spec 26 section 9). <https://systemd.io/USER_GROUP_API/>
+//!
+//! Varlink: one JSON object per message, each followed by a NUL byte. A call
+//! with "more" gets every match, each reply but the last marked "continues".
+//! The answers come from an in-memory copy of the records, so a lookup never
+//! waits for an account operation.
+
+use crate::record::Record;
+use serde_json::{json, Map, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::{Arc, RwLock};
+
+pub const SERVICE: &str = "io.rouge.Accounts";
+pub const DIR: &str = "/run/systemd/userdb";
+const ADMIN_GROUP: &str = "wheel";
+
+pub type Snapshot = Arc<RwLock<Vec<Record>>>;
+
+// Limits (security review finding 3). The socket is open to every local
+// user, so one user must not be able to take what the others need:
+// - connections: 16 per UID (64 for root, which logind, the sign-in screen and
+//   system services share), 256 in all. A lookup by nss-systemd holds one
+//   connection for one call; 16 at once is far above what one user's
+//   programs do, and 256 connections cost at most 512 descriptors (the unit
+//   allows 4096). A connection over a limit is closed at once.
+// - a request: at most 64 KiB (a real one is a few hundred bytes), and it
+//   must arrive within 30 s; otherwise the connection is closed.
+// - an answer: written within 10 s, or the connection is closed.
+const PER_UID_MAX: usize = 16;
+const ROOT_MAX: usize = 64;
+const TOTAL_MAX: usize = 256;
+const REQUEST_MAX: usize = 64 << 10;
+const REQUEST_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+const WRITE_TIME: std::time::Duration = std::time::Duration::from_secs(10);
+
+fn cap(uid: u32) -> usize {
+    if uid == 0 { ROOT_MAX } else { PER_UID_MAX }
+}
+
+fn peer_uid(s: &UnixStream) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: getsockopt fills one ucred of the size given.
+    let mut c: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut c as *mut libc::ucred).cast(), &mut len) };
+    (r == 0).then_some(c.uid)
+}
+
+/// Connections held, per UID.
+type Held = Arc<std::sync::Mutex<std::collections::HashMap<u32, usize>>>;
+
+/// One connection counted against its UID, released when dropped.
+struct Slot {
+    held: Held,
+    uid: u32,
+}
+
+impl Slot {
+    fn take(held: &Held, uid: u32) -> Option<Slot> {
+        let mut m = held.lock().unwrap_or_else(|e| e.into_inner());
+        // Root has its own cap and is not counted against the others': users
+        // holding every other connection never lock out logind or a
+        // sign-in (security re-review finding 6).
+        let others: usize = m.iter().filter(|(u, _)| **u != 0).map(|(_, n)| n).sum();
+        let mine = m.get(&uid).copied().unwrap_or(0);
+        if (uid != 0 && others >= TOTAL_MAX) || mine >= cap(uid) {
+            return None;
+        }
+        m.insert(uid, mine + 1);
+        Some(Slot { held: held.clone(), uid })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut m = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = m.get_mut(&self.uid) {
+            *n -= 1;
+            if *n == 0 {
+                m.remove(&self.uid);
+            }
+        }
+    }
+}
+
+/// One request: the bytes up to its NUL, if it arrives whole, within the
+/// size limit and before `deadline`.
+fn read_request(r: &mut BufReader<UnixStream>, deadline: std::time::Instant) -> Option<Vec<u8>> {
+    let mut buf = Vec::new();
+    loop {
+        let left = deadline.checked_duration_since(std::time::Instant::now()).filter(|d| !d.is_zero())?;
+        r.get_ref().set_read_timeout(Some(left)).ok()?;
+        let avail = r.fill_buf().ok()?;
+        if avail.is_empty() {
+            return None;
+        }
+        if let Some(i) = avail.iter().position(|b| *b == 0) {
+            buf.extend_from_slice(&avail[..i]);
+            r.consume(i + 1);
+            return (buf.len() <= REQUEST_MAX).then_some(buf);
+        }
+        let n = avail.len();
+        buf.extend_from_slice(avail);
+        r.consume(n);
+        if buf.len() > REQUEST_MAX {
+            return None;
+        }
+    }
+}
+
+pub fn user_record(r: &Record) -> Value {
+    let mut v = json!({"userName": r.user_name, "uid": r.uid, "gid": r.gid, "realName": r.real_name,
+                       "homeDirectory": format!("/home/{}", r.user_name), "shell": "/bin/bash",
+                       "disposition": "regular", "service": SERVICE});
+    if r.admin {
+        v["memberOf"] = json!([ADMIN_GROUP]);
+    }
+    v
+}
+
+pub fn group_record(r: &Record) -> Value {
+    json!({"groupName": r.user_name, "gid": r.gid, "disposition": "regular", "service": SERVICE})
+}
+
+fn err(name: &str) -> Value {
+    json!({"error": name, "parameters": {}})
+}
+
+/// The replies to one call (each a full message), or an error.
+pub fn answer(call: &Value, records: &[Record]) -> Vec<Value> {
+    // Never serve a record that names a system account or an ID outside the
+    // accounts' range, however it got here (security re-review finding 1).
+    let served: Vec<Record> =
+        records.iter().filter(|r| crate::record::check_identity(&r.user_name, r.uid, r.gid).is_ok()).cloned().collect();
+    let records = &served[..];
+    let method = call.get("method").and_then(Value::as_str).unwrap_or("");
+    let empty = Map::new();
+    let p = call.get("parameters").and_then(Value::as_object).unwrap_or(&empty);
+    let more = call.get("more").and_then(Value::as_bool).unwrap_or(false);
+    if let Some(s) = p.get("service").and_then(Value::as_str) {
+        if s != SERVICE {
+            return vec![err("io.systemd.UserDatabase.BadService")];
+        }
+    }
+    let s = |k: &str| p.get(k).and_then(Value::as_str);
+    let n = |k: &str| p.get(k).and_then(Value::as_u64);
+    let items: Vec<Value> = match method {
+        "io.systemd.UserDatabase.GetUserRecord" => records
+            .iter()
+            .filter(|r| s("userName").map(|x| x == r.user_name).unwrap_or(true))
+            .filter(|r| n("uid").map(|x| x == r.uid as u64).unwrap_or(true))
+            .map(|r| json!({"record": user_record(r), "incomplete": false}))
+            .collect(),
+        "io.systemd.UserDatabase.GetGroupRecord" => records
+            .iter()
+            .filter(|r| s("groupName").map(|x| x == r.user_name).unwrap_or(true))
+            .filter(|r| n("gid").map(|x| x == r.gid as u64).unwrap_or(true))
+            .map(|r| json!({"record": group_record(r), "incomplete": false}))
+            .collect(),
+        "io.systemd.UserDatabase.GetMemberships" => records
+            .iter()
+            .filter(|r| r.admin)
+            .filter(|r| s("userName").map(|x| x == r.user_name).unwrap_or(true))
+            .filter(|_| s("groupName").map(|x| x == ADMIN_GROUP).unwrap_or(true))
+            .map(|r| json!({"userName": r.user_name, "groupName": ADMIN_GROUP}))
+            .collect(),
+        "org.varlink.service.GetInfo" => {
+            return vec![json!({"parameters": {"vendor": "Rouge", "product": "rouge-accounts", "version": "1",
+                                              "url": "", "interfaces": ["io.systemd.UserDatabase"]}})];
+        }
+        _ => return vec![err("org.varlink.service.MethodNotFound")],
+    };
+    if items.is_empty() {
+        return vec![err("io.systemd.UserDatabase.NoRecordFound")];
+    }
+    if !more {
+        return vec![json!({"parameters": items[0]})];
+    }
+    let last = items.len() - 1;
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(i, it)| if i < last { json!({"parameters": it, "continues": true}) } else { json!({"parameters": it}) })
+        .collect()
+}
+
+fn serve_conn(stream: UnixStream, snap: Snapshot) {
+    let mut w = match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let _ = w.set_write_timeout(Some(WRITE_TIME));
+    let mut r = BufReader::new(stream);
+    loop {
+        let Some(buf) = read_request(&mut r, std::time::Instant::now() + REQUEST_TIME) else { return };
+        let call: Value = match serde_json::from_slice(&buf) {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        let oneway = call.get("oneway").and_then(Value::as_bool).unwrap_or(false);
+        let replies = {
+            let recs = snap.read().unwrap_or_else(|e| e.into_inner());
+            answer(&call, &recs)
+        };
+        if oneway {
+            continue;
+        }
+        for m in replies {
+            let mut b = m.to_string().into_bytes();
+            b.push(0);
+            if w.write_all(&b).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Listen on /run/systemd/userdb/io.rouge.Accounts, in a thread of its own.
+pub fn start(snap: Snapshot) -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| format!("mkdir {DIR}: {e}"))?;
+    start_at(&format!("{DIR}/{SERVICE}"), snap)
+}
+
+fn start_at(path: &str, snap: Snapshot) -> Result<(), String> {
+    let _ = std::fs::remove_file(path);
+    let l = UnixListener::bind(path).map_err(|e| format!("bind {path}: {e}"))?;
+    // Every user's lookups come here; the records hold nothing secret.
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(|e| e.to_string())?;
+    let held: Held = Arc::default();
+    std::thread::Builder::new()
+        .name("userdb".into())
+        .spawn(move || {
+            for s in l.incoming() {
+                let s = match s {
+                    Ok(s) => s,
+                    // Out of descriptors or memory: wait instead of spinning.
+                    Err(_) => {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        continue;
+                    }
+                };
+                // Over a limit: closed at once (dropped).
+                let Some(slot) = peer_uid(&s).and_then(|u| Slot::take(&held, u)) else { continue };
+                let snap = snap.clone();
+                // A thread that cannot be made costs this connection only;
+                // the listener goes on.
+                // A small stack: the caps above bound the threads, this bounds their memory.
+                let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(move || {
+                    let _slot = slot;
+                    serve_conn(s, snap)
+                });
+            }
+        })
+        .map_err(|e| format!("userdb thread: {e}"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::record::sample;
+
+    #[test]
+    fn lookups() {
+        let mut a = sample("u1");
+        a.uid = 1000;
+        let mut b = sample("u2");
+        b.uid = 1001;
+        b.gid = 1001;
+        b.admin = false;
+        let recs = vec![a, b];
+        let by_name = answer(&json!({"method": "io.systemd.UserDatabase.GetUserRecord",
+                                     "parameters": {"userName": "u2", "service": SERVICE}}), &recs);
+        assert_eq!(by_name.len(), 1);
+        assert_eq!(by_name[0]["parameters"]["record"]["uid"], 1001);
+        assert!(by_name[0]["parameters"]["record"].get("memberOf").is_none());
+        let all = answer(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {}, "more": true}), &recs);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0]["continues"], true);
+        assert!(all[1].get("continues").is_none());
+        let none = answer(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"uid": 5}}), &recs);
+        assert_eq!(none[0]["error"], "io.systemd.UserDatabase.NoRecordFound");
+        let bad = answer(&json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"service": "x"}}), &recs);
+        assert_eq!(bad[0]["error"], "io.systemd.UserDatabase.BadService");
+        let m = answer(&json!({"method": "io.systemd.UserDatabase.GetMemberships", "parameters": {"userName": "u1"}, "more": true}), &recs);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0]["parameters"]["groupName"], "wheel");
+        let g = answer(&json!({"method": "io.systemd.UserDatabase.GetGroupRecord", "parameters": {"gid": 1001}}), &recs);
+        assert_eq!(g[0]["parameters"]["record"]["groupName"], "u2");
+    }
+
+    fn server(tag: &str) -> (std::path::PathBuf, String) {
+        let d = crate::store::temp_dir(tag);
+        let path = d.join("sock").to_string_lossy().into_owned();
+        start_at(&path, Arc::new(RwLock::new(vec![sample("u1")]))).unwrap();
+        (d, path)
+    }
+
+    fn lookup(path: &str) -> Option<Value> {
+        use std::io::Read;
+        let mut c = UnixStream::connect(path).ok()?;
+        c.set_read_timeout(Some(std::time::Duration::from_secs(3))).ok()?;
+        let mut q = json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "u1"}}).to_string().into_bytes();
+        q.push(0);
+        c.write_all(&q).ok()?;
+        let mut b = Vec::new();
+        let mut one = [0u8; 1];
+        while c.read(&mut one).ok()? == 1 && one[0] != 0 {
+            b.push(one[0]);
+        }
+        serde_json::from_slice(&b).ok()
+    }
+
+    /// Whether the server closes `c` within `secs` (a read gives end of file).
+    fn closed_within(c: &mut UnixStream, secs: u64) -> bool {
+        use std::io::Read;
+        c.set_read_timeout(Some(std::time::Duration::from_secs(secs))).unwrap();
+        let mut b = [0u8; 64];
+        matches!(c.read(&mut b), Ok(0)) || matches!(c.read(&mut b), Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset)
+    }
+
+    // Security review finding 3: a request that never ends is cut off at a
+    // size limit, and the server goes on answering.
+    #[test]
+    fn an_endless_request_is_cut_off() {
+        let (d, path) = server("udb-big");
+        let mut c = UnixStream::connect(&path).unwrap();
+        let chunk = vec![b'x'; 64 << 10];
+        let mut sent = 0usize;
+        while sent < (4 << 20) && c.write_all(&chunk).is_ok() {
+            sent += chunk.len();
+        }
+        assert!(sent < (4 << 20) || closed_within(&mut c, 3), "4 MiB without an end were all taken");
+        assert_eq!(lookup(&path).unwrap()["parameters"]["record"]["userName"], "u1");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // Security review finding 3: one user cannot hold more than a few
+    // connections; the ones over the limit are closed at once.
+    #[test]
+    fn one_user_holds_a_bounded_number_of_connections() {
+        let (d, path) = server("udb-many");
+        // SAFETY: getuid cannot fail.
+        let me = unsafe { libc::getuid() };
+        let held: Vec<UnixStream> = (0..cap(me)).map(|_| UnixStream::connect(&path).unwrap()).collect();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut over = UnixStream::connect(&path).unwrap();
+        assert!(closed_within(&mut over, 3), "a connection over the limit was kept");
+        drop(held);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert_eq!(lookup(&path).unwrap()["parameters"]["record"]["userName"], "u1");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // Security re-review finding 1: a record naming UID 0 is not served,
+    // even if one got past the parser.
+    #[test]
+    fn a_system_id_is_never_served() {
+        let mut r = crate::record::sample("eve");
+        r.uid = 0;
+        let recs = vec![r];
+        for call in [json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"userName": "eve"}}),
+                     json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {"uid": 0}}),
+                     json!({"method": "io.systemd.UserDatabase.GetUserRecord", "parameters": {}, "more": true})] {
+            let a = answer(&call, &recs);
+            assert!(a.iter().all(|v| v.get("parameters").and_then(|p| p.get("record")).is_none()), "{call}: {a:?}");
+        }
+    }
+
+    // Security re-review finding 6: sixteen users holding every connection
+    // they may still leave root its own.
+    #[test]
+    fn users_at_every_cap_do_not_lock_out_root() {
+        let held: Held = Default::default();
+        let mut slots = Vec::new();
+        for uid in 1000..1000 + (TOTAL_MAX / PER_UID_MAX) as u32 {
+            for _ in 0..PER_UID_MAX {
+                slots.push(Slot::take(&held, uid).expect("under the caps"));
+            }
+        }
+        assert!(Slot::take(&held, 2000).is_none(), "a seventeenth user over the total");
+        for _ in 0..ROOT_MAX {
+            slots.push(Slot::take(&held, 0).expect("root locked out"));
+        }
+        assert!(Slot::take(&held, 0).is_none(), "root over its own cap");
+    }
+}

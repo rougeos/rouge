@@ -5,3 +5,11 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+
+# The account service with its test hook (spec 26 section 6.8), for the
+# accounts tests; only with our own service.
+(?):
+- accounts == "own":
+    depends:
+      (>):
+      - test/accounts-test-hook.bst

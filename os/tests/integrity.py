@@ -446,7 +446,11 @@ def t_startup():
 # Written by E1 and expected to survive a reboot: the users' folders and the
 # machine's area are the only places outside the ESP that persist (spec 04
 # section 1.3; spec 21 section 2.6).
-PERSISTENT = ["/home/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker"]
+# The users' subvolume (@homes) is mounted at /var/lib/rouge/homes, and /home
+# is a tmpfs of mount points (spec 26 section 2). The homed variant, which
+# mounts @homes at /home, is kept buildable and not tested here.
+HOMES = "/var/lib/rouge/homes"
+PERSISTENT = [f"{HOMES}/rouge-marker", "/var/lib/rouge/machine/rouge-marker", "/var/lib/rouge/area/shared/rouge-marker"]
 # The machine area (spec 23 section 2.1): an encrypted image file in
 # @machine, mounted at /var/lib/rouge/area, with homed's record directories
 # bind-mounted from it. It persists because @machine does.
@@ -458,22 +462,22 @@ def t_transient():
     area do not survive; writes inside them do; the machine ID is stable."""
     d = overlay("E1")
     crit = ("Files written as root to /etc, /var, /var/roothome and every other writable non-tmpfs mount "
-            "are gone after a reboot, except under /home (@homes), /var/lib/rouge/machine (@machine) and the machine "
+            "are gone after a reboot, as is a file written in /home (in memory), except under /var/lib/rouge/homes (@homes), /var/lib/rouge/machine (@machine) and the machine "
             "area opened from an image file in @machine (/var/lib/rouge/area and homed's directories), which "
-            "survive; /usr cannot be written; /home and the machine area are btrfs subvolume mounts; the "
+            "survive; /usr cannot be written; /var/lib/rouge/homes and the machine area are btrfs subvolume mounts; the "
             "machine ID is the same after the reboot")
     with vm(d, "E1") as v:
         v.login(300)
         _, mounts = v.run("findmnt -rn -o TARGET,FSTYPE,OPTIONS | awk '$3 ~ /(^|,)rw(,|$)/ && $2 !~ /^(proc|sysfs|devtmpfs|devpts|cgroup2|securityfs|pstore|efivarfs|bpf|tracefs|debugfs|configfs|fusectl|mqueue|hugetlbfs|binfmt_misc|autofs|ramfs|tmpfs|selinuxfs)$/'")
         _, tmpfs = v.run("findmnt -rn -t tmpfs,overlay -o TARGET,FSTYPE,SOURCE | sort")
-        _, data = v.run("findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /home; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine")
+        _, data = v.run(f"findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS {HOMES}; findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS /var/lib/rouge/machine")
         _, mid0 = v.run("cat /etc/machine-id; journalctl -b -o cat -u rouge-machine-id.service --no-pager 2>&1 | tail -3")
         writes = ["/etc/rouge-marker", "/etc/systemd/system/rouge-marker.service", "/var/rouge-marker",
-                  "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/log/rouge-marker"]
+                  "/var/lib/rouge-marker", "/var/roothome/rouge-marker", "/var/log/rouge-marker", "/home/rouge-marker"]
         # The EFI system partition (/boot) is writable and persists by design:
         # what boots from it is checked by the firmware's signature check.
         targets = [l.split()[0] for l in mounts.splitlines()
-                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", "/home", "/var/lib/rouge/machine") + AREA_MOUNTS]
+                   if l.startswith("/") and l.split()[0] not in ("/", "/boot", HOMES, "/var/lib/rouge/machine") + AREA_MOUNTS]
         writes += [t.rstrip("/") + "/rouge-marker-mount" for t in targets]
         res = []
         for w in writes + PERSISTENT:
@@ -505,7 +509,7 @@ def t_transient():
         v.poweroff()
     id0 = mid0.splitlines()[0].strip() if mid0.strip() else ""
     same_id = bool(id0) and id0 == mid1.strip()
-    data_ok = all(x in data for x in ("/home", "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
+    data_ok = all(x in data for x in (HOMES, "subvol=/@homes", "/var/lib/rouge/machine", "subvol=/@machine"))
     ok = not survived and kept == PERSISTENT and "Read-only" in o_usr and data_ok and same_id
     base = getattr(A, "baseline", {}) or {}
     record("E1", "Only the users' folders and the machine area survive a reboot; machine ID stable", crit, ok,
@@ -818,7 +822,7 @@ def t_update():
         return
     crit = ("After `bootc switch` to image B and a reboot the system runs B; after `bootc rollback` and a reboot "
             "it runs A again; the sibling subvolume @homes and its marker are unchanged throughout; a file written "
-            "under /home before the update is there in B and again in A")
+            f"under {HOMES} before the update is there in B and again in A")
     d = overlay("U1")
     with os_root(d) as (top, osroot, esp):
         before = sh("sh", "-c", f"ls {top}; sha256sum {top}/@homes/marker; btrfs subvolume list {top}")
@@ -828,7 +832,7 @@ def t_update():
     with vm(d, "U1", extra_drives=[bimg], memory=6144) as v:
         v.login(300)
         _, s0 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status --format=humanreadable 2>&1 | head -20; "
-                      "echo written-before-update > /home/rouge-u1-marker && sync && echo home-write-ok")
+                      f"echo written-before-update > {HOMES}/rouge-u1-marker && sync && echo home-write-ok")
         ok &= "home-write-ok" in s0
         ev.append(f"booted A:\n{s0}")
         _, sw = v.run("mkdir -p /run/imgb && mount -o ro LABEL=imageb /run/imgb && "
@@ -847,7 +851,7 @@ def t_update():
             v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
             time.sleep(1)
             _, s2 = v.run("cat /usr/lib/rouge/stamp; bootc status 2>&1 | head -30; cat /proc/cmdline; "
-                          "echo \"home file: $(cat /home/rouge-u1-marker 2>&1)\"")
+                          f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
             ev.append(f"after reboot:\n{s2}")
             ok &= "image B" in s2 and "home file: written-before-update" in s2
             _, rb = v.run("bootc rollback 2>&1 | tail -5; echo rc=$?")
@@ -863,7 +867,7 @@ def t_update():
                 v.send("\nstty -echo; export TERM=dumb PS1='$ '\n")
                 time.sleep(1)
                 _, s3 = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -30; "
-                              "echo \"home file: $(cat /home/rouge-u1-marker 2>&1)\"")
+                              f"echo \"home file: $(cat {HOMES}/rouge-u1-marker 2>&1)\"")
                 ev.append(f"after rollback reboot:\n{s3}")
                 ok &= "image B" not in s3 and "home file: written-before-update" in s3
         v.poweroff()
@@ -892,11 +896,11 @@ def t_update():
         if p:
             v.login(30)
             _, st = v.run("cat /usr/lib/rouge/stamp 2>&1; bootc status 2>&1 | head -12; systemctl is-system-running; "
-                          "findmnt -rno TARGET,SOURCE,FSTYPE /home; findmnt -rno TARGET,SOURCE,FSTYPE /var/lib/rouge/machine; "
-                          "ls -A /home")
+                          f"findmnt -rno TARGET,SOURCE,FSTYPE {HOMES}; findmnt -rno TARGET,SOURCE,FSTYPE /var/lib/rouge/machine; "
+                          f"ls -A {HOMES}")
             v.poweroff()
     mounted = all(re.search(rf"^{re.escape(t)} \S*\[/{sv}\] btrfs$", st, re.M)
-                  for t, sv in (("/home", "@homes"), ("/var/lib/rouge/machine", "@machine")))
+                  for t, sv in ((HOMES, "@homes"), ("/var/lib/rouge/machine", "@machine")))
     record("U2", "Factory reset: users' and machine's subvolumes deleted and recreated offline, OS subvolume untouched",
            "The OS still boots to a login, with the empty subvolumes mounted", p is not None and mounted,
            f"after reset:\n{reset}\nbooted: {p is not None}\n{st}")
