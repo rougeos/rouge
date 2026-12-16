@@ -1,0 +1,12 @@
+[13:43:10.867] outer: 8G on /dev/loop0
+[13:43:11.236] cycle 1: fallocate .002981284s; trimmed 1.8 GiB; image allocated 213 MiB; outer used 256 MiB; extents 1
+[13:43:11.397] cycle 2: fallocate .002630784s; trimmed 1.8 GiB; image allocated 221 MiB; outer used 528 MiB; extents 13
+[13:43:11.536] cycle 3: fallocate .002368202s; trimmed 1.8 GiB; image allocated 229 MiB; outer used 792 MiB; extents 19
+[13:43:11.697] cycle 4: fallocate .002424493s; trimmed 1.8 GiB; image allocated 237 MiB; outer used 1040 MiB; extents 19
+[13:43:11.830] cycle 5: fallocate .002618285s; trimmed 1.8 GiB; image allocated 245 MiB; outer used 1304 MiB; extents 25
+[13:43:11.996] cycle 6: fallocate .002238577s; trimmed 1.8 GiB; image allocated 253 MiB; outer used 1552 MiB; extents 25
+[13:43:12.133] cycle 7: fallocate .002891950s; trimmed 1.7 GiB; image allocated 261 MiB; outer used 1816 MiB; extents 29
+[13:43:12.271] cycle 8: fallocate .002257535s; trimmed 1.7 GiB; image allocated 269 MiB; outer used 2064 MiB; extents 31
+[13:43:12.423] cycle 9: fallocate .002473743s; trimmed 1.7 GiB; image allocated 277 MiB; outer used 2328 MiB; extents 33
+[13:43:12.575] cycle 10: fallocate .002940783s; trimmed 1.7 GiB; image allocated 285 MiB; outer used 2577 MiB; extents 37
+[13:43:12.586] teardown done; loops left: 0, maps left: 0
