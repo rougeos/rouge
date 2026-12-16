@@ -723,6 +723,7 @@ The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a
 - Nvidia on a desktop is an early target. The compositor's GPU path has only run on a virtual GPU so far.
 - The two x86_64 machines have native GPU drivers on Linux, so they are where the frameworks' GPU rendering can first be measured (Q66).
 - Touchpad quality is a planned workstream (Q111) that belongs with the compositor's input handling. It has not started.
+- Owner's requirements for it, 2026-12-15: natural scrolling ("I'm going to need the OS to support natural scrolling so that my trackpad feels natural to use") and pinch to zoom on the touchpad. Natural scrolling is to be on by default for touchpads and a setting; pinch reaches apps as a gesture event of the framework (spec 13).
 
 ### 10.9 Power (D119), systemd (D123) and Flathub (D124)
 
