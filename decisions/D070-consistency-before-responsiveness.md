@@ -30,6 +30,8 @@ And the reason, from experience with the reference app (spec 10), which reads it
 
 > "That's why having sync SQLite in Electron was such a big changer for the design"
 
+And the precedent the owner points to: "That's what Apple does for their apps too." On Apple's platforms the interface is built on the main thread and a list's cells are produced inside the frame that shows them, so a slow cell makes scrolling hitch and never shows an empty row.
+
 ## Options considered
 
 - **Asynchronous, kept responsive:** the interface thread never waits for app code; gaps are hidden as well as possible (rendering ahead, placeholders). Always smooth, sometimes wrong for a frame or more. Rejected.
