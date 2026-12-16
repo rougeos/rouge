@@ -39,6 +39,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Emoji.** A system-wide emoji picker that works in every text field (D147).
 - **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
 - **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
+- **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions

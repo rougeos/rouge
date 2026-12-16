@@ -145,6 +145,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D149](D149-cloud-sync-for-apps.md) | Cloud services for apps to sync their data, in the manner of iCloud sync | decided | 2026-12-15 |
 | [D150](D150-self-hosted-server.md) | A self-hosted server for people who want the cloud services without going through us | decided | 2026-12-15 |
 | [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
+| [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
 
 ### Agents and safety
 
