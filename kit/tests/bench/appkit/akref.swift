@@ -1,8 +1,8 @@
 // akref: a plain AppKit NSScrollView (overlay scroller) for comparing scrolling frame by frame.
-//   akref OUT.jsonl [--rows N] [--horizontal] [--nested] [--x X --y Y --w W --h H] [--seconds S]
+//   akref OUT.jsonl [--rows N] [--horizontal] [--nested] [--x X --y Y --w W --h H] [--seconds S] [--light | --dark]
 // Writes JSON lines on the system-uptime clock (the clock of NSEvent.timestamp):
 //   {"k":"ev","t":arrival,"hw":event timestamp,"dx","dy","precise","phase","momentum"}  every scroll event
-//   {"k":"fr","t":frame time,"target":target present time,"x","y","knob":[x,y,w,h],"alpha"}
+//   {"k":"fr","t":frame time,"target":target present time,"x","y","knob":[x,y,w,h,alpha],"imp":[knobAlpha,trackAlpha,expanded]}
 //     at every display-link frame where the offset or the scroller changed
 // The window sits at X,Y (top-left, global points) and prints {"ready": ...} with its frame.
 import AppKit
@@ -53,6 +53,9 @@ func list(_ frame: NSRect, _ n: Int, _ horiz: Bool, _ tag: String) -> Recording 
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
+// --light or --dark: this app's appearance, whatever the system's.
+if argv.contains("--light") { app.appearance = NSAppearance(named: .aqua) }
+if argv.contains("--dark") { app.appearance = NSAppearance(named: .darkAqua) }
 let sh = NSScreen.screens[0].frame.height
 let win = NSWindow(contentRect: NSRect(x: X, y: sh - Y - H, width: W, height: H), styleMask: [.titled], backing: .buffered, defer: false)
 win.title = "akref"
@@ -79,12 +82,24 @@ func knob(_ s: NSScroller?) -> [Double] {
     let r = s.convert(s.rect(for: .knob), to: nil)
     return [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height), Double(s.alphaValue)]
 }
+// The overlay scroller's fade lives in its implementation object (NSScrollerImp), not in the
+// view's alphaValue: knobAlpha, trackAlpha and whether it is expanded (the pointer over it).
+func imp(_ s: NSScroller?) -> [Double] {
+    guard let s, s.responds(to: NSSelectorFromString("scrollerImp")),
+          let i = s.perform(NSSelectorFromString("scrollerImp"))?.takeUnretainedValue() as? NSObject else { return [] }
+    var v: [Double] = []
+    for k in ["knobAlpha", "trackAlpha"] {
+        if i.responds(to: NSSelectorFromString(k)), let n = i.value(forKey: k) as? NSNumber { v.append(n.doubleValue) } else { v.append(-1) }
+    }
+    if i.responds(to: NSSelectorFromString("isExpanded")), let n = i.value(forKey: "expanded") as? NSNumber { v.append(n.doubleValue) } else { v.append(-1) }
+    return v
+}
 final class Tick: NSObject {
     @objc func tick(_ l: CADisplayLink) {
         let o = outer.contentView.bounds.origin
         let s = horizontal ? outer.horizontalScroller : outer.verticalScroller
-        var v = [Double(o.x), Double(o.y)] + knob(s)
-        var d: [String: Any] = ["k": "fr", "t": up(), "ts": l.timestamp, "target": l.targetTimestamp, "x": Double(o.x), "y": Double(o.y), "knob": knob(s)]
+        var v = [Double(o.x), Double(o.y)] + knob(s) + imp(s)
+        var d: [String: Any] = ["k": "fr", "t": up(), "ts": l.timestamp, "target": l.targetTimestamp, "x": Double(o.x), "y": Double(o.y), "knob": knob(s), "imp": imp(s)]
         if let i = inner { let io = i.contentView.bounds.origin; d["ix"] = Double(io.x); v.append(Double(io.x)) }
         if v != last { emit(d); last = v }
     }

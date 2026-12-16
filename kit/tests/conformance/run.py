@@ -1187,6 +1187,43 @@ def t_scroll_replay():
             "aligned_ms": round(best[2] * 1000)})
 
 
+def frame_work(path):
+    """Where each frame's time went while a list moved, from the renderer's frame log (written
+    only by a native module built with the `frame-profile` feature; None without one): per burst
+    of frames (split at gaps over 400 ms; bursts under 10 frames skipped), the frame's total work
+    and its painting stages, median and slowest, in ms."""
+    if not os.path.exists(path):
+        return None
+    fr = []
+    for line in open(path):
+        try:
+            f = json.loads(line)
+        except ValueError:
+            continue
+        if "t" in f and "total" in f:
+            fr.append(f)
+    ms = lambda v: (v or 0) / 1e6
+    bursts, cur = [], []
+    for f in fr:
+        end = ms(f["t"]) + ms(f["total"])
+        if cur and end - cur[-1][0] > 400:
+            bursts.append(cur); cur = []
+        cur.append((end, f))
+    if cur:
+        bursts.append(cur)
+    out = []
+    for b in bursts:
+        if len(b) < 10:
+            continue
+        row = {"frames": len(b)}
+        for k in ("total", "paint", "upload", "encode", "submit", "acquire", "present", "layout", "commit"):
+            v = sorted(ms(f.get(k)) for _, f in b)
+            row[k] = [round(v[len(v) // 2], 1), round(v[-1], 1)]
+        row["over_budget"] = sum(1 for _, f in b if ms(f.get("total")) > 1000 / 60)
+        out.append(row)
+    return out
+
+
 def t_sidebar():
     """Scrolling the canvas's sidebar with the pointer resting on its rows (the owner's report of
     missed frames): two flings of the entry list, down and back, in dev mode on kit/. Scrolling
@@ -1194,14 +1231,17 @@ def t_sidebar():
     list moves (KIT_TRACE's trace-in and trace-batch lines). Frames drawn against due at 60 Hz
     (the inspect frame counter, read every 5 ms) are reported, not required: they depend on the
     machine (the Linux build machine paints on the CPU; the macOS test VM missed 0 to 2 of about
-    125 per fling, idle or loaded)."""
+    125 per fling, idle or loaded). With a native module built with `frame-profile`, frame_work
+    says how long each frame's work took and how much of it was painting (frame_work())."""
     import shutil, signal
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     run = os.path.join(RUN, "sidebar")
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(run)
     sock = os.path.join(run, "inspect.sock")
-    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"))
+    frames_log = os.path.join(run, "frames.jsonl")
+    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"),
+               RUNE_FRAME_LOG=frames_log)
     logp = os.path.join(run, "canvas.log")
     p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", kit],
                          cwd=kit, env=env, stdout=open(logp, "w"), stderr=subprocess.STDOUT, start_new_session=True)
@@ -1249,7 +1289,7 @@ def t_sidebar():
         lines = open(logp).read().splitlines()[before:]
         js = [l for l in lines if '"trace-in"' in l or '"trace-batch"' in l]
         ok = all(f.get("drawn", 0) >= 10 for f in flings) and not js
-        check("canvas.sidebar-scroll", ok, {"flings": flings, "javascript": js[:5], "load": loadavg()})
+        check("canvas.sidebar-scroll", ok, {"flings": flings, "frame_work": frame_work(frames_log), "javascript": js[:5], "load": loadavg()})
     finally:
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(10)

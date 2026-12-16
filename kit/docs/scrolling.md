@@ -113,7 +113,7 @@ What the table says:
   gesture and nothing moves; ours passes it to the outer list, which scrolls. We keep ours, a
   deliberate difference until the owner decides (D63 follows AppKit's behaviour elsewhere).
 - **Diagonal:** fixed by the renderer change; both stay still.
-- **Overlay scroll bar:** not compared yet (AppKit's knob is recorded; ours is not).
+- **Overlay scroll bar:** ours draws none; AppKit's is measured below.
 
 ## The platform's glide with our edges
 
@@ -151,7 +151,7 @@ against an `NSScrollView` fed the same events:
 | the same flick from 900: its momentum reaches the top | 0 / 0 | 685 / 747 pt | -4.4 / -52 (ours arrives at the end of the sent momentum, AppKit at full glide); ours at rest 0.6 s after the crossing and still while the system's momentum went on to 0.9 s after it | 8 / 22 ms | 75 / 77 |
 | second flick during a glide | 1343 / 1686 | 652 / 996 pt | none | 3 / 28 ms | 109 / 114 |
 | touch that stops a glide | 530 / 863 | 370 pt, stopped by the touch / 759 pt, stopped | none | 5 / 32 ms | 22 / 23 |
-| diagonal over a vertical list | 320 / 200 | none | none | | (the renderer branch here lacks the diagonal change, not yet pinned) |
+| diagonal over a vertical list | 200 / 200 (neither moves; a later run, with the diagonal change in the renderer) | none | none | | |
 | horizontal list | 400 / 400 | none | none | 4 / 36 ms | 31 / 31 |
 | nested: inner horizontal list | 200 / 200 | none | none | 4 / 19 ms | 21 / 21 |
 | nested: vertical drag over the inner list | 300 / 0 | none | none | 7 ms / no movement | 31 / 31 |
@@ -166,6 +166,36 @@ against an `NSScrollView` fed the same events:
   of the three lists).
 - **Everything else is ours:** drags, the stretch under the fingers, the return, wheel and axes
   match as in the run above.
+
+## The overlay scroll bar
+
+**Ours draws no scroll bar.** A list is the renderer's plain scroll viewport, which has none;
+the renderer's scroll bar is a component in its own component library, which the backend does
+not use. Captures of both windows in the middle of the same drag show AppKit's knob and nothing
+in ours.
+
+AppKit's overlay scroller (`NSScrollView`, overlay style, 400 by 600 point list, macOS 27 test
+VM at scale 1), recorded every frame by the reference app (`tests/bench/appkit/akref.swift`, the
+knob's rectangle and the scroller's own knob and track alpha) and read from screen captures:
+
+| | AppKit |
+|---|---|
+| Knob | a pill 6 points wide, 3 points in from the right edge, its track 3 points in from the top and bottom |
+| Knob length | the visible share of the track, in whole points (41 for 600 of 8,400); 26 at the shortest (600 of 140,000) |
+| Past an end | it hardly shrinks: 41 to 40 points at 17 points of stretch |
+| Colour | light appearance: black at 0.50; dark appearance: white at about 0.55, whatever the content under it |
+| Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
+| Hiding | after a drag that stops: full for about 0.55 s after the last event, then a fade of about 0.24 s, slow at both ends (gone 0.78 s after the last event); after a flick: gone 0.29 to 0.37 s after the momentum's last event |
+| Pointer over the edge, knob hidden | nothing: the pointer alone does not bring a hidden knob back |
+| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05, the length of the viewport less 3 points at each end; the knob stays while the pointer is there and fades about a second after it leaves |
+
+The renderer's scroll bar component comes close and can be set to most of this (width, width
+under the pointer, track inset, shortest thumb, hold, fade curves, colours, only scrolling
+showing it). Its defaults differ in a fade in where AppKit shows at once, a pointer near the
+edge revealing a hidden bar, a hold of 0.75 s (AppKit about 0.55) and a shortest thumb of 24
+(AppKit 26); and its gap from the edge is fixed at 2 points (AppKit 3), which only a change in
+the renderer can set. Drawing a bar is for the design (`design/README.md`: we draw our own on
+Linux); these are the numbers it can be built to.
 
 ## What the virtual machine cannot measure
 
