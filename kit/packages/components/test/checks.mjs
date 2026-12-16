@@ -163,7 +163,23 @@ export const RING = { width: 2, offset: 0, tol: 0.35, colour: 16 };
 
 // ---------------------------------------------------------------- the run
 
-const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox"]);
+const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slider"]);
+
+/** A slider's knob (`box`) against its track: the track's drawn rows, read in a column 4 pt past
+ *  the knob's end (or before its start, where the knob is at the end), centred on the knob's
+ *  centre line. `dy` is the track's centre less the knob's, in points; null if no track shows
+ *  (a disabled slider's faint track). */
+export function sliderCentring(pic, box, bg) {
+  const s = pic.scale, y0 = Math.round(box[1] * s), y1 = Math.round((box[1] + box[3]) * s);
+  for (const x of [box[0] + box[2] + 4, box[0] - 4]) {
+    const px = Math.round(x * s);
+    if (px < 0 || px >= pic.w) continue;
+    const rows = [];
+    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), bg) > 12) rows.push(y);
+    if (rows.length) return { dy: round((rows[0] + rows[rows.length - 1] + 1) / 2 / s - (box[1] + box[3] / 2)), rows: rows.length };
+  }
+  return null;
+}
 
 function nodes(tree) {
   const out = [];
@@ -343,6 +359,13 @@ export function checkFolder(dir) {
             const want = n.value ? 0 : -0.3;
             if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
+        } else if (n.role === "slider") {
+          const c = sliderCentring(pic, box, under);
+          if (c) {
+            row.track = c;
+            if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);
+            if (c.rows !== 4 * scale) failures.push(`${what}: track ${c.rows / scale} pt thick, not 4`);
+          }
         } else if (n.role === "button" && square) {
           const c = glyphCentring(pic, box);
           if (c) {
@@ -350,7 +373,10 @@ export function checkFolder(dir) {
             if (SYMMETRIC.has(n.label) && (Math.abs(c.dx) > TOL.centre || Math.abs(c.dy) > TOL.centre)) failures.push(`${what}: icon off centre by ${c.dx}, ${c.dy} pt`);
           }
         }
-        const ring = ringWidths(pic, box, ringColour);
+        // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and
+        // the track (at the sides), so the colour the width is read from changes by side: read
+        // 1.3 to 2 pt where it is drawn 2 pt all round (magnified, both modes, scale 1 and 2).
+        const ring = n.role === "slider" ? null : ringWidths(pic, box, ringColour);
         if (ring) {
           row.ring = ring;
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);
@@ -372,6 +398,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (r.label) parts.push(`label dy ${r.label.dy} sides ${r.label.left}/${r.label.right}`);
     if (r.glyph) parts.push(`icon ${r.glyph.dx},${r.glyph.dy}`);
     if (r.ring) parts.push(`ring ${r.ring.join("/")}`);
+    if (r.track) parts.push(`track dy ${r.track.dy} rows ${r.track.rows}`);
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);

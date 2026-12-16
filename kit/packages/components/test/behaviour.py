@@ -12,7 +12,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, centre, pointer  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 
 failures = []
 
@@ -289,6 +289,74 @@ def caret_checks(a):
     check("caret.hides", bool(hidden), hidden[:3])
 
 
+def slider_checks(a):
+    # "slider": 0 to 100 in steps of 1, 218 pt wide with an 18 pt knob, so 200 pt of travel and
+    # 2 pt a step; it starts at 50. "ticks": 0 to 4, five ticks, the knob stops only at them.
+    kn = node(a, "slider-knob")
+    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50",
+          [kn.get("role"), kn.get("label"), kn.get("value")])
+    o = window_rect(a.p.pid)
+    kb = kn["bounds"]
+    start = o["x"] + kb[0] - 0.5 * 200          # the slider's start edge (value 50, half the travel)
+    cy = int(o["y"] + kb[1] + kb[3] / 2)
+    at = lambda v: int(round(start + 9 + v * 2))  # the pointer over value v
+    # A press on the track moves the knob there at once.
+    pointer("move", at(80), cy)
+    pointer("click")
+    time.sleep(0.3)
+    check("slider.track-press-jumps", out(a, "slider") == "80", out(a, "slider"))
+    # A press on the knob, off its centre, grabs it there: no jump, then it follows.
+    pointer("move", at(80) + 4, cy)
+    pointer("down")
+    time.sleep(0.2)
+    check("slider.knob-grab-no-jump", out(a, "slider") == "80", out(a, "slider"))
+    pointer("move", at(60) + 4, cy)
+    time.sleep(0.2)
+    check("slider.drag-follows", out(a, "slider") == "60", out(a, "slider"))
+    pointer("move", at(60) + 4, cy + 80)   # leaving the control vertically keeps the drag
+    time.sleep(0.2)
+    ends = out(a, "slider-end")
+    pointer("up")
+    time.sleep(0.3)
+    check("slider.release-ends", out(a, "slider") == "60" and out(a, "slider-end") == str(int(ends) + 1), [out(a, "slider"), ends, out(a, "slider-end")])
+    # Escape during a drag gives the value back.
+    pointer("move", at(60), cy)
+    pointer("down")
+    pointer("move", at(20), cy)
+    time.sleep(0.2)
+    moved = out(a, "slider")
+    key("Escape")
+    pointer("up")
+    time.sleep(0.3)
+    check("slider.escape-restores", moved == "20" and out(a, "slider") == "60", [moved, out(a, "slider")])
+    # Keyboard: arrows one step, Page keys ten, Home and End to the ends.
+    a.action("slider-knob", "focus")
+    time.sleep(0.2)
+    seen = []
+    for k, want in (("Right", "61"), ("Left", "60"), ("Up", "61"), ("Down", "60"), ("Page_Up", "70"), ("Page_Down", "60"), ("End", "100"), ("Right", "100"), ("Home", "0"), ("Left", "0")):
+        key(k)
+        seen.append((k, out(a, "slider"), want))
+    check("slider.keys", all(s == w for _, s, w in seen), seen)
+    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0", node(a, "slider-knob").get("value"))
+    # Ticks only: a key moves one tick; the pointer snaps to the nearest tick.
+    a.action("ticks-knob", "focus")
+    time.sleep(0.2)
+    key("Right")
+    r1 = out(a, "ticks")
+    key("Page_Up")
+    r2 = out(a, "ticks")
+    tb = node(a, "ticks-knob")["bounds"]
+    tstart = o["x"] + tb[0] - 1.0 * 200       # now at 4 of 4: the whole travel
+    pointer("move", int(tstart + 9 + 0.3 * 200), cy)   # 30% of the way: nearest tick is 1 (25%)
+    pointer("click")
+    time.sleep(0.3)
+    check("slider.ticks", r1 == "3" and r2 == "4" and out(a, "ticks") == "1", [r1, r2, out(a, "ticks")])
+    # Disabled: no focus, no change, reported disabled.
+    d = node(a, "slider-off-knob")
+    click(a, "slider-off-knob")
+    check("slider.disabled", "disabled" in (d.get("states") or []) and "slider-off-knob" not in focused(a), [d.get("states"), focused(a)])
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
     try:
@@ -478,6 +546,7 @@ def main():
         overlays(a)
 
         caret_checks(a)
+        slider_checks(a)
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { search } from "@rouge-kit/icons";
-import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry } from "../../src/index.ts";
+import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, Slider, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry } from "../../src/index.ts";
 
 const MENU: MenuEntry[] = [
   { value: "new", label: "New Folder" },
@@ -42,6 +42,9 @@ function App() {
   const [ctx, setCtx] = useState("");
   const [dlg, setDlg] = useState(false);
   const [dlgOut, setDlgOut] = useState("");
+  const [sl, setSl] = useState(50);
+  const [slEnd, setSlEnd] = useState(0);
+  const [tk, setTk] = useState(2);
   return (
     <view className="flex flex-col gap-3 p-6 bg-surface-1 w-full h-full">
       <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
@@ -72,6 +75,11 @@ function App() {
           <view className="w-24 h-7 bg-fill-2 rounded-lg" />
         </ContextMenu>
       </view>
+      <view className="flex flex-row gap-6 items-center">
+        <view className="w-[218px]"><Slider testID="slider" label="Volume" min={0} max={100} step={1} value={sl} onChange={setSl} onChangeEnd={() => setSlEnd((n) => n + 1)} /></view>
+        <view className="w-[218px]"><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} ticksOnly value={tk} onChange={setTk} /></view>
+        <view className="w-24"><Slider testID="slider-off" label="Off" disabled defaultValue={0.5} /></view>
+      </view>
       {dlg ? (
         <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>
           <TextInput testID="dlg-field" label="Name" defaultValue="Report" />
@@ -98,6 +106,9 @@ function App() {
         <Out id="out-selo" v={selo} />
         <Out id="out-ctx" v={ctx} />
         <Out id="out-dlg" v={dlgOut} />
+        <Out id="out-slider" v={sl} />
+        <Out id="out-slider-end" v={slEnd} />
+        <Out id="out-ticks" v={tk} />
       </view>
     </view>
   );
