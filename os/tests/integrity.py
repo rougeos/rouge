@@ -905,9 +905,9 @@ def t_sleep_normal():
         for i in range(3):
             rc, out, how, secs = sleep_once(v, 10, 40)
             cycles.append(f"cycle {i + 1}: rc={rc}, woken by {how}, {secs:.1f} s\n{out}")
-            ok = ok and ("clock alarm" in how or "serial console" in how)
-            if "clock alarm" in how:
-                ok = ok and rc == 0
+            # Woken by the alarm: rtcwake must have succeeded. Woken from the
+            # serial port: the cycle is judged by suspend_stats below.
+            ok = ok and (rc == 0 if how == "clock alarm" else "serial console" in how)
         _, after = v.run(STATS)
         _, pm = v.run("dmesg | grep -E 'PM: suspend (entry|exit)|DPM device timeout|PM: .*(failed|error)|Freezing' | tail -20")
         v.poweroff()
