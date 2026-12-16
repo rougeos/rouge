@@ -40,7 +40,7 @@ The owner gave no reason with the statement. What "local" implies, as the orches
 
 These are the orchestrator's observations.
 
-- **A model is large.** Current speech models are hundreds of megabytes to a few gigabytes. Shipping one inside the OS image would be paid by every machine and on updates; downloading it at first use means dictation does not work out of the box. Not decided.
+- **A model is large.** Current speech models are hundreds of megabytes to a few gigabytes. Shipping one inside the OS image would be paid by every machine and on updates; downloading it at first use means dictation does not work out of the box. The owner accepted the second on 2026-12-15: "Yes, download at first use is acceptable." So the model need not be in the image. Where the download is kept, and whether it is per user like apps (D34), is open.
 - **It has to run well on every supported machine,** including ones with no dedicated graphics card and aarch64 machines, and without hurting battery life or sleep (the vision's power rule). Which hardware each candidate needs for real-time use is not measured.
 - **Licences.** Each candidate's licence has to allow shipping it in a commercial-standard product (D139). Not checked.
 - **Languages.** The candidates differ in which languages they cover. Not checked.
