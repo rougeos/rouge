@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The components' behaviour and accessibility tests (Linux, inside the build machine): builds the
-# test app, starts a headless session at scale 1, runs test/behaviour.py, stops the session.
+# test apps, starts a headless session at scale 1, runs test/behaviour.py and then the
+# prototypes' flows (apps/prototypes/test/behaviour.py) in the same session, stops the session.
+# The exit status is the number of failures of both.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 node "$kit/packages/react/node/fonts.mjs" check "the behaviour tests"
@@ -8,7 +10,11 @@ cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
+"$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
-timeout 300 python3 packages/components/test/behaviour.py
+failed=0
+timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
+timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?))
+exit "$failed"
