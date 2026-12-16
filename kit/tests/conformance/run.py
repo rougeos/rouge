@@ -1131,7 +1131,8 @@ def t_scroll_replay():
         os.unlink(f.name)
         s = json.loads(r.stdout)["samples"]
         ak = fx["appkit"]
-        lift = max(e["t"] for e in fx["events"] if e["phase"] in (4, 8))
+        # Compared after the fingers lift; a mouse wheel has no fingers, so every frame.
+        lift = max((e["t"] for e in fx["events"] if e["phase"] in (4, 8)), default=0.0)
         def off(y, v):
             # How far ours (v) is from the interval of true offsets AppKit's whole point y shows.
             lo, hi = (y - 1, y) if y <= 0 else (y, y + 1)

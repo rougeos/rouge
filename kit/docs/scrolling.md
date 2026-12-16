@@ -45,6 +45,7 @@ What the check allows for, all measured in the virtual machine:
 | tiny (sub-point and start-threshold moves) | 208 / 208 | none | none |
 | drag-past-top (240 pt pull, held, released) | 0 / 0 | -17.8 / -17 | -14.59 / -15 |
 | regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -9.18 / -9 | -6.65 / -7 |
+| wheel-5 (five mouse-wheel notches, no smooth scrolling) | 250 / 250 | none | every frame within half a point (10 pt a notch, at once; the renderer's default, 40 pt eased over 200 ms, reached 383) |
 
 A diagonal fixture (more horizontal than vertical over a vertical-only list) is not kept yet.
 AppKit locks the gesture to its dominant axis, so the list does not move; ours moved it 120 pt.

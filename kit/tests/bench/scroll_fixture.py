@@ -18,7 +18,8 @@ t0 = ev[0]["hw"]
 pre = [f for f in fr if f["t"] < t0]
 start = pre[-1]["y"] if pre else 0
 frames = [[0.0, start]] + [[round(f["t"] - t0, 4), f["y"]] for f in fr if f["t"] >= t0]
-events = [dict(t=round(e["hw"] - t0, 4), dx=e["dx"], dy=e["dy"], phase=PHASE.get(e["phase"], 0), momentum=MOM.get(e["momentum"], 0)) for e in ev]
+events = [dict(t=round(e["hw"] - t0, 4), dx=e["dx"], dy=e["dy"], phase=PHASE.get(e["phase"], 0), momentum=MOM.get(e["momentum"], 0),
+               **({} if e.get("precise", True) else {"line": True})) for e in ev]
 name = src.split("/")[-1].split(".")[0]
 json.dump(dict(name=name, recorded=where, start=start, events=events, appkit=frames), open(out, "w"), separators=(",", ":"))
 print(name, len(events), "events", len(frames), "frames")

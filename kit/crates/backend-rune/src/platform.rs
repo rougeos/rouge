@@ -42,6 +42,11 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if own {
         app = app.trackpad_momentum(true);
     }
+    if p.scroll_physics == ScrollPhysics::Classic {
+        // A mouse-wheel line is AppKit's: 10 points, shown at once (measured against an
+        // NSScrollView fed the same notches: 10 pt per line, no easing).
+        app = app.wheel_line(CLASSIC_WHEEL_LINE).wheel_glide(false);
+    }
     // Our scrolling on macOS (the system's momentum is dropped), and the scroll recorder
     // (scroll_record.rs), both see each scroll event here.
     if cfg!(target_os = "macos") || scroll_record::enabled() {
@@ -226,6 +231,8 @@ const CLASSIC_STRETCH_LIMIT: f64 = 290.0;
 /// offsets in whole points: every frame fits rates 11 to 11.75, none fits WebKit's 12.5, and no
 /// return from rest fits at any rate.
 const CLASSIC_RETURN_RATE: f64 = 11.25;
+/// Points one mouse-wheel line scrolls (NSScrollView's line scroll).
+pub(crate) const CLASSIC_WHEEL_LINE: f32 = 10.0;
 /// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. Fitted to
 /// synthetic momentum, not yet to the system's own: to be refitted from recordings of a real
 /// trackpad (docs/scrolling.md).

@@ -7,7 +7,8 @@
 //!   cargo run --release -p kit-backend-rune --example scroll_trace -- GESTURE.json [FPS]
 //!
 //! GESTURE.json: {"name", "start": offset, "events": [{"t", "dx", "dy", "phase", "momentum"}]} with
-//! CGScrollPhase codes (128 may-begin, 1 began, 2 changed, 4 ended) and momentum codes (0 none).
+//! CGScrollPhase codes (128 may-begin, 1 began, 2 changed, 4 ended) and momentum codes (0 none);
+//! `"line": true` marks a mouse-wheel event, its deltas in lines.
 //! Output: one JSON object {"name", "samples": [[t, offset], ...]}; offsets are in points, negative
 //! past the top, as AppKit's clip-view origin.
 
@@ -31,6 +32,7 @@ fn main() {
 
     // SCROLL_PHYSICS=classic (ours, the default)|appkit (WebKit's model)|rune, then optional
     // overrides of single values.
+    let classic = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune"));
     let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
         Ok("appkit") => rune::ScrollPhysics::APPKIT,
         Ok("rune") => rune::ScrollPhysics::RUNE,
@@ -47,6 +49,10 @@ fn main() {
 
     let mut rt = Runtime::new((), view, VIEW, Env::new(true, 2.0));
     rt.set_trackpad_momentum(true);
+    if classic {
+        rt.set_wheel_line(Some(kit_backend_rune::classic_wheel_line()));
+        rt.set_wheel_glide(false);
+    }
     rt.frame(0.0);
     rt.pointer_move(VIEW.0 / 2.0, VIEW.1 / 2.0);
     if start > 0.0 {
@@ -67,6 +73,18 @@ fn main() {
         while i < events.len() && lead + events[i]["t"].as_f64().unwrap_or(0.0) <= t {
             let e = &events[i];
             i += 1;
+            let dx = e["dx"].as_f64().unwrap_or(0.0) as f32;
+            let dy = e["dy"].as_f64().unwrap_or(0.0) as f32;
+            if e["line"].as_bool() == Some(true) {
+                // A wheel notch: lines, made points as the window does (its line size).
+                let line = rt.wheel_line().unwrap_or(40.0);
+                let mut w = WheelEvent::new(dx * line, dy * line).at(VIEW.0 / 2.0, VIEW.1 / 2.0);
+                w.notch = true;
+                w.ticks = Some(dy);
+                w.ticks_x = Some(dx);
+                rt.wheel_event(w);
+                continue;
+            }
             if e["momentum"].as_i64().unwrap_or(0) != 0 {
                 continue; // the system's momentum: dropped in our mode
             }
@@ -75,8 +93,6 @@ fn main() {
                 4 | 8 => GesturePhase::Ended,
                 _ => GesturePhase::Moved,
             };
-            let dx = e["dx"].as_f64().unwrap_or(0.0) as f32;
-            let dy = e["dy"].as_f64().unwrap_or(0.0) as f32;
             rt.wheel_event(WheelEvent::new(dx, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true));
         }
         rt.frame(dt);

@@ -102,6 +102,13 @@ pub fn classic_scroll_physics() -> rune::ScrollPhysics {
     platform::classic_scrolling()
 }
 
+/// Points one mouse-wheel line scrolls in the framework's own scrolling, shown at once (no
+/// easing), for the same example and check.
+#[doc(hidden)]
+pub fn classic_wheel_line() -> f32 {
+    platform::CLASSIC_WHEEL_LINE
+}
+
 /// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
 /// that asks for rows has its answer when `emit` returns, and does not wait.
 pub fn set_js_on_interface_thread(on: bool) {
