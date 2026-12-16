@@ -34,6 +34,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
 - **Browser.** We build our own browser, Chromium-based, in the manner of Arc, with our app framework, for this OS and for macOS and Windows; the framework ships the Chromium-based web view it needs (D69). Long term.
 - **Media and DRM.** Full DRM support for media playback. The goal is full Netflix support in the browser, and the same for the other major platforms (D145). How far this can be met, in particular at full quality, is open (Q143).
+- **Dictation.** Built into the OS, with a model that runs on the machine (D146). The model is not chosen; the owner named two candidates (Q145).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions
