@@ -400,6 +400,105 @@ In order. Items 1 to 4 need no hardware.
 - Alienware Aurora sleep states and behaviour beyond three user reports.
 - Memory encryption and DMA protection on each first machine.
 
+## 11. Evidence for a stuck suspend or resume
+
+Built on 2026-12-16 on the work branch `base/sleep-evidence`, after the lab desktop hung once in 43 sleep cycles and left nothing to read (Q140). Everything below is in the TEST image only, except the kernel configuration, which both images share. The behaviour of the PRODUCT image after such a hang is the owner's decision (11.9).
+
+### 11.1 What happened before
+
+- The kernel had no suspend watchdog (`CONFIG_DPM_WATCHDOG` off). A driver whose suspend or resume callback never returns leaves the machine powered, with devices off, answering nothing, for ever.
+- A kernel panic stopped the machine for ever: `CONFIG_PANIC_TIMEOUT=0` and no `panic=` on the signed command line.
+- pstore was built (`CONFIG_PSTORE`, `CONFIG_EFI_VARS_PSTORE`, compression on) with UEFI variables as its store on PCs (`efi_pstore`, which is what the lab desktop reports). It records the end of the kernel log on a panic or an oops, about 10 KiB in 1 KiB variables. But at the next boot `systemd-pstore`, where enabled, moves the records into `/var/lib/systemd/pstore`, which is in memory on our image, and erases them: they were gone at the following restart.
+- The journal is in memory (spec 04 section 4.3).
+
+### 11.2 The kernel (both images, x86_64)
+
+Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/pstore/platform.c`, `drivers/firmware/efi/efi-pstore.c`, `kernel/printk/printk.c`):
+
+- **The watchdog.** `CONFIG_DPM_WATCHDOG=y`, on by default. One timer per device callback, in the main suspend and resume phases only (`device_suspend()` and `device_resume()`); the late, early and no-IRQ phases, and the platform's own sleep and wake, are not covered. In 7.3 it has two stages: after the warning timeout it logs the stuck task's stack and carries on; after the timeout it logs the device and the stack at emergency level and panics with "*driver* *device*: unrecoverable failure".
+- **Timeouts.** Upstream default: 120 s for both, so no warning. Chosen: **warning after 10 s, panic after 60 s.** The slowest healthy device on the lab desktop takes 1.3 s (nouveau); 10 s flags anything eight times slower with a stack trace, harmlessly. 60 s leaves room for slow but working devices that are not measured yet (a spinning disk's spin-up, Nvidia's own driver saving video memory, a Thunderbolt dock), and is short enough that the machine restarts (11.3) within about 70 s, before most people would pull the plug, which would lose the record. Both can be lowered at run time (`kernel.dpm_watchdog_timeout_secs`, `kernel.dpm_watchdog_warning_timeout_secs`) and the watchdog switched off (`pm.dpm_watchdog_enabled`); the configured 60 s is also the most the timeout can be raised to without a kernel rebuild. The watchdog is an ordinary kernel timer, and the timer wheel lets a timer this long fire late by up to about 4 s (`kernel/time/timer.c`, at 1000 Hz), so the panic comes 60 to about 65 s after the callback started (63.6 s in the VM).
+- **EXPERT.** The watchdog depends on `CONFIG_EXPERT`, which changes some defaults when turned on. The kernel element puts back every value it changed, checked by comparing the whole configuration before and after: the only differences left are EXPERT, the four watchdog symbols, and two symbols that only make menus visible (`ARCH_HAS_ZONE_DMA_SET`, `MEDIA_HIDE_ANCILLARY_SUBDRV`). This has to be checked again at each kernel bump.
+- **x86_64 only.** freedesktop-sdk's aarch64 configuration has no `CONFIG_PM_DEBUG`, which the watchdog needs; turning it on there is a separate change, for when sleep on aarch64 is worked on.
+- **Left as they were, on purpose:**
+  - `CONFIG_PANIC_TIMEOUT=0`: whether a panic restarts the machine is set on the command line per image (11.3).
+  - Panic on oops, the hung-task and soft- and hard-lockup detectors: off. An oops is already saved by pstore (its dump threshold is "oops" unless `printk.always_kmsg_dump` is set). Panic on oops would turn every harmless driver oops at boot into a restart loop on the lab machine; the hard-lockup detector wakes every CPU periodically, which costs idle power (P8, P9).
+  - `CONFIG_PSTORE_CONSOLE`, `CONFIG_PSTORE_PMSG`, `CONFIG_PSTORE_FTRACE`, `CONFIG_PSTORE_RAM` (ramoops): off. UEFI variables only take panic and oops dumps (`PSTORE_FLAGS_DMESG`); the others need a RAM store, which a power cut erases (11.5).
+  - `pstore.kmsg_bytes` at its default, 10,240 bytes of compressed records, about 30 KiB of log: the stuck device's messages, both stacks and the panic fit, and it writes about ten UEFI variables per crash. More would spend more of the firmware's small variable store, whose filling has broken firmware in the past.
+  - ACPI ERST: built with `CONFIG_ACPI_APEI`; pstore uses whichever store registers first, and on the lab desktop that is `efi_pstore`.
+  - Nothing is needed for a panic during suspend to reach pstore with the consoles already suspended: the dump reads the kernel's log buffer directly (`kmsg_dump`), not the consoles. The panic does not appear on the screen or a serial console, which are suspended; `no_console_suspend` would show it, but can itself hang real hardware, so it is not set.
+  - `CONFIG_PM_TRACE_RTC` was already on (11.5).
+
+### 11.3 After the panic, in the TEST image
+
+1. A device's suspend or resume callback has not returned for 10 s: the kernel logs a warning with the stuck task's stack.
+2. At 60 s: the kernel logs "**** DPM device timeout ****" for that device with its stack, and panics naming it.
+3. pstore writes the end of the kernel log to UEFI variables.
+4. `panic=10` (the TEST image's command line, `kargs.d/70-rouge-test-panic.toml`): 10 s later the machine restarts by itself. Nothing is needed from outside. On the lab desktop this is not tested yet: the restart should bring back the screen, network and USB with the new boot.
+5. At the next boot the records appear under `/sys/fs/pstore`. `systemd-pstore`, if enabled, only copies them into the journal (`pstore.conf.d/50-rouge.conf`: `Storage=journal`, `Unlink=no`).
+6. Once the machine area is open, `rouge-crash-logs.service` copies them into the machine area (11.4), writes them to disk, and only then deletes them from pstore, which deletes the UEFI variables.
+
+**The trade-off, plainly.** With a restart on panic, a stuck resume costs the user their session: everything unsaved is lost, and the machine starts again at the sign-in screen. Without it, the machine stays dead, screen off, until someone pulls the power, which also loses the session; the panic's record is kept either way. A device that would have recovered after more than 60 s now ends in a panic instead.
+
+### 11.4 Where crash logs live
+
+**Built for the TEST image; proposed for the product image** (spec 04 decides; edits proposed to the orchestrator):
+
+- **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image and kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
+- **Why there:** it is on disk and survives restarts; it is encrypted, and kernel logs can hold network names, addresses, device serial numbers and file names; it opens at boot without anyone signing in. The users' folders are wrong for it: the machine's crash belongs to no user.
+- **Who can read it:** root only (the area is root-only; `crash/` is mode 0700). Later, the error-reporting service and an administrator's view in Settings, through our own interface; never apps or agents.
+- **Size and pruning:** each crash is about 10 to 40 KiB. Kept: the newest 20 directories and at most 4 MiB in all, pruned at each collection, oldest first. The area is 128 MiB.
+- **The UEFI store is emptied after copying,** and only after the copy is on disk. If the area cannot be opened (the TPM refused), the records stay in UEFI variables until a boot that can open it.
+- **For error reporting (D138):** each directory is one report: `meta` says what and when, `log.txt` is the evidence. Sending is not built and needs the owner's choices on consent (Q129).
+
+### 11.5 A log of the previous boot, without a panic
+
+The question after the lab hang was "where was it stuck?", and a panic needs the watchdog to fire, which it does not for a hang outside a device's main callback. The cheap options, for a machine whose power is cut at the plug:
+
+| Option | Survives a power cut? | What it shows |
+| --- | --- | --- |
+| **The journal on disk (TEST image, built)** | Yes, up to the last write | Everything until programs are frozen at the start of sleep; nothing after (journald is frozen too). It tells "hung during sleep" from "hung before or after", not which device. |
+| pstore console or ramoops in RAM | **No.** RAM loses its content when the power goes. It might survive a warm reset, on hardware whose firmware does not clear memory, which is not this case. | The kernel's console log up to the hang |
+| `printk.always_kmsg_dump` | No: it adds dumps at clean shutdown, reboot and halt, none of which happens in a hang | — |
+| `pm_trace` (`CONFIG_PM_TRACE_RTC`, already built) | Yes: it keeps a hash of the last device to start resuming in the battery-backed clock | Names the device stuck in **resume** only, at the next boot ("hash matches"). It overwrites the clock's time, so the clock is wrong after every resume, and it cannot run together with clock-alarm cycles. A one-off diagnostic, not for the soak. |
+
+**Built:** the TEST image keeps its journal on the machine's subvolume (`/var/lib/rouge/machine/test-journal`, bound at `/var/log/journal` before journald moves its log there; 256 MiB at most; written at least every 15 s), and the soak tool forces a write (`journalctl --sync`) before each sleep. After a hang and a power cut, `journalctl -b -1` shows the previous boot up to the start of sleep. **Nothing cheap survives a power cut and names a device stuck outside the watchdog's reach**; for that, pm_trace (resume only) or the network console are the next steps, by hand.
+
+### 11.6 Tests in a VM
+
+Integrity tests S1 to S3 (`os/tests/integrity.py`), on the sealed TEST image under Secure Boot with lockdown and signed modules, in GitHub Actions, on every build. QEMU offers suspend-to-idle only here (S3 is turned off in the VM, as on the lab desktop). The clock alarm does not end suspend-to-idle under QEMU (it raises the RTC's ACPI wake event only when the VM is in a firmware sleep state, which suspend-to-idle is not), so S1 is woken by a key on the serial port, made a wake source; on the lab desktop the clock alarm works. The TEST image carries a small test-only module (`os/files/kernel/test-sleep-hang`, not in the product image) whose device's suspend or resume never returns when asked.
+
+| Test | What it does | Result (integrity run 49737721790, image from base run 49700537710) |
+| --- | --- | --- |
+| S1 | Three suspend-to-idle cycles with the watchdog on | Pass: `suspend_stats success/fail before: 0 0; after: 3 0`; no watchdog message; each cycle ended by a key on the serial port (40 s, see above) |
+| S2 | Loads the test module with its suspend stuck, asks for sleep, touches nothing | Pass: callback entered at 16.55 s, warning at 10.04 s, panic at 62.77 s (configured 60 s); new kernel 78.3 s after the sleep request; `/var/lib/rouge/area/crash/<id>/` holds 15 records, `log.txt` and `meta` with `dpm_watchdog=... rouge-test-sleep-hang rouge-test-sleep-hang: PM: **** DPM device timeout ****`; pstore empty; still there, alone, after one more restart |
+| S3 | Watchdog off, resume stuck, power cut after 90 s, cold start | Pass: no restart by itself; after the cut `journalctl -b -1` ends with the marker written before sleeping; pstore empty, as expected without a panic |
+
+E1 (what survives a restart) also passes with the TEST image's journal on the machine subvolume. The kernel, repro (x86_64, two builds, bit-identical) and base workflows pass on the branch.
+
+**What the VM shows:** the watchdog is built and on; it fires within its timeout for a device stuck in its suspend callback and names it; the panic reaches the UEFI variable store with the consoles suspended, under Secure Boot and lockdown; the machine restarts by itself; the log is kept in the machine area across restarts and the UEFI store is emptied; sleep and wake still work with the watchdog on; the journal of a hung boot survives a power cut.
+
+**What it does not show about hardware:** that a real hang is a device stuck in a main-phase callback at all (the lab hang may be in a no-IRQ phase, in firmware, or in the platform's idle loop, where nothing here fires); that the desktop's firmware accepts UEFI variable writes from a panic, has room for them, and keeps them across a restart (OVMF does); timings of real devices against the 10 s and 60 s limits; S3; Nvidia's driver.
+
+### 11.7 The soak tool
+
+`lab/sleep-soak.sh [-n CYCLES] [-s SECONDS] [-m MARGIN] [NAME]`, run from the Mac. Per cycle: wall time, low-power residency gained, suspend statistics, the plug's readings while asleep, kernel warnings and errors. It stops at the first cycle that does not come back within SECONDS + MARGIN, records the plug's power and ping for a minute, and does nothing to recover the machine. Results: `build/lab/results/sleep-NAME-TIME.txt`. Written, not run yet.
+
+### 11.8 `spd5118`
+
+Seen on the lab desktop: on every resume, `spd5118_resume` returns -6 (`-ENXIO`) and the DDR5 modules' temperature sensors stop updating; sleep itself is not affected. Read in Linux 7.3.8 (`drivers/hwmon/spd5118.c`, `drivers/i2c/busses/i2c-i801.c`, `drivers/i2c/i2c-smbus.c`) and upstream's mailing lists:
+
+- On resume the driver writes its saved registers back to the sensor (`regcache_sync`). The i801 SMBus controller answers -ENXIO when the target does not acknowledge.
+- The likely cause: the firmware has set the chipset's **SPD Write Disable** bit, which blocks writes to addresses 0x50 to 0x57, where the sensors live. In 7.3 the i801 driver logs "SPD Write Disable is set" but registers the memory modules with `i2c_register_spd_write_enable()` regardless; the SMBus core already has `i2c_register_spd_write_disable()`, which skips DDR5 sensors, and i801 does not use it. The sensor driver then cannot write on resume. This is a known upstream problem (reports from 2025 on several Intel desktops); the hwmon maintainer's view (January 2026) is that the i801 driver must tell the sensor code that the range is write-protected, and that the driver "is simply not usable in this scenario". Patches exist (i801: do not instantiate spd5118 under SPD Write Disable, 2025, carried by Ubuntu; a 2026 series exposing the bit as an adapter quirk and making the sensor's resume tolerate it) but none is merged as of 7.3.
+- Not confirmed on the lab desktop: whether "SPD Write Disable is set" is in its boot log. The soak tool records it in its header.
+
+**Proposals (nothing built):** (a) carry the small i801 patch (call `i2c_register_spd_write_disable()` when the bit is set: a few lines, as in the 2025 patch) until upstream merges a fix: the sensors disappear on such machines, which is what upstream intends; (b) block the `spd5118` module in the image: loses the memory temperature everywhere, including machines where it works; (c) leave it: a harmless error each resume, and a stale sensor. *Recommendation: (a), once the soak confirms the bit is set; otherwise (c) until it is understood.* `CONFIG_SENSORS_SPD5118_DETECT` is already off; the sensors come from i801's own SPD registration, so no one-line configuration change fixes it without losing the driver.
+
+### 11.9 For the owner
+
+1. **The product image after a stuck suspend or resume.** (a) Restart 10 s after a panic, as the TEST image does, losing the session; (b) stay stopped on the panic, as today, until the power is pulled. In both, the crash log is kept. *Recommendation: (a), with the crash log kept in the machine area, and the next boot telling the user plainly that the computer restarted because a device did not wake, as macOS and Windows do. A dead machine that needs its power pulled is the worse failure for P10, and the session is lost in both cases.* The cost of (a): any panic restarts the machine, not only the watchdog's.
+2. **The watchdog in the product kernel.** Built on, 60 s. Alternative: on, but only warning. *Recommendation: on, as built.*
+3. **Crash logs in the machine area for the product image (11.4),** and the state-model edits that go with it.
+
 ## Appendix A. Evidence
 
 ### A.1 Reported sleep drain
