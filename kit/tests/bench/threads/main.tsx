@@ -21,8 +21,8 @@ function busy(ms: number) {
 
 function Button({ id, onPress }: { id: string; onPress: () => void }) {
   return (
-    <view testID={id} role="button" aria-label={id} onPress={onPress} className="h-7 px-3 rounded bg-gray-200 items-center justify-center">
-      <text className="text-xs">{id}</text>
+    <view testID={id} role="button" aria-label={id} onPress={onPress} className="h-7 px-3 rounded bg-gray-200 dark:bg-gray-700 items-center justify-center">
+      <text className="text-xs text-gray-900 dark:text-gray-100">{id}</text>
     </view>
   );
 }
@@ -47,16 +47,16 @@ function App() {
         <Button id="lists" onPress={() => setLists((l) => !l)} />
         <Button id="data" onPress={() => setRenamed((r) => !r)} />
         {spin ? <view testID="spinner" className="size-4 rounded-sm bg-blue-500 animate-spin" /> : null}
-        <text testID="count" aria-label={`Count ${count}`} className="text-xs">{`Count ${count}`}</text>
+        <text testID="count" aria-label={`Count ${count}`} className="text-xs text-gray-900 dark:text-gray-100">{`Count ${count}`}</text>
       </view>
-      <input testID="field" aria-label={`Field ${text}`} value={text} onChangeText={setText} className="h-7 w-64 px-2 rounded bg-white" />
-      <text testID="echo" aria-label={`Echo ${text}`} className="text-xs">{`Echo ${text}`}</text>
+      <input testID="field" aria-label={`Field ${text}`} value={text} onChangeText={setText} className="h-7 w-64 px-2 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" />
+      <text testID="echo" aria-label={`Echo ${text}`} className="text-xs text-gray-900 dark:text-gray-100">{`Echo ${text}`}</text>
       <view testID="bar" className="h-2 w-full bg-blue-300" />
       {lists ? <view className="flex flex-row gap-2 grow min-h-0">
         <VirtualList testID="rlist" className="h-full w-64" items={rows} rowHeight={28} getKey={(r) => r.id}
-          renderRow={(r) => <view testID={`r-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
+          renderRow={(r) => <view testID={`r-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs text-gray-900 dark:text-gray-100">{r.name}</text></view>} />
         <TemplateList testID="tlist" className="h-full w-64" items={rows} keyField="id" rowHeight={28}
-          row={(r) => <view testID={`t-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs">{r.name}</text></view>} />
+          row={(r) => <view testID={`t-${r.id}`} className="h-7 px-2 justify-center"><text className="text-xs text-gray-900 dark:text-gray-100">{r.name}</text></view>} />
       </view> : null}
     </view>
   );
