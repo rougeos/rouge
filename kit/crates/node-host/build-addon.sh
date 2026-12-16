@@ -14,8 +14,8 @@ target=${CARGO_TARGET_DIR:-$kit/target}
 if [ -z "${KIT_ADDON_LOCKED:-}" ] && [ "${1:-}" != check ]; then
   mkdir -p "$target"
   export KIT_ADDON_LOCKED=1
-  if command -v flock >/dev/null; then exec flock "$target/.addon.lock" "$0" "$@"; fi
-  if command -v lockf >/dev/null; then exec lockf -k "$target/.addon.lock" "$0" "$@"; fi
+  if command -v flock >/dev/null; then exec flock "$target/.addon.lock" "$kit/crates/node-host/build-addon.sh" "$@"; fi
+  if command -v lockf >/dev/null; then exec lockf -k "$target/.addon.lock" "$kit/crates/node-host/build-addon.sh" "$@"; fi
 fi
 if [ "${1:-}" = check ]; then
   cargo check --release -p kit-node-host

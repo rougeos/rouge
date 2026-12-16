@@ -13,7 +13,8 @@ cd "$KIT"
 if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
   mkdir -p "$CARGO_TARGET_DIR"
   export KIT_ADDON_LOCKED=1
-  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$0" "$@"
+  # By its full path: mac-env.sh may have changed the working folder since this script was named.
+  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$CANVAS_DEV/build-mac" "$@"
 fi
 
 stamp=node_modules/.lock-hash-darwin
