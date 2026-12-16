@@ -55,20 +55,26 @@ export const InvalidFocus = entry("Text input: invalid and focused", () => (
 // Focus ring: compare. The same 2 pt ring on a button and a field shape, in three colours; contrast
 // against white (light) and the window (dark) in each label. The first is the token (the owner's
 // choice); the other two were tried for contrast and found too strong.
+// Style templates are compiled from their literal text, so each candidate is a template of its own
+// (a class handed over at run time would have no effect).
+const RingToken = tiwi.view`flex flex-row items-center h-6.5 px-2 rounded-lg corner-continuous bg-fill-2 ring-2 ring-focus-ring`;
+const RingStronger = tiwi.view`flex flex-row items-center h-6.5 px-2 rounded-lg corner-continuous bg-fill-2 ring-2 ring-[#b47a00] dark:ring-[#f0b100]`;
+const RingStrongest = tiwi.view`flex flex-row items-center h-6.5 px-2 rounded-lg corner-continuous bg-fill-2 ring-2 ring-[#956c00] dark:ring-[#ffd666]`;
+const FieldToken = tiwi.view`flex flex-row items-center w-40 h-6.5 px-2 rounded-lg corner-continuous bg-surface-2 ring-2 ring-focus-ring`;
+const FieldStronger = tiwi.view`flex flex-row items-center w-40 h-6.5 px-2 rounded-lg corner-continuous bg-surface-2 ring-2 ring-[#b47a00] dark:ring-[#f0b100]`;
+const FieldStrongest = tiwi.view`flex flex-row items-center w-40 h-6.5 px-2 rounded-lg corner-continuous bg-surface-2 ring-2 ring-[#956c00] dark:ring-[#ffd666]`;
 const RING_CHOICES = [
-  ["Accent at 50% (the token)", "1.4:1 light, 2.5:1 dark", "ring-[rgb(240_177_0/0.5)] dark:ring-[rgb(208_135_0/0.5)]"],
-  ["Stronger · accent darkened (#b47a00; dark: the light accent #f0b100)", "3.7:1 light, about 9:1 dark", "ring-[#b47a00] dark:ring-[#f0b100]"],
-  ["Strongest · accent-active (#956c00; dark: a paler yellow #ffd666)", "4.8:1 light, about 12:1 dark", "ring-[#956c00] dark:ring-[#ffd666]"],
+  ["Accent at 50% (the token)", "1.4:1 light, 2.5:1 dark", RingToken, FieldToken],
+  ["Stronger · accent darkened (#b47a00; dark: the light accent #f0b100)", "3.7:1 light, about 9:1 dark", RingStronger, FieldStronger],
+  ["Strongest · accent-active (#956c00; dark: a paler yellow #ffd666)", "4.8:1 light, about 12:1 dark", RingStrongest, FieldStrongest],
 ] as const;
-const ShapeButton = tiwi.view`flex flex-row items-center h-6.5 px-2 rounded-lg corner-continuous bg-fill-2 ring-2 ring-focus-ring`;
-const ShapeField = tiwi.view`flex flex-row items-center w-40 h-6.5 px-2 rounded-lg corner-continuous border bg-surface-2 border-line-0 ring-2 ring-focus-ring`;
 export const RingChoice = entry("Focus ring: compare", () => (
   <Preview><Stage>
-    {RING_CHOICES.map(([name, contrast, cls]) => (
+    {RING_CHOICES.map(([name, contrast, Button, Field]) => (
       <Row key={name} $gap="6">
         <Column $gap="0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{contrast}</Text></Column>
-        <ShapeButton className={cls}><Text>Save</Text></ShapeButton>
-        <ShapeField className={cls}><Text $tone="secondary">Name</Text></ShapeField>
+        <Button><Text>Save</Text></Button>
+        <Field><Text $tone="secondary">Name</Text></Field>
       </Row>
     ))}
   </Stage></Preview>
