@@ -679,6 +679,18 @@ def part_a():
     finish(b, "A", counts, extra_fail=res["rounds"] != n, note=note)
 
 
+def part_c_ended(p):
+    """Part C's partition case reached one of its two ends (see part_cde):
+    refused while full and signed in after freeing; or signed in while full,
+    then a sign-out after a write that kept it or said so."""
+    if p.get("signin_full", "ok") != "ok":
+        return p.get("signin_after_free") in ("old", "new")
+    so = p.get("signout_after_write") or {}
+    if so.get("outcome") == "closed":
+        return p.get("late_kept") is True
+    return so.get("outcome") == "closed_data_may_be_lost" and so.get("ok") is True
+
+
 def part_cde():
     b = new_box("CDE")
     t0 = time.time()
@@ -699,9 +711,16 @@ def part_cde():
     finish_sub(b, "C", {"cases": len(cases), "refused_while_full": full_refused,
                         "signin_while_full_refused": sum(1 for v in cases if v.get("signin_full", "ok") != "ok"),
                         "signin_after_free": f"{after_ok}/{len(after)}",
+                        # The partition case ends one of two ways: the sign-in
+                        # refused while full, then working once space is freed;
+                        # or the sign-in working while full, then a write and a
+                        # sign-out that either keep the write or say
+                        # closed_data_may_be_lost (a silent loss is fail 2).
+                        "partition_path": ("refused" if (cr.get("partition") or {}).get("signin_full", "ok") != "ok"
+                                           else (((cr.get("partition") or {}).get("signout_after_write") or {}).get("outcome") or "none")),
                         "recovery_key_opens": f"{rk}/{len(cases)}",
                         "seconds": round(time.time() - t0)},
-               ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or len(cases) != 2)
+               ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or len(cases) != 2 or not part_c_ended(cr.get("partition") or {}))
     t0 = time.time()
     d = b.ag("partD", str(COUNTS["D"]), timeout=COUNTS["D"] * 120 + 1800)
     b.crashscan("0")

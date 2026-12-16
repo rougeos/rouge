@@ -245,15 +245,20 @@ pub struct Closed {
     /// The file system was shut down (only ever when the mapping was still
     /// held after the unmounts here).
     pub shut_down: bool,
-    /// None: the held path never ran (the last unmount wrote and committed
-    /// everything). Some: it ran; whether a flush completed (false also when
-    /// the mount or the shutdown failed).
+    /// None: the held path never ran and the flush before the unmount
+    /// succeeded (the last unmount wrote and committed everything). Some:
+    /// whether a flush completed (false when the flush before the unmount
+    /// failed, or the held path ran without completing one).
     pub flushed: Option<bool>,
     /// The flush was given up (writes had stopped making progress, or the
     /// ceiling was reached) or could not run: what was written in the folder
     /// since its last commit may be lost. A distinct, loud outcome (review
     /// N1): the reply says `data_may_be_lost` and a warning, the client exits 3.
     pub data_may_be_lost: bool,
+    /// The flush before the unmount failed, or left the file system
+    /// read-only (a write it could not make: a full partition, an I/O
+    /// error): what was written since the last commit is lost.
+    pub flush_error: Option<String>,
     /// Why it was not shut down, if it was held and could not be.
     pub not_shut_down: Option<String>,
     /// Mounts still busy after 5 s, detached instead.
@@ -285,7 +290,22 @@ pub fn close(user: &str) -> Res<Closed> {
     let mut out = Closed::default();
     std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
     std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
-    // 1. (and any shutdown point a close cut short left mounted)
+    // 1. First, through a mount of it here, flush it and ask whether its
+    // writes reached the disk: a write the image's partition has no room
+    // for fails, the commit is aborted and the file system turns read-only,
+    // and the unmount below still succeeds, having lost everything since
+    // the last commit. Measured (kernel 7.2, a full host file system): the
+    // write and the unmount return 0, `syncfs` returns ENOSPC or EIO, and
+    // the file is gone at the next mount. So that is reported, not hidden.
+    if let Some(at) = [format!("{home}/user"), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
+        if let Err(e) = flush_check(user, &at) {
+            eprintln!("{user}: the folder's last writes did not reach the disk: {e}");
+            out.flushed = Some(false);
+            out.data_may_be_lost = true;
+            out.flush_error = Some(e);
+        }
+    }
+    // (and any shutdown point a close cut short left mounted)
     let mut points = vec![format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)];
     let leftovers = shut_points(user);
     points.extend(leftovers.iter().cloned());
@@ -583,6 +603,36 @@ fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
     let flushed = r?;
     u?;
     Ok(flushed)
+}
+
+/// Step 1's check: `syncfs` on the mount at `at`, then whether its file
+/// system has turned read-only (a commit aborted earlier, by the kernel's
+/// own writeback, makes `syncfs` fail too, measured). Given up only when
+/// nothing moves under the mapping for 20 s; then the unmount does the
+/// commit and nothing is known (not reported as a loss).
+fn flush_check(user: &str, at: &str) -> Res<()> {
+    let Some(st) = crate::dm::state(&dm_name(user)?)? else { return Ok(()) };
+    let fd = sys::open_dir_read(at)?;
+    let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
+    let Some(job) = worker(move || sys::syncfs(flush_fd.as_raw_fd()), |_| ()) else { return Ok(()) };
+    let minor = st.minor;
+    match job.wait(|| activity(minor), STALL_LIMIT, Instant::now() + Duration::from_secs(24 * 3600)) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => return Err(format!("syncfs {at}: {e}")),
+        Err(e) => {
+            eprintln!("{user}: syncfs {at}: {e}; the unmount commits instead");
+            return Ok(());
+        }
+    }
+    // SAFETY: a valid descriptor and a zeroed struct for the kernel to fill.
+    let mut v: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstatvfs(fd.as_raw_fd(), &mut v) } != 0 {
+        return Err(format!("statvfs {at}: {}", std::io::Error::last_os_error()));
+    }
+    if v.f_flag & libc::ST_RDONLY != 0 {
+        return Err(format!("{at}: the file system has turned read-only (a commit failed)"));
+    }
+    Ok(())
 }
 
 /// Flush the file system mounted at `at` (on mapping `minor`), given up as
@@ -1545,6 +1595,47 @@ mod tests {
     // a sign-out: the close ends in bounded time, shut down and retired, and
     // the folder is whole at the next sign-in. And a held folder unmounted
     // here beforehand is still shut down (through a mount at the stage).
+    // Part C's partition case: the images' file system full while a folder
+    // is open. A write the image has no room for fails at commit; the
+    // sign-out must say so (data_may_be_lost, flush_error), not report a
+    // clean close; and once space is freed the folder opens with what was
+    // committed before.
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_write_the_partition_has_no_room_for_is_reported_at_sign_out() {
+        let base = crate::store::temp_dir("full");
+        fresh_paths();
+        // A small btrfs for the images, in this namespace only.
+        let host = base.join("host.img");
+        let imgs = base.join("imgs");
+        std::fs::create_dir_all(&imgs).unwrap();
+        let sh = |c: &str| std::process::Command::new("/bin/sh").args(["-c", c]).status().unwrap().success();
+        assert!(sh(&format!("truncate -s 900M {h} && mkfs.btrfs -q -f {h} && mount -o loop {h} {i}", h = host.display(), i = imgs.display())));
+        let disk = Disk { home: imgs.clone() };
+        let user = "fullu";
+        let vk = signed_in_folder(&disk, user, b"committed");
+        crate::sys::syncfs(crate::sys::open_dir_read(&format!("{}/user", home_of(user))).unwrap().as_raw_fd()).unwrap();
+        // Fill the images' file system.
+        let fill = imgs.join("fill");
+        assert!(sh(&format!("fallocate -l $(( $(stat -f -c '%a*%S' {i}) - 4096 )) {f}; i=0; while head -c 65536 /dev/zero > {f}.$i 2>/dev/null; do i=$((i+1)); done; sync",
+                            i = imgs.display(), f = fill.display())));
+        // A write the image has no room for (accepted into the cache).
+        let big: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 11) as u8).collect();
+        std::fs::write(format!("{}/user/lost", home_of(user)), &big).unwrap();
+        let c = close(user).unwrap();
+        assert!(c.data_may_be_lost && c.flushed == Some(false) && c.flush_error.is_some() && !c.shut_down, "{c:?}");
+        assert!(!is_open(user).unwrap(), "{c:?}");
+        no_key_left(&imgs, user);
+        // Space freed: the folder opens with what was committed.
+        assert!(sh(&format!("rm -f {f} {f}.*; sync", f = fill.display())));
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(format!("{}/user/known", home_of(user))).unwrap(), b"committed");
+        let c = close(user).unwrap();
+        assert!(!c.data_may_be_lost && c.flushed.is_none(), "{c:?}");
+        let _ = umount_all(&imgs.display().to_string(), Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_stuck_writer_does_not_hold_a_sign_out() {

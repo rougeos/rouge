@@ -2006,6 +2006,22 @@ def part_c():
             res["password_now"] = "new" if pw_now == new else ("old" if pw_now == old else "?")
             u["pw"], u["alt"] = pw_now, []
             verify_files(user, ctx)
+            if case == "partition":
+                # Signed in on a full partition (possible when the mount
+                # needs no new block of the image): a write the image may
+                # have no room for, then a sign-out, still full, that must
+                # tell the truth. If it says `closed`, the write must be
+                # there once space is freed; otherwise it says
+                # closed_data_may_be_lost (exit 3). A silent loss is
+                # fail condition 2.
+                late = f"/home/{user}/user/c-full-late"
+                wr = as_user(user, lambda: _bigwrite(late, 16))
+                res["late_digest"] = wr.get("res")
+                ok_l, reply_l, _ = signout(user)
+                res["signout_after_write"] = {"exit_ok": ok_l, "ok": reply_l.get("ok"), "outcome": reply_l.get("outcome"),
+                                              "flush_error": reply_l.get("flush_error"), "error": reply_l.get("error")}
+                if reply_l.get("ok") is True:
+                    check_closed(user, ctx)
         elif "NoDiskSpace" in reply.get("error", ""):
             # Limit 7: "A full disk is a valid reason to refuse", if the same
             # request then succeeds; the sign-in after freeing the space
@@ -2025,6 +2041,11 @@ def part_c():
                 event("fail1-cannot-sign-in", user=user, ctx=ctx + "-after-free", reply=reply)
             else:
                 u["pw"] = [old, new][which]
+        if "late_digest" in res:
+            res["late_kept"] = _bigsame(f"/home/{user}/user/c-full-late", res["late_digest"]) if is_open(user) else "not open"
+            if res["signout_after_write"]["outcome"] == "closed" and res["late_kept"] is not True:
+                event("fail2-silent-loss-on-full-partition", user=user, ctx=ctx, sign_out=res["signout_after_write"],
+                      kept=res["late_kept"])
         if not ok_p and u["pw"] == old:
             ok2, reply2, _ = change_password(user, new)
             res["passwd_again"] = "ok" if ok2 else reply2.get("error", "")[:300]

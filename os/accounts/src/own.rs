@@ -386,13 +386,13 @@ fn signout_locked(name: &str) -> R {
     // operations log. A socket client must read `outcome`, not `ok` alone
     // (review L-3).
     let warning = c.data_may_be_lost.then(|| {
-        format!("{name}: signed out, but the folder was still held by other processes and its last writes may not have been saved")
+        format!("{name}: signed out, but its last writes may not have been saved (the folder was still held by other processes, or its partition is full or failing)")
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
               "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
-              "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
+              "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
 
 fn op_signout(req: &Value) -> R {
