@@ -242,9 +242,14 @@ impl Intent {
                     p => return Err(format!("intent: bad phase {p:?}")),
                 },
                 before: slots(v.get("before").ok_or("intent: no before")?)?,
+                // An intent written before `sweep` existed (a2bfd6c and
+                // earlier) is finished as it was written to be: every slot in
+                // `before` that no record names is swept. Taking it as empty
+                // would leave a cut change's slot active after a repair begun
+                // by the earlier version (review L-h).
                 sweep: match v.get("sweep") {
                     Some(x) => slots(x)?,
-                    None => Vec::new(),
+                    None => slots(v.get("before").ok_or("intent: no before")?)?,
                 },
                 uuid: v.get("luksUuid").and_then(Value::as_str).ok_or("intent: no luksUuid")?.to_string(),
                 fp: v.get("fp").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -508,6 +513,10 @@ mod tests {
     fn intents_round_trip() {
         let d = temp_dir("intents");
         let a = Area::open(&d).unwrap();
+        // An intent from before `sweep` (review L-h): it sweeps `before`.
+        let legacy = Intent::from_json(&serde_json::json!({"op": "passwd", "old": 0, "new": 2, "phase": "verified",
+                                                           "before": [0, 1, 3], "luksUuid": "u", "fp": "f"})).unwrap();
+        assert!(matches!(legacy, Intent::Passwd { ref sweep, .. } if sweep == &vec![0, 1, 3]), "{legacy:?}");
         for i in [Intent::Passwd { old: 0, new: 2, verified: true, before: vec![0, 1], uuid: "u".into(), fp: "f".into(), sweep: vec![3] }, Intent::Create { uid: 1000, published: true },
                   Intent::Wipe { uuid: "u".into(), vk_check: "a".repeat(64) }] {
             a.write_intent("u1", &i).unwrap();

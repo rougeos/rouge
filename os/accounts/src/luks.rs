@@ -41,7 +41,6 @@ const CRYPT_SLOT_ACTIVE: c_int = 2;
 const CRYPT_SLOT_ACTIVE_LAST: c_int = 3;
 const CRYPT_TOKEN_EXTERNAL: c_int = 4;
 const CRYPT_TOKEN_EXTERNAL_UNKNOWN: c_int = 5;
-const CRYPT_INACTIVE: c_int = 1;
 const LUKS2_KEYSLOTS: u32 = 32;
 const LUKS2_TOKENS: c_int = 32;
 
@@ -61,7 +60,6 @@ struct Lib {
     token_json_get: unsafe extern "C" fn(Cd, c_int, *mut *const c_char) -> c_int,
     token_json_set: unsafe extern "C" fn(Cd, c_int, *const c_char) -> c_int,
     get_uuid: unsafe extern "C" fn(Cd) -> *const c_char,
-    status: unsafe extern "C" fn(Cd, *const c_char) -> c_int,
     activate_by_volume_key: unsafe extern "C" fn(Cd, *const c_char, *const c_char, usize, u32) -> c_int,
     dump_json: unsafe extern "C" fn(Cd, *mut *const c_char, u32) -> c_int,
     keyslot_area: unsafe extern "C" fn(Cd, c_int, *mut u64, *mut u64) -> c_int,
@@ -140,7 +138,6 @@ fn load_lib() -> Res<Lib> {
         token_json_get: sym(h, "crypt_token_json_get")?,
         token_json_set: sym(h, "crypt_token_json_set")?,
         get_uuid: sym(h, "crypt_get_uuid")?,
-        status: sym(h, "crypt_status")?,
         activate_by_volume_key: sym(h, "crypt_activate_by_volume_key")?,
         dump_json: sym(h, "crypt_dump_json")?,
         keyslot_area: sym(h, "crypt_keyslot_area")?,
@@ -243,10 +240,18 @@ impl Device {
         let path = name;
         let t = cstr("LUKS2")?;
         // SAFETY: cd is valid; no type-specific parameters.
-        let r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        let mut r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
         // EINVAL: not a LUKS2 header, or one whose copies are both damaged.
-        // Anything else (an I/O error, no memory) may pass, and is reported
-        // as an error to retry (final review, L1).
+        // libcryptsetup also gives EINVAL when one copy fails with an I/O
+        // error and the other does not validate, which may pass: so it
+        // counts only if a second read, a moment later, says the same
+        // (review M2). Anything else (an I/O error, no memory) may pass, and
+        // is reported as an error to retry (final review, L1).
+        if r == -libc::EINVAL {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            // SAFETY: as above.
+            r = unsafe { (l.load)(d.cd, t.as_ptr(), std::ptr::null_mut()) };
+        }
         if r == -libc::EINVAL {
             return Err(format!("{NOT_LUKS}: {}", err(&format!("crypt_load {path}"), r)));
         }
@@ -554,23 +559,6 @@ pub fn deactivate(name: &str) -> Res<()> {
         return Err(err(&format!("close {name}"), r));
     }
     Ok(())
-}
-
-/// Whether a mapping called `name` exists, whatever its table (a crypt
-/// target, or the error target of a retirement cut short: spec 26 section
-/// 6.6). Asked of the kernel by name, not of /dev/mapper, which udev keeps.
-pub fn is_active(name: &str) -> bool {
-    match crate::dm::state(name) {
-        Ok(s) => s.is_some(),
-        // The kernel did not answer: as before, libcryptsetup's view.
-        Err(_) => {
-            let Ok(l) = lib() else { return false };
-            let Ok(n) = cstr(name) else { return false };
-            // SAFETY: no context needed to ask by name.
-            let st = unsafe { (l.status)(std::ptr::null_mut(), n.as_ptr()) };
-            st > CRYPT_INACTIVE
-        }
-    }
 }
 
 /// Real libcryptsetup on an image file, where the library is installed (the

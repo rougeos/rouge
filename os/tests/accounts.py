@@ -559,19 +559,27 @@ def part_o():
            sg.get("signin") is False and "ImageMismatch" in (sg.get("error") or "") and sg.get("mapped") is False,
            json.dumps(sg, indent=1))
     pp = rr.get("propagation") or {}
+    r1, r2 = pp.get("signout1_reply") or {}, pp.get("signout2_reply") or {}
     record("O22", "A folder held by another user's namespaces is closed at sign-out (Q144)",
            "u13 keeps two user and mount namespaces, made before and after u12 signs in (the second holds copies "
-           "of u12's mounts and reads a known file through them); while they live: u12's sign-out succeeds, reading "
-           "the file through either namespace then fails, no "
-           "mapping of u12's has a crypt target or shows a key (dmsetup table --showkeys) and the name is free; the "
-           "next sign-in succeeds with the file intact; sign-out again succeeds; the wipe succeeds, the image is gone "
-           "and its volume-key check is revoked; once the namespaces end, nothing of u12's is mapped",
+           "of u12's mounts and reads a known file through them); while they live: u12's sign-out succeeds, shut down "
+           "and retired; reading the file through the holder then fails with EIO and writing there fails; no mapping "
+           "of u12's has a crypt target or shows a key (dmsetup table --showkeys), no libcryptsetup key is in "
+           "/proc/keys, no loop device is left on the image, and the name is free; the next sign-in succeeds with the "
+           "file intact, on a file system other than the holder's; a sign-out with a write held in progress for ever "
+           "(userfaultfd) by a process it does not end succeeds within 120 s, shut down and retired; the wipe succeeds, "
+           "the image is gone and its volume-key check is revoked; once the namespaces end, nothing of u12's is "
+           "mapped. Recorded, not judged: a mapping of the file made through the holder before the sign-out, read after",
            bool(pp.get("created")) and pp.get("written") is True and pp.get("held_reads_before") is True
            and (pp.get("signin1") or [False])[0] is True and (pp.get("signout1") or [False])[0] is True
-           and pp.get("unreadable_after_signout") is True and pp.get("no_key_after_signout") is True
-           and pp.get("name_free_after_signout") is True
-           and (pp.get("signin2") or [False])[0] is True and pp.get("intact") is True
-           and (pp.get("signout2") or [False])[0] is True and (pp.get("wipe") or [False])[0] is True
+           and r1.get("shut_down") is True and bool(r1.get("retired"))
+           and pp.get("unreadable_after_signout") is True and str(pp.get("write_after_signout", "")).startswith("error")
+           and pp.get("no_key_after_signout") is True and pp.get("keys_after_signout") == []
+           and pp.get("loops_after_signout") == [] and pp.get("name_free_after_signout") is True
+           and (pp.get("signin2") or [False])[0] is True and pp.get("intact") is True and pp.get("own_file_system") is True
+           and pp.get("stuck_writing") is True and (pp.get("signout2") or [False])[0] is True
+           and (pp.get("signout2_seconds") or 999) < 120 and r2.get("shut_down") is True and bool(r2.get("retired"))
+           and (pp.get("wipe") or [False])[0] is True
            and pp.get("image_gone") is True and pp.get("revoked") is True and pp.get("nothing_mapped_at_end") is True,
            json.dumps({"propagation": pp, "userdbd": rr.get("userdbd")}, indent=1))
 

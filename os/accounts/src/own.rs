@@ -252,7 +252,9 @@ fn op_create(req: &Value) -> R {
         let bl = user_lock(&bad);
         let _b = bl.lock().unwrap_or_else(|e| e.into_inner());
         match steps::header_copy(&ctx(), &bad)? {
-            steps::HeaderCopy::Ours(h) => unreadable_ids.push(h.uid),
+            // Another account's image at that name is still signed by this
+            // machine: its ID is kept from new accounts (review L-g).
+            steps::HeaderCopy::Ours(h) | steps::HeaderCopy::Another(_, h) => unreadable_ids.push(h.uid),
             _ => return Err(format!("the record of {bad:?} cannot be read and its ID is unknown; no account is created until it is wiped")),
         }
     }
@@ -284,7 +286,7 @@ fn op_signin(req: &Value) -> R {
         let t0 = Instant::now();
         let rec = record(name)?;
         let home = folder::home_of(name);
-        if mounts::is_mounted(&home) && !folder::is_closing(name) {
+        if mounts::is_mounted(&home) && !folder::is_closing(name)? {
             // Already open: the full check (spec 26 section 18.1) on the
             // image as it is now, without opening anything.
             let keys = svc().disk.open(name)?;
@@ -354,7 +356,7 @@ fn folder_copy(top: &Path, rec: &Record) -> Option<String> {
 
 fn signout_locked(name: &str) -> R {
     let t0 = Instant::now();
-    if !folder::is_open(name) {
+    if !folder::is_open(name)? {
         return Ok(json!({"already": true}));
     }
     let rec = record(name)?;
@@ -371,7 +373,7 @@ fn signout_locked(name: &str) -> R {
     // volume key is out of the kernel and nothing reads the folder (spec 26
     // section 6.6, Q144).
     let c = folder::close(name)?;
-    if folder::is_open(name) {
+    if folder::is_open(name)? {
         return Err(format!("{name} is still open after sign-out"));
     }
     if let Some(r) = &c.retired {
@@ -413,7 +415,7 @@ fn op_passwd(req: &Value) -> R {
     with_user(name, || {
         let t0 = Instant::now();
         steps::passwd(&ctx(), name, old.as_bytes(), new.as_bytes())?;
-        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name)}))
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
 
@@ -426,7 +428,7 @@ fn op_repair(req: &Value) -> R {
     with_user_as(name, true, || {
         let t0 = Instant::now();
         steps::repair(&ctx(), name, rk.as_bytes(), new.as_bytes())?;
-        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name)}))
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok()}))
     })
 }
 
@@ -439,7 +441,7 @@ fn op_update(req: &Value) -> R {
     with_user(name, || {
         let t0 = Instant::now();
         let r = steps::update(&ctx(), name, |r| r.real_name = real)?;
-        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name), "generation": r.generation}))
+        Ok(json!({"seconds": t0.elapsed().as_secs_f64(), "signed_in": folder::is_open(name).ok(), "generation": r.generation}))
     })
 }
 
@@ -488,15 +490,15 @@ fn op_wipe(req: &Value) -> R {
             }
         }
         let t0 = Instant::now();
-        if folder::is_open(name) {
+        if folder::is_open(name)? {
             signout_locked(name)?;
         }
         let erased = steps::wipe(&ctx(), name)?;
         let mut left: Vec<String> = [format!("{AREA}/users/{name}.json")].into_iter().filter(|p| Path::new(p).exists()).collect();
         // Asked of the kernel, not of /dev/mapper (udev's links can lag a
         // retired mapping's rename).
-        if crate::luks::is_active(&folder::dm_name(name)) {
-            left.push(format!("mapping {}", folder::dm_name(name)));
+        if let Some(m) = folder::live_mapping(name)? {
+            left.push(format!("mapping {m}"));
         }
         if !matches!(svc().disk.exists(name), Ok(false)) {
             left.push(format!("{}/{name}.home", folder::IMAGES));
@@ -509,9 +511,10 @@ fn op_wipe(req: &Value) -> R {
 }
 
 fn state(name: &str) -> &'static str {
-    if mounts::is_mounted(&folder::home_of(name)) && !folder::is_closing(name) {
+    let (Ok(closing), Ok(open)) = (folder::is_closing(name), folder::is_open(name)) else { return "unknown" };
+    if mounts::is_mounted(&folder::home_of(name)) && !closing {
         "active"
-    } else if folder::is_open(name) {
+    } else if open {
         "opening"
     } else {
         "inactive"
@@ -535,7 +538,7 @@ fn op_status(req: &Value) -> R {
     let mounted = mounts::is_mounted(&home);
     Ok(json!({"user": name, "state": state(name), "uid": rec.uid, "admin": rec.admin, "real_name": rec.real_name,
               "provisional": rec.provisional, "mounted": mounted, "locked": mounts::locked(&home),
-              "dm_open": crate::luks::is_active(&folder::dm_name(name)), "image": format!("{}/{name}.home", folder::IMAGES),
+              "dm_open": folder::live_mapping(name).map(|m| json!(m.is_some())).unwrap_or_else(|e| json!(format!("unknown: {e}"))), "image": format!("{}/{name}.home", folder::IMAGES),
               "keys": rec.keys.iter().map(|k| json!({"slot": k.slot, "kind": k.kind})).collect::<Vec<_>>(),
               "generation": rec.generation, "needs_repair": needs_repair,
               "root": if mounted { json!(mounts::root_entries(&home)) } else { json!(null) }}))

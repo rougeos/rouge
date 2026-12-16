@@ -44,13 +44,17 @@ const FS_NOCOW_FL: libc::c_long = 0x0080_0000;
 
 /// The name of the user's live mapping: `home-<user>`, or `home-<user>.<n>`
 /// when it was opened while an earlier one, retired, still held the UUID
-/// that name gives (section 6.6). `home-<user>` when there is none.
-pub fn dm_name(user: &str) -> String {
+/// that name gives (section 6.6). `home-<user>` when there is none. An
+/// error asking the kernel is an error, never taken for "none" (review L-c).
+pub fn dm_name(user: &str) -> Res<String> {
+    Ok(live_mapping(user)?.unwrap_or_else(|| format!("home-{user}")))
+}
+
+/// The user's live mapping, if there is one (whatever its table: a
+/// retirement cut short before its rename is still the live name).
+pub fn live_mapping(user: &str) -> Res<Option<String>> {
     let base = format!("home-{user}");
-    crate::dm::names()
-        .ok()
-        .and_then(|v| v.into_iter().find(|n| is_live_name(&base, n)))
-        .unwrap_or(base)
+    Ok(crate::dm::names()?.into_iter().find(|n| is_live_name(&base, n)))
 }
 
 fn is_live_name(base: &str, n: &str) -> bool {
@@ -157,7 +161,7 @@ pub fn mount_top(user: &str) -> Res<PathBuf> {
         // The kernel's node for this mapping, not the udev link: a link not
         // yet moved off a retired mapping of the same name never gets
         // mounted (section 6.6).
-        let dev = crate::dm::node(&dm_name(user))?;
+        let dev = crate::dm::node(&dm_name(user)?)?;
         mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
     }
     // Private: /run is a shared mount, so without this /home/<user> (bound
@@ -236,8 +240,10 @@ pub fn ensure_locked(home: &str) -> Res<()> {
 /// What closing a folder did (spec 26 section 6.6).
 #[derive(Debug, Default)]
 pub struct Closed {
-    /// The file system was flushed and shut down.
+    /// The file system was shut down.
     pub shut_down: bool,
+    /// It was flushed first, within the time allowed.
+    pub flushed: bool,
     /// Why it was not, if it was mounted here and could not be.
     pub not_shut_down: Option<String>,
     /// Mounts still busy after 5 s, detached instead.
@@ -272,7 +278,10 @@ pub fn close(user: &str) -> Res<Closed> {
     // sign-in cut short).
     if let Some(at) = [home.clone(), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
         match shut_down(&at) {
-            Ok(()) => out.shut_down = true,
+            Ok(flushed) => {
+                out.shut_down = true;
+                out.flushed = flushed;
+            }
             Err(e) => {
                 eprintln!("{user}: the file system was not shut down: {e}");
                 out.not_shut_down = Some(e);
@@ -288,7 +297,7 @@ pub fn close(user: &str) -> Res<Closed> {
     let _ = std::fs::remove_dir(stage_of(user));
     // 3.
     let t0 = Instant::now();
-    let dm = dm_name(user);
+    let dm = dm_name(user)?;
     loop {
         let Some(st) = crate::dm::state(&dm)? else { break };
         // Left by a retirement cut short (its table replaced, or suspended):
@@ -307,6 +316,24 @@ pub fn close(user: &str) -> Res<Closed> {
                 let h = holders(user);
                 eprintln!("{user}: {e}: still held after 3 s (holders: {h}); retiring the mapping");
                 out.holders = Some(h);
+                // Held, and not shut down by this close (nothing was mounted
+                // here: an earlier close failed after unmounting, or root
+                // unmounted it by hand): mounted at the stage for the
+                // shutdown, which reaches the holders' copies, then
+                // unmounted (review L-a).
+                if !out.shut_down {
+                    match shut_down_through_stage(user, &dm) {
+                        Ok(flushed) => {
+                            out.shut_down = true;
+                            out.flushed = flushed;
+                            out.not_shut_down = None;
+                        }
+                        Err(e) => {
+                            eprintln!("{user}: the held file system was not shut down: {e}");
+                            out.not_shut_down = Some(e);
+                        }
+                    }
+                }
                 out.retired = Some(retire(user)?);
                 break;
             }
@@ -317,21 +344,58 @@ pub fn close(user: &str) -> Res<Closed> {
     Ok(out)
 }
 
-/// Flush the file system mounted at `at` and shut it down (step 1 above).
-fn shut_down(at: &str) -> Res<()> {
+/// Flush the file system mounted at `at` and shut it down (step 1 above),
+/// in bounded time whatever another namespace's processes do (review M1):
+/// the flush (`syncfs`) runs in a thread of its own and is waited for at most
+/// `FLUSH_LIMIT`; the shutdown does not freeze, so no write in progress can
+/// hold it. Returns whether the flush completed.
+fn shut_down(at: &str) -> Res<bool> {
     let fd = sys::open_dir_read(at)?;
     if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
         return Err(format!("{at}: not a btrfs file system"));
     }
-    // Written out first on its own, so that an error here is reported as
-    // such; the shutdown freezes the file system, which flushes it again.
-    sys::syncfs(fd.as_raw_fd()).map_err(|e| io(&format!("syncfs {at}"), e))?;
-    sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))
+    let (tx, rx) = std::sync::mpsc::channel();
+    let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
+    std::thread::spawn(move || {
+        let _ = tx.send(sys::syncfs(flush_fd.as_raw_fd()));
+    });
+    let flushed = match rx.recv_timeout(FLUSH_LIMIT) {
+        Ok(Ok(())) => true,
+        Ok(Err(e)) => {
+            eprintln!("syncfs {at}: {e}; shutting down without it");
+            false
+        }
+        // The thread stays, blocked: logged, and the close goes on.
+        Err(_) => {
+            eprintln!("syncfs {at}: still running after {} s; shutting down without it", FLUSH_LIMIT.as_secs());
+            false
+        }
+    };
+    sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))?;
+    Ok(flushed)
 }
+
+/// The held mapping `dm` mounted at the stage (the kernel gives back the
+/// file system the holders have), shut down there, and unmounted.
+fn shut_down_through_stage(user: &str, dm: &str) -> Res<bool> {
+    let st = stage_of(user);
+    std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
+    let dev = crate::dm::node(dm)?;
+    mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
+    let r = mount(None, &st, None, libc::MS_PRIVATE, None).and_then(|()| shut_down(&st));
+    let u = umount_or_detach(&st, Duration::from_secs(5));
+    let _ = std::fs::remove_dir(&st);
+    let flushed = r?;
+    u?;
+    Ok(flushed)
+}
+
+/// How long a close waits for the folder's flush.
+const FLUSH_LIMIT: Duration = Duration::from_secs(20);
 
 /// Step 3's second half: the mapping retired under a new name. Returns it.
 fn retire(user: &str) -> Res<String> {
-    let dm = dm_name(user);
+    let dm = dm_name(user)?;
     let to = crate::dm::retired_name(&dm);
     crate::dm::retire(&dm, &to)?;
     Ok(to)
@@ -355,7 +419,7 @@ pub fn sweep_retired() -> Res<Vec<String>> {
 /// Processes whose mount namespace still has the folder mounted (to say
 /// why a device does not close).
 fn holders(user: &str) -> String {
-    let dev = crate::dm::state(&dm_name(user)).ok().flatten().map(|s| format!("/dev/dm-{} ", s.minor)).unwrap_or_else(|| "-".into());
+    let dev = dm_name(user).ok().and_then(|n| crate::dm::state(&n).ok().flatten()).map(|s| format!("/dev/dm-{} ", s.minor)).unwrap_or_else(|| "-".into());
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir("/proc") {
         for e in rd.flatten() {
@@ -408,8 +472,10 @@ fn trim_at(home: &str) -> Res<u64> {
     Ok(r.len)
 }
 
-pub fn is_open(user: &str) -> bool {
-    luks::is_active(&dm_name(user)) || mounts::is_mounted(&home_of(user))
+/// Whether anything of the folder is open: its mount here, or a live
+/// mapping. An error asking the kernel is an error (review L-c).
+pub fn is_open(user: &str) -> Res<bool> {
+    Ok(mounts::is_mounted(&home_of(user)) || live_mapping(user)?.is_some())
 }
 
 /// What an interrupted sign-in or sign-out leaves: the mapping still there
@@ -418,13 +484,13 @@ pub fn is_open(user: &str) -> bool {
 /// after its first step). Taken down. Returns whether anything was.
 pub fn clear_stale(user: &str) -> Res<bool> {
     let home = home_of(user);
-    if is_closing(user) {
+    if is_closing(user)? {
         close(user)?;
         return Ok(true);
     }
     // A close that ended but was cut short before it took its mark away.
     let _ = std::fs::remove_file(closing_mark(user));
-    if mounts::is_mounted(&home) || !luks::is_active(&dm_name(user)) {
+    if mounts::is_mounted(&home) || live_mapping(user)?.is_none() {
         return Ok(false);
     }
     close(user)?;
@@ -443,9 +509,9 @@ const CLOSING: &str = "/run/rouge/accounts/closing";
 
 /// Whether a close of the folder was begun and is not finished: the mark is
 /// there, and something of the folder is (a mount here, or its mapping).
-pub fn is_closing(user: &str) -> bool {
-    std::path::Path::new(&closing_mark(user)).exists()
-        && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || luks::is_active(&dm_name(user)))
+pub fn is_closing(user: &str) -> Res<bool> {
+    Ok(std::path::Path::new(&closing_mark(user)).exists()
+        && ([home_of(user), stage_of(user)].iter().any(|p| mounts::is_mounted(p)) || live_mapping(user)?.is_some()))
 }
 
 // --- the in-folder copy -------------------------------------------------------
@@ -1018,6 +1084,49 @@ mod tests {
         }
     }
 
+    /// After a retirement: no key in a kernel keyring under libcryptsetup's
+    /// description (review L-f), and no loop device left on the image.
+    fn no_key_left(images: &std::path::Path, user: &str) {
+        let keys = std::fs::read_to_string("/proc/keys").unwrap_or_default();
+        assert!(!keys.lines().any(|l| l.contains("cryptsetup:")), "a keyring entry is left: {keys}");
+        let img = images.join(format!("{user}.home"));
+        for e in std::fs::read_dir("/sys/block").unwrap().flatten() {
+            let bf = e.path().join("loop/backing_file");
+            if let Ok(b) = std::fs::read_to_string(&bf) {
+                assert!(!b.trim().starts_with(&*img.to_string_lossy()), "{} still on the image", e.path().display());
+            }
+        }
+    }
+
+    /// A write into `path` whose source buffer faults into a userfaultfd
+    /// nobody serves: the write stays in progress, holding the file system's
+    /// write reference, until the returned descriptor is dropped (what a
+    /// FUSE server that never answers does; review M1).
+    fn stuck_write(path: &str) -> (std::os::fd::OwnedFd, std::thread::JoinHandle<isize>) {
+        use std::os::fd::{FromRawFd, IntoRawFd};
+        // SAFETY: plain system calls on memory and descriptors made here.
+        unsafe {
+            let u = libc::syscall(libc::SYS_userfaultfd, libc::O_CLOEXEC) as i32;
+            assert!(u >= 0, "userfaultfd: {}", std::io::Error::last_os_error());
+            let mut api = [0xAAu64, 0, 0];
+            assert_eq!(libc::ioctl(u, 0xC018_AA3F_u32 as _, api.as_mut_ptr()), 0, "UFFDIO_API");
+            let page = libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ | libc::PROT_WRITE,
+                                  libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0);
+            assert_ne!(page, libc::MAP_FAILED);
+            let mut reg = [page as u64, 4096, 1, 0];
+            assert_eq!(libc::ioctl(u, 0xC020_AA00_u32 as _, reg.as_mut_ptr()), 0, "UFFDIO_REGISTER");
+            let f = std::fs::File::create(path).unwrap().into_raw_fd();
+            let addr = page as usize;
+            let t = std::thread::spawn(move || {
+                let n = libc::write(f, addr as *const libc::c_void, 4096);
+                libc::close(f);
+                n
+            });
+            std::thread::sleep(Duration::from_millis(500));
+            (std::os::fd::OwnedFd::from_raw_fd(u), t)
+        }
+    }
+
     /// Mappings whose name starts with `prefix`, with their tables.
     fn mappings(prefix: &str) -> Vec<(String, Vec<String>)> {
         crate::dm::names().unwrap().into_iter().filter(|n| n.starts_with(prefix))
@@ -1050,24 +1159,31 @@ mod tests {
         assert_eq!(std::fs::read(&through).unwrap(), b"the known content", "the holder's copy, before");
         let c = close(user).unwrap();
         assert!(c.shut_down && c.retired.is_some(), "{c:?}");
-        assert!(!is_open(user), "still open: {c:?}");
+        assert!(!is_open(user).unwrap(), "still open: {c:?}");
         let r = std::fs::read(&through);
         assert!(r.is_err(), "the holder still reads the folder: {r:?}");
-        let maps = mappings(&format!("{}.", dm_name(user)));
+        let e = r.unwrap_err().raw_os_error();
+        assert_eq!(e, Some(libc::EIO), "the holder's read fails, but not with EIO");
+        let maps = mappings(&format!("{}.", dm_name(user).unwrap()));
         assert!(!maps.is_empty() && maps.iter().all(|(_, t)| t == &["error".to_string()]), "{maps:?}");
-        // The next sign-in, while the holder lives: the data whole.
+        no_key_left(&images, user);
+        // The next sign-in, while the holder lives: the data whole, on a
+        // file system of its own (not the holder's shut-down one).
         sign_in(&disk, user, &vk);
         assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
+        let here = crate::sys::stat_path(&home_of(user), true).unwrap().st_dev;
+        let there = crate::sys::stat_path(&format!("/proc/{}/root{}", holder.0.id(), home_of(user)), true).unwrap().st_dev;
+        assert_ne!(here, there, "the new sign-in got the holder's file system");
         std::fs::write(format!("{}/user/after", home_of(user)), b"x").unwrap();
         let c2 = close(user).unwrap();
         assert!(c2.shut_down && c2.retired.is_none(), "the second sign-out: {c2:?}");
         // The holder ends: the retired mapping goes with it.
         holder.end();
         let t0 = Instant::now();
-        while !mappings(&dm_name(user)).is_empty() && t0.elapsed() < Duration::from_secs(20) {
+        while !mappings(&dm_name(user).unwrap()).is_empty() && t0.elapsed() < Duration::from_secs(20) {
             std::thread::sleep(Duration::from_millis(200));
         }
-        assert!(mappings(&dm_name(user)).is_empty(), "left mapped: {:?}", mappings(&dm_name(user)));
+        assert!(mappings(&dm_name(user).unwrap()).is_empty(), "left mapped: {:?}", mappings(&dm_name(user).unwrap()));
         // A retirement cut short after its suspend, then one renamed before
         // its table was replaced: finished by the next close and by the sweep.
         sign_in(&disk, user, &vk);
@@ -1076,16 +1192,16 @@ mod tests {
         for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
             umount_all(&p, Duration::from_secs(5)).unwrap();
         }
-        crate::dm::suspend(&dm_name(user), true).unwrap();
+        crate::dm::suspend(&dm_name(user).unwrap(), true).unwrap();
         let c3 = close(user).unwrap();
         assert!(c3.retired.is_some(), "{c3:?}");
-        assert!(mappings(&format!("{}.", dm_name(user))).iter().all(|(_, t)| t == &["error".to_string()]));
+        assert!(mappings(&format!("{}.", dm_name(user).unwrap())).iter().all(|(_, t)| t == &["error".to_string()]));
         sign_in(&disk, user, &vk);
         for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
             umount_all(&p, Duration::from_secs(5)).unwrap();
         }
-        let renamed = crate::dm::retired_name(&dm_name(user));
-        crate::dm::rename(&dm_name(user), &renamed).unwrap();
+        let renamed = crate::dm::retired_name(&dm_name(user).unwrap());
+        crate::dm::rename(&dm_name(user).unwrap(), &renamed).unwrap();
         assert_eq!(crate::dm::state(&renamed).unwrap().unwrap().targets, vec!["crypt".to_string()]);
         let swept = sweep_retired().unwrap();
         assert!(swept.iter().any(|l| l.contains(&renamed)), "{swept:?}");
@@ -1094,22 +1210,22 @@ mod tests {
         assert!(left.as_ref().is_none_or(|st| st.only("error")), "{left:?}");
         holder.end();
         let t0 = Instant::now();
-        while !mappings(&dm_name(user)).is_empty() && t0.elapsed() < Duration::from_secs(20) {
+        while !mappings(&dm_name(user).unwrap()).is_empty() && t0.elapsed() < Duration::from_secs(20) {
             std::thread::sleep(Duration::from_millis(200));
         }
-        assert!(mappings(&dm_name(user)).is_empty(), "left mapped: {:?}", mappings(&dm_name(user)));
+        assert!(mappings(&dm_name(user).unwrap()).is_empty(), "left mapped: {:?}", mappings(&dm_name(user).unwrap()));
         // The image is whole: one more sign-in reads both files.
         sign_in(&disk, user, &vk);
         assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
         // A sign-out cut short after its shutdown: the folder still mounted
         // here, giving errors. Seen as stale, and taken down.
-        assert!(!is_closing(user));
+        assert!(!is_closing(user).unwrap());
         std::fs::create_dir_all(CLOSING).unwrap();
         std::fs::write(closing_mark(user), b"").unwrap();
         shut_down(&home_of(user)).unwrap();
-        assert!(is_closing(user), "a close cut short not seen as such");
+        assert!(is_closing(user).unwrap(), "a close cut short not seen as such");
         assert!(clear_stale(user).unwrap());
-        assert!(!is_open(user) && mappings(&dm_name(user)).is_empty(), "{:?}", mappings(&dm_name(user)));
+        assert!(!is_open(user).unwrap() && mappings(&dm_name(user).unwrap()).is_empty(), "{:?}", mappings(&dm_name(user).unwrap()));
         sign_in(&disk, user, &vk);
         assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
         let c4 = close(user).unwrap();
@@ -1121,5 +1237,83 @@ mod tests {
             unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH) };
         }
         let _ = std::fs::remove_dir_all(&images);
+    }
+
+    // Review M1 and L-a, on the real kernel: a write held in progress for
+    // ever (its buffer faults into a userfaultfd nobody serves) does not hold
+    // a sign-out: the close ends in bounded time, shut down and retired, and
+    // the folder is whole at the next sign-in. And a held folder unmounted
+    // here beforehand is still shut down (through a mount at the stage).
+    #[test]
+    #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_stuck_writer_does_not_hold_a_sign_out() {
+        let images = crate::store::temp_dir("m1");
+        for p in [HOMES, "/run/rouge/accounts"] {
+            std::fs::create_dir_all(p).unwrap();
+            mount(Some("tmpfs"), p, Some("tmpfs"), 0, None).unwrap();
+        }
+        let disk = Disk { home: images.clone() };
+        let user = "m1u";
+        let vk = signed_in_folder(&disk, user, b"kept");
+        // M1: the stuck writer, in this process (so not ended by a sign-out).
+        let (uffd, writer) = stuck_write(&format!("{}/user/stuck", home_of(user)));
+        assert!(!writer.is_finished(), "the write did not stay in progress");
+        let t0 = Instant::now();
+        let c = close(user).unwrap();
+        let took = t0.elapsed();
+        assert!(took < Duration::from_secs(40), "the close took {took:?}: {c:?}");
+        assert!(c.shut_down && c.retired.is_some(), "{c:?}");
+        assert!(!is_open(user).unwrap());
+        no_key_left(&images, user);
+        drop(uffd);
+        let n = writer.join().unwrap();
+        eprintln!("the stuck write ended with {n} once released; the close took {took:?}");
+        let t1 = Instant::now();
+        while !mappings(&format!("home-{user}")).is_empty() && t1.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(mappings(&format!("home-{user}")).is_empty(), "{:?}", mappings(&format!("home-{user}")));
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(format!("{}/user/known", home_of(user))).unwrap(), b"kept");
+        // L-a: a holder, then everything unmounted here by hand, then the close.
+        let holder = Holder::new();
+        let through = format!("/proc/{}/root{}/user/known", holder.0.id(), home_of(user));
+        assert_eq!(std::fs::read(&through).unwrap(), b"kept");
+        for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
+            umount_all(&p, Duration::from_secs(5)).unwrap();
+        }
+        let c = close(user).unwrap();
+        assert!(c.shut_down && c.retired.is_some(), "{c:?}");
+        let r = std::fs::read(&through);
+        assert_eq!(r.as_ref().map_err(|e| e.raw_os_error()).err(), Some(Some(libc::EIO)), "{r:?}");
+        holder.end();
+        let t1 = Instant::now();
+        while !mappings(&format!("home-{user}")).is_empty() && t1.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(mappings(&format!("home-{user}")).is_empty());
+        sign_in(&disk, user, &vk);
+        assert_eq!(std::fs::read(format!("{}/user/known", home_of(user))).unwrap(), b"kept");
+        close(user).unwrap();
+        for p in ["/run/rouge/accounts", HOMES] {
+            let t = CString::new(p).unwrap();
+            // SAFETY: a valid path.
+            unsafe { libc::umount2(t.as_ptr(), libc::MNT_DETACH) };
+        }
+        let _ = std::fs::remove_dir_all(&images);
+    }
+
+    // Review L-c: when the kernel cannot be asked (here: not root, so
+    // /dev/mapper/control does not open), the mapping's name and "is it
+    // open" are errors, never "none".
+    #[test]
+    fn a_device_mapper_that_cannot_be_asked_is_an_error() {
+        // SAFETY: a plain call.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        assert!(dm_name("nobody-here").is_err());
+        assert!(is_open("nobody-here").is_err());
+        assert!(live_mapping("nobody-here").is_err());
     }
 }

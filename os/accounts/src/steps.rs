@@ -569,8 +569,9 @@ pub enum HeaderCopy {
     /// Signed by this machine's area key, for this image, naming this user.
     Ours(HeaderId),
     /// Signed by this machine, for this image, naming another account (the
-    /// name given): that account's image was moved to this name.
-    Another(String),
+    /// name given, and its identity): that account's image was moved to this
+    /// name.
+    Another(String, HeaderId),
     /// No identity this machine signed: no image at the name, an entry that
     /// is not a single-named regular file, a header that is not LUKS2 or not
     /// ours, no header copy, or one that does not verify.
@@ -599,7 +600,7 @@ pub fn header_copy(ctx: &Ctx, user: &str) -> Res<HeaderCopy> {
     let uuid = k.uuid();
     Ok(match Record::token_identity(&t, &ctx.key, &uuid) {
         Ok((name, vk_check, uid, admin)) if name == user => HeaderCopy::Ours(HeaderId { uuid, vk_check, uid, admin }),
-        Ok((name, ..)) => HeaderCopy::Another(name),
+        Ok((name, vk_check, uid, admin)) => HeaderCopy::Another(name, HeaderId { uuid, vk_check, uid, admin }),
         Err(_) => HeaderCopy::Unsigned,
     })
 }
@@ -620,9 +621,22 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     // section 6.4). An image that cannot be read refuses it too, before
     // anything is written, so that it can be retried (L1).
     let copy = header_copy(ctx, user)?;
-    if let HeaderCopy::Another(other) = &copy {
-        return Err(format!("{user}: the image at this name is {other:?}'s (its header copy is signed by this machine and \
-                            names that account); nothing was wiped: put it back at {other}.home, or remove it by hand"));
+    // Refused only while that account exists (a record, readable or not, or
+    // an image at its name) and its image is not revoked; otherwise the
+    // image is a dead account's and is wiped, and revoked, as this one's
+    // would be (review L-g).
+    let other_lives = |other: &str, h: &HeaderId| -> Res<bool> {
+        let exists = !matches!(ctx.area.read_record(other), Ok(None)) || matches!(ctx.images.exists(other), Ok(true) | Err(_));
+        Ok(exists && !ctx.area.is_revoked(&h.vk_check)?)
+    };
+    if let HeaderCopy::Another(other, h) = &copy {
+        if other_lives(other, h)? {
+            return Err(format!("{user}: the image at this name is {other:?}'s (its header copy is signed by this machine \
+                                and names that account); nothing was wiped: put it back at {other}.home, or remove it \
+                                by hand"));
+        }
+        eprintln!("{user:?}: the image at this name is {other:?}'s, an account that no longer exists or whose image is \
+                   revoked: wiped with this account");
     }
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
@@ -633,6 +647,7 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
         Ok(None) => (String::new(), String::new()),
         Err(e) => match copy {
             HeaderCopy::Ours(h) => (h.uuid, h.vk_check),
+            HeaderCopy::Another(_, h) => (h.uuid, h.vk_check),
             _ => {
                 eprintln!("{user:?}: the record cannot be read ({e}) and the image at its name has no header copy this \
                            machine signed (none, or one that does not verify): the image cannot be revoked");
@@ -671,7 +686,11 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     // only loses its name too.
     let keys = match image {
         true => match ctx.images.open(user) {
-            Err(e) if e.starts_with("ImageMismatch") => None,
+            // Not ours, or no LUKS2 header at all (both copies damaged or
+            // zeroed): the same as for the identity read before the intent
+            // (`header_copy`), only its name is removed; refusing here would
+            // leave the intent failing at every request for good (review M2).
+            Err(e) if e.starts_with("ImageMismatch") || e.starts_with(NOT_LUKS) => None,
             r => Some(r?),
         },
         false => None,
@@ -991,6 +1010,8 @@ pub mod tests {
         lookup_fails: Cell<bool>,
         /// The next this many image opens fail (a passing I/O error).
         open_fails: Cell<u32>,
+        /// Every image's header is damaged: libcryptsetup finds no LUKS2.
+        not_luks: Cell<bool>,
         /// Names in the images folder changed since its last `fsync`: their
         /// durable image (None: absent). The image's contents (header,
         /// slots) are durable at once.
@@ -1144,6 +1165,9 @@ pub mod tests {
             }
             if crate::store::crash::open_fails() {
                 return Err("injected I/O error opening the image (modelled)".into());
+            }
+            if self.0.not_luks.get() && self.0.imgs.borrow().contains_key(user) {
+                return Err(format!("{NOT_LUKS}: crypt_load {user}.home: Invalid argument"));
             }
             if !self.0.imgs.borrow().get(user).map(|i| i.formatted).unwrap_or(false) {
                 return Err(format!("{user}: no image"));
@@ -2872,5 +2896,55 @@ pub mod tests {
         };
         let (n, bad) = explore_as(&b, "u1", true, &op, &instant, &after);
         report("wipe with an unreadable record", n, &bad);
+    }
+
+    // Review M2: an image whose LUKS2 header is gone (both copies damaged)
+    // is wiped, with or without a readable record: only its name is removed
+    // (revoked from the record when it can be read), and no intent is left
+    // to fail every later request for that name.
+    #[test]
+    fn a_wipe_of_an_image_without_a_luks_header_does_not_wedge_the_name() {
+        for readable in [true, false] {
+            let b = Bed::new(&format!("m2-{readable}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            b.account("u1", "pw");
+            let vk = b.area.read_record("u1").unwrap().unwrap().vk_check;
+            if !readable {
+                std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+            }
+            b.disk.not_luks.set(true);
+            let r = wipe(&c, "u1");
+            assert!(r.is_ok(), "readable {readable}: {r:?}");
+            assert_eq!(b.area.read_intent("u1").unwrap(), None, "readable {readable}: an intent is left");
+            assert!(!b.disk.imgs.borrow().contains_key("u1"), "readable {readable}: the image is left");
+            assert_eq!(b.area.is_revoked(&vk).unwrap(), readable, "readable {readable}");
+            assert_eq!(begin_request(&c, "u1", true), Ok(None), "readable {readable}: the name is wedged");
+            b.disk.not_luks.set(false);
+            b.account("u1", "pw2");
+            assert!(full(&b, "u1", "pw2").is_ok());
+        }
+    }
+
+    // Review L-g: another account's image at the name blocks the wipe only
+    // while that account lives; a dead (wiped, revoked) account's copy is
+    // wiped, and stays revoked.
+    #[test]
+    fn a_dead_accounts_image_at_the_name_does_not_block_the_wipe() {
+        let b = Bed::new("lg");
+        let imgs = Imgs(b.disk.clone());
+        let c = b.ctx(&imgs, &NoHook);
+        b.account("u1", "pw1");
+        account_as(&b, "u2", 1001, "pw2");
+        let vk2 = b.area.read_record("u2").unwrap().unwrap().vk_check;
+        let copy = b.disk.imgs.borrow()["u2"].clone();
+        wipe(&c, "u2").unwrap();
+        std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+        b.disk.imgs.borrow_mut().insert("u1".into(), copy);
+        let r = wipe(&c, "u1");
+        assert!(r.is_ok(), "{r:?}");
+        assert!(!b.disk.imgs.borrow().contains_key("u1"));
+        assert!(b.area.is_revoked(&vk2).unwrap());
+        assert_eq!(b.area.read_intent("u1").unwrap(), None);
     }
 }

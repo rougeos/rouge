@@ -72,7 +72,11 @@ fn call(nr: u64, name: &str, flags: u32, target_count: u32, payload: &[u8], out:
         if unsafe { libc::ioctl(ctl.as_raw_fd(), cmd(nr) as _, b.as_mut_ptr()) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        if u32_at(b, 28) & BUFFER_FULL_FLAG != 0 && room < (1 << 20) {
+        if u32_at(b, 28) & BUFFER_FULL_FLAG != 0 {
+            // A partial answer is never used (review L-c).
+            if room >= (1 << 20) {
+                return Err(std::io::Error::from_raw_os_error(libc::ENOBUFS));
+            }
             room *= 4;
             continue;
         }
@@ -241,8 +245,18 @@ pub fn retire(name: &str, to: &str) -> Res<Option<State>> {
         if !s.suspended {
             suspend(name, true)?;
         }
-        load_error(name, s.sectors)?;
-        suspend(name, false)?;
+        // On a failure, resumed (with its old table, or the error table if
+        // that was loaded): never left suspended, where every I/O through a
+        // holder's copy, and a sync of the whole system, would wait for ever
+        // (review L-d).
+        if let Err(e) = load_error(name, s.sectors) {
+            let r = suspend(name, false);
+            return Err(format!("{e}{}", r.err().map(|r| format!("; and {r}")).unwrap_or_default()));
+        }
+        if let Err(e) = suspend(name, false) {
+            let r = suspend(name, false);
+            return Err(format!("{e}{}", r.err().map(|r| format!("; resumed again: {r}")).unwrap_or_else(|| "; resumed on a second try".into())));
+        }
     } else if s.suspended {
         suspend(name, false)?;
     }

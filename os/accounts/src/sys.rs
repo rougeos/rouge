@@ -166,17 +166,19 @@ pub fn is_btrfs(fd: RawFd) -> std::io::Result<bool> {
     Ok(st.f_type as i64 == BTRFS_SUPER_MAGIC)
 }
 
-/// BTRFS_IOC_SHUTDOWN, _IOR('X', 125, __u32): linux/btrfs.h, 6.19 and later.
+/// BTRFS_IOC_SHUTDOWN, _IOR('X', 125, __u32) (linux/btrfs.h).
 const BTRFS_IOC_SHUTDOWN: libc::c_ulong = 0x8004_587D;
-/// The kernel freezes the file system (everything written and committed),
-/// marks it shut down, and thaws it.
-const BTRFS_SHUTDOWN_FLAGS_DEFAULT: u32 = 0;
+/// No freeze: the file system is marked shut down at once. The default (0)
+/// and LOGFLUSH (1) freeze it first, and a freeze waits for every write in
+/// progress, which another namespace's process can hold for ever (spec 26
+/// section 6.6, review M1); the flush is done before, by `syncfs`.
+const BTRFS_SHUTDOWN_FLAGS_NOLOGFLUSH: u32 = 2;
 
 /// Shut down the btrfs file system of `fd`, in every mount of it in every
-/// namespace: everything is flushed and committed first, then every later
-/// open, read, write and mapping on it fails (spec 26 section 6.6).
+/// namespace, without freezing it: from then on every open, read, write
+/// and mapping on it fails (spec 26 section 6.6). Flush it first.
 pub fn btrfs_shutdown(fd: RawFd) -> std::io::Result<()> {
-    let flags = BTRFS_SHUTDOWN_FLAGS_DEFAULT;
+    let flags = BTRFS_SHUTDOWN_FLAGS_NOLOGFLUSH;
     // SAFETY: the ioctl reads one u32.
     if unsafe { libc::ioctl(fd, BTRFS_IOC_SHUTDOWN as _, &flags as *const u32) } != 0 {
         return Err(last_err());

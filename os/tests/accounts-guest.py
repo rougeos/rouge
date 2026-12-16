@@ -1092,7 +1092,7 @@ def cmd_rereview():
                 with open(f"/proc/{p.pid}/root{known}") as f:
                     return f.read()
             except OSError as e:
-                return f"error: {e.strerror}"
+                return f"error: {errno.errorcode.get(e.errno, e.errno)}"
 
         def look(label):
             seen = {"maps": maps()}
@@ -1121,13 +1121,40 @@ def cmd_rereview():
         # mounts (unshare makes its copies private), as run 49717331294
         # showed; it is kept as a control. The one made after holds them.
         prop["held_reads_before"] = prop["signed_in"].get("after_read") == content
+        held = f"/proc/{sleepers['after'].pid}/root"
+        # Recorded, not judged (spec 26 section 6.6, "What stays"): a mapping
+        # of the file made through the holder's copy before the sign-out, read
+        # after it, in a process of its own (a SIGBUS ends only that one).
+        rel = "/run/ag-q144-mmap-go"
+        if os.path.exists(rel):
+            os.unlink(rel)
+        mapper = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_mmapread", held + known, rel],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        prop["keys_signed_in"] = _crypt_keys()
         ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
-        prop["signout1_reply"] = {k: reply.get(k) for k in ("shut_down", "not_shut_down", "detached", "retired", "holders")}
+        prop["signout1_reply"] = {k: reply.get(k) for k in ("shut_down", "flushed", "not_shut_down", "detached", "retired", "holders")}
         look("after_signout")
         a = prop["after_signout"]
-        prop["unreadable_after_signout"] = all(str(a.get(f"{n}_read", "")).startswith("error") for n in ("before", "after"))
+        # The namespace that holds the mounts: the read fails with EIO (the
+        # file system is shut down), not ENOENT or EACCES.
+        prop["unreadable_after_signout"] = a.get("after_read") == "error: EIO" and str(a.get("before_read", "")).startswith("error")
+        try:
+            with open(f"{held}/home/u12/user/q144-new", "w") as f:
+                f.write("x")
+            prop["write_after_signout"] = "written"
+        except OSError as e:
+            prop["write_after_signout"] = f"error: {errno.errorcode.get(e.errno, e.errno)}"
+        open(rel, "w").close()
+        try:
+            out, err = mapper.communicate(timeout=30)
+            prop["mmap_after_signout"] = {"code": mapper.returncode, "out": out.strip()[-200:], "err": err.strip()[-200:]}
+        except subprocess.TimeoutExpired:
+            mapper.kill()
+            prop["mmap_after_signout"] = "timed out"
         prop["no_key_after_signout"] = all(not m["key_shown"] and "crypt" not in m["targets"] for m in a["maps"].values())
+        prop["keys_after_signout"] = _crypt_keys()
+        prop["loops_after_signout"] = _loops_on("u12.home")
         prop["name_free_after_signout"] = "home-u12" not in a["maps"]
         prop["signin2"] = _try("u12", pw1)
         try:
@@ -1135,8 +1162,32 @@ def cmd_rereview():
                 prop["intact"] = f.read() == content
         except OSError as e:
             prop["intact"] = str(e)
-        ok, reply, _ = fe("signout", "u12")
+        try:
+            prop["own_file_system"] = os.stat("/home/u12").st_dev != os.stat(f"{held}/home/u12").st_dev
+        except OSError as e:
+            prop["own_file_system"] = str(e)
+        # Review M1: a write held in progress for ever (its buffer faults into
+        # a userfaultfd nobody serves), by a process the sign-out does not
+        # end; the sign-out must still end, in bounded time.
+        rel2 = "/run/ag-q144-stuck-go"
+        if os.path.exists(rel2):
+            os.unlink(rel2)
+        stuck = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_stuckwrite", "/home/u12/user/q144-stuck", rel2],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(2)
+        prop["stuck_writing"] = stuck.poll() is None
+        t1 = time.time()
+        ok, reply, _ = fe("signout", "u12", timeout=300)
         prop["signout2"] = [ok, reply.get("error")]
+        prop["signout2_seconds"] = round(time.time() - t1, 1)
+        prop["signout2_reply"] = {k: reply.get(k) for k in ("shut_down", "flushed", "not_shut_down", "detached", "retired", "holders")}
+        open(rel2, "w").close()
+        try:
+            out, err = stuck.communicate(timeout=30)
+            prop["stuck_released"] = {"code": stuck.returncode, "out": out.strip()[-200:], "err": err.strip()[-200:]}
+        except subprocess.TimeoutExpired:
+            stuck.kill()
+            prop["stuck_released"] = "timed out"
         look("after_signout2")
         rec = _record("u12") or {}
         vk = rec.get("vkCheck")
@@ -1181,6 +1232,66 @@ def _revoked():
             return {e.get("vkCheck") for e in json.load(f) if isinstance(e, dict)}
     except (OSError, ValueError):
         return set()
+
+
+def _crypt_keys():
+    """Lines of /proc/keys under libcryptsetup's descriptions (a volume key
+    left in a kernel keyring: review L-f)."""
+    try:
+        with open("/proc/keys") as f:
+            return [l.strip() for l in f if "cryptsetup:" in l]
+    except OSError as e:
+        return [f"error: {e}"]
+
+
+def _loops_on(name):
+    """Loop devices whose backing file is `name`."""
+    r = subprocess.run(["losetup", "-l", "-n", "-O", "NAME,BACK-FILE"], capture_output=True, text=True)
+    return [l.strip() for l in r.stdout.splitlines() if name in l]
+
+
+def _stuckwrite(path, release):
+    """A write into `path` whose source buffer faults into a userfaultfd
+    nobody serves: it stays in progress until `release` exists."""
+    import ctypes, fcntl, mmap, platform, struct, threading
+    libc = ctypes.CDLL(None, use_errno=True)
+    uffd = libc.syscall({"x86_64": 323, "aarch64": 282}[platform.machine()], os.O_CLOEXEC)
+    if uffd < 0:
+        print("userfaultfd failed", ctypes.get_errno(), flush=True)
+        return 2
+    fcntl.ioctl(uffd, 0xC018AA3F, bytearray(struct.pack("QQQ", 0xAA, 0, 0)))
+    buf = mmap.mmap(-1, 4096, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS, prot=mmap.PROT_READ | mmap.PROT_WRITE)
+    addr = ctypes.addressof(ctypes.c_char.from_buffer(buf))
+    fcntl.ioctl(uffd, 0xC020AA00, bytearray(struct.pack("QQQQ", addr, 4096, 1, 0)))
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+    res = {}
+
+    def w():
+        res["n"] = libc.write(fd, ctypes.c_void_p(addr), 4096)
+        res["errno"] = ctypes.get_errno()
+    t = threading.Thread(target=w, daemon=True)
+    t.start()
+    print("writing", flush=True)
+    while not os.path.exists(release):
+        time.sleep(0.1)
+    os.close(uffd)
+    t.join(10)
+    print("released", res, flush=True)
+    return 0
+
+
+def _mmapread(path, release):
+    """Map `path` now; once `release` exists, read the mapping (a SIGBUS
+    ends this process only)."""
+    import mmap
+    with open(path, "rb") as f:
+        m = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
+    m[:1]
+    print("mapped", flush=True)
+    while not os.path.exists(release):
+        time.sleep(0.1)
+    print("read after:", bytes(m[:64]).decode(errors="replace").strip(), flush=True)
+    return 0
 
 
 def _slots(img):
@@ -2012,6 +2123,8 @@ def cmd_empty_records():
 
 
 def main():
+    if sys.argv[1] in ("_stuckwrite", "_mmapread"):
+        sys.exit({"_stuckwrite": _stuckwrite, "_mmapread": _mmapread}[sys.argv[1]](*sys.argv[2:]))
     os.makedirs(AG, exist_ok=True)
     cmd, args = sys.argv[1], sys.argv[2:]
     if not os.path.exists(STATE):
