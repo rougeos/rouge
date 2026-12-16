@@ -105,3 +105,6 @@ After using the Files prototype in the canvas, the owner asked for three changes
 
 No reason was given beyond the wish to try them and the likeness to the reference app. The rounded content area is what makes scroll bar insets necessary (spec 13).
 - **Focus rings come from the keyboard only:** "focus rings should never appear on click (except for text inputs), they should only appear through keyboard selection", and "don't have a focus ring on the whole sidebar, only on a row". Given as rules, not trials, on the same day.
+- **The switch shows a press on its thumb only;** the track's colour is off or on and does not change while pressed. The owner asked for it the same day, after a press colour on the track was found to cut into the track's fade; a macOS switch measured in the test VM does the same.
+- **Nothing fades in when a window's content appears.** The owner saw the Files and Messages prototypes' content fade in and repeated the rule ("I said I didn't want these kind of animations for now"). It was a defect, not a choice: the first frame that shows a screen must be its settled picture, and a check on drawn frames is being added for every canvas entry.
+
