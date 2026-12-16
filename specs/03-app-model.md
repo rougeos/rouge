@@ -182,6 +182,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 - The microphone must be blockable on its own.
 - The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
 - Possible, not decided: an app states why it wants each permission, through extended Flatpak metadata, and the dialog shows it.
+- Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142).
 
 The owner's reason is to interrupt the user once, between macOS's repeated prompts and Flatpak's default of granting whatever the manifest declares.
 
@@ -191,7 +192,7 @@ The owner's reason is to interrupt the user once, between macOS's repeated promp
 - **The launch is ours to intercept.** The dialog runs before the app's sandbox starts, from the launcher, when `app.toml` has no recorded answer or the installed version requests more than the record holds.
 - **The microphone.** Microphone and sound output share one socket on current Flatpak (section 3), so blocking the microphone alone needs work of ours: Flatpak's planned microphone portal carried early, a per-app rule in PipeWire, or a patch. To compare.
 - **What can be listed.** Only what a manifest declares or a portal mediates.
-- **The risk line.** What counts as a potential risk is not defined (Q141).
+- **The risk line.** What counts as a potential risk is not defined (Q141). Verified status in our registry (D144) is one input; Flathub's own "verified" mark only says the developer controls the app ID (section 3).
 - **Later changes** are made in Settings (the permission UI, section 1).
 
 ### What D26 costs, and what limits the damage
@@ -201,7 +202,7 @@ Any installed app can read, change, encrypt or delete every document: ransomware
 1. **Continuous snapshots** inside the user's own filesystem, covering `user`, `apps` and `config` (D39), read-only, including one before every app install and update. The same mechanism serves agent undo (D38). Schedule, retention and disk budget are proposed in [09](09-agent-safety-snapshots.md) sections 1.4 and 5 (Q100). Restoring one file or the whole folder is a Settings action.
 2. **A record of who changed which file.** Each Flatpak runs in its own cgroup (`app-flatpak-<id>-<n>.scope`). fanotify reports the writing process, so the change record kept beside the snapshots says "files changed by app X" and allows "undo everything this app changed since …" ([09](09-agent-safety-snapshots.md) section 3; cost to measure).
 3. **Mass-change detection.** If one app rewrites or deletes many files quickly, a snapshot is taken at once, the app's cgroup is frozen and the user asked (proposed thresholds in [09](09-agent-safety-snapshots.md) section 5.3, Q100).
-4. **Store policy and curation:** verified apps first, network access shown at install, no host escapes (Q15).
+4. **Store policy and curation:** our own verified program (D144: apps we scanned, or whose source we validated, or both; criteria open, Q142), verified apps first, permissions shown at first launch (D143), no host escapes (Q15).
 5. **Per-app tightening**, above.
 6. **Off-machine backup**, a launch feature (D100); the design is proposed in [20](20-backup.md) (Q102).
 
@@ -339,6 +340,7 @@ Measure disk use per app and in total, and cold-start time against a default Fla
 - **Q16 (closed by D108):** we carry the Flatpak patch (data directory, system override applied to user installations) and offer it upstream (section 4.4).
 - **Q112:** which further Flatpak patches we need, for example for installing from OCI remotes. Not verified.
 - **Q141:** building the first-launch permission dialog (D143, section 5.1): what counts as a risk in the source line, blocking the microphone alone, portal answers written ahead of time, and whether apps can state why they want a permission.
+- **Q142:** the verified program (D144): what scanning and source validation mean, the treatment in the store and the dialog, and apps reached through Flathub directly.
 - **Q17:** is per-app network policy a v1 requirement?
 - **Q18:** paid apps or a store business? Flathub has no payments.
 - **Q11 (closed by D118):** X11 apps are allowed through an optional XWayland in a separate process.

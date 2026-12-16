@@ -137,6 +137,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | refined | 2026-12-15 |
 | [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
 | [D143](D143-one-permission-dialog-at-first-launch.md) | An app asks for its permissions once, in one dialog at first launch | decided | 2026-12-15 |
+| [D144](D144-verified-program.md) | A "verified" program in our own Flatpak registry, shown in the store and in the permission dialog | decided | 2026-12-15 |
 
 ### Agents and safety
 
