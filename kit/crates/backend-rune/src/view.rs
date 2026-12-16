@@ -281,7 +281,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 };
                 e = e.placeholder(ph.as_str(), c);
             }
-            if let Some(c) = &st.caret {
+            // The caret every field draws (kit-core's `theme::caret`, from the design tokens); a
+            // field's own `caret-*` colour wins over the token's ink.
+            let caret = kit_core::theme::caret();
+            e = e.caret_style(paint::caret_style(&caret));
+            if let Some(c) = st.caret.as_ref().or(caret.ink.as_ref()) {
                 e = e.caret_color(color(c.resolve(dark)))
             }
             if let Some(c) = &st.sel {
