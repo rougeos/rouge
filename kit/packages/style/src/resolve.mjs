@@ -717,6 +717,10 @@ export const PROPS = {
   },
   "--ui-group": () => r({ group: true }),
   "--ui-corner": (v) => r({ curve: v.trim() }),
+  "--ui-bar-top": spacing("bar_top"), "--ui-bar-bottom": spacing("bar_bottom"),
+  "--ui-bar-start": spacing("bar_start"), "--ui-bar-end": spacing("bar_end"),
+  "--ui-bar-edge": spacing("bar_edge"),
+  "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
 };
 
 /** Families for the coverage report, by Tailwind's documentation sections. */

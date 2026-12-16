@@ -93,11 +93,13 @@ class Canvas:
         o = window_rect(self.p.pid)
         return int(o["x"] + b[0] + x), int(o["y"] + b[1] + y)
 
-    def strip(self, b, horizontal=False, keep=None):
+    def strip(self, b, horizontal=False, keep=None, darker_only=False):
         """A picture of the bar's strip of the list at bounds b and a few columns (rows) beside
         it for the background: (t0, t1, alpha rows, scale). Alpha is the knob's (or track's)
         coverage of each pixel against the background, black over light, white over dark. The
-        picture is kept as `keep`.png in the run folder when named."""
+        picture is kept as `keep`.png in the run folder when named. With `darker_only`, pixels
+        lighter than the background count as nothing (in light mode the knob is darker than the
+        list, and the page outside a rounded list's corners is lighter)."""
         self.n += 1
         p = os.path.join(self.run, f"{keep}.png" if keep else f"strip-{self.n:04}.png")
         if horizontal:
@@ -125,7 +127,7 @@ class Canvas:
                 if g <= bg:
                     a.append((bg - g) / bg if bg else 0.0)
                 else:
-                    a.append((g - bg) / (255 - bg) if bg < 255 else 0.0)
+                    a.append(0.0 if darker_only else (g - bg) / (255 - bg) if bg < 255 else 0.0)
             out.append(a)
         return t0, t1, out, s
 
@@ -239,6 +241,62 @@ def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
           {"rest_len": rest_len, "shrunk_frames": len(shrunk), "shortest": min((x[2] for x in seen), default=None),
            "not_pinned": loose[:3], "off_the_rule": off_rule[:3], "frames": seen[:4] + seen[-2:]})
     time.sleep(hold + fade + 0.3)
+
+
+def insets(c, check, inset, hold, fade):
+    """The bar's insets, on the "Scroll bar: insets" entry: the knob never enters the room its
+    track leaves at either end, at rest, dragged against an end and stretched past one. A list
+    with 20 point continuous corners keeps its knob 3 + 11.5 points from each end (the corner's
+    clearance, 20 - 5.5 - 3: kit/docs/scrolling.md, "Insets"); a list under a 44 point bar keeps
+    it 3 below the bar and 3 from the bottom."""
+    c.open("Scroll bar: insets", ["bar-round", "bar-under"])
+    time.sleep(0.5)
+    for list_id, ends in (("bar-round", (3 + 11.5, 3 + 11.5)), ("bar-under", (44 + 3, 3))):
+        b = c.node(list_id)["bounds"]
+        H = b[3]
+        lo, hi = ends[0], H - ends[1]
+        seen = {}
+        # Only what is darker than the list counts (the check runs in light mode): the page
+        # outside a rounded list's corners shows in the strip, lighter, and would read as knob.
+        def shot(name=""):
+            t0, t1, a, s = c.strip(b, keep=os.environ.get("KIT_KEEP_INSETS") and f"inset-{list_id}-{name}", darker_only=True)
+            return a, s
+        pointer("move", *c.screen(b, b[2] / 2, H / 2))
+        time.sleep(0.15)
+        # At rest just off the top, at the end, and stretched past each end.
+        for name, act in (("near-top", ("scroll", 15)), ("end", ("scroll", 20000)), ("past-end", ("swipe", 12, 8, 16, 300)),
+                          ("top", ("scroll", -20000)), ("past-top", ("swipe", -12, 8, 16, 300))):
+            if name.startswith("past"):
+                time.sleep(hold + fade + 0.3)
+            pointer(*act)
+            time.sleep(0.25 if name.startswith("past") else 0.1)
+            a, s = shot(name)
+            seen[name] = knob(a, s, floor=0.1)
+            time.sleep(0.6 if name.startswith("past") else 0.0)
+        # Dragged up past the top: the knob stops on the inset.
+        time.sleep(0.2)
+        pointer("scroll", 15)
+        time.sleep(0.12)
+        a, s = shot()
+        kn = knob(a, s)
+        if kn:
+            gx, gy = c.screen(b, b[2] - 6, kn["top"] + kn["len"] / 2)
+            pointer("move", gx, gy)
+            time.sleep(0.12)
+            pointer("down")
+            for i in range(1, 8):
+                pointer("move", gx, gy - 30 * i)
+                time.sleep(0.03)
+            a, s = shot()
+            seen["dragged-up"] = knob(a, s)
+            pointer("up")
+        # The picture's knob reads a point low at the top (the place-near-top check's bias).
+        out = {k: v and (v["top"], round(v["top"] + v["len"], 1)) for k, v in seen.items()}
+        bad = [k for k, v in out.items() if v is None or v[0] < lo - 0.5 or v[1] > hi + 1.5]
+        pinned = (out.get("past-top") and abs(out["past-top"][0] - lo) <= 1.5) and (out.get("past-end") and abs(out["past-end"][1] - hi) <= 1.5)
+        check(f"scroll-bar.inset.{list_id}", not bad and pinned, {"want_between": [lo, hi], "knob_ends": out, "outside": bad})
+        pointer("move", *c.screen(b, b[2] / 2, H / 2))
+        time.sleep(hold + fade + 0.3)
 
 
 def run(check):
@@ -469,6 +527,11 @@ def run(check):
         t0, t1, a, s = c.strip(b)
         kn = knob(a, s)
         check("scroll-bar.dark", kn and abs(kn["alpha"] - 0.55) < 0.08 and abs(kn["width"] - w) <= 0.5, kn)
+
+        # The insets, in the light appearance.
+        c.call("appearance", dark=False)
+        time.sleep(0.4)
+        insets(c, check, inset, hold, fade)
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)
         c.p.wait(10)

@@ -572,7 +572,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
-        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal)
+        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
     }
     e
 }

@@ -120,6 +120,14 @@ rounded-[5px]
 corner-continuous
 corner-continuous rounded-xl
 corner-circular rounded-xl
+scroll-bar-inset-2
+scroll-bar-inset-y-3
+scroll-bar-inset-x-[10px]
+scroll-bar-inset-t-[52px] scroll-bar-inset-b-7.5
+scroll-bar-inset-s-1 scroll-bar-inset-e-0.5
+scroll-bar-edge-1
+scroll-bar-corners-none rounded-xl
+scroll-bar-inset-[7.5px] scroll-bar-inset-b-0
 border
 border-2
 border-[3px]

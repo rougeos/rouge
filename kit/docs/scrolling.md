@@ -225,8 +225,9 @@ AppKit's numbers above:
 What could not be matched, and why:
 
 - **The window corner.** AppKit keeps a list's knob clear of the window's rounded bottom corner
-  when the list reaches the window's bottom edge. Ours knows nothing of the window's corners; our
-  window frame is still to be designed, and the rule belongs with it.
+  when the list reaches the window's bottom edge, by itself. Ours knows its own element's corners
+  only (see "Insets" below): a list that reaches a window's corner is told with an inset (the
+  canvas's stage does), until our window frame is designed and can say so itself.
 - **The page's curve.** AppKit eases each page over a fixed 0.17 s; ours is a spring, fitted
   (0.24 s) to be within about a tenth of the page of AppKit's at every frame, a little ahead early
   and behind at the end.
@@ -239,6 +240,56 @@ What could not be matched, and why:
   could not be read from the captures (a white knob over white columns).
 - **Fingers that rest longer than the hold** (0.55 s) let a shown bar fade while they rest; the
   lift then leaves it to fade. AppKit's in that case is not measured.
+
+### Insets
+
+A scrolling element can leave room at each end of its bar's track, as a scroll indicator inset
+does: `scroll-bar-inset-t-*` and `-b-*` (the vertical bar's top and bottom), `-s-*` and `-e-*`
+(the horizontal bar's start and end), `-y-*`, `-x-*` and the bare form for both ends of one bar
+or all four, and `scroll-bar-edge-*` to move the bars further in from their edges
+(`packages/style/README.md`). The room is beyond the bar's own 3 points. The knob runs, is sized
+(the floor rule, on the shorter track) and shrinks past an end between the insets; the track and
+the hover pill are inset with it; a click on the track still pages by the list's height (the
+content still scrolls under a bar laid over it). The renderer's opt-in `track_ends` carries it.
+
+AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
+with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
+corner radius is 16 points in all of them):
+
+| Case | Where the knob's track runs |
+|---|---|
+| A list that reaches the window's bottom edge | from 3 below its top to 10.5 above the bottom: the scroller ends 7.5 points up, clear of the window's corner, plus the knob's own 3 |
+| A list set 40 points in from the window's edges | 3 from both ends: no corner to clear |
+| Under a toolbar, full-size content (`automaticallyAdjustsContentInsets`) | from 3 below the toolbar (the content inset, 48 or 66 points, is also the scroller's) |
+| A bar 30 points tall laid over the bottom (`contentInsets.bottom = 30`) | to 33 above the bottom: the content inset, not added to the corner's 7.5 |
+
+`scrollerInsets` stays zero in every case: AppKit moves the scroller by the content insets.
+Ours: an end's room is the larger of its inset and the corner's clearance, as AppKit's bar over
+the bottom shows.
+
+**The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
+clear of them without being told, at the ends on the bar's side (top right and bottom right for
+the vertical bar, bottom left and bottom right for the horizontal one): `max(0, r − 5.5 − 3)`
+points of room for a corner of radius `r`, so the knob's tip is `max(3, r − 5.5)` from the end.
+The derivation: AppKit's knob (6 points wide, 3 from the side) stops 10.5 points from the end at
+the window's 16 point continuous corner, which leaves 2.6 points between the knob's cap and the
+curve, measured along the curve's normal. Keeping that gap for other radii (the renderer's
+continuous corner, a superellipse 1.25 r long of exponent 2√2, and a circular one) gives tips of
+5.1, 6.8, 10.5, 14.3 and 18.3 points for continuous corners of 10, 12, 16, 20 and 24, and
+5.3, 6.9, 10.3, 13.8 and 17.4 for circular ones: `r − 5.5` is within half a point of both from
+10 to 24 points, a little generous for circular ones, and 0 under 8.5. Only the one radius of
+AppKit's could be measured (every window has 16), so the gap is a choice fitted to that sample.
+Corners drawn by a frame around the element are not its own: set the inset for those (the
+canvas's stage sets `scroll-bar-inset-b-[7.5px]` for the window's corner, the sidebar
+`scroll-bar-inset-y-[1.5px]` for its 10 point list). To turn the automatic clearance off, an app
+writes `scroll-bar-corners-none` on the scrolling element: then only the insets it writes count
+(`scroll-bar-corners-none scroll-bar-inset-y-0` puts the knob 3 points from both ends of a
+rounded list).
+
+The check `scroll-bar.inset.*` (entry "Scrolling / Scroll bar: insets"): on a list with 20 point
+continuous corners and one under a 44 point bar, the knob stays between the insets near the top,
+at the end, dragged up past the top, and stretched past either end, where it is held against the
+inset end.
 
 ## Frames on Linux: the sidebar check
 

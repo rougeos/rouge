@@ -56,6 +56,17 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `truncate` is one line, clipped, with an ellipsis.
+- A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
+  `scroll-bar-inset-t-*` and `scroll-bar-inset-b-*` leave room at the vertical bar's top and
+  bottom, `scroll-bar-inset-s-*` and `scroll-bar-inset-e-*` at the
+  horizontal bar's start and end, `scroll-bar-inset-y-*` and `-x-*` at both ends of one bar,
+  `scroll-bar-inset-*` at all four; `scroll-bar-edge-*` moves the bars further in from the edges
+  they run along. Spacing values or `[7.5px]`. The room is beyond the bar's own gap (3 points):
+  the thumb runs, is sized and shrinks past an end between the insets, and a click on the track
+  still pages by the list's height. A scrolling element with rounded corners clears them
+  without being told (at an end, the larger of its inset and the corner's clearance,
+  `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
+  written count. Corners drawn by a frame around it are not its own: set the inset for those.
 - `transition` and `transition-all` animate every change; property-scoped transitions are errors.
   `spring-*`, `enter-*`, `exit-*` and `loop-*` are ours (`utilities.css`).
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme

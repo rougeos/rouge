@@ -147,6 +147,9 @@ test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(resolve("border border-dashed").style, { bw: 1, bstyle: "dashed" });
   assert.deepEqual(resolve("rounded-xl corner-continuous").style, { radius: 12, curve: "continuous" });
   assert.deepEqual(resolve("rounded-t-xl").style.corners, [12, 12, 0, 0]);
+  assert.deepEqual(resolve("scroll-bar-inset-t-[52px] scroll-bar-inset-b-2").style, { bar_top: 52, bar_bottom: 8 });
+  assert.deepEqual(resolve("scroll-bar-inset-x-1 scroll-bar-edge-[2px]").style, { bar_start: 4, bar_end: 4, bar_edge: 2 });
+  assert.deepEqual(resolve("scroll-bar-corners-none").style, { bar_corners: false });
   assert.deepEqual(errorsOf("border-dotted"), ["border-dotted"]);
 });
 

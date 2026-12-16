@@ -301,7 +301,8 @@ export function Sidebar({
         keyField="key"
         rowHeight={rowHeight}
         listRef={listRef}
-        className="grow min-h-0 w-full"
+        // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
+        className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"
         testID={`${testID}-list`}
         row={(r) => (
           <view role="none" className="w-full" style={{ h: rowHeight }}>

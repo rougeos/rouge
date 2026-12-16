@@ -57,8 +57,66 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
     if horizontal { s.horizontal() } else { s }
 }
 
-/// `viewport`, a scrolling element already built with its key, sizing and children, wrapped
-/// with the bar.
-pub fn attach(viewport: El, dark: bool, horizontal: bool) -> El {
-    viewport.scroll_bar_styled(style(dark, horizontal))
+/// `viewport`, a scrolling element already built with its key, sizing and children and styled
+/// `st`, wrapped with the bar, its track inset as [`insets`] gives.
+pub fn attach(viewport: El, dark: bool, horizontal: bool, st: &kit_core::style::Style) -> El {
+    let (ends, edge) = insets(st, horizontal);
+    let mut s = style(dark, horizontal);
+    if ends != [0.0; 2] {
+        s = s.track_ends(ends[0], ends[1]);
+    }
+    if edge > 0.0 {
+        s = s.track_offset(0.0, edge);
+    }
+    viewport.scroll_bar_styled(s)
+}
+
+/// How far in from a corner of radius `r` the thumb's tip stays, at least: AppKit keeps its knob
+/// (6 points wide, 3 from the side) 10.5 points from the end of a list that meets a window's
+/// 16 point corner, the gap from the curve that a rest-width thumb keeps there being about
+/// 2.6 points; keeping that gap on other radii, continuous or circular, gives r - 5.5 within
+/// half a point from 10 to 28 points (circular corners need a little less).
+const CORNER_CLEAR: f32 = 5.5;
+
+/// The room the bar's track leaves at its start and its end beyond its own gap (the token
+/// `--scroll-bar-inset`), and how much further in from its edge it runs, for an element styled
+/// `st`: what its `scroll-bar-inset-*` and `scroll-bar-edge-*` say, and at an end with a rounded
+/// corner on the bar's side, at least enough to keep the thumb clear of the corner
+/// ([`CORNER_CLEAR`]), unless it says not to (`scroll-bar-corners-none`). A vertical bar runs down the right side, a horizontal one along the bottom.
+pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) {
+    let t = kit_core::theme::scroll_bar();
+    // Top left, top right, bottom right, bottom left.
+    let corners = st.corners.unwrap_or([st.radius.unwrap_or(0.0); 4]);
+    let (given, near) = if horizontal {
+        ([st.bar_start, st.bar_end], [corners[3], corners[2]])
+    } else {
+        ([st.bar_top, st.bar_bottom], [corners[1], corners[2]])
+    };
+    let clear = |r: f32| if st.bar_corners == Some(false) { 0.0 } else { (r - CORNER_CLEAR - t.inset).max(0.0) };
+    let end = |i: usize| given[i].unwrap_or(0.0).max(0.0).max(clear(near[i]));
+    ([end(0), end(1)], st.bar_edge.unwrap_or(0.0).max(0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::insets;
+    use kit_core::style::Style;
+
+    #[test]
+    fn a_rounded_list_clears_its_corners_and_a_given_inset_wins_when_larger() {
+        // A 16 point corner: AppKit's knob tip 10.5 from the end, the track's own 3 included.
+        let st = Style { radius: Some(16.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([7.5, 7.5], 0.0));
+        // Under a bar 52 points tall, the start's inset is the bar's; the end still clears.
+        let st = Style { radius: Some(16.0), bar_top: Some(52.0), bar_edge: Some(2.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([52.0, 7.5], 2.0));
+        // Small corners need nothing; only the corners on the bar's side count.
+        assert_eq!(insets(&Style { radius: Some(6.0), ..Default::default() }, false), ([0.0, 0.0], 0.0));
+        let st = Style { corners: Some([20.0, 0.0, 12.0, 20.0]), ..Default::default() };
+        assert_eq!(insets(&st, false), ([0.0, 3.5], 0.0));
+        assert_eq!(insets(&st, true), ([11.5, 3.5], 0.0));
+        // Turned off: only what is written.
+        let st = Style { radius: Some(16.0), bar_corners: Some(false), bar_bottom: Some(2.0), ..Default::default() };
+        assert_eq!(insets(&st, false), ([0.0, 2.0], 0.0));
+    }
 }

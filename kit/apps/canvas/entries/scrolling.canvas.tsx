@@ -105,6 +105,40 @@ export const Bar = entry("Scroll bar", () => (
   </view>
 ), { group: "Scrolling" });
 
+// The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
+// keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
+// so its bar runs into them unless it is told (scroll-bar-inset-y-*); a list under a bar laid
+// over it starts its bar below the bar (scroll-bar-inset-t-11, 44 points). The lists are a
+// fixed 364 points tall.
+export const BarInsets = entry("Scroll bar: insets", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Rounded (20 pt corners): its bar clears them</text>
+      <scroll testID="bar-round" className={`${LIST} rounded-4xl corner-continuous bg-surface-2`}>
+        {LONG.map((i) => <Row key={i} i={i} />)}
+      </scroll>
+    </view>
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Rounded by its frame: not told</text>
+      <view className="flex flex-col rounded-4xl corner-continuous overflow-hidden border border-line-0 bg-surface-1">
+        <scroll testID="bar-round-frame" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      </view>
+    </view>
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Under a bar (44 points)</text>
+      <view className="relative flex flex-col h-[364px] shrink-0 rounded-lg border border-line-0 bg-surface-1 overflow-hidden">
+        <scroll testID="bar-under" className="grow min-h-0 scroll-bar-inset-t-11">
+          <view className="h-11 shrink-0" />
+          {LONG.map((i) => <Row key={i} i={i} />)}
+        </scroll>
+        <view className="absolute top-0 left-0 right-0 h-11 flex flex-row items-center px-3 bg-surface-2/80 border-b border-line-0">
+          <text className="text-xs font-medium text-primary">A bar over the list</text>
+        </view>
+      </view>
+    </view>
+  </view>
+), { group: "Scrolling" });
+
 export const Compare = entry("Scrolling: compare", () => {
   // Back to our own scrolling when the entry goes away.
   useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);
