@@ -46,12 +46,16 @@ function List({ title, about, mode }: { title: string; about: string; mode: Mode
 
 // The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
 // scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
-// bar (scrollBar={false}). The lists are a fixed 364 points (13 rows) tall, so each is what its
+// bar (scrollBar={false}), then the horizontal strip, then a short list whose bar is long. The first row's lists are a fixed 364 points (13 rows) tall, so each is what its
 // title says at any window size: "Just over" is one row longer than it shows. The stage's
 // appearance gives the light and the dark bar (`kit-canvas stage dark`; snapshots take both).
 const LONG = Array.from({ length: 100 }, (_, i) => i);
 const SHORT = Array.from({ length: 14 }, (_, i) => i);
 const LIST = "h-[364px] shrink-0";
+// A short list, its bar long: pulled past an end, the bar shrinks by what the stretch leaves
+// empty, held to that end.
+const TWENTY = Array.from({ length: 20 }, (_, i) => i);
+const LOW = "h-[252px] shrink-0";
 const WIDE = Array.from({ length: 40 }, (_, i) => i);
 
 function Row({ i }: { i: number }) {
@@ -92,6 +96,11 @@ export const Bar = entry("Scroll bar", () => (
           </view>
         ))}
       </scroll>
+    </view>
+    <view className="flex flex-row shrink-0 gap-4">
+      <Pane title="Short (20 rows in 9): pull past an end, the bar shrinks">
+        <scroll testID="bar-twenty" className={LOW}>{TWENTY.map((i) => <Row key={i} i={i} />)}</scroll>
+      </Pane>
     </view>
   </view>
 ), { group: "Scrolling" });

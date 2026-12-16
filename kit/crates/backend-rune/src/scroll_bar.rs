@@ -45,6 +45,8 @@ pub fn style(dark: bool, horizontal: bool) -> ScrollBarStyle {
         .track_page(t.page, if t.page_glide > 0.0 { Spring::new(t.page_glide, 0.0) } else { Spring::NONE })
         // The thumb in whole points: its length floored, its place rounded.
         .whole_points()
+        // Stretched past an end, it shrinks by what the stretch leaves empty, held to that end.
+        .shrink_past_ends()
         // At once in (AppKit shows its knob on the first event), eased out.
         .fade(Anim::INSTANT, Anim::new(Curve::tween(t.fade_out, Easing::EASE_IN_OUT)))
         .widen(t.widen)
