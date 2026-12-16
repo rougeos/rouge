@@ -273,14 +273,16 @@ The model is the one WebKit published for AppKit's scroll views
 (`Source/WebCore/platform/mac/ScrollAnimatorMac.mm`, revision
 `48bb35e344edb88bdd16767cf1e5db205e9fd3e4`, 2011):
 
-- While a finger drags past an end, the content moves by the overscrolled distance times a
-  constant. The stretch is linear, with no asymptote.
-- The return to the edge is `(x0 + 0.31 v0 t) e^(-12.5 t)`. It starts at once, slows smoothly
+- While a finger drags past an end, the content moves by a fraction of the overscrolled
+  distance. WebKit's fraction is a constant; AppKit's is not (below), so ours is
+  `c x / (1 + c x / D)`.
+- The return to the edge is `(x0 + 0.31 v0 t) e^(-k t)`. It starts at once, slows smoothly
   and never overshoots the edge. `v0` is the speed at which momentum crossed the edge; after a
-  held drag it is zero.
+  held drag it is zero. WebKit's `k` is 12.5.
 - Momentum decelerates exponentially.
 
-The values were checked against AppKit itself, in four steps:
+The values were checked against AppKit itself, in four steps (kit/docs/scrolling.md has the
+gesture-by-gesture comparison and how to repeat it):
 
 1. A plain `NSScrollView` ran in a macOS 27 virtual machine.
 2. Scripted trackpad events, with scroll and momentum phases, were posted to it through the
@@ -294,8 +296,8 @@ trace.
 
 | Value | Ours | Source | Fit |
 |---|---|---|---|
-| Stretch while dragging | 0.069 of the overscroll | measured (WebKit: 1/20) | 60, 240 and 480 pt of pull: AppKit 4, 17 and 33 pt, ours the same; residual 0.2 to 0.6 pt |
-| Return rate | 12.5 per second | WebKit (stiffness 20 / period 1.6) | flick bounce, time to peak: AppKit 66 ms, ours 75 ms; held drag's return: residual 0.4 to 0.6 pt (fitted to AppKit alone: 15.5) |
+| Stretch while dragging | `c` 0.079, `D` 290 pt | measured (WebKit: a constant 1/20) | 120, 240 and 480 pt of pull: AppKit draws 9, 17 and 33 pt (whole points); `c` 0.077 to 0.082 with `D` 200 to 450 fit all three, no constant does; ours 9.2, 17.8, 33.5 |
+| Return rate | 11.25 per second | measured (WebKit: 12.5) | held drags released 17 and 9 pt past the top: with AppKit's drawing 20 ms behind its events (measured on a drag) and its offsets in whole points, every frame fits 11 to 11.75, none fits 12.5, and no return from rest fits at any rate; ours within 0.5 pt of every frame AppKit drew (scroll-replay check) |
 | Speed carried into the stretch | 0.31 | WebKit (amplitude) | peak overshoot per unit of speed at the edge: AppKit 10.8 to 12.1 ms, ours 10.0 to 11.2 ms; shape residual 1.3 to 5.3 pt |
 | Momentum deceleration | 4.0 per second | measured | flick at 3000 pt/s in mid-list: AppKit travels 812 pt, ours 816; residual 28 pt |
 

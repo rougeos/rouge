@@ -135,7 +135,7 @@ def replay(g, trace_bin, start):
     events = [{"t": hw(e) - t0, "dy": e["dy"], "phase": code.get(e["phase"], 2), "momentum": 0} for e in g["finger"]]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump({"name": "replay", "start": start, "events": events}, f)
-    env = dict(os.environ, SCROLL_PHYSICS="appkit", RUBBER_COEFF="0.069", MOMENTUM_DECAY="4.0")
+    env = dict(os.environ, SCROLL_PHYSICS="classic")
     out = subprocess.run([trace_bin, f.name, "120"], env=env, capture_output=True, text=True)
     os.unlink(f.name)
     s = json.loads(out.stdout)["samples"]

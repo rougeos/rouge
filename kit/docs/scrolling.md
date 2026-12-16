@@ -1,0 +1,82 @@
+# Scrolling: ours against AppKit
+
+The framework's own trackpad scrolling follows classic macOS (D63): the model and its values
+are in docs/backend.md, "Scrolling physics". This page says how close it is to AppKit's
+`NSScrollView`, gesture by gesture, how that is measured, and what is not measured yet.
+
+## Recording and comparing
+
+On a Mac, under real fingers (the owner's recordings):
+
+1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Scrolling: compare", keep the window visible, scroll each list.
+2. `python3 kit/tests/bench/scroll_analyze.py build/scroll/rec.jsonl` per gesture: latency, glide, stretch, return, frames presented against due at the display's rate.
+3. Add `--replay target/release/examples/scroll_trace` to run the same finger events through our physics headless, for a gesture made in the platform's list.
+
+The recorder's lines are described in `crates/backend-rune/src/scroll_record.rs`. A window
+covered whole draws nothing, so records nothing; its `vis` lines say when.
+
+## The AppKit reference
+
+`tests/bench/appkit/` holds the tools, run in the macOS test virtual machine:
+
+- `akref.swift`: a plain `NSScrollView` with the overlay scroller, recording every scroll event
+  it receives and, at every display-link frame where something changed, its offset and scroller.
+- `gplay.swift`: posts a scripted gesture through the system (CGEvent at the HID tap), with
+  scroll and momentum phases.
+- `gestures.py`: the acceptance gestures, as gplay files.
+
+`tests/bench/scroll_fixture.py` turns an `akref` recording into a fixture in `tests/data/scroll/`:
+the events AppKit received and the offsets it drew. The `scroll-replay` conformance check feeds
+each fixture's events to our physics headless (`crates/backend-rune/examples/scroll_trace.rs`)
+and compares frame by frame.
+
+What the check allows for, all measured in the virtual machine:
+
+- AppKit draws in whole points at scale 1, an offset rounded towards zero, so ours must round to
+  what it drew within half a point.
+- AppKit draws about 20 ms behind its events (a drag: median 20 ms, 17 to 32 ms), so ours is
+  aligned within a frame of that lag before comparing.
+- Posted point deltas are whole points, so the gestures are written in whole points.
+
+| Fixture | Resting place, ours / AppKit | Deepest stretch, ours / AppKit | Worst frame after lift, ours / AppKit |
+|---|---|---|---|
+| slow-drag | 300 / 300 | none | none (no glide) |
+| fast-drag | 600 / 600 | none | none |
+| tiny (sub-point and start-threshold moves) | 208 / 208 | none | none |
+| drag-past-top (240 pt pull, held, released) | 0 / 0 | -17.8 / -17 | -14.59 / -15 |
+| regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -9.18 / -9 | -6.65 / -7 |
+
+A diagonal fixture (more horizontal than vertical over a vertical-only list) is not kept yet.
+AppKit locks the gesture to its dominant axis, so the list does not move; ours moved it 120 pt.
+The fix is a renderer change (a scroll physics option that leaves a vertical-only list still
+under a mostly horizontal trackpad gesture). The fixture joins the check when that change is
+pinned.
+
+## What the virtual machine cannot measure
+
+- **Real momentum.** macOS makes momentum only from a real trackpad, so every glide in the
+  fixtures is scripted. AppKit follows scripted momentum and then adds a glide of its own; the
+  deceleration (4.0 per second) is fitted to that, not to the system's own. It waits for the
+  owner's recordings.
+- **120 Hz.** The virtual machine's display runs at 60 Hz, and it reports no present times
+  (Metal's `presentedTime` is always 0). The recorder logs the display's rate (`enc` lines) and
+  each frame's present time (`pr`) so the owner's recordings answer it.
+- **Scale 2.** The virtual machine runs at scale 1, so pixel snapping at 2x is not compared.
+- **Feel.** For a person to judge.
+
+## Window states (macOS)
+
+Measured in the virtual machine with no input, the canvas started as `open-mac --background`
+starts it:
+
+| Window | Inspect act drawn | Inspect scroll drawn | Hot update drawn |
+|---|---|---|---|
+| Active | 1 ms | 2 ms | about 150 ms after the save |
+| Visible, not key | 0 to 31 ms | 3 ms | 54 to 162 ms |
+| Covered whole | not until uncovered | not until uncovered | not until uncovered |
+| Uncovered | everything queued lands in the first frame, within 4 ms of the system saying so (64 to 89 ms after the cover closed) | | |
+| On another Space | not verified | | |
+
+A covered window draws nothing, by the system's and the renderer's design. Its inspect tree
+stays at the last frame, and the inspect `snapshot` renders offscreen instead. The `redraw`
+conformance check covers the first two rows on macOS and Linux.

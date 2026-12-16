@@ -8,6 +8,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 export DO_NOT_TRACK=1
 (cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
+# Our scrolling physics headless, for the scroll-replay check.
+cargo build --release -q -p kit-backend-rune --example scroll_trace
+export KIT_SCROLL_TRACE=${KIT_SCROLL_TRACE:-${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace}
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 timeout 600 python3 tests/conformance/run.py "$@"

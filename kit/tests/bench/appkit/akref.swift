@@ -1,0 +1,102 @@
+// akref: a plain AppKit NSScrollView (overlay scroller) for comparing scrolling frame by frame.
+//   akref OUT.jsonl [--rows N] [--horizontal] [--nested] [--x X --y Y --w W --h H] [--seconds S]
+// Writes JSON lines on the system-uptime clock (the clock of NSEvent.timestamp):
+//   {"k":"ev","t":arrival,"hw":event timestamp,"dx","dy","precise","phase","momentum"}  every scroll event
+//   {"k":"fr","t":frame time,"target":target present time,"x","y","knob":[x,y,w,h],"alpha"}
+//     at every display-link frame where the offset or the scroller changed
+// The window sits at X,Y (top-left, global points) and prints {"ready": ...} with its frame.
+import AppKit
+import QuartzCore
+
+setvbuf(stdout, nil, _IOLBF, 0)
+var argv = Array(CommandLine.arguments.dropFirst())
+let outPath = argv.removeFirst()
+func opt(_ n: String, _ d: Double) -> Double { if let i = argv.firstIndex(of: n), i + 1 < argv.count { return Double(argv[i + 1])! }; return d }
+let rows = Int(opt("--rows", 300)), horizontal = argv.contains("--horizontal"), nested = argv.contains("--nested")
+let W = opt("--w", 400), H = opt("--h", 600), X = opt("--x", 100), Y = opt("--y", 100), seconds = opt("--seconds", 600)
+let out = FileHandle(forWritingAtPath: { FileManager.default.createFile(atPath: outPath, contents: nil); return outPath }())!
+func emit(_ d: [String: Any]) { out.write(try! JSONSerialization.data(withJSONObject: d)); out.write("\n".data(using: .utf8)!) }
+func up() -> Double { ProcessInfo.processInfo.systemUptime }
+
+final class Flipped: NSView { override var isFlipped: Bool { true } }
+final class Recording: NSScrollView {
+    var tag_ = "outer"
+    override func scrollWheel(with e: NSEvent) {
+        emit(["k": "ev", "sv": tag_, "t": up(), "hw": e.timestamp, "dx": Double(e.scrollingDeltaX), "dy": Double(e.scrollingDeltaY),
+              "precise": e.hasPreciseScrollingDeltas, "phase": Int(e.phase.rawValue), "momentum": Int(e.momentumPhase.rawValue)])
+        super.scrollWheel(with: e)
+    }
+}
+
+func list(_ frame: NSRect, _ n: Int, _ horiz: Bool, _ tag: String) -> Recording {
+    let sv = Recording(frame: frame); sv.tag_ = tag
+    sv.scrollerStyle = .overlay
+    sv.hasVerticalScroller = !horiz; sv.hasHorizontalScroller = horiz
+    sv.verticalScrollElasticity = horiz ? .none : .allowed
+    sv.horizontalScrollElasticity = horiz ? .allowed : .none
+    sv.drawsBackground = true; sv.backgroundColor = .white
+    let len = CGFloat(n) * 28
+    let doc = Flipped(frame: horiz ? NSRect(x: 0, y: 0, width: len, height: frame.height) : NSRect(x: 0, y: 0, width: frame.width, height: len))
+    for i in 0..<n {
+        let r = horiz ? NSRect(x: CGFloat(i) * 28, y: 0, width: 28, height: frame.height) : NSRect(x: 0, y: CGFloat(i) * 28, width: frame.width, height: 28)
+        let v = NSView(frame: r); v.wantsLayer = true
+        v.layer?.backgroundColor = (i % 2 == 0 ? NSColor(white: 0.93, alpha: 1) : NSColor.white).cgColor
+        if !horiz {
+            let l = NSTextField(labelWithString: "Row \(i + 1)"); l.font = .systemFont(ofSize: 13); l.frame = NSRect(x: 12, y: 5, width: 200, height: 18)
+            v.addSubview(l)
+        }
+        doc.addSubview(v)
+    }
+    sv.documentView = doc
+    return sv
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let sh = NSScreen.screens[0].frame.height
+let win = NSWindow(contentRect: NSRect(x: X, y: sh - Y - H, width: W, height: H), styleMask: [.titled], backing: .buffered, defer: false)
+win.title = "akref"
+let outer = list(win.contentView!.bounds, rows, horizontal, "outer")
+outer.autoresizingMask = [.width, .height]
+win.contentView!.addSubview(outer)
+var inner: Recording? = nil
+if nested {
+    // A horizontal strip inside the vertical list, at rows 4..9 (y 112..280).
+    let strip = list(NSRect(x: 0, y: 112, width: W, height: 168), 60, true, "inner")
+    outer.documentView!.addSubview(strip); inner = strip
+}
+win.makeKeyAndOrderFront(nil)
+app.activate(ignoringOtherApps: true)
+let startAt = opt("--start", 0)
+if startAt != 0 {
+    outer.contentView.scroll(to: horizontal ? NSPoint(x: startAt, y: 0) : NSPoint(x: 0, y: startAt))
+    outer.reflectScrolledClipView(outer.contentView)
+}
+
+var last: [Double] = []
+func knob(_ s: NSScroller?) -> [Double] {
+    guard let s, !s.isHidden else { return [] }
+    let r = s.convert(s.rect(for: .knob), to: nil)
+    return [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height), Double(s.alphaValue)]
+}
+final class Tick: NSObject {
+    @objc func tick(_ l: CADisplayLink) {
+        let o = outer.contentView.bounds.origin
+        let s = horizontal ? outer.horizontalScroller : outer.verticalScroller
+        var v = [Double(o.x), Double(o.y)] + knob(s)
+        var d: [String: Any] = ["k": "fr", "t": up(), "ts": l.timestamp, "target": l.targetTimestamp, "x": Double(o.x), "y": Double(o.y), "knob": knob(s)]
+        if let i = inner { let io = i.contentView.bounds.origin; d["ix"] = Double(io.x); v.append(Double(io.x)) }
+        if v != last { emit(d); last = v }
+    }
+}
+let tick = Tick()
+let link = win.contentView!.displayLink(target: tick, selector: #selector(Tick.tick(_:)))
+link.add(to: .main, forMode: .common)
+let f = win.frame
+print("{\"ready\": true, \"x\": \(f.minX), \"y\": \(sh - f.maxY), \"w\": \(f.width), \"h\": \(f.height), \"content_top\": \(sh - f.maxY + (f.height - H))}")
+DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { app.terminate(nil) }
+signal(SIGTERM, SIG_IGN)
+let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+term.setEventHandler { out.synchronizeFile(); app.terminate(nil) }
+term.resume()
+app.run()

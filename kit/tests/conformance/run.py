@@ -1096,11 +1096,73 @@ def t_redraw():
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_scroll_replay():
+    """Our scrolling physics against AppKit's, gesture by gesture: each fixture in
+    tests/data/scroll holds the scroll events an NSScrollView received for a gesture and the
+    offsets it drew (tests/bench/scroll_fixture.py, docs/scrolling.md). The same events go
+    through our physics headless (crates/backend-rune/examples/scroll_trace.rs, KIT_SCROLL_TRACE
+    or target/release/examples/scroll_trace). AppKit draws 20 ms behind its events (measured on
+    a drag, APPKIT_LAG) and in whole points at scale 1 (an offset rounded towards zero), so at
+    every frame it drew after the fingers lifted, ours (aligned within a frame of that lag) must
+    round to what it drew within half a point, with the same resting place within half a point
+    and the deepest stretch within a point."""
+    import glob, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
+    if not os.path.exists(tool):
+        check("scroll.replay", False, {"error": f"no {tool}: cargo build --release -p kit-backend-rune --example scroll_trace"})
+        return
+    lead = 0.1  # scroll_trace posts the first event 0.1 s into its trace
+    APPKIT_LAG = 0.020
+
+    def ours_at(s, t):
+        t += lead
+        for i in range(1, len(s)):
+            if s[i][0] >= t:
+                (t0, y0), (t1, y1) = s[i - 1], s[i]
+                return y0 + (y1 - y0) * (t - t0) / (t1 - t0) if t1 > t0 else y1
+        return s[-1][1]
+
+    for path in sorted(glob.glob(os.path.join(kit, "tests", "data", "scroll", "*.json"))):
+        fx = json.load(open(path))
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": fx["name"], "start": fx["start"], "events": fx["events"]}, f)
+        r = subprocess.run([tool, f.name, "120"], capture_output=True, text=True, timeout=60, env=dict(os.environ, SCROLL_PHYSICS="classic"))
+        os.unlink(f.name)
+        s = json.loads(r.stdout)["samples"]
+        ak = fx["appkit"]
+        lift = max(e["t"] for e in fx["events"] if e["phase"] in (4, 8))
+        def off(y, v):
+            # How far ours (v) is from the interval of true offsets AppKit's whole point y shows.
+            lo, hi = (y - 1, y) if y <= 0 else (y, y + 1)
+            if y == 0:
+                lo, hi = -1, 1
+            return 0.0 if lo - 0.5 < v <= hi + 0.5 else (v - hi if v > hi else v - lo)
+        # The shape, not the latency: the best alignment within a frame of AppKit's lag (each
+        # side's own frame timing moves its curve by up to a frame; latency is measured apart).
+        best = None
+        for shift in (APPKIT_LAG + k / 1000 for k in range(-17, 18)):
+            after = [(t, y, ours_at(s, t - shift)) for t, y in ak if t >= lift]
+            w = max(after, key=lambda x: abs(off(x[1], x[2]))) if after else None
+            score = sum(abs(off(y, v)) for _, y, v in after)
+            if best is None or score < best[0]:
+                best = (score, w, shift)
+        worst = best[1]
+        end_diff = s[-1][1] - ak[-1][1]
+        stretch_ak = min(0, min(y for _, y in ak))
+        stretch_ours = min(0, min(y for _, y in s))
+        ok = abs(end_diff) <= 0.5 and abs(stretch_ours - stretch_ak) <= 1.0 and (worst is None or off(worst[1], worst[2]) == 0.0)
+        check(f"scroll.replay.{fx['name']}", ok, {
+            "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
+            "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
+            "aligned_ms": round(best[2] * 1000)})
+
+
+TESTS = {"scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,scroll-replay,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

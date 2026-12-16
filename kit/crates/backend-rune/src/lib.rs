@@ -95,6 +95,13 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_ops: 0,
 });
 
+/// The framework's own scrolling physics (classic macOS), for the scroll replay example and its
+/// check (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay`).
+#[doc(hidden)]
+pub fn classic_scroll_physics() -> rune::ScrollPhysics {
+    platform::classic_scrolling()
+}
+
 /// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
 /// that asks for rows has its answer when `emit` returns, and does not wait.
 pub fn set_js_on_interface_thread(on: bool) {

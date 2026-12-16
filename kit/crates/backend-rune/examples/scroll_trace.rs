@@ -6,7 +6,7 @@
 //!
 //!   cargo run --release -p kit-backend-rune --example scroll_trace -- GESTURE.json [FPS]
 //!
-//! GESTURE.json: {"name", "start": offset, "events": [{"t", "dy", "phase", "momentum"}]} with
+//! GESTURE.json: {"name", "start": offset, "events": [{"t", "dx", "dy", "phase", "momentum"}]} with
 //! CGScrollPhase codes (128 may-begin, 1 began, 2 changed, 4 ended) and momentum codes (0 none).
 //! Output: one JSON object {"name", "samples": [[t, offset], ...]}; offsets are in points, negative
 //! past the top, as AppKit's clip-view origin.
@@ -29,10 +29,12 @@ fn main() {
     let start = g["start"].as_f64().unwrap_or(0.0);
     let events = g["events"].as_array().expect("events");
 
-    // SCROLL_PHYSICS=rune|appkit, then optional overrides of single values.
+    // SCROLL_PHYSICS=classic (ours, the default)|appkit (WebKit's model)|rune, then optional
+    // overrides of single values.
     let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
         Ok("appkit") => rune::ScrollPhysics::APPKIT,
-        _ => rune::ScrollPhysics::RUNE,
+        Ok("rune") => rune::ScrollPhysics::RUNE,
+        _ => kit_backend_rune::classic_scroll_physics(),
     };
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
@@ -48,7 +50,7 @@ fn main() {
     rt.frame(0.0);
     rt.pointer_move(VIEW.0 / 2.0, VIEW.1 / 2.0);
     if start > 0.0 {
-        rt.update(move |_, tx| tx.scroll_to("list", 0.0, start as f32));
+        rt.update(move |_, tx| tx.scroll_to_instant("list", 0.0, start as f32));
         for _ in 0..30 {
             rt.frame(dt);
         }
@@ -73,8 +75,9 @@ fn main() {
                 4 | 8 => GesturePhase::Ended,
                 _ => GesturePhase::Moved,
             };
+            let dx = e["dx"].as_f64().unwrap_or(0.0) as f32;
             let dy = e["dy"].as_f64().unwrap_or(0.0) as f32;
-            rt.wheel_event(WheelEvent::new(0.0, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true));
+            rt.wheel_event(WheelEvent::new(dx, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true));
         }
         rt.frame(dt);
         samples.push([t, offset(&rt)]);

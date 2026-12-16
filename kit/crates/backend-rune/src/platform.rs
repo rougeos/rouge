@@ -202,17 +202,31 @@ pub(crate) mod macos {
 /// The framework's own scrolling physics, fitted to classic macOS (AppKit's `NSScrollView`):
 /// the model WebKit published for it (`ScrollAnimatorMac.mm`, 2011: a stretch proportional to the
 /// overscroll, and a return `(x0 + 0.31 v0 t) e^(-12.5 t)` that starts at once and never
-/// overshoots), with the stretch and the momentum deceleration measured against AppKit traces
-/// recorded in a macOS virtual machine (kit/docs/backend.md, "Scrolling physics").
-fn classic_scrolling() -> rune::ScrollPhysics {
+/// overshoots), with the stretch, the return's rate and the momentum deceleration measured
+/// against an NSScrollView in a macOS virtual machine fed the same gestures (kit/docs/scrolling.md;
+/// the replay fixtures in tests/data/scroll and the scroll-replay check hold them).
+pub(crate) fn classic_scrolling() -> rune::ScrollPhysics {
     let mut p = rune::ScrollPhysics::APPKIT;
     p.rubber_coeff = CLASSIC_STRETCH;
+    p.rubber_dim = CLASSIC_STRETCH_LIMIT;
     p.momentum_decay = CLASSIC_DECAY;
+    p.rebound_rate = CLASSIC_RETURN_RATE;
     p
 }
 
-/// Fraction of the overscroll shown while dragging past an end (measured: AppKit shows 17 pt of
-/// stretch for 240 pt of finger travel, 33 for 480; WebKit's published constant is 1/20).
-const CLASSIC_STRETCH: f64 = 0.069;
-/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift.
+/// The stretch while dragging past an end: `c x / (1 + c x / D)` for `x` points of finger travel
+/// past it. AppKit draws, in whole points, 9 for 120 pt (tests/data/scroll/regrab-bounce.json),
+/// 17 for 240 (drag-past-top.json) and 33 for 480 (an earlier trace): c 0.077 to 0.082 with D
+/// 200 to 450 fit all three, and no straight line does (WebKit's published c is 1/20).
+const CLASSIC_STRETCH: f64 = 0.079;
+const CLASSIC_STRETCH_LIMIT: f64 = 290.0;
+/// The return to the edge after the fingers lift past it, `x0 e^(-rate t)` (WebKit's model, which
+/// starts moving at once). Measured against an NSScrollView released 17 and 9 points past its
+/// top (tests/data/scroll), with its drawing 20 ms behind its events (measured on a drag) and its
+/// offsets in whole points: every frame fits rates 11 to 11.75, none fits WebKit's 12.5, and no
+/// return from rest fits at any rate.
+const CLASSIC_RETURN_RATE: f64 = 11.25;
+/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. Fitted to
+/// synthetic momentum, not yet to the system's own: to be refitted from recordings of a real
+/// trackpad (docs/scrolling.md).
 const CLASSIC_DECAY: f32 = 4.0;
