@@ -628,12 +628,21 @@ def t_motion():
         # class notwithstanding (D62: no entrance motion on list rows by default).
         a.inspect.call("scroll", id="tlist", y=0)
         ins.idle(3)
+        # (`target` leaves out the list's scroll offset, which the renderer's scroll anchoring
+        # changes when a row is inserted above the visible ones; so the row is judged by being
+        # drawn whole at first sight and never moving after.)
         a.action("t-insert")
-        t0, seen = time.time(), None
-        while time.time() - t0 < 1.0 and seen is None:
-            seen = drawn("t--2001").get("t--2001")
-        check("motion.template-insert-lands", seen is not None and seen["opacity"] == 1 and not seen["moving"] and seen["bounds"] == seen["target"],
-              {"first_drawn": seen})
+        t0, frames = time.time(), []
+        while time.time() - t0 < 0.8:
+            d = drawn("t--2001", "t-0")
+            if d.get("t--2001"):
+                frames.append(d)
+        ins.idle(3)
+        end = drawn("t--2001", "t-0")
+        still = all(f[k]["bounds"] == end[k]["bounds"] for f in frames for k in ("t--2001", "t-0") if f.get(k) and end.get(k))
+        whole = all(f["t--2001"]["opacity"] == 1 and f["t--2001"]["scale"] == 1 for f in frames)
+        check("motion.template-insert-lands", len(frames) > 0 and still and whole,
+              {"samples": len(frames), "first": frames[0] if frames else None, "end": end})
     finally:
         a.stop()
 

@@ -93,6 +93,9 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let rows = col()
         .w_full()
         .growth(rune::GrowthSpec::default())
+        // The rows' container lands at once in every commit (D62): without it the renderer's
+        // default spring moves the rows when a change of data animates.
+        .motion(rune::Spring::NONE)
         .virtual_rows(
             count,
             est,
@@ -110,7 +113,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                         crate::rows::row_root();
                         build(h, c, &inh, env, None)
                     }
-                    None => row(h, id, i, &inh, env).unwrap_or_else(|| el().h(est).w_full()),
+                    None => row(h, id, i, &inh, env).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
                 }
             },
         )

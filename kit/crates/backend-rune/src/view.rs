@@ -209,6 +209,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let list = col()
                 .w_full()
                 .growth(rune::GrowthSpec::default())
+                // The rows' container lands at once in every commit (D62): without it the renderer's
+                // default spring moves the rows when a change of data animates.
+                .motion(rune::Spring::NONE)
                 .virtual_rows(
                     count,
                     est,
