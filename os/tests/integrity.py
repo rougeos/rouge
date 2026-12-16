@@ -884,7 +884,7 @@ def sleep_once(v, seconds, timeout):
         how = "clock alarm"
     except vmtest.Timeout:
         v.send("\n")
-        v.run("true", timeout=60)
+        _, out = v.run("true", timeout=60)
         rc, how = None, "a key on the serial console (the clock alarm did not wake it)"
     return rc, out, how, time.time() - t0
 
@@ -915,7 +915,7 @@ def t_sleep_normal():
     stats_ok = a[0] - b[0] == 3 and a[1] == b[1]
     wd_ok = sv.get("enabled") and sv.get("timeout") == 60 if A.kernel == "rouge" else True
     ok = ok and stats_ok and "DPM device timeout" not in pm and wd_ok
-    record("S1", "Sleep and wake (s2idle, clock alarm) with the suspend watchdog on", crit, ok,
+    record("S1", "Sleep and wake (s2idle) with the suspend watchdog on", crit, ok,
            f"{st}\nsuspend_stats success/fail before: {before}; after: {after}\n" + "\n".join(cycles) + f"\nkernel:\n{pm}")
 
 
