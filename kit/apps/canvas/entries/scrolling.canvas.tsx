@@ -8,7 +8,7 @@ import { request } from "@rouge-kit/react";
 import { memo, useCallback, useEffect } from "react";
 
 // Long enough for a flick to glide and reach an end; short enough to open at once.
-const ROWS = Array.from({ length: 100 }, (_, i) => i);
+const ROWS = Array.from({ length: 60 }, (_, i) => i);
 
 const Rows = memo(function Rows() {
   return (
