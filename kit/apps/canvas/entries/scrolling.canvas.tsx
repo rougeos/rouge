@@ -27,11 +27,14 @@ const Rows = memo(function Rows() {
   );
 });
 
-function List({ title, mode }: { title: string; mode: Mode }) {
+function List({ title, about, mode }: { title: string; about: string; mode: Mode }) {
   const onHover = useCallback((on: boolean) => { if (on) request({ op: "scrolling", mode }); }, [mode]);
   return (
     <view className="flex flex-col grow min-w-0 h-full gap-1">
-      <text className="text-xs font-medium text-secondary px-1">{title}</text>
+      <view className="flex flex-col px-1 gap-0.5">
+        <text className="text-xs font-semibold text-primary">{title}</text>
+        <text className="text-xs text-secondary">{about}</text>
+      </view>
       <view onHoverChange={onHover} className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
         <scroll testID={`scroll-${mode}`} className="grow min-h-0">
           <Rows />
@@ -98,9 +101,9 @@ export const Compare = entry("Scrolling: compare", () => {
   useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);
   return (
     <view className="flex flex-row w-full h-full gap-4 p-4">
-      <List title="Ours" mode="own" />
-      <List title="The platform's glide, our edges" mode="system-glide" />
-      <List title="The platform's" mode="platform" />
+      <List title="A: all ours" about="After you lift, our own math glides the list and bounces it at the ends. What Linux will get." mode="own" />
+      <List title="B: macOS glide, our bounce" about="After you lift, macOS glides the list, as in any Mac app. Our math only bounces it at the ends." mode="system-glide" />
+      <List title="C: all macOS" about="After you lift, macOS glides the list. It stops dead at the ends, with no bounce." mode="platform" />
     </view>
   );
 }, { group: "Scrolling" });
