@@ -9,6 +9,10 @@
 //!
 //! `docs/backend.md` describes the boundary with the core.
 
+// The surface registry's `Sync` check walks the renderer's GPU types on Linux, deeper than the
+// default limit of 128.
+#![recursion_limit = "256"]
+
 mod icons;
 mod inspect;
 mod live;
