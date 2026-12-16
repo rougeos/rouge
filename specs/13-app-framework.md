@@ -230,9 +230,9 @@ In the OS image the framework is a BuildStream element like everything else of o
 | Sync | | All of it |
 | Developer tools | The Chrome developer tools | |
 
-**Where that leaves the choice (Q84):** by the owner's rule the browser goes to our own embedding unless a short proof finds that extensions work fully with off-screen views in the Embedded Framework after all. The web view for ordinary apps (a sign-in page, documentation) needs none of the browser's extras and could use either.
+**Decided (D69, third refinement):** the browser is built on our own embedding of Chromium ("I'm fine with option 4"); the untested workaround in the Embedded Framework is not pursued. The web view for ordinary apps (a sign-in page, documentation) needs none of the browser's extras; whether it uses the same embedding or the Embedded Framework is open. Protected media is set aside for now by the owner.
 
-**The first proof,** a day or two: (1) the blocking check above, extensions under an off-screen view; if it fails, size the embedding on the `chrome/` layer; (2) Widevine's software level under off-screen rendering on Linux, with Netflix, and the resolution it negotiates; (3) the frame path on a real GPU: latency, the per-frame copy, 60 and 120 fps, resizing, fractional scaling; (4) memory and start-up of the second to tenth view (a small page cost 27 to 28 MB and about 75 ms in the shared-engine measurements).
+**The first proof (started 2026-12-15):** the part every path shares, frames from Chromium drawn by our renderer as an element of our own scene: a new element in the renderer for a texture produced by another process, a `WebView` element in the framework over it, with clipping, rounded corners, our interface drawn above it, resizing and input passed across; measured for latency and the cost of the per-frame copy, and for what each further view costs in memory and start-up. The Embedded Framework's off-screen mode stands in as the source of frames, since it hands over the same kind of shared texture that our own embedding will.
 
 **Where "no compromise" meets a limit we do not control:** 4K from Netflix. On Linux no browser gets it; on Windows it would need the protected video shown as a system overlay above our window, outside our scene, for that one element; on macOS only Safari gets it. This is the same question as Q143 (D145).
 

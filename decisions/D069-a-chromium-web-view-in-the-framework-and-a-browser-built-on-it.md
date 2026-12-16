@@ -67,6 +67,10 @@ The desk study then found that the stock Embedded Framework does not provide Chr
 
 One limit is not ours to remove: the resolution streaming services grant. Netflix serves Linux browsers 1080p at most, and its 4K path on Windows cannot pass through a texture (spec 13, section 14; D145 and Q143).
 
+## Refinement, 2026-12-15: the browser is built on our own embedding
+
+Shown the desk study's finding, the owner: "I'm fine with option 4." The browser is built on our own embedding of Chromium, without first testing whether the Embedded Framework could be made to work. Protected-media signing and licensing are set aside for now ("Widevine: table for now"). The first thing to prove is the part every path shares: "let's make sure we can draw frames in Rune coming from Chromium."
+
 ## Supersedes and superseded by
 
 Nothing. Does not change D58: apps are still drawn by the native renderer.
