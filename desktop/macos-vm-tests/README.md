@@ -121,9 +121,9 @@ On this paravirtual GPU, both frameworks hold about 60 fps for animation with ba
 
 - **React on Rune**: an edit is on screen in 50–100 ms, with state kept for class and handler
   edits.
-- **Native Shell (`nsh dev`)**: it rebuilt every edit in 7–16 ms and reported "1 device", but the
-  running window never showed the edit. Whether the edit shows after a remount could not be
-  checked: the screen locked again first. The command to run it is in "Left to run" below.
+- **Native Shell (`nsh dev`)**: it rebuilt every edit in 5–16 ms and reported "1 device", but the
+  running window never showed the edit. It did not show after a remount either (switching tabs
+  away and back), nor when the edit was in the root `App.tsx` (three runs each).
 
 ## Steps and evidence
 
@@ -132,11 +132,11 @@ On this paravirtual GPU, both frameworks hold about 60 fps for animation with ba
 | 0. Set up and build | Done. Build times on the VM with 6 jobs: our tools 13 s, Rune workspace 191 s, Native Shell 286 s (and `nsh dev` built its SQLite crate again in 70 s), React 127 s, AppKit reference 17 s. | `dev/vm-setup.sh`, `dev/vm-env.sh` |
 | 1. Outside accessibility tree | Done for all five apps | `results/ax-outside/` |
 | 2. VoiceOver | Done: fixed route plus interaction sequences, five apps | `results/voiceover/vo/*/sheet-*.jpg` (route), `results/voiceover/vo-seq/s1,s2/*/` (sequences) |
-| 3. Keyboard and text | Done. Two gaps: the hosted `NSTextView`'s editing keys were not run, and emoji insertion could not be automated. | `results/keyboard/`, `results/text/`, `results/ime/`, `results/ime2/` |
+| 3. Keyboard and text | Done. One gap: emoji insertion could not be automated. | `results/keyboard/`, `results/text/`, `results/ime/`, `results/ime2/` |
 | 4. Scrolling | Done: three gestures × four apps × three runs, plus a wheel notch, Page Down, arrow keys and the nested list | `results/scroll/` (SVG plots, `summary.md`), `results/scroll-rune/`, `results/nested/` |
 | 5. Frame rates and CPU | Done | `results/perf/perf.jsonl`, `results/perf/perf2.jsonl` |
 | 6. Hosted fields, re-checked visibly | Done | `results/hosted/` |
-| 7. Hot reload | React done. NSH measured; the remount follow-up was not run (screen locked). | `results/hmr/` |
+| 7. Hot reload | Done, including the NSH remount follow-up | `results/hmr/` |
 
 How VoiceOver's speech was read: its AppleScript interface would have needed the "Allow VoiceOver
 to be controlled with AppleScript" setting, which is a security setting, so it was not used.
@@ -267,24 +267,28 @@ removed again. The running apps picked the change up when relaunched.
 
 ### Editing keys
 
-All results are [keys] [outside], in `results/text/editing.txt` and `editing-2.txt`. The text
-"hello brave world" was typed, then each key below was pressed.
+All results are [keys] [outside], in `results/text/editing.txt`, `editing-2.txt` and
+`editing-3.txt` (the hosted `NSTextView`). The text "hello brave world" was typed, then each key
+below was pressed.
 
-| Key or action | Rune (single and multi) | Hosted `NSTextField` | React | NSH (single and multi) | AppKit |
+| Key or action | Rune (single and multi) | Hosted `NSTextField` and `NSTextView` | React | NSH (single and multi) | AppKit |
 | --- | --- | --- | --- | --- | --- |
 | Typing | ok | ok | ok | ok (the multi-line field capitalises "Hello") | ok |
 | Shift+Left ×3 | ok | ok | ok | ok | ok |
 | Option+Left from a selection | **14 (stays at the selection start)** | 12 (word start) | **14** | 12 | 12 |
 | Command+Left, Option+Shift+Right | ok | ok | ok | ok | ok |
 | Copy, Command+Right, paste | **pastes at 5: Command+Right with a selection goes to the selection end** | correct | **same bug** | correct | correct |
-| Undo and redo | ok | **Command-Z does nothing** | ok | ok | no Edit menu in the reference, so nothing |
-| Cut a word, undo the cut | ok | cut ok, **undo does nothing** | ok | ok | no Edit menu |
-| Return in the multi-line field | **inserts nothing** ("line oneline two") | not run | — | new line | new line |
-| Down from the start of the multi-line field | goes to the end of the text | not run | — | goes to line 2 | goes to line 2 |
+| Undo and redo | ok | **Command-Z does nothing (both views)** | ok | ok | no Edit menu in the reference, so nothing |
+| Cut a word, undo the cut | ok | cut ok, **undo does nothing (both views)** | ok | ok | no Edit menu |
+| Return in the multi-line field | **inserts nothing** ("line oneline two") | `NSTextView`: new line | — | new line | new line |
+| Down from the start of the multi-line field | goes to the end of the text | `NSTextView`: goes to line 2 | — | goes to line 2 | goes to line 2 |
 | Secure field, secure input on | yes | yes | — | yes | yes |
 
-The hosted `NSTextView` was not run. Its row label did not match the filter of the second pass,
-and the screen locked before the third pass.
+The hosted `NSTextView` behaves like the AppKit reference for movement, selection, Return and
+copy/cut/paste. Like the hosted `NSTextField`, it has **no undo**. Undo is therefore missing for
+every hosted text view in Rune. AppKit's undo needs the window or responder chain to provide an
+undo manager and route Command-Z through an Edit menu, and in Rune that path appears absent
+[keys, cause not checked].
 
 ### Input methods, accents, emoji and the context menu
 
@@ -453,10 +457,19 @@ polling the accessibility tree every 4 ms. Three runs of each edit. Results are 
 The worker's own save-to-frame figure could not be read from React's log; the figures above
 include the accessibility polling.
 
-For Native Shell, the follow-up (`dev/hmr_nsh_remount.py`) would check whether the edit shows
-after a remount: switch tabs, or edit the root `App.tsx`. It was not run, because the screen was
-locked again. Until it runs, "NSH hot reload does not update this window" is an observation from
-one setup, not a conclusion.
+**Native Shell remount follow-up** (`dev/hmr_nsh_remount.py`, `results/hmr/nsh-remount.json`):
+three runs of each edit, with a fresh `nsh dev` session.
+
+- Edit the Basics card title: not visible after 3 s, and not visible after switching to Tasks and
+  back.
+- Edit a tab's accessibility label in the root `App.tsx`: same result.
+
+In every run `nsh dev` printed "rebuilt App.tsx (5–7 ms), 1 device", so the build and the device
+connection were there. The window still kept the code it was launched with.
+
+So, in this setup, `nsh dev` on macOS did not update the running window at all. The cause was not
+investigated. It could be a defect in Native Shell 0.9.0's macOS host, or a mismatch in how the
+spike's demo is launched under `nsh dev`.
 
 ## Bugs found, with repro
 
@@ -492,7 +505,8 @@ Rune (and React, which shares the text engine):
     leaves "New task".
 12. **Hosted controls are read as "(none)"** at their place in the order, and listed at the end of
     the tree.
-13. **The hosted `NSTextField` has no undo**: Command-Z does nothing after typing or cutting.
+13. **Hosted `NSTextField` and `NSTextView` have no undo**: Command-Z does nothing after typing
+    or cutting.
 14. **A hosted field's value set from outside** does not reach the shared Rune state.
 15. **The hosted field's accessibility frame lags one change behind.**
 16. **Japanese in the hosted `NSTextField` comes out garbled**: "g　おnおhいn".
@@ -512,8 +526,10 @@ Native Shell:
 22. **Tab labels are spoken lowercase** ("basics, tab") with no position.
 23. **Tab moves through controls even with Full Keyboard Access off**, and draws no focus ring on
     the tab buttons.
-24. **`nsh dev` edits do not appear in the running window.** This was seen in one setup, and the
-    follow-up is pending.
+24. **`nsh dev` edits do not appear in the running window**, not even after a remount or for an
+    edit to the root `App.tsx`. Each rebuild is reported to "1 device".
+    - Repro: `nsh dev` on the spike's `app/`. Edit the Counter card's title in `src/basics.tsx`,
+      then switch tabs away and back. The title is unchanged.
 
 ## Settings changed and restored
 
@@ -528,6 +544,7 @@ These are from `results/settings/changes.log`; the baseline is in `results/setti
 | during the editing tests | clipboard | saved before and restored after |
 | 14:21 | removed an empty `~/.rustup` folder that our Rust set-up had created | — |
 | 16:54 | removed `~/Library/Caches/vmt`, a system ML cache made when our tool tried text recognition | — |
+| 17:30–17:32 | the two follow-ups: the demo source was edited for hot reload, and the clipboard was used for the editing test | the source was restored with `git checkout` (verified clean), and the clipboard was restored |
 
 Nothing else was changed:
 
@@ -545,25 +562,11 @@ Nothing else was changed:
 - **Pinyin in fields backed by AppKit text**: it did not engage, even in the AppKit reference. This
   is an automation limit, not a result.
 - **Emoji insertion**: the picker opened, but search plus Return did not insert.
-- **Hosted `NSTextView` editing keys**: not run (see "Left to run").
-- **Native Shell hot reload after a remount**: not run (see "Left to run").
 - **A real trackpad and real GPUs**: the scroll curves come from synthetic phased events, and the
   frame rates from a paravirtual GPU.
 
-## Left to run
-
-The screen locked again at about 16:37. Both pending items are in one script that is already in
-the VM. Run it once the screen is unlocked; it checks the lock before each step:
-
-```
-rex -S <the VM> run -s rouge-test --wait --keep-open --focus=false --label rest --json -- \
-  sh -c 'cd ~/rouge-test && bin/bg logs/chain2d.log dev/chain2-d.sh hmr-nsh2 text3'
-```
-
-Results land in:
-
-- `~/rouge-test/results/hmr/nsh-remount.json`;
-- `~/rouge-test/results/text/editing-3.txt`.
+The two follow-ups that were left pending when the screen locked (the hosted `NSTextView` editing
+keys and the Native Shell remount) ran at 17:30, after the screen was unlocked again.
 
 ## What is left in the VM
 

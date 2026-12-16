@@ -1,0 +1,46 @@
+{
+ "runs": [
+  {
+   "edit": "basics card title",
+   "run": 0,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  },
+  {
+   "edit": "basics card title",
+   "run": 1,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  },
+  {
+   "edit": "basics card title",
+   "run": 2,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  },
+  {
+   "edit": "root tab label",
+   "run": 0,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  },
+  {
+   "edit": "root tab label",
+   "run": 1,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  },
+  {
+   "edit": "root tab label",
+   "run": 2,
+   "seen_without_remount": false,
+   "seen_after_tab_switch": false,
+   "ms_to_seen": null
+  }
+ ]
+}
