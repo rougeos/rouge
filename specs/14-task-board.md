@@ -13,7 +13,7 @@ A folder of task files, one per piece of work, that every agent keeps current, a
 
 ## The file
 
-`tasks/T<number>-<short-slug>.md`, for example `tasks/T012-scroll-bar-insets.md`. Numbers are given out in order by `tools/task new` and never reused.
+`tasks/T<number>-<short-slug>.md`, for example `tasks/T012-scroll-bar-insets.md`. Numbers have at least three digits (`T001`), are given out by `tools/task new` as the highest in the folder plus one, and are not reused.
 
 ```markdown
 ---
@@ -77,8 +77,12 @@ tools/task unblock T012
 tools/task check T012 2                          # ticks the second item of "Done when"
 tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result
 tools/task list [--status in-progress]
-tools/task path                                  # the folder it writes to
+tools/task show T012                             # the file as it is
+tools/task path [T012]                           # the folder it writes to, or a task's file
+tools/task validate                              # every file in the folder against this spec
 ```
+
+`new` takes the goal from `--goal` or standard input and `--done-when "item"` any number of times; `start` and `unblock` take `--note`; `done` is refused without `--by orchestrator` (a guard against habit, since only the orchestrator marks a task done). `--dir PATH` or `TASKS_DIR` points it at another folder, for tests and fixtures. Its tests: `python3 tools/task_test.py`.
 
 It finds the main checkout (the first entry of `git worktree list`), writes there, gives out the next number without two agents ever getting the same one, and replaces a file in one step so that a watcher never reads half of it.
 
