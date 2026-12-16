@@ -96,8 +96,9 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["f", id]`, `["b"]` | Focus a node; clear focus. |
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
+| `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
 
-### Shared styles
+### Shared styles and glyphs
 
 Many elements carry the same resolved style (every button of a size, every switch). An
 interface may send each distinct style once, as `["st", id, style]`, and give elements
@@ -111,6 +112,10 @@ that defined it: a style whose content changes (a theme saved, a hot update) get
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
 (`tlist`) keep their styles inline.
+
+An icon's glyph is shared the same way, with its own ids: `["gl", id, glyph]` defines it, and
+the icon carries `"gls": id` instead of `"glyph": glyph` (the same path data is otherwise sent
+once for every icon that shows it).
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others

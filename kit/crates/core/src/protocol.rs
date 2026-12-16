@@ -157,9 +157,9 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
     decode_batch_with(&mut StyleTable::default(), s)
 }
 
-/// Decodes one batch of an interface whose shared styles are in `styles`: its `st` ops define
-/// styles there, and the `tws` ids of its elements are replaced by the styles they name
-/// ([`crate::styles`]).
+/// Decodes one batch of an interface whose shared styles and glyphs are in `styles`: its `st` and
+/// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
+/// they name ([`crate::styles`]).
 pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
     let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
@@ -176,6 +176,11 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "st" => {
                 let id = a.get(1).and_then(Value::as_u64).ok_or("st: expected a style id")?;
                 styles.define(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
+            "gl" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("gl: expected a glyph id")?;
+                styles.define_glyph(id, a.get(2).cloned().unwrap_or(Value::Null));
                 continue;
             }
             "c" => {

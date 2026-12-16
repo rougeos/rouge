@@ -157,7 +157,7 @@ const EV: [string, number][] = [
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048],
 ];
 
-/** `share`: send the style as a shared style id (`tws`, below); templates keep it inline. */
+/** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
 export function toWire(type: string, p: Props, share = false): Props {
   const w: Props = {};
   let ev = 0;
@@ -204,7 +204,10 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.autoFocus) w.autofocus = true;
   }
   if (type === "icon") {
-    if (p.glyph) w.glyph = p.glyph;
+    if (p.glyph) {
+      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      else w.glyph = p.glyph;
+    }
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
@@ -223,29 +226,33 @@ export function toWire(type: string, p: Props, share = false): Props {
   return w;
 }
 
-// Shared styles (docs/protocol.md, "Shared styles"): each distinct resolved style is sent once,
+// Shared styles (docs/protocol.md, "Shared styles and glyphs"): each distinct resolved style is sent once,
 // as ["st", id, tw], in the batch that first uses it and ahead of that element; elements carry
 // `tws: id`. An id names one content for the life of this thread: a style whose content changes
 // (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
 // inline (they are sent once per list anyway).
-const styleOf = new WeakMap<object, number>();
-const styleIds = new Map<string, number>();
-let nextStyle = 1;
-
-function styleId(tw: object): number {
-  let id = styleOf.get(tw);
-  if (id === undefined) {
-    const json = JSON.stringify(tw);
-    id = styleIds.get(json);
+// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+function sharer(op: string): (value: object) => number {
+  const byObject = new WeakMap<object, number>();
+  const byJson = new Map<string, number>();
+  let next = 1;
+  return (value) => {
+    let id = byObject.get(value);
     if (id === undefined) {
-      id = nextStyle++;
-      styleIds.set(json, id);
-      ops.push(["st", id, tw]);
+      const json = JSON.stringify(value);
+      id = byJson.get(json);
+      if (id === undefined) {
+        id = next++;
+        byJson.set(json, id);
+        ops.push([op, id, value]);
+      }
+      byObject.set(value, id);
     }
-    styleOf.set(tw, id);
-  }
-  return id;
+    return id;
+  };
 }
+const styleId = sharer("st");
+const glyphId = sharer("gl");
 
 // One `src` object per pair of places, so an update compares it by identity, not as JSON.
 const srcs = new Map<unknown, Map<unknown, Props>>();

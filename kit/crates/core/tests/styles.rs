@@ -1,4 +1,5 @@
-//! Shared styles on the wire (`st` and `tws`, docs/protocol.md "Shared styles").
+//! Shared styles and glyphs on the wire (`st` and `tws`, `gl` and `gls`; docs/protocol.md,
+//! "Shared styles and glyphs").
 
 use kit_core::protocol::{Op, decode_batch, decode_batch_with};
 use kit_core::styles::StyleTable;
@@ -83,4 +84,32 @@ fn an_undefined_id_refuses_the_batch() {
     assert!(e.contains("expected a style id"), "{e}");
     // Defined after its use in the batch: refused too (definitions travel ahead).
     assert!(decode_batch(&json!({"ops": [["c", 1, "view", {"tws": 1}], ["st", 1, {}]]}).to_string()).is_err());
+}
+
+#[test]
+fn an_icon_gets_the_glyph_its_id_names() {
+    // Glyphs are shared like styles: `gl` defines one, `gls` refers to it, and what reaches the
+    // tree is the glyph itself.
+    let mut t = Tree::default();
+    let mut styles = StyleTable::default();
+    let folder = json!({"v": 24, "o": "M3 7h18", "f": "M3 7h18v12H3z"});
+    apply(&mut t, &mut styles, json!([
+        ["gl", 1, folder],
+        ["c", 1, "icon", {"gls": 1, "stroke": 1.75}], ["a", 0, 1, 0],
+        ["c", 2, "icon", {"gls": 1, "filled": true}], ["a", 0, 2, 1],
+    ]));
+    assert_eq!(styles.glyph_count(), 1);
+    for id in [1, 2] {
+        assert_eq!(t.nodes[&id].props.glyph.as_ref().map(|g| g.o.as_str()), Some("M3 7h18"));
+        assert!(!t.nodes[&id].raw.contains_key("gls"));
+    }
+    // An id defined again reaches only the elements that use it afterwards; a null id removes it.
+    drop(styles);
+    let mut styles = StyleTable::default();
+    apply(&mut t, &mut styles, json!([["gl", 1, {"v": 24, "o": "M6 2h9"}], ["u", 2, {"gls": 1}], ["u", 1, {"gls": null}]]));
+    assert_eq!(t.nodes[&2].props.glyph.as_ref().map(|g| g.o.as_str()), Some("M6 2h9"));
+    assert!(t.nodes[&1].props.glyph.is_none());
+    // An undefined glyph refuses the batch.
+    let e = decode_batch(&json!({"ops": [["c", 3, "icon", {"gls": 9}]]}).to_string()).unwrap_err();
+    assert!(e.contains("glyph 9 is not defined"), "{e}");
 }
