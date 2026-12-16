@@ -1159,11 +1159,79 @@ def t_scroll_replay():
             "aligned_ms": round(best[2] * 1000)})
 
 
-TESTS = {"scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_sidebar():
+    """Scrolling the canvas's sidebar with the pointer resting on its rows (the owner's report of
+    missed frames): two flings of the entry list, down and back, in dev mode on kit/. Scrolling
+    is the drawing thread's alone: no event reaches JavaScript and no batch comes back while the
+    list moves (KIT_TRACE's trace-in and trace-batch lines). Frames drawn against due at 60 Hz
+    (the inspect frame counter, read every 5 ms) are reported, not required: they depend on the
+    machine (the Linux build machine paints on the CPU; the macOS test VM missed 0 to 2 of about
+    125 per fling, idle or loaded)."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "sidebar")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    sock = os.path.join(run, "inspect.sock")
+    env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"))
+    logp = os.path.join(run, "canvas.log")
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", kit],
+                         cwd=kit, env=env, stdout=open(logp, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+
+    class A:  # what kitapp.centre needs
+        pass
+    a = A(); a.p = p
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+    try:
+        tree = None
+        for _ in range(600):
+            try:
+                tree = call("tree").get("ok")
+                if tree and re.search(r"\d+ of \d+ entries", json.dumps(tree)):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        list_node = find(tree, "canvas-list")
+        o = window_rect(p.pid)
+        b = list_node["bounds"]
+        x, y = o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
+        pointer("move", int(x), int(y))
+        time.sleep(1.0)
+        before = open(logp).read().count("\n")
+        samples, late, flings = [], [], []
+        for px in (20, -20):
+            t0 = time.time()
+            pointer("swipe", px, 6, 8)
+            s = []
+            while time.time() - t0 < 2.5:
+                s.append((time.time(), call("frames")["ok"]))
+                time.sleep(0.005)
+            # The motion: from the first frame after the swipe to the last one.
+            moving = [s[i] for i in range(1, len(s)) if s[i][1] != s[i - 1][1]]
+            if len(moving) < 2:
+                flings.append({"frames": len(moving)}); continue
+            span = moving[-1][0] - moving[0][0]
+            drawn = moving[-1][1] - moving[0][1]
+            due = round(span * 60)
+            gaps = [moving[i][0] - moving[i - 1][0] for i in range(1, len(moving))]
+            flings.append({"drawn": drawn, "due": due, "ms": round(span * 1000), "longest_gap_ms": round(max(gaps) * 1000, 1)})
+            time.sleep(0.5)
+        lines = open(logp).read().splitlines()[before:]
+        js = [l for l in lines if '"trace-in"' in l or '"trace-batch"' in l]
+        ok = all(f.get("drawn", 0) >= 10 for f in flings) and not js
+        check("canvas.sidebar-scroll", ok, {"flings": flings, "javascript": js[:5], "load": loadavg()})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
+TESTS = {"sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,scroll-replay,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,redraw,sidebar,scroll-replay,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

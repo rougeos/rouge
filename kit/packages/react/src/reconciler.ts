@@ -134,6 +134,8 @@ function flush(force = false) {
       ops: ops.length, bytes: batch.length,
     };
     presentedWaiters.set(s, (ms) => log(JSON.stringify({ ...line, presentedMs: ms, totalMs: ms - e.at })));
+  } else if (tracing) {
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
   }
   stats.commits++;
   stats.ops += ops.length;
@@ -292,6 +294,9 @@ function dispatch(json: string) {
   }
   if (m.t === "closed") process.exit(0);
   if (m.t === "error") return log("[react] host error:", m.message);
+  // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
+  // that must not reach it (scrolling) to none.
+  if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
   if (m.t === "key") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
