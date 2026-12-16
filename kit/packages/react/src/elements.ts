@@ -156,6 +156,18 @@ export interface VListProps extends BaseProps {
   count: number;
   estimate: number;
   onRange?: (first: number, last: number) => void;
+  /** A frame is waiting for these rows (`last` exclusive): render them now. Falls back to `onRange`. */
+  onRows?: (first: number, last: number) => void;
+}
+
+/** A list whose rows the core builds from a template; use <TemplateList> rather than this. */
+export interface TListProps extends BaseProps {
+  template: object;
+  keyField?: string;
+  items: readonly unknown[];
+  estimate: number;
+  onRange?: (first: number, last: number) => void;
+  onRowAction?: (key: string, action: number) => void;
 }
 
 /** A picture another producer draws and replaces over time (a web view's page): `source` names it. */
@@ -171,4 +183,5 @@ export interface Intrinsics {
   scroll: ScrollProps;
   vlist: VListProps;
   icon: IconProps;
+  tlist: TListProps;
 }

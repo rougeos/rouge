@@ -20,6 +20,8 @@ mod motion;
 mod paint;
 mod platform;
 pub mod surface;
+mod rows;
+mod template;
 mod view;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -52,6 +54,7 @@ fn set_start(s: Start) {
 }
 
 pub(crate) fn emit(e: Event) {
+    let e = template::translate(e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
         s(e)
@@ -145,7 +148,8 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
-    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w));
+    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs).
+    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(rows::frame_encoded);
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -213,7 +217,19 @@ impl Backend for RuneBackend {
 
     fn submit(&self, batch: Batch) -> Result<(), String> {
         let h = HANDLE.get().ok_or("not running")?;
-        h.update_if(move |host, tx| host.apply_batch(batch, tx));
+        // The batch is also kept where a frame waiting for rows can read it before it is
+        // applied (rows.rs); it leaves that queue just before it is applied.
+        rows::note_submit(&batch);
+        let seq = batch.seq;
+        let b = Arc::new(batch);
+        rows::submitted(b.clone());
+        h.update_if(move |host, tx| {
+            rows::applying(seq);
+            let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
+            let changed = host.apply_batch(batch, tx);
+            rows::applied(seq);
+            changed
+        });
         Ok(())
     }
 

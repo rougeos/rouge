@@ -127,6 +127,23 @@ impl Inspector for RuneInspector {
         Ok(())
     }
 
+    fn lists(&self, record: Option<bool>) -> Result<Value, String> {
+        Ok(crate::rows::report(record))
+    }
+
+    fn scroll(&self, id: &str, y: f32, glide_ms: Option<f32>) -> Result<(), String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let key = id.to_string();
+        h.update_if(move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
+            match glide_ms {
+                None => tx.scroll_to_instant(key, 0.0, y),
+                Some(ms) => tx.scroll_to_glide(key, 0.0, y, rune::ScrollGlide::new().spring(rune::Spring::new(ms / 1000.0, 0.0)).pre_jump(false)),
+            }
+            false
+        });
+        Ok(())
+    }
+
     fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
         // Rune writes snapshots only under the working or temporary directory; ours take any
         // path, so render to a temporary file and move it.

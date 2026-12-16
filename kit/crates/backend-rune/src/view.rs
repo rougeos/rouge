@@ -135,12 +135,12 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 }
 
 /// `flow`: the curve this node's size and place follow when it has none of its own.
-fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let Some(n) = h.tree.nodes.get(&id) else { return el() };
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
-    if n.inputs_below == 0 && n.kind != Kind::VList && n.kind != Kind::Surface {
+    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface) {
         let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
@@ -208,33 +208,35 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .virtual_rows(
                     count,
                     est,
-                    move |h: &Host, i| -> Cow<'_, str> {
-                        match h.tree.row(id, i) {
-                            Some(c) => Cow::Owned(format!("r{c}")),
-                            None => Cow::Owned(format!("p{id}-{i}")),
-                        }
-                    },
+                    move |h: &Host, i| -> Cow<'_, str> { Cow::Owned(crate::rows::key(h, id, i)) },
+                    // A row the core lacks is waited for, not drawn empty (D70; rows.rs).
                     move |h: &Host, i| match h.tree.row(id, i) {
-                        Some(c) => build(h, c, &inh3, env, None),
-                        // A row not supplied yet: an empty slot, which neither moves nor fades.
-                        None => el().h(est).w_full().motion(Spring::NONE).transition(rune::Transition::none()),
+                        Some(c) => {
+                            crate::rows::built(id, i, false);
+                            build(h, c, &inh3, env, None)
+                        }
+                        None => crate::rows::missing(h, id, i, count, est, &inh3, env),
                     },
                 )
                 .virtual_rows_version(n.ver);
+            let list_key = n.key.clone();
             col()
                 .scroll(ScrollSpec::default())
                 .min_h(0.0)
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
+                    crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
                     let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
                     if range.get() != (first, last) {
                         range.set((first, last));
+                        crate::rows::range_sent(id, first, last.min(count));
                         emit(Event::Range { id, first, last: last.min(count) });
                     }
                 })
                 .child(list)
         }
         Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
+        Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         Kind::Text | Kind::Raw => {
             let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
             paint::apply_text(e, &st, &inh2, dark)

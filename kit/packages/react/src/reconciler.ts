@@ -8,7 +8,7 @@ import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 type Props = Record<string, any>;
 type Op = unknown[];
 
-const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", icon: "icon" };
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", icon: "icon", tlist: "tlist" };
 
 export class HostNode {
   parent: HostNode | null = null;
@@ -72,13 +72,27 @@ export function instantly<T>(fn: () => T): T {
   }
 }
 
-function flush() {
-  if (ops.length === 0) return;
+// Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
+// them, even with no ops, so the waiting frame learns at once that nothing more is coming.
+let answering: number | undefined;
+// Diagnostics for list measurements (KIT_LIST_TRACE=1): when the range and rows events this batch
+// answers reached JavaScript, and when the commit began, as wall-clock milliseconds.
+const tracing = !!process.env.KIT_LIST_TRACE;
+let trace: { ranges: number[][]; rows: number[][]; commitStart?: number } | undefined;
+const wall = () => performance.timeOrigin + performance.now();
+
+function flush(force = false) {
+  if (ops.length === 0 && !(force && answering !== undefined)) return;
   seq++;
   const t0 = performance.now();
   const animate = committed && instantDepth === 0;
   committed = true;
-  const batch = JSON.stringify({ seq, notify: notifyNext, animate, ops });
+  const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
+  if (answering !== undefined) msg.answers = answering;
+  if (trace) msg.trace = { ...trace, flushed: wall() };
+  answering = undefined;
+  trace = undefined;
+  const batch = JSON.stringify(msg);
   notifyNext = false;
   host.apply(batch);
   const dt = performance.now() - t0;
@@ -102,7 +116,7 @@ const EV: [string, number][] = [
   ["onKeyDown", 512],
 ];
 
-function toWire(type: string, p: Props): Props {
+export function toWire(type: string, p: Props): Props {
   const w: Props = {};
   let ev = 0;
   for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
@@ -147,6 +161,10 @@ function toWire(type: string, p: Props): Props {
     if (p.filled) w.filled = true;
   }
   for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
+  if (type === "tlist") {
+    if (p.template) w.template = p.template;
+    if (p.keyField) w.key = String(p.keyField);
+  }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
@@ -246,10 +264,19 @@ function dispatch(json: string) {
     return;
   }
   const node = nodes.get(m.id);
-  if (!node) return;
+  if (!node) {
+    if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
+    return;
+  }
   const p = node.props;
   const prev = currentPriority;
   currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" ? ContinuousEventPriority : DiscreteEventPriority;
+  if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
+    // Nobody renders rows for this list: answer so the frame stops waiting.
+    answering = Math.max(answering ?? 0, m.req);
+    flush(true);
+    return;
+  }
   const t0 = performance.now();
   try {
     switch (m.t) {
@@ -275,7 +302,21 @@ function dispatch(json: string) {
       case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
-      case "range": instantly(() => p.onRange?.(m.first, m.last)); break;
+      case "row": p.onRowAction?.(m.key, m.action); break;
+      case "range":
+        if (tracing) (trace ??= { ranges: [], rows: [] }).ranges.push([m.first, m.last, wall()]);
+        instantly(() => p.onRange?.(m.first, m.last));
+        break;
+      case "rows": {
+        // A frame is waiting for these rows: render them now, synchronously and without
+        // motion, ahead of anything scheduled, and answer even if nothing changed (the rows
+        // may be in a batch in flight).
+        if (tracing) (trace ??= { ranges: [], rows: [] }).rows.push([m.req, m.first, m.last, wall()]);
+        answering = Math.max(answering ?? 0, m.req);
+        instantly(() => (p.onRows ?? p.onRange)?.(m.first, m.last));
+        flush(true);
+        break;
+      }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
       case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
     }
@@ -294,7 +335,7 @@ function dispatch(json: string) {
 
 function create(type: string, props: Props): HostNode {
   const kind = KINDS[type];
-  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist or icon)`);
+  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(nextId++, type, props);
   nodes.set(node.id, node);
   node.wire = toWire(type, props);
@@ -303,7 +344,21 @@ function create(type: string, props: Props): HostNode {
     node.nativeValue = props.value ?? props.defaultValue ?? "";
     if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
   }
+  if (type === "tlist") syncRecords(node, [], props.items ?? []);
   return node;
+}
+
+/** A template list's records go as a splice of what changed, compared by identity (rows of a
+ *  live query keep theirs while unchanged), never as a prop. */
+function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly unknown[]) {
+  if (prev === next) return;
+  let a = 0;
+  const n = Math.min(prev.length, next.length);
+  while (a < n && prev[a] === next[a]) a++;
+  let b = 0;
+  while (b < n - a && prev[prev.length - 1 - b] === next[next.length - 1 - b]) b++;
+  if (a === prev.length && a === next.length) return;
+  ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
 }
 
 function forget(n: Instance) {
@@ -341,7 +396,11 @@ const hostConfig: any = {
   getRootHostContext: () => ({}),
   getChildHostContext: (ctx: object) => ctx,
   getPublicInstance: (i: Instance) => i,
-  prepareForCommit: () => { commitStart = performance.now(); return null; },
+  prepareForCommit: () => {
+    commitStart = performance.now();
+    if (trace) trace.commitStart = performance.timeOrigin + commitStart;
+    return null;
+  },
   resetAfterCommit: () => {
     flush();
     const dt = performance.now() - commitStart;
@@ -380,8 +439,10 @@ const hostConfig: any = {
     const wire = toWire(type, next);
     const patch = diffWire(node.wire, wire);
     node.wire = wire;
+    const prevItems = node.props.items;
     node.props = next;
     if (patch) ops.push(["u", node.id, patch]);
+    if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
     if (type === "input") syncInput(node, next.value);
   },
   hideInstance(node: HostNode) {

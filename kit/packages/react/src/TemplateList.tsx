@@ -1,0 +1,56 @@
+// A list whose rows the core builds itself (docs/lists.md). The row is written once, in TSX, as
+// for <VirtualList>; at the first render it becomes a template (template.ts), and the core
+// instantiates it for any record while drawing, so scrolling never waits for JavaScript and
+// never shows an empty row. The records cross once, then as splices of what changed.
+//
+//   <TemplateList items={files} keyField="id" rowHeight={28} row={(f) => (
+//     <Row testID={`file-${f.id}`} onPress={() => open(f.id)} $selected={f.selected}>
+//       <Name>{f.name}</Name>
+//       <Size>{f.size.format("bytes")}</Size>
+//       {when(f.shared, <SharedIcon />)}
+//     </Row>
+//   )} />
+//
+// In handlers the record reads the real record's fields (`f.id` is the pressed row's id), as
+// long as they are read before the handler returns.
+import { memo, useCallback, useMemo, useRef, type ReactNode } from "react";
+import { capture, withRecord, type Captured, type Fields } from "./template.ts";
+import { toWire } from "./reconciler.ts";
+
+export interface TemplateListProps<T extends object> {
+  items: readonly T[];
+  /** The record field that identifies a record: events report it, and a row keeps its identity by it. */
+  keyField: keyof T & string;
+  rowHeight: number;
+  /** The row, written once; `r` stands for any record. */
+  row: (r: Fields<T>) => ReactNode;
+  className?: string;
+  testID?: string;
+}
+
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID }: TemplateListProps<T>) {
+  // Made once, at the first render; an error names what the template cannot express.
+  const cap = useRef<Captured | null>(null);
+  cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
+  const byKey = useMemo(() => {
+    let m: Map<string, T> | undefined;
+    return (k: string) => {
+      if (!m) {
+        m = new Map();
+        for (const it of items) m.set(String((it as any)[keyField]), it);
+      }
+      return m.get(k);
+    };
+  }, [items, keyField]);
+  const onRowAction = useCallback((key: string, action: number) => {
+    const rec = byKey(key);
+    const h = cap.current?.handlers[action];
+    if (rec && h) withRecord(rec as Record<string, unknown>, () => h({ type: "press", key }));
+  }, [byKey]);
+  return (
+    <tlist template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
+      onRowAction={onRowAction} testID={testID} className={className} />
+  );
+}
+
+export const TemplateList = memo(TemplateListImpl) as typeof TemplateListImpl;
