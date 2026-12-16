@@ -115,6 +115,14 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   fails (`pose_chrome_tests.rs`, `held_overlay_bar_admits_mid_fade_opacity…`), and that one
   fails without this patch too (seen at `78297903e`).
 - **In the pin since** 2026-12-16 (`6534f0781`).
+- **Follow-ups** (2026-12-16, `1c2be8602`, opt-in as well): separate holds after a glide ends
+  and after the pointer leaves the bar (`hold_after_glide`, `hold_after_leave`); the hold after a
+  trackpad drag counted from when the fingers lift (`hold_from_lift`), for which the runtime tells
+  each mounted scroll chrome that a gesture ended (`on_gesture_end`, a no-op by default); a track
+  click that pages by the viewport less a set amount on a spring and repeats while held
+  (`track_page`); and a knob length floored to a whole point (`whole_points`). Six tests in
+  `scroll_bar/overlay_tests.rs`. The runtime hook is covered only by the framework's picture
+  checks: the renderer's runtime tests do not compile within the memory our build machines allow.
 
 ### Surfaces: premultiplied BGRA frames
 
