@@ -499,6 +499,43 @@ Seen on the lab desktop: on every resume, `spd5118_resume` returns -6 (`-ENXIO`)
 2. **The watchdog in the product kernel.** Built on, 60 s. Alternative: on, but only warning. *Recommendation: on, as built.*
 3. **Crash logs in the machine area for the product image (11.4),** and the state-model edits that go with it.
 
+## 12. Measured on the lab desktop (December 2026)
+
+The machine of section 4.2 now exists: an Alienware Aurora ACT1250 with an RTX 5080, in the test lab. What follows was measured on it on 2026-12-15 and 16, on `main`'s lab image, with the fallback graphics driver (nouveau). Power is read at a smart plug, so every figure is for the whole machine at the wall.
+
+### 12.1 What was measured
+
+- **Only s2idle.** The firmware offers no S3, which settles the "recalled, unverified" line in section 4.2 for this model.
+- **78 real sleeps, 76 clean, 2 hangs.**
+- **Asleep:** 7.1 to 8.1 W, against 38 to 40 W idle. The platform was in its deepest idle state for nearly the whole sleep (820 of 824 s in the longest one).
+- **Time:** about 4 s per cycle going to sleep and waking. Devices suspend in 1.3 s, of which nouveau takes 1.1 to 1.3 s; resume takes about 2.3 s. The machine is back on the network 14 to 15 s after a wake.
+- **Wake by a key press** (through the KVM's USB keyboard): works.
+- **Wake by a network packet:** works, 4 of 4, with USB wake off.
+- **One driver fails to resume every time:** `spd5118` (section 11.8). Harmless, fixed in kernel 7.4.
+
+### 12.2 The two hangs
+
+Both looked the same: the machine sat at 35 to 38 W with no video and no network, and answered neither its clock alarm, nor a key press, nor a wake packet. A power cut at the plug brought it back both times. Nothing was left to read, which is why section 11 was built.
+
+- **Not reproduced on purpose:** not by the stage-by-stage rehearsal (`pm_test`), not by sleeping again 20 s after a wake, not by key presses sent while the machine goes to sleep (14 of 14 clean).
+- **A test that says less than it seems:** 14 clean cycles with `pm_trace` on. With it the kernel suspends devices one after another, so the timing differs from a normal sleep.
+- **The orchestrator's inference, not shown:** 35 to 38 W is between the 7.5 W of sleep and the 40 W of idle, so the stop is inside a device's suspend or resume with the graphics card still powered. That points at nouveau. Desk research agrees at roughly even odds: kernel 7.3.8 is the first 7.3 release carrying a backported nouveau memory-mapping change, and three fixes to that area reached mainline on 2026-12-16 and are in no 7.3 release yet.
+- **Two hangs in 78 is far from P10.** This machine does not pass the gate of section 6.4 as it stands.
+
+### 12.3 What it means for the design (proposed)
+
+1. **Which devices may wake the machine is a policy, not a default.** A one-hour sleep ended after 14 minutes because the KVM's USB device woke the machine with no key sent. A device with the right to wake can use it at any time. Proposed: the OS decides the list per machine profile (keyboard, power button, lid, and the network card only where the user asked for it), and switches every other wake right off, as section 2.4 says.
+2. **A wake that nobody follows up goes back to sleep.** After that wake the machine stayed awake at about 39 W, since nothing put it back to sleep. Proposed: a wake with no input within a short time returns to sleep. This is P5's other half. macOS goes back to sleep after a wake for the network or for maintenance ("dark wake") **(recalled, unverified)**. The time and the exceptions (a running agent, section 5.3) are to be chosen.
+3. **A "suspend in progress" mark.** Written to disk before sleep and cleared after a successful wake. A start-up that finds the mark knows the machine never came back, even when the watchdog of section 11 could not fire (a hang outside a device's main callback, or in firmware). It costs one small synchronous write per sleep. It names no device, but it turns "the user thinks it crashed" into a counted event for error reporting (D138) and for the gate of section 6.4.
+4. **Timed sleep tests in the lab switch the KVM's wake right off,** and the lab keeps tests short ([lab/README.md](../lab/README.md)): a rare hang is caught by evidence that is always on, not by long soaks.
+
+### 12.4 Next
+
+- The suspend watchdog kernel (section 11) on this machine, so that the next hang names a device.
+- The three nouveau fixes, when a stable kernel release carries them.
+- The same short tests with Nvidia's own driver, as a comparison. It has hang reports of its own on this card generation, so it is a test, not a fix.
+- Not tested at all: a laptop, a lid, a battery, a desktop session running during sleep.
+
 ## Appendix A. Evidence
 
 ### A.1 Reported sleep drain
