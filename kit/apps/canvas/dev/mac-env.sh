@@ -62,6 +62,8 @@ export KIT_ADDON=$CARGO_TARGET_DIR/addon${MAC_KEY:--main}/kit_node_host.node
 # bytes on macOS, so the socket goes in a short folder of our own when the checkout's path is long.
 MAC_RUN=$KIT_MAC_BUILD/run$MAC_KEY
 MAC_LOG=$KIT_MAC_BUILD/canvas$MAC_KEY.log
+# The canvas's control API keeps its session records and sockets here, not in /tmp.
+export KIT_CANVAS_RUN=$MAC_RUN
 
 mlog() { printf '[canvas-mac] %s\n' "$*" >&2; }
 mdie() { mlog "$*"; exit 1; }
