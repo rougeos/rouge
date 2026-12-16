@@ -230,9 +230,14 @@ jobs:
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
         # Test-only files (spec 22) must not reach the product image.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml /usr/libexec/rouge/crash-logs /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
           echo "the product image carries test-only files" >&2; exit 1
+        fi
+        # What the product does after a kernel stop (D157) must be in it: the
+        # restart after a panic, the crash-log collector and its pstore settings.
+        if ! sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
+          echo "the product image lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
         fi
         # What each image enables (spec 24 section 12): every enable link that
         # preset-all left under /etc/systemd, as unit and link. Integrity test

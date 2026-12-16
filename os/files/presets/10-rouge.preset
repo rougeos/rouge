@@ -80,8 +80,11 @@ enable systemd-oomd.socket
 # --- Security, TPM, audit -----------------------------------------------------
 # polkit's authentication helper.
 enable polkit-agent-helper.socket
-# Kernel crash records saved from pstore at boot.
+# Kernel crash records saved from pstore at boot: systemd-pstore copies them
+# into the journal, and rouge-crash-logs keeps them in the machine area and
+# then erases them from the firmware's store (D157, spec 22 section 11).
 enable systemd-pstore.service
+enable rouge-crash-logs.service
 # Unsure: the seven pcrlock services build a TPM policy at every boot; they
 # belong to the boot-integrity design (spec 21, Q131), which decides them.
 enable systemd-pcrlock-file-system.service

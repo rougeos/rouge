@@ -910,6 +910,26 @@ def t_product():
         record("P0", "Product image, sealed, Secure Boot on: boots to a login prompt, no automatic login",
                "A login prompt appears; no automatic login", p is not None and not auto,
                f"login prompt: {p is not None}; automatic login: {auto}\n{tail(v, 12)}")
+        # P2 (D157): the product image restarts 10 s after a kernel panic and
+        # keeps the crash log. It has no shell, so no panic can be caused in
+        # it from the test (SysRq's crash key is off by systemd's default
+        # kernel.sysrq=16, and an NMI does not panic by default); SL2 causes
+        # one in the TEST image, which carries the same element
+        # (rouge/crash-logs.bst, with its kernel argument and pstore
+        # settings). Here the product's own boot shows what can be seen from
+        # outside: panic=10 on its signed command line and a pstore backend
+        # registered. That the collector's unit is enabled in the product
+        # image is checked by the image job (base.yml).
+        text = v.text().replace("\r", "")
+        cmdline = re.search(r"Kernel command line: ([^\n]*)", text)
+        panic10 = bool(cmdline and re.search(r"(^| )panic=10( |$)", cmdline.group(1).strip()))
+        backend = re.search(r"pstore: Registered (\S+) as persistent store backend", text)
+        record("P2", "Product image: restart after a kernel panic and a crash-log store in force (D157)",
+               "The product's kernel command line has panic=10 and a pstore backend is registered; "
+               "the panic itself is caused in the TEST image (SL2)",
+               panic10 and backend is not None,
+               f"kernel command line: {cmdline and cmdline.group(1).strip()}\n"
+               f"pstore backend: {backend and backend.group(1)}")
     if A.product_keys:
         # D107 the other way round: firmware that trusts only the test
         # image's keys must refuse the product image's boot loader.
