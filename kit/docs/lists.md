@@ -26,6 +26,11 @@ viewports either side, filled in over a few frames. Scrolling never runs the app
    in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
    come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up
    to about 0.25 MB (JavaScript, the core and the renderer together), hence the cap.
+   Measured with `tests/bench/lists.py --cap N` (`KIT_VLIST_MAX`, 0 for none) at 800x600, load
+   about 2, two runs each: 200, 400 and 600 rows give the same frame work within noise (jump
+   14 to 24 ms median, glide p95 23 to 41 ms); 800 and no cap add waits of 220 to 340 ms on a
+   jump or glide, when a large band is rendered at once, and no cap holds about 600 MB against
+   about 200 to 250 MB for 200 rows. 200 is kept: the least memory, no cost in frame work.
 2. **On demand.** When layout needs a row the core lacks, the frame does not draw an empty slot.
    The backend sends `rows` (`id`, `first`, `last`, `req`) for a viewport and a half past the row
    in the direction it lies and half a viewport behind it, and blocks the drawing thread until
@@ -169,6 +174,14 @@ each row's root element, whatever its classes ask; the elements inside a row kee
 motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
 `motion.template-insert-lands`.
 
+## Inserting at the top
+
+Scrolled away from its top, a list keeps the rows in view where they are when rows are inserted
+or removed above them (the renderer's scroll anchoring). At its top, a row inserted first shows
+and the rest move down, as in a Mac table: the backend turns anchoring off for a list whose last
+known offset is its top. Checked by `lists.insert-at-top-shows` and
+`lists.insert-above-keeps-view` (in the motion group, on the template list).
+
 ## Measuring and checking it
 
 The backend samples every frame it draws (the renderer's per-frame hook, which changes nothing
@@ -204,7 +217,6 @@ list: compare a frame's own work between designs, and intervals only within one 
   number, are the owner's to decide.
 - **How restricted a template row may be.** For now what a template cannot express is an error
   at its first render. `<VirtualList>` stays public for rows a template cannot express.
-- **A live query run by the core** as the next step (below).
 
 ## What is designed but not built
 
@@ -212,7 +224,9 @@ list: compare a frame's own work between designs, and intervals only within one 
   `<TemplateList>` the way the first render does and reports what a template cannot express as
   a build error, with the file and line, so the error is not first seen when the list renders.
 
-- **Data that lives on the Rust side.** A `tlist` whose records come from a live query the core
+- **Data that lives on the Rust side (a later option, not planned).** Live queries stay on the
+  JavaScript side for now: a query run by the core adds more complexity than it gives today. The
+  design is kept here in case that changes. A `tlist` whose records come from a live query the core
   runs itself: props `source: {db, sql, params, tables, key}`. The core opens the database
   read-only, runs the query, keeps rows by primary key with their identity as the JavaScript
   live query does, and re-runs it when a write through the app's wrapper names one of its
