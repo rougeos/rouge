@@ -1,0 +1,4 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["*.tsx", "shims.d.ts", "../src", "../vendor"]
+}

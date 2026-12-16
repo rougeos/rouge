@@ -1,0 +1,347 @@
+// The table: a header of column titles over rows of cells, with single or multiple selection kept
+// as AppKit's table view keeps it (selection.ts), and sorting reported to the app.
+//
+// Measured on macOS 27 in the test VM (NSTableView, inset style, and Finder's list view):
+// rows of 24 pt at every row size in the inset style (17 in the plain style, 20 in Finder's list
+// view); the header 28 pt, its titles 11 pt regular and in line with the cells' text, a 1 pt
+// separator at each column's end 16 pt tall and centred, a hairline under it; the selection
+// inset 10 pt from both sides of the table, as tall as the row, adjacent selected rows merged
+// into one shape with its corners at the ends; the selection the accent while the table has the
+// focus and a gray otherwise (white 17% in dark, black 11% in light; the same in an inactive
+// window); no lines between rows; alternating rows off by default (a band of white 5% in dark,
+// black 3.5% in light when on). A click on a header sorts by it ascending, a second click
+// descending; the indicator is a chevron at the column's end, up for ascending.
+// Ours: rows 20, 24 and 28 pt by control size with 12, 13 and 14 pt text (the control scale);
+// cell text 8 pt inside the selection, as AppKit's; header titles 12 pt (the smallest of our
+// ladder); the selection's look as the sidebar's (`fill` by default, `accent` the macOS look),
+// both put to the owner in compare entries, as are alternating rows and the row height.
+//
+// Built on the template list: the row is written once and the core builds it for every record,
+// so 10,000 rows scroll with no JavaScript work. A record changes only when its row's selection
+// does; the columns are fixed for the table's life (the row is captured at the first render).
+import type { Icon as IconData } from "@rouge-kit/icons";
+import { chevronDown, chevronUp } from "@rouge-kit/icons";
+import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useForced, type ForcedState } from "./preview.tsx";
+import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
+import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
+import type { SelectionMode } from "./selection.ts";
+import { strings as defaultStrings } from "./strings.ts";
+
+export interface TableColumn<T> {
+  id: string;
+  title: string;
+  /** The cell's text for a row. */
+  value: (row: T) => string;
+  /** A fixed width in points. Without it the column shares the width left with the other
+   *  flexible columns, in proportion to `flex` (1 by default). */
+  width?: number;
+  flex?: number;
+  /** Numbers: aligned to the end, with digits of equal width. */
+  numeric?: boolean;
+  /** A click on the header asks to sort by this column (`onSort`). */
+  sortable?: boolean;
+  /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
+  icon?: (row: T) => IconData;
+}
+
+export type SortDirection = "ascending" | "descending";
+export interface TableSort { column: string; direction: SortDirection }
+
+export interface TableProps<T> {
+  rows: readonly T[];
+  /** A row's key: selection and events name rows by it. */
+  rowKey: (row: T) => string;
+  /** Fixed for the table's life. */
+  columns: readonly TableColumn<T>[];
+  /** Rows that cannot be selected. */
+  isDisabled?: (row: T) => boolean;
+  selectionMode?: SelectionMode;
+  /** The selected rows' keys (controlled). */
+  selected?: readonly string[];
+  defaultSelected?: readonly string[];
+  onSelectionChange?: (keys: string[]) => void;
+  /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
+  sort?: TableSort | null;
+  /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
+  onSort?: (sort: TableSort) => void;
+  size?: ControlSize;
+  /** Overrides the size's row height (the canvas's comparison). */
+  rowHeight?: number;
+  /** A faint band on every other row. */
+  alternating?: boolean;
+  /** `fill`: a neutral selection, focused or not (the sidebar's default). `accent`: the accent
+   *  while the table has the focus, as macOS draws it. */
+  look?: "fill" | "accent";
+  /** The table's accessible name. */
+  label: string;
+  /** Shown when there are no rows. */
+  emptyText?: string;
+  className?: string;
+  testID?: string;
+  /** Previews only: `focus` draws the table as keyboard-focused. */
+  forceState?: readonly ForcedState[];
+  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  onOpen?: (keys: string[]) => void;
+  /** A key the table takes while it has the focus, before the table acts on it; return true to
+   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
+   *  folder). */
+  onKeyDown?: (e: KeyDownEvent) => boolean | void;
+  /** Take the focus when the table appears. */
+  autoFocus?: boolean;
+  /** Keep this row in view: the table is built showing it (its first frame is already there),
+   *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
+   *  or came back to). Centred unless it is already in view. */
+  reveal?: string | null;
+  /** What the table shows, by a value the app chooses (a folder's id): when it changes, the
+   *  table shows its start, or the `reveal` row, in the frame that draws the new rows, as a new
+   *  table would, without being built again. */
+  contentKey?: string | number;
+}
+
+const MAX_COLUMNS = 8;
+const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
+const HEADER_HEIGHT = 28;
+const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
+const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab"] as const;
+type Sel = (typeof SELS)[number];
+
+interface Rec {
+  key: string;
+  selected: boolean;
+  sel: Sel;
+  band: "even" | "odd";
+  /** The first column's icon, and whether the row is on the accent (the icon takes its ink). */
+  g0: IconData | null;
+  on: boolean;
+  c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
+}
+
+// ------------------------------------------------------------------ the frame and header
+
+// The focus ring (keyboard only) runs inside the table's edge.
+const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+const Header = tiwi.view`flex flex-row shrink-0 w-full px-2.5 border-b border-line-1`;
+const HeaderCell = tiwi.view`flex flex-row items-center h-full min-w-0 ps-2 text-secondary active:bg-fill-2 inactive:text-tertiary`;
+const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
+const HeaderTitleEnd = tiwi.text`grow min-w-0 truncate text-end`;
+// The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
+// title does not move.
+const Indicator = tiwi.view`w-4 h-4 shrink-0 items-center justify-center`;
+const INDICATOR = { w: 16, h: 16, shrink: 0 } as const;
+// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
+// half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there).
+const HEADER_TEXT = { size: 12, lh: 16, pt: 1 } as const;
+// The column's end: 1 pt, 16 pt tall, centred (measured).
+const Separator = tiwi.view`w-px h-4 shrink-0 bg-line-1`;
+const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
+const Empty = tiwi.text`text-tertiary`;
+
+// ------------------------------------------------------------------ the row, written once
+
+// The selection is inset 10 pt from each edge (measured).
+const Outer = tiwi.view`flex flex-row px-2.5 w-full h-full`;
+const Band = tiwi.view`flex flex-row grow h-full rounded-md corner-continuous ${{ band: { even: "", odd: "bg-fill-1" } }}`;
+// The selection: one shape over a run of selected rows, its corners at the run's ends.
+const Line = tiwi.view`
+  flex flex-row items-center grow min-w-0 h-full corner-continuous text-primary
+  ${{
+    sel: {
+      rest: "",
+      off: "text-tertiary",
+      f1: "rounded-md bg-fill-3 inactive:bg-fill-2",
+      ft: "rounded-t-md bg-fill-3 inactive:bg-fill-2",
+      fm: "bg-fill-3 inactive:bg-fill-2",
+      fb: "rounded-b-md bg-fill-3 inactive:bg-fill-2",
+      a1: "rounded-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      at: "rounded-t-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      am: "bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+      ab: "rounded-b-md bg-accent text-on-accent inactive:bg-fill-2 inactive:text-primary",
+    },
+  }}
+`;
+const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
+// A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
+const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
+const ICON = { w: 16, h: 16, shrink: 0 } as const;
+const CellText = tiwi.text`grow min-w-0 truncate`;
+const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
+
+function widthStyle(c: TableColumn<unknown>) {
+  return c.width != null ? { w: c.width, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
+}
+
+export function Table<T>({
+  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
+  size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
+  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
+}: TableProps<T>) {
+  const forced = useForced(forceState);
+  const m = SCALE.sizes[size];
+  const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
+  const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
+  const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
+  const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
+  const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
+  const first = cols[0];
+  const s = useSelectable({
+    order, disabled, rowHeight, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
+  });
+  const focused = s.focused || !!forced.forceState?.includes("focus");
+  const accent = look === "accent" && focused;
+  const iconOf = cols[0]?.icon;
+
+  // The template's handlers are captured once: they reach the current props through this.
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  const onKey = (e: KeyDownEvent) => {
+    if (onKeyDown?.(e) === true) return;
+    s.onKey(e);
+  };
+  useEffect(() => {
+    if (autoFocus && s.wrapRef.current) native.focus(s.wrapRef.current);
+  }, []);
+  // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
+  // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
+  // batch), so no frame shows the list elsewhere first.
+  const shown = reveal != null && order.includes(reveal) ? reveal : null;
+  const sent = useRef<{ list: unknown; row: string | null; content: unknown }>({ list: null, row: shown, content: contentKey });
+  useLayoutEffect(() => {
+    const list = s.listRef.current;
+    const was = sent.current;
+    sent.current = { list, row: shown, content: contentKey };
+    if (!list || was.list !== list) return;
+    if (was.content !== contentKey) native.show(list, shown != null ? { row: shown } : "start");
+    else if (shown != null && shown !== was.row) native.show(list, { row: shown });
+  }, [shown, contentKey, rows.length === 0]);
+
+  // A record keeps its identity while its row and its selection are unchanged, so a change of
+  // selection sends only the records that changed.
+  const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
+  const records = useMemo<Rec[]>(() => {
+    const next = new Map<string, { row: T; sig: string; rec: Rec }>();
+    const out = rows.map((row, i) => {
+      const key = order[i]!;
+      const on = s.state.selected.has(key);
+      const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
+      const band = alternating && i % 2 === 1 ? "odd" : "even";
+      const sig = `${sel}${band}`;
+      const old = cache.current.get(key);
+      if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
+      const c = cols.map((col) => col.value(row));
+      const rec: Rec = {
+        key, selected: on, sel, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
+        c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
+      };
+      next.set(key, { row, sig, rec });
+      return rec;
+    });
+    cache.current = next;
+    return out;
+  }, [rows, order, s.state.selected, disabled, accent, alternating, cols]);
+
+  const pressHeader = (c: TableColumn<unknown>) => {
+    if (!c.sortable || !onSort) return;
+    const direction: SortDirection = sort?.column === c.id && sort.direction === "ascending" ? "descending" : "ascending";
+    onSort({ column: c.id, direction });
+  };
+  const indicator = (c: TableColumn<unknown>): IconData | null =>
+    sort?.column === c.id ? (sort.direction === "ascending" ? chevronUp : chevronDown) : null;
+
+  const text = { size: m.text, lh: m.line };
+  // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
+  const lower = labelStyle(m);
+  return (
+    <Rows
+      ref={s.wrapRef}
+      className={className}
+      role="grid"
+      aria-label={label}
+      aria-multiselectable={selectionMode === "multiple"}
+      testID={testID}
+      focusable
+      forceState={forced.forceState}
+      keys={SELECTABLE_KEYS}
+      onKeyDown={onKey}
+      onFocus={() => s.setFocused(true)}
+      onBlur={() => s.setFocused(false)}
+    >
+      <Header role="row" style={{ h: HEADER_HEIGHT }} testID={`${testID}-header`}>
+        {cols.map((c, i) => {
+          const sorted = sort?.column === c.id ? sort.direction : undefined;
+          const ind = indicator(c);
+          const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
+          return (
+            <HeaderCell
+              key={c.id}
+              role="columnheader"
+              aria-label={c.title}
+              aria-sort={sorted ?? "none"}
+              testID={`${testID}-h-${c.id}`}
+              focusable={false}
+              onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
+              style={widthStyle(c)}
+            >
+              {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
+              <Title style={HEADER_TEXT}>{c.title}</Title>
+              {c.numeric ? null : <Indicator role="none" className="ms-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator>}
+              {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
+                  column's indicator ink about 6 pt before it (measured). */}
+              <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
+              {i < cols.length - 1 ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
+            </HeaderCell>
+          );
+        })}
+      </Header>
+      <Body ref={s.bodyRef} measure role="none">
+        {rows.length === 0 ? (
+          <view role="none" className="grow items-center justify-center"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></view>
+        ) : (
+          <TemplateList
+            items={records}
+            keyField="key"
+            rowHeight={rowHeight}
+            listRef={s.listRef}
+            initialScroll={shown != null ? { row: shown } : undefined}
+            className="grow min-h-0 w-full"
+            testID={`${testID}-list`}
+            row={(r) => (
+              <view role="none" className="w-full" style={{ h: rowHeight }}>
+                <Outer role="none">
+                  <Band role="none" $band={r.band.is("even", "odd")}>
+                    <Line
+                      $sel={r.sel.is(...SELS)}
+                      role="row"
+                      testID={`${testID}-${r.key}`}
+                      aria-selected={r.selected}
+                      focusable={false}
+                      style={text}
+                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                        // The second press of a double press opens what the first selected.
+                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) open.current?.([String(r.key)]);
+                      }}
+                    >
+                      {cols.map((c, i) => {
+                        const T = c.numeric ? CellNumber : CellText;
+                        return (
+                          <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
+                            {i === 0 && iconOf ? <CellIcon role="none" $on={r.on}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
+                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
+                          </Cell>
+                        );
+                      })}
+                    </Line>
+                  </Band>
+                </Outer>
+              </view>
+            )}
+          />
+        )}
+      </Body>
+    </Rows>
+  );
+}

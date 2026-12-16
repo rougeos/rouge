@@ -1,0 +1,445 @@
+// Alignment and spacing checks on snapshot pictures. Each check is a plain function of a picture,
+// a control's box and what the control is, so it can run on any picture source.
+//
+//   node test/checks.mjs <snapshot folder>        prints a table and exits non-zero on a failure
+//
+// A snapshot folder is `kit-canvas snapshot … --scale 2` output: <entry>.{light,dark}.png and
+// <entry>.tree.json (the frame's accessibility tree, bounds in points).
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readPng, dominant, inkBand, ink, extreme, at, devBox, round } from "./picture.mjs";
+import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
+
+/** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
+export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
+/**
+ * The vertical centring of text read from its ink band, per scale. At scale 1 the band is a
+ * whole-pixel reading of hinted glyphs whose ink depends on the letters (a Q's tail, an
+ * overshoot), and the baseline itself lands 0.27 pt low (the nearest pixel): a label centred to
+ * the pixel reads up to 0.75 pt off, one a whole pixel off reads 1 pt or more. The true placement
+ * is held to 0.3 pt at both scales by test/cap-centring.mjs, from the font's metrics.
+ */
+export const TEXT_TOL = { 1: 0.8, 2: TOL.centre };
+
+/**
+ * A control's box as the renderer paints it: fills, borders and icon origins snap to whole device
+ * pixels while layout (and the tree's bounds) keeps the exact fractional rects.
+ */
+export function snapped(box, scale) {
+  const r = (v) => Math.round(v * scale) / scale;
+  const x0 = r(box[0]), y0 = r(box[1]);
+  return [x0, y0, r(box[0] + box[2]) - x0, r(box[1] + box[3]) - y0];
+}
+
+/** Failures printed but not held, with why. */
+export const NOT_HELD = [
+  [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
+  [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
+  [/#size-C-small-(icon-label|field) /, "scale C's 16 pt small row: textPart does not separate a 12 pt icon from an 11 pt label, and the placeholder offset differs at 11 pt; held once the text checks measure from the font's cap height and baseline (the canvas control API's measure) instead of the ink band"],
+];
+/** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
+export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
+
+const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+
+/** The colour inside a control, away from its corners, its ink and any ring: a strip along the top edge. */
+export function fillOf(pic, box) {
+  return dominant(pic, [box[0] + box[2] / 2 - 3, box[1] + 1, 6, 1]);
+}
+
+/**
+ * Optical centring of a single-line label: the cap band (cap top to baseline) against the box's
+ * vertical centre, and the ink's left and right margins. Corners are left out of the measured area.
+ */
+export function labelCentring(pic, box, radius = 6) {
+  const inner = [box[0] + radius, box[1] + 1, box[2] - 2 * radius, box[3] - 2];
+  const fill = fillOf(pic, box);
+  const fg = extreme(pic, inner, fill);
+  if (dist(fg, fill) < 40) return null;
+  const band = inkBand(pic, inner, fill, fg);
+  const i = ink(pic, [box[0] + 1, box[1] + 1, box[2] - 2, box[3] - 2], fill, 40);
+  if (!band || !i) return null;
+  return {
+    dy: round((band[0] + band[1]) / 2 - (box[1] + box[3] / 2)),
+    left: round(i.bounds[0] - box[0]),
+    right: round(box[0] + box[2] - (i.bounds[0] + i.bounds[2])),
+  };
+}
+
+/** Centring of an icon (any ink) in its control: the ink's bounds against the box, both axes. */
+export function glyphCentring(pic, box) {
+  const fill = fillOf(pic, box);
+  const i = ink(pic, [box[0] + 1, box[1] + 1, box[2] - 2, box[3] - 2], fill, 40);
+  if (!i) return null;
+  const [x, y, w, h] = i.bounds;
+  return { dx: round(x + w / 2 - (box[0] + box[2] / 2)), dy: round(y + h / 2 - (box[1] + box[3] / 2)) };
+}
+
+/**
+ * A focus ring's thickness on each side, in points: the run of ring-coloured pixels outward from
+ * the box's edge at the middle of each side. Null when there is no ring.
+ */
+export function ringWidths(pic, box, ring) {
+  const s = pic.scale;
+  const [x0, y0, x1, y1] = devBox(pic, box);
+  const mx = Math.round((x0 + x1) / 2), my = Math.round((y0 + y1) / 2);
+  const run = (x, y, dx, dy) => {
+    let n = 0, cover = 0;
+    for (let k = 0; k < 6 * s; k++) {
+      const p = at(pic, x + dx * k, y + dy * k);
+      const d = dist(p, ring);
+      if (d > 60) { if (n) break; else continue; }
+      n++; cover += 1 - d / 60;
+    }
+    return round(cover / s);
+  };
+  const w = [run(mx, y0 - 1, 0, -1), run(x1, my, 1, 0), run(mx, y1, 0, 1), run(x0 - 1, my, -1, 0)];
+  return w.every((v) => v > 0.5) ? w : null;
+}
+
+/**
+ * The focus ring drawn around a control, found by its colour near the control's box (the ring of a
+ * checkbox or radio is around its small mark, not around the whole row): its thickness at the
+ * middle of each side of the ring's bounds, in points; its offset from the control's shape (the
+ * gap between the ring's inside and the first pixel that is neither ring nor background, at the
+ * same four places); and its colour at the middle of its thickness. Null when there is no ring.
+ */
+export function ringOf(pic, box, ring, bg) {
+  const s = pic.scale;
+  const [x0, y0, x1, y1] = devBox(pic, [box[0] - 4, box[1] - 4, box[2] + 8, box[3] + 8]);
+  let bx0 = Infinity, by0 = Infinity, bx1 = -1, by1 = -1;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (dist(at(pic, x, y), ring) < 24) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+  }
+  if (bx1 < 0) return null;
+  const mx = Math.round((bx0 + bx1) / 2), my = Math.round((by0 + by1) / 2);
+  // How much of a pixel is ring: the pixel is the ring mixed with what is outside it (the
+  // background) or with what is inside it (the control's own fill, which may be close to the
+  // ring's colour: an accent fill, a dark button); the mix that explains the pixel best counts.
+  const mixShare = (p, other) => {
+    const d = [0, 1, 2].map((i) => ring[i] - other[i]), q = [0, 1, 2].map((i) => p[i] - other[i]);
+    const len = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+    if (len < 1) return { t: 0, r: Infinity };
+    const t = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / len));
+    const r = Math.hypot(...[0, 1, 2].map((i) => q[i] - t * d[i]));
+    return { t, r };
+  };
+  const shareIn = (p, fill) => {
+    const a = mixShare(p, bg), b = fill ? mixShare(p, fill) : { t: 0, r: Infinity };
+    return (b.r < a.r ? b : a).t;
+  };
+  const side = (x, y, dx, dy) => {
+    // From one pixel outside the ring's bounds, inward: ring pixels, then the gap, then the shape.
+    const px = (i) => at(pic, x + dx * i, y + dy * i).slice(0, 3);
+    let k = -1, cover = 0, best = Infinity, colour = null;
+    while (shareIn(px(k + 1), null) < 0.05 && k < 4) k++;
+    // What is inside the ring: the pixel 3 pt past where the ring starts (a 2 pt ring, then 1 pt in).
+    const fill = px(k + 1 + Math.round(3 * s));
+    let n = 0;
+    for (; n < 8 * s; n++) {
+      const p = px(k + 1 + n);
+      const c = shareIn(p, fill);
+      if (c < 0.05) break;
+      cover += c;
+      const d = dist(p, ring);
+      if (d < best) { best = d; colour = p; }
+    }
+    // The shape starts where two pixels in a row are unlike the background: a selected segment's
+    // soft shadow (one pixel deep at scale 1) is not its edge; a faint resting fill is.
+    let gap = 0;
+    const off = (i) => dist(px(k + 1 + n + i), bg) > 12;
+    for (; gap < 6 * s; gap++) if (off(gap) && off(gap + 1)) break;
+    return { width: round(cover / s), gap: round(gap / s), colour };
+  };
+  const sides = [side(mx, by0 - 1, 0, 1), side(bx1 + 1, my, -1, 0), side(mx, by1 + 1, 0, -1), side(bx0 - 1, my, 1, 0)];
+  // Inset: the ring is drawn inside the control's box (a segment's), so it has no offset from the shape.
+  const [cx0, cy0, cx1, cy1] = devBox(pic, box);
+  const inset = bx0 >= cx0 && by0 >= cy0 && bx1 < cx1 && by1 < cy1;
+  return { widths: sides.map((v) => v.width), offsets: sides.map((v) => v.gap), colour: sides[0].colour, inset };
+}
+
+/** The ring every focusable component draws (focus.ts): 2 pt, no offset, the focus-ring colour. */
+export const RING = { width: 2, offset: 0, tol: 0.35, colour: 16 };
+
+// ---------------------------------------------------------------- the run
+
+const ROLES = new Set(["button", "switch", "checkbox", "radio", "textbox", "slider", "row", "option"]);
+
+/** A slider's knob (`box`) against its track: the track's drawn rows, read in a column 4 pt past
+ *  the knob's end (or before its start, where the knob is at the end), centred on the knob's
+ *  centre line. `dy` is the track's centre less the knob's, in points; null if no track shows
+ *  (a disabled slider's faint track). */
+export function sliderCentring(pic, box, bg) {
+  const s = pic.scale, y0 = Math.round(box[1] * s), y1 = Math.round((box[1] + box[3]) * s);
+  for (const x of [box[0] + box[2] + 4, box[0] - 4]) {
+    const px = Math.round(x * s);
+    if (px < 0 || px >= pic.w) continue;
+    const rows = [];
+    for (let y = y0; y < y1; y++) if (dist(at(pic, px, y), bg) > 12) rows.push(y);
+    if (rows.length) return { dy: round((rows[0] + rows[rows.length - 1] + 1) / 2 / s - (box[1] + box[3] / 2)), rows: rows.length };
+  }
+  return null;
+}
+
+function nodes(tree) {
+  const out = [];
+  // A node a scroll view clips (wholly or in part) is not measured: not all of it is drawn.
+  const inside = ([x, y, w, h], [cx, cy, cw, ch]) => x >= cx - 0.5 && y >= cy - 0.5 && x + w <= cx + cw + 0.5 && y + h <= cy + ch + 0.5;
+  (function walk(n, clip) {
+    if (clip && !inside(n.bounds, clip)) return;
+    if (ROLES.has(n.role)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
+  })(tree, null);
+  return out;
+}
+
+const CONTROLS = new Set(["button", "switch", "checkbox", "radio", "radiogroup", "textbox", "slider"]);
+const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasControl);
+
+/** Nodes that reach outside the stage (the tree's root box): the picture would clip them. */
+export function overflow(tree, tol = 0.5) {
+  const [fx, fy, fw, fh] = tree.bounds, out = [];
+  const outside = ([x, y, w, h], [cx, cy, cw, ch]) => x < cx - tol || y < cy - tol || x + w > cx + cw + tol || y + h > cy + ch + tol;
+  (function walk(n, clip) {
+    // What a scroll view holds beyond its edges is clipped by it (a list's rows built ahead of
+    // the scroll position): not drawn, so not reaching outside the stage.
+    if (clip && outside(n.bounds, clip)) return;
+    const [, , w, h] = n.bounds;
+    if (w > 0 && h > 0 && outside(n.bounds, tree.bounds)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
+  })(tree, null);
+  return out;
+}
+
+/**
+ * A label beside its control (siblings side by side in a row) shares the control's centre line:
+ * the difference between their vertical centres, in points, for each such pair.
+ */
+export function rowCentring(tree) {
+  const out = [];
+  (function walk(n) {
+    const kids = n.children ?? [];
+    for (const t of kids.filter((k) => k.role === "text")) {
+      for (const c of kids.filter((k) => k !== t && hasControl(k))) {
+        const [tx, ty, tw, th] = t.bounds, [cx, cy, cw, ch] = c.bounds;
+        const apart = tx + tw <= cx + 0.5 || cx + cw <= tx + 0.5;
+        if (apart) out.push({ label: t.label, control: c.label ?? c.role, dy: round(ty + th / 2 - (cy + ch / 2)) });
+      }
+    }
+    for (const k of kids) walk(k);
+  })(tree);
+  return out;
+}
+
+/**
+ * A single-line field's text, without a leading icon: when the first ink near the field's left
+ * edge is followed by a clear gap, the region starts after the gap (the icon would otherwise
+ * count in the text's band and pull its centre).
+ */
+export function textPart(pic, box, trailing = false) {
+  const fill = fillOf(pic, box);
+  const [x0, y0, x1, y1] = devBox(pic, [box[0] + 1, box[1] + 2, box[2] - 2, box[3] - 4]);
+  const inkAt = (x) => { for (let y = y0; y < y1; y++) if (dist(at(pic, x, y), fill) > 40) return true; return false; };
+  const s = pic.scale;
+  // With `trailing`, a trailing chevron (a select's): ink near the right edge, 4 to 18 points wide, after a gap of
+  // 4 points or more (wider than the space between words). The region then ends in that gap.
+  let end = box[0] + box[2];
+  if (trailing) {
+    let r = x1 - 1;
+    while (r > x0 && !inkAt(r)) r--;
+    if (r > x0 && x1 - r <= 14 * s) {
+      const last = r;
+      while (r > x0 && inkAt(r)) r--;
+      const gapEnd = r;
+      while (r > x0 && !inkAt(r)) r--;
+      const w = last - gapEnd, gap = gapEnd - r;
+      if (w >= 4 * s && w <= 18 * s && gap >= 4 * s && r > x0) end = (gapEnd + r) / 2 / s;
+    }
+  }
+  // Without a leading icon the region keeps clear of the left corner's curve.
+  const trimmed = end === box[0] + box[2] ? box : [box[0] + Math.min(box[3] / 2, 8), box[1], end - box[0] - Math.min(box[3] / 2, 8), box[3]];
+  let x = x0;
+  while (x < x1 && !inkAt(x)) x++;
+  if (x >= x1 || x - x0 > 14 * s) return trimmed; // no ink, or text starting well in: no icon
+  const first = x;
+  while (x < x1 && inkAt(x)) x++;
+  const gapStart = x;
+  while (x < x1 && !inkAt(x)) x++;
+  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap.
+  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return trimmed;
+  const from = (gapStart + x) / 2 / s;
+  return [from, box[1], end - from, box[3]];
+}
+
+export function checkFolder(dir) {
+  const rows = [], failures = [];
+  // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
+  const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
+    const slug = f.slice(0, -".tree.json".length);
+    // The component library's entries, and the prototypes' screens built from it.
+    if (!slug.startsWith("components-") && !slug.startsWith("prototypes-")) continue;
+    const proto = slug.startsWith("prototypes-");
+    const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    const [ox, oy] = tree.bounds;
+    for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
+    if (slug === "components-control-sizes--control-sizes" || slug === "components-control-sizes--control-sizes-compare") {
+      // Every control at every size of the scale in use (and, in the comparison, of every
+      // candidate) is that scale's height (a checkbox or radio row too), and a row's controls
+      // share one centre line.
+      const keys = slug.endsWith("-compare") ? Object.keys(CANDIDATES) : Object.keys(CANDIDATES).filter((k) => CANDIDATES[k] === SCALE);
+      const byRow = {};
+      (function walk(n) {
+        const m = /^size-([ABC])-(small|regular|large)-(button|default|icon-label|icon|field|segments|checkbox|select|radio|switch)$/.exec(n.id ?? "");
+        if (m) {
+          const want = CANDIDATES[m[1]].sizes[m[2]].height, h = round(n.bounds[3]);
+          if (Math.abs(h - want) > 0.01) failures.push(`control sizes: ${m[3]} at ${m[1]} ${m[2]} is ${h} pt high, not ${want}`);
+          (byRow[`${m[1]} ${m[2]}`] ??= []).push({ what: m[3], mid: n.bounds[1] + n.bounds[3] / 2 });
+          rows.push({ what: `size ${m[1]} ${m[2]} ${m[3]}`, height: h });
+        }
+        for (const c of n.children ?? []) walk(c);
+      })(tree);
+      for (const k of keys) for (const s of CONTROL_SIZES) {
+        const r = byRow[`${k} ${s}`] ?? [];
+        if (r.length < 10) failures.push(`control sizes: ${r.length} controls found at ${k} ${s}, expected 10`);
+        const mids = r.map((x) => x.mid);
+        if (mids.length && Math.max(...mids) - Math.min(...mids) > 0.01) failures.push(`control sizes: the ${k} ${s} row's centre lines differ (${r.map((x) => `${x.what} ${round(x.mid)}`).join(", ")})`);
+      }
+    }
+    for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
+    for (const mode of ["light", "dark"]) {
+      const pic = readPng(join(dir, `${slug}.${mode}.png`), scale);
+      // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
+      // it, taken here as the picture's background.
+      const under = at(pic, 2, 2).slice(0, 3);
+      const accent = mode === "light" ? [240, 177, 0] : [208, 135, 0];
+      const ringColour = accent.map((c, i) => Math.round((c + under[i]) / 2));
+      if (slug === "components-focus--focus-ring") {
+        // Every focusable control, forced focused, draws the one ring: same width, offset, colour.
+        for (const n of nodes(tree)) {
+          const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
+          const what = `focus ${mode} ${n.role} "${n.label ?? ""}"`;
+          // The ring is half transparent, so its colour depends on what it is drawn over. Most
+          // rings sit outside the control, over what surrounds it (the stage, or a segmented
+          // control's track); a segment's ring is inset, drawn over the segment's own fill. Each
+          // is the accent mixed with the colour sampled there, for this control.
+          const mid = Math.round((box[1] + box[3] / 2) * pic.scale);
+          const outside = at(pic, Math.round((box[0] - 3) * pic.scale), mid).slice(0, 3);
+          const inside = at(pic, Math.round((box[0] + 3) * pic.scale), mid).slice(0, 3);
+          const over = (u) => accent.map((c, i) => Math.round((c + u[i]) / 2));
+          let ringColour = over(outside), r = ringOf(pic, box, ringColour, outside);
+          if (!r) { ringColour = over(inside); r = ringOf(pic, box, ringColour, outside); }
+          if (!r) { failures.push(`${what}: no focus ring`); continue; }
+          rows.push({ what, ring: r.widths, offsets: r.offsets, colour: r.colour });
+          if (r.widths.some((w) => Math.abs(w - RING.width) > RING.tol)) failures.push(`${what}: ring ${r.widths.join(" / ")} pt, not ${RING.width}`);
+          if (!r.inset && r.offsets.some((o) => o < 6 && Math.abs(o - RING.offset) > RING.tol)) failures.push(`${what}: ring offset ${r.offsets.join(" / ")} pt, not ${RING.offset}`);
+          if (!r.colour || dist(r.colour, ringColour) > RING.colour) failures.push(`${what}: ring colour ${r.colour} is not the focus-ring colour ${ringColour}`);
+        }
+        continue;
+      }
+      for (const n of nodes(tree)) {
+        const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
+        const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
+        const row = { what };
+        // A prototype's fields and rows hold real content (file names with descenders in every
+        // cell, a search typed with no descender), which tips an ink band: their text placement is
+        // the components' own, measured on the components' entries with chosen labels and by
+        // test/cap-centring.mjs from the font's metrics. The rest is measured here as there.
+        const content = proto && (n.role === "textbox" || n.role === "row" || n.role === "option");
+        // A trigger whose popup is open is measured closed in its own entry: the popup's edge and
+        // shadow, 2 pt away, fall inside the box the label is measured in.
+        if ((n.states ?? []).includes("expanded")) continue;
+        // Text buttons and segments: a label (wider than tall); icon buttons: square.
+        const square = Math.abs(box[2] - box[3]) < 0.5;
+        if (n.role === "button" && !square && box[3] <= 32) {
+          // After a leading icon, only the label is measured (textPart), as in a field.
+          // A popup's trigger (collapsed or expanded) ends in a chevron, measured apart.
+          const part = textPart(pic, box, (n.states ?? []).includes("collapsed"));
+          const c = labelCentring(pic, part, part === box ? Math.min(box[3] / 2, 8) : 1);
+          if (c) {
+            row.label = c;
+            if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: label ${c.dy} pt off centre vertically`);
+          }
+        } else if (content) {
+          // (see above)
+        } else if (n.role === "textbox" && box[3] <= 32) {
+          // A single-line field: its text (value or placeholder) centred vertically, like a label.
+          // Only the left part is measured, away from a trailing button in the field.
+          // After a leading icon the region starts mid-gap, away from the rounded corner: no inset.
+          // An invalid field's coloured border would count as ink: measure inside it.
+          const bad = JSON.stringify(n.states ?? []).includes("invalid") ? 1.5 : 0;
+          const field = [box[0] + bad, box[1] + bad, Math.min(box[2], 110) - 2 * bad, box[3] - 2 * bad];
+          const part = textPart(pic, field);
+          const c = labelCentring(pic, part, part === field ? Math.min(box[3] / 2, 8) : 1);
+          if (c) {
+            row.label = c;
+            // The renderer draws a placeholder about 0.3 pt higher than a value in the same field
+            // (a renderer matter, reported); an empty field is held to that offset, not hidden by it.
+            const want = n.value ? 0 : -0.3;
+            if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
+          }
+        } else if ((n.role === "row" || n.role === "option") && box[3] <= 28 && box[2] > box[3]
+          // Rows built ahead of the scroll position (overscan) lie outside the picture.
+          && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
+          // A table's row and its header (all their cells together, so one word's descender does
+          // not tip the band), a one-line list row: the text centred vertically
+          // in its row (a list row's icon is left out by textPart, as a field's).
+          // A header row is measured in the 27 pt above its hairline, 2 pt in from its top and
+          // bottom and 4 from its sides, clear of a keyboard focus ring drawn inside the table.
+          const header = (n.children ?? []).some((k) => k.role === "columnheader");
+          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : box;
+          const c = labelCentring(pic, part, header ? 4 : part === box ? 2 : 1);
+          if (c) {
+            row.label = c;
+            if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
+          }
+        } else if (n.role === "slider") {
+          const c = sliderCentring(pic, box, under);
+          if (c) {
+            row.track = c;
+            if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: knob ${c.dy} pt off the track's centre line`);
+            if (c.rows !== 4 * scale) failures.push(`${what}: track ${c.rows / scale} pt thick, not 4`);
+          }
+        } else if (n.role === "button" && square) {
+          const c = glyphCentring(pic, box);
+          if (c) {
+            row.glyph = c;
+            if (SYMMETRIC.has(n.label) && (Math.abs(c.dx) > TOL.centre || Math.abs(c.dy) > TOL.centre)) failures.push(`${what}: icon off centre by ${c.dx}, ${c.dy} pt`);
+          }
+        }
+        // A slider knob's half-transparent ring lies over the knob's own drop shadow (below) and
+        // the track (at the sides), so the colour the width is read from changes by side: read
+        // 1.3 to 2 pt where it is drawn 2 pt all round (magnified, both modes, scale 1 and 2).
+        const ring = n.role === "slider" ? null : ringWidths(pic, box, ringColour);
+        if (ring) {
+          row.ring = ring;
+          if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);
+        }
+        rows.push(row);
+      }
+    }
+  }
+  // Measured and printed, not held, each for the reason given (to fix, then remove from here).
+  const held = [], notes = [];
+  for (const f of failures) (NOT_HELD.find(([re]) => re.test(f)) ? notes : held).push(f);
+  return { rows, failures: held, notes };
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
+  const { rows, failures, notes } = checkFolder(process.argv[2]);
+  for (const r of rows) {
+    const parts = [];
+    if (r.label) parts.push(`label dy ${r.label.dy} sides ${r.label.left}/${r.label.right}`);
+    if (r.glyph) parts.push(`icon ${r.glyph.dx},${r.glyph.dy}`);
+    if (r.ring) parts.push(`ring ${r.ring.join("/")}`);
+    if (r.track) parts.push(`track dy ${r.track.dy} rows ${r.track.rows}`);
+    if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
+  }
+  if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
+  console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
+  // Not process.exit(): the script leaves no handle open (process.getActiveResourcesInfo() is
+  // empty here), so it ends by itself, through Node's orderly teardown. process.exit() tears
+  // down abruptly while V8's worker threads still run, and on the loaded build machine it hung
+  // there for good more than once (the main thread in futex_wait after the last line printed).
+  process.exitCode = failures.length ? 1 : 0;
+}

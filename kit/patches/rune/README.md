@@ -1,0 +1,188 @@
+# Patches we carry on Rune
+
+Rune is the renderer behind `crates/backend-rune` (specs/13-app-framework.md, section 10). Its
+source is never committed here. `kit/Cargo.toml` pins it by commit from our own fork,
+`rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
+We make no requests to Rune's maintainers for now (D67).
+
+This folder is the record of what each patch is for: one note per patch.
+
+## Moving to a newer upstream
+
+1. In a clone of the fork: fetch upstream, rebase `patched` onto the chosen upstream commit,
+   fix any patch that no longer applies, and push the branch (a rebase needs a forced push of
+   that branch; keep the old tip under a dated tag first, so older pins of ours still resolve).
+2. In `kit/Cargo.toml`: put the new tip's revision on the seven lines that name the renderer,
+   and run `cargo update -p rune`.
+3. Build, and run the unit tests and the conformance suite.
+
+Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+
+## The patches
+
+### Linux: the event loop off the main thread
+
+- **What**: on Linux, when `RUNE_ANY_THREAD` is set, Rune builds its event loop with winit's
+  `with_any_thread(true)`, so the loop may run on a thread other than the process's main
+  thread. Seven lines in `crates/rune/src/window/event_loop.rs`, behind
+  `#[cfg(target_os = "linux")]`.
+- **Why**: the single-context variant (specs/13-app-framework.md, section 4): the app's
+  JavaScript runs on Node's main thread and the drawing loop on a thread of the native
+  module's own, so a process has one JavaScript context instead of two. The proof measured it
+  at about 10 MB less memory per app and a faster start (its `opt/README.md`). Wayland and X11
+  allow an event loop off the main thread; macOS does not, so there the two-context model is the
+  only one.
+- **Who uses it**: `kit-backend-rune`'s `run_detached` sets the variable; `kit-react start
+  --single` asks for it. Against an unpatched Rune, the renderer refuses to start and the launcher
+  reports that the native module needs the patched renderer.
+- **Upstream**: a small, opt-in change; a candidate to offer upstream when we contribute.
+
+### Tunable scrolling physics
+
+- **What**: a process-wide `ScrollPhysics` (`rune::set_scroll_physics`) in place of the
+  constants behind touch and trackpad scrolling: the stretch past an end (coefficient and
+  asymptote of the rubber band), the return to the edge (rate, the fraction of the speed carried
+  into the stretch, and whether the return starts moving at once), and the momentum
+  deceleration. `ScrollPhysics::RUNE`, the default, is Rune's behaviour unchanged;
+  `ScrollPhysics::APPKIT` is the classic macOS model WebKit published in
+  `Source/WebCore/platform/mac/ScrollAnimatorMac.mm` (revision `48bb35e344edb88bdd16767cf1e5db205e9fd3e4`,
+  2011: `rubberbandStiffness` 20, `rubberbandAmplitude` 0.31, `rubberbandPeriod` 1.6, a stretch of
+  the overscroll divided by the stiffness, and a return `(x0 + amplitude * v0 * t) * exp(-t *
+  stiffness / period)`). When momentum crosses an edge the frame is split there, so the return
+  starts from the speed at the edge. New file `crates/rune/src/scroll_physics.rs`; the rest is
+  the constants read through it in `runtime/scroll/` and the momentum steps that used
+  `SCROLL_DECAY`.
+- **Why**: the framework's own scrolling follows classic macOS (D63) on every platform; Rune's
+  defaults are iOS-like (a loose stretch and a long glide). The values we use and how they were
+  fitted are in `kit/docs/backend.md`, "Scrolling physics".
+- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), from the core's
+  `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: release velocity from the events' own times
+
+- **What**: the trackpad's begin, move and end are stamped with the input event's own time
+  (`input_clock`, on macOS the event's timestamp) in place of the time the main thread got to
+  them.
+- **Why**: events queued behind a frame used to share one time, which skewed the velocity a
+  flick is released with, and so the length of the glide.
+- **Upstream**: a fix; a candidate to offer upstream.
+
+### Scrolling: a gesture across the only scrollable axis moves nothing
+
+- **What**: `ScrollPhysics::cross_axis_inert` (on in the AppKit preset, off in Rune's own). A
+  trackpad gesture that moves mostly along an axis nothing under the pointer can scroll scrolls
+  nothing, in place of scrolling the other axis by its smaller share.
+- **Why**: AppKit locks a gesture to its dominant axis; measured against it in the macOS test VM,
+  a diagonal drag over a vertical list moved ours 320 pt and AppKit's 200 pt (kit/docs/scrolling.md).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: the platform's glide with the renderer's own edges
+
+- **What**: `ScrollPhysics::system_momentum` (off in both presets). With the renderer's own
+  trackpad scrolling on, a lift inside the content starts no glide of the renderer's: the
+  platform's momentum events (macOS's momentum phase, told apart in the window host) move the
+  list point for point. Where that glide would cross an end it stops there and hands the
+  physics its speed, so the stretch and the return are the renderer's own; the rest of that
+  momentum is ignored, as is momentum after a lift past an end. A touch stops the glide. A small
+  state machine, `runtime/scroll/system_glide.rs`.
+- **Why**: the owner asked for scrolling that matches macOS ("We need to get that 100% right").
+  The glide after a flick is the system's own curve, which we can follow exactly; the edges are
+  where the platform mode stops dead and ours is fitted to AppKit. This mode joins the two.
+- **Tests**: unit tests come with the patch. They were never run: compiling Rune's test binary
+  runs out of memory on our build machines. The behaviour is checked by the framework's replay
+  fixtures (`glide-into-top`, `glide-to-top` in `kit/tests/data/scroll`).
+- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), for the scrolling mode `system-glide`.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scroll bar: opt-in settings for an overlay bar drawn as the macOS overlay scroller
+
+- **What**: five opt-in setters on the component crate's scroll bar style (`rune-kit-core`,
+  `scroll_bar/overlay.rs`): `overlay()` (shown while scrolling and faded at rest whatever the
+  system's scroll bar preference), `scroll_only_strip()` (the pointer anywhere over the shown
+  bar's strip holds it up and widens the thumb, not only over the thumb), `edge(points)` (the
+  thumb's gap from the edge; 2 by default), `widen(secs)` (the widen and colour spring) and
+  `track_groove()` (the hover track drawn as a pill under the thumb, not across the whole strip).
+- **Why**: the framework draws an overlay scroll bar to the numbers measured on a real AppKit
+  scroll view (`kit/docs/scrolling.md`): a 3 pt edge gap, and a track that appears only under
+  the pointer as an 11 pt groove. The stock bar has a fixed 2 pt gap, paints the track across
+  the strip, and follows the system preference.
+- **Defaults**: unchanged; every preset keeps its values.
+- **Who uses it**: `kit/crates/backend-rune/src/scroll_bar.rs`, for every scrolling element
+  unless the element opts out. This is the first use of the component crate (`rune-kit-core`)
+  by the backend; only the bar comes from it.
+- **Tests**: the commit adds strip tests. The crate's scroll bar tests on Linux: 98 pass, 1
+  fails (`pose_chrome_tests.rs`, `held_overlay_bar_admits_mid_fade_opacity…`), and that one
+  fails without this patch too (seen at `78297903e`).
+- **In the pin since** 2026-12-16 (`6534f0781`).
+- **Follow-ups** (2026-12-16, `1c2be8602`, opt-in as well): separate holds after a glide ends
+  and after the pointer leaves the bar (`hold_after_glide`, `hold_after_leave`); the hold after a
+  trackpad drag counted from when the fingers lift (`hold_from_lift`), for which the runtime tells
+  each mounted scroll chrome that a gesture ended (`on_gesture_end`, a no-op by default); a track
+  click that pages by the viewport less a set amount on a spring and repeats while held
+  (`track_page`); and a knob length floored to a whole point (`whole_points`). Six tests in
+  `scroll_bar/overlay_tests.rs`. The runtime hook is covered only by the framework's picture
+  checks: the renderer's runtime tests do not compile within the memory our build machines allow.
+
+### Surfaces: premultiplied BGRA frames
+
+- **What**: `NativeSurface::set_premultiplied(true)` declares that the surface's BGRA frames
+  carry premultiplied alpha. The frame shader then divides the colour by alpha before
+  converting it to linear light, and premultiplies again; other formats and the default
+  (straight alpha) are unchanged. About 80 lines in `crates/rune-media/src/native_surface/`,
+  with a unit test of the uniform and a changelog entry.
+- **Why**: the web view (docs/web-view.md). Chromium hands its frames over as premultiplied
+  BGRA, as compositors do; read as straight alpha, every translucent pixel is darkened twice.
+  With the patch, a colour chart page matches the browser's own compositing to within one level
+  in 255.
+- **Who uses it**: `crates/backend-rune/src/surface.rs`, for every surface a producer presents
+  premultiplied frames to.
+- **Upstream**: small and opt-in; a candidate to offer upstream.
+
+### Continuous corners: the superellipse corner
+
+- **What**: `corner_continuous` (negative radii) draws a superellipse corner in place of Apple's
+  continuous corner: at a nominal radius r, a quarter of |x|^n + |y|^n = 1 with n = 2^1.5,
+  spanning 1.25 r along each edge (clamped to half the shorter side); a pill (r at least half
+  the shorter side) spans that half with n = 2^1.1. The distance is the superellipse norm's
+  level over its gradient's length, so borders and rings a pixel or two wide stay even. The
+  change is `sd_continuous` in each of its copies (the WGSL of `rune-render`, `rune-paint`,
+  `rune-fx`, `rune-light` and `rune-media`; the CPU painter; `rune-light`'s CPU path;
+  `rune-ref`), the constants `rune-paint`'s build step reads from `clip.wgsl` (`CONTINUOUS_K`,
+  now the curve's reach of 1.25, `CONTINUOUS_N`, `CONTINUOUS_PILL_N`), the ring's radius in
+  `runtime/paint/build/primitives.rs` (a continuous corner's nominal radius grows by the ring's
+  offset over 1.25; a pill's by the offset), and the two test oracles.
+- **Why**: the owner asked for corners whose curvature is continuous and that match the look's
+  curve (`kit/design/tokens.md`, "Corners"). Apple's curve, which Rune drew, sits further in
+  and reaches 1.53 r along each edge; its pill is flattened at the ends, and a ring around it
+  was uneven.
+- **Precompiled shaders**: the macOS and iOS Metal libraries (`*.metallib`) and their tables are
+  regenerated for the new shader source (2026-12-16, with Xcode's Metal compiler on a Mac), so
+  the GPU path on macOS uses precompiled shaders again and Rune's own freshness test of the
+  libraries passes. The shader source is printed by a small standalone program, not by Rune's
+  `scripts/precompile-metal-shaders.sh`, which compiles Rune's whole test suite at full
+  optimisation to do it and ran a 32 GB Mac out of memory. **Known gap**: the precompiled Windows
+  shaders (DXBC) are not regenerated; to do when Windows becomes a target.
+- **In the pin since** 2026-12-16 (`5c1ddd2d7`, three commits). Before that date this section
+  described a patch that existed only in a working copy: the framework drew Rune's own
+  continuous corner until then.
+- **Who uses it**: every element with `corner-continuous` (`kit-backend-rune`).
+- **Upstream**: changes what the continuous corner means; ours only.
+
+### Text caret: a blink cycle with stepped fades, and the caret's share of the line
+
+- **What**: `CaretStyle::cycle(CaretCycle)` gives the caret a blink made of four phases (solid,
+  fade out, hidden, fade in), each fade drawn as a number of held opacity steps with one wake per
+  step; `CaretStyle::extent(share)` sets how much of the line box the caret spans (default 0.8,
+  unchanged). Any activity (a key, an arrow, a click) returns the caret to solid and restarts the
+  cycle. Reduced motion, a system that asks for no blinking, and a long idle still keep the caret
+  solid, as before.
+- **Why**: the owner asked for the macOS caret ("rounded + fade in and out"). Measured on macOS
+  (kit/docs/caret.md), its blink is solid, a stepped fade out, a hidden time and a stepped fade
+  in; Rune's built-in pulse is a cosine that never goes below 15 % opacity and has no hidden time
+  or hold, and its caret covers 0.8 of the line where the macOS caret covers all of it.
+- **Tests**: unit tests come with the patch. They were type-checked only: compiling Rune's test
+  binary runs out of memory on our build machines. The behaviour is checked from pictures in the
+  framework (`kit/packages/components/test/behaviour.py`, the `caret.*` checks).
+- **Who uses it**: `kit-backend-rune`, for every text input, from the theme's `--caret-*` tokens.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.

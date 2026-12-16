@@ -1,0 +1,918 @@
+#!/usr/bin/env python3
+"""Behaviour and accessibility of the components, with real pointer and keyboard input in a
+headless session, read back through our inspect interface (test/app/main.tsx is the app).
+
+    packages/components/test/behaviour.sh     # builds the app, starts a session, runs this
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
+"""
+import json, os, subprocess, sys, tempfile, time
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+import interrupted  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, seen):
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    if not ok:
+        failures.append(name)
+
+
+def key(*names):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", *names], check=True, timeout=10)
+    time.sleep(0.25)
+
+
+def typed(text):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
+    time.sleep(0.3)
+
+
+def out(a, name):
+    # The output's name is "out-<name>=<value>" (never empty, so it does not fall back to its text).
+    n = find(a.tree(), f"out-{name}")
+    label = n and n.get("label")
+    return label[len(f"out-{name}="):] if label and label.startswith(f"out-{name}=") else label
+
+
+def click(a, id):
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.25)
+
+
+def node(a, id):
+    return find(a.tree(), id) or {}
+
+
+def walk(n, acc=None):
+    acc = [] if acc is None else acc
+    acc.append(n)
+    for c in n.get("children", []):
+        walk(c, acc)
+    return acc
+
+
+def focused(a):
+    return [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+
+
+def inside(a, root, ids):
+    r = find(a.tree(), root)
+    sub = {n.get("id") for n in walk(r)} if r else set()
+    return bool(ids) and all(i in sub for i in ids)
+
+
+def bounds(a, id):
+    return (find(a.tree(), id) or {}).get("bounds")
+
+
+def overlays(a):
+    """Menus, selects, the context menu, the tooltip and the dialog (docs/overlays.md)."""
+    # Menu: a press opens it; the trigger reports expanded and the popup is a menu.
+    check("a11y.menu-trigger-collapsed", "collapsed" in node(a, "menu").get("states", []), node(a, "menu").get("states"))
+    click(a, "menu")
+    m = node(a, "menu-menu")
+    check("menu.opens", m.get("role") == "menu" and "expanded" in node(a, "menu").get("states", []), [m.get("role"), node(a, "menu").get("states")])
+    check("a11y.menu-items", [n.get("role") for n in walk(m) if n.get("role") == "menuitem"].__len__() == 5
+          and "disabled" in node(a, "menu-menu-off").get("states", []), [node(a, "menu-menu-new").get("role"), node(a, "menu-menu-off").get("states")])
+    tb, mb = bounds(a, "menu"), bounds(a, "menu-menu")
+    check("menu.below-trigger", tb and mb and abs(mb[1] - (tb[1] + tb[3] + 2)) < 0.6 and abs(mb[0] - tb[0]) < 0.6, [tb, mb])
+    # Arrows move the highlight and skip the disabled item; Return chooses.
+    key("Down")
+    key("Down")
+    key("Return")
+    check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
+    check("menu.focus-returns", "menu" in focused(a), focused(a))
+    # Type-ahead.
+    click(a, "menu")
+    typed("du")
+    key("Return")
+    check("menu.type-ahead", out(a, "menu") == "duplicate", out(a, "menu"))
+    # The pointer highlights; a press on an item chooses it.
+    click(a, "menu")
+    x, y = centre(a, "menu-menu-delete")
+    pointer("move", int(x), int(y))
+    time.sleep(0.25)
+    # The highlight follows the pointer: Return now chooses the item under it.
+    key("Return")
+    check("menu.pointer-highlights", out(a, "menu") == "delete", out(a, "menu"))
+    click(a, "menu")
+    click(a, "menu-menu-new")
+    check("menu.click-chooses", out(a, "menu") == "new", out(a, "menu"))
+    # Escape, Tab and a press outside close it; the outside press does not reach what is below.
+    click(a, "menu")
+    key("Escape")
+    check("menu.escape-closes", not find(a.tree(), "menu-menu") and out(a, "cancels") == "1", [bool(find(a.tree(), "menu-menu")), out(a, "cancels")])
+    click(a, "menu")
+    key("Tab")
+    check("menu.tab-closes", not find(a.tree(), "menu-menu"), bool(find(a.tree(), "menu-menu")))
+    bx, by = centre(a, "btn")  # read first: the content below a modal overlay leaves the tree
+    before = out(a, "presses")
+    click(a, "menu")
+    pointer("move", int(bx), int(by))
+    pointer("click")
+    time.sleep(0.25)
+    check("menu.outside-press-closes", not find(a.tree(), "menu-menu") and out(a, "presses") == before, [bool(find(a.tree(), "menu-menu")), before, out(a, "presses")])
+
+    # Select, below: opens below with the chosen item highlighted; a press chooses.
+    click(a, "sel")
+    l = node(a, "sel-list")
+    tb, lb = bounds(a, "sel"), l.get("bounds")
+    check("select.opens-below", l.get("role") == "listbox" and tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5, [tb, lb])
+    check("a11y.select-option-selected", "selected" in node(a, "sel-list-medium").get("states", []) and node(a, "sel-list-small").get("role") == "option",
+          [node(a, "sel-list-medium").get("states"), node(a, "sel-list-small").get("role")])
+    click(a, "sel-list-large")
+    check("select.click-chooses", out(a, "sel") == "large" and not find(a.tree(), "sel-list"), out(a, "sel"))
+    # The keyboard: Space opens, arrows move from the chosen item, Return chooses.
+    a.action("sel", "focus")
+    key("space")
+    key("Up")
+    key("Return")
+    check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
+    check("select.focus-returns", "sel" in focused(a), focused(a))
+    # Over: the chosen row lies over the trigger, its centre on the trigger's centre. The session
+    # is at scale 1, where the list's hairline edge is a whole point, not the half point the
+    # placement counts: within that half point here, exact at scale 2.
+    click(a, "selo")
+    tb, rb, lb = bounds(a, "selo"), bounds(a, "selo-list-medium"), bounds(a, "selo-list")
+    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb, lb])
+    key("Down")
+    key("Return")
+    check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
+
+    # Context menu: a secondary press opens it at the pointer.
+    x, y = centre(a, "ctx")
+    ob = bounds(a, "ctx")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    time.sleep(0.3)
+    cb = bounds(a, "ctx-menu")
+    # The pointer in window points: the area's centre, as the pointer was placed (whole pixels).
+    wx, wy = ob[0] + ob[2] / 2, ob[1] + ob[3] / 2
+    check("context.opens-at-pointer", cb is not None and abs(cb[0] - wx) < 1.5 and abs(cb[1] - wy) < 1.5, [wx, wy, cb])
+    key("Down")
+    key("Return")
+    check("context.chooses", out(a, "ctx") == "cut" and not find(a.tree(), "ctx-menu"), out(a, "ctx"))
+
+    # Tooltip: shown after the pointer rests, gone when it leaves.
+    x, y = centre(a, "tip-btn")
+    pointer("move", int(x), int(y))
+    time.sleep(0.3)
+    early = bool(find(a.tree(), "tip-tip"))
+    time.sleep(0.8)
+    t = node(a, "tip-tip")
+    tb, bb = t.get("bounds"), bounds(a, "tip")
+    check("tooltip.after-delay", not early and t.get("role") == "tooltip" and t.get("label") == "Help" and tb and bb and abs(tb[1] + tb[3] + 2 - bb[1]) < 0.6,
+          [early, t.get("role"), tb, bb])
+    pointer("move", 10, 10)
+    time.sleep(0.25)
+    check("tooltip.leaves", not find(a.tree(), "tip-tip"), bool(find(a.tree(), "tip-tip")))
+
+    # Dialog: focus moves in and stays in; Return confirms, Escape cancels; focus comes back;
+    # what is behind cannot be pressed.
+    bx, by = centre(a, "btn")
+    before = out(a, "presses")
+    click(a, "dlg-open")
+    d = node(a, "dlg")
+    check("dialog.opens", d.get("role") == "dialog" and d.get("label") == "Rename", [d.get("role"), d.get("label")])
+    check("dialog.focus-inside", inside(a, "dlg", focused(a)), focused(a))
+    stops = []
+    for _ in range(4):
+        key("Tab")
+        stops += focused(a)
+    check("dialog.tab-stays-inside", inside(a, "dlg", stops), stops)
+    pointer("move", int(bx), int(by))
+    pointer("click")
+    time.sleep(0.25)
+    still = bool(find(a.tree(), "dlg"))
+    key("Return")
+    check("dialog.behind-inert", out(a, "presses") == before and still, [before, out(a, "presses"), still])
+    check("dialog.return-confirms", out(a, "dlg") == "confirm" and not find(a.tree(), "dlg"), out(a, "dlg"))
+    check("dialog.focus-returns", "dlg-open" in focused(a), focused(a))
+    click(a, "dlg-open")
+    key("Escape")
+    check("dialog.escape-cancels", out(a, "dlg") == "cancel" and not find(a.tree(), "dlg") and out(a, "cancels") == "1", [out(a, "dlg"), out(a, "cancels")])
+
+
+def caret_checks(a):
+    """The text caret (kit/docs/caret.md), read from pictures of a focused field over time: its
+    width, its round ends and full-line height, solid while typing, and the cycle after the last
+    key, opacity with fades in held steps. Each picture is compared with what the cycle allows
+    in the window it was taken in, so a slow machine loosens the check instead of failing it."""
+    import caret as C
+    k = C.tokens()
+    shots = os.path.join(KIT, "tests", "results", "caret")
+    os.makedirs(shots, exist_ok=True)
+    for old in os.listdir(shots):
+        if old.startswith("field-"):
+            os.remove(os.path.join(shots, old))
+    count = [0]
+
+    def shot(keep=True):
+        # The pictures taken while typing are kept (tests/results/caret); the cycle's are read
+        # and removed, about a thousand of them, and their opacities kept in samples.json.
+        count[0] += 1
+        p = os.path.join(shots, f"field-{count[0]:04}.png")
+        t0 = time.monotonic()
+        a.inspect.call("snapshot", path=p, id="field")
+        t1, rows = time.monotonic(), C.read_png(p)[2]
+        if not keep:
+            os.remove(p)
+        return t0, t1, rows
+
+    def send(text):
+        t0 = time.monotonic()
+        subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "type", text], check=True, timeout=10)
+        return t0, time.monotonic()
+
+    slack, line = 0.1, 18  # seconds allowed around each picture; the field's line box at scale 1
+    click(a, "field")
+    key("End")
+    # Typing: solid in every picture taken less than fade-in + on after a key. The last key is a
+    # space, so no glyph shares the caret's columns afterwards.
+    typing, ink, bg, cols, last = [], None, None, [], None
+    keys = list("caret ")
+    for ch in keys:
+        ks, ke = send(ch)
+        time.sleep(0.12)
+        t0, t1, rows = shot()
+        bg = rows[len(rows) // 2][len(rows[0]) - 12]
+        found = C.find_caret(rows, bg, line - 3, line + 2)
+        if found:
+            cols, last = found, rows
+            mid = (C.column_span(rows, cols[0], bg)[0] + C.column_span(rows, cols[0], bg)[1]) // 2
+            ink = ink or max((rows[mid][x] for x in cols), key=lambda p: max(abs(p[i] - bg[i]) for i in range(3)))
+        typing.append((round(t1 - ks, 3), bool(found)))
+    early = [s for s in typing if s[0] < k["fade-in"] + k["on"] - slack]
+    check("caret.solid-while-typing", early and all(found for _, found in early), typing)
+    if not cols or ink is None:
+        check("caret.found", False, "no caret in the field's picture")
+        return
+    # The shape, from the last picture taken while typing (solid then).
+    rows = last
+    span = C.column_span(rows, cols[0], bg)
+    mid = (span[0] + span[1]) // 2
+    around = range(max(cols[0] - 2, 0), min(cols[-1] + 3, len(rows[0])))
+    width = sum(C.coverage(rows[mid][x], bg, ink) for x in around)
+    check("caret.width", abs(width - k["width"]) <= 0.3, {"columns": cols, "drawn width": round(width, 2), "token": k["width"]})
+    height = span[1] - span[0] + 1
+    check("caret.full-line", abs(height - line * k["extent"]) <= 1, {"height": height, "line": line})
+    ends = [sum(C.coverage(rows[y][x], bg, ink) for x in around) for y in span]
+    check("caret.round-ends", all(e < width - 0.15 for e in ends), {"ends": [round(e, 2) for e in ends], "middle": round(width, 2)})
+    # The cycle after the last key, sampled for three seconds.
+    samples, wrong, between = [], [], 0
+    ys = range(span[0] + 3, span[1] - 2)
+    while time.monotonic() - ke < 3.0:
+        t0, t1, rows = shot(keep=False)
+        seen = sum(C.coverage(rows[y][x], bg, ink) for y in ys for x in around) / (len(ys) * width)
+        lo, hi = t0 - ke - slack, t1 - ks + slack
+        allowed = C.possible(lo, hi, k)
+        samples.append((round(t0 - ke, 3), round(seen, 2)))
+        if min(abs(seen - v) for v in allowed) > 0.08:
+            wrong.append({"at": round(t0 - ke, 3), "seen": round(seen, 2), "allowed": sorted(allowed)})
+        if 0.15 < seen < 0.85:
+            between += 1
+    with open(os.path.join(shots, "samples.json"), "w") as f:
+        json.dump({"after_last_key": samples}, f)
+    # Where the opacity changed, for reading the cycle as drawn.
+    changes = [s for i, s in enumerate(samples) if i == 0 or abs(s[1] - samples[i - 1][1]) > 0.1]
+    check("caret.follows-cycle", samples and not wrong, wrong[:3] or changes[:14])
+    check("caret.fades", between >= 1, {"pictures": len(samples), "between": between})
+    hidden = [s for s in samples if s[1] < 0.05]
+    check("caret.hides", bool(hidden), hidden[:3])
+
+
+def slider_checks(a):
+    # "slider": 0 to 100 in steps of 1, 218 pt wide with an 18 pt knob, so 200 pt of travel and
+    # 2 pt a step; it starts at 50. "ticks": 0 to 4, five ticks, the knob stops only at them.
+    kn = node(a, "slider-knob")
+    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50",
+          [kn.get("role"), kn.get("label"), kn.get("value")])
+    o = window_rect(a.p.pid)
+    kb = kn["bounds"]
+    start = o["x"] + kb[0] - 0.5 * 200          # the slider's start edge (value 50, half the travel)
+    cy = int(o["y"] + kb[1] + kb[3] / 2)
+    at = lambda v: int(round(start + 9 + v * 2))  # the pointer over value v
+    # A press on the track moves the knob there at once.
+    pointer("move", at(80), cy)
+    pointer("click")
+    time.sleep(0.3)
+    check("slider.track-press-jumps", out(a, "slider") == "80", out(a, "slider"))
+    # A press on the knob, off its centre, grabs it there: no jump, then it follows.
+    pointer("move", at(80) + 4, cy)
+    pointer("down")
+    time.sleep(0.2)
+    check("slider.knob-grab-no-jump", out(a, "slider") == "80", out(a, "slider"))
+    pointer("move", at(60) + 4, cy)
+    time.sleep(0.2)
+    check("slider.drag-follows", out(a, "slider") == "60", out(a, "slider"))
+    pointer("move", at(60) + 4, cy + 80)   # leaving the control vertically keeps the drag
+    time.sleep(0.2)
+    ends = out(a, "slider-end")
+    pointer("up")
+    time.sleep(0.3)
+    check("slider.release-ends", out(a, "slider") == "60" and out(a, "slider-end") == str(int(ends) + 1), [out(a, "slider"), ends, out(a, "slider-end")])
+    # Escape during a drag gives the value back.
+    pointer("move", at(60), cy)
+    pointer("down")
+    pointer("move", at(20), cy)
+    time.sleep(0.2)
+    moved = out(a, "slider")
+    key("Escape")
+    pointer("up")
+    time.sleep(0.3)
+    check("slider.escape-restores", moved == "20" and out(a, "slider") == "60", [moved, out(a, "slider")])
+    # Keyboard: arrows one step, Page keys ten, Home and End to the ends.
+    a.action("slider-knob", "focus")
+    time.sleep(0.2)
+    seen = []
+    for k, want in (("Right", "61"), ("Left", "60"), ("Up", "61"), ("Down", "60"), ("Page_Up", "70"), ("Page_Down", "60"), ("End", "100"), ("Right", "100"), ("Home", "0"), ("Left", "0")):
+        key(k)
+        seen.append((k, out(a, "slider"), want))
+    check("slider.keys", all(s == w for _, s, w in seen), seen)
+    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0", node(a, "slider-knob").get("value"))
+    # Ticks only: a key moves one tick; the pointer snaps to the nearest tick.
+    a.action("ticks-knob", "focus")
+    time.sleep(0.2)
+    key("Right")
+    r1 = out(a, "ticks")
+    key("Page_Up")
+    r2 = out(a, "ticks")
+    tb = node(a, "ticks-knob")["bounds"]
+    tstart = o["x"] + tb[0] - 1.0 * 200       # now at 4 of 4: the whole travel
+    pointer("move", int(tstart + 9 + 0.3 * 200), cy)   # 30% of the way: nearest tick is 1 (25%)
+    pointer("click")
+    time.sleep(0.3)
+    check("slider.ticks", r1 == "3" and r2 == "4" and out(a, "ticks") == "1", [r1, r2, out(a, "ticks")])
+    # Disabled: no focus, no change, reported disabled.
+    d = node(a, "slider-off-knob")
+    click(a, "slider-off-knob")
+    check("slider.disabled", "disabled" in (d.get("states") or []) and "slider-off-knob" not in focused(a), [d.get("states"), focused(a)])
+
+
+def submenu_checks(a):
+    """Submenus: the open delay, closing on another item, the safe triangle, the keys, the edge."""
+    o = window_rect(a.p.pid)
+    sub = "arr-menu-align-menu"
+    def at(id):
+        b = bounds(a, id)
+        return (o["x"] + b[0], o["y"] + b[1], b[2], b[3]) if b else None
+    def present():
+        return bool(find(a.tree(), sub))
+    click(a, "arr")
+    check("submenu.a11y", node(a, "arr-menu-align").get("role") == "menuitem" and "collapsed" in json.dumps(node(a, "arr-menu-align").get("states", [])),
+          [node(a, "arr-menu-align").get("role"), node(a, "arr-menu-align").get("states")])
+    # The pointer onto Align: the submenu opens 200 ms later, not before.
+    x, y, w, h = at("arr-menu-align")
+    pointer("move", int(x + 30), int(y + h / 2))
+    time.sleep(0.08)
+    early = present()
+    time.sleep(0.35)
+    check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
+    # Its first row lines up with its item; it opens at the menu's end edge.
+    mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] - 5)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    # Straight down to Distribute (away from the submenu): Align's closes at once.
+    dx, dy, dw, dh = at("arr-menu-distribute")
+    pointer("move", int(x + 30), int(dy + dh / 2))
+    time.sleep(0.12)
+    check("submenu.other-item-closes", not present(), present())
+    time.sleep(0.35)
+    check("submenu.other-opens", bool(find(a.tree(), "arr-menu-distribute-menu")), bool(find(a.tree(), "arr-menu-distribute-menu")))
+    # Back on Align, then diagonally toward its lower items across Distribute: it stays open,
+    # and a press in it chooses.
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    sx, sy, sw, sh = at(sub)
+    tx, ty = sx + 30, sy + sh - 20
+    ax, ay = x + w - 30, y + h / 2
+    for i in range(1, 11):
+        f = i / 10
+        pointer("move", int(ax + (tx - ax) * f), int(ay + (ty - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.1)
+    stayed = present()
+    pointer("click")
+    time.sleep(0.25)
+    check("submenu.safe-triangle", stayed and out(a, "arr") == "bottom", [stayed, out(a, "arr")])
+    # Stopping inside the triangle over Distribute: Distribute takes over after 450 ms.
+    click(a, "arr")
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    sx, sy, sw, sh = at(sub)
+    mx, my = ax + 12, dy + dh / 2
+    for i in range(1, 5):
+        f = i / 4
+        pointer("move", int(ax + (mx - ax) * f), int(ay + (my - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.2)
+    held = present()
+    time.sleep(0.5)
+    check("submenu.grace-then-closes", held and not present(), [held, present()])
+    # Away from the submenu (down and toward the start) across Distribute: closes at once.
+    pointer("move", int(x + w - 30), int(y + h / 2))
+    time.sleep(0.45)
+    opened = present()
+    for i in range(1, 5):
+        f = i / 4
+        pointer("move", int(ax - 40 * f), int(ay + (dy + dh / 2 - ay) * f))
+        time.sleep(0.02)
+    time.sleep(0.1)
+    check("submenu.away-closes", opened and not present(), [opened, present()])
+    key("Escape")
+    # Keys: Down to Align opens it after the delay; Right goes in at its first item; Down,
+    # Return chooses; Left gives the keys back; type-ahead inside; Escape closes every level.
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    time.sleep(0.3)
+    k_open = present()
+    key("Right")
+    key("Down")
+    key("Return")
+    check("submenu.keys-in-and-choose", k_open and out(a, "arr") == "center" and not find(a.tree(), "arr-menu"), [k_open, out(a, "arr")])
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    key("Left")
+    gone = not present()
+    key("Down")
+    key("Down")
+    key("Return")
+    check("submenu.left-gives-keys-back", gone and out(a, "arr") == "group", [gone, out(a, "arr")])
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    typed("e")
+    key("Return")
+    check("submenu.type-ahead", out(a, "arr") == "end", out(a, "arr"))
+    click(a, "arr")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    key("Escape")
+    check("submenu.escape-closes-all", not find(a.tree(), "arr-menu"), bool(find(a.tree(), "arr-menu")))
+    # At the window's end edge the submenu opens at the menu's start edge.
+    click(a, "arr-edge")
+    pointer("move", 5, 5)
+    key("Down")
+    key("Down")
+    key("Right")
+    mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] + 5)) < 0.6, [mb, sb])
+    key("Escape")
+
+
+def sidebar_checks(a):
+    """The sidebar (src/Sidebar.tsx): selection, keys, disclosure, actions, accessibility."""
+    states = lambda id: node(a, id).get("states") or []
+    sb, home = node(a, "sb"), node(a, "sb-home")
+    check("sidebar.a11y", sb.get("role") == "tree" and sb.get("label") == "Places" and home.get("role") == "treeitem"
+          and home.get("label") == "Home" and "selected" in states("sb-home") and "selected" not in states("sb-inbox"),
+          [sb.get("role"), sb.get("label"), home.get("role"), home.get("label"), states("sb-home"), states("sb-inbox")])
+    # Expanded is three-valued: a collapsed row reports collapsed, a leaf neither.
+    check("sidebar.collapsed-and-leaf", "collapsed" in states("sb-docs") and not {"collapsed", "expanded"} & set(states("sb-home")),
+          [states("sb-docs"), states("sb-home")])
+    heads = [n.get("label") for n in walk(a.tree()) if n.get("role") == "heading"]
+    check("sidebar.headers", "Favorites" in heads and "Mailboxes" in heads, heads)
+    click(a, "sb-inbox")
+    check("sidebar.click-selects", out(a, "sb") == "inbox" and "selected" in states("sb-inbox") and "sb" in focused(a), [out(a, "sb"), focused(a)])
+    seen = []
+    for k, want in [("Down", "starred"), ("Up", "inbox"), ("Home", "home"), ("End", "trash"), ("Up", "starred"), ("Up", "inbox")]:
+        key(k)
+        seen.append((k, out(a, "sb"), want))
+    check("sidebar.keys-skip-disabled", all(s == w for _, s, w in seen), seen)
+    typed("ho")
+    check("sidebar.type-select", out(a, "sb") == "home", out(a, "sb"))
+    # The More button shows on the selected row only.
+    check("sidebar.actions-on-selected", bool(find(a.tree(), "sb-home-more")) and not find(a.tree(), "sb-inbox-more"),
+          [bool(find(a.tree(), "sb-home-more")), bool(find(a.tree(), "sb-inbox-more"))])
+    click(a, "sb-home-more")
+    check("sidebar.action", out(a, "act") == "home:more" and out(a, "sb") == "home", [out(a, "act"), out(a, "sb")])
+    # Disclosure: the chevron expands without selecting.
+    click(a, "sb-docs-disclosure")
+    check("sidebar.chevron-expands", out(a, "open") == "docs" and out(a, "sb") == "home" and bool(find(a.tree(), "sb-reports"))
+          and "expanded" in states("sb-docs"), [out(a, "open"), out(a, "sb"), states("sb-docs")])
+    click(a, "sb-docs-disclosure")
+    check("sidebar.chevron-collapses", out(a, "open") == "" and not find(a.tree(), "sb-reports"), out(a, "open"))
+    # The end direction expands, then enters; the start direction goes to the parent, then collapses.
+    click(a, "sb-docs")
+    seen = []
+    for k in ["Right", "Right", "Left", "Left"]:
+        key(k)
+        seen.append((k, out(a, "sb"), out(a, "open")))
+    check("sidebar.right-left", seen == [("Right", "docs", "docs"), ("Right", "reports", "docs"), ("Left", "docs", "docs"), ("Left", "docs", "")], seen)
+    # Collapsing a row moves the selection out of it.
+    key("Right")
+    click(a, "sb-letters")
+    click(a, "sb-docs-disclosure")
+    check("sidebar.collapse-takes-selection", out(a, "sb") == "docs" and out(a, "open") == "", [out(a, "sb"), out(a, "open")])
+    # A long sidebar keeps the selection in view.
+    click(a, "long-n0")
+    key("End")
+    for _ in range(10):
+        if bounds(a, "long-n1999"):
+            break
+        time.sleep(0.15)
+    lb, rb = bounds(a, "long-list"), bounds(a, "long-n1999")
+    end_ok = out(a, "long") == "n1999" and lb and rb and rb[1] >= lb[1] - 0.5 and rb[1] + rb[3] <= lb[1] + lb[3] + 0.5
+    check("sidebar.end-scrolls-into-view", end_ok, [out(a, "long"), lb, rb])
+    key("Home")
+    lb, rb = bounds(a, "long-list"), bounds(a, "long-n0")
+    check("sidebar.home-scrolls-into-view", out(a, "long") == "n0" and lb and rb and rb[1] >= lb[1] - 0.5, [out(a, "long"), lb, rb])
+
+
+def toolbar_checks(a):
+    """The toolbar and the search field (src/Toolbar.tsx, src/SearchField.tsx)."""
+    tb, find_ = node(a, "tb"), node(a, "find")
+    heads = [n.get("label") for n in walk(node(a, "tb")) if n.get("role") == "heading"]
+    check("toolbar.a11y", tb.get("role") == "toolbar" and tb.get("label") == "Files" and find_.get("role") == "textbox"
+          and find_.get("label") == "Search" and "Files" in heads, [tb.get("role"), tb.get("label"), find_.get("role"), find_.get("label"), heads])
+    click(a, "tb-sidebar")
+    check("toolbar.button", out(a, "toggles") == "1", out(a, "toggles"))
+    check("search.no-clear-when-empty", not find(a.tree(), "find-clear"), bool(find(a.tree(), "find-clear")))
+    click(a, "find")
+    typed("report")
+    check("search.typing", out(a, "q") == "report" and bool(find(a.tree(), "find-clear")), [out(a, "q"), bool(find(a.tree(), "find-clear"))])
+    key("Return")
+    check("search.return-submits", out(a, "found") == "report", out(a, "found"))
+    key("Escape")
+    check("search.escape-clears", out(a, "q") == "" and not find(a.tree(), "find-clear"), out(a, "q"))
+    # The field keeps the focus after Escape: typing goes on landing in it.
+    typed("ab")
+    check("search.keeps-focus", out(a, "q") == "ab" and "find" in focused(a), [out(a, "q"), focused(a)])
+    click(a, "find-clear")
+    check("search.clear-button", out(a, "q") == "", out(a, "q"))
+
+
+def modclick(a, id, mod):
+    """A click with a modifier held (`shift`, `ctrl`: Control is the shortcut modifier on Linux)."""
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    held = subprocess.Popen(["wtype", "-M", mod, "-s", "700", "-m", mod])
+    time.sleep(0.3)
+    pointer("click")
+    held.wait(timeout=5)
+    time.sleep(0.25)
+
+
+def chord(mod, k):
+    subprocess.run(["wtype", "-M", mod, "-k", k, "-m", mod], check=True, timeout=10)
+    time.sleep(0.25)
+
+
+def in_view(a, list_id, row_id):
+    for _ in range(10):
+        if bounds(a, row_id):
+            break
+        time.sleep(0.15)
+    lb, rb = bounds(a, list_id), bounds(a, row_id)
+    return bool(lb and rb and rb[1] >= lb[1] - 0.5 and rb[1] + rb[3] <= lb[1] + lb[3] + 0.5), [lb, rb]
+
+
+def table_checks(a):
+    """The table and the list (src/Table.tsx, src/List.tsx, src/selection.ts): AppKit's selection
+    rules with real pointer and keyboard input, sorting, keeping the cursor in view, accessibility."""
+    states = lambda id: node(a, id).get("states") or []
+    t, h, r0 = node(a, "t"), node(a, "t-h-name"), node(a, "t-r0")
+    check("table.a11y", t.get("role") == "grid" and t.get("label") == "Files" and h.get("role") == "columnheader"
+          and h.get("label") == "Name" and r0.get("role") == "row" and "multiselectable" in states("t") and "multiselectable" not in states("l"),
+          [t.get("role"), t.get("label"), h.get("role"), h.get("label"), r0.get("role"), states("t"), states("l")])
+    check("table.a11y-sort", "ascending" in states("t-h-name") and not {"ascending", "descending"} & set(states("t-h-size")), [states("t-h-name"), states("t-h-size")])
+    cells = [n.get("role") for n in walk(r0)]
+    check("table.a11y-cells", cells.count("gridcell") == 2, cells)
+    click(a, "t-r1")
+    check("table.click-selects", out(a, "tsel") == "r1" and "selected" in states("t-r1") and "t" in focused(a), [out(a, "tsel"), states("t-r1"), focused(a)])
+    seen = []
+    for k, want in [("Down", "r2"), ("shift+Down", "r2,r3"), ("shift+Down", "r2,r3,r5"), ("shift+Up", "r2,r3"), ("Up", "r2")]:
+        key(k)
+        seen.append((k, out(a, "tsel"), want))
+    check("table.arrows-extend-from-anchor-skip-disabled", all(s == w for _, s, w in seen), seen)
+    key("shift+Down")
+    modclick(a, "t-r8", "ctrl")
+    check("table.cmd-click-toggles", out(a, "tsel") == "r2,r3,r8", out(a, "tsel"))
+    modclick(a, "t-r10", "shift")
+    check("table.shift-click-range-from-anchor", out(a, "tsel") == "r2,r3,r8,r9,r10", out(a, "tsel"))
+    modclick(a, "t-r9", "ctrl")
+    check("table.cmd-click-toggles-off", out(a, "tsel") == "r2,r3,r8,r10", out(a, "tsel"))
+    chord("ctrl", "a")
+    n = len((out(a, "tsel") or "").split(","))
+    check("table.select-all", n == 29 and "r4" not in (out(a, "tsel") or "").split(","), [n, out(a, "tsel")])
+    click(a, "t-r6")
+    typed("gr")
+    check("table.type-select", out(a, "tsel") == "r7", out(a, "tsel"))
+    key("Return")
+    key("space")
+    check("table.return-space-keep-selection", out(a, "tsel") == "r7", out(a, "tsel"))
+    # Sorting: the app sorts; the header reports it.
+    click(a, "t-h-name")
+    check("table.sort-toggles", out(a, "sort") == "name:descending" and "descending" in states("t-h-name"),
+          [out(a, "sort"), states("t-h-name")])
+    rows = [n.get("id") for n in walk(node(a, "t-list")) if n.get("role") == "row"]
+    check("table.sorted-rows", rows[:2] == ["t-r29", "t-r28"] and "selected" in states("t-r7"), [rows[:3], states("t-r7")])
+    click(a, "t-h-size")
+    check("table.sort-other-column", out(a, "sort") == "size:ascending" and not {"ascending", "descending"} & set(states("t-h-name"))
+          and "ascending" in states("t-h-size"), [out(a, "sort"), states("t-h-name"), states("t-h-size")])
+    # 10,000 rows: End, Home and the Page keys scroll and leave the selection; the arrows keep the
+    # cursor's row in view. (Option-arrows are checked in test/selection.test.mjs: the test
+    # session's virtual keyboard delivers Alt without its modifier.)
+    click(a, "tl-r2")
+    key("End")
+    ok, seen = in_view(a, "tl-list", "tl-r9999")
+    check("table.end-scrolls-only", out(a, "long") == "r2" and ok, [out(a, "long"), seen])
+    click(a, "tl-r9998")
+    key("Down")
+    key("Down")
+    check("table.arrow-at-end-stays", out(a, "long") == "r9999", out(a, "long"))
+    key("Home")
+    ok, seen = in_view(a, "tl-list", "tl-r0")
+    check("table.home-scrolls-only", out(a, "long") == "r9999" and ok, [out(a, "long"), seen])
+    key("Next")
+    ok, seen = in_view(a, "tl-list", "tl-r12")
+    check("table.page-down-scrolls-only", out(a, "long") == "r9999" and ok and not in_view(a, "tl-list", "tl-r0")[0], [out(a, "long"), seen])
+    key("shift+Up")
+    key("shift+Up")
+    ok, seen = in_view(a, "tl-list", "tl-r9997")
+    check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # Down held through the 10,000 rows (the key repeating): every frame drawn shows the selected
+    # row whole inside the list (the selection and the scroll travel in one batch).
+    key("Home")
+    click(a, "tl-r0")
+    r0, r1, view = bounds(a, "tl-r0"), bounds(a, "tl-r1"), bounds(a, "tl-list")
+    h, vh = r1[1] - r0[1], view[3]
+    a.inspect.call("lists", record=True)
+    # The session's keyboard does not repeat a held key: 150 presses, 20 ms apart, stand in for
+    # the repeat (faster than the usual 30 a second).
+    subprocess.run(["wtype", "-d", "20"] + ["-k", "Down"] * 150, check=True, timeout=30)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    rec = a.inspect.call("lists", record=False)
+    drawn, outside, rows_seen = 0, [], set()
+    for f in rec["frames"]:
+        lab = ((f.get("watched") or {}).get("out-long") or {}).get("label") or ""
+        lst = next((l for l in f.get("lists") or [] if l.get("id") == "tl-list"), None)
+        if not lst or not lab.startswith("out-long=r"):
+            continue
+        i = int(lab.split("=r")[1].split(",")[0])
+        drawn += 1
+        rows_seen.add(i)
+        top, off = i * h, lst["offset"]
+        if top < off - 0.5 or top + h > off + vh + 0.5:
+            outside.append({"row": i, "top": top, "offset": off, "seq": f.get("seq")})
+    check("table.held-down-row-always-in-view", drawn > 0 and max(rows_seen, default=0) > 40 and not outside,
+          {"frames": drawn, "rows": len(rows_seen), "last": max(rows_seen, default=None), "row_h": h, "view_h": vh, "outside": outside[:5]})
+    # The list: a list box of options; the keys skip the disabled one.
+    l, la = node(a, "l"), node(a, "l-a")
+    check("list.a11y", l.get("role") == "listbox" and l.get("label") == "Things" and la.get("role") == "option" and la.get("label") == "Alpha",
+          [l.get("role"), l.get("label"), la.get("role"), la.get("label")])
+    click(a, "l-b")
+    key("Down")
+    check("list.keys-skip-disabled", out(a, "lsel") == "d" and "selected" in states("l-d") and "selected" not in states("l-b"), [out(a, "lsel"), states("l-d")])
+    modclick(a, "l-a", "shift")
+    check("list.single-ignores-shift", out(a, "lsel") == "a", out(a, "lsel"))
+
+
+def tables():
+    """The list and the table (test/app/tables.tsx), in their own window."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        table_checks(a)
+    finally:
+        a.stop()
+
+
+def desktop():
+    """The desktop pieces (test/app/desktop.tsx), in their own window."""
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        sidebar_checks(a)
+        toolbar_checks(a)
+    finally:
+        a.stop()
+
+
+def main():
+    # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+
+        # Accessibility: roles, names and states.
+        t = a.tree()
+        want = {
+            "btn": ("button", "Press Me"), "btn-default": ("button", "Default"), "btn-disabled": ("button", "Disabled"),
+            "icon-btn": ("button", "Search"), "switch": ("switch", "Wi-Fi"), "checkbox": ("checkbox", "Remember Me"),
+            "radios": ("radiogroup", "Size"), "radios-a": ("radio", "Small"), "segments": ("radiogroup", "View"),
+            "segments-one": ("radio", "One"), "field": ("textbox", "Name"), "area": ("textbox", "Notes"),
+            "btn-cancel": ("button", "Cancel"), "mixed": ("checkbox", "Some"), "win": ("window", "Window"),
+            "win-close": ("button", "Close"), "win-zoom": ("button", "Zoom"),
+        }
+        seen = {k: (find(t, k) or {}).get("role") and ((find(t, k) or {})["role"], (find(t, k) or {}).get("label")) for k in want}
+        check("a11y.roles-and-names", all(seen[k] == v for k, v in want.items()), seen)
+        check("a11y.disabled-state", "disabled" in node(a, "btn-disabled").get("states", []), node(a, "btn-disabled").get("states"))
+        check("a11y.mixed", "mixed" in json.dumps(node(a, "mixed").get("states", [])), node(a, "mixed").get("states"))
+        check("a11y.default-button", "default" in json.dumps(node(a, "btn-default").get("states", [])), node(a, "btn-default").get("states"))
+        check("a11y.radio-checked", "checked" in node(a, "radios-a").get("states", []) and "checked" not in node(a, "radios-b").get("states", []),
+              [node(a, "radios-a").get("states"), node(a, "radios-b").get("states")])
+
+        # Button: activation on release inside, not when released outside.
+        click(a, "btn")
+        check("button.click", out(a, "presses") == "1", out(a, "presses"))
+        x, y = centre(a, "btn")
+        pointer("move", int(x), int(y))
+        pointer("down")
+        pointer("move", int(x), int(y) + 60)
+        pointer("up")
+        time.sleep(0.25)
+        check("button.release-outside-cancels", out(a, "presses") == "1", out(a, "presses"))
+        click(a, "btn-disabled")
+        check("button.disabled-ignores-click", out(a, "disabled") == "0", out(a, "disabled"))
+        click(a, "icon-btn")
+        check("icon-button.click", out(a, "icon") == "1", out(a, "icon"))
+
+        # Keyboard (classic macOS): Space presses the focused button; Return presses the default
+        # button whatever has focus; Escape presses the cancel button.
+        a.action("btn", "focus")
+        key("space")
+        check("button.space", out(a, "presses") == "2", out(a, "presses"))
+        key("Return")
+        check("button.return-goes-to-default", out(a, "presses") == "2" and out(a, "defaults") == "1", [out(a, "presses"), out(a, "defaults")])
+        a.action("switch", "focus")
+        key("Return")
+        check("button.default-action", out(a, "defaults") == "2", out(a, "defaults"))
+        key("Escape")
+        check("button.escape-presses-cancel", out(a, "cancels") == "1", out(a, "cancels"))
+
+        # Window controls: pressable, not Tab stops.
+        click(a, "win-close")
+        check("window.close-click", out(a, "closes") == "1", out(a, "closes"))
+        a.action("btn", "focus")
+        stops = []
+        for _ in range(3):
+            key("shift+Tab")
+            stops += [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+        check("window.controls-not-tab-stops", not any(str(s).startswith("win-") for s in stops), stops)
+
+        # Switch and checkbox.
+        click(a, "switch")
+        check("switch.click", out(a, "switch") == "true" and "checked" in node(a, "switch").get("states", []), [out(a, "switch"), node(a, "switch").get("states")])
+        a.action("switch", "focus")
+        key("space")
+        check("switch.space", out(a, "switch") == "false", out(a, "switch"))
+        # Motion, sampled from what is drawn: the thumb travels on its spring when the app's
+        # state changes, and a pressed control keeps its size and place.
+        def sample(ids, span=0.5):
+            seen, t0 = [], time.time()
+            while time.time() - t0 < span:
+                seen.append(a.inspect.call("drawn", ids=ids))
+                time.sleep(0.012)
+            return seen
+        before = a.inspect.call("drawn", id="switch-thumb")["bounds"][0]
+        a.action("switch", "focus")
+        subprocess.run([os.path.join(KIT, "tests", "lib", "input.sh"), "key", "space"], check=True, timeout=10)
+        xs = [d["switch-thumb"]["bounds"][0] for d in sample(["switch-thumb"]) if d.get("switch-thumb")]
+        after = xs[-1] if xs else None
+        between = [x for x in xs if after is not None and min(before, after) + 0.5 < x < max(before, after) - 0.5]
+        check("switch.thumb-moves-on-spring", after is not None and abs(after - before) > 10 and len(between) >= 2,
+              {"from": before, "to": after, "frames_between": len(between)})
+        # The track's colour fades with the thumb, both ways, toggled from the keyboard: pictures
+        # of the track taken through the inspect interface while it moves show colours between
+        # the off fill and the accent, each a mix of the two (not another colour on the way).
+        def track_fade():
+            tb = a.inspect.call("drawn", id="switch")["bounds"]
+            d = tempfile.mkdtemp(prefix="kit-switch-")
+
+            def shot(name):
+                p = os.path.join(d, name)
+                a.inspect.call("snapshot", path=p, rect=list(tb))
+                im = Image.open(p).convert("RGB")
+                # The track's top strip at its middle: above the thumb, whichever end it is at.
+                return im.getpixel((im.width // 2, 1))
+            time.sleep(0.6)
+            start = shot("start.png")
+            # Shoot from the moment the key goes in: the fade lasts a quarter of a second.
+            press = subprocess.Popen([os.path.join(KIT, "tests", "lib", "input.sh"), "key", "space"])
+            seen, t0 = [], time.time()
+            while time.time() - t0 < 0.6:
+                seen.append(shot(f"f{len(seen)}.png"))
+            press.wait(timeout=10)
+            time.sleep(0.4)
+            end = shot("end.png")
+            span = sum(abs(x - y) for x, y in zip(start, end))
+
+            # The renderer mixes in a perceptual colour space, so a colour on the way is not on
+            # the straight sRGB line and a channel may dip a little past an end; what is measured
+            # is distance. A colour farther from the start than the end is (a spring's bounce
+            # carrying the fill past the off grey or past the accent) is an overshoot.
+            dist = lambda c, o: sum(abs(c[i] - o[i]) for i in range(3))
+
+            def between(c):
+                return min(dist(c, start), dist(c, end)) > 0.08 * span and dist(c, start) < span
+            out_of_range = [c for c in seen if dist(c, start) > span + 6]
+            return {"from": start, "to": end, "span": span, "frames": len(seen), "between": sum(1 for c in seen if between(c)), "overshoot": out_of_range[:3]}
+        a.action("switch", "focus")
+        on = track_fade()
+        off = track_fade()
+        check("switch.track-fades", on["span"] > 60 and on["between"] >= 2 and off["between"] >= 2 and not on["overshoot"] and not off["overshoot"], {"on": on, "off": off})
+
+        sx, sy = centre(a, "btn")
+        rest = a.inspect.call("drawn", id="btn")["bounds"]
+        pointer("move", int(sx), int(sy))
+        pointer("down")
+        pressed = [d["btn"]["bounds"] for d in sample(["btn"], 0.3) if d.get("btn")]
+        pointer("up")
+        moved = [b for b in pressed if max(abs(p - q) for p, q in zip(b, rest)) > 0.01]
+        check("press.stays-put", pressed and not moved, {"rest": rest, "moved": moved[:2]})
+        time.sleep(0.3)
+
+        click(a, "checkbox")
+        check("checkbox.click", out(a, "checkbox") == "true", out(a, "checkbox"))
+        a.action("checkbox", "focus")
+        key("space")
+        check("checkbox.space", out(a, "checkbox") == "false", out(a, "checkbox"))
+
+        # Radio group: a click selects; arrows move the selection.
+        click(a, "radios-b")
+        check("radio.click", out(a, "radio") == "b", out(a, "radio"))
+        a.action("radios-b", "focus")
+        key("Down")
+        check("radio.arrow-selects", out(a, "radio") == "c", out(a, "radio"))
+
+        # Segmented control: arrows move focus, Space selects.
+        click(a, "segments-two")
+        check("segmented.click", out(a, "seg") == "two", out(a, "seg"))
+        a.action("segments-two", "focus")
+        key("Right")
+        check("segmented.arrow-moves-focus-only", out(a, "seg") == "two", out(a, "seg"))
+        key("space")
+        check("segmented.space-selects", out(a, "seg") == "three", out(a, "seg"))
+
+        # Text field: typing, Return submits, Escape cancels and stops at the field.
+        click(a, "field")
+        typed("Hello")
+        check("field.typing", out(a, "text") == "Hello", out(a, "text"))
+        key("Return")
+        # The field uses Return, so the default button does not also run.
+        check("field.return-submits", out(a, "submitted") == "Hello" and out(a, "defaults") == "2", [out(a, "submitted"), out(a, "defaults")])
+        key("Escape")
+        check("field.escape-cancels", out(a, "cancelled") == "1" and out(a, "cancels") == "1", [out(a, "cancelled"), out(a, "cancels")])
+
+        # Clear button: absent while empty, shown with text, not a Tab stop, clears.
+        check("clear.hidden-when-empty", not find(a.tree(), "search-clear"), bool(find(a.tree(), "search-clear")))
+        click(a, "search")
+        typed("abc")
+        check("clear.shown-with-text", bool(find(a.tree(), "search-clear")), out(a, "search"))
+        # The field keeps focus when the clear button appears: every character lands in it.
+        check("clear.field-keeps-focus", out(a, "search") == "abc" and out(a, "area") == "0", [out(a, "search"), out(a, "area")])
+        key("Tab")
+        focused = [n.get("id") for n in walk(a.tree()) if "focused" in (n.get("states") or [])]
+        check("clear.not-a-tab-stop", "search-clear" not in focused, focused)
+        click(a, "search-clear")
+        # An empty value has no label of its own, so the tree reports the element's text.
+        check("clear.clears", out(a, "search") == "" and not find(a.tree(), "search-clear"), out(a, "search"))
+        click(a, "area")
+        typed("one")
+        key("Return")
+        typed("two")
+        check("textarea.multiline", out(a, "area") == "7", [out(a, "area"), out(a, "defaults")])
+        overlays(a)
+
+        caret_checks(a)
+        slider_checks(a)
+        interrupted.switch_checks(a, check)
+        submenu_checks(a)
+    finally:
+        a.stop()
+    desktop()
+    tables()
+    print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

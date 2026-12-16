@@ -1,0 +1,26 @@
+// Workspace settings for the Tailwind CSS IntelliSense extension (VS Code, or any editor running
+// the Tailwind CSS language server) with our styled components. Copy them into the workspace's
+// settings. Adapted from Tiwi's README (a public library, MIT).
+{
+  // Completion while typing inside template strings and string literals.
+  "editor.quickSuggestions": { "strings": "on" },
+
+  // The app's CSS entry, so completions show its tokens (default: our design tokens).
+  "tailwindCSS.experimental.configFile": "src/app.css",
+
+  // `tiwi`…`` and `tiwi.view`…``.
+  "tailwindCSS.classFunctions": ["tiwi", "tiwi\\.[a-z-]+"],
+
+  "tailwindCSS.experimental.classRegex": [
+    // `tiwi(Base)`…``, `tiwi.view<V>`…``, and the strings inside `${{…}}` variant blocks.
+    [
+      "tiwi(?:\\.[\\w-]+)?(?:\\([^)]*\\)|<)[^`]*(`[\\s\\S]*?`);",
+      "(?:[\"'`]|}}(?!}))([^\"'`$}]*)[\"'`$]"
+    ],
+    // The Rust macro: `tiwi! { … }`, every string inside it.
+    ["tiwi!\\s*\\{([\\s\\S]*?)\\n\\}", "\"([^\"]*)\""]
+  ],
+
+  // Rust files, for completion inside `tiwi!` strings.
+  "tailwindCSS.includeLanguages": { "rust": "html" }
+}

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# A headless Wayland session for the conformance checks and benchmarks (Linux only): sway with
+# its own runtime directory and D-Bus session bus, the AT-SPI bus, a virtual pointer (vinput,
+# tests/tools/vinput, driven through a FIFO) and a held virtual keyboard (wtype).
+# From the earlier desktop proofs, unchanged in what it does.
+#
+#   tests/lib/session.sh start [SCALE] [RENDERER]   # prints the environment to eval; RENDERER pixman|vulkan
+#   tests/lib/session.sh stop
+#
+# SESS_STATE (default: a `sess` folder beside the workspace) holds its state; KIT_VINPUT names the vinput binary (default:
+# the workspace's target/release/vinput).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+# Beside the workspace by default, so two copies of the workspace on one machine never share a
+# session (each stop would kill the other's).
+state=${SESS_STATE:-$(dirname "$root")/sess}
+vinput=${KIT_VINPUT:-$root/target/release/vinput}
+case "${1:-}" in
+start)
+  scale=${2:-1.5}; renderer=${3:-pixman}
+  # The output size in pixels (SESS_RES, default 1920x1080), for large windows at scale 2.
+  res=${SESS_RES:-1920x1080}; resw=${res%x*}; resh=${res#*x}
+  "$0" stop >/dev/null 2>&1 || true
+  mkdir -p "$state/xdg"; chmod 700 "$state/xdg"
+  export XDG_RUNTIME_DIR=$state/xdg
+  dbus-daemon --session --fork --print-address=1 --print-pid=1 --address="unix:path=$state/bus" >"$state/dbus.out"
+  sed -n 2p "$state/dbus.out" >"$state/dbus.pid"
+  cat >"$state/sway.conf" <<EOF
+output HEADLESS-1 resolution ${resw}x${resh} scale $scale bg #3b4252 solid_color
+default_border none
+focus_follows_mouse no
+seat seat0 hide_cursor 0
+for_window [app_id=".*"] floating enable
+EOF
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+    WLR_RENDERER=$renderer setsid sway -c "$state/sway.conf" >"$state/sway.log" 2>&1 </dev/null &
+  echo $! >"$state/sway.pid"
+  for _ in $(seq 100); do
+    sock=$(ls "$XDG_RUNTIME_DIR" | grep -m1 '^wayland-[0-9]*$' || true)
+    ipc=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1 || true)
+    [ -n "$sock" ] && [ -n "$ipc" ] && break
+    sleep 0.1
+  done
+  [ -n "$sock" ] || { echo "sway did not start" >&2; cat "$state/sway.log" >&2; exit 1; }
+  # The AT-SPI bus, with accessibility marked enabled.
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" setsid /usr/libexec/at-spi-bus-launcher --launch-immediately >"$state/atspi.log" 2>&1 </dev/null &
+  echo $! >"$state/atspi.pid"
+  sleep 0.5
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+    --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null 2>&1 || true
+  # A persistent virtual pointer (vinput) and a held virtual keyboard, so the
+  # seat keeps both capabilities: the headless backend has no input devices of its own.
+  export WAYLAND_DISPLAY=$sock
+  # A vinput older than its source lacks the newer commands (a stale one makes swipes do
+  # nothing, and the list checks fail for no reason of their own): rebuild the workspace's own,
+  # warn about one named with KIT_VINPUT.
+  src=$root/tests/tools/vinput
+  if [ ! -x "$vinput" ] || [ -n "$(find "$src/src" "$src/Cargo.toml" -newer "$vinput" 2>/dev/null | head -1)" ]; then
+    if [ -z "${KIT_VINPUT:-}" ]; then
+      echo "session: vinput is missing or older than its source; building it" >&2
+      (cd "$root" && CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} nice -n 10 cargo build -q --release -p vinput) >&2 || { echo "session: vinput did not build" >&2; exit 1; }
+    else
+      echo "session: warning: $vinput is older than tests/tools/vinput; rebuild it" >&2
+    fi
+  fi
+  mkfifo "$state/vinput"
+  lw=$(awk "BEGIN{printf \"%d\", $resw/$scale}"); lh=$(awk "BEGIN{printf \"%d\", $resh/$scale}")
+  setsid "$vinput" "$state/vinput" "$lw" "$lh" >"$state/vinput.log" 2>&1 </dev/null &
+  echo $! >"$state/vinput.pid"
+  setsid wtype -s 86400000 >"$state/wtype.log" 2>&1 </dev/null &
+  echo $! >"$state/wtype.pid"
+  sleep 0.3
+  echo "export SESS_STATE=$state XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus; unset DISPLAY"
+  ;;
+stop)
+  [ -f "$state/sway.pid" ] && kill "$(cat "$state/sway.pid")" 2>/dev/null || true
+  for p in vinput wtype; do [ -f "$state/$p.pid" ] && kill "$(cat "$state/$p.pid")" 2>/dev/null || true; done
+  [ -f "$state/atspi.pid" ] && kill "$(cat "$state/atspi.pid")" 2>/dev/null || true
+  [ -f "$state/dbus.pid" ] && kill "$(cat "$state/dbus.pid")" 2>/dev/null || true
+  # Services the session bus started on demand (the desktop portal, for one) outlive it, as
+  # orphans: stop each orphan whose runtime folder is this session's. (The caller's own shell
+  # has the same variable but is not an orphan.)
+  sleep 0.2
+  for env in /proc/[0-9]*/environ; do
+    p=${env#/proc/}; p=${p%/environ}
+    [ "$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null)" = 1 ] || continue
+    if tr '\0' '\n' <"$env" 2>/dev/null | grep -qx "XDG_RUNTIME_DIR=$state/xdg"; then
+      kill "$p" 2>/dev/null || true
+    fi
+  done
+  sleep 0.3
+  rm -rf "$state"
+  ;;
+*) echo "usage: $0 start [SCALE] [RENDERER] | stop" >&2; exit 2 ;;
+esac

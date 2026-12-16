@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The prototypes' behaviour tests (Linux, inside the build machine): builds the test apps, starts
+# a headless session at scale 1, runs test/behaviour.py, stops the session. The components'
+# runner (packages/components/test/behaviour.sh) runs these too, after its own; `--build-only`
+# builds the apps for it.
+set -euo pipefail
+kit=$(cd "$(dirname "$0")/../../.." && pwd)
+node "$kit/packages/react/node/fonts.mjs" check "the prototypes' behaviour tests"
+cd "$kit/apps/prototypes/test/app"
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry files.tsx --css app.css --out dist/files.mjs
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry messages.tsx --css app.css --out dist/messages.mjs
+if [ "${1:-}" = "--build-only" ]; then exit 0; fi
+cd "$kit"
+eval "$(tests/lib/session.sh start 1)"
+trap 'tests/lib/session.sh stop' EXIT
+timeout 300 python3 apps/prototypes/test/behaviour.py

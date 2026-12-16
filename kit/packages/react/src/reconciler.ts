@@ -1,0 +1,644 @@
+// A React renderer whose host tree is the core's retained tree (crates/core). Each React commit
+// becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
+import Reconciler from "react-reconciler";
+import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
+import { createContext, type ReactNode } from "react";
+import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import type { ScrollPlace } from "./elements.ts";
+
+type Props = Record<string, any>;
+type Op = unknown[];
+
+const KINDS: Record<string, string> = { view: "view", text: "text", input: "input", scroll: "scroll", vlist: "vlist", surface: "surface", icon: "icon", tlist: "tlist" };
+
+export class HostNode {
+  parent: HostNode | null = null;
+  wire: Props = {};
+  /** Last text and edit number the native field reported. */
+  nativeValue: string | undefined;
+  seq = 0;
+  constructor(public id: number, public type: string, public props: Props) {}
+}
+class HostText {
+  constructor(public id: number, public text: string) {}
+}
+type Instance = HostNode | HostText;
+
+// ------------------------------------------------------------------ batching and stats
+
+let host: NativeHost;
+let ops: Op[] = [];
+let seq = 0;
+let nextId = 1;
+let notifyNext = false;
+let commitStart = 0;
+const nodes = new Map<number, HostNode>();
+
+export const stats = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0 };
+const presentedWaiters = new Map<number, (ms: number) => void>();
+const commitListeners = new Set<(seq: number) => void>();
+
+/** Ask for a `presented` callback for the next commit (for measurements). */
+export function notifyOnNextCommit(): Promise<{ seq: number; ms: number }> {
+  notifyNext = true;
+  return new Promise((resolve) => {
+    const off = (s: number) => {
+      commitListeners.delete(off);
+      presentedWaiters.set(s, (ms) => resolve({ seq: s, ms }));
+    };
+    commitListeners.add(off);
+  });
+}
+
+// ------------------------------------------------------------------ motion
+// Every commit is sent as animated (docs/protocol.md, "Motion"): what then moves is decided per
+// element by its classes (`transition`, `spring-*`, `enter-*`, `exit-*`), as CSS does. Three
+// kinds of commit land at once instead: the first one (the app appearing), the commits of a hot
+// reload (a remounted tree must not replay its entrances), and the rows a virtual list renders
+// while it scrolls (they must not fly in).
+
+let committed = false;
+let instantDepth = 0;
+
+/**
+ * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
+ * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
+ */
+export function instantly<T>(fn: () => T): T {
+  instantDepth++;
+  try {
+    return reconciler.flushSyncFromReconciler(fn);
+  } finally {
+    instantDepth--;
+  }
+}
+
+// Rows a frame is waiting for (the `rows` event, docs/lists.md): the next batch says it answers
+// them, even with no ops, so the waiting frame learns at once that nothing more is coming.
+let answering: number | undefined;
+// Diagnostics (KIT_TRACE=1): each batch carries `trace`, what led to it as wall-clock
+// milliseconds: the range and rows events it answers (list measurements, docs/lists.md), the press
+// or key that caused it (`event`), when the commit began and when it was flushed; the backend keeps
+// them with what it measures itself. A batch caused by a press or key also asks to be told when it
+// reaches the screen, and then logs one line with its stages on this thread
+// (`{"event":"trace", ...}`, read by tests/bench/switch.py).
+const tracing = !!process.env.KIT_TRACE;
+// The same stages for every press or key, given to a recorder (the canvas's switch recorder,
+// apps/canvas/src/recorder.ts) without the log lines; set with `recordInputs`.
+export interface InputTiming {
+  t: string; at: number; seq: number; handlerMs: number; renderMs: number; commitMs: number; encodeMs: number; applyMs: number;
+  ops: number; bytes: number; presentedMs: number; totalMs: number;
+}
+let inputRecorder: ((t: InputTiming) => void) | null = null;
+export function recordInputs(fn: ((t: InputTiming) => void) | null) {
+  inputRecorder = fn;
+}
+const timingInputs = () => tracing || inputRecorder !== null;
+type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
+let trace: Trace | undefined;
+const wall = () => performance.timeOrigin + performance.now();
+const tracer = () => (trace ??= { ranges: [], rows: [] });
+
+// One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
+// batch, at the end of the task. A layout effect that sets state (measure, then update) makes
+// React commit a second time before the task ends; sent as it came, the first commit could be
+// drawn without the second. A batch animates only if every commit in it does.
+let pendingAnimate: boolean | undefined;
+let flushQueued = false;
+function commitDone() {
+  const animate = committed && instantDepth === 0;
+  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
+  scheduleFlush();
+}
+function scheduleFlush() {
+  if (flushQueued) return;
+  flushQueued = true;
+  queueMicrotask(() => {
+    flushQueued = false;
+    flush();
+  });
+}
+
+function flush(force = false) {
+  if (ops.length === 0 && !(force && answering !== undefined)) return;
+  seq++;
+  const t0 = performance.now();
+  const animate = pendingAnimate ?? (committed && instantDepth === 0);
+  pendingAnimate = undefined;
+  committed = true;
+  const traced = trace;
+  if (traced?.event) notifyNext = true;
+  const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
+  if (answering !== undefined) msg.answers = answering;
+  if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
+  answering = undefined;
+  trace = undefined;
+  const batch = JSON.stringify(msg);
+  const tEncoded = performance.now();
+  notifyNext = false;
+  host.apply(batch);
+  const dt = performance.now() - t0;
+  if (traced?.event) {
+    const e = traced.event, start = traced.commitStart ?? performance.timeOrigin + t0, s = seq;
+    const line = {
+      event: "trace", seq: s, t: e.t, at: e.at, handlerMs: e.handlerEnd - e.at, renderMs: start - e.handlerEnd,
+      commitMs: performance.timeOrigin + performance.now() - start, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded,
+      ops: ops.length, bytes: batch.length,
+    };
+    presentedWaiters.set(s, (ms) => {
+      const full = { ...line, presentedMs: ms, totalMs: ms - e.at };
+      if (tracing) log(JSON.stringify(full));
+      inputRecorder?.(full);
+    });
+  } else if (tracing) {
+    log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
+  }
+  stats.commits++;
+  stats.ops += ops.length;
+  stats.bytes += batch.length;
+  stats.bridgeMs += dt;
+  stats.lastOps = ops.length;
+  stats.lastBytes = batch.length;
+  stats.lastBridgeMs = dt;
+  if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
+  ops = [];
+  for (const cb of [...commitListeners]) cb(seq);
+}
+
+// ------------------------------------------------------------------ props -> wire
+
+const EV: [string, number][] = [
+  ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
+  ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
+  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
+];
+
+/** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
+export function toWire(type: string, p: Props, share = false): Props {
+  const w: Props = {};
+  let ev = 0;
+  for (const [k, bit] of EV) if (typeof p[k] === "function") ev |= bit;
+  if (ev) w.ev = ev;
+  if (p.tw) {
+    if (share && typeof p.tw === "object") w.tws = styleId(p.tw);
+    else w.tw = p.tw;
+  }
+  if (p.style) w.style = p.style;
+  const id = p.testID ?? p.id;
+  if (id != null) w.id = String(id);
+  if (p.role) w.role = p.role;
+  const label = p["aria-label"] ?? p.accessibilityLabel;
+  if (label != null) w.label = String(label);
+  const checked = p["aria-checked"] ?? p.checked;
+  if (checked === "mixed") { w.checked = true; w.mixed = true; }
+  else if (checked != null) w.checked = !!checked;
+  if (p.disabled || p["aria-disabled"]) w.disabled = true;
+  if (p.focusable != null) w.focusable = !!p.focusable;
+  // Component states: they select the style's state variants and are reported to assistive
+  // technology. A toggle button's pressed state is its checked state.
+  if (p["aria-pressed"] != null && w.checked == null) w.checked = !!p["aria-pressed"];
+  // Three-valued, as ARIA's: absent for an element that does not expand, false when collapsed.
+  const expanded = p["aria-expanded"] ?? p.expanded;
+  if (expanded != null) w.expanded = !!expanded;
+  if (p["aria-selected"] ?? p.selected) w.selected = true;
+  if (p.highlighted) w.highlighted = true;
+  if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
+  if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
+  if (p["aria-multiselectable"]) w.multiselectable = true;
+  if (p.inactive) w.inactive = true;
+  if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
+  if (p.focusGroup) w.focus_group = true;
+  if (p.focusFollows) w.focus_follows = true;
+  if (p.defaultAction) w.default_action = true;
+  if (p.cancelAction) w.cancel_action = true;
+  if (p.keys?.length) w.keys = p.keys;
+  if (p.forceState?.length) w.force = p.forceState;
+  if (p.overlay) w.overlay = p.overlay;
+  if (p.range) w.range = p.range;
+  if (type === "text") {
+    const c = p.children;
+    w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
+  }
+  if (type === "input") {
+    if (p.placeholder != null) w.placeholder = String(p.placeholder);
+    if (p.secure) w.secure = true;
+    if (p.multiline) w.multiline = true;
+    if (p.autoFocus) w.autofocus = true;
+  }
+  if (type === "icon") {
+    if (p.glyph) {
+      if (share && typeof p.glyph === "object") w.gls = glyphId(p.glyph);
+      else w.glyph = p.glyph;
+    }
+    if (p.stroke != null) w.stroke = p.stroke;
+    if (p.filled) w.filled = true;
+  }
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
+  if (type === "tlist") {
+    if (p.template) w.template = p.template;
+    if (p.keyField) w.key = String(p.keyField);
+  }
+  if (p.layout) w.layout = true;
+  if (p.horizontal) w.horizontal = true;
+  if (p.scrollBar === false) w.no_scroll_bar = true;
+  if (p.scrollValue) w.scroll_value = p.scrollValue;
+  if (p.initialScroll != null) w.scroll_start = p.initialScroll;
+  if (p.followEnd) w.follow_end = true;
+  // Dev mode: where the element was written, and where the component that rendered it was used
+  // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
+  // NODE_ENV, so this line is not in its bundle.
+  if (process.env.NODE_ENV !== "production" && (p.__kitSrc || p.__kitUse)) w.src = srcOf(p.__kitSrc ?? null, p.__kitUse ?? null);
+  return w;
+}
+
+// Shared styles (docs/protocol.md, "Shared styles and glyphs"): each distinct resolved style is sent once,
+// as ["st", id, tw], in the batch that first uses it and ahead of that element; elements carry
+// `tws: id`. An id names one content for the life of this thread: a style whose content changes
+// (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
+// inline (they are sent once per list anyway).
+// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+function sharer(op: string): (value: object) => number {
+  const byObject = new WeakMap<object, number>();
+  const byJson = new Map<string, number>();
+  let next = 1;
+  return (value) => {
+    let id = byObject.get(value);
+    if (id === undefined) {
+      const json = JSON.stringify(value);
+      id = byJson.get(json);
+      if (id === undefined) {
+        id = next++;
+        byJson.set(json, id);
+        ops.push([op, id, value]);
+      }
+      byObject.set(value, id);
+    }
+    return id;
+  };
+}
+const styleId = sharer("st");
+const glyphId = sharer("gl");
+
+// One `src` object per pair of places, so an update compares it by identity, not as JSON.
+const srcs = new Map<unknown, Map<unknown, Props>>();
+function srcOf(at: unknown, use: unknown): Props {
+  let m = srcs.get(at);
+  if (!m) srcs.set(at, (m = new Map()));
+  let s = m.get(use);
+  if (!s) m.set(use, (s = { at, use }));
+  return s;
+}
+
+function same(a: unknown, b: unknown) {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b); // inline style objects and bindings are small
+}
+
+function diffWire(prev: Props, next: Props): Props | null {
+  let patch: Props | null = null;
+  for (const k in prev) if (!(k in next)) (patch ??= {})[k] = null;
+  for (const k in next) if (!same(prev[k], next[k])) (patch ??= {})[k] = next[k];
+  return patch;
+}
+
+function isTextContent(c: unknown) {
+  return typeof c === "string" || typeof c === "number" || (Array.isArray(c) && c.every((x) => typeof x === "string" || typeof x === "number" || x == null || x === false));
+}
+
+// ------------------------------------------------------------------ controlled inputs
+// The classic cross-thread problem: the user types "ab" quickly; JavaScript renders value "a"
+// after the first key while the field already holds "ab", and sending "a" would eat the "b".
+// Each native edit carries a sequence number; the script echoes the number of the last edit it
+// had seen when it rendered, and the host drops any value older than the field's latest edit.
+// The backend owns the text, caret and composition, so nothing flickers while JavaScript catches up.
+
+const pendingInputs = new Set<HostNode>();
+
+function syncInput(node: HostNode, value: unknown) {
+  if (value === undefined) return;
+  const v = value == null ? "" : String(value);
+  if (v === node.nativeValue) return;
+  node.nativeValue = v;
+  ops.push(["v", node.id, v, node.seq]);
+}
+
+// ------------------------------------------------------------------ events
+
+let currentPriority: number = NoEventPriority;
+
+/** A key that no focused element used: a window-level shortcut (docs/protocol.md, `key`). */
+export interface KeyPress {
+  /** The character typed, or a named key (`ArrowUp`, `Enter`, `Escape`, …). */
+  key: string;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+  ctrl: boolean;
+}
+const keyListeners = new Set<(e: KeyPress) => void>();
+
+/** Listen to window-level keys; returns the function that stops listening. */
+export function addKeyListener(fn: (e: KeyPress) => void): () => void {
+  keyListeners.add(fn);
+  return () => keyListeners.delete(fn);
+}
+
+function dispatch(json: string) {
+  const m = JSON.parse(json);
+  if (m.t === "presented") {
+    presentedWaiters.get(m.seq)?.(m.ms);
+    presentedWaiters.delete(m.seq);
+    return;
+  }
+  if (m.t === "closed") process.exit(0);
+  if (m.t === "error") return log("[react] host error:", m.message);
+  // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
+  // that must not reach it (scrolling) to none.
+  if (tracing) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall() }));
+  if (m.t === "key") {
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    const at = wall();
+    try {
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
+      for (const l of [...keyListeners]) l(e);
+      if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
+    } catch (e) {
+      log("[react] key handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
+  const node = nodes.get(m.id);
+  if (!node) {
+    if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
+    return;
+  }
+  const p = node.props;
+  const prev = currentPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" || m.t === "pointer" ? ContinuousEventPriority : DiscreteEventPriority;
+  if (m.t === "rows" && !node.props.onRows && !node.props.onRange) {
+    // Nobody renders rows for this list: answer so the frame stops waiting.
+    answering = Math.max(answering ?? 0, m.req);
+    flush(true);
+    return;
+  }
+  const t0 = performance.now();
+  try {
+    switch (m.t) {
+      case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
+      case "input":
+        node.nativeValue = m.v;
+        node.seq = m.seq;
+        p.onChangeText?.(m.v);
+        p.onChange?.({ type: "change", target: { value: m.v }, nativeEvent: { text: m.v } });
+        if (p.value !== undefined) {
+          pendingInputs.add(node);
+          setTimeout(() => {
+            // A controlled field whose value did not follow the edit (the app rejected it) is
+            // reset to the app's value, as React DOM does.
+            for (const n of pendingInputs) syncInput(n, n.props.value);
+            pendingInputs.clear();
+            flush();
+          }, 0);
+        }
+        break;
+      case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
+      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node }); break;
+      case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
+      case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
+      case "dismiss": p.onDismiss?.(); break;
+      case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
+      case "pointer": p.onPointerMove?.({ x: m.x, y: m.y }); break;
+      case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
+      case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
+      case "range":
+        if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
+        instantly(() => p.onRange?.(m.first, m.last));
+        break;
+      case "rows": {
+        // A frame is waiting for these rows: render them now, synchronously and without
+        // motion, ahead of anything scheduled, and answer even if nothing changed (the rows
+        // may be in a batch in flight).
+        if (tracing) tracer().rows.push([m.req, m.first, m.last, wall()]);
+        answering = Math.max(answering ?? 0, m.req);
+        instantly(() => (p.onRows ?? p.onRange)?.(m.first, m.last));
+        flush(true);
+        break;
+      }
+      case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+    }
+  } catch (e) {
+    log("[react] handler error", (e as Error)?.stack ?? e);
+  } finally {
+    currentPriority = prev;
+    const dt = performance.now() - t0;
+    if (timingInputs() && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
+    stats.events++;
+    stats.handlerMs += dt;
+    stats.lastHandlerMs = dt;
+  }
+}
+
+// ------------------------------------------------------------------ host config
+
+function create(type: string, props: Props): HostNode {
+  const kind = KINDS[type];
+  if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
+  const node = new HostNode(nextId++, type, props);
+  nodes.set(node.id, node);
+  node.wire = toWire(type, props, true);
+  ops.push(["c", node.id, kind, node.wire]);
+  if (type === "input") {
+    node.nativeValue = props.value ?? props.defaultValue ?? "";
+    if (node.nativeValue) ops.push(["v", node.id, node.nativeValue, 0]);
+  }
+  if (type === "tlist") syncRecords(node, [], props.items ?? []);
+  return node;
+}
+
+/** A template list's records go as a splice of what changed, compared by identity (rows of a
+ *  live query keep theirs while unchanged), never as a prop. */
+function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly unknown[]) {
+  if (prev === next) return;
+  let a = 0;
+  const n = Math.min(prev.length, next.length);
+  while (a < n && prev[a] === next[a]) a++;
+  let b = 0;
+  while (b < n - a && prev[prev.length - 1 - b] === next[next.length - 1 - b]) b++;
+  if (a === prev.length && a === next.length) return;
+  ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
+}
+
+function forget(n: Instance) {
+  if (n instanceof HostNode) nodes.delete(n.id);
+}
+
+const hostConfig: any = {
+  rendererPackageName: "@rouge-kit/react",
+  rendererVersion: "0.0.0",
+  extraDevToolsConfig: null,
+  supportsMutation: true,
+  supportsPersistence: false,
+  supportsHydration: false,
+  supportsMicrotasks: true,
+  scheduleMicrotask: queueMicrotask,
+  scheduleTimeout: setTimeout,
+  cancelTimeout: clearTimeout,
+  noTimeout: -1,
+  isPrimaryRenderer: true,
+  warnsIfNotActing: false,
+
+  createInstance: (type: string, props: Props) => create(type, props),
+  createTextInstance(text: string) {
+    const n = new HostText(nextId++, text);
+    ops.push(["c", n.id, "raw", { text }]);
+    return n;
+  },
+  appendInitialChild(parent: HostNode, child: Instance) {
+    if (child instanceof HostNode) child.parent = parent;
+    ops.push(["a", parent.id, child.id, 0]);
+  },
+  finalizeInitialChildren: () => false,
+  commitMount: () => {},
+  shouldSetTextContent: (type: string, props: Props) => type === "text" && isTextContent(props.children),
+  getRootHostContext: () => ({}),
+  getChildHostContext: (ctx: object) => ctx,
+  getPublicInstance: (i: Instance) => i,
+  prepareForCommit: () => {
+    commitStart = performance.now();
+    stats.lastCommitAt = commitStart;
+    if (trace) trace.commitStart = performance.timeOrigin + commitStart;
+    return null;
+  },
+  resetAfterCommit: () => {
+    commitDone();
+    const dt = performance.now() - commitStart;
+    stats.commitPhaseMs += dt;
+    stats.lastCommitPhaseMs = dt;
+  },
+  preparePortalMount: () => {},
+  clearContainer: () => {},
+  appendChild(parent: HostNode, child: Instance) {
+    ops.push(["a", parent.id, child.id, 0]);
+  },
+  appendChildToContainer(_c: unknown, child: Instance) {
+    ops.push(["a", 0, child.id, 0]);
+  },
+  insertBefore(parent: HostNode, child: Instance, before: Instance) {
+    ops.push(["a", parent.id, child.id, before.id]);
+  },
+  insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    ops.push(["a", 0, child.id, before.id]);
+  },
+  removeChild(parent: HostNode, child: Instance) {
+    forget(child);
+    ops.push(["d", parent.id, child.id]);
+  },
+  removeChildFromContainer(_c: unknown, child: Instance) {
+    forget(child);
+    ops.push(["d", 0, child.id]);
+  },
+  detachDeletedInstance: () => {},
+  resetTextContent: () => {},
+  commitTextUpdate(node: HostText, _old: string, text: string) {
+    node.text = text;
+    ops.push(["t", node.id, text]);
+  },
+  commitUpdate(node: HostNode, type: string, _prev: Props, next: Props) {
+    const wire = toWire(type, next, true);
+    const patch = diffWire(node.wire, wire);
+    node.wire = wire;
+    const prevItems = node.props.items;
+    node.props = next;
+    if (patch) ops.push(["u", node.id, patch]);
+    if (type === "tlist") syncRecords(node, prevItems ?? [], next.items ?? []);
+    if (type === "input") syncInput(node, next.value);
+  },
+  hideInstance(node: HostNode) {
+    ops.push(["u", node.id, { style: { ...(node.wire.style ?? {}), hidden: true } }]);
+  },
+  unhideInstance(node: HostNode) {
+    ops.push(["u", node.id, { style: node.wire.style ?? null }]);
+  },
+  hideTextInstance(node: HostText) {
+    ops.push(["t", node.id, ""]);
+  },
+  unhideTextInstance(node: HostText, text: string) {
+    ops.push(["t", node.id, text]);
+  },
+  setCurrentUpdatePriority: (p: number) => { currentPriority = p; },
+  getCurrentUpdatePriority: () => currentPriority,
+  resolveUpdatePriority: () => (currentPriority !== NoEventPriority ? currentPriority : DefaultEventPriority),
+  resolveEventType: () => null,
+  resolveEventTimeStamp: () => -1.1,
+  shouldAttemptEagerTransition: () => false,
+  trackSchedulerEvent: () => {},
+  requestPostPaintCallback: () => {},
+  getInstanceFromNode: () => null,
+  beforeActiveInstanceBlur: () => {},
+  afterActiveInstanceBlur: () => {},
+  prepareScopeUpdate: () => {},
+  getInstanceFromScope: () => null,
+  maySuspendCommit: () => false,
+  maySuspendCommitOnUpdate: () => false,
+  maySuspendCommitInSyncRender: () => false,
+  preloadInstance: () => true,
+  startSuspendingCommit: () => {},
+  suspendInstance: () => {},
+  waitForCommitToBeReady: () => null,
+  getSuspendedCommitReason: () => null,
+  NotPendingTransition: null,
+  HostTransitionContext: createContext(null),
+  resetFormInstance: () => {},
+  bindToConsole: (m: string, args: unknown[]) => Function.prototype.bind.call((console as any)[m], console, ...args),
+};
+
+const reconciler = (Reconciler as any)(hostConfig);
+
+// ------------------------------------------------------------------ public API
+
+/** Render into the window (from the JavaScript thread). Re-rendering reuses the root. */
+export function render(element: ReactNode) {
+  const g = globalThis as any;
+  host = loadHost();
+  if (!g.__kitReactRoot) {
+    useSyncConsole();
+    host.connect(dispatch);
+    // Report when React's first tree is on screen (launch time comes from the launcher).
+    const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
+    notifyOnNextCommit().then(({ ms }) => {
+      const cpu = process.cpuUsage();
+      log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
+    });
+    reconciler.injectIntoDevTools();
+    const container = { id: 0 };
+    g.__kitReactRoot = reconciler.createContainer(container, ConcurrentRoot, null, false, null, "",
+      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
+  }
+  reconciler.updateContainer(element, g.__kitReactRoot, null, null);
+}
+
+export function request<T = unknown>(req: object): T {
+  return JSON.parse(loadHost().request(JSON.stringify(req)));
+}
+
+/** Synchronous reads published by the main thread (no round trip through the event queue). */
+export const native = {
+  stats: () => request<Record<string, number>>({ op: "stats" }),
+  rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
+  scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
+  value: (name: string) => request<number | null>({ op: "value", name }),
+  focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
+  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
+  /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
+   *  start, its end, or a template list's row by key (centred unless already in view). Called
+   *  from a layout effect, it travels with the commit that changed the rows. */
+  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+};

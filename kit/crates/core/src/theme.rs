@@ -1,0 +1,269 @@
+//! Defaults that apply when an app sets nothing. These are our look, not a renderer's; the
+//! design tokens (specs/13-app-framework.md, section 8) will replace them.
+
+use crate::motion::Curve;
+use crate::style::{Color, ColorValue};
+
+/// The window's background behind the app's content.
+pub fn window_background(dark: bool) -> Color {
+    if dark { Color::rgb(0x16171b) } else { Color::rgb(0xf4f5f8) }
+}
+
+/// Text colour when no ancestor sets one.
+pub fn text(dark: bool) -> Color {
+    if dark { Color::rgb(0xf2f3f5) } else { Color::rgb(0x1c1d22) }
+}
+
+/// Border colour when a border width is set without a colour.
+pub fn border(dark: bool) -> Color {
+    if dark { Color::rgb(0x3a3b42) } else { Color::rgb(0xe5e7eb) }
+}
+
+/// A text input's placeholder: the input's text colour (or white or black), with its alpha set
+/// to this.
+pub const PLACEHOLDER_ALPHA: f32 = 0.45;
+
+pub fn placeholder_base(dark: bool) -> Color {
+    if dark { Color::WHITE } else { Color::BLACK }
+}
+
+/// The spring used by the `layout` prop when no other motion is set: duration, bounce.
+pub const LAYOUT_SPRING: (f32, f32) = (0.45, 0.2);
+/// The spring a dragged element returns to rest with, when its `drag` prop names none.
+pub const DRAG_RETURN_SPRING: (f32, f32) = (0.5, 0.35);
+/// The smoothing spring on bound values (`bind`).
+pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
+/// Shortest spring a `motion` style may ask for, in seconds.
+pub const MIN_MOTION_DURATION: f32 = 0.05;
+/// How an element with an `enter` style and no motion of its own appears: the design's dialog
+/// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
+pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
+/// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.
+pub const EXIT_CURVE: Curve = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
+/// The curve a shared-element morph (`matched`) flies on when the element has no motion of its
+/// own: duration, bounce.
+pub const MATCHED_SPRING: (f32, f32) = (0.4, 0.0);
+/// Default row height of a virtual list with no estimate, in points.
+pub const VLIST_DEFAULT_ESTIMATE: f32 = 28.0;
+
+/// The design tokens (`kit/design/theme.css`), as the core reads the few it draws with itself.
+const DESIGN_THEME: &str = include_str!("../../../design/theme.css");
+
+/// The text caret every text field draws: its shape, ink and blink. Ours, not a renderer's; the
+/// values are the `--caret-*` tokens of `kit/design/theme.css` (kit/docs/caret.md).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Caret {
+    /// Width of the bar, in points.
+    pub width: f32,
+    /// Radius of its ends, in points (half the width: fully round).
+    pub radius: f32,
+    /// Share of the line box it spans, centred on it (1: the whole line box).
+    pub extent: f32,
+    /// The ink; `None` is the field's text colour. A field's `caret-*` class wins.
+    pub ink: Option<ColorValue>,
+    /// The blink.
+    pub blink: CaretBlink,
+}
+
+/// How the caret blinks while nothing happens in its field. After any activity (focus, a key, a
+/// click, a caret move) it is solid for `fade_in + on`; then fade out, hidden, fade in, solid,
+/// over and over. A fade changes the opacity in `steps` equal steps, each held. A system that
+/// asks for a caret that does not blink, or for reduced motion, gets it solid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CaretBlink {
+    /// Solid, in seconds.
+    pub on: f32,
+    /// Fading out, in seconds.
+    pub fade_out: f32,
+    /// Hidden, in seconds.
+    pub off: f32,
+    /// Fading in, in seconds.
+    pub fade_in: f32,
+    /// Steps in each fade (at least 1; 1 is a plain blink).
+    pub steps: u8,
+}
+
+impl CaretBlink {
+    /// The whole cycle, in seconds.
+    pub fn period(&self) -> f32 {
+        self.on + self.fade_out + self.off + self.fade_in
+    }
+
+    /// The caret's opacity `t` seconds after the last activity, as the cycle draws it.
+    pub fn opacity_at(&self, t: f32) -> f32 {
+        let hold = self.fade_in + self.on;
+        if t < hold || self.period() <= 0.0 {
+            return 1.0;
+        }
+        let mut pos = (t - hold) % self.period();
+        let n = f32::from(self.steps.max(1));
+        let level = |into: f32, len: f32| ((into / (len / n)).floor().clamp(0.0, n - 1.0)) / n;
+        if pos < self.fade_out {
+            return 1.0 - level(pos, self.fade_out);
+        }
+        pos -= self.fade_out;
+        if pos < self.off {
+            return 0.0;
+        }
+        pos -= self.off;
+        if pos < self.fade_in {
+            return level(pos, self.fade_in);
+        }
+        1.0
+    }
+}
+
+/// The caret every text field draws, from the design tokens. Read once.
+pub fn caret() -> Caret {
+    static CARET: std::sync::OnceLock<Caret> = std::sync::OnceLock::new();
+    *CARET.get_or_init(|| caret_from(DESIGN_THEME))
+}
+
+/// [`caret`] from a theme file's text. A token that is missing or that does not read falls
+/// back to the measured value and says so on standard error.
+pub fn caret_from(css: &str) -> Caret {
+    let var = |name: &str| -> Option<&str> {
+        let key = format!("--{name}:");
+        let at = css.find(&key)? + key.len();
+        let rest = &css[at..];
+        Some(rest[..rest.find(';')?].trim())
+    };
+    let num = |name: &str, unit: &str, fallback: f32| -> f32 {
+        let parsed = var(name).and_then(|v| v.strip_suffix(unit).unwrap_or(v).trim().parse::<f32>().ok());
+        match parsed {
+            Some(v) if v.is_finite() && v >= 0.0 => v,
+            _ => {
+                eprintln!("kit: the theme's --{name} does not read; using {fallback}{unit}");
+                fallback
+            }
+        }
+    };
+    let ms = |name: &str, fallback: f32| num(name, "ms", fallback * 1000.0) / 1000.0;
+    let ink = match var("caret-ink") {
+        None | Some("currentColor") | Some("currentcolor") => None,
+        Some(v) => {
+            let token = v.strip_prefix("var(--").and_then(|v| v.strip_suffix(')'));
+            let color = token.and_then(var).and_then(theme_color);
+            if color.is_none() {
+                eprintln!("kit: the theme's --caret-ink ({v}) does not read; using the text colour");
+            }
+            color
+        }
+    };
+    Caret {
+        width: num("caret-width", "px", 2.0),
+        radius: num("caret-radius", "px", 1.0),
+        extent: num("caret-extent", "", 1.0).clamp(0.05, 1.0),
+        ink,
+        blink: CaretBlink {
+            on: ms("caret-on", 0.5),
+            fade_out: ms("caret-fade-out", 0.15),
+            off: ms("caret-off", 0.2),
+            fade_in: ms("caret-fade-in", 0.15),
+            steps: num("caret-fade-steps", "", 4.0).round().clamp(1.0, 255.0) as u8,
+        },
+    }
+}
+
+/// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
+/// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
+/// (kit/docs/scrolling.md, "The overlay scroll bar").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollBar {
+    /// The thumb's width (its height, on a horizontal bar), in points.
+    pub width: f32,
+    /// The thumb's and track's width under the pointer.
+    pub width_hover: f32,
+    /// The thumb's gap from the edge it runs along.
+    pub edge: f32,
+    /// The track's gap from each end of the scrolling element.
+    pub inset: f32,
+    /// The thumb's least length.
+    pub min_length: f32,
+    /// How long the bar stays after the last scroll event (a trackpad's: the fingers lifting),
+    /// in seconds.
+    pub hold: f32,
+    /// How long it stays after a glide's content stops moving.
+    pub hold_glide: f32,
+    /// How long it stays after the pointer leaves it.
+    pub hold_leave: f32,
+    /// How long it then fades out (ease-in-out), in seconds.
+    pub fade_out: f32,
+    /// A click on the track pages by the scrolling element's length less this many points.
+    pub page: f32,
+    /// How long the page's glide takes, in seconds.
+    pub page_glide: f32,
+    /// How long the thumb takes to widen under the pointer, in seconds.
+    pub widen: f32,
+    /// The thumb.
+    pub thumb: ColorValue,
+    /// The track under the pointer.
+    pub track_hover: ColorValue,
+}
+
+/// The scroll bar from the design tokens. Read once.
+pub fn scroll_bar() -> ScrollBar {
+    static BAR: std::sync::OnceLock<ScrollBar> = std::sync::OnceLock::new();
+    *BAR.get_or_init(|| scroll_bar_from(DESIGN_THEME))
+}
+
+/// [`scroll_bar`] from a theme file's text. A token that is missing or that does not read falls
+/// back to the measured value and says so on standard error.
+pub fn scroll_bar_from(css: &str) -> ScrollBar {
+    let var = |name: &str| -> Option<&str> {
+        let key = format!("--{name}:");
+        let at = css.find(&key)? + key.len();
+        let rest = &css[at..];
+        Some(rest[..rest.find(';')?].trim())
+    };
+    let num = |name: &str, unit: &str, fallback: f32| -> f32 {
+        let parsed = var(name).and_then(|v| v.strip_suffix(unit).unwrap_or(v).trim().parse::<f32>().ok());
+        match parsed {
+            Some(v) if v.is_finite() && v >= 0.0 => v,
+            _ => {
+                eprintln!("kit: the theme's --{name} does not read; using {fallback}{unit}");
+                fallback
+            }
+        }
+    };
+    let ms = |name: &str, fallback: f32| num(name, "ms", fallback * 1000.0) / 1000.0;
+    // Black and white at the alphas AppKit draws, as fallbacks.
+    let colour = |name: &str, l: u8, d: u8| -> ColorValue {
+        let fallback = || ColorValue::LightDark {
+            l: Color { r: 0, g: 0, b: 0, a: l },
+            d: Color { r: 255, g: 255, b: 255, a: d },
+        };
+        match var(name).and_then(theme_color) {
+            Some(c) => c,
+            None => {
+                eprintln!("kit: the theme's --{name} does not read; using the measured colour");
+                fallback()
+            }
+        }
+    };
+    ScrollBar {
+        width: num("scroll-bar-width", "px", 6.0),
+        width_hover: num("scroll-bar-width-hover", "px", 11.0),
+        edge: num("scroll-bar-edge", "px", 3.0),
+        inset: num("scroll-bar-inset", "px", 3.0),
+        min_length: num("scroll-bar-min-length", "px", 26.0),
+        hold: ms("scroll-bar-hold", 0.55),
+        hold_glide: ms("scroll-bar-hold-glide", 0.7),
+        hold_leave: ms("scroll-bar-hold-leave", 0.8),
+        fade_out: ms("scroll-bar-fade-out", 0.24),
+        page: num("scroll-bar-page", "px", 10.0),
+        page_glide: ms("scroll-bar-page-glide", 0.24),
+        widen: ms("scroll-bar-widen", 0.085),
+        thumb: colour("scroll-bar-thumb", 0x80, 0x8c),
+        track_hover: colour("scroll-bar-track-hover", 0x0d, 0x0d),
+    }
+}
+
+/// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
+fn theme_color(v: &str) -> Option<ColorValue> {
+    if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {
+        let (l, d) = inner.split_once(',')?;
+        return Some(ColorValue::LightDark { l: Color::parse_hex(l.trim())?, d: Color::parse_hex(d.trim())? });
+    }
+    Color::parse_hex(v).map(ColorValue::Fixed)
+}

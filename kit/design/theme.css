@@ -26,13 +26,15 @@
   --color-frosted-2: light-dark(rgb(255 255 255 / 0.8), rgb(38 38 38 / 0.8));
 
   /* ------------------------------------------------------------------ fills
-     Translucent tints that step up with interaction: rest, hover, pressed, then pressed-selected.
+     Translucent tints in four steps, for rest and the stronger pressed and selected states.
+     (The reference also stepped them on hover; controls here have no hover styles, D62.)
      Translucent so they read the same over any surface or material. Dark steps are wider,
      because white on near-black reads fainter than black on white at the same opacity. */
   --color-fill-1: light-dark(rgb(0 0 0 / 0.03), rgb(255 255 255 / 0.05));
   --color-fill-2: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
   --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
   --color-fill-4: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.22));
+  --color-fill-5: light-dark(rgb(0 0 0 / 0.22), rgb(255 255 255 / 0.3));  /* a pressed fill-4 (the switch track) */
 
   /* ------------------------------------------------------------------ lines
      0: 1 px separators and field borders. 1: hairlines (0.5 px) and 2 px rules.
@@ -52,21 +54,65 @@
   --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
   --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
   --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
+  /* A field's placeholder: solid, about 4.5:1 on surface-2 (light 4.5:1 on #fafafa, dark 4.7:1 on #262626). */
+  --text-color-placeholder: light-dark(#767676, #8c8c8c);
 
   /* ------------------------------------------------------------------ accent
-     One accent recolours every accented control; hover and pressed are the accent mixed
-     with black by 15% and 30% in Oklab, precomputed here. The reference's accent is a
-     warm yellow (Tailwind yellow-500 in light, yellow-600 in dark). */
+     One accent recolours every accented control; pressed is the accent mixed with black by
+     30% in Oklab, precomputed here. Controls do not change colour on hover (D62), so there
+     is no hover step. The reference's accent is a warm yellow (Tailwind yellow-500 in light,
+     yellow-600 in dark). */
   --color-accent: light-dark(#f0b100, #d08700);
-  --color-accent-hover: light-dark(#c18e00, #a86c00);
   --color-accent-active: light-dark(#956c00, #805100);
   --color-on-accent: #ffffff;
+  --color-knob: #ffffff;  /* the switch thumb, on and off */
 
-  /* Focus ring: the accent at half strength, 2 px, no offset. */
+  /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
+     an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The
+     stronger candidates stay in the canvas for comparison ("Focus ring: compare"). */
   --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
 
   /* Selected text: the accent at 35%. */
   --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
+
+  /* ------------------------------------------------------------------ text caret
+     The insertion point of every text field, as macOS AppKit draws it (measured; see
+     kit/docs/caret.md): a 2 px bar with fully rounded ends over the whole line box; solid while
+     typing and for fade-in + on (650 ms) after any key, click or caret move; then fading out in
+     four held steps, hidden, fading in, solid, once a second. Plain properties the core reads
+     (theme::caret), not classes; a field changes only its colour (`caret-*`). The ink is the
+     field's text colour; macOS draws it in the accent instead (the owner's to decide). */
+  --caret-width: 2px;
+  --caret-radius: 1px;
+  --caret-extent: 1;          /* share of the line box */
+  --caret-on: 500ms;          /* solid */
+  --caret-fade-out: 150ms;
+  --caret-off: 200ms;         /* hidden */
+  --caret-fade-in: 150ms;
+  --caret-fade-steps: 4;      /* each fade in four equal, held steps */
+  --caret-ink: currentColor;  /* or var(--color-accent) */
+
+  /* ------------------------------------------------------------------ scroll bar
+     The overlay scroll bar every scrolling element draws (a list, a scroll area, either axis),
+     as macOS AppKit draws its overlay scroller (measured; see kit/docs/scrolling.md): a pill
+     over the content's edge, shown at once by a scroll and never by the pointer alone, held after
+     the scroll, then faded out. The pointer over a shown bar holds it, widens the thumb and lays
+     a faint track under it. Plain properties the core reads (theme::scroll_bar), not classes;
+     an element turns its bar off with scrollBar={false}. */
+  --scroll-bar-width: 6px;            /* the thumb */
+  --scroll-bar-width-hover: 11px;     /* the thumb and track under the pointer */
+  --scroll-bar-edge: 3px;             /* from the edge it runs along */
+  --scroll-bar-inset: 3px;            /* the track from each end */
+  --scroll-bar-min-length: 26px;
+  --scroll-bar-hold: 550ms;           /* shown after the last scroll event (a trackpad's: the fingers lifting) */
+  --scroll-bar-hold-glide: 700ms;     /* after a glide's content stops moving */
+  --scroll-bar-hold-leave: 800ms;     /* after the pointer leaves it */
+  --scroll-bar-fade-out: 240ms;       /* ease-in-out */
+  --scroll-bar-page: 10px;            /* a click on the track pages by the list's length less this */
+  --scroll-bar-page-glide: 240ms;     /* the page's glide: a spring of that duration, fitted to AppKit's 0.17 s ease */
+  --scroll-bar-widen: 85ms;           /* to the hover width */
+  --scroll-bar-thumb: light-dark(#00000080, #ffffff8c);
+  --scroll-bar-track-hover: light-dark(#0000000d, #ffffff0d);
 
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
@@ -89,10 +135,12 @@
   --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
 
   /* ------------------------------------------------------------------ type
-     Families by role. The platform decides the face: on macOS the system UI and monospace
-     fonts; on our OS, an open font chosen by the owner (tokens.md, "Fonts"). */
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+     Families by role (D62): Inter for the interface, Fira Code for code, drawn without
+     ligatures (an arrow stays two characters). The font files are not in the repository;
+     the generic names after them are what a machine without them falls back to. */
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, monospace;
+  --font-mono--font-feature-settings: "liga" 0, "calt" 0;
 
   /* The scale. The smallest step is 13 px (Tailwind's is 12) with a whole-pixel 18 px line. */
   --text-xs: 13px;
@@ -121,6 +169,7 @@
      The perceived values. Where continuous (superellipse) corners are drawn, each radius is
      scaled by 1.25 so the corner reads the same (tokens.md, "Corners"). */
   --radius: 6px;
+  --radius-box: 4px;   /* a checkbox (rounded-box) */
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
@@ -128,14 +177,9 @@
   --radius-3xl: 16px;
   --radius-4xl: 20px;
 
-  /* Pill radius per button size, about half the height: compact 12, regular and large 14,
-     extra large 16. */
-  --radius-pill-compact: 12px;
-  --radius-pill-regular: 14px;
-  --radius-pill-extra-large: 16px;
 
   /* ------------------------------------------------------------------ borders */
-  --border-width-0\.5: 0.5px;
+  --border-width-hairline: 0.5px;  /* border-hairline: the 0.5 px edge of what floats */
 
   /* ------------------------------------------------------------------ shadows
      Floating: a hairline edge and a soft two-part lift, for a surface floating over content.
@@ -168,12 +212,13 @@
   /* ------------------------------------------------------------------ motion
      Durations, by what moves. Tailwind has no theme namespace for durations, so these are
      plain properties for reference; components write the number (`duration-120`). */
-  --motion-hover: 100ms;          /* colour changes on hover */
   --motion-exit: 120ms;           /* popups and dialogs leaving, ease-in */
   --motion-scrim: 140ms;          /* the dialog scrim fading in, ease-out */
   --motion-enter: 150ms;          /* popups and dialogs arriving, ease-out; Tailwind's default */
   --motion-toggle: 250ms;         /* switch track colour and thumb */
   --motion-morph: 300ms;          /* a surface changing size or shape */
+  --menu-submenu-overlap: 5px;    /* a submenu over its menu's edge, as AppKit's (measured: 5 pt) */
+  --sidebar-row-height: 28px;     /* a sidebar row: 24, 28 or 32, compared on the canvas; AppKit measures 24, 32 and 40 */
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 
@@ -196,8 +241,8 @@
   --spring-toggle: 0.25 0.3;
 }
 
-/* Tokens that are not colours and still differ in dark. The compiler does not read this
-   block yet; until it does, components write the dark value with a `dark:` class. */
+/* Tokens that are not colours and still differ in dark. Both style compilers read this block:
+   `opacity-disabled` gives its dark value under dark appearance (a `dark:` class still wins). */
 @media (prefers-color-scheme: dark) {
   :root {
     --opacity-disabled: 65%;

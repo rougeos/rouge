@@ -1,0 +1,114 @@
+//! What moves in an animated batch, and on which curve (kit_core::motion).
+
+use kit_core::motion::{Curve, Plan, Presence, flow, plan};
+use kit_core::props::Props;
+use kit_core::style::{Style, Transition};
+use kit_core::theme;
+use serde_json::json;
+
+fn props(v: serde_json::Value) -> Props {
+    Props::decode(v.as_object().unwrap()).unwrap()
+}
+
+fn style(v: serde_json::Value) -> Style {
+    serde_json::from_value(v).unwrap()
+}
+
+#[test]
+fn an_element_that_asks_for_nothing_lands_at_once() {
+    assert_eq!(plan(&Props::default(), &Style::default(), None), Plan::default());
+    // Paint and layout alone are no request to move.
+    let s = style(json!({"w": 40, "fill": "#ff0000", "opacity": 0.5, "scale": 1.1}));
+    assert_eq!(plan(&Props::default(), &s, None), Plan::default());
+}
+
+#[test]
+fn a_transition_class_moves_its_changes_on_its_curve() {
+    // `transition duration-150 ease-out` compiles to a motion style.
+    let s = style(json!({"motion": {"d": 0.15, "b": 0}}));
+    assert_eq!(plan(&Props::default(), &s, None).change, Some(Curve::Spring { duration: 0.15, bounce: 0.0 }));
+    // A spring class.
+    let s = style(json!({"motion": {"d": 0.55, "b": 0.45}}));
+    assert_eq!(plan(&Props::default(), &s, None).change, Some(Curve::Spring { duration: 0.55, bounce: 0.45 }));
+    // Too short to see is raised to the shortest motion.
+    let s = style(json!({"motion": {"d": 0.01, "b": 0}}));
+    assert_eq!(plan(&Props::default(), &s, None).change.unwrap().duration(), theme::MIN_MOTION_DURATION);
+    // `transition-none` (duration zero) asks for no motion.
+    let s = style(json!({"motion": {"d": 0, "b": 0}}));
+    assert_eq!(plan(&Props::default(), &s, None), Plan::default());
+}
+
+#[test]
+fn an_ease_in_curve_times_the_entrance_and_exit_alone() {
+    // `transition duration-120 ease-in exit-fade`: no spring draws ease-in, so the compiler
+    // gives it as a presence curve; the element's other changes land at once.
+    let s = style(json!({"exit": "fade", "presence": {"d": 0.12, "e": [0.4, 0, 1, 1]}}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.change, None);
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE }));
+    // It wins over the element's own spring for the entrance and exit.
+    let s = style(json!({"enter": "scale", "motion": {"d": 0.3, "b": 0}, "presence": {"d": 0.2, "e": [0, 0, 1, 1]}}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.change, Some(Curve::Spring { duration: 0.3, bounce: 0.0 }));
+    assert_eq!(p.enter.unwrap().curve, Curve::Ease { duration: 0.2, bezier: [0.0, 0.0, 1.0, 1.0] });
+}
+
+#[test]
+fn the_spring_prop_wins_over_the_style_and_layout_has_a_default() {
+    let s = style(json!({"motion": {"d": 0.15, "b": 0}}));
+    let p = props(json!({"spring": [0.35, 0.25], "layout": true}));
+    assert_eq!(plan(&p, &s, None).change, Some(Curve::Spring { duration: 0.35, bounce: 0.25 }));
+    let p = props(json!({"layout": true}));
+    assert_eq!(plan(&p, &Style::default(), None).change, Some(Curve::spring(theme::LAYOUT_SPRING)));
+}
+
+#[test]
+fn enters_and_exits_play_only_when_asked() {
+    // Enter only: it appears with its effect on the default entrance; it leaves at once.
+    let s = style(json!({"enter": "fade"}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.enter, Some(Presence { effect: Transition::Fade, curve: theme::ENTER_CURVE }));
+    assert_eq!(p.exit, None);
+    assert_eq!(p.change, None);
+    // Exit only.
+    let s = style(json!({"exit": "scale"}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.enter, None);
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Scale, curve: theme::EXIT_CURVE }));
+    // An unknown effect is no effect.
+    let s = style(json!({"enter": "wobble"}));
+    assert_eq!(plan(&Props::default(), &s, None).enter, None);
+}
+
+#[test]
+fn an_element_with_its_own_motion_enters_and_leaves_on_it() {
+    let s = style(json!({"enter": "scale", "exit": "fade", "motion": {"d": 0.2, "b": 0.1}}));
+    let p = plan(&Props::default(), &s, None);
+    let c = Curve::Spring { duration: 0.2, bounce: 0.1 };
+    assert_eq!(p.enter, Some(Presence { effect: Transition::Scale, curve: c }));
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: c }));
+}
+
+#[test]
+fn the_default_presence_curves_are_the_design_tokens() {
+    // kit/design/tokens.md, "Motion": dialog in 150 ms ease-out, out 120 ms ease-in.
+    assert_eq!(theme::ENTER_CURVE, Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] });
+    assert_eq!(theme::EXIT_CURVE, Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] });
+}
+
+#[test]
+fn a_layout_moves_whole_children_and_siblings_follow_the_curve_that_moves_them() {
+    let c = Curve::Spring { duration: 0.3, bounce: 0.1 };
+    let own = style(json!({"motion": {"d": 0.3, "b": 0.1}}));
+    // A box with a curve: its children follow it for their size and place.
+    assert_eq!(flow(&plan(&Props::default(), &own, None), [None, None]), Some(c));
+    // A box without one: its children follow the first sibling that asks.
+    assert_eq!(flow(&Plan::default(), [None, Some(c)]), Some(c));
+    assert_eq!(flow(&Plan::default(), [None, None]), None);
+    // An element that follows moves its frame on the curve, and nothing else.
+    let p = plan(&Props::default(), &Style::default(), Some(c));
+    assert_eq!((p.change, p.layout, p.enter, p.exit), (None, Some(c), None, None));
+    // Its own curve wins over the one it would follow.
+    let d = Curve::Spring { duration: 0.5, bounce: 0.0 };
+    assert_eq!(plan(&Props::default(), &own, Some(d)).layout, Some(c));
+}

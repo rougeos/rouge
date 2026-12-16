@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Opens the canvas natively on this Mac, in "pure renderer mode": everything in the window is
+# drawn by our renderer as on Linux (our scrolling physics, our fonts and text rasterisation, no
+# native controls or menus), in an ordinary macOS window. Hot reload works on this checkout in
+# place: save a file and the canvas shows it.
+#
+#   kit/apps/canvas/dev/open-mac [--painter gpu|cpu|auto] [--scale auto] [--background] [folder...]
+#   kit/apps/canvas/dev/stop-mac
+#
+# Folders to show default to kit/. Builds what is stale first (dev/build-mac). Options:
+#   --painter gpu   (default) the renderer's Metal path; `cpu` its software painter; `auto` its default
+#   --scale auto    the display's own scale (2 on a Retina display). macOS gives a window the
+#                   backing scale of the display it is on and the renderer has no override for a
+#                   live window, so other values are refused; snapshots take any (snapshot-mac --scale)
+#   --background    open without taking focus (for automated checks)
+# Environment: KIT_PLATFORM_SCROLLING, KIT_PLATFORM_TEXT, KIT_PLATFORM_MENUS = own (default) or
+# platform, to compare with macOS's own behaviour. Logs and state: build/kit-mac/ in the main checkout.
+set -euo pipefail
+source "$(dirname "$0")/mac-env.sh"
+
+painter=gpu
+background=false
+folders=()
+while (( $# )); do
+  case $1 in
+    --painter) painter=$2; shift 2 ;;
+    --scale)
+      [[ $2 == auto ]] || mdie "--scale $2: a live window on macOS takes its display's scale (see the README, \"On the Mac\"); use the stage's scale control, or snapshot-mac --scale $2"
+      shift 2 ;;
+    --background) background=true; shift ;;
+    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
+    -*) mdie "unknown option $1" ;;
+    *) [[ -d $1 ]] || mdie "not a folder: $1"; folders+=("$(cd "$1" && pwd)"); shift ;;
+  esac
+done
+(( ${#folders[@]} )) || folders=("$KIT")
+
+pidfile=$MAC_RUN/canvas.pid
+if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+  mdie "the canvas is already open (kit/apps/canvas/dev/stop-mac first)"
+fi
+
+t0=$(python3 -c 'import time; print(time.time())')
+"$CANVAS_DEV/build-mac"
+
+case $painter in
+  gpu) export RUNE_CPU_FIRST=off ;;
+  cpu) export RUNE_CPU_FIRST=only ;;
+  auto) unset RUNE_CPU_FIRST ;;
+  *) mdie "--painter: gpu, cpu or auto" ;;
+esac
+$background && export RUNE_OPEN_INACTIVE=1
+
+# The renderer keeps its Metal pipeline cache under $HOME/Library/Caches/rune; a home of its
+# own inside build/ keeps it there.
+mkdir -p "$KIT_MAC_BUILD/home"
+export HOME=$KIT_MAC_BUILD/home
+# The system's appearance is the canvas's first one; after that its own control decides.
+if defaults read -g AppleInterfaceStyle 2>/dev/null | grep -qi dark; then export KIT_CANVAS_DARK=1; else export KIT_CANVAS_DARK=0; fi
+export KIT_INSPECT=$MAC_RUN/inspect.sock KIT_TITLE=Canvas
+# Each change of entry and each hot update, timed (apps/canvas/src/recorder.ts); read it with
+# python3 kit/tests/bench/switches-report.py build/kit-mac/switches.jsonl. The main checkout's
+# canvas only: the recorder writes inside the checkout it runs from.
+[[ -n $MAC_KEY ]] || export KIT_CANVAS_SWITCH_LOG=$KIT_MAC_BUILD/switches.jsonl
+(( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
+rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
+
+log=$MAC_LOG
+cd "$KIT"
+nohup node packages/canvas/node/cli.mjs dev "${folders[@]}" > "$log" 2>&1 < /dev/null &
+echo $! > "$pidfile"
+for _ in $(seq 150); do
+  grep -q '"first-frame"' "$log" 2>/dev/null && break
+  kill -0 "$(cat "$pidfile")" 2>/dev/null || { tail -30 "$log" >&2; mdie "the canvas exited; log above ($log)"; }
+  sleep 0.1
+done
+t1=$(python3 -c 'import time; print(time.time())')
+grep -m1 '"first-frame"' "$log" >&2 || mlog "the canvas started; no frame reported yet"
+mlog "open in $(python3 -c "print(round($t1 - $t0, 1))") s (painter: $painter); edits under ${folders[*]} show as you save"
+mlog "log: $log; inspect: $KIT_INSPECT; stop with kit/apps/canvas/dev/stop-mac"
+# Every entry file must have loaded (a missing module or a syntax error shows only as an error
+# card in the sidebar otherwise): the control API's health request lists those that did not.
+hargs=(); for f in "${folders[@]}"; do hargs+=(--folder "$f"); done
+if ! node packages/canvas/node/cli.mjs health --live --wait 180 "${hargs[@]}" >&2; then
+  echo "!!! THE CANVAS OPENED, BUT ENTRY FILES FAILED TO LOAD, OR THE ENTRIES DID NOT FINISH LOADING IN 3 MINUTES (above; entry-error lines in $log). Their entries are missing." >&2
+  exit 1
+fi

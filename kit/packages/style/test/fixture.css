@@ -1,0 +1,12 @@
+/* The compiler's tests run against Tailwind's theme, our utilities and a few app tokens. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+
+@theme inline {
+  --color-surface: light-dark(#ffffff, #23242b);
+  --color-raised: light-dark(#eef0f4, #2c2e36);
+  --color-ink: light-dark(#1c1d22, #f2f3f5);
+  --color-muted: light-dark(#6b6f7b, #9a9eab);
+  --color-accent: #6b5cf2;
+}

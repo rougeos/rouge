@@ -1,0 +1,417 @@
+//! Row templates: rows the core builds itself (`docs/lists.md`).
+//!
+//! A template list (`tlist`) holds records (JSON objects) and one row template: an element
+//! subtree whose props may be bound to fields of the record. The core instantiates a row for any
+//! index while drawing, with no round trip to the interface. Everything here is by meaning:
+//! field paths, formats, conditions, choices between styles; nothing names a renderer.
+//!
+//! Wire form of a template node:
+//!
+//! ```json
+//! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E},
+//!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
+//!  "on": {"press": 3},
+//!  "children": [ ... ]}
+//! ```
+//!
+//! where `E` is an expression: `{"f": "path.to.field"}`, `{"lit": v}`, `{"cat": [E, ...]}`
+//! (text joined), `{"fmt": "bytes"|"date"|"time"|"datetime"|"number"|"relative", "of": E}`,
+//! `{"plural": E, "one": "# file", "other": "# files"}`, `{"not": E}`,
+//! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
+//!
+//! A template node is a `view`, a `text` or an `icon`. An icon's glyph (`{"v", "o", "f"}`, as the
+//! element's prop) may be bound, typically to a `case` choosing one glyph per value of a field;
+//! so may whether it is drawn filled.
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::props::Props;
+use crate::protocol::Kind;
+use crate::style::Style;
+
+/// A value computed from a record.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expr {
+    Lit(Value),
+    Field(Vec<String>),
+    Cat(Vec<Expr>),
+    Fmt(Format, Box<Expr>),
+    Plural { n: Box<Expr>, one: String, other: String },
+    Not(Box<Expr>),
+    Eq(Box<Expr>, Box<Expr>),
+    Case { of: Box<Expr>, cases: HashMap<String, Expr>, other: Option<Box<Expr>> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// A byte count: `980 bytes`, `1.2 KB`, `34 MB` (powers of 1000, as the macOS Finder).
+    Bytes,
+    /// Milliseconds since the epoch, as a date `2026-12-15` (UTC until locales exist).
+    Date,
+    /// As a time `14:05` (UTC).
+    Time,
+    DateTime,
+    /// A number with thousands separators: `12,345`.
+    Number,
+    /// Milliseconds since the epoch relative to now: `now`, `5 min`, `3 h`, `2 d`, or the date.
+    Relative,
+}
+
+impl Expr {
+    pub fn decode(v: &Value) -> Result<Expr, String> {
+        Ok(match v {
+            Value::Object(m) => {
+                let sub = |k: &str| m.get(k).map(Expr::decode).transpose();
+                if let Some(f) = m.get("f").and_then(Value::as_str) {
+                    Expr::Field(f.split('.').map(str::to_string).collect())
+                } else if let Some(l) = m.get("lit") {
+                    Expr::Lit(l.clone())
+                } else if let Some(Value::Array(a)) = m.get("cat") {
+                    Expr::Cat(a.iter().map(Expr::decode).collect::<Result<_, _>>()?)
+                } else if let Some(f) = m.get("fmt").and_then(Value::as_str) {
+                    let fmt = match f {
+                        "bytes" => Format::Bytes,
+                        "date" => Format::Date,
+                        "time" => Format::Time,
+                        "datetime" => Format::DateTime,
+                        "number" => Format::Number,
+                        "relative" => Format::Relative,
+                        o => return Err(format!("unknown format {o:?}")),
+                    };
+                    Expr::Fmt(fmt, Box::new(sub("of")?.ok_or("fmt needs `of`")?))
+                } else if let Some(n) = m.get("plural") {
+                    let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("#").to_string();
+                    Expr::Plural { n: Box::new(Expr::decode(n)?), one: s("one"), other: s("other") }
+                } else if let Some(n) = m.get("not") {
+                    Expr::Not(Box::new(Expr::decode(n)?))
+                } else if let Some(Value::Array(a)) = m.get("eq") {
+                    if a.len() != 2 {
+                        return Err("eq takes two expressions".into());
+                    }
+                    Expr::Eq(Box::new(Expr::decode(&a[0])?), Box::new(Expr::decode(&a[1])?))
+                } else if let Some(of) = m.get("case") {
+                    let mut cases = HashMap::new();
+                    for (k, v) in m.get("cases").and_then(Value::as_object).ok_or("case needs `cases`")? {
+                        cases.insert(k.clone(), Expr::decode(v)?);
+                    }
+                    Expr::Case { of: Box::new(Expr::decode(of)?), cases, other: sub("else")?.map(Box::new) }
+                } else {
+                    return Err(format!("not an expression: {v}"));
+                }
+            }
+            v => Expr::Lit(v.clone()),
+        })
+    }
+
+    pub fn eval(&self, rec: &Value, now_ms: f64) -> Value {
+        match self {
+            Expr::Lit(v) => v.clone(),
+            Expr::Field(path) => {
+                let mut v = rec;
+                for p in path {
+                    v = match v.get(p.as_str()) {
+                        Some(x) => x,
+                        None => return Value::Null,
+                    };
+                }
+                v.clone()
+            }
+            Expr::Cat(parts) => Value::String(parts.iter().map(|p| text_of(&p.eval(rec, now_ms))).collect()),
+            Expr::Fmt(f, of) => Value::String(format(*f, &of.eval(rec, now_ms), now_ms)),
+            Expr::Plural { n, one, other } => {
+                let n = n.eval(rec, now_ms).as_f64().unwrap_or(0.0);
+                let form = if n == 1.0 { one } else { other };
+                Value::String(form.replace('#', &format(Format::Number, &Value::from(n), now_ms)))
+            }
+            Expr::Not(e) => Value::Bool(!truthy(&e.eval(rec, now_ms))),
+            Expr::Eq(a, b) => Value::Bool(a.eval(rec, now_ms) == b.eval(rec, now_ms)),
+            Expr::Case { of, cases, other } => {
+                let k = text_of(&of.eval(rec, now_ms));
+                match cases.get(&k) {
+                    Some(e) => e.eval(rec, now_ms),
+                    None => other.as_ref().map(|e| e.eval(rec, now_ms)).unwrap_or(Value::Null),
+                }
+            }
+        }
+    }
+}
+
+/// JavaScript's truthiness, which is what a developer writing `{r.unread && …}` means.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// A value as text: strings as they are, whole numbers without a decimal point, null as nothing.
+pub fn text_of(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
+            _ => n.to_string(),
+        },
+        o => o.to_string(),
+    }
+}
+
+fn group(n: i64) -> String {
+    let s = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian (Howard Hinnant's method).
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + (m <= 2) as i64, m, d)
+}
+
+pub fn format(f: Format, v: &Value, now_ms: f64) -> String {
+    let Some(x) = v.as_f64() else { return text_of(v) };
+    let date = |ms: f64| {
+        let (y, m, d) = civil((ms / 86_400_000.0).floor() as i64);
+        format!("{y:04}-{m:02}-{d:02}")
+    };
+    let time = |ms: f64| {
+        let s = (ms / 1000.0).floor() as i64;
+        format!("{:02}:{:02}", s.rem_euclid(86_400) / 3600, s.rem_euclid(3600) / 60)
+    };
+    match f {
+        Format::Number => {
+            if x.fract() == 0.0 { group(x as i64) } else { format!("{}.{}", group(x.trunc() as i64), format!("{:.2}", x.fract().abs()).trim_start_matches("0.")) }
+        }
+        Format::Bytes => {
+            if x < 1000.0 {
+                format!("{} bytes", x as i64)
+            } else {
+                let units = ["KB", "MB", "GB", "TB", "PB"];
+                let mut v = x / 1000.0;
+                let mut u = 0;
+                while v >= 1000.0 && u < units.len() - 1 {
+                    v /= 1000.0;
+                    u += 1;
+                }
+                if v < 10.0 { format!("{v:.1} {}", units[u]) } else { format!("{} {}", v.round() as i64, units[u]) }
+            }
+        }
+        Format::Date => date(x),
+        Format::Time => time(x),
+        Format::DateTime => format!("{} {}", date(x), time(x)),
+        Format::Relative => {
+            let s = ((now_ms - x) / 1000.0).max(0.0);
+            if s < 60.0 {
+                "now".into()
+            } else if s < 3600.0 {
+                format!("{} min", (s / 60.0) as i64)
+            } else if s < 86_400.0 {
+                format!("{} h", (s / 3600.0) as i64)
+            } else if s < 7.0 * 86_400.0 {
+                format!("{} d", (s / 86_400.0) as i64)
+            } else {
+                date(x)
+            }
+        }
+    }
+}
+
+/// A style chosen by the value of an expression.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyleCase {
+    pub by: Expr,
+    pub cases: HashMap<String, Style>,
+}
+
+/// One node of a template, decoded once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TNode {
+    pub kind: Kind,
+    /// The props that do not depend on the record.
+    pub props: Props,
+    pub bind_id: Option<Expr>,
+    pub bind_label: Option<Expr>,
+    pub bind_text: Option<Expr>,
+    pub bind_checked: Option<Expr>,
+    /// The selected state (a list's selected row: `selected` styles, reported as selected).
+    pub bind_selected: Option<Expr>,
+    /// The expanded state (a disclosure row's: `open` styles when true, reported as expanded or
+    /// collapsed); null or missing for a row that does not expand.
+    pub bind_expanded: Option<Expr>,
+    /// Shown only while this is truthy.
+    pub bind_shown: Option<Expr>,
+    /// An icon's glyph (a glyph object, or null for none).
+    pub bind_glyph: Option<Expr>,
+    /// Whether an icon is drawn filled.
+    pub bind_filled: Option<Expr>,
+    pub styles: Vec<StyleCase>,
+    /// Action number to report when the node is pressed.
+    pub on_press: Option<u32>,
+    pub children: Vec<TNode>,
+}
+
+#[derive(Deserialize)]
+struct Wire {
+    kind: String,
+    #[serde(default)]
+    props: Map<String, Value>,
+    #[serde(default)]
+    bind: Map<String, Value>,
+    #[serde(default)]
+    styles: Vec<WireCase>,
+    #[serde(default)]
+    on: Map<String, Value>,
+    #[serde(default)]
+    children: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct WireCase {
+    by: Value,
+    cases: Map<String, Value>,
+}
+
+impl TNode {
+    pub fn decode(v: &Value) -> Result<TNode, String> {
+        let w: Wire = serde_json::from_value(v.clone()).map_err(|e| format!("bad template node: {e}"))?;
+        let kind = match Kind::parse(&w.kind) {
+            Some(k @ (Kind::View | Kind::Text | Kind::Icon)) => k,
+            _ => return Err(format!("a template row may hold views, texts and icons, not {:?}", w.kind)),
+        };
+        let props = Props::decode(&w.props)?;
+        let b = |k: &str| w.bind.get(k).map(Expr::decode).transpose();
+        let mut styles = Vec::new();
+        for c in &w.styles {
+            let mut cases = HashMap::new();
+            for (k, s) in &c.cases {
+                cases.insert(k.clone(), serde_json::from_value::<Style>(s.clone()).map_err(|e| format!("bad style case {k}: {e}"))?);
+            }
+            styles.push(StyleCase { by: Expr::decode(&c.by)?, cases });
+        }
+        Ok(TNode {
+            kind,
+            props,
+            bind_id: b("id")?,
+            bind_label: b("label")?,
+            bind_text: b("text")?,
+            bind_checked: b("checked")?,
+            bind_selected: b("selected")?,
+            bind_expanded: b("expanded")?,
+            bind_shown: b("shown")?,
+            bind_glyph: b("glyph")?,
+            bind_filled: b("filled")?,
+            styles,
+            on_press: w.on.get("press").and_then(Value::as_u64).map(|n| n as u32),
+            children: w.children.iter().map(TNode::decode).collect::<Result<_, _>>()?,
+        })
+    }
+
+    /// Counts this node and its descendants.
+    pub fn size(&self) -> usize {
+        1 + self.children.iter().map(TNode::size).sum::<usize>()
+    }
+
+    /// The props of this node for a record: the static ones with the bound ones set. `None`
+    /// when the node is not shown for this record.
+    pub fn props_for(&self, rec: &Value, now_ms: f64) -> Option<Props> {
+        if let Some(e) = &self.bind_shown
+            && !truthy(&e.eval(rec, now_ms))
+        {
+            return None;
+        }
+        let mut p = self.props.clone();
+        if let Some(e) = &self.bind_id {
+            p.id = Some(text_of(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_label {
+            p.label = Some(text_of(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_text {
+            p.text = Some(text_of(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_checked {
+            p.checked = Some(truthy(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_selected {
+            p.selected = truthy(&e.eval(rec, now_ms));
+        }
+        if let Some(e) = &self.bind_expanded {
+            // A field that is null or missing: the row does not expand (a leaf).
+            let v = e.eval(rec, now_ms);
+            p.expanded = if v.is_null() { None } else { Some(truthy(&v)) };
+        }
+        if let Some(e) = &self.bind_glyph {
+            p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();
+        }
+        if let Some(e) = &self.bind_filled {
+            p.filled = truthy(&e.eval(rec, now_ms));
+        }
+        for c in &self.styles {
+            if let Some(s) = c.cases.get(&text_of(&c.by.eval(rec, now_ms))) {
+                let mut base = p.tw.take().unwrap_or_default();
+                base.merge(s);
+                p.tw = Some(base);
+            }
+        }
+        if self.on_press.is_some() {
+            p.ev |= crate::protocol::listen::PRESS;
+        }
+        Some(p)
+    }
+}
+
+/// A template list's state in the core: its template and its records.
+#[derive(Clone, Debug, Default)]
+pub struct ListData {
+    pub template: Option<TNode>,
+    /// The record field that identifies a record (its key), for events and for keeping a row's
+    /// identity while records move.
+    pub key_field: Option<String>,
+    pub records: Vec<Value>,
+    /// Moves on every change to the records or the template.
+    pub version: u64,
+    /// Per record, the version at which it last changed (for reusing what was built).
+    pub changed: Vec<u64>,
+}
+
+impl ListData {
+    /// The key of record `i`, as text: its key field, or its index.
+    pub fn key(&self, i: usize) -> String {
+        match (&self.key_field, self.records.get(i)) {
+            (Some(k), Some(r)) => text_of(r.get(k.as_str()).unwrap_or(&Value::Null)),
+            _ => i.to_string(),
+        }
+    }
+
+    /// Replaces `delete` records from `start` with `insert` (a splice).
+    pub fn splice(&mut self, start: usize, delete: usize, insert: Vec<Value>) {
+        self.version += 1;
+        let start = start.min(self.records.len());
+        let end = (start + delete).min(self.records.len());
+        let n = insert.len();
+        self.records.splice(start..end, insert);
+        self.changed.splice(start..end, std::iter::repeat_n(self.version, n));
+    }
+}

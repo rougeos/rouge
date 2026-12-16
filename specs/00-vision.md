@@ -23,6 +23,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Layout.** Each user's folder holds exactly `apps`, `config` and `user`; nothing writes to the folder itself.
 - **Apps and access.** Flatpak. An app can reach its own folder and the user's files, not other apps or settings. Agents can reach the user's files, not config or apps, unless given specific permissions.
 - **Desktop direction.** Inspiration from [Olo](https://olo-desktop.com/), with a modern style: animations and shadows. Not modeled on COSMIC, whose look and reliability have not convinced the owner.
+- **Global menus.** The desktop supports the proposed cross-desktop protocol for global, macOS-style app menus early, so that built-in apps have them (D151). Whether that is the default, and whether the user picks between a macOS-like and a Windows- or GNOME-like layout, is not decided; the owner leans towards macOS by default (Q149).
 - **Agent-first desktop.** Agents must be able to interact with the UI far more easily than on existing desktops. The desktop supports virtual, invisible desktops for agents.
 - **Safe agent work.** The OS makes it safe for agents to do work. Continuous snapshotting of the user's files, on btrfs, is one of the means: what an agent changes can be seen and undone.
 - **Backup.** Off-machine backup is a launch feature: as simple as Time Machine, built on filesystem snapshots.
@@ -32,6 +33,15 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Performance.** Take inspiration from CachyOS for performance optimization: compilation flags and scheduler tuning, to give the best possible user experience (D132). The goal is an OS that starts as quickly as possible and leaves no performance on the table (D140). Where speed and battery or sleep pull apart, sleep and power win (D119).
 - **Telemetry and error reporting.** A system that reports errors happening on users' machines, so that they can be caught and fixed. For later; what it collects and how users consent is open (D138, Q129).
 - **Agent harnesses.** Claude Code, Codex and Antigravity for now.
+- **Browser.** We build our own browser, Chromium-based, in the manner of Arc, with our app framework, for this OS and for macOS and Windows; the framework ships the Chromium-based web view it needs (D69). Long term.
+- **Media and DRM.** Full DRM support for media playback. The goal is full Netflix support in the browser, and the same for the other major platforms (D145). How far this can be met, in particular at full quality, is open (Q143).
+- **Dictation.** Built into the OS, with a model that runs on the machine (D146). The model is not chosen; the owner named two candidates (Q145). It may be downloaded at first use.
+- **Emoji.** A system-wide emoji picker that works in every text field (D147).
+- **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
+- **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
+- **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
+- **Payments.** Payment services for apps, so that an app can charge without asking the user for payment details, as the App Store does, and without a 30% cut (D153).
+- **Languages.** Localization across many languages (D154).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions

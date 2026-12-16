@@ -1,0 +1,30 @@
+[13:42:25.167] outer: 6G on /dev/loop0
+[13:42:25.177] image apparent 300 GiB, allocated 1024 MiB
+[13:42:25.265] inner: size 1073741824 bytes; df avail   905 MiB
+metadata fill stopped after 68059 files: [Errno 28] No space left on device: '/var/tmp/adf-scratch/outer/fill/meta/68059'
+[13:42:27.674] outer filled: 118 preallocations, done small files
+[13:42:27.678] outer free 0 MiB, outer used 6107 MiB
+804+0 records out
+[13:42:44.285] dd rc=1
+[13:42:44.286] big is 804 MiB as written
+[13:42:44.313] syncfs rc=0
+[13:42:44.647] kernel: 0 loop/btrfs errors
+[13:42:44.884] outer free after another user deletes 640 MiB: 640 MiB
+[13:42:44.896] grew by 512 MiB in .008191186s; inner df avail   513 MiB
+metadata fill stopped after 2350 files: [Errno 28] No space left on device: '/var/tmp/adf-scratch/outer/fill/meta/2350'
+[13:42:46.103] outer filled: 10 preallocations, done small files
+512+0 records out
+[13:42:56.199] syncfs rc=0
+[13:42:56.487] kernel: 0 loop/btrfs errors
+Resize device id 1 (/dev/mapper/adf-alice) from 1.50GiB to 768.00MiB
+fallocate: fallocate failed: No space left on device
+[13:42:56.636] punch failed with the outer partition full; freeing some metadata (5000 small files) and retrying
+[13:43:06.026] shrink to 768 MiB rc=0 in .039572892s, punch 9.398682238s; image allocated 1536 -> 768 MiB; outer used 6112 -> 5305 MiB
+[13:43:06.028] kernel: 0 loop/btrfs errors
+[13:43:06.039] write after shrink, syncfs rc=0
+[13:43:06.053] umount rc=0
+[13:43:06.124] keep intact
+[13:43:06.124] last write present
+Error summary:    no errors found
+[13:43:06.154] kernel at the end: 0 loop/btrfs errors
+[13:43:06.498] teardown done; loops left: 0, maps left: 0

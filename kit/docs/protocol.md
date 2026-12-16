@@ -1,0 +1,242 @@
+# The protocol between an interface and the core
+
+This is the whole boundary between the code that describes an interface (React today, through
+`packages/react/src/reconciler.ts`) and the native side. A different JavaScript renderer, or a
+Rust one, can drive the same calls with the same operations. The Rust types and their encoding
+are in `crates/core/src/protocol.rs`; this page is the reference for both sides. Nothing in it
+names a renderer: the backend that draws the tree (docs/backend.md) is behind the core.
+
+Wire format: JSON text, one batch per commit. It was chosen in the proof for simplicity and
+measured as cheap enough there (a few microseconds per commit for the demo's batches); a
+binary encoding is a later, measured decision.
+
+## Calls
+
+The native module (`crates/node-host`) exposes these to JavaScript (`packages/react/src/platform.ts`).
+
+| Call | Thread | What it does |
+| --- | --- | --- |
+| `runHere(title, width, height, backendArgs, start, drain)` | main | The default model: opens the window and runs the drawing loop here, with the app's JavaScript on this same thread; Node's event loop is run from inside the drawing loop (docs/threads.md). Called from a tick before Node's loop has started. `start` loads the app once the window exists; `drain` is `process._tickCallback`. Blocks until the window closes. Events then go to the `connect` callback directly, on this thread. |
+| `run(title, width, height, backendArgs)` | main | The worker model: opens the window and runs the drawing loop; blocks until the window closes. |
+| `runOnThread(title, width, height, backendArgs)` | main | Linux only: starts the drawing loop on a thread of the module's own and returns, so the app's JavaScript can run on the main thread (the single-context variant; needs the patched renderer, `patches/rune/README.md`). |
+| `connect(onEvent)` | JS | Registers the event callback; waits up to 10 s for the window. Fails with the reason if the window could not start. |
+| `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |
+| `request(json) -> json` | any | Synchronous reads and test controls, below. |
+| `quit()` | any | Closes the window. |
+
+`backendArgs` pass through to the backend unchanged; they are for diagnostics and are not part
+of the interface. The environment variable `KIT_INSPECT=<path>` asks for the inspect interface on
+a Unix socket at that path (docs/backend.md).
+
+## A batch
+
+```json
+{"seq": 12, "notify": false, "animate": true, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
+```
+
+`seq` numbers commits. `notify: true` asks for a `presented` event once the frame containing
+this batch is on screen. `animate: true` lets the batch's changes move as each element's motion
+asks (below, "Motion"); without it (the default) the batch lands at once. The ops of a batch
+apply in order, all before the same frame.
+
+## Motion
+
+What moves is decided per element, as CSS transitions do; whether anything moves at all is
+decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with unit tests.
+
+- **The batch.** A batch with `animate: true` moves. Any other batch lands at once; motion an
+  earlier batch started keeps running, and a new target in a later batch retargets it from where
+  it is drawn (a spring keeps its velocity). The React renderer sends every commit as animated
+  except three: the first (the app appearing), the commits of a hot reload (a remounted
+  component must not replay its entrance), and the rows a virtual list renders in answer to a
+  `range` event (they must not fly in). App code can do the same with `instantly(fn)` from
+  `@rouge-kit/react`. What caused the commit (a press, a key, a timer, a live query, a network
+  reply) does not matter.
+- **The element.** In an animated batch, an element moves only if it asks: a `spring` prop, a
+  motion style (`motion`, from the `transition`, `duration-*`, `ease-*` and `spring-*` classes),
+  or the `layout` prop (on a default spring). Its size, place, colours, opacity and transforms
+  then move on that curve; everything else lands at once. The asking is not inherited, with one
+  exception that keeps a layout whole while it moves (`motion::flow`): an element without motion
+  of its own moves its size and place on the curve of the box it is in, or else of the first of
+  its siblings that asks, so a dot pushed by a growing spacer travels with it instead of jumping
+  to where it ends up. Its paint still lands at once.
+- **Entering and leaving.** An element with an `enter` style plays it when it is added in an
+  animated batch; one with an `exit` style plays it when it is removed, and is drawn until it
+  ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
+  curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
+  element without an `enter` appears whole, one without an `exit` is gone at once.
+- **Curves.** A change moves on a spring: a CSS curve that settles becomes a spring of its
+  duration and overshoot, and one that ends at speed (ease-in, linear) is a build error, since no
+  spring draws it. Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
+  classes such a curve is accepted and times the entrance and exit alone, exactly: the style
+  compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
+  changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
+- **What never moves:** the appearance switch (light to dark) lands at once, colours included; an
+  `input`'s text set from the client; a `scrollTo` (`["s", id, x, y]`) and a `show`
+  (`["sh", id, place]`), which jump; the
+  bindings (`bind`, `drag`, `scroll_value`), which follow their source every frame anyway. A
+  pressed element changes only what its `press` style sets, on the renderer's press curves: a
+  colour change never moves or scales it (checked by the `motion.press-stays-put` conformance
+  checks).
+- **Gestures driven by the app.** A zoom (the `zoom` event) or any value the app moves frame by
+  frame itself should be committed with `instantly`, so elements with transitions do not chase
+  each step; the canvas does this for its stage zoom.
+
+## Operations
+
+Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 0 is the root.
+
+| Op | Meaning |
+| --- | --- |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtualised list), `raw` (a bare text run inside a `text`), `icon` (a vector glyph, below). |
+| `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
+| `["t", id, text]` | Set a raw node's text. |
+| `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
+| `["a", parent, child, before]` | Insert or move `child` into `parent`, before `before` (0 appends). |
+| `["d", parent, child]` | Remove `child` and delete its subtree. |
+| `["f", id]`, `["b"]` | Focus a node; clear focus. |
+| `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
+| `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"`, `{"row": key}` (a template list's record, centred unless already in view), or `{"visible": key}` (that record brought into view by the smallest move, none if it is already fully visible: the keyboard moving a selection). Sent with the ops that change the rows, the new rows are first drawn at that place. |
+| `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
+| `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
+
+### Shared styles and glyphs
+
+Many elements carry the same resolved style (every button of a size, every switch). An
+interface may send each distinct style once, as `["st", id, style]`, and give elements
+`"tws": id` instead of `"tw": style`, in `c` and in `u` (`"tws": null` removes the style). The
+definition travels in the same batch as the first element that uses it, ahead of it, so one
+update still reaches the screen in one pass.
+
+The core replaces each `tws` by the style it names while it decodes the batch: no element holds
+an id, so nothing already drawn depends on the table. An id names one content for the interface
+that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
+definition always replaces what its id held. The table lives as long as the interface (for
+React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
+(`tlist`) keep their styles inline.
+
+An icon's glyph is shared the same way, with its own ids: `["gl", id, glyph]` defines it, and
+the icon carries `"gls": id` instead of `"glyph": glyph` (the same path data is otherwise sent
+once for every icon that shows it).
+
+A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
+throws. An op that names an unknown node is skipped when the batch is applied, the others
+still apply, and an `error` event says which. A prop of the wrong shape is not an error: the
+node gets the defaults and the native side prints a warning (`kit: bad props …`).
+
+## Props
+
+Props are defined by what they mean, not by any renderer's types.
+
+| Prop | Meaning |
+| --- | --- |
+| `tw`, `style` | Style objects, below. `tw` comes from compiled classes, `style` from inline styles; `style` wins. |
+| `id` | Stable id for tests, agents and accessibility: the node's id in the inspect tree. Defaults to `n<id>`. |
+| `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
+| `label` | The accessible name. |
+| `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
+| `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
+| `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
+| `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
+| `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
+| `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
+| `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
+| `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
+| `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |
+| `focus_group` | Arrow keys move focus among the focusable nodes inside; Tab enters at the selected one and leaves the group. |
+| `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
+| `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
+| `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384. |
+| `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
+| `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
+| `text` | A `text` node's own text (instead of `raw` children). |
+| `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
+| `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
+| `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
+| `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
+| `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
+| `index` | A `vlist` child's row index. |
+| `horizontal` | A `scroll` scrolls sideways. |
+| `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
+| `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
+| `measure` | Publish the drawn rectangle, read with the `rect` request. |
+| `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
+| `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |
+| `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
+
+A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
+`sel` (the selection's colour), from the classes `caret-*`, `placeholder:text-*` and
+`selection:bg-*`.
+
+### Style objects
+
+The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the field list there
+is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
+accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
+`{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
+conditionally and are resolved by the core: `dark`; `inactive`, while the window is not the
+active one (the backend follows the platform's window activation) or inside a node marked
+`inactive`; the breakpoints `sm` (640), `md` (768),
+`lg` (1024), `xl` (1280), `xxl` (1536) by window width; `disabled`. The states `hover`, `press`
+and `focus` are painted by the backend without a rebuild, and may change only colours,
+opacity, scale, offsets, the ring and the shadow (`STATE_PROPS` in `packages/style/src/resolve.mjs`).
+Values the core does not know fall back to a documented default (a bad colour draws magenta,
+so it is seen).
+
+### Bindings on the drawing thread
+
+- `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
+- `drag: {"axis": "x"|"y"|"both", "value": "card", "spring": [d, b]}` makes the node follow the
+  pointer while pressed and spring back on release; its offset is published as `card`.
+- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
+  maps a value through a linear interpolation onto a property, every frame. `rotate` is in
+  degrees; `x`, `y` and `blur` in points. Without `extend` the output is clamped to `o`.
+
+No event reaches the client and no rebuild runs while these move.
+
+## Inputs
+
+An `input` is abstract in the protocol: the client sees its text, never a caret, a selection
+or a composition. The native side owns those, so typing never waits for the client. Each user
+edit bumps the field's sequence number and sends `input` with the text and the number. The
+client answers with `v` carrying the number it has seen (`ack`). The core drops an answer older
+than the field's latest edit, and an answer equal to the field's text (an echo), so a slow
+client never undoes typing; an answer to the latest edit that differs (the client rejected or
+reformatted the edit) replaces the text.
+
+## Events
+
+JSON strings passed to `onEvent`, with `t` naming the event.
+
+| Event | Fields |
+| --- | --- |
+| `press` | `id`; `shift`, `cmd`, `alt`, each present (true) only when held for a press by the pointer: Shift-click extends a list's selection, `cmd` (Command on macOS, Control elsewhere) toggles a row; `count`, present only above 1: the press's place in a run of quick presses by the pointer (2 for the second press of a double press, which opens a list's row), counted against the platform's double-press interval |
+| `dpress` | `id` |
+| `input`, `submit` | `id`, `v` (text), `seq` |
+| `focus`, `hover` | `id`, `on` |
+| `scroll` | `id`, `x`, `y` (with the scroll bit only) |
+| `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
+| `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
+| `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
+| `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
+| `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
+| `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
+| `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
+| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
+| `error` | `message` |
+| `closed` | |
+
+## Requests
+
+`request` takes `{"op": …}` and returns JSON.
+
+| Request | Returns |
+| --- | --- |
+| `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
+| `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
+| `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
+| `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
+| `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
+| `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |

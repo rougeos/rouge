@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Stops what `open` started: the copying of edits, the canvas and its compositor in the guest
+# (the VM's text console comes back), and the VM itself if `open` started it.
+#   kit/apps/canvas/dev/stop [--keep-vm]
+source "$(dirname "$0")/lib.sh"
+
+keep_vm=false
+[[ ${1:-} == --keep-vm ]] && keep_vm=true
+
+if [[ -f $CANVAS_STATE/sync.pid ]]; then
+  kill "$(cat "$CANVAS_STATE/sync.pid")" 2>/dev/null || true
+  rm -f "$CANVAS_STATE/sync.pid"
+  clog "stopped copying edits"
+fi
+
+if [[ $(vm_status) == started ]]; then
+  b=$(utm_window_bounds); [[ -n $b ]] && echo "$b" > "$WINDOW_BOUNDS"
+  guest_ssh "bash -s -- stop" < "$CANVAS_DEV/guest-canvas.sh" && clog "stopped the canvas"
+  if [[ -f $CANVAS_STATE/started-vm ]] && ! $keep_vm; then
+    clog "stopping the VM (open started it)"
+    "$GPU_VM_SCRIPTS/stop"
+  fi
+fi
+rm -f "$CANVAS_STATE/started-vm"

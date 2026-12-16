@@ -1,0 +1,18 @@
+/* The canvas's Tailwind entry: the classes of the canvas, of its entries and of what they show
+   are compiled against it. The design tokens (kit/design/theme.css) come first. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../design/theme.css" theme(inline);
+
+/* The demo's own tokens (apps/demo/src/app.css), so its pieces can be shown here. Its accent is
+   not repeated: in the canvas the demo uses the design language's accent. */
+@theme inline {
+  --color-canvas: light-dark(#f4f5f8, #16171b);
+  --color-surface: light-dark(#ffffff, #23242b);
+  --color-raised: light-dark(#eef0f4, #2c2e36);
+  --color-ink: light-dark(#1c1d22, #f2f3f5);
+  --color-muted: light-dark(#6b6f7b, #9a9eab);
+  --color-line: light-dark(#e3e5ea, #353740);
+  --color-accent-soft: light-dark(rgb(240 177 0 / 0.18), rgb(208 135 0 / 0.28));
+}

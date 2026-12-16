@@ -1,0 +1,11 @@
+# Sign-in to a Rouge account (spec 26 section 9). The password is checked by
+# the account service, which opens the user's folder with it: there is no
+# password hash anywhere. pam_exec asks for the password if no module before
+# it has, and gives it to the helper on its standard input.
+auth     required  pam_exec.so expose_authtok quiet /usr/bin/rouge-accounts pam
+auth     required  pam_permit.so
+account  required  pam_exec.so quiet /usr/bin/rouge-accounts pam
+password required  pam_deny.so
+session  optional  pam_keyinit.so revoke
+session  required  pam_limits.so
+session  optional  pam_systemd.so

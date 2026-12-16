@@ -138,9 +138,17 @@ def layout_blobs(tag):
     return d["digest"], man
 
 
+def verity_in(out):
+    """The composefs digest printed by a console command: the last run of 64
+    to 128 hex digits in its output. The serial console can put a prompt
+    ("$ ") or other text on the same line, so the line is not taken whole."""
+    found = re.findall(r"(?<![0-9a-f])[0-9a-f]{64,128}(?![0-9a-f])", out or "")
+    return found[-1] if found else ""
+
+
 def booted_digest(v):
     _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"status\"][\"booted\"][\"composefs\"][\"verity\"])'")
-    return out.strip().splitlines()[-1] if out.strip() else ""
+    return verity_in(out)
 
 
 def t_measure(tag):
@@ -180,7 +188,7 @@ def t_measure(tag):
                f"in {len(man['layers'])} layers"] + rows
         ok &= "rc=0" in sw
         _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
-        staged = st.strip().splitlines()[-1] if st.strip() else ""
+        staged = verity_in(st)
         mk = v.mark()
         v.send("\nsystemctl reboot\n")
         p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
@@ -253,7 +261,7 @@ def t_sequence(spec):
                     break
                 continue
             _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
-            staged = st.strip().splitlines()[-1] if st.strip() else ""
+            staged = verity_in(st)
             names.setdefault(staged, tag)
             mk = v.mark()
             v.send("\nsystemctl reboot\n")

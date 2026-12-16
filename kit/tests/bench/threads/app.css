@@ -1,0 +1,5 @@
+/* The threading fixture's Tailwind entry (tests/bench/threads/main.tsx). */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+

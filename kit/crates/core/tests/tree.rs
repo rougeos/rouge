@@ -1,0 +1,162 @@
+//! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
+
+use kit_core::protocol::{Kind, Op, decode_batch};
+use kit_core::tree::{Effect, Tree};
+use serde_json::{Map, Value, json};
+
+fn props(v: Value) -> Map<String, Value> {
+    v.as_object().unwrap().clone()
+}
+
+fn apply(t: &mut Tree, ops: &str) {
+    for op in decode_batch(&format!(r#"{{"ops": {ops}}}"#)).unwrap().ops {
+        t.apply(op).unwrap();
+    }
+}
+
+#[test]
+fn builds_and_reorders_children() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{"id":"b"}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",1,3,2]]"#);
+    assert_eq!(t.root, vec![1]);
+    assert_eq!(t.nodes[&1].children, vec![3, 2]);
+    assert_eq!(t.nodes[&2].parent, 1);
+    // Keys: the id prop, or n<id>.
+    assert_eq!(t.nodes[&2].key, "b");
+    assert_eq!(t.nodes[&3].key, "n3");
+    // Moving an attached child detaches it first.
+    apply(&mut t, r#"[["a",1,3,0]]"#);
+    assert_eq!(t.nodes[&1].children, vec![2, 3]);
+    // Removing deletes the subtree.
+    apply(&mut t, r#"[["c",4,"raw",{"text":"x"}],["a",3,4,0],["d",1,3]]"#);
+    assert_eq!(t.nodes[&1].children, vec![2]);
+    assert!(!t.nodes.contains_key(&3) && !t.nodes.contains_key(&4));
+}
+
+#[test]
+fn versions_move_up_to_the_root_and_nowhere_else() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{}],["c",3,"text",{}],["a",0,1,0],["a",1,2,0],["a",1,3,0]]"#);
+    let (v1, v2, v3) = (t.nodes[&1].ver, t.nodes[&2].ver, t.nodes[&3].ver);
+    t.apply(Op::Text { id: 3, text: "new".into() }).unwrap();
+    assert!(t.nodes[&3].ver > v3);
+    assert!(t.nodes[&1].ver > v1);
+    assert_eq!(t.nodes[&2].ver, v2, "a sibling keeps its version");
+    assert_eq!(t.root_ver, t.rev);
+}
+
+#[test]
+fn patches_merge_and_remove_props() {
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"label": "a", "role": "button", "id": "x"})) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "b", "role": null})) }).unwrap();
+    let p = &t.nodes[&1].props;
+    assert_eq!(p.label.as_deref(), Some("b"));
+    assert!(p.role.is_none());
+    assert_eq!(t.nodes[&1].key, "x");
+    t.apply(Op::Patch { id: 1, changes: props(json!({"id": null})) }).unwrap();
+    assert_eq!(t.nodes[&1].key, "n1");
+    assert!(t.apply(Op::Patch { id: 99, changes: Map::new() }).is_err());
+}
+
+#[test]
+fn bad_props_become_defaults_with_a_warning() {
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"disabled": "yes"})) }).unwrap();
+    assert!(!t.nodes[&1].props.disabled);
+    assert_eq!(t.take_warnings().len(), 1);
+}
+
+#[test]
+fn inputs_fence_stale_values() {
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 5, kind: Kind::Input, props: Map::new() }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::InputCreated(5)]);
+    // The interface sets a value before any edit.
+    assert!(t.apply(Op::Value { id: 5, value: "a".into(), ack: 0 }).unwrap());
+    assert_eq!(t.take_effects(), vec![Effect::InputReplaced(5)]);
+    // The user types twice; the interface answers the first edit late.
+    assert_eq!(t.input_edited(5, "ab"), Some(1));
+    assert_eq!(t.input_edited(5, "abc"), Some(2));
+    assert!(!t.apply(Op::Value { id: 5, value: "ab".into(), ack: 1 }).unwrap(), "a value older than the latest edit is dropped");
+    assert_eq!(t.inputs[&5].value, "abc");
+    // An answer to the latest edit that equals the field changes nothing.
+    assert!(!t.apply(Op::Value { id: 5, value: "abc".into(), ack: 2 }).unwrap());
+    assert!(t.take_effects().is_empty());
+    // An answer to the latest edit that differs (the app rejected the edit) replaces it.
+    assert!(t.apply(Op::Value { id: 5, value: "ABC".into(), ack: 2 }).unwrap());
+    assert_eq!(t.inputs[&5].value, "ABC");
+    // Inputs are counted up the tree, and removal is reported.
+    apply(&mut t, r#"[["c",1,"view",{}],["a",0,1,0],["a",1,5,0]]"#);
+    assert_eq!(t.nodes[&1].inputs_below, 1);
+    t.take_effects();
+    apply(&mut t, r#"[["d",1,5]]"#);
+    assert_eq!(t.nodes[&1].inputs_below, 0);
+    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5)]);
+}
+
+#[test]
+fn input_configuration_changes_are_reported() {
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::Input, props: props(json!({"secure": true})) }).unwrap();
+    assert!(t.inputs[&1].secure);
+    t.take_effects();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"placeholder": "p"})) }).unwrap();
+    assert!(t.take_effects().is_empty());
+    t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})) }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+#[test]
+fn focus_blur_and_scroll_become_effects_by_key() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"scroll",{"id":"feed"}],["f",1],["s",1,0,40],["b"],["f",99]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Focus("feed".into()), Effect::ScrollTo("feed".into(), 0.0, 40.0), Effect::Blur]);
+}
+
+#[test]
+fn virtual_list_rows_by_index() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"vlist",{"count":100,"estimate":28}],["c",2,"view",{"index":10}],["c",3,"view",{"index":11}],["a",1,2,0],["a",1,3,0]]"#);
+    assert_eq!(t.row(1, 10), Some(2));
+    assert_eq!(t.row(1, 11), Some(3));
+    assert_eq!(t.row(1, 12), None);
+    apply(&mut t, r#"[["d",1,2],["c",4,"view",{"index":12}],["a",1,4,0]]"#);
+    assert_eq!(t.row(1, 10), None, "the cache follows the list's version");
+    assert_eq!(t.row(1, 12), Some(4));
+}
+
+#[test]
+fn errors_name_the_problem() {
+    let mut t = Tree::default();
+    assert!(t.apply(Op::Insert { parent: 0, child: 9, before: 0 }).unwrap_err().contains("unknown child"));
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: Map::new() }).unwrap();
+    assert!(t.apply(Op::Insert { parent: 42, child: 1, before: 0 }).unwrap_err().contains("unknown parent"));
+    assert!(t.apply(Op::Value { id: 1, value: "x".into(), ack: 0 }).unwrap_err().contains("not an input"));
+}
+
+#[test]
+fn a_list_is_built_at_its_place_and_shown_by_op() {
+    use kit_core::props::ScrollPlace;
+    let mut t = Tree::default();
+    // `scroll_start` is read at creation: the backend shows the place before the first frame.
+    apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
+    assert_eq!(t.nodes[&1].props.scroll_start, Some(ScrollPlace::End));
+    let k2 = t.nodes[&2].key.clone();
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
+    // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
+    apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
+    assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
+}
+
+#[test]
+fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
+    use kit_core::props::ScrollPlace;
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"tlist",{"id":"thread","follow_end":true,"template":{"kind":"view"},"key":"id"}]]"#);
+    t.take_warnings();
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End)]);
+    apply(&mut t, r#"[["rd",1,0,0,[{"id":"a"}]]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Follow("thread".into(), 1)]);
+}

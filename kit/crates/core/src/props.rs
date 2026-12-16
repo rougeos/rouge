@@ -1,0 +1,276 @@
+//! A node's props, decoded from the JSON object an interface sends. Each is defined by what it
+//! means; `docs/protocol.md` lists them.
+
+use serde::Deserialize;
+
+use crate::role::Role;
+use crate::style::Style;
+
+/// A property a binding drives.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum BindTarget {
+    Opacity,
+    /// Horizontal offset in points.
+    X,
+    /// Vertical offset in points.
+    Y,
+    Scale,
+    /// Rotation in degrees.
+    Rotate,
+    /// Blur radius in points.
+    Blur,
+    #[serde(other)]
+    Unknown,
+}
+
+/// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
+/// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Bind {
+    #[serde(rename = "p")]
+    pub target: BindTarget,
+    /// The shared value's name.
+    pub src: String,
+    /// Input range of the source.
+    pub i: [f32; 2],
+    /// Output range of the property.
+    pub o: [f32; 2],
+    /// Extrapolate beyond the ranges instead of clamping.
+    #[serde(default)]
+    pub extend: bool,
+}
+
+/// The axes a drag follows.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Axis {
+    X,
+    Y,
+    #[default]
+    #[serde(other)]
+    Both,
+}
+
+/// The element follows the pointer while pressed and springs back on release.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Drag {
+    #[serde(default)]
+    pub axis: Axis,
+    /// The shared value the drag publishes (its travel along the axis, x for both).
+    #[serde(default)]
+    pub value: Option<String>,
+    /// The spring back to rest: duration, bounce.
+    #[serde(default)]
+    pub spring: Option<[f32; 2]>,
+}
+
+/// What an `icon` element draws: path data on a square grid of `v` units (SVG path syntax). The
+/// outline `o` is stroked with round caps and joins at the element's stroke width; the filled
+/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`.
+#[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Glyph {
+    /// The grid's size, in units (24 for most sets).
+    #[serde(default = "grid24")]
+    pub v: u32,
+    /// The outline: strokes.
+    pub o: String,
+    /// The filled twin: fill only.
+    #[serde(default)]
+    pub f: Option<String>,
+}
+fn grid24() -> u32 {
+    24
+}
+
+/// Interaction states an element is painted in whatever the pointer and keyboard do, for
+/// previews (the canvas) and snapshots. A shipping app does not set them. Two ways set them: the
+/// `force` prop (a component inside a preview) and a review tool's `force` request
+/// (kit_core::overrides); `Overrides::effective_style` joins both and `Style::forced` paints them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Forced {
+    /// Painted as hovered (review requests only).
+    pub hover: bool,
+    /// Painted as pressed.
+    pub press: bool,
+    /// Painted as focused from the keyboard: the focus style and the focus ring.
+    pub focus: bool,
+}
+
+/// A place in a list or scroll area to show: its start, its end, a template list's row by its
+/// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
+/// brought into view by the smallest move, none if it is already fully visible
+/// (`{"visible": "<key>"}`: the keyboard moving a selection). `"start"` and `"end"` on the wire.
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrollPlace {
+    Start,
+    End,
+    Row(String),
+    Visible(String),
+}
+
+/// The order a column header sorts its table in.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SortDirection {
+    Ascending,
+    Descending,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Props {
+    /// Compiled classes.
+    pub tw: Option<Style>,
+    /// Inline style, the same shape; merged after `tw`.
+    pub style: Option<Style>,
+    /// The stable id for agents, tests and accessibility (React's `testID`).
+    pub id: Option<String>,
+    pub role: Option<Role>,
+    /// The accessible name.
+    pub label: Option<String>,
+    pub checked: Option<bool>,
+    /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
+    pub mixed: bool,
+    pub disabled: bool,
+    /// A popup or a region this element controls is open (ARIA's `expanded`, three-valued as
+    /// ARIA's is): absent when the element does not expand (a leaf), false when collapsed.
+    pub expanded: Option<bool>,
+    pub selected: bool,
+    /// The item keyboard or pointer tracking is on, in a menu or a list.
+    pub highlighted: bool,
+    /// The element's value is not valid.
+    pub invalid: bool,
+    /// How a column header sorts its table (ARIA's `sort`): absent when the table is not sorted
+    /// by this column.
+    pub sort: Option<SortDirection>,
+    /// Several of the options or rows inside may be selected at once (a list or a table).
+    pub multiselectable: bool,
+    /// Where a list or scroll area shows from when it is built, applied before its first frame
+    /// is drawn (a thread opening at its end, a table showing the row the user came back to).
+    /// Read when the node is created; later, the `show` op moves it.
+    pub scroll_start: Option<ScrollPlace>,
+    /// A template list that follows its end, as a conversation or a log does: it opens at its
+    /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
+    /// there are drawn in view in their first frame; scrolled away from the end, it stays where
+    /// it is.
+    pub follow_end: bool,
+    /// Draw this element and everything in it as in a window that is not the active one
+    /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
+    pub inactive: bool,
+    pub focusable: Option<bool>,
+    /// Event listeners present, as [`crate::protocol::listen`] bits.
+    pub ev: u32,
+    /// A text node's text.
+    pub text: Option<String>,
+    pub value: Option<String>,
+    pub placeholder: Option<String>,
+    /// A password field.
+    pub secure: bool,
+    pub multiline: bool,
+    pub autofocus: bool,
+    // Motion that is not a style
+    /// The spring for this node's layout and paint changes: duration, bounce.
+    pub spring: Option<[f32; 2]>,
+    /// Shared-element transition id: an element leaving and one arriving with the same id
+    /// morph into each other.
+    pub matched: Option<String>,
+    /// Animate changes of position and size.
+    pub layout: bool,
+    // Virtual list
+    /// Number of rows.
+    pub count: Option<usize>,
+    /// Row height in points.
+    pub estimate: Option<f32>,
+    /// A row's index, on a child of a virtual list.
+    pub index: Option<usize>,
+    // UI-thread bindings
+    /// Publish this scroll area's vertical offset as a shared value of this name.
+    pub scroll_value: Option<String>,
+    pub bind: Option<Vec<Bind>>,
+    pub drag: Option<Drag>,
+    /// A scroll area that scrolls horizontally.
+    pub horizontal: bool,
+    /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
+    /// element draws one by default ([`crate::theme::scroll_bar`]).
+    pub no_scroll_bar: bool,
+    /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
+    pub measure: bool,
+    /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
+    pub source: Option<String>,
+    // The icon element
+    /// What an `icon` element draws.
+    pub glyph: Option<Glyph>,
+    /// The width of an icon's outline strokes, in grid units (Lucide's own is 2).
+    pub stroke: Option<f32>,
+    /// Draw the icon's filled form, when it has one.
+    pub filled: bool,
+    // Keyboard
+    /// Keys this element handles while it or a descendant has focus: names as in the `key` event
+    /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
+    /// nothing else.
+    pub keys: Option<Vec<String>>,
+    /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
+    pub focus_group: bool,
+    /// In a focus group, moving focus also presses the element focused (selection follows focus).
+    pub focus_follows: bool,
+    /// The window's default action: Return presses it unless the focused control uses Return.
+    pub default_action: bool,
+    /// The window's cancel action: Escape presses it unless something inside (a field, a popup)
+    /// uses Escape first.
+    pub cancel_action: bool,
+    /// The kind of popup this element opens (`menu`, `listbox`, `dialog`), for assistive
+    /// technology; with `expanded`, whether it is open.
+    pub popup: Option<String>,
+    /// Interaction states painted regardless of input (`press`, `focus`), for previews.
+    pub force: Option<Vec<String>>,
+    /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
+    pub overlay: Option<crate::overlay::Overlay>,
+    /// A range control's value, for assistive technology (a slider's, a progress bar's).
+    pub range: Option<RangeValue>,
+}
+
+/// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RangeValue {
+    pub v: f64,
+    pub min: f64,
+    pub max: f64,
+    #[serde(default)]
+    pub step: Option<f64>,
+}
+
+impl Props {
+    /// Decodes props; props that cannot be decoded become the defaults, with a message.
+    pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
+        serde_json::from_value::<Props>(serde_json::Value::Object(raw.clone())).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
+    }
+
+    pub fn listens(&self, bit: u32) -> bool {
+        self.ev & bit != 0
+    }
+
+    /// The component states that select a style's state parts.
+    pub fn states(&self) -> crate::style::States {
+        crate::style::States {
+            open: self.expanded == Some(true),
+            checked: self.checked == Some(true),
+            selected: self.selected,
+            highlighted: self.highlighted,
+            invalid: self.invalid,
+            disabled: self.disabled,
+        }
+    }
+
+    /// The interaction states painted regardless of input.
+    pub fn forced(&self) -> Forced {
+        let has = |s: &str| self.force.as_ref().is_some_and(|f| f.iter().any(|x| x == s));
+        Forced { hover: false, press: has("press"), focus: has("focus") }
+    }
+
+    /// Whether a style here has lengths relative to the window.
+    pub fn uses_window(&self) -> bool {
+        self.tw.as_ref().is_some_and(|s| s.uses_window()) || self.style.as_ref().is_some_and(|s| s.uses_window())
+    }
+}

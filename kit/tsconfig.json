@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@rouge-kit/react",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries", "packages/icons/src", "packages/components/src", "packages/components/test/app", "packages/components/test/perf", "apps/prototypes"]
+}

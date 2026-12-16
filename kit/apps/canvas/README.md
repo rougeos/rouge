@@ -1,0 +1,293 @@
+# The canvas
+
+The app in which components and prototypes are shown with fake data and hot reload, and reviewed
+(specs/13-app-framework.md, section 8.1). Agents use the same entries headless: `kit-canvas
+snapshot` renders each one to images in light and dark.
+
+- `src/`: the canvas window (sidebar, stage, controls, snapshot mode).
+- `entries/`: the canvas's own entries: the design tokens, type, motion, the demo's pieces and the fake data helpers.
+- `dev/`: the commands that show the canvas in the Linux VM from the Mac.
+- `../../packages/canvas`: what entry files import, and the `kit-canvas` command.
+
+## Open it (on the Mac)
+
+```sh
+kit/apps/canvas/dev/open                    # shows every entry under kit/
+kit/apps/canvas/dev/open ~/code/my-app/src  # or the entries under these folders (kit/ is still copied)
+kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `open` started it
+```
+
+`open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
+
+1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
+2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
+3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
+4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
+5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
+
+The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
+
+Options:
+
+- `--painter cpu|gpu|gl|auto` (default `cpu`): see "Rendering in the VM".
+- `--scale N`: the display scale; by default 2 when the VM is in UTM's Retina mode (as `create` makes it), otherwise 2 on an output 2400 pixels wide or more, otherwise 1.
+- `--no-natural-scroll`: scroll the traditional way (natural scrolling is on by default).
+
+### The display: Retina, and following the window
+
+The VM is in UTM's Retina mode (`desktop/dev/gpu-vm/retina`): one guest pixel per Mac pixel, so with the scale at 2 the canvas is drawn at the Mac's density. The guest's display follows the UTM window: resize it or make it full screen, and the mode changes to the window's size in pixels (on the 5K display, full screen is 5120×2880).
+
+How: UTM sends the window's size through the SPICE agent channel, QEMU hands it to the virtio-gpu device, and the kernel makes it the connector's preferred mode. Two things in the guest are needed, and `guest-canvas.sh` sets both up:
+
+- The agent channel opens only while a session agent is connected to `spice-vdagentd`. There is no login session (sway runs under seatd), so the daemon runs without session checks (`-X`, in `/etc/sysconfig/spice-vdagentd`), and `guest-display.py` is the session agent. While it is connected, the pointer reaches the guest through the agent's virtual tablet (`spice vdagent tablet`) instead of QEMU's USB tablet; the script reports the display's real pixel size so that tablet maps the pointer correctly.
+- sway does not change the mode by itself (wlroots keeps the mode list it read at start), so `guest-display.py` sets the requested size as a custom mode. Its log is `~/.kit-canvas/display.log`.
+
+UTM shrinks its window to the guest's first mode (1280×800, so 640×400 points) when the VM boots; `stop` keeps the window's bounds and `open` puts them back.
+
+### Scrolling and the trackpad in the VM
+
+What reaches the guest from the Mac's trackpad, from UTM's source (5.0.9) and measured in the guest:
+
+- **Vertical scrolling only, as wheel clicks.** UTM turns each scroll event's coarse `deltaY` into whole wheel clicks (a fraction is carried to the next event); libinput reports each as one 15-point wheel step (`v120` 120). There are no pixel-precise deltas, so a slow two-finger scroll moves in steps.
+- **No horizontal scrolling.** UTM sends only `deltaY`; none of the guest's pointer devices has a horizontal wheel.
+- **Momentum arrives as more clicks.** UTM does not filter macOS's momentum-phase events, so the coasting after the fingers lift reaches the guest as further clicks; the guest cannot tell them from the fingers.
+- **The direction.** macOS hands UTM deltas already in the natural direction, and UTM maps a negative delta to wheel-up, so with the Mac's natural scrolling on, a swipe up arrives as wheel-up and the guest, scrolling the traditional way, moves the content the opposite way to the Mac. Natural scrolling in sway (on by default here) makes it match the Mac. UTM's own "Invert scrolling" setting would do the same, but for every VM.
+- **No pinch, rotate or swipe.** UTM's display view handles no magnify gesture and the guest has no touchpad device, so a pinch sends nothing. Zoom with Control and the wheel (Control and two fingers on the trackpad) instead.
+
+### Colours in the VM
+
+The canvas's colours are right in the guest: `grim` there reads the token values exactly (accent `#f0b100`, surface-2 `#fafafa`, dark surface-1 `#121212`). UTM's `capture screen` (the gpu-vm `screenshot` script) applies the sRGB transfer a second time: `#121212` comes out `#4b4b4b`, `#999999` comes out `#cbcbcb`, the accent `#f8d900`. So dark screens look washed out and the yellow lemon in those captures. Use `grim` in the guest for any colour check. Whether UTM's window shows the same shift on screen was not checked (nothing but the VM's display may be captured on the Mac); if the owner sees the lemon yellow in the window too, it is in UTM's display path, not ours.
+
+Logs:
+
+- On the Mac: `build/canvas/sync.log`, which lists each file copied and how long after the save.
+- In the guest: `~/.kit-canvas/canvas.log`.
+
+### Rendering in the VM
+
+The canvas uses the renderer's CPU painter by default, and sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
+
+- **OpenGL through virgl (`--painter gl`) works.** It drew correctly and held 60 fps on the spinner and 59 to 60 fps scrolling at 5120×2740, across output mode changes and with its window hidden, in every run. The panic seen earlier ("Could not lock adapter context", wgpu-hal giving up after 6 s waiting for the EGL context) did not happen again; its cause is not known. A likely one is the VM stalling while the Mac's display sleeps (gpu-vm README), which holds the context past the timeout.
+- **Vulkan through Venus (`--painter gpu`) works with a renderer patch** not yet on our fork (`kit/patches/rune/proposed/`). Without it, the device is lost at the first frame: MoltenVK's bounds checks, which wgpu turns on through robustBufferAccess, produce Metal that does not compile for a struct read, the pipeline is missing on the host, and binding it kills the host context. With the patch and `WGPU_VK_NO_ROBUST_BUFFER_ACCESS` (which `--painter gpu` sets), it draws correctly with exact colours: spinner 60 fps, scrolling 59.5 fps on an 800×600 stage and 46 fps on the free stage at 5120×2740, at about 5 % of a core (the CPU painter needs about 31 % for 58 fps). The Vulkan validation layers still report invalid SPIR-V from naga (`VUID-StandaloneSpirv-None-10684`, layout decorations on function variables), harmless here.
+
+Neither GPU path is faster than the CPU painter in this VM for the canvas's content: each frame costs a round trip to the host, and presentation is capped near 60 fps. They use far less CPU.
+
+Measured at 1280×800, scale 1 (before the Retina mode):
+
+- An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
+- The other Design/Motion entries (durations and curves, springs, a popup in and out, layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
+- The copy to the guest takes 20 to 80 ms of that.
+
+Measured in Retina mode, scale 2 (frames counted through the inspect interface; scrolling driven by a virtual wheel in the guest, 40 points every 8 ms):
+
+| | 2560×1440 pixels | 5120×2740 pixels (the 5K display's visible area) |
+| --- | --- | --- |
+| Spinner (Design/Motion/Loops) | 60 fps | 60 fps |
+| Scrolling the 10,000 rows, 800×600 stage | 60 fps | 84 frames per second counted (not capped at the display's 60) |
+| Scrolling the 10,000 rows, free stage | | 58 to 60 fps, the renderer at about 31 % of one core |
+
+The CPU painter repaints only what changed, so these are not full-screen repaints; a change that repaints the whole window (switching light and dark) was not timed.
+
+### Using the canvas
+
+- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown.
+- **Toolbar:** the selected entry's title, group, file, stage size and zoom.
+- **D:** switches between light and dark.
+
+Stage controls:
+
+- appearance (light or dark);
+- stage size: the entry's own, free (fills the stage), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
+- background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
+- scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.
+
+Zoom: Control with the wheel (on a trackpad, Control and two fingers) or a pinch zooms the stage about the pointer, smoothly for wheel steps; `+` (or `=`) and `-` zoom in and out by 25 % about the stage's centre, `0` returns to 100 %, with or without Control. The zoom runs from 25 % to 800 %. A free entry, zoomed, gets the stage's size and is magnified like a sized one, and the stage scrolls over it. Pinches come through the framework's `zoom` event (`onZoom`), which also carries Control with the wheel; there is no pinch in the VM (above).
+
+The selection and the controls are kept across restarts and reloads. They are stored in `~/.local/state/kit-canvas/<hash of the folders>.json`, or in the file `KIT_CANVAS_STATE` names.
+
+An entry that throws shows its error and stack in the stage. The other entries and the canvas keep working. A file that fails to load is listed in the sidebar with its error. Fixing either recovers through hot reload.
+
+Hot reload is the framework's own:
+
+- An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
+- New and deleted entry files appear and disappear without a restart.
+
+## Write an entry
+
+Put a `*.canvas.tsx` file next to the code it shows. Each named export made with `entry` is one entry:
+
+```tsx
+// src/Button.canvas.tsx
+import { entry, variants } from "@rouge-kit/canvas";
+import { Button } from "./Button";
+
+export const States = entry("Button", () =>
+  variants(
+    { Plain: { variant: "plain" }, Primary: { variant: "primary" } },   // rows
+    { Rest: {}, Disabled: { disabled: true } },                         // columns (optional)
+    (row, col) => <Button label="Save" {...row} {...col} />,
+  ),
+  { group: "Components/Button", size: [480, 240] },
+);
+```
+
+`entry(title, render, settings?)`. The settings are all optional:
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `group` | Where the entry sits in the sidebar, for example `Components/Button` | the file's name |
+| `size` | The preferred stage size: `[w, h]`, or `"free"`, `"popup"`, `"phone"`, `"800x600"`, `"1280x800"`, `"1920x1080"` | `"free"` |
+| `background` | `"window"`, `"sunken"`, `"checker"` or `"image"` | `"window"` |
+| `padding` | Space around the entry inside the frame | 24, or 0 from 800 wide |
+| `center` | Centre the entry in the frame | on for free and popup |
+| `db` | A fixture: a SQL string or a function `(db) => void`; gives the entry a throwaway in-memory SQLite database | none |
+| `now` | The fixed "now" the entry reads through `useNow()` | `2026-01-15T09:30:00Z` |
+
+Entries keep the order in which they are declared. Groups are sorted by where they first appear.
+
+The variants grid has two forms:
+
+- `variants(rows, columns?, render, { columnWidth, labelWidth, gap }?)`;
+- the same as a component, `<Variants rows columns render />`.
+
+Rows and columns are objects whose keys become the labels.
+
+Style entries with `className`, as in an app. The classes are compiled at build time (`packages/style`).
+
+### Fake data
+
+| Helper | What it gives |
+| --- | --- |
+| `settings.db` + `useLiveQuery` | A new SQLite database per entry, filled from the fixture, which `@rouge-kit/live-query` uses as in a real app. It is made in the same pass as the switch to the entry, so the entry's first frame is its content (D70; `--only fixture-switch` in the conformance suite checks it frame by frame): a slow fixture slows the switch instead of showing a placeholder |
+| `useFakeDb()` | That database, to change it from the entry (`db.run(sql, params, tables)`); live queries follow |
+| `useNow()`, `later(now, { days, hours, minutes, seconds })`, `toDate(x)` | Fake time: a fixed now, and times relative to it |
+| `useFakeRequest(value, { delay, fail })` | `{ status: "loading" \| "done" \| "error", data, error, retry }`. A `delay` of `Infinity` never settles; `fail: "message"` fails |
+| `fakeRequest(value, opts)` | The same as a promise |
+| `useTicker(ms)` | A counter that goes up every `ms`, to drive live updates (frozen at 0 in snapshots) |
+| `isSnapshot()` | Whether the entry is being rendered by `kit-canvas snapshot` |
+
+In snapshots, fake requests with a finite delay settle at once, so they show their "done" or "error" state.
+
+## The control API (for agents)
+
+To look at one part of an entry, measure it and try changes, agents use a headless canvas that
+stays up with hot reload (`kit-canvas start`) and the commands `shot`, `measure`, `try`, `source`
+and others: [AGENTS.md](AGENTS.md) is the guide, [the protocol](../../docs/canvas-control.md) the
+detail. `tests/conformance/run.sh --only canvas-control` checks it.
+
+## Snapshots (headless, for agents)
+
+On Linux (the build machine), with sway installed and the native module built:
+
+```sh
+node packages/canvas/node/cli.mjs snapshot apps/canvas --out tests/results/canvas
+node packages/canvas/node/cli.mjs snapshot ~/code/my-app/src --out /tmp/shots --only "Components/Button*,dialog"
+node packages/canvas/node/cli.mjs list apps/canvas     # the entry files found
+```
+
+`snapshot` works like this:
+
+- It bundles the canvas with the entry files, starts a headless sway of its own (nothing is shown on any screen), and drives the canvas through the inspect interface.
+- It writes `<group>--<title>.light.png` and `.dark.png` for each entry, at the entry's preferred size (800×600 for free entries), plus `index.json` (entries, errors, times) and `index.html` (a contact sheet).
+- It exits 1 when an entry throws or a file fails to load.
+
+`--only` takes a comma-separated list of case-insensitive patterns, with `*` as a wildcard. They are matched against `group/title` or the entry's id (`file#Export`).
+
+Options:
+
+- `--scale 2`: draws at twice the pixel density.
+- `--keep`: keeps the bundle and the log.
+
+Timing: the canvas's own 18 entries take 8 s in all. An entry takes 25 to 160 ms for both images. An entry that never stops moving costs 6 s, because it waits for idle and then gives up.
+
+Tests:
+
+- `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
+- `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
+
+## On the Mac, natively (pure renderer mode)
+
+The second way to open the canvas. It renders on the Mac's GPU at Retina scale and gets the trackpad's own scrolling and pinch events, which the VM cannot pass through.
+
+```sh
+kit/apps/canvas/dev/open-mac                   # every entry under kit/, in an ordinary macOS window
+kit/apps/canvas/dev/open-mac path/to/src       # or the entries under these folders
+kit/apps/canvas/dev/stop-mac
+kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, scale 2 by default
+```
+
+`open-mac` builds what is stale (`dev/build-mac`), then starts the canvas in dev mode on this checkout, with no copying. Saves reload directly.
+
+- **Options:**
+  - `--painter gpu|cpu|auto`: Metal by default.
+  - `--scale auto`: the display's own scale. The renderer has no scale override for a live window on macOS, so other values are refused; snapshots take `--scale N`.
+  - `--background`: opens without taking focus.
+- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, npm's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
+- **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
+- **Log:** `build/kit-mac/canvas.log`.
+- **Inspect socket:** `build/kit-mac/run/inspect.sock`.
+- **From a git worktree** other than the main checkout, the scripts share the toolchain and cargo's target folder but use a native module, run folder, state folder and log of their own, named after the worktree (the main checkout's module is in `addon-main/`; a worktree's in `addon-<name>/`, `run-<name>/`, `state-<name>/`, `canvas-<name>.log`), so a build or a canvas started from a worktree never replaces or stops the one the main checkout has open. The native module is always moved into place, never written over, so a rebuild does not kill a canvas that has the old one loaded.
+
+**What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
+
+- **Scrolling:** ours. The momentum and the elastic edges are computed from the raw finger deltas with the framework's own physics, which are the same as on Linux (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. `KIT_PLATFORM_SCROLLING=platform` gives AppKit-driven momentum instead.
+- **Text:** Inter and Fira Code from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
+- **Menus:** a menu the renderer would open by itself, such as a text field's context menu, is dismissed, as on Linux.
+- **Light and dark:** the canvas's own control (D). The system setting is only the initial value.
+
+**What the preview does not tell you about our OS:**
+
+- **Window management:** the title bar and window behaviour are macOS's, and the Dock shows "node".
+- **Keyboard:** key repeat rate, the Command-key shortcuts and the input-method bridge are macOS's. The renderer's AppKit input bridge is known to drop some Japanese input (specs/02-desktop-environment.md, 10.28).
+- **Pointer and trackpad:**
+  - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.
+  - A mouse wheel notch is 40 pt on macOS and 120 pt on Linux.
+- **Font fallback:** glyphs that Inter and Fira Code lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
+- **Colour:** the window is colour-managed as sRGB on a wide-gamut display.
+- **Rasterisation:** light text on dark backgrounds comes out slightly brighter at its edges than in the Linux snapshots. Light entries match within one level on average.
+- **Accessibility:** the adapter is macOS's (AccessKit for macOS), not AT-SPI.
+- **Pinch:** the windowing layer delivers macOS's pinch, rotation and smart-zoom double tap, but the canvas does not use them yet.
+
+Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
+
+### Scrolling: compare
+
+The entry "Scrolling: compare" shows three lists side by side, and the window switches as the pointer moves over each:
+
+- "A: all ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
+- "B: macOS glide, our bounce": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
+- "C: all macOS": the system's momentum, stopping dead at the ends.
+
+To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
+
+```sh
+KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
+python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
+```
+
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the three lists in every drawn frame. The script reports each gesture:
+
+- the delay from the event to the window and to the drawn frame;
+- the finger's travel and its speed at lift;
+- the glide after lift, as drawn and as the system's momentum would have made it;
+- the stretch past an end.
+
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics. A gesture made in the platform's list can then be compared with ours for the same fingers.
+
+## Fonts
+
+`kit/fonts/fetch.sh` downloads Inter (the interface) and Fira Code (code) into the gitignored `kit/fonts/files/`. Both are under the SIL Open Font License, and the downloads are pinned by hash.
+
+The launcher (`packages/react/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE` and `KIT_FONT_CODE`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files. Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
+
+## Not done
+
+- The "image" background is a stand-in made of gradients and blurred shapes; there is no image element yet.
+- Continuous corners are not exposed by the style compiler; the Radii entry notes it.
+- Classes the compiler does not support, which the canvas avoids:
+  - per-side borders (`border-t`, `border-b`, `border-r`): separators are views 1 px wide or high instead;
+  - `min-w-full`.
+- The demo's task row is not exported, so it is shown inside the Tasks screen and not alone.
+- In the VM, the Vulkan path needs the proposed renderer patch, and the earlier OpenGL panic is not explained (see "Rendering in the VM").
+- Snapshots run on Linux and macOS (see "On the Mac, natively").

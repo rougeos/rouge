@@ -1,0 +1,17 @@
+# Build output
+/target/
+dist/
+*.node
+node_modules/
+.vite/
+
+# Test and benchmark state and output
+/tests/run/
+/tests/results/
+__pycache__/
+*.db
+*.db-shm
+*.db-wal
+
+# Fonts fetched by fonts/fetch.sh (never committed)
+/fonts/files/

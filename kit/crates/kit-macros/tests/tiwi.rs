@@ -1,0 +1,90 @@
+//! `tiwi!` itself: the generated items, defaults, variant order, extension across modules, and
+//! that a component's style is the core's own style type.
+
+use kit_core::style::{Length, Style};
+use kit_macros::tiwi;
+
+mod base {
+    use kit_macros::tiwi;
+    tiwi! {
+        /// A card.
+        pub Card = view "p-2 bg-neutral-100 shadow-md shadow-neutral-200" {
+            is_urgent: "shadow-red-200",
+            size: { small: "p-3 text-sm", large: "p-5 text-xl" },
+            defaults: { size: small },
+        }
+    }
+}
+
+// Extension from another module: the base's callback macro is imported with the struct.
+use base::{Card, CardSize};
+tiwi! {
+    pub BigCard = Card "rounded-xl" { size: { huge: "p-8" } }
+}
+
+tiwi! {
+    Order = view "p-1" { first: "p-2", second: "p-3", defaults: { second: true } }
+    Field = input "h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"
+}
+
+fn resolved(classes: &str) -> Style {
+    let r = kit_style_resolve::Resolver::new(None);
+    let list: Vec<&str> = classes.split_whitespace().collect();
+    let (v, issues) = r.resolve(&list);
+    assert!(issues.is_empty(), "{issues:?}");
+    Style::from_json(&v.to_string()).unwrap()
+}
+
+#[test]
+fn defaults_and_methods() {
+    let c = Card::new();
+    assert_eq!(c, Card::default());
+    // The size default applies: p-3 over p-2.
+    assert_eq!(c.style().pt, Some(12.0));
+    assert_eq!(c.style().size, Some(14.0));
+    // `None` turns the group off (Tiwi's null).
+    assert_eq!(c.size(None).style().pt, Some(8.0));
+    assert_eq!(c.size(CardSize::Large).style().pt, Some(20.0));
+    // The component is a plain Copy value.
+    let d = c;
+    assert_eq!(c, d);
+    assert_eq!(Card::ELEMENT, "view");
+    assert_eq!(Field::ELEMENT, "input");
+}
+
+#[test]
+fn a_variant_is_resolved_with_the_base() {
+    // shadow-red-200 alone draws nothing; with the base's shadow-md it recolours the shadow.
+    let urgent = Card::new().is_urgent(true).style();
+    let plain = Card::new().style();
+    let col = |s: &Style| s.shadow.as_ref().unwrap()[0].color;
+    assert_ne!(col(&urgent), col(&plain));
+    assert_eq!(urgent.shadow.as_ref().unwrap().len(), 2, "both parts of shadow-md");
+    assert_eq!(urgent.shadow, resolved("shadow-md shadow-red-200").shadow);
+}
+
+#[test]
+fn later_declared_variant_wins() {
+    // `second` is on by default; with both on, the later declaration (p-3) wins.
+    assert_eq!(Order::new().style().pt, Some(12.0));
+    assert_eq!(Order::new().first(true).style().pt, Some(12.0));
+    assert_eq!(Order::new().second(false).first(true).style().pt, Some(8.0));
+    assert_eq!(Order::new().second(false).style().pt, Some(4.0));
+}
+
+#[test]
+fn extension_adds_options_and_classes() {
+    let b = BigCard::new();
+    assert_eq!(b.style().radius, Some(12.0));
+    assert_eq!(b.style().pt, Some(12.0), "the base's default size");
+    assert_eq!(b.size(BigCardSize::Huge).style().pt, Some(32.0));
+    assert_eq!(b.is_urgent(true).style().shadow, Card::new().is_urgent(true).style().shadow);
+}
+
+#[test]
+fn states_and_window_lengths() {
+    let s = Field::new().style();
+    assert_eq!(s.w, Some(Length::Window { width: 0.5, height: 0.0, points: 0.0 }));
+    assert!(s.invalid.is_some() && s.disabled.is_some());
+    assert_eq!(s, resolved("h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"));
+}

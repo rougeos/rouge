@@ -1,0 +1,11 @@
+error: `bg-nope-500`: unknown class: Tailwind has no such utility, or this resolver does not know it (character 5 of the string)
+ --> tests/ui/unknown_class.rs:5:17
+  |
+5 |     Card = view "p-2 bg-nope-500" { tall: "h-sky" }
+  |                 ^^^^^^^^^^^^^^^^^
+
+error: `h-sky`: unknown class: Tailwind has no such utility, or this resolver does not know it (character 1 of the string)
+ --> tests/ui/unknown_class.rs:5:43
+  |
+5 |     Card = view "p-2 bg-nope-500" { tall: "h-sky" }
+  |                                           ^^^^^^^

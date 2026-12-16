@@ -12,7 +12,7 @@ name: repro
 
 on:
   push:
-    branches: [main, base/week3, base/week4, base/week5]
+    branches: [main]
     paths: [.github/workflows/repro.yml, os/tools/repro-compare, os/tools/repro-manifest.py]
   workflow_dispatch:
     inputs:
@@ -41,7 +41,7 @@ defaults:
 env:
   ARCH: ${{ inputs.arch || 'x86_64' }}
   KERNEL: ${{ inputs.kernel || 'rouge' }}
-  ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/oci-tools.bst rouge/initramfs.bst test/autologin.bst oci/image.bst oci/test/image.bst
+  ELEMENTS: rouge/bootc.bst rouge/bootc-config.bst rouge/presets.bst rouge/oci-tools.bst rouge/initramfs.bst rouge/accounts.bst rouge/machine-area.bst rouge/layerkeep.bst rouge/crash-logs.bst test/autologin.bst test/sleep-evidence.bst oci/image.bst oci/test/image.bst
 
 jobs:
   build:

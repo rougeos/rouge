@@ -1,0 +1,19 @@
+{
+  "name": "@rouge-kit/prototypes",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Prototypes of whole screens for reviewing the look and feel on the canvas (a file browser, a messaging app, a desktop shell), built only from the component library, on fake data that behaves",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  }
+}

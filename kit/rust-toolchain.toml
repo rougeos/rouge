@@ -1,0 +1,8 @@
+# The renderer's toolchain, as its own rust-toolchain.toml names it at the pinned commit. The
+# core needs nothing this new; the backend does.
+#
+# rust-src: the compiler quotes the standard library's source in some diagnostics only when it
+# is installed, and kit-macros' compile_fail test compares those diagnostics word for word.
+[toolchain]
+channel = "1.99.1"
+components = ["rust-src"]

@@ -1,0 +1,109 @@
+// Scrolling: the three ways a window can scroll on a trackpad, under the same hands. Three lists
+// side by side; the window switches while the pointer is over each: ours (our momentum and
+// edges, computed from the finger deltas), the platform's glide with our edges (on macOS the
+// system's momentum moves the list after the fingers lift, and where it reaches an end it turns
+// into our stretch and return), and the platform's as it is (the system's momentum, stopping dead
+// at the ends). Started with KIT_SCROLL_RECORD=FILE, the window records every scroll event and
+// every drawn offset of the three lists, for tests/bench/scroll_analyze.py
+// (kit/apps/canvas/README.md, "Scrolling: compare").
+import { entry } from "@rouge-kit/canvas";
+import { request } from "@rouge-kit/react";
+import { memo, useCallback, useEffect, type ReactNode } from "react";
+
+// Long enough for a flick to glide and reach an end; short enough to open at once.
+const ROWS = Array.from({ length: 60 }, (_, i) => i);
+
+type Mode = "own" | "system-glide" | "platform";
+
+const Rows = memo(function Rows() {
+  return (
+    <>
+      {ROWS.map((i) => (
+        <view key={i} className={i % 2 ? "flex flex-row items-center h-7 px-3" : "flex flex-row items-center h-7 px-3 bg-fill-1"}>
+          <text className="text-xs text-primary">{`Row ${i + 1}`}</text>
+        </view>
+      ))}
+    </>
+  );
+});
+
+function List({ title, about, mode }: { title: string; about: string; mode: Mode }) {
+  const onHover = useCallback((on: boolean) => { if (on) request({ op: "scrolling", mode }); }, [mode]);
+  return (
+    <view className="flex flex-col grow min-w-0 h-full gap-1">
+      <view className="flex flex-col w-full px-1 gap-0.5">
+        <text className="text-xs font-semibold text-primary truncate">{title}</text>
+        <text className="text-xs text-secondary whitespace-normal w-full h-14">{about}</text>
+      </view>
+      <view onHoverChange={onHover} className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
+        <scroll testID={`scroll-${mode}`} className="grow min-h-0">
+          <Rows />
+        </scroll>
+      </view>
+    </view>
+  );
+}
+
+// The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
+// scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
+// bar (scrollBar={false}). The lists are a fixed 364 points (13 rows) tall, so each is what its
+// title says at any window size: "Just over" is one row longer than it shows. The stage's
+// appearance gives the light and the dark bar (`kit-canvas stage dark`; snapshots take both).
+const LONG = Array.from({ length: 100 }, (_, i) => i);
+const SHORT = Array.from({ length: 14 }, (_, i) => i);
+const LIST = "h-[364px] shrink-0";
+const WIDE = Array.from({ length: 40 }, (_, i) => i);
+
+function Row({ i }: { i: number }) {
+  return (
+    <view className={i % 2 ? "flex flex-row items-center h-7 px-3" : "flex flex-row items-center h-7 px-3 bg-fill-1"}>
+      <text className="text-xs text-primary">{`Row ${i + 1}`}</text>
+    </view>
+  );
+}
+
+function Pane({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1">{title}</text>
+      <view className="flex flex-col rounded-lg border border-line-0 bg-surface-1">{children}</view>
+    </view>
+  );
+}
+
+export const Bar = entry("Scroll bar", () => (
+  <view className="flex flex-col w-full h-full gap-4 p-4">
+    <view className="flex flex-row shrink-0 gap-4">
+      <Pane title="Long (100 rows)">
+        <scroll testID="bar-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      </Pane>
+      <Pane title="Just over (14 rows in 13)">
+        <scroll testID="bar-short" className={LIST}>{SHORT.map((i) => <Row key={i} i={i} />)}</scroll>
+      </Pane>
+      <Pane title="No bar">
+        <scroll testID="bar-none" scrollBar={false} className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      </Pane>
+    </view>
+    <view className="flex flex-col h-16 rounded-lg border border-line-0 bg-surface-1">
+      <scroll testID="bar-wide" horizontal className="grow min-w-0">
+        {WIDE.map((i) => (
+          <view key={i} className={i % 2 ? "flex items-center justify-center w-24 h-full" : "flex items-center justify-center w-24 h-full bg-fill-1"}>
+            <text className="text-xs text-primary">{`Column ${i + 1}`}</text>
+          </view>
+        ))}
+      </scroll>
+    </view>
+  </view>
+), { group: "Scrolling" });
+
+export const Compare = entry("Scrolling: compare", () => {
+  // Back to our own scrolling when the entry goes away.
+  useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);
+  return (
+    <view className="flex flex-row w-full h-full gap-4 p-4">
+      <List title="A: all ours" about="After you lift, our own math glides the list and bounces it at the ends. What Linux will get." mode="own" />
+      <List title="B: macOS glide, our bounce" about="After you lift, macOS glides the list, as in any Mac app. Our math only bounces it at the ends." mode="system-glide" />
+      <List title="C: all macOS" about="After you lift, macOS glides the list. It stops dead at the ends, with no bounce." mode="platform" />
+    </view>
+  );
+}, { group: "Scrolling" });

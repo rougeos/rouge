@@ -1,0 +1,311 @@
+# When the disk fills: how users' encrypted folders should use the shared partition (Q121)
+
+**Status: decided on 2026-12-16 ([D155](../decisions/D155-folders-sized-to-set-aside-space.md)): option 4(a), with one change.** The owner chose it as explained to them: at sign-in the folder is given all the free space above the system reserve (so that the free space it reports is the disk's real figure), not grown in small steps; the steps remain the way space freed elsewhere reaches an open folder. Not built yet. The rest of this file is the design study of 2026-12-16 as written for that choice. Every claim is marked **verified** (with its source or the experiment that shows it), **recalled** (from memory, not checked) or **inferred** (reasoned, not tested). The experiments' scripts and raw outputs are in [experiments/31-disk-full](experiments/31-disk-full/) (`e1` to `e6`, `lib.sh`).
+
+## The short answer
+
+**The rule to adopt:** while a folder is open, every byte its file system can use is already allocated on the partition. The folder's file system is never bigger than what has been set aside for it. Then a full partition can never reach inside an open folder. When the folder itself is full, an application gets an ordinary "disk full" error from `write()`, at the moment it writes. Nothing is accepted and then lost.
+
+**How we keep the rule and still share free space (D101).** Each folder's file system has a size that the account service changes while the folder is open:
+
+- **At sign-in**, the service sets space aside for the folder's file system: its current size, plus a share of the partition's free space. It does this in 1 MiB pieces.
+- **While the user works**, the service grows the folder in steps as it fills: it sets the space aside first, then grows the file system online.
+- **At sign-out**, the service trims the folder, which gives back all the space the folder freed. It can also shrink the folder within a time limit.
+- **A reserve** of the partition is never handed to folders. It is kept for system updates and for the partition's own bookkeeping.
+
+The low-space warnings come from the same numbers. Because the folder's own free space is now true, the free space that `df` and applications see inside the folder is true as well.
+
+This is what systemd-homed does by default (no discard while open, space set aside at activation, shrink-and-grow resizing, weighted sharing between users), with two changes:
+
+- **Space is set aside in small pieces.** Doing it in one large piece is what leaked about 256 MiB per sign-in on btrfs.
+- **The folder's file system size changes,** not the image's.
+
+**Why not the cheaper options.** A reserve or quotas on top of sparse images do not prevent the silent loss. They only make it rarer: the folder's file system still believes it has the whole partition. Fixed-size folders, fully allocated, are safe and simplest, but they give up shared free space (D101).
+
+**The two facts that drive this:**
+
+1. **A fully allocated image never failed a write, even with the partition completely full.** Measured with both the data and the metadata space of the partition exhausted (experiment E2): five rounds of 1.2 GB churn, 3,000 small files and a snapshot inside the folder. The outer partition showed 0 errors, no write was lost and the folder's scrub found no errors. A sparse image in the same situation lost the write silently (E1).
+2. **The leak that made homed's model look unusable comes from setting space aside in one large piece. It goes away with 1 MiB pieces.** Ten sign-in/sign-out cycles writing 8 MiB each:
+   - One `fallocate` call: the partition lost 2,577 MiB.
+   - 1 MiB pieces: it lost nothing (used space tracked the image within 6 MiB).
+   - Setting aside 16 GiB in 1 MiB pieces took 58 ms (E5, E6).
+
+## 1. The problem, reproduced
+
+**E1, verified** (`e1-sparse-loss.sh`, `e1.out`). The setup:
+
+- A 4 GiB btrfs partition, with a sparse NOCOW image on it.
+- dm-crypt and an inner btrfs (`compress=zstd:1,discard=async`) on top, as the service does.
+- 100 MiB written and synced, then the partition filled.
+
+The sequence:
+
+1. A 200 MiB write returned 0.
+2. The folder's `df` still said 3,467 MiB available.
+3. The kernel logged `critical space allocation error, dev loop1`.
+4. `syncfs` returned EIO and the folder's file system turned read-only.
+5. The unmount returned 0.
+6. At the next mount the 200 MiB file was gone and the 100 MiB file was intact.
+
+This matches spec 26 section 6.6. In mechanism, here is what happens:
+
+- The inner btrfs reserves space against its own size, which is the whole partition. So it accepts the write.
+- The write reaches the image file only at the next commit (up to 30 s later). The loop device then cannot get a block from the partition, and the commit is aborted.
+
+**The core issue is overcommit, not fullness.** The folder's file system promises space that nobody has set aside. Any option that leaves that promise in place can only make the loss rarer.
+
+## 2. The options
+
+### Option 1: sparse as today, plus a reserve and early warnings
+
+**What it protects.**
+- **A reserve file** (a preallocated file the service deletes or shrinks when needed) or **a quota on the images' subvolume** protects the system: updates, the machine area and the service itself.
+- **A per-image size cap below the partition size** keeps one folder from taking everything.
+
+**What it does not protect: an open folder's writes.** Every folder's file system still believes it can grow to its full apparent size. When the space they share runs out, the next commit in every open folder fails the same way E1 does:
+
+- **With a quota on `@homes`,** the write into the image fails with a quota error instead of ENOSPC. The loop device turns either into an I/O error (inferred from the loop device's handling, which E1 shows for ENOSPC).
+- **With per-image caps,** the caps still add up to more than the partition, by design.
+
+**An emergency brake is possible, but it is a gamble** (inferred, not tested). When free space drops below a threshold, the service would make every open folder read-only, so new writes fail honestly with EROFS. It would then release the reserve so that data already accepted can be committed. Three things make it unreliable:
+
+- The reserve must be larger than everything already accepted but not yet written. That is bounded by the kernel's dirty-page limits, typically several GB on a desktop.
+- It must also cover what arrives during one polling interval (a fast disk writes 2 GB/s).
+- Turning a running session read-only breaks every application at once, with errors in places that do not expect them.
+
+**Behaviour when the partition fills:** writes are accepted and then lost, as in E1. The user learns of it at sign-out (`closed_data_may_be_lost`) or not at all.
+
+**Costs.**
+- **Space:** the reserve (a few GiB).
+- **Time:** nothing.
+- **Complexity:** low for the reserve, high for the brake.
+
+**Interactions.**
+- **Snapshots inside the folder** make it worse: deleting files frees nothing while snapshots hold them, and the folder still believes it has room.
+- **Updates** are protected by the reserve.
+- **With several users,** one user's download can make the others lose work.
+
+**Verdict:** necessary, since some reserve is part of every option, but not sufficient.
+
+### Option 2: allocate when opened, trim when closed (homed's default)
+
+**What homed does, verified from its documentation and source** (homectl(1), https://www.freedesktop.org/software/systemd/man/latest/homectl.html; `src/home/homework-luks.c` in systemd's repository):
+
+- **The default and its reason.** `--luks-discard=` "mostly defaults to off, since this permits over-committing home directories which results in I/O errors if the underlying file system runs full while the upper file system wants to allocate a block. Such I/O errors are generally not handled well by file systems nor applications." This is our problem, named by homed's authors as the reason for their default. On a real block device, not a loop file, discard defaults to on.
+- **`--luks-offline-discard=`** defaults to on, "to ensure disk space is minimized while a user is not logged in".
+- **At activation,** `home_setup_luks()` calls `fallocate` on the whole image when discard is off. The source comment says "If discarding is off, let's allocate the whole image before mounting". If there is not enough room it logs "Not enough disk space to fully allocate home" and activation is refused with ENOSPC.
+- **Resizing and sharing.** homed's default for LUKS with btrfs is `--auto-resize-mode=shrink-and-grow`: grow at sign-in, shrink at sign-out. With `--rebalance-weight=` (default 100) it periodically splits the free space among active homes by weight. The system counts with a weight of 20; the interval is 1 to 15 minutes, and it shrinks homes before growing others.
+  - Verified from homectl(1) and `homed-manager.c`.
+  - A single user therefore gets about 100/120 of the free space and two users about 100/220 each (inferred from those weights).
+
+**What users report** (verified, https://bbs.archlinux.org/viewtopic.php?id=258382):
+
+- Sign-in refused with "Not enough disk space for home" although the partition had over 170 GiB free, because the 403 GiB image had been trimmed offline and could no longer be set aside in full. The fix people used was to turn discard on, which brings back the overcommit.
+- systemd issue #22255 (verified) shows a related refusal ("doesn't fit into backing storage") that was fixed by sizing to the available space.
+
+**What it costs us, measured:**
+
+- **The leak.** Spec 23 section 6.7 measured about 256 MiB lost per sign-in with homed on btrfs. E6 reproduces it without homed (`e6-whole.out`): ten cycles of one `fallocate` call, 8 MiB written, trimmed at sign-out, took the partition from 256 to 2,577 MiB used while the image held 285 MiB.
+  - **The cause, inferred and consistent with the numbers:** btrfs frees an on-disk extent only when nothing references any part of it. One large `fallocate` makes extents of up to 128 MiB. A few written blocks keep a whole extent, and the trim's hole-punching cannot free it. The next sign-in sets aside a new extent for the same hole.
+  - **The cure, verified (E6, `e6-steps.out`):** the same ten cycles, setting space aside in 1 MiB pieces, lost nothing (partition used 291 MiB for an image of 285 MiB).
+- **Time at sign-in: negligible, verified (E5).** On an empty 70 GiB btrfs, setting aside 1, 4, 16 and 64 GiB took 3 to 5 ms each. 16 GiB in 1 MiB pieces took 58 ms and 2.7 MB of the partition's metadata. Re-backing a 4 GiB folder at sign-in after a trim took 38 ms (E4).
+  - These were measured in the build VM on the Mac's SSD, on a young file system.
+  - On an old, fragmented partition the time and metadata grow with the number of pieces. That is still only metadata, not data written (inferred).
+- **Our default size (the whole partition) makes this option impossible as such.** A folder sized to the partition cannot be fully backed while anything else is on it, and two such folders can never be open together. homed avoids this with resizing (above), which is why option 4 below is option 2 plus resizing.
+- **Snapshots inside the folder** use the folder's own space, so the folder sees them honestly. Space freed while open (a deleted file, a deleted snapshot) goes back to the partition only at sign-out.
+- **NOCOW is required, and so is never snapshotting the images' subvolume.** Verified (E2, SNAP=1): after a read-only snapshot of `@homes`, a fully allocated image on a full partition failed at its first commit, as badly as a sparse one: I/O errors, read-only, last write lost. A snapshot shares the image's blocks, so every first write must be copied (copy-on-write) and needs new space. A reflink or dedupe of an image would do the same (inferred).
+- **Discard must be off inside the folder while it is open.** Verified (E2, discard): with `discard=async` inside, the folder punched holes in its own allocation (2,048 to 1,932 MiB), and on a full partition the loop device logged 60 errors and `syncfs` failed with ENOSPC.
+  - Also found: `mkfs.btrfs` trims the whole device by default, which threw away the allocation of a freshly allocated image (2,048 to 50 MiB). Folder creation must use `mkfs.btrfs -K`.
+- **Behaviour when the partition fills:** nothing happens to open folders. A sign-in that cannot be backed is refused, cleanly.
+
+### Option 3: fixed-size, fully allocated images
+
+**What it is.** This is the homed wrapper's former layout (spec 23 section 6.7).
+
+**Behaviour when full.** It behaves as option 2 when the partition fills, and an open folder can never be hurt. Sign-in needs no free space at all.
+
+**Costs.** Every folder holds its whole size forever, so free space is not shared. That is against D101. A user who needs more space needs an explicit resize. This option is the simplest to build, and is the fallback if option 4 is judged too much.
+
+### Option 4: the folder's file system sees the truth
+
+Three ways were considered.
+
+**(a) Bound the file system to what is allocated, and resize it online. Recommended.** The image's apparent size stays large: the whole partition, as today. The loop device and dm-crypt mapping cover all of it, and only the inner btrfs's own size is limited. Growing then needs no key and no change to the mapping, only `btrfs filesystem resize`.
+
+Verified in E3 (`e3-backed-growing.sh`, `e3.out`), with a 300 GiB apparent image on a 6 GiB partition, 1 GiB allocated and the inner btrfs made 1 GiB (`mkfs.btrfs -b 1G -K`), mounted `nodiscard`, and the partition filled (data and metadata):
+
+- **Writing into the full folder:** `dd` got ENOSPC from `write()` after 804 MiB, `syncfs` returned 0, and the kernel logged 0 loop or btrfs errors.
+- **Growing:** after 640 MiB was freed elsewhere, setting aside the next 512 MiB and growing the file system online took 8 ms. 512 MiB more could then be written, again with no error.
+- **Shrinking:** shrinking online from 1.5 GiB to 768 MiB took 0.04 s. Punching the image's tail then returned exactly 768 MiB to the partition, because whole pieces are freed.
+- **Afterwards:** a write after the shrink was kept, the files were intact at the next mount, and scrub was clean.
+- **The partition's third superblock copy (at 256 GiB)** was never written while the file system was smaller. Otherwise the full partition would have produced an error there (verified indirectly: 0 errors).
+- **On a completely full partition, punching a hole itself failed** with ENOSPC (btrfs needs metadata space to free space). It succeeded once some metadata room was freed. So giving space back needs the reserve too.
+
+E4 (`e4.out`) measured a sign-out on an 8 GiB folder holding 6 GiB, with every other file deleted:
+
+| Step | Time | Result |
+| --- | --- | --- |
+| Shrink online to 4 GiB | 10.0 s | relocated about 2 GiB; tail punched |
+| Trim | 0.02 s | returned 615 MiB more |
+| Re-back the 4 GiB at the next sign-in | 0.04 s | |
+
+All 30 files were intact. Shrinking costs the time to move what lies above the new end, at disk speed, so it needs a time limit. Whether a running shrink can be interrupted cleanly was not tested.
+
+**(b) dm-thin with its low-water event.** Not recommended.
+
+- A thin pool needs its own data and metadata devices. On our single btrfs partition those would be files on loop devices again, so it is another overcommitted layer, not an end to overcommit (inferred).
+- Its useful feature is that it can queue I/O for up to `no_space_timeout` (60 s by default) instead of failing at once, and raise an event at `low_water_mark` (verified, kernel docs `device-mapper/thin-provisioning.rst`). After the timeout the I/O fails all the same.
+- ChromeOS uses dm-crypt over LVM thin volumes per user on newer devices (recalled). It pairs that with aggressive cleanup (section 3).
+
+**(c) Limits inside the folder (btrfs quota groups), set by the service from the partition's free space.** Not recommended.
+
+- They give EDQUOT at `write()` (recalled).
+- They do not bound the folder's own metadata or block-group allocation.
+- Quota groups slow snapshots badly (spec 09, section 1.3), which matters with a snapshot every 15 minutes.
+
+**Behaviour of (a) when the partition fills.** The service can no longer grow any folder. Each open folder runs until its own free space is used, and then applications get ENOSPC from `write()`, as on any full computer. Nothing is lost, and the warnings (section 3) have come first.
+
+**Costs of (a).**
+
+- **Space.** Each open folder holds its current size: what it uses, plus its share of the free space, plus anything freed since sign-in. A closed folder holds what it uses, because of the trim at sign-out.
+- **Time.** Milliseconds at sign-in and at each growth step. At sign-out, the trim, plus a shrink limited by a time budget.
+- **Complexity.** A growth loop in the service (watch each open folder's free space every second or two; set aside a step; grow). A weighted share between open folders and the reserve, as homed does. A shrink at sign-out. Checks that each image stays NOCOW and unshared.
+
+**Interactions of (a).**
+
+- **Snapshots inside the folder** count against the folder's own size, so their cost is seen honestly. Deleting old snapshots when space runs low (spec 09's "history gives way") frees space inside the folder at once. The partition gets it back at sign-out, or earlier by a shrink.
+- **Updates** draw on the reserve, which folders never receive. If more is needed, the service can shrink open folders.
+- **Several users** share the free space by weight. A sign-in needs room only for its own share, and a small one at minimum.
+
+### Snapshots inside the image, NOCOW and the outer partition: rules for every option that sets space aside
+
+- **Images are NOCOW** (already so), are never snapshotted, reflinked or deduplicated, and `@homes` is excluded from any OS-level snapshot. The service checks each image at open: the NOCOW attribute, and no shared extents (FIEMAP's `SHARED` flag; inferred to be cheap enough, not measured). If an image fails the check, the service opens it only after re-allocating it, or says why it refuses.
+- **Inside the folder:** `nodiscard` while open; `mkfs.btrfs -K` at creation; trim (`FITRIM`) only at sign-out, after the user's programs have ended, as today.
+- **How much confidence E2 gives.** It shows that writing into set-aside space with the partition's metadata full did not fail across five rounds, but the mechanism was not established. A metadata reservation that btrfs makes for these writes may come from its global reserve (inferred). A long run of the same test is on the build list.
+
+## 3. Warnings: what tells the user, and when
+
+**Where the signal comes from.** With option 4(a), one number is true for each user: **space you can still use = free space inside your folder + what the service can still grow it by** (the folder's share of the partition's free space above the reserve). The service computes it and polls the partition and each open folder every few seconds; btrfs has no low-space event (recalled). A second signal is the partition's free space above the reserve, for the system and the administrator.
+
+**Proposed thresholds**, to be tuned with real use:
+
+| Space you can still use | What happens |
+| --- | --- |
+| below min(10 %, 10 GiB) | a quiet notice, and snapshot thinning begins (oldest first, as spec 09 already says history gives way) |
+| below min(5 %, 2 GiB) | a warning that stays until dismissed, naming what is using the space |
+| below 512 MiB | an urgent warning |
+| 0 | `write()` fails with ENOSPC inside the folder; a notification says the folder is full |
+
+The reserve for the system is sized from what an update needs: one OS version, plus temporary files, plus room for btrfs metadata. It is to be measured; a few GiB is assumed.
+
+**No separate "refuse new writes while there is still room to commit" threshold is needed under option 4(a).** The folder's size is that line, and nothing it accepts is lost. Under option 1 such a threshold would be the emergency brake described there, with its race.
+
+**What others do.**
+
+- **macOS, APFS.** Volumes share one container's free space, with an optional reserve and quota per volume (verified, Apple Disk Utility guide, https://support.apple.com/guide/disk-utility/dskua9e6a110). A notification comes at about 1 GB free, and a daemon purges purgeable files toward a free-space goal (about 15 GB in one test) in passes of rising urgency (verified, https://eclecticlight.co/2026/09/07/what-happens-when-a-macs-boot-volumes-run-out-of-space/). APFS volumes are one file system, not a file system on a file, so `write()` is honest (recalled).
+- **Android.** Low storage is min(5 % of the total, 500 MiB); full is 1 MiB (verified, `StorageManager.java`: `DEFAULT_STORAGE_THRESHOLD_PERCENT_LOW = 5`, `DEFAULT_THRESHOLD_MAX_BYTES = 500 MiB`, `DEFAULT_FULL_THRESHOLD_BYTES = 1 MiB`). Apps can reserve space with `allocateBytes`, which "guarantees that bytes have been allocated" and deletes caches as needed (verified, developer reference). The system keeps reserved blocks that apps cannot use (recalled).
+- **ChromeOS.** Per-user encrypted homes with cleanup in three stages: normal at 1 GiB free (caches), aggressive at 768 MiB (Android caches, then whole least-recently-used profiles), critical at 512 MiB, toward a 2 GiB target. It also frees space at sign-in when below critical. Verified, `disk_cleanup.h` and `disk_cleanup.cc` in ChromeOS platform2.
+- **Windows.** Explorer warns at 200, 80, 50 and 1 MB free (verified, The Old New Thing, 2010). Since Windows 10 1903, about 7 GB of "reserved storage" is kept so updates and critical functions always have room (verified, Microsoft Tech Community, "Windows 10 and reserved storage").
+
+**The lesson:** every one of them keeps a system reserve and cleans up in stages before the user is stuck. The ones that are honest at `write()` are honest because they do not stack one file system on a file in another. btrfs with per-file encryption would remove our stacking (spec 26 section 10), but no kernel we can ship has it.
+
+## 4. Comparison
+
+| | Open folder when the partition fills | Free space shared | Sign-in | Sign-out | Build cost |
+| --- | --- | --- | --- | --- | --- |
+| 1. Sparse + reserve | writes accepted then lost (E1), rarer | fully | instant | trim | low (brake: high, still a race) |
+| 2. Allocate when opened, fixed folder size | safe (E2) | only while closed | ms (E5); refused if no room for the whole size | trim | low, but our default size makes it impossible |
+| 3. Fixed size, always allocated | safe | no (against D101) | instant | nothing | lowest |
+| **4a. Backed and resized (recommended)** | **safe; ENOSPC at `write()` (E3)** | **yes, by weighted share** | **ms; needs room only for a small minimum** | **trim + bounded shrink (E4)** | **medium** |
+
+**Common to every option:** a system reserve, the warnings, and keeping `closed_data_may_be_lost` as a backstop for real I/O errors.
+
+## 5. Recommendation and what to build and test, in order
+
+**Recommendation: option 4(a).** It ends the silent loss by construction rather than making it rarer. It keeps D101's shared free space, and it is the design homed's authors settled on, minus the large-piece allocation that leaked.
+
+**If the owner prefers the simplest safe thing now:** option 3 with a modest default size and a resize request. It is safe, but it gives up sharing until 4(a) is built.
+
+**What to build, in order:**
+
+1. **Stop the overcommit (the minimum that removes the loss).** At creation: `mkfs.btrfs -K -b <initial size>`, and the image set aside up to that size in 1 MiB pieces. Mount `nodiscard`. At sign-in: re-back the file system's size, in 1 MiB pieces, before mounting; refuse cleanly if there is no room. Keep the trim at sign-out. The folder does not grow yet: its size is a fixed default (say 32 GiB, or less on small disks).
+2. **The system reserve.** A fixed amount kept free on the partition, never given to folders, sized from a measured update.
+3. **Growth while open.** The service watches each open folder. When its free space falls below a step, it sets aside the next step and grows the file system, within the folder's share. Shares are weighted as in homed, applied at sign-in and every few minutes.
+4. **Shrink at sign-out**, to what the folder uses plus a margin, within a time budget (for example 30 s). Commit the resize, then punch the tail, never the other way round.
+5. **Image checks at open:** NOCOW set and no shared extents. `@homes` is excluded from any OS-level snapshot.
+6. **Warnings and the snapshot thinning** of section 3, and the sign-in screen showing them and `data_may_be_lost`.
+
+**What to test:**
+
+- **A new Part C.** With the partition full while a folder is open, a large write gets ENOSPC at `write()`. `syncfs` and the sign-out succeed, nothing is lost, the next sign-in shows everything, and the kernel log has no loop or btrfs errors. Run it with two users open and with snapshots inside the folders.
+- **The same with the partition's metadata full,** over many rounds rather than five (E2's open point), on x86_64 and aarch64 and on the shipped kernel 7.3.
+- **Space over many cycles:** a few hundred sign-in/sign-out cycles with small writes, partition used tracked against images allocated (E6's check at scale). The F-style take-back cycles too (spec 23 section 6.13 lost space there).
+- **Crash during each new step:** a power cut during growth (space set aside but the file system not grown: harmless, inferred), during a shrink (btrfs resize is transactional, inferred), and between the shrink's commit and the punch.
+- **Timing on the lab machine** for sign-in re-backing and sign-out shrink at realistic sizes (100 GiB to 1 TB, an aged partition), within the lab's few-minute limit.
+- **A race test:** a writer as fast as the disk allows against the growth loop, measuring how often it sees ENOSPC with room still on the partition, to set the step size and polling interval.
+
+## 5a. Could we patch btrfs to encrypt each file, and drop the image? (checked 2026-12-16)
+
+The owner asked whether we could carry the out-of-tree btrfs per-file encryption (fscrypt) patches in our own kernel, which is technically possible because the kernel is our own build element. A research agent checked the state of that work on 2026-12-16. **Short answer: not for users' data now.** Marks as elsewhere in this file: verified, recalled, inferred.
+
+**Where the work stands.**
+
+- **Not merged and not queued (verified).** Mainline at 7.4-rc7 has no `fs/btrfs/fscrypt.c` and no per-extent support in `fs/crypto`. The btrfs maintainer's queues (`for-next` of 2026-12-08 and `misc-7.5`) have no commit about encryption. Six small preparation patches were merged in 6.19; they encrypt nothing.
+- **Latest posting: v7,** 43 patches, 2026-05-13, based on 7.1-rc3. An unposted work-in-progress v8 branch on 7.4-rc3, dated 2026-12-01, is in its author's public tree (verified).
+- **The design is still disputed (from a mirror of the list; the list archive itself refused automated reading).** The btrfs maintainer aimed for 7.3 after an ack from the fscrypt maintainer. The fscrypt maintainer answered that it needs more work and has no testing plan; another reviewer called the I/O path design broken. The last message seen in the thread is from 2026-09-22.
+
+**The on-disk format is not final (verified from the series' cover letters and code).**
+
+- It changed in early 2026, and in August 2026 the author agreed to drop two fields; the v8 branch still has the old layout, so at least one more change is likely.
+- The series sets an incompatible-feature bit that mainline kernels do not know, and that the series itself accepts only in btrfs's experimental build mode. A mainline kernel refuses to mount a file system with an unknown bit of that kind. The bit covers the whole partition.
+- **Consequence:** a disk written with a version we carry could not be mounted by any standard kernel, and if the merged format differs nothing converts it. Every user's data would have to be copied off and back.
+
+**Taking the key away at sign-out would be weaker than today (verified from fscrypt's documentation and the v8 code).** Files still open keep working after the key is removed. In the series, the user's whole master key stays in kernel memory until the last open file is closed. With one shared file system we could no longer shut down one user's file system to cut off a process that holds it, which is what section 6.6 of [26](26-account-service.md) does (inferred). So this design conflicts with the rule in Q155.
+
+**Other findings.**
+
+- **Size (verified):** 43 commits, 55 files, about 2,600 lines added. It changes the fscrypt core and the block layer's encryption code, which ext4 and f2fs share. It exists for 7.1-rc3 and 7.4-rc3; on our 7.3 it would be a backport nobody else runs.
+- **Supported:** snapshots and reflinks (the reason for per-extent keys), compression with encryption, file-name encryption.
+- **Disabled or refused:** send and receive, RAID5/6, fs-verity, automatic defragmentation, small files stored inside the metadata.
+- **Visible without the key (fscrypt documentation):** file sizes, timestamps, permissions, extended attributes and the shape of the folder tree. Today all of that is hidden inside the image.
+- **On a full disk** a write would fail at once, which is the gain this file is about (inferred; nothing in the series suggests a new trap).
+- **Not verified:** that no v8 was posted between September and December 2026; scrub, balance, resize and quotas with encrypted files; the speed of its software path; whether any distribution ships it (none found).
+
+**The options.**
+
+| Option | Risk for "user data is never lost" |
+| --- | --- |
+| Carry it now for users | High: experimental code, a format likely to change with no conversion, a disk no standard kernel can mount |
+| Carry it in a test kernel only, and run our account tests against it | Low. It would answer our real questions: key removal with files held open, snapshots every 15 minutes, a full disk, speed |
+| Wait for the merge | None. The agent's own estimate is 7.6 or later, plus a stable release |
+| Help upstream by testing | Low, and it gives a say before the format is frozen. Posting anything is the owner's decision; nothing was posted |
+
+**What would change this:** a posted v8 acked by the fscrypt maintainer; the series entering the btrfs queue or linux-next; the flag leaving experimental mode; a statement that the format is final; a distribution shipping it.
+
+**What it means for this proposal (the orchestrator's reading):** per-file encryption on btrfs is not close, and when it comes it will not give us today's sign-out guarantee without more work. So option 4(a) is worth building in full, not as a stopgap.
+
+## 6. Not verified
+
+- **Whether btrfs guarantees** that writing into set-aside NOCOW space never needs new metadata space. E2 found no failure in five rounds with metadata full; a mailing-list thread titled "fallocate does not prevent ENOSPC on write" exists, but its content could not be read (the page refused the fetch).
+- **Timings on real hardware,** on an aged partition, and at sizes above 64 GiB. All numbers here come from a VM on an SSD with young file systems.
+- **Whether a running btrfs shrink can be cancelled cleanly** (for the sign-out budget).
+- **The cost of the FIEMAP shared-extent check** on a large image.
+- **Option 1's emergency brake,** and a quota on `@homes` producing the same loss as ENOSPC (inferred from the loop device's error path, which E1 shows for ENOSPC).
+- **homed's own behaviour on our kernel** was not run; its behaviour here is from its documentation and source.
+- **Pages that refused automated reading,** so their claims rest on search snippets only: the systemd-devel threads about "No space left on device" at homed login, and lore.kernel.org.
+
+## The experiments' files
+
+In [experiments/31-disk-full](experiments/31-disk-full/), with the scratch path changed from the one used.
+
+| Experiment | Script | Output |
+| --- | --- | --- |
+| Shared helpers (outer partition on a sparse file, image, dm-crypt with a random key, inner btrfs, filling data and metadata) | `lib.sh`, `fillmeta.py` | |
+| E1: silent loss with a sparse image | `e1-sparse-loss.sh` | `e1.out` |
+| E2: allocated image on a full partition | `e2-allocated-full.sh` | `e2-nodiscard.out`, `e2-discard.out`, `e2-outer-snapshot.out` |
+| E3: bounded file system, grow and shrink | `e3-backed-growing.sh` | `e3.out` |
+| E4: sign-out shrink and trim, sign-in re-backing | `e4-shrink-time.sh` | `e4.out` |
+| E5: `fallocate` and punch timing, 1 to 64 GiB | `e5-fallocate-time.sh` | `e5.out` |
+| E6: allocate at sign-in and trim at sign-out, one piece against 1 MiB pieces | `e6-allocate-at-signin-leak.sh` | `e6-whole.out`, `e6-steps.out` |
+
+The environment: a Linux build machine (an OrbStack machine on a Mac), kernel 7.2.12, as root, with loop-mounted scratch file systems of 4 to 70 GiB (sparse) under a scratch folder in the machine's home. That folder was deleted afterwards, with no loop device, mapping or mount left.

@@ -7,6 +7,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RUN_DIR: &str = "/run/rouge/accounts";
+/// The service's socket, root-only.
+pub const SOCKET: &str = "/run/rouge/accounts/socket";
 const ASK_DIR: &str = "/run/systemd/ask-password";
 
 pub struct Out {
@@ -33,7 +35,7 @@ pub fn run(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration) -
 /// waiting for an answer that never comes (homectl asks there after an authentication
 /// error, whatever --no-ask-password says).
 pub fn run_opts(prog: &str, args: &[&str], env: &[(&str, &str)], timeout: Duration, no_prompt: bool) -> Result<Out, String> {
-    let mut cmd = Command::new(prog);
+    let mut cmd = Command::new(program(prog)?);
     if no_prompt {
         let _ = std::fs::create_dir_all(ASK_DIR);
         // SAFETY: only async-signal-safe system calls between fork and exec.
@@ -136,6 +138,7 @@ pub fn log_line(file: &str, line: &str) {
 
 /// Record that the root of `user`'s folder is being opened or closed for
 /// writing. The timestamp is CLOCK_REALTIME in nanoseconds.
+#[cfg(feature = "homed")]
 pub fn window(user: &str, what: &str, op: &str) {
     log_line("windows.log", &format!("{} {what} {user} {op}", now_ns()));
 }
@@ -146,4 +149,57 @@ pub fn valid_name(name: &str) -> bool {
         && b.len() <= 31
         && (b[0].is_ascii_lowercase() || b[0] == b'_')
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
+}
+
+/// Overwrite a string's bytes with zeros (a secret, once used). The
+/// optimizer may not drop these writes: they go through volatile stores.
+/// Zero a buffer that held a secret.
+pub fn zero_bytes(b: &mut [u8]) {
+    for x in b.iter_mut() {
+        // SAFETY: a valid, aligned byte of the buffer.
+        unsafe { std::ptr::write_volatile(x, 0) };
+    }
+}
+
+/// Programs the service runs, found only in the image's own directories,
+/// never through PATH (security re-review finding 12).
+fn program(prog: &str) -> Result<String, String> {
+    if prog.starts_with('/') {
+        return Ok(prog.to_string());
+    }
+    ["/usr/bin", "/usr/sbin"]
+        .iter()
+        .map(|d| format!("{d}/{prog}"))
+        .find(|p| std::path::Path::new(p).is_file())
+        .ok_or_else(|| format!("{prog}: not found in /usr/bin or /usr/sbin"))
+}
+
+pub fn zero(s: &mut String) {
+    // SAFETY: zero bytes are valid UTF-8.
+    for b in unsafe { s.as_bytes_mut() } {
+        // SAFETY: a valid, aligned byte of the string.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+}
+
+/// Zero every secret a request or an answer carries.
+pub fn scrub(v: &mut serde_json::Value) {
+    for k in ["password", "new_password", "recovery_key"] {
+        if let Some(serde_json::Value::String(s)) = v.get_mut(k) {
+            zero(s);
+        }
+    }
+}
+
+/// Whether standard output goes to the journal (systemd sets JOURNAL_STREAM
+/// to its device and inode), so that a secret is not printed there.
+pub fn stdout_is_journal() -> bool {
+    let Ok(js) = std::env::var("JOURNAL_STREAM") else { return false };
+    let Some((dev, ino)) = js.split_once(':') else { return false };
+    // SAFETY: fstat fills the struct.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(1, &mut st) } != 0 {
+        return false;
+    }
+    dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
 }

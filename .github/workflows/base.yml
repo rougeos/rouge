@@ -9,11 +9,10 @@ name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
-  # that every branch can restore from; base/week5 is this week's work;
-  # base/layers is the image layers' work (spec 29); base/updates-revert is
-  # the fix for an update back to an earlier image (spec 08 section 10.1).
+  # that every branch can restore from. A work branch that needs builds adds
+  # its own name here, on that branch only.
   push:
-    branches: [main, base/week3, base/week4, base/week5, base/layers, base/updates-revert, base/nvidia]
+    branches: [main, base/nvidia]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -28,6 +27,11 @@ on:
         type: choice
         options: [fdsdk, rouge]
         default: rouge
+      accounts-service:
+        description: 'Account service in the image: own (spec 26, the default) or homed (the earlier front end over systemd-homed, spec 23)'
+        type: choice
+        options: [own, homed]
+        default: own
       own-cache:
         description: Restore and save the cache of our own elements
         type: boolean
@@ -61,11 +65,12 @@ defaults:
 # A new push cancels the run in progress on a branch, but never on main:
 # every change to main gets a complete run.
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   KERNEL: ${{ inputs.kernel || 'rouge' }}
+  ACCOUNTS_SERVICE: ${{ inputs.accounts-service || 'own' }}
   OWN_CACHE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || inputs.own-cache }}
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
 
@@ -87,10 +92,10 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        echo "BST=os/tools/bst --option arch ${{ matrix.arch }} --option kernel ${KERNEL}" >> "$GITHUB_ENV"
+        echo "BST=os/tools/bst --option arch ${{ matrix.arch }} --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
-        echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-$(h os)" >> "$GITHUB_ENV"
+        echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
         echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
         # freedesktop-sdk's own elements: their keys depend only on the junction
         # and the options our project passes to it.
@@ -144,7 +149,7 @@ jobs:
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Cache coverage
       run: |
-        sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} | tee out/coverage-summary-${{ matrix.arch }}.txt
+        sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
     - name: Build
       id: build
       run: |
@@ -176,13 +181,15 @@ jobs:
     - name: Save our elements to GitHub's cache
       if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true'
       run: |
-        own=(rouge/bootc.bst rouge/bootc-config.bst rouge/accounts.bst rouge/machine-area.bst rouge/system.bst rouge/initial-scripts.bst
-             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst)
+        acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
+        own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
+             rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
+             test/sleep-evidence.bst rouge/crash-logs.bst)
         # The lab's Nvidia proof (spec 28) is in the x86_64 TEST image only.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
           own+=(nvidia/kernel-modules.bst nvidia/userspace.bst test/nvidia-lab.bst)
         fi
-        sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} | tail -3
+        sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
         fi
@@ -205,8 +212,8 @@ jobs:
         key: ${{ env.FDSDK_KEY }}
     - name: Export the images and the sealing tools
       run: |
-        sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL}
-        TARGET=oci/test/image.bst sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-test-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL}
+        sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
+        TARGET=oci/test/image.bst sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-test-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-${{ matrix.arch }}.tar.zst
         sudo rm -rf os/.seal-tools
@@ -228,6 +235,11 @@ jobs:
         done
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
+        # Test-only files (spec 22) must not reach the product image.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml /usr/libexec/rouge/crash-logs 2>/dev/null' | grep .; then
+          echo "the product image carries test-only files" >&2; exit 1
+        fi
         for v in rouge rouge-test; do
           zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
           echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
@@ -237,7 +249,7 @@ jobs:
       if: always()
       run: |
         {
-          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }} kernel=${KERNEL} own_cache=${OWN_CACHE}"
+          echo "job=image arch=${{ matrix.arch }} runner=${{ matrix.runner }} kernel=${KERNEL} accounts=${ACCOUNTS_SERVICE} own_cache=${OWN_CACHE}"
           echo "build_seconds=${BUILD_SECONDS:-unknown}"
           echo "job_seconds=$(( $(date +%s) - JOB_START ))"
           sudo os/tools/disk-sampler stop /tmp/disk

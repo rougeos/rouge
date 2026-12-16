@@ -1,0 +1,138 @@
+// What a list and a table share: the selection (selection.ts) kept with its anchor and cursor,
+// the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
+// selection's look. The rows are a template list's (the core builds them); this is the part
+// that runs on a press or a key, never per row while scrolling.
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { EMPTY, key, press, prune, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
+
+const TYPEAHEAD_MS = 1000;
+
+export interface SelectableOptions {
+  /** Every row's key in display order. */
+  order: readonly string[];
+  disabled: ReadonlySet<string>;
+  /** A row's text for type-select. */
+  text: (key: string) => string;
+  rowHeight: number;
+  mode: SelectionMode;
+  selected?: readonly string[];
+  defaultSelected?: readonly string[];
+  onSelectionChange?: (keys: string[]) => void;
+}
+
+/** The keys a list or a table takes while it has the focus. `a` is for Cmd-A; `*` any character (type-select). */
+export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "a", "*"];
+
+/**
+ * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
+ * notes the row, and the layout effect of the commit that changes the selection asks the list to
+ * show it (`show` with `visible`: the smallest move), so the selection's records and the scroll
+ * travel in one batch. Never a frame with the selected row outside the list.
+ */
+export function useKeepInView(listRef: RefObject<HostNode | null>) {
+  const pending = useRef<string | null>(null);
+  const [, bump] = useState(0);
+  useLayoutEffect(() => {
+    const k = pending.current;
+    pending.current = null;
+    if (k != null && listRef.current) native.show(listRef.current, { visible: k });
+  });
+  return (k: string | null) => {
+    if (k == null) return;
+    pending.current = k;
+    // A commit even when the selection does not change (the row is already selected).
+    bump((x) => x + 1);
+  };
+}
+
+export function useSelectable(o: SelectableOptions) {
+  const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
+  const [own, setOwn] = useState<SelectionState>(() => {
+    const s = o.defaultSelected ?? [];
+    return { selected: new Set(s), anchor: s[0] ?? null, cursor: s[s.length - 1] ?? null };
+  });
+  // Controlled: the app's keys, with the anchor and cursor kept here.
+  const st0: SelectionState = o.selected ? { ...own, selected: new Set(o.selected) } : own;
+  const st = prune(st0, rows);
+  const [focused, setFocused] = useState(false);
+  const listRef = useRef<HostNode>(null);
+  const bodyRef = useRef<HostNode>(null);
+  const wrapRef = useRef<HostNode>(null);
+  const keep = useKeepInView(listRef);
+
+  const commit = (next: SelectionState) => {
+    setOwn(next);
+    const same = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
+    if (!same) o.onSelectionChange?.(o.order.filter((k) => next.selected.has(k)));
+  };
+
+  /** The list's viewport: its height and how far it is scrolled. */
+  const viewport = async () => {
+    const list = listRef.current;
+    if (!list || !bodyRef.current) return null;
+    const [r, s] = await Promise.all([native.rect(bodyRef.current), native.scroll(list)]);
+    return r && s ? { h: r[3], y: s[1], list } : null;
+  };
+  // Home, End and the Page keys scroll and leave the selection, as AppKit's table view.
+  const scroll = async (to: "top" | "end" | "up" | "down") => {
+    const v = await viewport();
+    if (!v) return;
+    const max = Math.max(0, o.order.length * o.rowHeight - v.h);
+    const y = to === "top" ? 0 : to === "end" ? max : Math.min(max, Math.max(0, v.y + (to === "down" ? 1 : -1) * (v.h - o.rowHeight)));
+    native.scrollTo(v.list, 0, y);
+  };
+
+  const typed = useRef({ text: "", at: 0 });
+  const onKey = (e: KeyDownEvent) => {
+    const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
+    switch (e.key) {
+      case "Home": return void scroll("top");
+      case "End": return void scroll("end");
+      case "PageUp": return void scroll("up");
+      case "PageDown": return void scroll("down");
+      case "ArrowDown":
+      case "ArrowUp": {
+        const next = key(st, rows, e.key, mods, o.mode);
+        if (next) { commit(next); keep(next.cursor); }
+        return;
+      }
+    }
+    if (e.key === "a" && e.cmd) {
+      const next = key(st, rows, "SelectAll", mods, o.mode);
+      if (next) commit(next);
+      return;
+    }
+    if (e.key.length !== 1 || e.cmd || e.ctrl) return;
+    const now = Date.now();
+    const ty = typed.current;
+    ty.text = now - ty.at < TYPEAHEAD_MS ? ty.text + e.key.toLowerCase() : e.key.toLowerCase();
+    ty.at = now;
+    const k = typeSelect(rows, o.text, st.cursor, ty.text);
+    if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); keep(k); }
+  };
+
+  // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
+  const pressRow = (k: string, mods: Mods) => {
+    commit(press(st, rows, k, mods, o.mode));
+    if (wrapRef.current) native.focus(wrapRef.current);
+  };
+  // The template's handlers are captured once; they reach the current state through this.
+  const live = useRef(pressRow);
+  live.current = pressRow;
+
+  return {
+    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live,
+    clear: () => commit(EMPTY),
+  };
+}
+
+/**
+ * Where a selected row sits in a run of selected rows, so a run draws as one shape with its
+ * corners at its ends (AppKit's inset table merges adjacent selected rows the same way).
+ */
+export function runPosition(order: readonly string[], selected: ReadonlySet<string>, i: number): "one" | "top" | "mid" | "bot" {
+  const up = i > 0 && selected.has(order[i - 1]!);
+  const down = i < order.length - 1 && selected.has(order[i + 1]!);
+  return up && down ? "mid" : up ? "bot" : down ? "top" : "one";
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@rouge-kit/icons",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "ISC AND MIT",
+  "description": "The icon set: every Lucide icon at a pinned version, with our filled twins and our own drawings layered on top, one export per icon",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest.json": "./manifest.json"
+  },
+  "devDependencies": {
+    "lucide-static": "1.92.0"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs ../../node_modules/lucide-static",
+    "test": "node --test test/*.test.mjs"
+  }
+}

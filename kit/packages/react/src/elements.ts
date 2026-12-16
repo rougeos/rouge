@@ -1,0 +1,304 @@
+// Types for the intrinsic elements. They replace React DOM's: there is no <div> here.
+//
+// Names are lower-case like React Native's core components in spirit, but short, because they are
+// host primitives, not components: <view> (a box: a flex column unless a class says `flex`/`flex-row`),
+// <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
+// There is no <image> yet (see README, gaps).
+import type { Key, ReactNode, Ref } from "react";
+import type { HostNode } from "./reconciler.ts";
+
+/** The compiled form of `className`, produced at build time by @rouge-kit/style. */
+export type CompiledStyle = Readonly<Record<string, unknown>>;
+
+export type Role =
+  | "button" | "checkbox" | "switch" | "list" | "listitem" | "heading" | "link" | "tab" | "tablist" | "tabpanel"
+  | "textbox" | "status" | "dialog" | "window" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
+  | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip"
+  | "tree" | "treeitem" | "grid" | "row" | "columnheader" | "gridcell";
+
+/** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
+export interface Binding {
+  /** The bound property; `rotate` is in degrees, `x`, `y` and `blur` in points. */
+  p: "opacity" | "x" | "y" | "scale" | "rotate" | "blur";
+  /** Name of a shared value: a <scroll scrollValue="..."> offset or a drag's travel. */
+  src: string;
+  /** Input range of the source, output range of the property (clamped unless `extend`). */
+  i: [number, number];
+  o: [number, number];
+  extend?: boolean;
+}
+
+export interface BaseProps {
+  key?: Key | null;
+  ref?: Ref<HostNode>;
+  children?: ReactNode;
+  /** Tailwind classes, compiled away at build time into `tw`. */
+  className?: string;
+  /** Inline style in our style properties (points), the same shape as compiled classes. */
+  style?: CompiledStyle;
+  /** Stable id for agents, tests and accessibility (the node's key in the inspect tree). */
+  testID?: string;
+  id?: string;
+  role?: Role;
+  "aria-label"?: string;
+  /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
+  "aria-checked"?: boolean | "mixed";
+  "aria-disabled"?: boolean;
+  /** A toggle button's state (reported as checked; selects `checked:` styles). */
+  "aria-pressed"?: boolean;
+  /** A popup or region this element controls is open (selects `open:` styles). */
+  /** Absent for an element that does not expand; false when collapsed (reported as such). */
+  "aria-expanded"?: boolean;
+  /** Selected, in a list or a set of options (selects `selected:` styles). */
+  "aria-selected"?: boolean;
+  /** The value is not valid (selects `invalid:` styles). */
+  "aria-invalid"?: boolean;
+  /** A column header's sort order (reported to assistive technology); `none` or absent: not sorted by it. */
+  "aria-sort"?: "ascending" | "descending" | "none";
+  /** Several options or rows inside may be selected at once. */
+  "aria-multiselectable"?: boolean;
+  /** Draw this element and its contents as in a window that is not the active one (selects
+   *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
+   *  needs nothing: the backend follows its activation. */
+  inactive?: boolean;
+  /** The kind of popup this element opens. */
+  "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
+  /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */
+  highlighted?: boolean;
+  /** Arrow keys move focus among the focusable elements inside; Tab enters at the selected one. */
+  focusGroup?: boolean;
+  /** In a focus group, moving focus also presses the element focused (selection follows focus). */
+  focusFollows?: boolean;
+  /** The window's default action: Return presses it unless the focused control uses Return. */
+  defaultAction?: boolean;
+  /** The window's cancel action: Escape presses it unless a popup or the focused field uses Escape. */
+  cancelAction?: boolean;
+  /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
+  keys?: string[];
+  onKeyDown?: (e: KeyDownEvent) => void;
+  /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
+  forceState?: ("press" | "focus")[];
+  disabled?: boolean;
+  focusable?: boolean;
+  /** Spring for layout and paint changes: [duration in s, bounce]. */
+  spring?: [number, number];
+  /** Animate layout changes (position and size) on a default spring. */
+  layout?: boolean;
+  /** Shared-element transition id: an element leaving and one arriving with the same id morph into each other. */
+  matched?: string;
+  bind?: Binding[];
+  /** Drag this element; it springs back on release and publishes its travel as `value`. */
+  drag?: { axis?: "x" | "y" | "xy"; value?: string; spring?: [number, number] };
+  /** Publish the drawn rect so `native.rect(ref)` can read it synchronously. */
+  measure?: boolean;
+  /** Row index inside a <vlist> (set by <VirtualList>). */
+  index?: number;
+  /** `shift`, `cmd` (Command on macOS, Control elsewhere) and `alt`: the modifiers held for a
+   *  press by the pointer; all false for a key or assistive technology. `count`: 2 for the
+   *  second press of a double press by the pointer, 1 otherwise. */
+  onPress?: (e: PressEvent) => void;
+  onDoublePress?: (e: unknown) => void;
+  onFocus?: (e: unknown) => void;
+  onBlur?: (e: unknown) => void;
+  onHoverChange?: (hovered: boolean) => void;
+  onHoverIn?: () => void;
+  onHoverOut?: () => void;
+  /** A zoom asked for over this element: a pinch, or Control with the wheel. */
+  onZoom?: (e: ZoomEvent) => void;
+  /** Drawn in the window's overlay layer, above the content, placed against an anchor
+   *  (docs/overlays.md). */
+  overlay?: OverlaySpec;
+  /** A modal overlay asks to close (a press outside it, or Escape); remove it to close it. */
+  onDismiss?: () => void;
+  /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
+  onContextMenu?: (at: { x: number; y: number }) => void;
+  /** A range control's value and bounds, for assistive technology (a slider's). */
+  range?: { v: number; min: number; max: number; step?: number };
+  /** A range control's keys and assistive technology ask to change its value: arrows step by 1,
+   *  Page keys by 10 (toward the end of the reading direction is up), Home and End go to a
+   *  limit. The element becomes focusable, with the slider role unless it has another. */
+  onAdjust?: (e: AdjustEvent) => void;
+  /** The pointer pressed on the element, followed until it is released. */
+  onTrack?: (e: TrackEvent) => void;
+  /** The pointer moved over the element, to a point in the window (window points). */
+  onPointerMove?: (at: { x: number; y: number }) => void;
+}
+
+/** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
+export interface AdjustEvent {
+  /** A number of the control's steps, negative toward the minimum. */
+  step?: number;
+  /** Home (`min`) or End (`max`). */
+  limit?: "min" | "max";
+  /** A value assistive technology set. */
+  value?: number;
+}
+
+/** A pointer press followed until release (protocol event `track`), in the element's own points. */
+export interface TrackEvent {
+  phase: "down" | "move" | "up";
+  /** From the element's start edge (the left, or the right in a right-to-left layout) and its top. */
+  x: number;
+  y: number;
+  /** The element's size. */
+  w: number;
+  h: number;
+  /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
+  canceled: boolean;
+}
+
+/** Where an overlay goes and how it behaves (docs/overlays.md). */
+export interface OverlaySpec {
+  /** The key (`testID`) of the element it is placed against. */
+  anchor?: string;
+  /** Or a point in the window, in points. */
+  at?: [number, number];
+  /** Default: bottom. `start` and `end` follow the reading direction. */
+  side?: "top" | "bottom" | "start" | "end";
+  /** Default: start. */
+  align?: "start" | "center" | "end";
+  /** Distance from the anchor, in points. */
+  gap?: number;
+  /** Distance kept from the window's edges (default 8). */
+  margin?: number;
+  /** At most as long as the room on its side; a long list inside scrolls. */
+  fit?: boolean;
+  /** Focus moves inside and stays; what is below is inert; outside presses and Escape dismiss. */
+  modal?: boolean;
+  /** With `modal`: whether a press outside dismisses (default true). */
+  outside?: boolean;
+  /** Focus goes back to the anchor when it closes (default true). */
+  restore?: boolean;
+  /** Pointer and keyboard pass through it (a tooltip). */
+  passive?: boolean;
+}
+
+/** A zoom step (protocol event `zoom`). */
+export interface ZoomEvent {
+  /** Multiplies the current zoom: above 1 zooms in. */
+  scale: number;
+  /** Where, in the element's own points. */
+  x: number;
+  y: number;
+  /** A pinch begins, changes and ends; a wheel step is a lone `change`. */
+  phase: "begin" | "change" | "end";
+  /** It came from a wheel (Control with the wheel), not a pinch. */
+  wheel: boolean;
+}
+
+/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+export interface PressEvent {
+  type: "press";
+  target: HostNode;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+  /** The press's place in a run of quick presses by the pointer: 2 for the second press of a
+   *  double press, 3 for a triple; 1 for a single press, a key or assistive technology. */
+  count: number;
+}
+
+/** A key named in `keys`, pressed while the element or a descendant had focus. */
+export interface KeyDownEvent {
+  key: string;
+  shift: boolean;
+  /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+  cmd: boolean;
+  alt: boolean;
+  ctrl: boolean;
+  target: HostNode;
+}
+
+/** What an <icon> draws: path data on a square grid (SVG path syntax). */
+export interface Glyph {
+  /** The grid's size in units. Default 24. */
+  v?: number;
+  /** The outline, stroked with round caps and joins. */
+  o: string;
+  /** The filled twin, fill only (non-zero winding), when there is one. */
+  f?: string;
+}
+
+export interface IconProps extends BaseProps {
+  glyph: Glyph;
+  /** The outline's stroke width in grid units. Default 2. */
+  stroke?: number;
+  /** Draw the filled twin, when the glyph has one. */
+  filled?: boolean;
+}
+
+export interface InputProps extends BaseProps {
+  value?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  secure?: boolean;
+  multiline?: boolean;
+  autoFocus?: boolean;
+  onChangeText?: (text: string) => void;
+  onChange?: (e: { target: { value: string } }) => void;
+  onSubmit?: (text: string) => void;
+}
+
+/** A place in a list or scroll area: its start, its end, a template list's row by its record's
+ *  key (centred unless already in view), or that row brought into view by the smallest move
+ *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
+export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
+
+export interface ScrollProps extends BaseProps {
+  horizontal?: boolean;
+  /** Where it shows from when it is built, before its first frame is drawn. */
+  initialScroll?: ScrollPlace;
+
+  /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
+  scrollBar?: boolean;
+  /** Publish the vertical offset as a shared value for `bind`. */
+  scrollValue?: string;
+  onScroll?: (pos: { x: number; y: number }) => void;
+}
+
+export interface VListProps extends BaseProps {
+  count: number;
+  estimate: number;
+  /** Where it shows from when it is built, before its first frame is drawn (`start` or `end`). */
+  initialScroll?: ScrollPlace;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
+  onRange?: (first: number, last: number) => void;
+  /** A frame is waiting for these rows (`last` exclusive): render them now. Falls back to `onRange`. */
+  onRows?: (first: number, last: number) => void;
+}
+
+/** A list whose rows the core builds from a template; use <TemplateList> rather than this. */
+export interface TListProps extends BaseProps {
+  template: object;
+  keyField?: string;
+  items: readonly unknown[];
+  estimate: number;
+  /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
+   *  or a row by key (centred). */
+  initialScroll?: ScrollPlace;
+  /** Follows its end (a conversation, a log): opens there, and while at the end, records added
+   *  there are drawn in view in their first frame; scrolled away, it stays put. */
+  followEnd?: boolean;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
+  onRange?: (first: number, last: number) => void;
+  onRowAction?: (key: string, action: number, mods: { shift: boolean; cmd: boolean; alt: boolean; count: number }) => void;
+}
+
+/** A picture another producer draws and replaces over time (a web view's page): `source` names it. */
+export interface SurfaceProps extends BaseProps {
+  source: string;
+}
+
+export interface Intrinsics {
+  surface: SurfaceProps;
+  view: BaseProps;
+  text: BaseProps;
+  input: InputProps;
+  scroll: ScrollProps;
+  vlist: VListProps;
+  icon: IconProps;
+  tlist: TListProps;
+}

@@ -1,0 +1,112 @@
+---
+id: D62
+title: The design language: first choices
+status: decided
+date: 2026-12-15
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+specs:
+  - specs/13-app-framework.md
+---
+
+# D62: The design language: first choices
+
+The first choices for the look of the component library and the desktop: Inter and Fira Code; a warm yellow accent that users can change; no visual change on hover; short fades for popups; our own window frame with accent-coloured controls; continuous-curvature corners; and a new icon set in place of Lucide.
+
+**Status:** decided on 2026-12-15 by the owner. Several items are marked "for now" by the owner and are to be judged in the canvas (D61).
+
+## Context
+
+The design language was written down from a reference app (D60, `kit/design/`). That work left questions the reference could not answer for a native platform: it uses Apple's system fonts, which cannot be shipped on our OS; it sits in a macOS window frame; its controls change text and icon colour on hover, which the renderer cannot do cheaply; and it uses the Lucide icon set with a number of icons redrawn.
+
+## Options considered and what was chosen
+
+- **Fonts.** Inter, Geist, IBM Plex or Noto for the interface; several monospace candidates. Chosen: **Inter**, and **Fira Code with its ligatures off**, "for now".
+- **Accent.** Keep the reference's warm yellow or choose another; fixed or user-changeable. Chosen: **keep the warm yellow for now, and make the accent configurable.**
+- **Primary buttons.** The reference's primary text button is monochrome and only its primary icon button is accented. Chosen: **keep that split for now.**
+- **Motion.** Popups instant as in the reference, or animated. Chosen: **try a short fade for menus and tooltips, and add a little more motion to dialogs.**
+- **Select.** Open below the trigger, or over it at the selected item as macOS does. Chosen: **below for now, and build the macOS way as well, so both can be tried side by side in the canvas.**
+- **Window frame.** Design ours now or with the shell. Chosen: **design our own now, inspired by the macOS frame, with the window controls at the top left in the accent colour, each a step lower in brightness so the three can be told apart.**
+- **Corners.** The reference uses curvature-continuous corners in many places. Chosen: **we must support them.**
+- **Hover.** Change text and icon colour on hover as the reference does (asking for a renderer change, or re-running the view), or not. Chosen: **start with no change on hover, as macOS controls do, and see whether that is annoying.**
+- **Icons.** Keep Lucide or change. Chosen: **change; the set is to be picked by the owner from a comparison of candidates.**
+
+## Why
+
+The owner's words, by item. Fonts: "Yes for Inter. For mono let's do Fira Code with no ligatures for now." Accent: "Keep the warm yellow accent for now. But we'll make it configurable." Motion: "Let's try a short fade, and for dialogs we'll work on adding a little more motion too." Select: "Let's keep under for now, but let's try the macOS way as well so that I can try both side by side on canvas." Window frame: "Yes, let's design our own. Inspired by the macOS one, but with accent color controls at the top left, that decrease in brightness to have a difference between the 3. Careful that the reference uses curvature continuity for a lot of corners, we will need to support that." Hover: "MacOS doesn't hover states for any of their controls, so I'm tempted to follow suit. [...] Let's start with no change on hover maybe, and we'll see if it's annoying." Icons: "We will also need to find a different icon set, I don't like that lucide doesn't have any filled icons, and their inter-icon alignment is poor (which is why we ended up overriding a lot of them)."
+
+## Costs and accepted consequences
+
+- Continuous corners are a renderer feature; whether Rune has them was not known when this was decided. If it does not, it is a patch on our fork (D67).
+- No hover change removes the costliest gap between the reference look and the renderer, and departs from the reference. Rows in menus and lists still show which item the pointer is on; that is selection tracking, not a hover style.
+- A select with two placements and a configurable accent are extra work in the first components.
+- The window frame is designed before the shell exists, so it is judged in the canvas first.
+- The icon set was chosen the same day: D68.
+
+## Refinement, 2026-12-15: no entrance animation by default
+
+After using the first motion in the canvas, the owner narrowed the motion choice above: "In general, I don't want entrance animations unless really needed. I prefer frame perfect UI as the baseline." It followed their remark on a list whose rows slid up when its page opened and when a filter changed: "The opacity animation is okay, but it also moves vertically for no reason."
+
+- **What changes.** Nothing plays an entrance animation unless that motion has been judged to be needed. A screen, a list's rows, a popup: each appears complete in the frame in which it appears. The short fade for menus and tooltips and the extra motion for dialogs, chosen above to be tried, are no longer defaults: they may come back later for dropdowns, dialogs and tooltips, case by case ("We might add entrance/exit animations to dropdowns/dialogs/tooltips later. But once we already have a rock solid foundation").
+- **The order of work.** "Animations are added once we have consistent, high performance, frame perfect UI." Until the components and the canvas are exact in every frame and fast, no animation is added to them, the candidates above included; the work goes into correctness and performance first.
+- **What stays.** Motion that explains a change the user caused or must notice: a switch's thumb, a layout animation that moves only what moved, a spring that follows a finger.
+- **In the framework.** Entrance and exit motion stay available to app developers as styling choices; the rule is about our own components and apps, and about defaults: the framework never adds entrance motion an element did not ask for.
+- **Cost accepted.** Less visual softness than current desktop systems, in exchange for an interface that is exact in every frame; it fits the consistency rule for the framework (D70).
+
+## Refinement, 2026-12-15: buttons at rest, and what still moves
+
+Answers by the owner to questions the first components and their review raised.
+
+- **Icon buttons carry a standard button's background at rest.** With no hover change, a bare icon does not show that it can be pressed: "IconButtons for toolbars and such should probably have the same background as standard buttons if they have no hover. Like pre-liquid glass macOS. So we can try that. But depending on what it looks like when we start building apps, I might decide that we need both styles." Both styles are kept: the filled one is the default, the bare one stays as a variant.
+- **Borderless text buttons follow the same rule,** and both variants are kept until apps show which is needed.
+- **The window controls show their glyphs while the pointer is over them.** This is the one change on hover, as on macOS.
+- **The switch's thumb keeps its travel animation** ("the implementation is good"). It is the exception to "state changes are not animated"; other controls may get motion later.
+- **Still to be chosen by the owner, in the canvas, side by side:** the control scale (three candidates), the colour of marks on the accent (white, or a dark ink chosen for contrast), and the small size's text (12 px or 13 px).
+
+## Supersedes and superseded by
+
+Answers Q80 except for the icon set. Builds on D49 and D60. The user-experience reference is D63.
+
+## Where the detail lives
+
+- [kit/design/](../kit/design/README.md)
+- [specs/13-app-framework.md](../specs/13-app-framework.md), section 8
+
+## Refinement, 2026-12-15: one control scale, and state changes are not animated
+
+Decided by the owner, after using the first components in the canvas.
+
+- **One control scale.** "Let's also make sure that the control scale is more consistent than in [the reference app]. Let's have the same sizes for iconbutton, button, text inpout, select, etc." Every control that sits in a row with others offers the same named sizes, and at a given size they share height, corner radius, text size, icon size and padding rule, defined once. The first components had inherited the reference app's per-component sizes: four for a button, five for an icon button, three for a text input, with heights that did not all match.
+- **A press is not animated.** "Right now the pressed state is animated. Let's have it not be animated for now." The renderer's default animated every pressed style (a short spring down, a longer one on release). The framework now sets pressed and hover styles to change at once, both ways, for every element.
+- **One focus treatment.** The owner pointed out that a text input's focus looked nothing like the ring on the other controls. Every focusable component uses one focus ring, defined once.
+
+What is still open: the scale itself (how many sizes and which heights), which the owner settles from a canvas entry that lines every control up at each size.
+
+Cost accepted: components that looked right at the reference app's own sizes change size, and the size names a developer writes change before anything is released.
+
+## Refinement, 2026-12-16: the control scale is 20 / 24 / 28
+
+The owner chose the scale after seeing three candidates side by side in the canvas (22 / 26 / 32, nearest the reference app; 20 / 24 / 28, the heights measured on current macOS; 16 / 20 / 28, classic macOS): "For the sizes: let's do the macOS sizes of 20/24/28, with the 20 controls at font 12px."
+
+- Small, regular and large controls are 20, 24 and 28 pt high. Text is 12 pt at small; regular and large keep the candidate's 13 and 14 pt.
+- The same message asked for a correction: "the checkboxes and radio controls look too big at regular and large, so we need to fix that." Their boxes (16 and 18 pt in the candidate as drawn) are to be reduced, measured against the platform's own checkbox and radio at each control size.
+- The reason given is the choice of the macOS sizes; no further reason was given. It fits D63 (behaviour follows the classic macOS guidelines) and D74 (our own look, on every platform).
+- The choice is provisional. The owner, the same day: "I'm still 40% on the fence, so I might come back on this size decision." So the other two candidates stay in the code and in a comparison entry of the canvas, and changing the scale stays a one-line change.
+
+## Refinement, 2026-12-16: the sidebar, the toolbar and the window after the first prototype
+
+After using the Files prototype in the canvas, the owner asked for three changes, the last two as trials:
+
+- **Sidebar rows start with their icon,** aligned with the section titles, with no column kept for a disclosure arrow. The arrow is a button that shows while the pointer is over the row ("We can have the collapse chevron button on hover, like in [the reference app]"). This is an exception to "nothing changes on hover", limited to controls a row reveals; the button also shows while the row has keyboard focus, so it does not depend on a pointer.
+- **Toolbar controls one size up,** 28 pt, "so that they're the same size as the sidebar rows". A trial: the regular size stays in a compare entry.
+- **A unified window:** "The toolbar doesn't have a separator, the top background and sidebar background are just one background. The content section is rounded, and has a padding in all directions (small right/bottom)." A trial: the divided layout stays as a choice of the window component and in a compare entry.
+
+No reason was given beyond the wish to try them and the likeness to the reference app. The rounded content area is what makes scroll bar insets necessary (spec 13).
+- **Focus rings come from the keyboard only:** "focus rings should never appear on click (except for text inputs), they should only appear through keyboard selection", and "don't have a focus ring on the whole sidebar, only on a row". Given as rules, not trials, on the same day.
+- **The switch shows a press on its thumb only;** the track's colour is off or on and does not change while pressed. The owner asked for it the same day, after a press colour on the track was found to cut into the track's fade; a macOS switch measured in the test VM does the same.
+- **Nothing fades in when a window's content appears.** The owner saw the Files and Messages prototypes' content fade in and repeated the rule ("I said I didn't want these kind of animations for now"). It was a defect, not a choice: the first frame that shows a screen must be its settled picture, and a check on drawn frames is being added for every canvas entry.
+- **Larger window corners,** "to match macOS 27. With curvature continuity of course." The radius is to be measured on macOS 27 in the test VM and set as one token; what sits in a window's corner (the window buttons, the content card of the unified layout, a scroll bar's inset) follows from it.
+- **Motion is opt-in in the framework itself:** "Can we disable the 'default fade' behavior across the board? It should be opt-in, not opt-out." The renderer's defaults (a fade on appearing, a spring on moving) are turned off at the root; an element moves only when its style asks (spec 13).
+

@@ -1,0 +1,495 @@
+//! Our style properties as Rune builder calls.
+
+use kit_core::style::{
+    AlignItems, AlignSelf, BorderStyle, ColorValue, CornerCurve, Edge, Inherited, Insets, Justify, Length, LoopKind, Style, TextAlign, TextStyle,
+    Transition,
+};
+use kit_core::theme;
+use rune::{Anim, El, LoopSpec, Spring};
+
+pub fn color(c: kit_core::style::Color) -> rune::Color {
+    rune::Color::srgba_u8(c.r, c.g, c.b, c.a)
+}
+
+pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
+    color(c.resolve(dark))
+}
+
+/// The core's caret as the renderer's caret style: width, round ends, the share of the line box,
+/// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the
+/// system asks for no blinking or for reduced motion).
+pub fn caret_style(c: &theme::Caret) -> rune::CaretStyle {
+    let secs = std::time::Duration::from_secs_f32;
+    let b = c.blink;
+    rune::CaretStyle::new()
+        .width(c.width)
+        .radius(c.radius)
+        .extent(c.extent)
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+}
+
+pub fn spring((d, b): (f32, f32)) -> Spring {
+    Spring::new(d, b)
+}
+
+pub fn text_style(t: &TextStyle) -> rune::TextStyle {
+    let mut s = rune::TextStyle::new(t.size, t.weight);
+    if t.mono {
+        s = s.mono()
+    }
+    if t.italic {
+        s = s.italic()
+    }
+    if let Some(lh) = t.line_height {
+        s = s.lh(lh)
+    }
+    if let Some(tr) = t.tracking {
+        s = s.tracking(tr)
+    }
+    s
+}
+
+fn width(e: El, l: Length) -> El {
+    match l {
+        Length::Points(v) => e.w(v),
+        Length::Full => e.w_full(),
+        Length::Fit => e.w_fit(),
+        Length::Fraction(f) => e.w_frac(f),
+        // Auto is an element's own default; window lengths were turned into points by the core.
+        Length::Auto | Length::Window { .. } | Length::Unknown => e,
+    }
+}
+
+fn height(e: El, l: Length) -> El {
+    match l {
+        Length::Points(v) => e.h(v),
+        Length::Full => e.h_full(),
+        Length::Fit => e.h_fit(),
+        Length::Fraction(f) => e.h_frac(f),
+        Length::Auto | Length::Window { .. } | Length::Unknown => e,
+    }
+}
+
+/// Minimum and maximum sizes: points or fractions of the parent (the core has turned
+/// window-relative lengths into points; the compiler rejects the others). Auto is no limit.
+fn bound(e: El, l: Length, pts: fn(El, f32) -> El, frac: fn(El, f32) -> El) -> El {
+    match l {
+        Length::Points(v) => pts(e, v),
+        Length::Fraction(f) => frac(e, f),
+        Length::Full => frac(e, 1.0),
+        Length::Auto | Length::Fit | Length::Window { .. } | Length::Unknown => e,
+    }
+}
+
+/// Out of flow at the given edges: Rune's `absolute` for the common left-top case, its pins
+/// otherwise (points first, then the fractional edges).
+fn place(e: El, a: &Insets) -> El {
+    if a.in_flow {
+        return e;
+    }
+    if let Some([l, t]) = a.left_top() {
+        return e.absolute(l, t);
+    }
+    let pt = |x: Option<Edge>| match x {
+        Some(Edge::Points(v)) => Some(v),
+        _ => None,
+    };
+    let mut e = e.pin(pt(a.left), pt(a.top), pt(a.right), pt(a.bottom));
+    if let Some(Edge::Fraction(f)) = a.left {
+        e = e.left_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.top {
+        e = e.top_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.right {
+        e = e.right_frac(f)
+    }
+    if let Some(Edge::Fraction(f)) = a.bottom {
+        e = e.bottom_frac(f)
+    }
+    e
+}
+
+pub(crate) fn transition(t: Transition) -> Option<rune::Transition> {
+    Some(match t {
+        Transition::Fade => rune::Transition::opacity(),
+        Transition::Scale => rune::Transition::scale(0.85),
+        Transition::SlideUp => rune::Transition::offset(0.0, 16.0),
+        Transition::SlideDown => rune::Transition::offset(0.0, -16.0),
+        Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
+        Transition::SlideRight => rune::Transition::offset(-24.0, 0.0),
+        Transition::Push => rune::Transition::push(rune::Edge::Trailing),
+        Transition::Blur => rune::Transition::blur(8.0),
+        Transition::Unknown => return None,
+    })
+}
+
+/// Applies a resolved style (no conditional parts left except interaction states).
+/// The shade that, drawn over `rest`, gives `pressed`, composited in sRGB-encoded values as the
+/// renderer blends. Exact when the rest is translucent and the press more opaque (fill-4 to
+/// fill-5: the same colour at a higher alpha); for two opaque colours, black (or white, for a
+/// lighter press) at some alpha, within a level or two when the press is a darker shade of the
+/// rest (the accent to accent-active). `None` when no shade gives it (another hue, or a more
+/// transparent press): the press then replaces the fill.
+pub fn press_shade(rest: kit_core::style::Color, pressed: kit_core::style::Color) -> Option<kit_core::style::Color> {
+    let f = |v: u8| f32::from(v) / 255.0;
+    let (r, p) = ([f(rest.r), f(rest.g), f(rest.b)], [f(pressed.r), f(pressed.g), f(pressed.b)]);
+    let (ra, pa) = (f(rest.a), f(pressed.a));
+    let lum = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let (alpha, shade) = if rest.a == 255 && pressed.a == 255 {
+        // Opaque: black (or white) over the rest, p = k a + r (1 - a) on each channel, a by
+        // least squares over the channels.
+        let k = if lum(p) <= lum(r) { 0.0 } else { 1.0 };
+        let (num, den) = (0..3).fold((0.0, 0.0), |(n, d), i| (n + (r[i] - p[i]) * (r[i] - k), d + (r[i] - k) * (r[i] - k)));
+        if den <= 1e-6 {
+            return None;
+        }
+        (num / den, [k; 3])
+    } else if pa > ra {
+        // Translucent: the alphas fix the shade's, pa = a + ra (1 - a), and the colours its
+        // colour, p pa = c a + r ra (1 - a).
+        let a = (pa - ra) / (1.0 - ra);
+        (a, [0, 1, 2].map(|i| ((p[i] * pa - r[i] * ra * (1.0 - a)) / a).clamp(0.0, 1.0)))
+    } else {
+        return None;
+    };
+    if !(alpha > 0.0 && alpha <= 1.0) {
+        return None;
+    }
+    // What the shade gives, against what was asked (premultiplied, sRGB-encoded).
+    let out_a = alpha + ra * (1.0 - alpha);
+    let off = (0..3).map(|i| (shade[i] * alpha + r[i] * ra * (1.0 - alpha) - p[i] * pa).abs()).fold((out_a - pa).abs(), f32::max);
+    if off > 3.0 / 255.0 {
+        return None;
+    }
+    let [sr, sg, sb] = shade.map(|v| (v * 255.0).round() as u8);
+    Some(kit_core::style::Color { r: sr, g: sg, b: sb, a: (alpha * 255.0).round() as u8 })
+}
+
+pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
+    // Layout
+    if let Some(w) = s.w {
+        e = width(e, w)
+    }
+    if let Some(h) = s.h {
+        e = height(e, h)
+    }
+    if let Some(v) = s.min_w {
+        e = bound(e, v, El::min_w, El::min_w_frac)
+    }
+    if let Some(v) = s.max_w {
+        e = bound(e, v, El::max_w, El::max_w_frac)
+    }
+    if let Some(v) = s.min_h {
+        e = bound(e, v, El::min_h, El::min_h_frac)
+    }
+    if let Some(v) = s.max_h {
+        e = bound(e, v, El::max_h, El::max_h_frac)
+    }
+    if let Some(v) = s.grow {
+        e = e.grow(v)
+    }
+    if let Some(v) = s.shrink {
+        e = e.shrink_by(v)
+    }
+    if let Some(v) = s.aspect {
+        e = e.aspect_ratio(v)
+    }
+    if let Some(v) = s.pt {
+        e = e.pt(v)
+    }
+    if let Some(v) = s.pr {
+        e = e.pr(v)
+    }
+    if let Some(v) = s.pb {
+        e = e.pb(v)
+    }
+    if let Some(v) = s.pl {
+        e = e.pl(v)
+    }
+    if let Some(v) = s.mt {
+        e = e.mt(v)
+    }
+    if let Some(v) = s.mr {
+        e = e.mr(v)
+    }
+    if let Some(v) = s.mb {
+        e = e.mb(v)
+    }
+    if let Some(v) = s.ml {
+        e = e.ml(v)
+    }
+    if let Some(v) = s.gap {
+        e = e.gap(v)
+    }
+    if s.wrap == Some(true) {
+        e = e.flex_wrap()
+    }
+    if let Some(a) = s.items {
+        e = match a {
+            AlignItems::Start => e.items_start(),
+            AlignItems::Center => e.items_center(),
+            AlignItems::End => e.items_end(),
+            AlignItems::Baseline => e.items_baseline(),
+            AlignItems::Stretch => e.items_stretch(),
+        };
+    }
+    if let Some(j) = s.justify {
+        e = match j {
+            Justify::Center => e.justify_center(),
+            Justify::End => e.justify_end(),
+            Justify::Between => e.justify_between(),
+            Justify::Around => e.justify_around(),
+            Justify::Evenly => e.justify_evenly(),
+            Justify::Start => e.justify_start(),
+        };
+    }
+    if let Some(a) = s.self_ {
+        e = match a {
+            AlignSelf::Start => e.self_start(),
+            AlignSelf::Center => e.self_center(),
+            AlignSelf::End => e.self_end(),
+            AlignSelf::Baseline => e.self_baseline(),
+            AlignSelf::Stretch => e.self_stretch(),
+            AlignSelf::Auto => e.self_auto(),
+        };
+    }
+    if let Some(a) = &s.abs {
+        e = place(e, a)
+    }
+    if s.hidden == Some(true) {
+        e = e.hidden(true)
+    }
+    // Paint
+    if let Some(c) = &s.fill {
+        e = e.fill(cv(c, dark))
+    }
+    // An empty gradient is `bg-none`: no image.
+    if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
+        let stops: Vec<(f32, rune::Color)> = g.stops.iter().map(|(p, c)| (*p, cv(c, dark))).collect();
+        e = e.linear_gradient(g.angle, stops);
+    }
+    if let Some(c) = s.corners {
+        e = e.corners(c)
+    } else if let Some(r) = s.radius {
+        e = e.radius(r)
+    }
+    if s.curve == Some(CornerCurve::Continuous) {
+        e = e.continuous_corners()
+    }
+    let border_color = || color(s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark)));
+    let mut widest = 0.0f32;
+    if let Some(w) = s.bws {
+        widest = w.iter().copied().fold(0.0, f32::max);
+        if widest > 0.0 {
+            e = e.border_sides(w, border_color())
+        }
+    } else if let Some(w) = s.bw.filter(|w| *w > 0.0) {
+        widest = w;
+        e = e.border(w, border_color());
+    }
+    // A border takes room in layout, as a CSS border does (the core's styles mean what the
+    // classes mean on the web): padding and content lie inside it. Rune's border alone draws
+    // over the padding, which put a bordered field's text one border width too high.
+    if widest > 0.0 {
+        e = e.border_layout()
+    }
+    if s.bstyle == Some(BorderStyle::Dashed) && widest > 0.0 {
+        e = e.border_dash(3.0 * widest, 3.0 * widest)
+    }
+    if let Some(o) = s.opacity {
+        e = e.opacity(o)
+    }
+    for sh in s.shadow.iter().flatten() {
+        e = e.box_shadow(rune::Shadow { x: sh.x, y: sh.y, blur: sh.blur, spread: sh.spread, color: cv(&sh.color, dark), inset: sh.inset })
+    }
+    if let Some(b) = s.blur {
+        e = e.blur(b)
+    }
+    if let Some(b) = s.bblur {
+        e = e.backdrop_blur(b)
+    }
+    if let Some(r) = s.rot {
+        e = e.rotate(r.to_radians())
+    }
+    if let Some(k) = s.scale {
+        e = e.scale(k)
+    }
+    if let Some([x, y]) = s.off {
+        e = e.offset(x, y)
+    }
+    if s.clip == Some(true) {
+        e = e.clip_rounded(s.radius.unwrap_or(0.0))
+    }
+    // A ring outside a focus state draws as a border (Rune has no outside ring at rest).
+    if let Some(r) = &s.ring
+        && s.bw.is_none()
+        && s.bws.is_none()
+    {
+        e = e.border(r.0, cv(&r.2, dark))
+    }
+    // Motion: springs, transitions, enters and exits are in motion.rs (kit_core::motion).
+    if let Some(l) = &s.loop_ {
+        let spec = match l.kind {
+            LoopKind::Spin => LoopSpec::rotation(l.period),
+            LoopKind::Pulse => LoopSpec::opacity(l.period, 0.0, 0.5, 1.0),
+            LoopKind::Ping => LoopSpec::scale(l.period, 0.0, 1.0, 1.25),
+            // Rune's slide travel is in fractions of the element's own size, as ours is.
+            LoopKind::Bounce => LoopSpec::slide(l.period, [0.0, 0.0], [0.0, -0.25]),
+            LoopKind::Slide => LoopSpec::slide(l.period, [0.0, 0.0], l.to.unwrap_or([0.5, 0.0])),
+        };
+        e = e.looping(spec);
+    }
+    if s.group == Some(true) {
+        e = e.hover_group()
+    }
+    // Interaction states: Rune paints them without a view run.
+    if let Some(h) = &s.hover {
+        if let Some(c) = &h.fill {
+            e = e.hover_fill(cv(c, dark))
+        }
+        if let Some(c) = &h.bc {
+            e = e.hover_border(cv(c, dark))
+        }
+        if let Some(k) = h.scale {
+            e = e.hover_scale(k)
+        }
+        // At once, both ways. Rune's own default fades a hover out over 0.1 s.
+        e = e.hover_motion(Anim::INSTANT, Anim::INSTANT);
+    }
+    if let Some(p) = &s.press {
+        // A press lands and lifts in the frame it happens in (kit/design: nothing animates
+        // unless the element asks). Rune's own default is a 0.1 s spring down and a longer one
+        // up, and a pop on release for scale and offset.
+        e = e.press_motion(Anim::INSTANT, Anim::INSTANT);
+        if let Some(c) = &p.fill {
+            // A fill that fades (a motion style, such as the switch's track) takes its press as a
+            // shade over whatever it shows: the renderer moves the shade with the fill, so a press
+            // during a fade darkens the colour on screen by the rung of that moment. A
+            // replacement colour would show the pressed colour of the state the fade is heading
+            // to, a jump across the whole fade (a switch clicked back mid-fade).
+            let shade = s.motion.filter(|m| m.duration > 0.0).and(s.fill.as_ref()).and_then(|r| press_shade(r.resolve(dark), c.resolve(dark)));
+            e = match shade {
+                Some(o) => e.press(color(o)),
+                None => e.press_fill(cv(c, dark)),
+            }
+        }
+        if let Some(c) = &p.bc {
+            e = e.press_border(cv(c, dark))
+        }
+        if let Some(k) = p.scale {
+            e = e.press_scale(k)
+        }
+        if let Some(c) = &p.color {
+            e = e.press_color(cv(c, dark))
+        }
+        if let Some([x, y]) = p.off {
+            e = e.press_offset(x, y)
+        }
+    }
+    if let Some(f) = &s.focus {
+        if let Some(c) = &f.fill {
+            e = e.focus_fill(cv(c, dark))
+        }
+        if let Some(c) = &f.bc {
+            e = e.focus_border(cv(c, dark))
+        }
+        // `focus`: the ring shows however focus arrived.
+        if let Some(r) = &f.ring {
+            e = e.focus_ring(r.0, r.1, cv(&r.2, dark)).focus_ring_always()
+        }
+    }
+    // `focus_visible`: Rune's focus ring shows for keyboard focus only, which is the meaning.
+    if let Some(f) = &s.focus_visible
+        && let Some(r) = &f.ring
+    {
+        e = e.focus_ring(r.0, r.1, cv(&r.2, dark))
+    }
+    e
+}
+
+/// Text properties that do not inherit, and the inherited colour and alignment.
+pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
+    let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
+    e = e.color(color(c));
+    if let Some(a) = inh.align {
+        e = e.align(match a {
+            TextAlign::Center => rune::Align::Center,
+            TextAlign::End => rune::Align::End,
+            TextAlign::Start => rune::Align::Start,
+        });
+    }
+    // One line with an ellipsis; the clip to the box comes with `clip`, which `truncate` sets.
+    if s.truncate == Some(true) {
+        e = e.truncate()
+    }
+    // OpenType features, in one call (a second would replace the first).
+    let mut feats: Vec<([u8; 4], u16)> = Vec::new();
+    if inh.liga == Some(false) {
+        feats.extend([(*b"liga", 0), (*b"calt", 0)]);
+    }
+    if inh.tabular == Some(true) {
+        feats.push((*b"tnum", 1));
+    }
+    if !feats.is_empty() {
+        e = e.font_features(feats)
+    }
+    if s.wrap_text == Some(true) {
+        e = e.wrap()
+    }
+    if let Some(n) = s.lines.filter(|n| *n > 0) {
+        e = e.wrap().max_lines(n)
+    }
+    if s.select == Some(true) {
+        e = e.selectable(true)
+    }
+    e
+}
+
+#[cfg(test)]
+mod tests {
+    use super::press_shade;
+    use kit_core::style::Color;
+
+    const fn c(r: u8, g: u8, b: u8, a: u8) -> Color {
+        Color { r, g, b, a }
+    }
+
+    /// The shade over the rest colour, as the renderer blends (sRGB-encoded, premultiplied).
+    fn over(o: Color, r: Color) -> [f32; 4] {
+        let f = |v: u8| f32::from(v) / 255.0;
+        let (oa, ra) = (f(o.a), f(r.a));
+        let a = oa + ra * (1.0 - oa);
+        let ch = |x: u8, y: u8| (f(x) * oa + f(y) * ra * (1.0 - oa)) / a;
+        [ch(o.r, r.r), ch(o.g, r.g), ch(o.b, r.b), a]
+    }
+
+    /// The shade gives the wanted colour, both drawn over white, within `levels` of 255.
+    fn near(o: Color, rest: Color, want: Color, levels: f32) -> bool {
+        let f = |v: u8| f32::from(v) / 255.0;
+        let on_white = |c: [f32; 4]| [0, 1, 2].map(|i| (c[i] * c[3] + (1.0 - c[3])) * 255.0);
+        let w = on_white([f(want.r), f(want.g), f(want.b), f(want.a)]);
+        on_white(over(o, rest)).iter().zip(w).all(|(a, b)| (a - b).abs() <= levels)
+    }
+
+    #[test]
+    fn the_switch_tracks_press_shades_give_their_pressed_tokens() {
+        // Light and dark: fill-4 to fill-5, the accent to accent-active (kit/design/theme.css).
+        let pairs = [
+            (c(0, 0, 0, 38), c(0, 0, 0, 56)),
+            (c(255, 255, 255, 56), c(255, 255, 255, 77)),
+            (c(0xf0, 0xb1, 0, 255), c(0x95, 0x6c, 0, 255)),
+            (c(0xd0, 0x87, 0, 255), c(0x80, 0x51, 0, 255)),
+        ];
+        for (rest, pressed) in pairs {
+            let o = press_shade(rest, pressed).expect("a shade");
+            assert!(near(o, rest, pressed, 2.0), "{rest:?} -> {pressed:?}: {o:?} gives {:?}", over(o, rest));
+        }
+    }
+
+    #[test]
+    fn a_press_of_another_hue_or_more_transparent_has_no_shade() {
+        assert_eq!(press_shade(c(0xf0, 0xb1, 0, 255), c(0, 0x80, 0xff, 255)), None);
+        assert_eq!(press_shade(c(0, 0, 0, 56), c(0, 0, 0, 38)), None);
+    }
+}

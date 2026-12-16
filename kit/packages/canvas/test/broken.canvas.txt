@@ -1,0 +1,11 @@
+// A fixture for the conformance check: copied to a temporary folder as broken.canvas.tsx, it
+// must make `kit-canvas snapshot` fail while the other entry still renders. (Kept as .txt so the
+// canvas does not show it when pointed at kit/.)
+import { entry } from "@rouge-kit/canvas";
+
+function Throws(): never {
+  throw new Error("this entry throws on purpose");
+}
+
+export const Fine = entry("Fine", () => <text className="text-sm text-primary">Still drawn</text>, { group: "Broken", size: "popup" });
+export const Broken = entry("Throws", () => <Throws />, { group: "Broken", size: "popup" });

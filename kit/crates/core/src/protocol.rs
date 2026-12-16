@@ -1,0 +1,471 @@
+//! The protocol between an interface (the React renderer now, the Rust interface later) and the
+//! core: operations in batches, events back, and synchronous requests. These are the Rust types;
+//! their encoding is JSON, as documented in `docs/protocol.md`.
+//!
+//! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
+//! draws never parses anything.
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::NodeId;
+use crate::styles::StyleTable;
+
+/// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
+/// text instance).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    View,
+    Text,
+    Input,
+    Scroll,
+    VList,
+    /// A list whose rows the core builds from a template and records (`docs/lists.md`).
+    TList,
+    Raw,
+    /// Pictures from outside the tree (`source` names them): [`crate::surface`].
+    Surface,
+    /// A glyph drawn from path data ([`crate::props::Glyph`]), sized and coloured by its style.
+    Icon,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Kind> {
+        Some(match s {
+            "view" => Kind::View,
+            "text" => Kind::Text,
+            "input" => Kind::Input,
+            "scroll" => Kind::Scroll,
+            "vlist" => Kind::VList,
+            "tlist" => Kind::TList,
+            "raw" => Kind::Raw,
+            "surface" => Kind::Surface,
+            "icon" => Kind::Icon,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::View => "view",
+            Kind::Text => "text",
+            Kind::Input => "input",
+            Kind::Scroll => "scroll",
+            Kind::VList => "vlist",
+            Kind::TList => "tlist",
+            Kind::Raw => "raw",
+            Kind::Surface => "surface",
+            Kind::Icon => "icon",
+        }
+    }
+}
+
+/// One operation. Props travel as a JSON object and are decoded into [`crate::props::Props`] by
+/// the tree, so a patch can name only the props that changed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    /// Create a detached node.
+    Create { id: NodeId, kind: Kind, props: Map<String, Value> },
+    /// Change props; a `null` value removes the prop.
+    Patch { id: NodeId, changes: Map<String, Value> },
+    /// Set a raw text node's text.
+    Text { id: NodeId, text: String },
+    /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
+    Value { id: NodeId, value: String, ack: u64 },
+    /// Insert or move `child` into `parent` before `before` (`0` appends). Parent `0` is the root.
+    Insert { parent: NodeId, child: NodeId, before: NodeId },
+    /// Remove `child` from `parent` and delete its subtree.
+    Remove { parent: NodeId, child: NodeId },
+    /// Move keyboard focus to a node.
+    Focus { id: NodeId },
+    /// Clear keyboard focus.
+    Blur,
+    /// Scroll a scroll area to an offset in points.
+    ScrollTo { id: NodeId, x: f32, y: f32 },
+    /// Show a place in a list or scroll area (its start, its end, a template list's row), at
+    /// once, in the frame that draws this batch.
+    Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Replace `delete` records of a template list from `start` with `records` (a splice).
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
+}
+
+/// One commit: the operations an interface sends together, applied before the next frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Batch {
+    pub seq: u64,
+    /// Ask for a [`Event::Presented`] once the frame containing this batch is on screen.
+    pub notify: bool,
+    /// The changes in this batch move as each element's motion asks ([`crate::motion`]):
+    /// transitions, springs, enters and exits play. Without it the batch lands at once, as an
+    /// app's first render or a hot reload should.
+    pub animate: bool,
+    pub ops: Vec<Op>,
+    /// This batch answers the [`Event::Rows`] request with this number (and every earlier one):
+    /// the rows it asked for are in this batch or in an earlier one. Sent even when the batch has
+    /// no ops, so a frame waiting for rows learns that nothing more is coming.
+    pub answers: Option<u64>,
+    /// Diagnostics: timings the interface measured for this commit (`docs/lists.md`). Not part
+    /// of what is drawn; a backend may record it or ignore it.
+    pub trace: Option<Value>,
+}
+
+/// Which events a node's client listens for (the `ev` prop), as bits.
+pub mod listen {
+    pub const PRESS: u32 = 1;
+    pub const INPUT: u32 = 2;
+    pub const SUBMIT: u32 = 4;
+    pub const FOCUS: u32 = 8;
+    pub const HOVER: u32 = 16;
+    pub const SCROLL: u32 = 32;
+    pub const DOUBLE_PRESS: u32 = 64;
+    /// Publish the drawn rectangle (same as the `measure` prop).
+    pub const MEASURE: u32 = 128;
+    /// Zoom gestures over the node ([`super::Event::Zoom`]).
+    pub const ZOOM: u32 = 256;
+    /// The keys named in the `keys` prop, while the element or a descendant has focus.
+    pub const KEY: u32 = 512;
+    /// An overlay asks to close ([`super::Event::Dismiss`]).
+    pub const DISMISS: u32 = 1024;
+    /// A secondary press (right-click, Control-click) over the node ([`super::Event::Context`]).
+    pub const CONTEXT: u32 = 2048;
+    /// A range control's keyboard and assistive technology ([`super::Event::Adjust`]); the node
+    /// becomes focusable and takes the slider role unless it has another.
+    pub const ADJUST: u32 = 4096;
+    /// The pointer pressed on the node, followed until release ([`super::Event::Track`]).
+    pub const TRACK: u32 = 8192;
+    /// The pointer moving over the node ([`super::Event::Pointer`]).
+    pub const POINTER: u32 = 16384;
+}
+
+fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
+    let v = a.get(i).unwrap_or(&Value::Null);
+    v.as_u64().map(|n| n as NodeId).ok_or_else(|| format!("expected an id, got {v}"))
+}
+
+fn str_at(a: &[Value], i: usize) -> String {
+    a.get(i).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn obj_at(a: &[Value], i: usize) -> Map<String, Value> {
+    match a.get(i) {
+        Some(Value::Object(m)) => m.clone(),
+        _ => Map::new(),
+    }
+}
+
+fn f32_at(a: &[Value], i: usize) -> f32 {
+    a.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
+fn u64_at(a: &[Value], i: usize) -> u64 {
+    a.get(i).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Decodes one batch (`{"seq": N, "notify": bool, "animate": bool, "ops": [...]}`) that uses no
+/// shared styles from earlier batches (tests and tools).
+pub fn decode_batch(s: &str) -> Result<Batch, String> {
+    decode_batch_with(&mut StyleTable::default(), s)
+}
+
+/// Decodes one batch of an interface whose shared styles and glyphs are in `styles`: its `st` and
+/// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
+/// they name ([`crate::styles`]).
+pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
+    let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
+    let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
+    let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
+    let answers = v.get("answers").and_then(Value::as_u64);
+    let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
+    let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
+    let mut ops = Vec::with_capacity(list.len());
+    for op in list {
+        let a = op.as_array().ok_or("op is not an array")?;
+        let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
+        ops.push(match tag {
+            "st" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("st: expected a style id")?;
+                styles.define(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
+            "gl" => {
+                let id = a.get(1).and_then(Value::as_u64).ok_or("gl: expected a glyph id")?;
+                styles.define_glyph(id, a.get(2).cloned().unwrap_or(Value::Null));
+                continue;
+            }
+            "c" => {
+                let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
+                let mut props = obj_at(a, 3);
+                styles.expand(&mut props)?;
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props }
+            }
+            "u" => {
+                let mut changes = obj_at(a, 2);
+                styles.expand(&mut changes)?;
+                Op::Patch { id: id_at(a, 1)?, changes }
+            }
+            "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
+            "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
+            "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
+            "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "f" => Op::Focus { id: id_at(a, 1)? },
+            "b" => Op::Blur,
+            "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
+            "sh" => Op::Show {
+                id: id_at(a, 1)?,
+                place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+            },
+            "rd" => Op::Records {
+                id: id_at(a, 1)?,
+                start: u64_at(a, 2) as usize,
+                delete: u64_at(a, 3) as usize,
+                records: match a.get(4) {
+                    Some(Value::Array(r)) => r.clone(),
+                    _ => return Err("rd: records must be an array".into()),
+                },
+            },
+            t => return Err(format!("unknown op {t}")),
+        });
+    }
+    Ok(Batch { seq, notify, animate, ops, answers, trace })
+}
+
+/// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
+/// interface will apply ops in process. Used by tests and tools.
+pub fn encode_batch(b: &Batch) -> String {
+    use serde_json::json;
+    let ops: Vec<Value> = b
+        .ops
+        .iter()
+        .map(|op| match op {
+            Op::Create { id, kind, props } => json!(["c", id, kind.name(), props]),
+            Op::Patch { id, changes } => json!(["u", id, changes]),
+            Op::Text { id, text } => json!(["t", id, text]),
+            Op::Value { id, value, ack } => json!(["v", id, value, ack]),
+            Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
+            Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Focus { id } => json!(["f", id]),
+            Op::Blur => json!(["b"]),
+            Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
+            Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
+        })
+        .collect();
+    let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
+    if let Some(a) = b.answers {
+        v["answers"] = json!(a);
+    }
+    if let Some(t) = &b.trace {
+        v["trace"] = t.clone();
+    }
+    v.to_string()
+}
+
+/// The modifier keys held during a press, and which press of a run it is. Each modifier is sent
+/// only when held. `cmd` is the platform's shortcut modifier (Command on macOS, Control
+/// elsewhere). `count` is the press's place in a run of quick presses by the pointer (2 for the
+/// second press of a double press, 3 for a triple), sent only when above 1, counted against the
+/// platform's double-press interval.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PressMods {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cmd: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+    #[serde(skip_serializing_if = "single")]
+    pub count: u32,
+}
+
+fn single(n: &u32) -> bool {
+    *n <= 1
+}
+
+/// What the core reports back to the interface.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "t")]
+pub enum Event {
+    /// `mods`: the modifier keys held, for a press by the pointer (Shift-click extends a list's
+    /// selection, the shortcut modifier toggles a row); none for a key or assistive technology.
+    #[serde(rename = "press")]
+    Press {
+        id: NodeId,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
+    #[serde(rename = "dpress")]
+    DoublePress { id: NodeId },
+    /// The user edited a text input. `seq` counts the user's edits of this field.
+    #[serde(rename = "input")]
+    Input { id: NodeId, v: String, seq: u64 },
+    #[serde(rename = "submit")]
+    Submit { id: NodeId, v: String, seq: u64 },
+    #[serde(rename = "focus")]
+    Focus { id: NodeId, on: bool },
+    #[serde(rename = "hover")]
+    Hover { id: NodeId, on: bool },
+    #[serde(rename = "scroll")]
+    Scroll { id: NodeId, x: f32, y: f32 },
+    /// The user asked to zoom over a node listening for it ([`listen::ZOOM`]): a pinch on a
+    /// trackpad or touchscreen, or the platform's zoom on a wheel (Control with the wheel).
+    /// `scale` multiplies the current zoom (above 1 zooms in); `x`, `y` are where, in the node's
+    /// own points; `phase` is `begin`, `change` or `end` (a wheel step is a lone `change`);
+    /// `wheel` says it came from a wheel rather than a pinch.
+    #[serde(rename = "zoom")]
+    Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
+    /// The rows a virtual list shows, from `first` up to `last` (exclusive).
+    #[serde(rename = "range")]
+    Range { id: NodeId, first: usize, last: usize },
+    /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
+    /// for them (D70: no frame shows an empty slot that should have content). The interface
+    /// renders rows `first` up to `last` (exclusive) at once, ahead of other work, and marks the
+    /// batch that brings them with `answers: req`.
+    #[serde(rename = "rows")]
+    Rows { id: NodeId, first: usize, last: usize, req: u64 },
+    /// A row of a template list was acted on: `key` is its record's key, `action` the number the
+    /// template gave the handler (`docs/lists.md`).
+    #[serde(rename = "row")]
+    Row {
+        id: NodeId,
+        key: String,
+        action: u32,
+        #[serde(flatten)]
+        mods: PressMods,
+    },
+    /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
+    #[serde(rename = "presented")]
+    Presented { seq: u64, ms: f64 },
+    #[serde(rename = "error")]
+    Error { message: String },
+    /// A key that no focused element used (a window-level shortcut). `key` is the character
+    /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
+    /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
+    /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
+    /// on macOS, Control elsewhere).
+    #[serde(rename = "key")]
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
+    /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
+    #[serde(rename = "keydown")]
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    /// The window closed.
+    #[serde(rename = "closed")]
+    Closed,
+    /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
+    /// removing it; nothing closes by itself.
+    #[serde(rename = "dismiss")]
+    Dismiss { id: NodeId },
+    /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
+    /// context menu opens.
+    #[serde(rename = "context")]
+    Context { id: NodeId, x: f32, y: f32 },
+    /// A range control (a node listening for [`listen::ADJUST`]) asked to change its value. One
+    /// of: `step`, a number of the control's steps (the arrow keys move by 1 and the Page keys by
+    /// 10, increasing toward the end of the reading direction, and assistive technology's
+    /// increment and decrement by 1); `limit`, `min` or `max` (Home and End); `value`, a value
+    /// assistive technology set. The client moves, snaps and clamps the value.
+    #[serde(rename = "adjust")]
+    Adjust {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        step: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        limit: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<f64>,
+    },
+    /// The pointer pressed on a node listening for [`listen::TRACK`], and is followed until it is
+    /// released: `phase` is `down`, `move` or `up`; `x`, `y` are where, in the node's own points
+    /// from its start edge (the left, or the right in a right-to-left layout) and its top; `w`,
+    /// `h` its size; on `up`, `canceled` says the gesture was taken away (Escape, the window
+    /// lost focus) and whatever it moved should go back.
+    #[serde(rename = "track")]
+    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, canceled: bool },
+    /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
+    /// points (a menu following the pointer toward its open submenu).
+    #[serde(rename = "pointer")]
+    Pointer { id: NodeId, x: f32, y: f32 },
+}
+
+impl Event {
+    pub fn encode(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| "{\"t\":\"error\",\"message\":\"unencodable event\"}".into())
+    }
+}
+
+/// Synchronous reads of what the drawing thread publishes, answered without a round trip
+/// through the event queue.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// Counters: batches, ops, view runs and their time.
+    Stats,
+    /// The drawn rectangle of a node with the `measure` prop: `[x, y, width, height]` or null.
+    Rect { id: NodeId },
+    /// A scroll area's offset `[x, y]`, or null.
+    Scroll { id: NodeId },
+    /// A named shared value (a scroll offset or a drag), or null.
+    Value { name: String },
+    /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
+    Appearance { dark: Option<bool> },
+    /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
+    Marks,
+    /// Measurements: whose trackpad scrolling the window uses from now on, to compare them under
+    /// the same hands: `{"op":"scrolling","mode":"own"|"system-glide"|"platform"}` (or the
+    /// older `"platform": true`, the platform's).
+    Scrolling { mode: ScrollingMode },
+}
+
+/// Whose trackpad scrolling a window uses (`Request::Scrolling`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollingMode {
+    /// Ours: the glide after the fingers lift and the stretch and return at the ends are
+    /// computed from the finger deltas; the platform's momentum events are ignored.
+    #[default]
+    Own,
+    /// The platform's glide with our ends: its momentum events move the content after the
+    /// fingers lift (on macOS, AppKit's), and where that glide reaches an end it becomes our
+    /// stretch and return; the rest of the platform's momentum is ignored. The fingers drag and
+    /// stretch as in ours.
+    SystemGlide,
+    /// The platform's: its momentum moves the content and stops dead at the ends (on macOS);
+    /// no stretch.
+    Platform,
+}
+
+impl ScrollingMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            ScrollingMode::Own => "own",
+            ScrollingMode::SystemGlide => "system-glide",
+            ScrollingMode::Platform => "platform",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ScrollingMode> {
+        [ScrollingMode::Own, ScrollingMode::SystemGlide, ScrollingMode::Platform].into_iter().find(|m| m.name() == s)
+    }
+}
+
+impl Request {
+    pub fn decode(s: &str) -> Result<Request, String> {
+        let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let id = v.get("id").and_then(Value::as_u64).unwrap_or(0) as NodeId;
+        Ok(match v.get("op").and_then(Value::as_str).unwrap_or("") {
+            "stats" => Request::Stats,
+            "rect" => Request::Rect { id },
+            "scroll" => Request::Scroll { id },
+            "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
+            "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "marks" => Request::Marks,
+            "scrolling" => Request::Scrolling {
+                mode: match v.get("mode").and_then(Value::as_str) {
+                    Some(m) => ScrollingMode::parse(m).ok_or_else(|| format!("unknown scrolling mode {m}"))?,
+                    None if v.get("platform").and_then(Value::as_bool) == Some(true) => ScrollingMode::Platform,
+                    None => ScrollingMode::Own,
+                },
+            },
+            o => return Err(format!("unknown request {o}")),
+        })
+    }
+}

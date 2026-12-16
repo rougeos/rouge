@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Builds what is stale for running the canvas natively on macOS, in place on this checkout:
+#   - the JavaScript workspace: `npm ci` when package-lock.json changed since the last install;
+#   - the fonts (Inter, Fira Code): fetched once, if missing;
+#   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
+# Everything it downloads or builds goes under the main checkout's build/ (dev/mac-env.sh).
+#   kit/apps/canvas/dev/build-mac
+set -euo pipefail
+source "$(dirname "$0")/mac-env.sh"
+cd "$KIT"
+# One build-and-copy at a time per target folder: the worktrees share release/, and another
+# worktree's build could replace the library between this build and its copy.
+if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
+  mkdir -p "$CARGO_TARGET_DIR"
+  export KIT_ADDON_LOCKED=1
+  # By its full path: mac-env.sh may have changed the working folder since this script was named.
+  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$CANVAS_DEV/build-mac" "$@"
+fi
+
+stamp=node_modules/.lock-hash-darwin
+want=$(shasum -a 256 package-lock.json | cut -c1-64)
+if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]]; then
+  mlog "npm ci (the lock file changed, or first run)"
+  npm ci --no-audit --no-fund --loglevel=error
+  echo "$want" > "$stamp"
+fi
+
+if [[ ! -f fonts/files/.complete ]]; then
+  mlog "fetching the fonts"
+  fonts/fetch.sh >/dev/null || mlog "fonts not fetched; the canvas falls back to the renderer's default fonts"
+fi
+
+t0=$(date +%s)
+mlog "building the native module (cargo skips it when nothing changed)"
+if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
+  # A local checkout of the renderer fork instead of the pinned revision (to try a renderer
+  # change before it is pinned): patched in for this build only; Cargo.lock is put back after.
+  mlog "renderer from $KIT_RUNE_PATCH (not the pinned revision)"
+  u='patch."https://github.com/rougeos/rune"'
+  args=(--config "$u.rune.path=\"$KIT_RUNE_PATCH/crates/rune\"")
+  for c in wgpu wgpu-hal naga winit sctk-adwaita parley_engine; do
+    args+=(--config "$u.$c.path=\"$KIT_RUNE_PATCH/vendor/$c\"")
+  done
+  # Kept per build (worktrees share KIT_MAC_BUILD), and put back even if the build is stopped.
+  pinned=$(mktemp "$TMPDIR/Cargo.lock.XXXXXX")
+  cp Cargo.lock "$pinned"
+  trap 'cp "$pinned" Cargo.lock; rm -f "$pinned"' EXIT
+  status=0
+  cargo build --release -p kit-node-host "${args[@]}" >/dev/null || status=$?
+  cp "$pinned" Cargo.lock
+  (( status == 0 )) || mdie "native module build failed"
+  mkdir -p "$(dirname "$KIT_ADDON")"
+  # Copied aside and moved into place: a canvas that has the old file loaded keeps it.
+  cp "$CARGO_TARGET_DIR/release/libkit_node_host.dylib" "$KIT_ADDON.new.$$"
+  mv -f "$KIT_ADDON.new.$$" "$KIT_ADDON"
+else
+  crates/node-host/build-addon.sh >/dev/null
+fi
+mlog "native module ready in $(( $(date +%s) - t0 )) s: $KIT_ADDON"

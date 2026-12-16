@@ -1,0 +1,138 @@
+//! The inspect interface's wire format, with a stand-in backend.
+
+use std::io::{BufRead, BufReader, Write};
+use std::sync::{Arc, Mutex};
+
+use kit_core::inspect::{Action, Drawn, InspectNode, Inspector, handle, serve};
+use serde_json::{Value, json};
+
+#[derive(Default)]
+struct Fake {
+    acted: Mutex<Vec<(String, Action)>>,
+    snaps: Mutex<Vec<(String, Option<[f32; 4]>)>>,
+}
+
+impl Inspector for Fake {
+    fn tree(&self) -> Result<InspectNode, String> {
+        Ok(InspectNode {
+            id: Some("root".into()),
+            role: "group".into(),
+            bounds: [0.0, 0.0, 100.0, 50.0],
+            children: vec![InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() }],
+            ..Default::default()
+        })
+    }
+    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+        if id == "missing" {
+            return Err("no node missing".into());
+        }
+        self.acted.lock().unwrap().push((id.into(), action));
+        Ok(())
+    }
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+        self.snaps.lock().unwrap().push((path.into(), area));
+        Ok(())
+    }
+    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+        Ok(())
+    }
+    fn frames(&self) -> Result<u64, String> {
+        Ok(42)
+    }
+}
+
+#[test]
+fn answers_each_op() {
+    let f = Fake::default();
+    let tree = handle(&f, r#"{"op":"tree"}"#);
+    assert_eq!(tree["ok"]["children"][0], json!({"id": "inc", "role": "button", "label": "+", "bounds": [0.0, 0.0, 0.0, 0.0], "states": ["focusable"]}));
+    assert_eq!(handle(&f, r#"{"op":"act","id":"inc"}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"act","id":"inc","action":"focus"}"#), json!({"ok": true}));
+    assert_eq!(*f.acted.lock().unwrap(), vec![("inc".to_string(), Action::Press), ("inc".to_string(), Action::Focus)]);
+    assert_eq!(handle(&f, r#"{"op":"act","id":"missing"}"#), json!({"error": "no node missing"}));
+    assert!(handle(&f, r#"{"op":"act","id":"inc","action":"dance"}"#)["error"].is_string());
+    assert_eq!(handle(&f, r#"{"op":"frames"}"#), json!({"ok": 42}));
+    assert_eq!(handle(&f, r#"{"op":"idle","timeout":1}"#), json!({"ok": true}));
+    assert!(handle(&f, r#"{"op":"snapshot"}"#)["error"].is_string());
+    assert!(handle(&f, "garbage")["error"].is_string());
+    // Snapshots: the window, a rectangle, a node's bounds; an empty or unknown node is refused.
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"a.png"}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"b.png","rect":[1,2,3,4]}"#), json!({"ok": true}));
+    assert_eq!(handle(&f, r#"{"op":"snapshot","path":"c.png","id":"root"}"#), json!({"ok": true}));
+    assert!(handle(&f, r#"{"op":"snapshot","path":"d.png","id":"inc"}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"snapshot","path":"e.png","id":"nothing"}"#)["error"].is_string());
+    assert_eq!(
+        *f.snaps.lock().unwrap(),
+        vec![("a.png".to_string(), None), ("b.png".to_string(), Some([1.0, 2.0, 3.0, 4.0])), ("c.png".to_string(), Some([0.0, 0.0, 100.0, 50.0]))]
+    );
+    // The appearance: this stand-in does not implement it, so the default refuses.
+    assert!(handle(&f, r#"{"op":"appearance","dark":true}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"appearance","dark":"yes"}"#)["error"].is_string());
+    let t = f.tree().unwrap();
+    assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
+    // This stand-in reports no drawing: the default refuses.
+    assert!(handle(&f, r#"{"op":"drawn","id":"inc"}"#)["error"].is_string());
+}
+
+#[test]
+fn serves_on_a_socket() {
+    let dir = std::env::temp_dir().join(format!("kit-inspect-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("i.sock");
+    serve(path.to_str().unwrap(), Arc::new(Fake::default())).unwrap();
+    let mut s = std::os::unix::net::UnixStream::connect(&path).unwrap();
+    writeln!(s, r#"{{"op":"frames"}}"#).unwrap();
+    let mut line = String::new();
+    BufReader::new(s.try_clone().unwrap()).read_line(&mut line).unwrap();
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v, json!({"ok": 42}));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A backend that reports what it draws.
+struct Moving;
+
+impl Inspector for Moving {
+    fn tree(&self) -> Result<InspectNode, String> {
+        Ok(InspectNode::default())
+    }
+    fn act(&self, _id: &str, _action: Action) -> Result<(), String> {
+        Ok(())
+    }
+    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>) -> Result<(), String> {
+        Ok(())
+    }
+    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+        Ok(())
+    }
+    fn frames(&self) -> Result<u64, String> {
+        Ok(0)
+    }
+    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        Ok(ids
+            .iter()
+            .map(|id| {
+                (id == "dot").then(|| Drawn {
+                    bounds: [10.0, 0.0, 16.0, 16.0],
+                    target: [100.0, 0.0, 16.0, 16.0],
+                    opacity: 0.5,
+                    scale: 1.0,
+                    fill: Some("#ff0000ff".into()),
+                    moving: true,
+                    exiting: false,
+                })
+            })
+            .collect())
+    }
+}
+
+#[test]
+fn reports_what_is_drawn_while_it_moves() {
+    let dot = json!({"bounds": [10.0, 0.0, 16.0, 16.0], "target": [100.0, 0.0, 16.0, 16.0], "opacity": 0.5, "scale": 1.0,
+        "fill": "#ff0000ff", "moving": true, "exiting": false});
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","id":"dot"}"#), json!({"ok": dot}));
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","id":"gone"}"#), json!({"ok": null}));
+    assert_eq!(handle(&Moving, r#"{"op":"drawn","ids":["dot","gone"]}"#), json!({"ok": {"dot": dot, "gone": null}}));
+    assert!(handle(&Moving, r#"{"op":"drawn"}"#)["error"].is_string());
+    assert!(handle(&Moving, r#"{"op":"drawn","ids":[1]}"#)["error"].is_string());
+}

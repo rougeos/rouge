@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# The conformance suite in one command (Linux, inside the build machine): builds the demo's
+# production bundle, starts a headless session at scale 1, runs tests/conformance/run.py with
+# any arguments given, and stops the session.
+#   tests/conformance/run.sh [--only inspect,accessibility,functional,screens,canvas,switch,single]
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+export DO_NOT_TRACK=1
+# The fonts in use head the log, so two machines' runs compare at a glance; none, no run.
+node packages/react/node/fonts.mjs check "the conformance suite"
+node packages/react/node/fonts.mjs describe
+(cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
+# Our scrolling physics headless, for the scroll-replay check.
+cargo build --release -q -p kit-backend-rune --example scroll_trace
+export KIT_SCROLL_TRACE=${KIT_SCROLL_TRACE:-${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace}
+eval "$(tests/lib/session.sh start 1)"
+trap 'tests/lib/session.sh stop' EXIT
+timeout 600 python3 tests/conformance/run.py "$@"

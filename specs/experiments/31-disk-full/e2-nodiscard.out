@@ -1,0 +1,19 @@
+60:  python3 -I $(dirname ${BASH_SOURCE[0]})/fillmeta.py $OM/fill/meta; local j=done
+[13:32:43.550] outer: 4G on /dev/loop0
+[13:32:43.565] image allocated: 2048 MiB
+metadata fill stopped after 68005 files: [Errno 28] No space left on device: '/var/tmp/adf-scratch/outer/fill/meta/68005'
+[13:32:46.753] outer filled: 70 preallocations, done small files
+[13:32:46.757] outer free 0 MiB; image allocated 2048 MiB
+[13:33:10.418] round 1: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:33:34.371] round 2: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:34:01.616] round 3: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:34:34.179] round 4: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:35:01.983] round 5: inner ro=0 image allocated 2048 MiB, inner avail   577 MiB
+[13:35:01.987] loop/btrfs errors in kernel log: 0
+[13:35:02.297] umount rc=0
+[13:35:09.572] keep intact
+[13:35:09.573] last write present
+Error summary:    no errors found
+[13:35:10.839] teardown done; loops left: 0, maps left: 0
+
+[exited with code 0]

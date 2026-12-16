@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep the kernel's crash logs (pstore) in the machine area
+# The records are copied into the machine area, then erased from pstore.
+Wants=rouge-machine-area.service
+After=rouge-machine-area.service systemd-pstore.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/crash-logs
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

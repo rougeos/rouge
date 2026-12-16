@@ -1,0 +1,316 @@
+# Lists
+
+How long lists are drawn, and the rule they follow (spec 13, section 4; D70): **a frame never
+shows a row slot that should have content and does not.** When scrolling reaches rows the core
+does not have yet, the frame waits for them; a late frame is acceptable, an empty or stale row
+is not. Two kinds of list meet the rule in different ways:
+
+- **`<VirtualList>`**: rows rendered by React, in JavaScript. The core asks for the rows a frame
+  needs and the frame waits until they arrive. Rendering ahead makes the wait rare.
+- **`<TemplateList>`**: the row is written once in TSX and becomes a template; the core builds
+  any row from the template and its record while drawing, with no JavaScript, so there is no
+  wait at all. This is the answer for plain lists.
+
+Measurements and the checks that enforce the rule are at the end of this page.
+
+## Where rows come from
+
+The backend lays out a list of `count` rows of an estimated height and builds the rows it
+mounts, by index, during layout, on the drawing thread: the visible rows and up to two
+viewports either side, filled in over a few frames. Scrolling never runs the app's view.
+
+Choosing between the two lists comes down to one trade. A React list waits for the app's rows,
+so it stalls while the app is busy. In the `no-async-load` check, a fling during a 500 ms
+handler stalled it for about 350 ms (348 to 367 ms), with no blank row. A template list keeps
+scrolling meanwhile: its longest gap between frames in the same fling was 47 ms.
+
+### A React list: rows waited for
+
+1. **Ahead of time.** When the visible rows change, the core sends `range`. `<VirtualList>` keeps
+   a band of rows mounted around them: 2.5 viewports behind, 3 ahead, plus what the list travels
+   in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
+   come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up
+   to about 0.25 MB (JavaScript, the core and the renderer together), hence the cap.
+   Measured with `tests/bench/lists.py --cap N` (`KIT_VLIST_MAX`, 0 for none) at 800x600, load
+   about 2, two runs each: 200, 400 and 600 rows give the same frame work within noise (jump
+   14 to 24 ms median, glide p95 23 to 41 ms); 800 and no cap add waits of 220 to 340 ms on a
+   jump or glide, when a large band is rendered at once, and no cap holds about 600 MB against
+   about 200 to 250 MB for 200 rows. 200 is kept: the least memory, no cost in frame work.
+2. **On demand.** When layout needs a row the core lacks, the frame does not draw an empty slot.
+   The backend sends `rows` (`id`, `first`, `last`, `req`) for a viewport and a half past the row
+   in the direction it lies and half a viewport behind it, and blocks the drawing thread until
+   the batch marked `answers: req` arrives. The renderer handles `rows` before anything else:
+   it renders synchronously (`flushSync`), widening the list's window to cover the rows, and
+   answers even when nothing changed (the rows may already be in a batch on its way).
+3. **Building the rows of a batch not yet applied.** The frame is in the middle of layout and
+   cannot change the core's tree, so the backend applies the batches submitted but not yet
+   applied to a small tree of its own and builds the missing rows from it. The same batches are
+   applied to the real tree before the next frame, as always, and the small tree is dropped.
+   A row built this way has the same key as it will have in the real tree, so it is not built
+   again.
+4. **A watchdog.** If no answer comes within `KIT_ROWS_WAIT_MS` (1000 ms by default), the list
+   stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
+   batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
+   whole window.
+5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
+   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
+   app, which answers before the call returns. The cost of rows is then the app's render time,
+   inside the frame.
+
+Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
+`crates/backend-rune/src/view.rs`, `packages/react/src/VirtualList.tsx`, and the `rows` case in
+`packages/react/src/reconciler.ts`.
+
+### A template list: rows the core builds
+
+The developer writes the row once:
+
+```tsx
+<TemplateList items={files} keyField="id" rowHeight={28} row={(f) => (
+  <FileRow testID={`file-${f.id}`} aria-label={f.name} onPress={() => open(f.id)}>
+    <Icon $kind={f.kind.is("folder", "file")} />
+    <Name>{f.name}</Name>
+    {when(f.kind.eq("file"), <Meta>{f.size.format("bytes")}</Meta>)}
+    {when(f.kind.eq("folder"), <Meta>{plural(f.items, { one: "# item", other: "# items" })}</Meta>)}
+    <Meta>{f.modified.format("date")}</Meta>
+  </FileRow>
+)} />
+```
+
+At the list's first render the row function runs once, with `f` standing for any record: each
+field read gives a placeholder. What the function returns is walked, components and all:
+
+- our elements (`view`, `text`) become template nodes with their props;
+- a field used as a `<text>`'s content, inside a template string, or as `testID`, `aria-label`,
+  `aria-checked`, `aria-selected` or `aria-expanded`, becomes a **binding** (a selected or
+  expanded state selects the `selected` or `open` styles and is reported as such; an expanded
+  field that is null or missing makes a leaf, which reports neither expanded nor collapsed);
+- a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
+  the walker call the component once per value; where only the style differs, the node gets a
+  **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
+- `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
+- `onPress` handlers stay in JavaScript, numbered. A press on a template row sends `row` with
+  the record's key and the handler's number; the handler then runs with `f` reading the pressed
+  record's real fields (`f.id` is that row's id), as long as it reads them before it returns.
+
+The template and the records cross to the core once (`tlist`, op `rd`); afterwards only splices
+of what changed, found by identity (a live query keeps a row's identity while it is unchanged,
+spec 10). The core instantiates a row while drawing from the template and the record
+(`crates/core/src/template.rs`) as ordinary nodes in a scratch tree of the list's own, and draws
+them with the same code as any other node, so a template row looks, animates and is reached by
+assistive technology exactly as the same elements sent one by one. Rows keep their nodes by
+record key while the record is unchanged, so a commit or a scroll back does not rebuild them.
+
+**What a template cannot express** is an error at that first render, naming the element and the
+reason: a component that uses hooks, a field inside a computed style object, an event other than
+press, a component whose structure (not only its style) depends on a field, more than one field
+driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
+for a few rows of an otherwise plain list, through the **escape hatch**: the core already gives
+a slot to a React child with `index` over the template (as in a `vlist`), so a list can render
+its special rows in React at the old cost, for those rows only. The component prop for it
+(`escape={(item) => …}`) is designed, not built.
+
+Files: `packages/react/src/template.ts` (the walk), `packages/react/src/TemplateList.tsx`,
+`crates/core/src/template.rs` (expressions and formats), `crates/backend-rune/src/template.rs`
+(building rows), the demo's "Template rows" tab and the canvas's "Lists" group
+(`apps/canvas/entries/lists.canvas.tsx`: a file row, a message row with an avatar, two lines
+and an unread dot, and a task row with a checkbox and a delete button shown on hover).
+
+### Three rows in the template form
+
+```tsx
+// A file: icon, name, size, date.
+row={(f) => (
+  <FileRow testID={`file-${f.id}`} role="listitem" aria-label={f.name} onPress={() => open(f.id)}>
+    <Icon $kind={f.kind.is("folder", "file")} />
+    <Name>{f.name}</Name>
+    {when(f.kind.eq("file"), <Meta>{f.size.format("bytes")}</Meta>)}
+    <Meta>{f.modified.format("date")}</Meta>
+  </FileRow>
+)}
+
+// A message: avatar with initials, two lines, the time, an unread dot.
+row={(m) => (
+  <MessageRow testID={`message-${m.id}`} aria-label={`${m.from}: ${m.subject}`} onPress={() => read(m.id)}>
+    <Avatar $hue={m.hue.is("a", "b", "c")}><Initials>{m.initials}</Initials></Avatar>
+    <Lines>
+      <From $unread={m.unread}>{m.from}</From>
+      <Preview>{`${m.subject} - ${m.preview}`}</Preview>
+    </Lines>
+    <When>{m.at.format("relative")}</When>
+    {when(m.unread, <Dot />)}
+  </MessageRow>
+)}
+
+// A task: a checkbox, a title that dims when done, a delete button shown on hover.
+row={(t) => (
+  <TaskRow testID={`task-${t.id}`} aria-label={t.title}>          {/* `group` in its classes */}
+    <Box role="checkbox" aria-checked={t.done} $done={t.done} onPress={() => toggle(t.id)} />
+    <Title $done={t.done}>{t.title}</Title>
+    <Delete role="button" aria-label="Delete" onPress={() => remove(t.id)}>   {/* scale-0 group-hover:scale-100 */}
+      <text>Delete</text>
+    </Delete>
+  </TaskRow>
+)}
+```
+
+## The protocol, by meaning
+
+Nothing of the renderer appears here (spec 13, section 2).
+
+| Addition | Meaning |
+| --- | --- |
+| event `rows` `{id, first, last, req}` | A frame is waiting for these rows of a `vlist`. |
+| batch field `answers: req` | This batch, or an earlier one, holds what request `req` asked for. Sent even with no ops. |
+| batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
+| kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
+| op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
+| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
+| prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. React: `followEnd`. Checked by `lists.follow-end`. |
+| op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
+| event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
+| inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
+| inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
+
+A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled}, styles:
+[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text` or `icon`. An icon's
+glyph may be bound (usually a choice of glyphs by a field: a component given the field with
+`.is(...)` that picks an icon per value becomes such a choice), and so may its fill. Expressions: a field path `{"f": "author.name"}`; a literal; text
+joined from parts `{"cat": [...]}`; a format `{"fmt": "bytes" | "date" | "time" | "datetime" |
+"number" | "relative", "of": E}`; plural text `{"plural": E, "one": "# file", "other": "# files"}`;
+`{"not": E}`, `{"eq": [E, E]}`; a choice `{"case": E, "cases": {...}, "else": E}`. Truthiness is
+JavaScript's, which is what a developer writing `{m.unread && …}` means. Formats are UTC and
+English until the framework has locales.
+
+## Motion
+
+A list's rows appear and leave at once, in both kinds of list: a row brought in by scrolling,
+one inserted or removed by a change of data, and its slot (D62: frame-exact first, motion only
+where it explains a change, `kit/design/README.md`). The backend drops the enter and exit of
+each row's root element, whatever its classes ask; the elements inside a row keep their own
+motion. Checked by `motion.virtual-rows-land`, `motion.template-rows-land` and
+`motion.template-insert-lands`.
+
+## Inserting at the top
+
+Scrolled away from its top, a list keeps the rows in view where they are when rows are inserted
+or removed above them (the renderer's scroll anchoring). At its top, a row inserted first shows
+and the rest move down, as in a Mac table: the backend turns anchoring off for a list whose last
+known offset is its top. Checked by `lists.insert-at-top-shows` and
+`lists.insert-above-keeps-view` (in the motion group, on the template list).
+
+## Opening at a place
+
+A list is built at the place it should show and moved with the change that moves it, never a
+frame later (D70): `initialScroll` on `<TemplateList>` (the `scroll_start` prop), and
+`native.show` from a layout effect when the content changes. The components use them: a table's
+`reveal` row is where it is built, and its `contentKey` (a folder) shows the start again with
+the new rows. A keyboard move in a list, table or sidebar sends `{"visible": key}` from the layout
+effect of the commit that changes the selection, so the selected row is never drawn outside
+the list (`table.held-down-row-always-in-view` in the components' behaviour suite). Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
+in the conformance suite.
+
+## No asynchronous loading: the rule for apps
+
+D76 (the owner, 2026-12-16): the app's JavaScript updates the interface in one pass, "and not
+do async list load or anything like that". A list never draws a row as a blank or a placeholder
+that is filled in later: not when it is mounted, not after a jump, not when its data changes,
+and not while the app's JavaScript is busy.
+
+The framework keeps its side of this:
+- A template list builds its rows in the core, from data it already holds.
+- A React list's frame waits for the rows it is about to show. The app runs `renderRow` for the
+  rows the core asks for and answers in one batch. While the app is busy, scrolling stalls; it
+  does not show blanks. Past the busy limit, the window is drawn busy (docs/threads.md).
+
+What an app must do:
+- **Hold the data before the list shows it.** Give a list its items, or a live query's rows read
+  synchronously, in the same render that mounts it. Do not mount an empty list and fill it from
+  a promise. If the data truly comes later (a network fetch), show the list when it is there,
+  or show a state that says so, such as an empty list with a message. Do not show rows of
+  placeholders.
+- **Render a row from the item alone, synchronously.** No `useEffect` that loads a row's
+  content, no Suspense in a row, and no image or text that arrives a task later. A thumbnail
+  that must load is drawn as a fixed placeholder that is part of the design, not as a blank row,
+  and the row is complete without it.
+- **Change data in one update.** Replace the items in one state update, so the next frame shows
+  the new rows. Do not clear and refill.
+- **Keep `renderRow` cheap.** A frame waits for it during a scroll. A slow row costs a stall,
+  measured below, not blanks.
+
+The check: the conformance group `no-async-load` (`tests/conformance/run.py`, the fixture
+`tests/bench/threads`) records every frame while it does five things, for both lists:
+- mounts the lists;
+- renames every row;
+- jumps far down;
+- flings the React list while a press handler blocks the app for 500 ms;
+- flings the template list during the same.
+
+It fails if any frame shows an empty row slot. It also records the longest gap between frames
+while a list moves.
+
+## Measuring and checking it
+
+The backend samples every frame it draws (the renderer's per-frame hook, which changes nothing
+about when frames run): when it started, how long the update and the encoding took, and for each
+list the visible rows and which of them were empty slots. The inspect request `lists` returns it.
+
+- `tests/bench/lists.py` scrolls a list under a script and reports frames with empty rows, the
+  most empty rows in one frame, how long they were on screen, the intervals between frames while
+  the list moves, each frame's own work (update plus encode), the waits for rows, CPU time per
+  thread, memory, and the load average of the machine. Scripts: `slow` (a slow touchpad drag),
+  `wheel` (40 notches), `fling-1200`, `fling-2500`, `fling-5000` (touchpad flings, three each),
+  `jump` (scroll-bar jumps far down and back), `glide` (programmatic glides of 300 ms across most
+  of the list), `pagedown` (Page Down held for three seconds). Modes: `sync` (this design),
+  `async` (rows not waited for), `fixed` (also the old 20-row render-ahead: the design before
+  this one). `KIT_TRACE=1` makes the renderer time each range and rows event through
+  render, commit and hand-off.
+- `tests/bench/lists.sh` runs every script in every mode, for both lists, at 800x600 and in a
+  large window at scale 2; `tests/bench/lists_table.py` turns the results into tables.
+- `tests/bench/lists_mac.sh` measures the jump and glide scripts on macOS off screen (the
+  renderer's headless host on the GPU, no window, no system input), with the macOS build's
+  environment.
+- The conformance check `lists` (`tests/conformance/run.py`) fails when any frame of the wheel,
+  fling and jump scripts shows an empty slot, for either list, and records the frame times of
+  the same scrolls.
+
+Frame intervals on a shared machine with a software painter measure the machine as much as the
+list: compare a frame's own work between designs, and intervals only within one run.
+
+## Open
+
+- **The busy limit.** 1 s, a proposal (docs/threads.md). The owner decided the busy state
+  itself: the whole window, its last frame with a loader over it.
+- **How restricted a template row may be.** For now what a template cannot express is an error
+  at its first render. `<VirtualList>` stays public for rows a template cannot express.
+
+## What is designed but not built
+
+- **A build-time check of template rows.** The bundler walks each `row` function of a
+  `<TemplateList>` the way the first render does and reports what a template cannot express as
+  a build error, with the file and line, so the error is not first seen when the list renders.
+
+- **Data that lives on the Rust side (a later option, not planned).** Live queries stay on the
+  JavaScript side for now: a query run by the core adds more complexity than it gives today. The
+  design is kept here in case that changes. A `tlist` whose records come from a live query the core
+  runs itself: props `source: {db, sql, params, tables, key}`. The core opens the database
+  read-only, runs the query, keeps rows by primary key with their identity as the JavaScript
+  live query does, and re-runs it when a write through the app's wrapper names one of its
+  tables (the wrapper tells the core, `request {"op": "tables", "changed": [...]}`) or when
+  another process commits (the same `data_version` check). A change then reaches visible rows
+  with no JavaScript at all. Needs SQLite in a crate of ours beside the core (the core itself
+  stays on serde only).
+- **Variable row heights:** rows are measured by the backend as they mount; a template may name
+  a height per variant (`h-7` or `h-14` by a field), so estimates are exact before a row is seen.
+- **Sections and sticky headers:** a second template for header records (`kind: "header"`
+  field), drawn sticky by the backend; the renderer has sticky rows.
+- **Selection and keyboard navigation:** selection as a record field (spec 10: UI state lives in
+  tables) bound to the `selected` state; arrow keys move it in the core and report it as an
+  event, so moving through ten thousand rows needs no JavaScript per key.
+- **Accessibility and agents:** the list reports its row count and each mounted row its position
+  (set size and position in set) so assistive technology and agents know about rows that are not
+  mounted; the inspect interface can answer "row 7000" from the records without mounting it.
+- **More events:** toggle, context menu and drag carry the record key the same way as press.
+- **The Rust interface** (`crates/kit`): the same template type, built by a Rust function that
+  returns elements with bindings (`text(field("name"))`), or, since Rust rows are native anyway,
+  a plain row function the core calls with the record: no template needed.

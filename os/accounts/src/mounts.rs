@@ -8,6 +8,7 @@
 //! change to the user record, and the binds must be gone before it signs the
 //! user out (proof, step 1), so the service lifts the lock around those.
 
+#[cfg(feature = "homed")]
 use crate::util;
 use std::path::Path;
 
@@ -57,6 +58,7 @@ fn top(path: &str) -> Option<String> {
 
 /// Every mount point whose source is `dev` (for example a folder's
 /// encrypted device), last mounted first.
+#[cfg(feature = "homed")]
 pub fn points_of_source(dev: &str) -> Vec<String> {
     let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let mut out: Vec<String> = text
@@ -75,6 +77,12 @@ pub fn is_mounted(path: &str) -> bool {
     top(path).is_some()
 }
 
+/// Whether anything is mounted below `path` (not on it).
+pub fn has_under(path: &str) -> bool {
+    let pre = format!("{}/", path.trim_end_matches('/'));
+    mounts().iter().any(|m| m.point.starts_with(&pre))
+}
+
 fn ro(opts: &str) -> bool {
     opts.split(',').any(|o| o == "ro")
 }
@@ -91,6 +99,7 @@ pub fn locked(home: &str) -> bool {
 }
 
 /// Bind each folder onto itself, then make the root's mount read-only.
+#[cfg(feature = "homed")]
 pub fn lock(home: &str) -> Result<(), String> {
     if !is_mounted(home) {
         return Err(format!("{home} is not mounted"));
@@ -114,6 +123,7 @@ pub fn lock(home: &str) -> Result<(), String> {
 /// so keep the root writable for good (full Part A, run 49013926086). A
 /// short race is retried; after that, the user's programs holding a file in
 /// the root open for writing are killed and the remount is made again.
+#[cfg(feature = "homed")]
 fn remount_ro(home: &str) -> Result<(), String> {
     let mut last = String::new();
     for i in 0..40 {
@@ -135,6 +145,7 @@ fn remount_ro(home: &str) -> Result<(), String> {
 /// Kill (SIGKILL) every process owned by the folder's user that holds a file
 /// in the folder's root (not in apps, config or user) open for writing.
 /// Processes of other users, root's included, are left alone.
+#[cfg(feature = "homed")]
 fn kill_root_writers(home: &str) -> Vec<i32> {
     use std::os::unix::fs::MetadataExt;
     let uid = match std::fs::metadata(format!("{home}/user")) {
@@ -179,6 +190,7 @@ fn kill_root_writers(home: &str) -> Vec<i32> {
 
 /// Make the root writable again, keeping the folders' binds: for homed's
 /// record writes while the user is signed in.
+#[cfg(feature = "homed")]
 pub fn open_root(home: &str) -> Result<(), String> {
     if let Some(o) = top(home) {
         if ro(&o) {
@@ -189,6 +201,7 @@ pub fn open_root(home: &str) -> Result<(), String> {
 }
 
 /// Remove the lock entirely, for sign-out: root writable, binds gone.
+#[cfg(feature = "homed")]
 pub fn release(home: &str) -> Result<(), String> {
     open_root(home)?;
     for d in FOLDERS {

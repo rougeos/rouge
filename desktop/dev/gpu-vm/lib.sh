@@ -52,6 +52,12 @@ vm_status() {
   "$UTMCTL" status "$VM_NAME" 2>/dev/null || echo missing
 }
 
+# Whether UTM shows the VM's display in Retina mode ("native resolution": one guest pixel per
+# Mac pixel): true or false.
+vm_native_resolution() {
+  /usr/libexec/PlistBuddy -c 'Print :Display:0:NativeResolution' "$VM_BUNDLE/config.plist" 2>/dev/null || echo false
+}
+
 # While the Mac's display is asleep, UTM's GL display path blocks QEMU
 # ("spice: no gl-draw-done within one second" in the debug log) and the guest
 # stops making progress. Declare user activity, which turns the display on

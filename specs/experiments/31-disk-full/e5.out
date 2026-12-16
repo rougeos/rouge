@@ -1,0 +1,9 @@
+[13:43:33.520] outer: 70G on /dev/loop0
+[13:43:33.582] 1 GiB: fallocate .003331825s (+sync .002102161s), 1 extents, outer metadata used now 163840 bytes; punch all .003563074s (+sync .007171231s); allocated after punch 0 MiB
+[13:43:33.621] 4 GiB: fallocate .004295655s (+sync .002600410s), 1 extents, outer metadata used now 163840 bytes; punch all .003612907s (+sync .005478610s); allocated after punch 0 MiB
+[13:43:33.657] 16 GiB: fallocate .004364071s (+sync .002538493s), 1 extents, outer metadata used now 163840 bytes; punch all .003302658s (+sync .005676068s); allocated after punch 0 MiB
+[13:43:33.698] 64 GiB: fallocate .005320694s (+sync .002204369s), 1 extents, outer metadata used now 229376 bytes; punch all .004110155s (+sync .007018272s); allocated after punch 0 MiB
+[13:43:33.769] 16 GiB in 1 MiB steps: .058147049s, 2 extents, outer metadata used 2785280
+[13:43:33.828] punch all of it: .056866011s
+[13:43:33.829] outer backing file on the machine's disk: 14M
+[13:43:33.838] teardown done; loops left: 0, maps left: 0

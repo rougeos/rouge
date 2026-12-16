@@ -1,0 +1,22 @@
+{
+  "name": "@rouge-kit/components",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The component library: native controls in our look, written with Tiwi-style components on the kit's elements",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

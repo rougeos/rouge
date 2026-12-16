@@ -1,0 +1,16 @@
+// A fixture for the control API's conformance check (tests/conformance/canvas-control.mjs): copied
+// to a scratch folder as probe.canvas.tsx, which the check then edits to test hot updates. (Kept
+// as .txt so the canvas does not show it when pointed at kit/.)
+import { entry, useKnobs } from "@rouge-kit/canvas";
+
+function Probe() {
+  const k = useKnobs({ label: "Probe", fail: false, wide: false });
+  if (k.fail) throw new Error("the probe fails on purpose");
+  return (
+    <view testID="probe" className={k.wide ? "h-8 w-40 transition-all duration-300 rounded-lg bg-accent hover:bg-danger flex items-center justify-center" : "h-8 w-32 transition-all duration-300 rounded-lg bg-accent hover:bg-danger flex items-center justify-center"}>
+      <text testID="probe-label" className="text-sm text-white">{k.label}</text>
+    </view>
+  );
+}
+
+export const ProbeEntry = entry("Probe", () => <Probe />, { group: "Control", size: [200, 100] });

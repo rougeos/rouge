@@ -1,0 +1,23 @@
+error: `cursor-pointer`: not supported: the cursor follows the element's role (only cursor-default is accepted) (character 5 of the string)
+ --> tests/ui/undrawable_class.rs:5:17
+  |
+5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `focus-within:ring-2`: variant "focus-within:" is not supported: a descendant's focus is not available; style the focused element itself (character 20 of the string)
+ --> tests/ui/undrawable_class.rs:5:17
+  |
+5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `ease-in`: not supported: the curve cubic-bezier(0.4, 0, 1, 1) ends at speed; a spring always settles (use an ease-out or overshooting curve) (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly) (character 51 of the string)
+ --> tests/ui/undrawable_class.rs:5:17
+  |
+5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `shadow-red-200`: has no effect: alone and with this component's other classes it sets nothing (a colour without its shadow, ring or gradient, or the reverse) (character 1 of the string)
+ --> tests/ui/undrawable_class.rs:6:17
+  |
+6 |         urgent: "shadow-red-200",
+  |                 ^^^^^^^^^^^^^^^^

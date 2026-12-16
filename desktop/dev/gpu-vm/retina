@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Turn UTM's Retina mode for the VM's display on or off ("native resolution": one guest pixel
+# per Mac pixel; off, a guest pixel is a Mac point and the Mac scales the picture up). `create`
+# turns it on. The VM must be stopped; this changes the setting through UTM's scripting
+# interface, so UTM's own copy of the configuration stays in step with the bundle.
+#   retina [on|off]     default: on; prints the setting
+source "$(dirname "$0")/lib.sh"
+
+want=${1:-on}
+case $want in on) v=true ;; off) v=false ;; *) die "usage: retina [on|off]" ;; esac
+[[ $(vm_status) == stopped ]] || die "stop the VM first (./stop)"
+osascript - "$VM_NAME" "$v" <<'EOF' >/dev/null
+on run argv
+  set vmName to item 1 of argv
+  set native to (item 2 of argv) is "true"
+  tell application "UTM"
+    set vm to virtual machine named vmName
+    set c to configuration of vm
+    set ds to displays of c
+    set d to item 1 of ds
+    set native resolution of d to native
+    set item 1 of ds to d
+    set displays of c to ds
+    update configuration of vm with c
+  end tell
+end run
+EOF
+log "Retina mode: $(vm_native_resolution)"

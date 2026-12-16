@@ -1,0 +1,3 @@
+/* The design tokens, for apps that import them as `@rouge-kit/style/theme.css`. The file
+   itself is kit/design/theme.css: the one theme the TypeScript and Rust resolvers both read. */
+@import "../../design/theme.css";

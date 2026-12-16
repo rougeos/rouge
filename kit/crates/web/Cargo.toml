@@ -1,0 +1,10 @@
+[package]
+name = "kit-web"
+version = "0.0.1"
+description = "The web view's engine interface: what the framework asks of a web engine, naming none"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-core.workspace = true

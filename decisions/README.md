@@ -136,6 +136,22 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D140](D140-fast-start-no-performance-left.md) | The OS starts as quickly as possible and leaves no performance on the table | decided | 2026-12-15 |
 | [D141](D141-own-layer-cutting-tool.md) | The image is cut into layers by our own tool, inspired by chunkah | refined | 2026-12-15 |
 | [D142](D142-base-and-nvidia-images.md) | A base image and an Nvidia image, built and released together; small hardware differences by detection in every image | decided | 2026-12-15 |
+| [D143](D143-one-permission-dialog-at-first-launch.md) | An app asks for its permissions once, in one dialog at first launch | decided | 2026-12-15 |
+| [D144](D144-verified-program.md) | A "verified" program in our own Flatpak registry, shown in the store and in the permission dialog | decided | 2026-12-15 |
+| [D145](D145-drm-media-playback.md) | Full DRM support for media playback; the target is full Netflix support in the browser | decided | 2026-12-15 |
+| [D146](D146-built-in-local-dictation.md) | Dictation is built into the OS and runs on a local model | decided | 2026-12-15 |
+| [D147](D147-systemwide-emoji-picker.md) | A system-wide emoji picker that works in every text field | decided | 2026-12-15 |
+| [D148](D148-autofill-and-password-manager.md) | Autofill: one-time codes from the messaging app, an API for third-party password managers, and our own password manager | decided | 2026-12-15 |
+| [D149](D149-cloud-sync-for-apps.md) | Cloud services for apps to sync their data, in the manner of iCloud sync | decided | 2026-12-15 |
+| [D150](D150-self-hosted-server.md) | A self-hosted server for people who want the cloud services without going through us | decided | 2026-12-15 |
+| [D151](D151-global-menus.md) | Global, macOS-style menus for apps, by supporting the proposed desktop protocol early | decided | 2026-12-15 |
+| [D152](D152-built-in-multiplexing-terminal.md) | A built-in multiplexing terminal, in the manner of Rex | decided | 2026-12-15 |
+| [D153](D153-payment-services-for-apps.md) | Payment services for apps, without a 30% cut | decided | 2026-12-15 |
+| [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
+| [D155](D155-folders-sized-to-set-aside-space.md) | A user's folder is never larger than the disk space set aside for it | decided | 2026-12-16 |
+| [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
+| [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
+| [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
 
 ### Agents and safety
 
@@ -185,3 +201,18 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D59](D059-node-runs-the-react-side-for-now.md) | Node is the runtime for the React side, for now | decided | 2026-12-15 |
 | [D60](D060-a-component-library-from-a-reference-look.md) | A rich component library, starting from the look of a reference app | decided | 2026-12-15 |
 | [D61](D061-a-canvas-app-for-review.md) | A canvas app is where prototypes and the design system are reviewed | decided | 2026-12-15 |
+| [D62](D062-design-language-first-choices.md) | The design language: first choices | decided | 2026-12-15 |
+| [D63](D063-the-classic-macos-guidelines-are-the-ux-reference.md) | The classic macOS interface guidelines are the user-experience reference | decided | 2026-12-15 |
+| [D64](D064-the-rust-interface-is-react-like-for-now.md) | The Rust interface is React-like, for now | decided | 2026-12-15 |
+| [D65](D065-tiwi-itself-with-a-patch-and-a-tiwi-macro-in-rust.md) | Tiwi itself, with a patch, in TypeScript; a tiwi macro in Rust | decided | 2026-12-15 |
+| [D66](D066-the-shell-is-rust-eventually-prototyped-in-typescript.md) | The desktop shell is written in Rust eventually, and prototyped in TypeScript | decided | 2026-12-15 |
+| [D67](D067-rune-changes-are-patches-on-our-own-fork.md) | Changes to Rune are carried as patches on our own fork | decided | 2026-12-15 |
+| [D68](D068-lucide-with-our-own-filled-twins.md) | The icon set is Lucide, with filled twins and overrides we draw ourselves, for now | decided | 2026-12-15 |
+| [D69](D069-a-chromium-web-view-in-the-framework-and-a-browser-built-on-it.md) | The framework ships a Chromium-based web view, and our browser is built on it | decided | 2026-12-15 |
+| [D70](D070-consistency-before-responsiveness.md) | A synchronous design that sometimes slows down, over an asynchronous one that can be inconsistent | decided | 2026-12-15 |
+| [D71](D071-app-javascript-on-the-interface-thread-for-now.md) | The app's JavaScript runs on the interface thread, for now | superseded by D76 | 2026-12-15 |
+| [D72](D072-a-stuck-app-shows-its-last-frame-under-a-loader.md) | A window whose app is not answering shows its last frame under a loader | decided | 2026-12-15 |
+| [D73](D073-one-repository-for-now.md) | One repository for the OS, the shell and the framework, for now | decided | 2026-12-15 |
+| [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
+| [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |
+| [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) | The app's JavaScript may run on a worker, as long as an update reaches the interface in one pass | decided | 2026-12-16 |

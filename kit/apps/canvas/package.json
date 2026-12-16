@@ -1,0 +1,20 @@
+{
+  "name": "@rouge-kit/canvas-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The canvas: components and prototypes shown with fake data and hot reload, for review (specs/13-app-framework.md, section 8.1)",
+  "scripts": {
+    "dev": "kit-canvas dev ../..",
+    "snapshot": "kit-canvas snapshot ../.. --out ../../tests/results/canvas"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  }
+}

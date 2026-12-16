@@ -1,0 +1,260 @@
+//! The inspect interface: how tests and agent tools see and drive a running app, whatever
+//! draws it. A backend implements [`Inspector`]; [`serve`] exposes it on a Unix socket as one
+//! JSON request per line and one JSON reply per line (`docs/protocol.md`, "Inspect").
+//!
+//! Tests and tools use only this, never a renderer's own inspection tools
+//! (specs/13-app-framework.md, section 2).
+
+use std::io::{BufRead, BufReader, Write};
+use std::sync::Arc;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+/// One node of the accessibility tree as an assistive technology or an agent sees it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct InspectNode {
+    /// The node's stable id (the `id` prop), if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Our role name (ARIA's), or `group`.
+    pub role: String,
+    /// The accessible name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// A text field's text, or another value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// `[x, y, width, height]` in points, relative to the window's content.
+    pub bounds: [f32; 4],
+    /// States such as `focused`, `checked`, `disabled`, `selected`, `focusable`; a column header
+    /// sorting its table says `ascending` or `descending`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<InspectNode>,
+}
+
+impl InspectNode {
+    /// The first node with this id, depth first.
+    pub fn find(&self, id: &str) -> Option<&InspectNode> {
+        if self.id.as_deref() == Some(id) {
+            return Some(self);
+        }
+        self.children.iter().find_map(|c| c.find(id))
+    }
+}
+
+/// What is drawn for one node in the last frame, while it moves: the values an animation is
+/// passing through, not the ones it is heading for.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Drawn {
+    /// `[x, y, width, height]` in window points, as drawn.
+    pub bounds: [f32; 4],
+    /// Where its layout is heading: the bounds it will have at rest.
+    pub target: [f32; 4],
+    /// Its own opacity as drawn, its entrance or exit included (0 to 1).
+    pub opacity: f32,
+    /// Its scale as drawn, its entrance or exit included (1 at rest).
+    pub scale: f32,
+    /// Its fill colour as drawn, `#rrggbbaa`, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// Some property of it is still moving.
+    pub moving: bool,
+    /// It has been removed and is playing its exit.
+    pub exiting: bool,
+}
+
+/// What can be done to a node by id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// What a click or Return does.
+    Press,
+    Focus,
+}
+
+impl Action {
+    pub fn parse(s: &str) -> Option<Action> {
+        match s {
+            "press" | "click" => Some(Action::Press),
+            "focus" => Some(Action::Focus),
+            _ => None,
+        }
+    }
+}
+
+pub trait Inspector: Send + Sync {
+    /// The accessibility tree of the window.
+    fn tree(&self) -> Result<InspectNode, String>;
+    /// Performs an action on the node with this id.
+    fn act(&self, id: &str, action: Action) -> Result<(), String>;
+    /// Writes an image of the window's content to `path` (PNG): the whole window, or only the
+    /// area `[x, y, width, height]` in window points.
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String>;
+    /// Waits until nothing is animating and no work is pending, or `timeout_s` passes.
+    fn wait_idle(&self, timeout_s: f64) -> Result<(), String>;
+    /// How many frames have been presented.
+    fn frames(&self) -> Result<u64, String>;
+    /// Draws the window in the light (`Some(false)`) or dark (`Some(true)`) appearance, or
+    /// follows the system again (`None`). Stands in for the desktop's colour-scheme signal.
+    fn appearance(&self, _dark: Option<bool>) -> Result<(), String> {
+        Err("this backend cannot switch the appearance".into())
+    }
+    /// What is drawn now for each of these ids, all from the same frame, in order; `None` for
+    /// an id with nothing drawn. Tests sample motion with it (docs/backend.md).
+    fn drawn(&self, _ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        Err("this backend cannot report what it draws".into())
+    }
+    // The review requests (crate::review) need these three.
+    /// Where the elements were drawn in the last frame, and the device scale.
+    fn layout(&self) -> Result<crate::review::Layout, String> {
+        Err("this backend cannot report its layout".into())
+    }
+    /// Runs `f` on the drawing thread with read access to the core's tree and overrides.
+    fn read_core(&self, _f: crate::review::ReadFn) -> Result<Value, String> {
+        Err("this backend gives no access to the core's tree".into())
+    }
+    /// Runs `f` on the drawing thread with write access, then applies the focus effects it
+    /// queued and draws again.
+    fn write_core(&self, _f: crate::review::EditFn) -> Result<Value, String> {
+        Err("this backend gives no access to the core's tree".into())
+    }
+    /// Asks for the window's content to be this size in points (a test or review tool's request;
+    /// the platform may refuse).
+    fn resize(&self, _width: f32, _height: f32) -> Result<(), String> {
+        Err("this backend cannot resize its window".into())
+    }
+    /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,
+    /// the current state: for each list, the rows the last presented frame showed and which of
+    /// them were empty slots. With `record: true`, starts recording every presented frame (its
+    /// time, and the empty slots it showed per list) and the waits for rows; `record: false`
+    /// stops and returns the recording (`docs/lists.md`, "Checking it").
+    fn lists(&self, _record: Option<bool>) -> Result<Value, String> {
+        Err("this backend cannot report its lists".into())
+    }
+    /// The window's busy state (docs/threads.md): whether the app is answering, since when it has
+    /// not, and each period it did not past the limit. Answered without the interface thread.
+    fn busy(&self) -> Result<Value, String> {
+        Err("this backend cannot report a busy state".into())
+    }
+    /// Scrolls the scroll area or list with this id to `y` points from its top: at once
+    /// (`glide_ms` none), or gliding there over about `glide_ms` milliseconds, as a fling does.
+    fn scroll(&self, _id: &str, _y: f32, _glide_ms: Option<f32>) -> Result<(), String> {
+        Err("this backend cannot scroll by id".into())
+    }
+}
+
+/// Answers one request line.
+pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
+    let reply = (|| -> Result<Value, String> {
+        let v: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+        match v.get("op").and_then(Value::as_str).unwrap_or("") {
+            "tree" => Ok(serde_json::to_value(ins.tree()?).map_err(|e| e.to_string())?),
+            "act" => {
+                let id = s("id").ok_or("act needs an id")?;
+                let action = s("action").unwrap_or_else(|| "press".into());
+                ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?)?;
+                Ok(json!(true))
+            }
+            "snapshot" => {
+                // The area: a node's bounds (`id`), a rectangle (`rect`), or the whole window.
+                let area = if let Some(id) = s("id") {
+                    let tree = ins.tree()?;
+                    let n = tree.find(&id).ok_or_else(|| format!("no node {id}"))?;
+                    Some(n.bounds)
+                } else if let Some(r) = v.get("rect").and_then(Value::as_array) {
+                    let at = |i: usize| r.get(i).and_then(Value::as_f64).map(|x| x as f32).ok_or("rect is [x, y, width, height]");
+                    Some([at(0)?, at(1)?, at(2)?, at(3)?])
+                } else {
+                    None
+                };
+                if let Some(a) = area
+                    && (a[2] <= 0.0 || a[3] <= 0.0)
+                {
+                    return Err("the area to snapshot is empty".into());
+                }
+                ins.snapshot(&s("path").ok_or("snapshot needs a path")?, area)?;
+                Ok(json!(true))
+            }
+            "appearance" => {
+                let dark = match v.get("dark") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(b)) => Some(*b),
+                    Some(o) => return Err(format!("appearance: dark is true, false or null, not {o}")),
+                };
+                ins.appearance(dark)?;
+                Ok(json!(true))
+            }
+            "idle" => {
+                ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0))?;
+                Ok(json!(true))
+            }
+            "frames" => Ok(json!(ins.frames()?)),
+            "drawn" => {
+                // One node (`id`: its state or null), or several from the same frame (`ids`: an
+                // object by id).
+                if let Some(id) = s("id") {
+                    let one = ins.drawn(std::slice::from_ref(&id))?.into_iter().next().flatten();
+                    return serde_json::to_value(one).map_err(|e| e.to_string());
+                }
+                let ids: Vec<String> = v
+                    .get("ids")
+                    .and_then(Value::as_array)
+                    .ok_or("drawn needs an id or ids")?
+                    .iter()
+                    .map(|x| x.as_str().map(str::to_string).ok_or("drawn: ids are strings"))
+                    .collect::<Result<_, _>>()?;
+                let got = ins.drawn(&ids)?;
+                let mut out = serde_json::Map::new();
+                for (id, d) in ids.into_iter().zip(got) {
+                    out.insert(id, serde_json::to_value(d).map_err(|e| e.to_string())?);
+                }
+                Ok(Value::Object(out))
+            }
+            "lists" => ins.lists(v.get("record").and_then(Value::as_bool)),
+            "busy" => ins.busy(),
+            "scroll" => {
+                let id = s("id").ok_or("scroll needs an id")?;
+                let y = v.get("y").and_then(Value::as_f64).ok_or("scroll needs y")? as f32;
+                ins.scroll(&id, y, v.get("glide").and_then(Value::as_f64).map(|g| g as f32))?;
+                Ok(json!(true))
+            }
+            o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
+        }
+    })();
+    match reply {
+        Ok(r) => json!({"ok": r}),
+        Err(e) => json!({"error": e}),
+    }
+}
+
+/// Serves the inspect interface on a Unix socket at `path`, on a thread of its own, one thread
+/// per client. The socket is removed first if it exists.
+#[cfg(unix)]
+pub fn serve(path: &str, ins: Arc<dyn Inspector>) -> std::io::Result<()> {
+    use std::os::unix::net::UnixListener;
+    let _ = std::fs::remove_file(path);
+    let listener = UnixListener::bind(path)?;
+    std::thread::Builder::new().name("inspect".into()).spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(conn) = conn else { continue };
+            let ins = ins.clone();
+            let _ = std::thread::Builder::new().name("inspect-client".into()).spawn(move || {
+                let Ok(mut out) = conn.try_clone() else { return };
+                for line in BufReader::new(conn).lines() {
+                    let Ok(line) = line else { break };
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    let reply = handle(ins.as_ref(), &line);
+                    if writeln!(out, "{reply}").is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    })?;
+    Ok(())
+}

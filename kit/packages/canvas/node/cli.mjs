@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// The canvas: shows the entries (`*.canvas.tsx`) found under folders, with hot reload, or
+// renders them to images with no window on screen (kit/apps/canvas/README.md).
+//
+//   kit-canvas [dev] [folder...] [--size WxH]          the canvas window (default folder: kit/)
+//   kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N] [--timeout S]
+//   kit-canvas list [folder...]                       the entry files found, one per line
+//
+// Environment: KIT_CANVAS_STATE names the file where the selection and the stage settings are
+// kept (default: ~/.local/state/kit-canvas/<folders>.json); KIT_CANVAS_SWITCH_LOG, in dev mode, a
+// file in the project where each change of entry and each hot update is recorded
+// (apps/canvas/src/recorder.ts); the launcher's variables apply.
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { findEntryFiles, isInside } from "./discover.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const KIT = resolve(here, "../../..");
+export const APP = join(KIT, "apps/canvas");
+
+const argv = process.argv.slice(2);
+// The control API's commands: start a headless canvas, look, measure, adjust (control/cli.mjs;
+// kit/apps/canvas/AGENTS.md).
+const control = await import("./control/cli.mjs");
+if (control.COMMANDS.includes(argv[0])) process.exit(await control.main(argv));
+const COMMANDS = ["dev", "snapshot", "list"];
+const cmd = COMMANDS.includes(argv[0]) ? argv.shift() : "dev";
+const opts = {};
+const folders = [];
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "-h" || a === "--help") { usage(0); }
+  else if (a.startsWith("--")) {
+    const k = a.slice(2);
+    if (["keep"].includes(k)) opts[k] = true;
+    else opts[k] = argv[++i];
+  } else folders.push(resolve(a));
+}
+if (folders.length === 0) folders.push(KIT);
+
+function usage(code) {
+  process.stderr.write("usage: kit-canvas [dev] [folder...] [--size WxH]\n       kit-canvas snapshot [folder...] --out DIR [--only PATTERN] [--scale N]\n       kit-canvas list [folder...]\n");
+  process.exit(code);
+}
+
+export function stateFile(folders) {
+  if (process.env.KIT_CANVAS_STATE) return resolve(process.env.KIT_CANVAS_STATE);
+  const base = process.env.XDG_STATE_HOME || join(homedir(), ".local/state");
+  const key = createHash("sha256").update(folders.join("\n")).digest("hex").slice(0, 12);
+  return join(base, "kit-canvas", `${key}.json`);
+}
+
+// The switch recorder (apps/canvas/src/recorder.ts): only in dev mode, and only to a file in the
+// project (the folder that holds kit/), where the launcher puts it (open-mac: build/kit-mac/).
+function switchLog() {
+  const p = process.env.KIT_CANVAS_SWITCH_LOG;
+  if (!p) return;
+  const path = resolve(p);
+  if (isInside(path, dirname(KIT)) && path !== dirname(KIT)) process.env.KIT_CANVAS_SWITCH_LOG = path;
+  else {
+    process.stderr.write(`kit-canvas: KIT_CANVAS_SWITCH_LOG is outside the project (${path}); switches are not recorded\n`);
+    delete process.env.KIT_CANVAS_SWITCH_LOG;
+  }
+}
+if (cmd !== "dev") delete process.env.KIT_CANVAS_SWITCH_LOG;
+
+switch (cmd) {
+  case "list":
+    for (const f of findEntryFiles(folders)) console.log(f);
+    break;
+  case "dev": {
+    const { launch } = await import(pathToFileURL(join(KIT, "packages/react/node/launch.mjs")).href);
+    process.env.KIT_TITLE ??= "Canvas";
+    process.env.KIT_CANVAS_STATE = stateFile(folders);
+    switchLog();
+    process.env.KIT_CANVAS_FOLDERS = JSON.stringify(folders);
+    (await import("./control/session.mjs")).prepareDev(folders); // the control API's socket
+    await launch({
+      dev: join(APP, "src/main.tsx"),
+      css: join(APP, "src/app.css"),
+      size: opts.size ?? "1280x800",
+      devOptions: {
+        canvasFolders: folders,
+        // Fast Refresh for the canvas itself, the framework's components and every shown folder.
+        refreshDirs: [join(KIT, "apps"), join(KIT, "packages/canvas/src"), join(KIT, "packages/components"), ...folders],
+        // Entry files hand their updates to the list of entries, which re-reads them.
+        bubble: "\\.canvas\\.tsx$",
+        plugins: join(here, "vite-plugin.mjs"),
+        watch: folders.filter((f) => !isInside(f, KIT)),
+      },
+    });
+    break;
+  }
+  case "snapshot": {
+    if (!opts.out) usage(2);
+    const { snapshot } = await import("./snapshot.mjs");
+    const { fontsProblem } = await import("../../react/node/fonts.mjs");
+    const problem = fontsProblem("kit-canvas snapshot");
+    if (problem) { process.stderr.write(problem + "\n"); process.exit(1); }
+    const r = await snapshot({ folders, out: resolve(opts.out), only: opts.only, scale: Number(opts.scale ?? 1), timeout: Number(opts.timeout ?? 20), keep: !!opts.keep });
+    process.exit(r.failed ? 1 : 0);
+  }
+}

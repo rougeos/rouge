@@ -1,0 +1,118 @@
+//! The protocol's encoding: batches, events and requests, as docs/protocol.md gives them.
+
+use kit_core::protocol::{Batch, Event, Kind, Op, Request, ScrollingMode, decode_batch, encode_batch};
+use serde_json::{Value, json};
+
+#[test]
+fn decodes_every_op() {
+    let s = r#"{"seq": 12, "notify": true, "ops": [
+        ["c", 7, "view", {"id": "a", "ev": 1}],
+        ["c", 8, "raw", {"text": "hi"}],
+        ["u", 7, {"label": "A", "role": null}],
+        ["t", 8, "there"],
+        ["v", 9, "abc", 3],
+        ["a", 0, 7, 0],
+        ["a", 7, 8, 0],
+        ["d", 7, 8],
+        ["f", 7],
+        ["b"],
+        ["s", 7, 1.5, 20]
+    ]}"#;
+    let b = decode_batch(s).unwrap();
+    assert_eq!(b.seq, 12);
+    assert!(b.notify);
+    assert_eq!(b.ops.len(), 11);
+    assert!(matches!(&b.ops[0], Op::Create { id: 7, kind: Kind::View, props } if props["id"] == "a"));
+    assert!(matches!(&b.ops[1], Op::Create { id: 8, kind: Kind::Raw, .. }));
+    assert!(matches!(&b.ops[2], Op::Patch { id: 7, changes } if changes["role"].is_null()));
+    assert_eq!(b.ops[3], Op::Text { id: 8, text: "there".into() });
+    assert_eq!(b.ops[4], Op::Value { id: 9, value: "abc".into(), ack: 3 });
+    assert_eq!(b.ops[5], Op::Insert { parent: 0, child: 7, before: 0 });
+    assert_eq!(b.ops[7], Op::Remove { parent: 7, child: 8 });
+    assert_eq!(b.ops[8], Op::Focus { id: 7 });
+    assert_eq!(b.ops[9], Op::Blur);
+    assert_eq!(b.ops[10], Op::ScrollTo { id: 7, x: 1.5, y: 20.0 });
+}
+
+#[test]
+fn round_trips_through_the_encoder() {
+    let b = Batch {
+        seq: 3,
+        notify: false,
+        animate: true,
+        ops: vec![
+            Op::Create { id: 1, kind: Kind::Input, props: json!({"placeholder": "x"}).as_object().unwrap().clone() },
+            Op::Value { id: 1, value: "é✓".into(), ack: 0 },
+            Op::Insert { parent: 0, child: 1, before: 0 },
+            Op::ScrollTo { id: 1, x: 0.0, y: 4.0 },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()) },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
+            Op::Blur,
+        ],
+        ..Default::default()
+    };
+    assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    let answered = Batch { seq: 4, answers: Some(9), trace: Some(json!({"recv": 1.5})), ..Default::default() };
+    assert_eq!(decode_batch(&encode_batch(&answered)).unwrap(), answered);
+}
+
+#[test]
+fn a_batch_lands_at_once_unless_marked_animated() {
+    assert!(!decode_batch(r#"{"seq": 1, "ops": []}"#).unwrap().animate);
+    assert!(!decode_batch(r#"{"seq": 1, "animate": false, "ops": []}"#).unwrap().animate);
+    assert!(decode_batch(r#"{"seq": 1, "animate": true, "ops": []}"#).unwrap().animate);
+}
+
+#[test]
+fn rejects_bad_batches() {
+    assert!(decode_batch("{}").is_err());
+    assert!(decode_batch(r#"{"ops": [["zz", 1]]}"#).unwrap_err().contains("unknown op"));
+    assert!(decode_batch(r#"{"ops": [["c", 1, "div", {}]]}"#).unwrap_err().contains("bad kind"));
+    assert!(decode_batch(r#"{"ops": [["u", "x", {}]]}"#).unwrap_err().contains("expected an id"));
+    assert!(decode_batch("not json").is_err());
+}
+
+#[test]
+fn encodes_events_as_the_interface_reads_them() {
+    let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
+    assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
+    let mods = kit_core::protocol::PressMods { shift: true, cmd: true, alt: false, count: 1 };
+    assert_eq!(v(Event::Press { id: 4, mods }), json!({"t": "press", "id": 4, "shift": true, "cmd": true}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 1, mods }), json!({"t": "row", "id": 2, "key": "k", "action": 1, "shift": true, "cmd": true}));
+    // The second press of a double press carries its count; a single press does not.
+    let twice = kit_core::protocol::PressMods { count: 2, ..Default::default() };
+    assert_eq!(v(Event::Press { id: 4, mods: twice }), json!({"t": "press", "id": 4, "count": 2}));
+    assert_eq!(v(Event::Row { id: 2, key: "k".into(), action: 0, mods: twice }), json!({"t": "row", "id": 2, "key": "k", "action": 0, "count": 2}));
+    assert_eq!(v(Event::DoublePress { id: 4 }), json!({"t": "dpress", "id": 4}));
+    assert_eq!(v(Event::Input { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "input", "id": 2, "v": "ab", "seq": 7}));
+    assert_eq!(v(Event::Submit { id: 2, v: "ab".into(), seq: 7 }), json!({"t": "submit", "id": 2, "v": "ab", "seq": 7}));
+    assert_eq!(v(Event::Focus { id: 2, on: true }), json!({"t": "focus", "id": 2, "on": true}));
+    assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
+    assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
+    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
+    assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
+    assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
+    assert_eq!(v(Event::Closed), json!({"t": "closed"}));
+}
+
+#[test]
+fn decodes_requests() {
+    assert_eq!(Request::decode(r#"{"op":"stats"}"#).unwrap(), Request::Stats);
+    assert_eq!(Request::decode(r#"{"op":"rect","id":5}"#).unwrap(), Request::Rect { id: 5 });
+    assert_eq!(Request::decode(r#"{"op":"scroll","id":5}"#).unwrap(), Request::Scroll { id: 5 });
+    assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
+    assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
+    assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
+    assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
+    let mode = |s: &str| match Request::decode(s).unwrap() {
+        Request::Scrolling { mode } => mode,
+        r => panic!("{r:?}"),
+    };
+    assert_eq!(mode(r#"{"op":"scrolling","mode":"system-glide"}"#), ScrollingMode::SystemGlide);
+    assert_eq!(mode(r#"{"op":"scrolling","mode":"own"}"#), ScrollingMode::Own);
+    assert_eq!(mode(r#"{"op":"scrolling","platform":true}"#), ScrollingMode::Platform);
+    assert_eq!(mode(r#"{"op":"scrolling"}"#), ScrollingMode::Own);
+    assert!(Request::decode(r#"{"op":"scrolling","mode":"fast"}"#).is_err());
+}

@@ -1,0 +1,355 @@
+//! The Rune backend: the only crate that names Rune.
+//!
+//! It draws the core's tree with Rune and turns Rune's input into the core's events. Threads:
+//! Rune's loop runs on the thread that calls [`RuneBackend::run`] (on macOS it must be the
+//! process's main thread) and blocks there until the window closes; batches arrive from another
+//! thread and are queued with Rune's `AppHandle::update_if`; events go out through the sink.
+//! Springs, transitions, loops, hover and press states, scrolling, text editing and the
+//! bindings all run on Rune's thread, so they keep going while the interface is busy.
+//!
+//! `docs/backend.md` describes the boundary with the core.
+
+// The surface registry's `Sync` check walks the renderer's GPU types on Linux, deeper than the
+// default limit of 128.
+#![recursion_limit = "256"]
+
+mod busy;
+mod icons;
+mod inspect;
+mod live;
+mod motion;
+mod overlay;
+mod paint;
+mod platform;
+mod pointer;
+mod range;
+mod scroll_bar;
+mod scroll_record;
+pub mod surface;
+mod rows;
+mod template;
+mod view;
+
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use kit_core::backend::{Backend, EventSink, WindowSpec};
+use kit_core::protocol::{Batch, Event, Request};
+use rune::{App, AppHandle, AppSpec, Tx};
+use serde_json::{Value, json};
+
+use view::Host;
+
+// ---------------------------------------------------------------------------------------------
+// Shared between the threads
+
+static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
+pub(crate) static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
+
+enum Start {
+    Waiting,
+    Ready,
+    Failed(String),
+}
+static START: (Mutex<Start>, Condvar) = (Mutex::new(Start::Waiting), Condvar::new());
+
+fn set_start(s: Start) {
+    let (m, c) = &START;
+    *m.lock().unwrap() = s;
+    c.notify_all();
+}
+
+pub(crate) fn emit(e: Event) {
+    let e = template::translate(e);
+    rows::note_event(&e);
+    let s = SINK.lock().unwrap().clone();
+    if let Some(s) = s {
+        s(e)
+    }
+}
+
+pub(crate) fn now_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Stats {
+    pub batches: u64,
+    pub ops: u64,
+    pub apply_us: f64,
+    pub views: u64,
+    pub view_us: f64,
+    pub built: u64,
+    pub last_view_us: f64,
+    pub last_built: u64,
+    pub last_apply_us: f64,
+    pub last_ops: u64,
+}
+pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
+    batches: 0,
+    ops: 0,
+    apply_us: 0.0,
+    views: 0,
+    view_us: 0.0,
+    built: 0,
+    last_view_us: 0.0,
+    last_built: 0,
+    last_apply_us: 0.0,
+    last_ops: 0,
+});
+
+/// The framework's own scrolling physics (classic macOS), for the scroll replay example and its
+/// check (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay`).
+#[doc(hidden)]
+pub fn classic_scroll_physics() -> rune::ScrollPhysics {
+    platform::classic_scrolling()
+}
+
+/// Points one mouse-wheel line scrolls in the framework's own scrolling, shown at once (no
+/// easing), for the same example and check.
+#[doc(hidden)]
+pub fn classic_wheel_line() -> f32 {
+    platform::CLASSIC_WHEEL_LINE
+}
+
+/// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
+/// that asks for rows has its answer when `emit` returns, and does not wait.
+pub fn set_js_on_interface_thread(on: bool) {
+    rows::set_js_here(on);
+}
+
+/// JavaScript starts or ends a run on the interface thread (the busy watchdog, busy.rs).
+pub fn js_enter() {
+    busy::js_enter();
+}
+
+pub fn js_leave() {
+    busy::js_leave();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The backend
+
+/// The Rune backend. There is one per process (Rune runs one app loop per process).
+pub struct RuneBackend;
+
+pub static BACKEND: RuneBackend = RuneBackend;
+
+/// Rune's own flags for a window spec: the backend's pass-through flags, plus Rune's inspect
+/// socket next to ours when the inspect interface is asked for.
+fn rune_args(w: &WindowSpec) -> Vec<String> {
+    let mut args = w.backend_args.clone();
+    if let Some(path) = &w.inspect {
+        args.push("--inspect-socket".into());
+        args.push(inspect::renderer_socket(path));
+    }
+    args
+}
+
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+/// Registers the font files of one role and returns the first family they declare.
+fn register_fonts(role: &str, files: &[String]) -> Option<String> {
+    let mut first = None;
+    for f in files {
+        match std::fs::read(f) {
+            Ok(bytes) => {
+                let families = rune::text::add_font(bytes);
+                if families.is_empty() {
+                    eprintln!("kit: {role} font {f}: not a font the renderer can read");
+                }
+                if first.is_none() {
+                    first = families.into_iter().next();
+                }
+            }
+            Err(e) => eprintln!("kit: {role} font {f}: {e}"),
+        }
+    }
+    first
+}
+
+fn run_loop(w: WindowSpec) {
+    let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
+    let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
+    // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
+    let interface = register_fonts("interface", &w.fonts.interface);
+    let code = register_fonts("code", &w.fonts.code);
+    if interface.is_some() || code.is_some() {
+        let (sans, mono) = spec.families;
+        spec.families = (
+            interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
+            code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
+        );
+    }
+    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
+    // recorded with the scrolling (scroll_record.rs).
+    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+        rows::frame_encoded(f);
+        scroll_record::encoded(f);
+    });
+    let _ = HANDLE.set(app.handle());
+    if let Some(path) = &w.inspect
+        && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
+    {
+        eprintln!("kit: inspect socket {path}: {e}");
+    }
+    busy::start_watchdog();
+    set_start(Start::Ready);
+    app.run();
+    emit(Event::Closed);
+}
+
+impl Backend for RuneBackend {
+    fn run(&'static self, window: WindowSpec) {
+        run_loop(window)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_detached(&'static self, window: WindowSpec) -> Result<(), String> {
+        // Needs Rune built with patches/rune/0001-linux-event-loop-off-main-thread.patch, which
+        // reads this variable. Without the patch, Rune refuses to start off the main thread and
+        // the failure is reported to `wait_ready`.
+        // SAFETY: set before the thread that reads it starts; nothing else reads the
+        // environment concurrently at this point of start-up.
+        unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+        std::thread::Builder::new()
+            .name("kit-ui".into())
+            .spawn(move || {
+                let r = std::panic::catch_unwind(move || run_loop(window));
+                if let Err(p) = r {
+                    let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                    let message = format!(
+                        "the renderer could not start off the main thread ({msg}); is the native module built against the patched renderer? (patches/rune/README.md)"
+                    );
+                    eprintln!("kit: {message}");
+                    // `connect` may already have returned (the window handle exists before the
+                    // loop starts), so the failure also goes out as events: the client logs the
+                    // error and exits on `closed`.
+                    set_start(Start::Failed(message.clone()));
+                    emit(Event::Error { message });
+                    emit(Event::Closed);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn run_detached(&'static self, _window: WindowSpec) -> Result<(), String> {
+        Err("the drawing loop must run on the main thread on this platform".into())
+    }
+
+    fn set_sink(&self, sink: EventSink) {
+        *SINK.lock().unwrap() = Some(sink);
+    }
+
+    fn wait_ready(&self, timeout: Duration) -> Result<(), String> {
+        let (m, c) = &START;
+        let g = c.wait_timeout_while(m.lock().unwrap(), timeout, |s| matches!(s, Start::Waiting)).unwrap();
+        match &*g.0 {
+            Start::Ready => Ok(()),
+            Start::Failed(e) => Err(e.clone()),
+            Start::Waiting => Err("the window did not start".into()),
+        }
+    }
+
+    fn submit(&self, batch: Batch) -> Result<(), String> {
+        let h = HANDLE.get().ok_or("not running")?;
+        // The batch is also kept where a frame waiting for rows can read it before it is
+        // applied (rows.rs); it leaves that queue just before it is applied.
+        rows::note_submit(&batch);
+        let seq = batch.seq;
+        let b = Arc::new(batch);
+        rows::submitted(b.clone());
+        h.update_if(move |host, tx| {
+            rows::applying(seq);
+            let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
+            let changed = host.apply_batch(batch, tx);
+            rows::applied(seq);
+            rows::watch(host, seq);
+            // The app answered: a busy window is drawn as usual again.
+            changed | busy::answered()
+        });
+        Ok(())
+    }
+
+    fn request(&self, req: Request) -> Result<Value, String> {
+        Ok(match req {
+            Request::Stats => {
+                let s = *STATS.lock().unwrap();
+                json!({"batches": s.batches, "ops": s.ops, "applyUs": s.apply_us, "views": s.views, "viewUs": s.view_us,
+                    "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops})
+            }
+            Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
+            Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
+            Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Appearance { dark } => {
+                // Re-runs the view only: dark variants and light-dark tokens resolve there.
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
+                        s.dark_override = dark;
+                        // The window's own frame (the title bar on macOS) follows too.
+                        tx.set_color_scheme(match dark {
+                            Some(true) => rune::ColorScheme::Dark,
+                            Some(false) => rune::ColorScheme::Light,
+                            None => rune::ColorScheme::System,
+                        });
+                        // Lands at once, colours included, even if an animated batch is drawn
+                        // in the same frame (docs/protocol.md, "Motion").
+                        tx.instant();
+                        true
+                    })
+                }
+                json!(true)
+            }
+            Request::Scrolling { mode } => {
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_: &mut Host, tx: &mut Tx| {
+                        platform::set_scrolling(mode, tx);
+                        false
+                    })
+                }
+                json!(true)
+            }
+            Request::Marks => {
+                let (now, wall) = (Instant::now(), now_ms());
+                let m: serde_json::Map<String, Value> = rune::marks::marks()
+                    .into_iter()
+                    .map(|(n, at)| (n.to_string(), json!(wall - now.saturating_duration_since(at).as_secs_f64() * 1000.0)))
+                    .collect();
+                Value::Object(m)
+            }
+        })
+    }
+
+    fn quit(&self) {
+        if let Some(h) = HANDLE.get() {
+            h.quit()
+        }
+    }
+
+    fn surface(&self, name: &str) -> Result<Arc<dyn kit_core::surface::SurfaceHost>, String> {
+        Ok(surface::get(name))
+    }
+
+    fn drop_surface(&self, name: &str) {
+        surface::remove(name)
+    }
+
+    fn post_ui(&self) -> Option<kit_core::surface::PostUi> {
+        Some(Arc::new(|task: kit_core::surface::UiTask| {
+            if let Some(h) = HANDLE.get() {
+                let task = std::sync::Mutex::new(Some(task));
+                h.update_if(move |_h: &mut Host, _tx: &mut Tx| {
+                    if let Some(t) = task.lock().unwrap().take() {
+                        t()
+                    }
+                    false
+                });
+            }
+        }))
+    }
+}

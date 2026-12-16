@@ -1,0 +1,187 @@
+// The class resolver: Tailwind classes to our style properties, and its diagnostics.
+//   npm test
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { bounceForOvershoot, createResolver, evalNum, len, parseColor, splitVariants, springForEase } from "../src/resolve.mjs";
+
+let r, design;
+before(async () => {
+  r = await createResolver({ cssFile: new URL("./fixture.css", import.meta.url).pathname });
+  design = await createResolver(); // the default: Tailwind, our utilities and kit/design/theme.css
+});
+const resolve = (s) => r.resolveClasses(s.split(" "));
+const levels = (issues) => issues.map((i) => `${i.level} ${i.cls}`);
+const errorsOf = (s) => resolve(s).issues.map((i) => i.cls);
+
+test("layout, spacing, type and colour", () => {
+  const { style, issues } = resolve("flex items-center gap-2.5 px-4 py-2 rounded-lg text-sm font-semibold bg-red-500/50");
+  assert.deepEqual(issues, []);
+  assert.equal(style.dir, "row");
+  assert.equal(style.items, "center");
+  assert.equal(style.gap, 10);
+  assert.deepEqual([style.pl, style.pr, style.pt, style.pb], [16, 16, 8, 8]);
+  assert.equal(style.radius, 8);
+  assert.equal(style.size, 14);
+  assert.equal(style.weight, 600);
+  assert.match(style.fill, /^#[0-9a-f]{6}80$/, "an opacity modifier halves alpha");
+});
+
+test("tokens with light and dark values stay pairs", () => {
+  const { style } = resolve("bg-surface text-ink");
+  assert.deepEqual(style.fill, { l: "#ffffffff", d: "#23242bff" });
+  assert.deepEqual(style.color, { l: "#1c1d22ff", d: "#f2f3f5ff" });
+});
+
+test("variants nest in Tailwind's order: dark, breakpoints, component states, interaction", () => {
+  const { style, issues } = resolve("dark:hover:bg-black hover:bg-raised active:scale-95 focus:ring-2 ring-accent disabled:opacity-40 md:flex-row dark:checked:bg-black");
+  assert.deepEqual(issues, []);
+  assert.equal(style.dark.hover.fill, "#000000ff");
+  assert.ok(style.hover.fill.l);
+  assert.equal(style.press.scale, 0.95);
+  assert.equal(style.focus.ring[0], 2);
+  assert.equal(style.disabled.opacity, 0.4);
+  assert.equal(style.md.dir, "row");
+  assert.equal(style.dark.checked.fill, "#000000ff");
+});
+
+test("focus-visible is its own state; focus-within is an error", () => {
+  const { style, issues } = resolve("focus-visible:ring-2 ring-accent");
+  assert.deepEqual(issues, []);
+  assert.equal(style.focus, undefined);
+  assert.equal(style.focus_visible.ring[0], 2);
+  assert.equal(style.focus_visible.ring[2], "#6b5cf2ff", "the ring takes its colour from the base classes");
+  assert.deepEqual(errorsOf("focus-within:bg-black"), ["focus-within:bg-black"]);
+});
+
+test("component states", () => {
+  const { style, issues } = resolve("open:bg-black checked:bg-black selected:bg-black highlighted:bg-black invalid:bg-black aria-expanded:opacity-50");
+  assert.deepEqual(issues, []);
+  for (const s of ["open", "checked", "selected", "highlighted", "invalid"]) assert.equal(style[s].fill, "#000000ff", s);
+  assert.equal(style.open.opacity, 0.5);
+});
+
+test("an interaction state carries only what is painted without a rebuild", () => {
+  const { style, issues } = resolve("hover:px-4");
+  assert.equal(style.hover?.pl, undefined);
+  assert.ok(issues.length >= 1 && issues.every((i) => i.level === "error" && i.cls === "hover:px-4"));
+  assert.match(issues[0].message, /cannot change on hover/);
+});
+
+test("motion: transitions become springs, our utilities map", () => {
+  assert.deepEqual(resolve("transition duration-300").style.motion, { d: 0.3, b: 0 });
+  assert.deepEqual(resolve("transition-all ease-out").style.motion, { d: 0.15, b: 0 });
+  assert.deepEqual(resolve("transition-none").style.motion, { d: 0, b: 0 });
+  assert.deepEqual(resolve("spring-bouncy").style.motion, { d: 0.55, b: 0.45 });
+  assert.equal(resolve("enter-slide-up exit-fade").style.enter, "slide-up");
+  assert.deepEqual(resolve("loop-drift").style.loop, { k: "slide", p: 4, to: [1.2, 0.25] });
+  assert.deepEqual(resolve("loop-pulse").style.loop, { k: "pulse", p: 2 });
+  assert.deepEqual(resolve("animate-spin").style.loop, { k: "spin", p: 1 });
+  assert.equal(resolve("hover-group").style.group, true);
+  assert.equal(resolve("group").style.group, true);
+});
+
+test("an overshooting curve becomes a spring with the same overshoot (defect 3)", () => {
+  const m = resolve("transition ease-[cubic-bezier(0.34,1.4,0.64,1)]").style.motion;
+  assert.equal(m.d, 0.15);
+  assert.ok(m.b > 0.25 && m.b < 0.4, `bounce ${m.b}`);
+  assert.equal(bounceForOvershoot(0), 0);
+  assert.ok(bounceForOvershoot(0.1) > bounceForOvershoot(0.01));
+  assert.ok(springForEase("cubic-bezier(0.4, 0, 1, 1)").no, "ease-in ends at speed");
+  assert.ok(springForEase("linear").no);
+});
+
+test("curves and motion we cannot draw are errors", () => {
+  assert.deepEqual(errorsOf("transition ease-in"), ["ease-in"]);
+  assert.deepEqual(errorsOf("ease-linear transition"), ["ease-linear"]);
+  assert.deepEqual(errorsOf("transition-colors"), ["transition-colors"]);
+  assert.deepEqual(errorsOf("transition-opacity"), ["transition-opacity"]);
+  assert.deepEqual(errorsOf("delay-100"), ["delay-100"]);
+  assert.deepEqual(errorsOf("animate-pulse"), ["animate-pulse"]);
+});
+
+test("window-relative lengths stay window-relative (defect 1)", () => {
+  assert.deepEqual(resolve("w-screen h-screen").style, { w: { vw: 1 }, h: { vh: 1 } });
+  assert.deepEqual(resolve("max-w-[calc(100vw-2rem)]").style.max_w, { vw: 1, pt: -32 });
+  assert.deepEqual(resolve("max-h-[50dvh]").style.max_h, { vh: 0.5 });
+  assert.deepEqual(len("100vw"), { vw: 1 });
+  assert.equal(len("calc(100% - 4px)"), null, "a share of the parent plus points has no equivalent");
+});
+
+test("insets keep every edge (defect 2), unset values are explicit", () => {
+  assert.deepEqual(resolve("absolute inset-x-0 bottom-0").style.abs, [0, null, 0, 0]);
+  assert.deepEqual(resolve("absolute inset-0").style.abs, [0, 0, 0, 0]);
+  assert.deepEqual(resolve("absolute left-4 top-2").style.abs, [16, 8]);
+  assert.deepEqual(resolve("absolute right-2 top-1/2").style.abs, [null, "50%", 8, null]);
+  assert.deepEqual(resolve("absolute md:static").style, { abs: [null, null], md: { abs: false } });
+  assert.deepEqual(resolve("absolute left-2 md:left-4").style.md.abs, [16, null]);
+  assert.deepEqual(resolve("h-10 md:h-auto max-w-none").style, { h: 40, max_w: "auto", md: { h: "auto" } });
+  assert.deepEqual(resolve("hidden md:flex").style, { hidden: true, md: { dir: "row", hidden: false } });
+  assert.deepEqual(errorsOf("left-2"), ["left-2"], "insets without absolute");
+  // Inline-start and inline-end are left and right while text runs left to right (D75).
+  assert.deepEqual(resolve("absolute inset-s-2 top-0").style.abs, [8, 0]);
+  assert.deepEqual(resolve("absolute inset-e-1 top-0").style.abs, [null, 0, 4, null]);
+});
+
+test("shadows keep every part, inset ones included (defect 4)", () => {
+  const sh = resolve("shadow-lg").style.shadow;
+  assert.equal(sh.length, 2);
+  assert.deepEqual(resolve("shadow-[0_24px_80px_rgb(0_0_0/0.32),0_8px_24px_rgb(0_0_0/0.18)]").style.shadow, [
+    [0, 24, 80, 0, "#00000052"],
+    [0, 8, 24, 0, "#0000002e"],
+  ]);
+  assert.deepEqual(resolve("inset-shadow-sm").style.shadow, [[0, 2, 4, 0, "#0000000d", true]]);
+  // The colour is resolved with the base classes (a shared variable).
+  assert.deepEqual(resolve("shadow-sm shadow-black/20").style.shadow.map((s) => s[4]), ["#00000033", "#00000033"]);
+  // A ring in a state does not repeat the base's shadows into it.
+  const s = resolve("shadow-sm focus:ring-2 ring-accent").style;
+  assert.equal(s.shadow.length, 2);
+  assert.equal(s.focus.shadow, undefined);
+  assert.deepEqual(s.focus.ring, [2, 0, "#6b5cf2ff"]);
+  assert.deepEqual(errorsOf("ring-2"), ["ring-2"], "a ring in currentColor");
+});
+
+test("borders: sides, hairlines, dashes; continuous corners", () => {
+  assert.deepEqual(resolve("border-y-[0.5px]").style, { bws: [0.5, 0, 0.5, 0] });
+  assert.deepEqual(resolve("border-b").style, { bws: [0, 0, 1, 0] });
+  assert.deepEqual(resolve("border").style, { bw: 1 });
+  assert.deepEqual(resolve("border border-dashed").style, { bw: 1, bstyle: "dashed" });
+  assert.deepEqual(resolve("rounded-xl corner-continuous").style, { radius: 12, curve: "continuous" });
+  assert.deepEqual(resolve("rounded-t-xl").style.corners, [12, 12, 0, 0]);
+  assert.deepEqual(errorsOf("border-dotted"), ["border-dotted"]);
+});
+
+test("truncate is one clipped line with an ellipsis", () => {
+  assert.deepEqual(resolve("truncate").style, { clip: true, truncate: true });
+});
+
+test("the design theme: Inter and Fira Code without ligatures, tokens resolve", () => {
+  const { style, issues } = design.resolveClasses(["font-mono", "bg-surface-1", "text-primary", "shadow-floating", "rounded-lg"]);
+  assert.deepEqual(issues, []);
+  assert.equal(style.mono, true);
+  assert.equal(style.liga, false);
+  assert.deepEqual(style.fill, { l: "#ffffffff", d: "#121212ff" });
+  assert.equal(style.shadow.length, 3);
+  assert.equal(style.shadow[0][5], true, "the floating hairline is an inset shadow");
+  assert.equal(style.radius, 10);
+  assert.equal(design.resolveClasses(["font-sans"]).style.liga, true);
+  assert.match(design.themeVar("--font-sans"), /^"Inter"/);
+  assert.match(design.themeVar("--font-mono"), /^"Fira Code"/);
+});
+
+test("unknown and undrawable classes are errors that say why", () => {
+  const { issues } = resolve("bogus-class z-10 space-x-2 peer-checked:bg-red-500 uppercase cursor-pointer overflow-x-hidden invisible gap-x-2");
+  assert.ok(issues.every((i) => i.level === "error"));
+  assert.deepEqual(levels(issues).map((l) => l.split(" ")[1]).sort(), ["bogus-class", "cursor-pointer", "gap-x-2", "invisible", "overflow-x-hidden", "peer-checked:bg-red-500", "space-x-2", "uppercase", "z-10"]);
+  const why = (cls) => issues.find((i) => i.cls === cls).message;
+  assert.match(why("z-10"), /tree order/);
+  assert.match(why("space-x-2"), /children or siblings/);
+});
+
+test("value helpers", () => {
+  assert.deepEqual(evalNum("calc(0.25rem * 4)"), { n: 16, unit: "px" });
+  assert.deepEqual(evalNum("150ms"), { n: 0.15, unit: "s" });
+  assert.equal(parseColor("#fff"), "#ffffffff");
+  assert.equal(parseColor("oklch(100% 0 0)"), "#ffffffff");
+  assert.deepEqual(parseColor("light-dark(#000, #fff)"), { l: "#000000ff", d: "#ffffffff" });
+  assert.deepEqual(splitVariants("dark:hover:bg-[a:b]"), { variants: ["dark", "hover"], utility: "bg-[a:b]" });
+});

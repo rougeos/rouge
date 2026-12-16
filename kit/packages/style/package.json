@@ -1,0 +1,29 @@
+{
+  "name": "@rouge-kit/style",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Styling: styled components in Tiwi's form and Tailwind classes, compiled at build time into the core's style properties; the resolver, the build step and its Vite, esbuild and Bun plugins, the run-time merge, and the class checker for editors",
+  "exports": {
+    ".": "./src/index.ts",
+    "./runtime": "./src/runtime.mjs",
+    "./plugins": "./src/plugins.mjs",
+    "./resolve": "./src/resolve.mjs",
+    "./transform": "./src/transform.mjs",
+    "./tiwi-transform": "./src/tiwi-transform.mjs",
+    "./lsp": "./src/lsp.mjs",
+    "./utilities.css": "./utilities.css",
+    "./theme.css": "./theme.css"
+  },
+  "bin": {
+    "kit-style-lsp": "./src/lsp.mjs"
+  },
+  "devDependencies": {
+    "react-test-renderer": "19.3.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs && node test/run-tiwi.mjs",
+    "coverage": "node src/coverage.mjs ../../apps/demo/src/app.css"
+  }
+}

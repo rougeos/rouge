@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""The prototypes' flows with real pointer and keyboard input in a headless session, read back
+through our inspect interface (test/app/*.tsx are the apps). Uses the components' helpers
+(packages/components/test/behaviour.py).
+
+    apps/prototypes/test/behaviour.sh     # builds the apps, starts a session, runs this
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
+"""
+import os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, find, centre, pointer  # noqa: E402
+from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
+
+
+def double_click(a, id):
+    x, y = centre(a, id)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    pointer("click")
+    time.sleep(0.4)
+
+
+def files_checks(a):
+    """The Files prototype (files/Files.tsx)."""
+    states = lambda id: node(a, id).get("states") or []
+
+    def record_frames(act):
+        # Every frame drawn while `act` runs and settles, with each list's offset as drawn.
+        a.inspect.call("lists", record=True)
+        act()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        return a.inspect.call("lists", record=False)["frames"]
+
+    def title():
+        t = node(a, "files-title")
+        texts = [n.get("label") for n in walk(t) if n.get("label")] if t else []
+        heads = [n.get("label") for n in walk(t) if n.get("role") == "heading"] if t else []
+        head = heads[0] if heads else None
+        rest = [x for x in texts if x != head]
+        return head, (rest[-1] if rest else None)
+
+    def rows():
+        # The rows the table has built (those in view and a few beyond), in order.
+        lst = node(a, "files-table-list")
+        return [n.get("label") or "" for n in walk(lst) if n.get("role") == "row"] if lst else []
+
+    def wait(pred, tries=12):
+        for _ in range(tries):
+            v = pred()
+            if v:
+                return v
+            time.sleep(0.15)
+        return pred()
+
+    # The window as it opens: Documents, sorted by name, nothing selected.
+    head, sub = title()
+    check("files.opens-documents", head == "Documents" and sub == "28 items" and node(a, "files-table").get("role") == "grid"
+          and node(a, "files-table").get("label") == "Documents" and "selected" in states("files-sidebar-documents"),
+          [head, sub, node(a, "files-table").get("label"), states("files-sidebar-documents")])
+    check("files.a11y-toolbar", node(a, "files-back").get("role") == "button" and "disabled" in states("files-back")
+          and "disabled" in states("files-forward") and "disabled" in states("files-share") and "disabled" in states("files-view-icons")
+          and "disabled" not in states("files-view-list") and "checked" in states("files-view-list"),
+          [states("files-back"), states("files-forward"), states("files-share"), states("files-view-icons"), states("files-view-list")])
+    # The view switcher: the disabled segments are skipped by the arrow keys.
+    a.action("files-view-list", "focus")
+    key("Right")
+    f1 = focused(a)
+    key("Left")
+    check("files.view-arrows-skip-disabled", "files-view-list" in f1 and "files-view-list" in focused(a), [f1, focused(a)])
+    status = [n.get("label") for n in walk(node(a, "files-status")) if n.get("label")]
+    check("files.status-bar", any(x == "28 items, 182.4 GB available" for x in status), status)
+
+    # A place in the sidebar shows its folder.
+    click(a, "files-sidebar-pictures")
+    head, sub = title()
+    r = rows()
+    check("files.sidebar-place", head == "Pictures" and sub == "9 items" and len(r) == 9 and r[0].startswith("Birthday.jpg"),
+          [head, sub, len(r), r[:2]])
+    check("files.path-bar", [n.get("label") for n in walk(node(a, "files-path")) if n.get("role") == "button"] == ["System Disk", "Users", "sam", "Pictures"],
+          [n.get("label") for n in walk(node(a, "files-path")) if n.get("role") == "button"])
+
+    # A selection: the subtitle and the status bar follow it.
+    ids = [n.get("id") for n in walk(node(a, "files-table-list")) if n.get("role") == "row"]
+    click(a, ids[0])
+    modclick(a, ids[2], "shift")
+    head, sub = title()
+    status = [n.get("label") for n in walk(node(a, "files-status")) if n.get("label")]
+    check("files.subtitle-follows-selection", sub == "3 of 9 selected" and "3 of 9 selected, 182.4 GB available" in status
+          and "disabled" not in states("files-share"), [sub, status, states("files-share")])
+
+    # A double press on a folder opens it, the table keeping the focus.
+    double_click(a, "files-table-20")
+    head, sub = wait(lambda: title() if title()[0] == "Camera Roll" else None) or title()
+    r = rows()
+    check("files.double-press-opens", head == "Camera Roll" and sub == "10,000 items" and r and r[0].startswith("IMG_0001.jpg")
+          and "files-table" in focused(a) and "disabled" not in states("files-back"),
+          [head, sub, r[:1], focused(a), states("files-back")])
+    # The shortcut modifier with Up: the enclosing folder, with the folder we came from selected.
+    chord("ctrl", "Up")
+    head, sub = title()
+    check("files.cmd-up-enclosing", head == "Pictures" and sub == "1 of 9 selected" and "selected" in states("files-table-20")
+          and "files-table" in focused(a), [head, sub, states("files-table-20"), focused(a)])
+    # With Down: opens the selected folder.
+    chord("ctrl", "Down")
+    head, sub = title()
+    check("files.cmd-down-opens", head == "Camera Roll", [head, sub])
+    # Select a photo far down, then Back and Forward: each folder keeps its selection.
+    typed("img_5")
+    head, sub = title()
+    sel_photo = sub
+    check("files.type-select-far-down", "selected" in states("files-table-105000"), states("files-table-105000"))
+    click(a, "files-back")
+    head, sub = title()
+    check("files.back-keeps-selection", head == "Pictures" and sub == "1 of 9 selected" and "selected" in states("files-table-20")
+          and "disabled" not in states("files-forward"), [head, sub, states("files-forward")])
+    click(a, "files-forward")
+    head, sub = title()
+    seen = in_view(a, "files-table-list", "files-table-105000")
+    check("files.forward-keeps-selection-in-view", head == "Camera Roll" and sub == sel_photo == "1 of 10,000 selected"
+          and "selected" in states("files-table-105000") and seen[0], [head, sub, sel_photo, seen[1]])
+    # The window's shortcuts, whatever has the focus: back (the shortcut modifier with [).
+    chord("ctrl", "bracketleft")
+    head, sub = title()
+    check("files.cmd-bracket-back", head == "Pictures", [head, sub])
+    chord("ctrl", "bracketright")
+    check("files.cmd-bracket-forward", title()[0] == "Camera Roll", title())
+    # Another folder from far down this one: every frame drawing it shows its top (the table is
+    # not built again; its start is shown with the new rows, in the same frame).
+    a.inspect.call("scroll", id="files-table-list", y=120000)
+    time.sleep(0.4)
+    frames = record_frames(lambda: click(a, "files-sidebar-documents"))
+    offs = [round(l["offset"]) for f in frames for l in f.get("lists") or [] if l.get("id") == "files-table-list"]
+    old = offs[0] if offs else None
+    stray = [o for o in offs if o not in (0, old)]
+    check("files.new-folder-at-top-same-frame", title()[0] == "Documents" and old and old > 1000 and offs[-1] == 0 and not stray,
+          {"title": title()[0], "offsets": sorted(set(offs))[:8], "frames": len(offs)})
+    click(a, "files-back")
+    chord("ctrl", "bracketleft")
+
+    # Sorting by a header: the database sorts, the header says so.
+    click(a, "files-table-h-name")
+    r = rows()
+    check("files.sort-name-descending", r and r[0].startswith("Wallpapers") and "descending" in states("files-table-h-name"),
+          [r[:2], states("files-table-h-name")])
+    click(a, "files-table-h-size")
+    r = rows()
+    # Ascending by size: the folders (no size) first, then the smallest file.
+    check("files.sort-size-ascending", r and r[0].split(" ")[0] in ("Camera", "Screenshots", "Wallpapers") and r[3].startswith("Concert.jpg")
+          and "ascending" in states("files-table-h-size"), [r[:4], states("files-table-h-size")])
+    click(a, "files-table-h-name")
+
+    # The search field filters the folder as you type, in one pass.
+    click(a, "files-search")
+    typed("sn")
+    head, sub = title()
+    r = rows()
+    check("files.search-filters", r == [x for x in r if "sn" in x.lower().split(" ")[0]] and len(r) == 1 and r[0].startswith("Snow Day.jpg")
+          and sub == "1 item", [r, sub])
+    typed("x")
+    r = rows()
+    empty = node(a, "files-table-empty")
+    check("files.search-no-matches", not r and empty.get("label") == "No Matches", [r, empty.get("label")])
+    key("Escape")
+    head, sub = title()
+    # The selection hidden by the filter (Camera Roll, kept from before) shows again.
+    check("files.search-cleared", sub == "1 of 9 selected" and len(rows()) == 9 and "selected" in states("files-table-20"), [sub, len(rows())])
+
+    # New folder: a row inserted through the database; the table follows and selects it.
+    click(a, "files-new-folder")
+    head, sub = title()
+    r = rows()
+    check("files.new-folder", "untitled folder" in [x.split(" Today")[0] for x in r] and sub == "1 of 10 selected",
+          [sub, [x for x in r if x.startswith("untitled")]])
+    click(a, "files-new-folder")
+    head, sub = title()
+    check("files.new-folder-again", any(x.startswith("untitled folder 2") for x in rows()) and sub == "1 of 11 selected", [sub, len(rows())])
+
+    # The path bar: a double press opens a folder on the way.
+    double_click(a, "files-path-7")
+    head, sub = title()
+    check("files.path-bar-opens", head == "sam" and sub == "7 items", [head, sub])
+    # A single press does not.
+    click(a, "files-path-1")
+    check("files.path-bar-single-press", title()[0] == "sam", title())
+
+
+def messages_checks(a):
+    """The Messages prototype (messages/Messages.tsx)."""
+    states = lambda id: node(a, id).get("states") or []
+
+    def thread():
+        lst = node(a, "messages-thread")
+        return [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+
+    def options():
+        lst = node(a, "messages-list")
+        return [n for n in walk(lst) if n.get("role") == "option"] if lst else []
+
+    def subtitle():
+        t = node(a, "messages-title")
+        # The title block's texts, less the title itself (the heading, or the first).
+        texts = [n.get("label") for n in walk(t) if n.get("role") in ("text", "heading") and n.get("label")] if t else []
+        return texts[1] if len(texts) > 1 else None
+
+    def lists_now(key):
+        cur = a.inspect.call("lists") or {}
+        return next((l for l in cur.get("lists") or [] if l.get("id") == key), None)
+
+    def record_frames(act, settle=0.6):
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(settle)
+        a.inspect.idle(5)
+        return a.inspect.call("lists", record=False)["frames"]
+
+    # The long conversation is open at its end; the roles and names.
+    rows = thread()
+    ok, seen = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.opens-at-end", bool(rows) and rows[-1]["id"] == "messages-m-600" and ok, [rows[-1]["id"] if rows else None, seen])
+    lst, first, field, send = node(a, "messages-list"), node(a, "messages-list-1"), node(a, "messages-field"), node(a, "messages-send")
+    check("messages.a11y", lst.get("role") == "listbox" and lst.get("label") == "Conversations" and first.get("role") == "option"
+          and first.get("label") == "Maya Okafor" and "selected" in states("messages-list-1")
+          and rows and rows[-1].get("label", "").split(": ")[0] in ("Maya Okafor", "You")
+          and field.get("role") == "textbox" and field.get("label") == "Message" and send.get("role") == "button" and "disabled" in states("messages-send"),
+          [lst.get("role"), lst.get("label"), first.get("label"), states("messages-list-1"), rows[-1].get("label") if rows else None,
+           field.get("role"), field.get("label"), states("messages-send")])
+    # Unread counts are announced with the name; opening the conversation reads it, and its
+    # thread is at its end from its first frame (no frame elsewhere).
+    check("messages.unread-announced", node(a, "messages-list-2").get("label") == "Theo Lindqvist, 2 unread", node(a, "messages-list-2").get("label"))
+    frames = record_frames(lambda: click(a, "messages-list-2"))
+    th = [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
+    new = [l for l in th if th and l.get("list") == th[-1].get("list")]
+    places = sorted({(l["first"], l["last"], round(l["offset"])) for l in new})
+    rows = thread()
+    ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and new[0]["offset"] > 0, {"frames": len(new), "places": places[:4]})
+    check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
+          node(a, "messages-list-2").get("label"))
+    # Sending: the thread and the conversation list follow, and the other side starts typing.
+    click(a, "messages-list-4")
+    click(a, "messages-field")
+    typed("See you at seven")
+    check("messages.send-enabled", "disabled" not in states("messages-send"), states("messages-send"))
+    key("Return")
+    rows, opts = thread(), options()
+    ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
+    check("messages.send-adds-and-reorders", rows and rows[-1].get("label") == "You: See you at seven" and ok
+          and opts and opts[0].get("id") == "messages-list-4" and "disabled" in states("messages-send") and subtitle() == "Typing…",
+          [rows[-1].get("label") if rows else None, ok, [o.get("id") for o in opts[:3]], states("messages-send"), subtitle()])
+    time.sleep(2.0)
+    rows = thread()
+    check("messages.reply-arrives", rows and rows[-1].get("label", "").startswith("Jonah Becker: ") and subtitle() is None
+          and node(a, "messages-list-4").get("label") == "Jonah Becker",
+          [rows[-1].get("label") if rows else None, subtitle(), node(a, "messages-list-4").get("label")])
+    # Scrolled up in the long conversation, a reply arriving leaves the view where it is: the same
+    # messages in the same places.
+    def in_sight():
+        lb = bounds(a, "messages-thread")
+        return sorted((r["id"], round(r["bounds"][1])) for r in thread() if r.get("bounds") and lb
+                      and r["bounds"][1] >= lb[1] and r["bounds"][1] + r["bounds"][3] <= lb[1] + lb[3])
+    click(a, "messages-list-1")
+    click(a, "messages-field")
+    typed("One more thing")
+    key("Return")
+    a.inspect.call("scroll", id="messages-thread", y=2000)
+    time.sleep(0.5)
+    seen_before = in_sight()
+    time.sleep(2.0)
+    seen_after = in_sight()
+    check("messages.reply-keeps-place-when-scrolled-up", seen_before and seen_before == seen_after and subtitle() is None,
+          {"before": seen_before[:3], "after": seen_after[:3], "subtitle": subtitle()})
+    # Return in an empty field sends nothing.
+    before = len([o for o in options()])
+    key("Return")
+    check("messages.empty-return-sends-nothing", "disabled" in states("messages-send") and len(options()) == before, states("messages-send"))
+    # The search filters the conversations by name and by what was said.
+    click(a, "messages-search")
+    typed("lindqvist")
+    ids = [o.get("id") for o in options()]
+    check("messages.search-by-name", ids == ["messages-list-2"], ids)
+    key("Escape")
+    typed("oranges")
+    ids = [o.get("id") for o in options()]
+    check("messages.search-by-message", 0 < len(ids) < 16 and "messages-list-1" in ids, ids)
+    key("Escape")
+    typed("zebra")
+    empty = node(a, "messages-list-empty")
+    check("messages.search-no-matches", not options() and empty.get("label") == "No Matches", [len(options()), empty.get("label")])
+    key("Escape")
+    check("messages.search-cleared", len(options()) == 16, len(options()))
+
+
+def messages():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        messages_checks(a)
+    finally:
+        a.stop()
+
+
+def files():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        files_checks(a)
+    finally:
+        a.stop()
+
+
+def main():
+    files()
+    messages()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

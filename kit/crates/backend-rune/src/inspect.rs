@@ -1,0 +1,307 @@
+//! The core's inspect interface, implemented on Rune's own inspect socket.
+//!
+//! Rune's tooling serves a JSON-RPC socket with its accessibility tree, actions, frame capture
+//! and waits. The backend starts Rune with that socket at a private path next to ours and
+//! translates: our requests become Rune's methods, and Rune's accessibility dump becomes our
+//! [`InspectNode`]s with our role names. Nothing outside this file knows Rune's socket exists.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
+
+use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
+use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
+use kit_core::role::Role;
+use kit_core::style::Env;
+use serde_json::{Value, json};
+
+/// Where Rune's own socket goes, for our socket at `path`.
+pub fn renderer_socket(path: &str) -> String {
+    format!("{path}.renderer")
+}
+
+pub struct RuneInspector {
+    socket: String,
+}
+
+impl RuneInspector {
+    pub fn new(ours: &str) -> RuneInspector {
+        RuneInspector { socket: renderer_socket(ours) }
+    }
+
+    fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        // Rune opens its socket once its loop runs; wait for it a little.
+        let start = Instant::now();
+        let mut s = loop {
+            match UnixStream::connect(&self.socket) {
+                Ok(s) => break s,
+                Err(e) if start.elapsed() > Duration::from_secs(10) => return Err(format!("renderer inspect socket: {e}")),
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
+        s.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+        let mut req = json!({"jsonrpc": "2.0", "id": 1, "method": method});
+        if !params.is_null() {
+            req["params"] = params;
+        }
+        writeln!(s, "{req}").map_err(|e| e.to_string())?;
+        let mut line = String::new();
+        BufReader::new(s).read_line(&mut line).map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        if let Some(err) = v.get("error") {
+            return Err(err.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| err.to_string()));
+        }
+        Ok(v.get("result").cloned().unwrap_or(Value::Null))
+    }
+}
+
+/// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
+fn our_role(rune: &str) -> String {
+    let flat: String = rune.chars().filter(|c| *c != '-').collect();
+    match flat.as_str() {
+        "textinput" | "multilinetextinput" | "passwordinput" | "searchinput" => "textbox".into(),
+        "label" | "paragraph" => "text".into(),
+        "scrollview" => "scroll".into(),
+        "image" => "image".into(),
+        "genericcontainer" | "group" | "window" | "pane" => "group".into(),
+        "defaultbutton" => "button".into(),
+        "radiobutton" => "radio".into(),
+        "menuitemcheckbox" | "menuitemradio" => "menuitem".into(),
+        "listboxoption" | "menulistoption" => "option".into(),
+        other => {
+            let r = Role::parse(other);
+            r.name().into()
+        }
+    }
+}
+
+fn convert(v: &Value) -> InspectNode {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let b = v.get("bounds").and_then(Value::as_array);
+    let at = |i: usize| b.and_then(|b| b.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let raw = s("role").unwrap_or_default();
+    let mut states: Vec<String> = v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    // The window's default button: a button, with a state that says so.
+    if raw.eq_ignore_ascii_case("default-button") || raw.eq_ignore_ascii_case("defaultbutton") {
+        if !states.iter().any(|x| x == "default") { states.push("default".into()) }
+    }
+    // A column header's sort order, as a state: `ascending` or `descending`.
+    if let Some(sd) = s("sort") {
+        states.push(sd)
+    }
+    // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
+    let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
+    InspectNode {
+        id: s("key"),
+        role,
+        label: s("name"),
+        // A range control's value is its number when it has no text of its own.
+        value: s("value").or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
+        bounds: [at(0), at(1), at(2), at(3)],
+        states,
+        children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
+    }
+}
+
+impl Inspector for RuneInspector {
+    fn tree(&self) -> Result<InspectNode, String> {
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
+        Ok(convert(acc))
+    }
+
+    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+        let a = match action {
+            Action::Press => "click",
+            Action::Focus => "focus",
+        };
+        // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
+        // the tree changes between reading the revision and acting (an animation, a commit),
+        // Rune refuses the stale revision and we try again with the new one.
+        let mut last = String::new();
+        for _ in 0..20 {
+            let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
+            match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
+                Ok(_) => return Ok(()),
+                Err(e) if e.contains("stale tree revision") => last = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last)
+    }
+
+    fn appearance(&self, dark: Option<bool>) -> Result<(), String> {
+        // The same override as the `appearance` request: the view runs again with it.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
+            s.dark_override = dark;
+            tx.instant();
+            true
+        });
+        Ok(())
+    }
+
+    fn lists(&self, record: Option<bool>) -> Result<Value, String> {
+        Ok(crate::rows::report(record))
+    }
+
+    fn busy(&self) -> Result<Value, String> {
+        Ok(crate::busy::report())
+    }
+
+    fn scroll(&self, id: &str, y: f32, glide_ms: Option<f32>) -> Result<(), String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let key = id.to_string();
+        h.update_if(move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
+            match glide_ms {
+                None => tx.scroll_to_instant(key, 0.0, y),
+                Some(ms) => tx.scroll_to_glide(key, 0.0, y, rune::ScrollGlide::new().spring(rune::Spring::new(ms / 1000.0, 0.0)).pre_jump(false)),
+            }
+            false
+        });
+        Ok(())
+    }
+
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+        // Rune writes snapshots only under the working or temporary directory; ours take any
+        // path, so render to a temporary file and move it.
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = std::env::temp_dir().join(format!("kit-snapshot-{}-{n}.png", std::process::id()));
+        let tmp_s = tmp.to_str().ok_or("temporary path is not UTF-8")?;
+        let mut params = json!({"path": tmp_s});
+        if let Some(a) = area {
+            params["rect"] = json!(a);
+        }
+        self.call("snap", params, Duration::from_secs(20))?;
+        let r = std::fs::copy(&tmp, path).map(|_| ()).map_err(|e| format!("snapshot to {path}: {e}"));
+        let _ = std::fs::remove_file(&tmp);
+        r
+    }
+
+    fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+        self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        Ok(())
+    }
+
+    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+        // Rune's tree dump lists every drawn element with its presented rectangle, the target
+        // when it differs, and its opacity, scale and fill as drawn this frame. One dump answers
+        // every id, so they come from the same frame.
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let is = |e: &&Value, k: &str| e.get(k).and_then(Value::as_str) == Some(id.as_str());
+                els.iter().find(|e| is(e, "testId")).or_else(|| els.iter().find(|e| is(e, "key"))).map(drawn_of)
+            })
+            .collect())
+    }
+
+    fn frames(&self) -> Result<u64, String> {
+        let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
+        r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
+    }
+
+    // The review requests (kit_core::review): Rune's element dump for the layout, and the
+    // core's state reached on the drawing thread through the app handle.
+
+    fn layout(&self) -> Result<Layout, String> {
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let t = r.get("tree").ok_or("no tree")?;
+        Ok(convert_layout(t))
+    }
+
+    fn resize(&self, width: f32, height: f32) -> Result<(), String> {
+        self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10)).map(|_| ())
+    }
+
+    fn read_core(&self, f: ReadFn) -> Result<Value, String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
+            false
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
+    }
+
+    fn write_core(&self, f: EditFn) -> Result<Value, String> {
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        let (tx_r, rx) = std::sync::mpsc::channel();
+        h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
+            let _ = tx_r.send(r);
+            true
+        });
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the drawing thread did not answer".to_string())?
+    }
+}
+
+/// Rune's element dump (`tree.elements`) as the core's [`Layout`]: keyed elements only.
+fn convert_layout(t: &Value) -> Layout {
+    let f = |v: Option<&Value>| v.and_then(Value::as_f64).map(|x| x as f32);
+    let arr = |v: Option<&Value>| -> Option<Vec<f32>> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).map(|x| x as f32).collect()) };
+    let viewport = arr(t.get("viewport")).unwrap_or_default();
+    let elements = t
+        .get("elements")
+        .and_then(Value::as_array)
+        .map(|els| {
+            els.iter()
+                .filter_map(|e| {
+                    let id = e.get("key").and_then(Value::as_str)?.to_string();
+                    let r = arr(e.get("rect"))?;
+                    let font = e.get("textStyle").map(|ts| DrawnFont {
+                        size: f(ts.get("size")).unwrap_or(0.0),
+                        weight: f(ts.get("weight")).unwrap_or(0.0),
+                        line_height: f(ts.get("lineHeight")).unwrap_or(0.0),
+                        letter_spacing: f(ts.get("tracking")).unwrap_or(0.0),
+                        family: ts.get("family").and_then(Value::as_str).map(str::to_string),
+                    });
+                    Some(Placed {
+                        id,
+                        rect: [r.first().copied()?, r.get(1).copied()?, r.get(2).copied()?, r.get(3).copied()?],
+                        baseline: f(e.get("baseline")),
+                        text_size: arr(e.get("textSize")).filter(|v| v.len() == 2).map(|v| [v[0], v[1]]),
+                        font,
+                        scale: f(e.get("scale")).unwrap_or(1.0),
+                        clips: e.get("clips").and_then(Value::as_bool).unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Layout { scale: f(t.get("scale")).unwrap_or(1.0), window: [viewport.first().copied().unwrap_or(0.0), viewport.get(1).copied().unwrap_or(0.0)], elements }
+}
+
+/// One element of Rune's tree dump as our [`Drawn`].
+fn drawn_of(e: &Value) -> Drawn {
+    let rect = |k: &str| {
+        e.get(k).and_then(Value::as_array).map(|a| {
+            let at = |i: usize| a.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            [at(0), at(1), at(2), at(3)]
+        })
+    };
+    let num = |k: &str, d: f64| e.get(k).and_then(Value::as_f64).unwrap_or(d) as f32;
+    let flag = |k: &str| e.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let bounds = rect("rect").unwrap_or_default();
+    // A fill Rune reports as fully transparent black is no fill.
+    let fill = e.get("fill").and_then(Value::as_str).filter(|f| !f.trim_start_matches('#').chars().all(|c| c == '0')).map(|f| {
+        let f = f.trim_start_matches('#').to_ascii_lowercase();
+        if f.len() == 6 { format!("#{f}ff") } else { format!("#{f}") }
+    });
+    Drawn {
+        bounds,
+        target: rect("target").unwrap_or(bounds),
+        // The element's own opacity times the opacity of its layer (an entrance's fade).
+        opacity: num("opacity", 1.0) * num("layerOpacity", 1.0),
+        scale: num("scale", 1.0),
+        fill,
+        // Rune lists a target only while the drawn rectangle differs from it.
+        moving: flag("moving") || rect("target").is_some(),
+        exiting: flag("exiting"),
+    }
+}

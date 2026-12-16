@@ -1,0 +1,53 @@
+/* Utilities for motion Tailwind lacks, compiled into our motion properties by @rouge-kit/style.
+   Declared with @utility so Tailwind IntelliSense completes them like built-in classes. */
+
+/* Springs for layout and paint changes: duration in seconds, bounce. */
+@utility spring { --ui-spring: 0.5 0.25; }
+@utility spring-smooth { --ui-spring: 0.5 0; }
+@utility spring-snappy { --ui-spring: 0.3 0.1; }
+@utility spring-bouncy { --ui-spring: 0.55 0.45; }
+@utility spring-slow { --ui-spring: 0.9 0.2; }
+/* The design's named springs (theme.css, --spring-*): toggling (the switch), growing, collapsing. */
+@utility spring-toggle { --ui-spring: 0.25 0.3; }
+@utility spring-expand { --ui-spring: 0.35 0.25; }
+@utility spring-settle { --ui-spring: 0.35 0.15; }
+
+/* Enter and exit transitions: played when the element mounts or unmounts. */
+@utility enter-fade { --ui-enter: fade; }
+@utility enter-scale { --ui-enter: scale; }
+@utility enter-slide-up { --ui-enter: slide-up; }
+@utility enter-slide-down { --ui-enter: slide-down; }
+@utility enter-slide-left { --ui-enter: slide-left; }
+@utility enter-push { --ui-enter: push; }
+@utility enter-blur { --ui-enter: blur; }
+@utility exit-fade { --ui-exit: fade; }
+@utility exit-scale { --ui-exit: scale; }
+@utility exit-slide-up { --ui-exit: slide-up; }
+@utility exit-slide-down { --ui-exit: slide-down; }
+@utility exit-push { --ui-exit: push; }
+@utility exit-blur { --ui-exit: blur; }
+
+/* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
+   as written; these are our own loops of the same period. Slides move by x y fractions of the
+   element's own size, every N s. (animate-spin is drawn exactly and stays.) */
+@utility loop-pulse { --ui-loop: pulse 2; }
+@utility loop-ping { --ui-loop: ping 1; }
+@utility loop-bounce { --ui-loop: bounce 1; }
+@utility loop-drift { --ui-loop: slide 4 1.2 0.25; }
+@utility loop-sway { --ui-loop: slide 3 0.2 0; }
+
+/* A hover group (Tailwind's `group`, which has no CSS of its own). */
+@utility hover-group { --ui-group: 1; }
+
+/* Corner shape: continuous corners (the curvature eases into the straight edges) or plain
+   circular arcs, the default. */
+@utility corner-continuous { --ui-corner: continuous; }
+@utility corner-circular { --ui-corner: circular; }
+
+/* Component states Tailwind has no variant for. open:, checked:, invalid: and disabled: are
+   Tailwind's own; all of them follow the component's state here, not a CSS selector. */
+@custom-variant selected (&[aria-selected="true"]);
+@custom-variant highlighted (&[data-highlighted]);
+/* The window is not the active one (or the element is inside one drawn inactive): resolved by
+   the backend from the window's activation, as dark: is from the appearance. */
+@custom-variant inactive (&:where([data-inactive] *, [data-inactive]));

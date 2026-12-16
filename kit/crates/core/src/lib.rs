@@ -1,0 +1,35 @@
+//! The framework's core: what both developer interfaces build and what every renderer backend
+//! draws. It holds the retained tree of elements, the protocol that changes it (operations in,
+//! events out), our style properties, ids, roles and labels, and the state of text inputs.
+//!
+//! Nothing here names or depends on a renderer (specs/13-app-framework.md, section 2). A backend
+//! implements [`backend::Backend`] and turns the [`tree::Tree`] into its own elements; tests and
+//! agent tools reach a running app through [`inspect`], never through a renderer's own tools.
+//!
+//! The wire format of the protocol is documented in `docs/protocol.md`; what a backend must
+//! provide is in `docs/backend.md`.
+
+pub mod backend;
+pub mod bindings;
+pub mod describe;
+pub mod inspect;
+pub mod motion;
+pub mod overlay;
+pub mod overrides;
+pub mod props;
+pub mod protocol;
+pub mod review;
+pub mod role;
+pub mod style;
+pub mod styles;
+pub mod surface;
+pub mod template;
+pub mod theme;
+pub mod tree;
+
+/// A node's id, chosen by the client that creates it and never reused. `0` is the root.
+pub type NodeId = u32;
+
+/// The root of the tree: the window's content. It is not a node; children inserted into it are
+/// the window's top-level elements.
+pub const ROOT: NodeId = 0;

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon sets compared</title>
+<meta name="claude:search" content="A side-by-side comparison of fourteen open icon sets for a desktop interface, with Lucide and Tabler completed by filled twins drawn for the page and shown next to each other. Each set's outline and filled icons are shown for fifty-three common concepts at a chosen size and weight, in a mock toolbar, sidebar, menu and segmented control, and magnified on a pixel grid, with measured alignment, size and weight numbers and licence facts.">
+<style>
+/*FONTS*/
+:root{color-scheme:light dark;
+--s1:light-dark(#fff,#121212);--s2:light-dark(#fafafa,#262626);--s3:light-dark(#f5f5f5,#2b2b2b);
+--fr1:light-dark(rgb(255 255 255/.8),rgb(18 18 18/.8));--fr2:light-dark(rgb(255 255 255/.8),rgb(38 38 38/.8));
+--f1:light-dark(rgb(0 0 0/.03),rgb(255 255 255/.05));--f2:light-dark(rgb(0 0 0/.06),rgb(255 255 255/.12));
+--f3:light-dark(rgb(0 0 0/.1),rgb(255 255 255/.17));--f4:light-dark(rgb(0 0 0/.15),rgb(255 255 255/.22));
+--l0:light-dark(rgb(0 0 0/.07),rgb(255 255 255/.1));--l1:light-dark(rgb(0 0 0/.1),rgb(255 255 255/.1));
+--l2:light-dark(rgb(0 0 0/.2),rgb(255 255 255/.2));--l3:light-dark(rgb(0 0 0/.4),rgb(255 255 255/.4));
+--t1:light-dark(rgb(0 0 0/.9),rgb(255 255 255/.9));--t2:light-dark(rgb(0 0 0/.58),rgb(255 255 255/.58));--t3:light-dark(rgb(0 0 0/.3),rgb(255 255 255/.3));
+--ac:light-dark(#f0b100,#d08700);--ring:light-dark(rgb(240 177 0/.5),rgb(208 135 0/.5));
+--danger:light-dark(#c53a3a,#f85149);--pos:light-dark(#18864b,#3fb950);--warn:light-dark(#9a6700,#d29922)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--s1);color:var(--t1);font:14px/20px Inter,ui-sans-serif,system-ui,sans-serif;font-feature-settings:"cv11";overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw)}
+h1{font-size:32px;line-height:36px;font-weight:600;margin:40px 0 8px;letter-spacing:-.01em}
+h2{font-size:20px;line-height:28px;font-weight:600;margin:48px 0 6px}
+h3{font-size:14px;line-height:20px;font-weight:600;margin:20px 0 6px}
+p{margin:0 0 10px;max-width:72ch;color:var(--t2)}
+p b,li b{color:var(--t1);font-weight:500}
+a{color:inherit;text-decoration-color:var(--l2);text-underline-offset:2px}
+.lede{font-size:15px;line-height:22px}
+.bar{position:sticky;top:0;z-index:50;background:var(--fr1);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-bottom:.5px solid var(--l1)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding-top:8px;padding-bottom:8px}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--t2)}
+.seg{display:inline-flex;background:var(--f2);border-radius:10px;padding:2px;gap:2px}
+.seg button{font:inherit;font-size:13px;line-height:18px;color:var(--t2);background:none;border:0;border-radius:8px;padding:4px 10px;min-height:28px;cursor:default}
+.seg button[aria-pressed=true]{background:var(--s1);color:var(--t1);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:var(--f4)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:var(--f4)}}
+.seg button:focus-visible,select:focus-visible{outline:2px solid var(--ring);outline-offset:0}
+nav.links{display:flex;gap:14px;font-size:13px;margin-left:auto;flex-wrap:wrap}
+nav.links a{text-decoration:none;color:var(--t2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;line-height:18px}
+th,td{text-align:left;vertical-align:top;padding:6px 10px;border-bottom:1px solid var(--l0)}
+th{font-weight:500;color:var(--t2);white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum td:first-child,.facts td:first-child{font-weight:500;white-space:nowrap}
+.sum td:last-child{min-width:13em}.facts td{min-width:7em}.facts td:nth-child(6),.facts td:nth-child(8),.facts td:nth-child(9){min-width:15em}.facts td:nth-child(2){min-width:11em}
+.good{color:var(--pos)}.bad{color:var(--danger)}.meh{color:var(--warn)}
+.dim{color:var(--t3)}
+.opinion{background:var(--f1);border-radius:12px;padding:14px 16px;margin:16px 0;max-width:900px}
+.opinion h3{margin:0 0 6px}
+.opinion p{color:var(--t1);margin:0 0 8px}
+.note{font-size:13px;line-height:18px;color:var(--t2)}
+/* concept grid */
+.grid{border-collapse:separate;border-spacing:0}
+.grid th{background:var(--s1);font-size:12px;line-height:16px;white-space:normal;text-align:center;vertical-align:bottom;padding:6px 4px;border-bottom:1px solid var(--l1)}
+.grid th:first-child{text-align:left}
+.grid td{padding:5px 6px;text-align:center;border-bottom:1px solid var(--l0)}
+.grid td:first-child{text-align:left;color:var(--t2);white-space:nowrap;font-size:13px;padding-left:0}
+.grid tr:hover td{background:var(--f1)}
+.pair{display:inline-flex;gap:6px;align-items:center;color:var(--t1)}
+.pair svg,.miss{display:block;flex:none}
+.miss{border:1px dashed var(--l2);border-radius:3px;position:relative}
+.miss::after{content:"";position:absolute;left:50%;top:50%;width:70%;height:1px;background:var(--l2);transform:translate(-50%,-50%) rotate(-45deg)}
+.same{opacity:.45}
+.sw [stroke-width]{stroke-width:var(--sw)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--t2);margin:8px 0 12px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+/* in-context mocks */
+.mocks{display:grid;gap:14px}
+.mock{border:.5px solid var(--l1);border-radius:14px;overflow:hidden;background:var(--s2)}
+.mock>header{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 12px;font-size:13px;line-height:18px;border-bottom:.5px solid var(--l1);background:var(--s1)}
+.mock>header b{font-weight:600}
+.mock>header span{color:var(--t3)}
+.ui{display:grid;grid-template-columns:200px minmax(0,1fr);font-size:13px;line-height:18px;min-height:260px}
+.side{background:var(--f1);border-right:.5px solid var(--l1);padding:6px 6px}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:8px;color:var(--t1)}
+.row svg{color:var(--t2)}
+.row.sel{background:var(--f3)}
+.row.sel svg{color:var(--ac)}
+.grp{font-size:13px;color:var(--t3);padding:8px 8px 4px}
+.main{display:flex;flex-direction:column;min-width:0}
+.tb{display:flex;align-items:center;gap:4px;padding:5px;border-bottom:.5px solid var(--l1);background:var(--fr1);flex-wrap:wrap}
+.ib{width:26px;height:26px;border-radius:10px;display:grid;place-items:center;color:var(--t2);flex:none}
+.ib.sel{background:var(--f2);color:var(--t1)}
+.ib.pri{background:var(--ac);color:#fff}
+.sp{flex:1}
+.title{font-weight:500;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{display:flex;gap:20px;padding:14px;flex-wrap:wrap;align-items:flex-start}
+.menu{width:236px;background:var(--fr2);backdrop-filter:blur(30px);border-radius:12px;padding:4px 0;box-shadow:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1),0 0 0 .5px var(--l1)}
+.mi{display:flex;align-items:center;gap:8px;height:28px;margin:0 4px;padding:0 10px;border-radius:10px}
+.mi svg{color:var(--t2)}
+.mi .k{margin-left:auto;color:var(--t2);padding-left:32px}
+.mi.hl{background:var(--f2)}
+.mi.dan,.mi.dan svg{color:var(--danger)}
+.sep{height:1px;background:var(--l0);margin:4px 14px}
+.segc{display:inline-flex;background:var(--f2);border-radius:10px;padding:2px;gap:2px}
+.segc span{display:flex;align-items:center;gap:6px;height:22px;padding:0 10px;border-radius:8px;color:var(--t2)}
+.segc span.on{background:var(--s1);color:var(--t1);box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.segc span.on svg{color:var(--t1)}
+.tray{display:flex;gap:10px;align-items:center;color:var(--t2);padding:4px 10px;justify-content:flex-end;border-bottom:.5px solid var(--l1);font-size:13px}
+.col{display:flex;flex-direction:column;gap:14px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:10px;background:var(--f2);color:var(--t1)}
+@media(max-width:640px){.ui{grid-template-columns:1fr}.side{border-right:0;border-bottom:.5px solid var(--l1)}}
+/* alignment */
+.tiles{display:flex;flex-wrap:wrap;gap:10px 8px}
+.tile{display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:16px;color:var(--t2);width:128px}
+.tile canvas{width:128px;height:128px;border-radius:4px;display:block}
+.tile i{font-style:normal;color:var(--t3);font-variant-numeric:tabular-nums}
+select{font:inherit;font-size:13px;color:var(--t1);background:var(--f2);border:0;border-radius:10px;height:28px;padding:0 8px}
+footer{margin:56px 0 40px;font-size:13px;color:var(--t3)}
+.ours{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:4px}
+.op{display:grid;grid-template-columns:auto auto;gap:2px 10px;align-items:center;justify-content:start;padding:8px 10px;border-radius:10px;background:var(--f1);color:var(--t1)}
+.op .big{display:flex;gap:6px;align-items:center}
+.op .small{display:flex;gap:6px;align-items:center;grid-column:2}
+.op .lab{grid-column:1/3;font-size:12px;line-height:16px;color:var(--t2)}
+.op .lab b{font-weight:500;color:var(--t1)}
+.our{position:relative}
+.our::after{content:"";position:absolute;right:-3px;top:-3px;width:4px;height:4px;border-radius:2px;background:var(--ac)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px}
+.scheme-light{color-scheme:light;background:var(--s1);color:var(--t1);border-radius:16px;padding:10px}
+.scheme-dark{color-scheme:dark;background:var(--s1);color:var(--t1);border-radius:16px;padding:10px}
+.vs td{text-align:center}#vsgrid td{padding-left:12px;padding-right:12px}.vs td:first-child{text-align:left}
+.vs th{text-align:center}
+.calls{columns:2 320px;font-size:13px;line-height:18px}
+.calls li{break-inside:avoid}
+ul{margin:0 0 10px;padding-left:20px;color:var(--t2);max-width:80ch}
+li{margin:3px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <div class="ctl">Size <div class="seg" id="size"><button data-v="14">14</button><button data-v="16" aria-pressed="true">16</button><button data-v="20">20</button><button data-v="24">24</button></div></div>
+  <div class="ctl">Weight <div class="seg" id="weight"><button data-v="light">Light</button><button data-v="regular" aria-pressed="true">Regular</button><button data-v="bold">Bold</button></div></div>
+  <div class="ctl">Theme <div class="seg" id="theme"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+  <nav class="links"><a href="#ours">Our fills</a><a href="#versus">Lucide or Tabler</a><a href="#summary">Summary</a><a href="#grid">Concepts</a><a href="#context">In context</a><a href="#alignment">Alignment</a><a href="#method">Method</a></nav>
+</div></div>
+
+<div class="wrap">
+<h1>Icon sets compared</h1>
+<p class="lede">Fourteen open icon sets, and Lucide and Tabler completed with filled twins we drew, judged for a quiet, dense desktop interface: 13 px text on 18 px lines, 26 px controls, icons at 14 to 16 px in secondary ink, one warm accent for selection. The two questions that matter most: does every icon come <b>filled as well as outlined, drawn as a pair</b>, and are the icons <b>consistent in alignment and optical size</b> from one to the next at small sizes.</p>
+<p class="note">The size and weight controls above change the concept grid. Weight applies where a set has weights (Phosphor, Material Symbols) or is drawn with strokes whose width can be changed (Lucide, Tabler, Iconoir, Heroicons outline, Hugeicons, Solar linear); other sets have one weight. Inter is embedded (SIL Open Font License).</p>
+
+<section id="ours">
+<h2>Lucide with filled twins drawn by us</h2>
+<p>Lucide has no filled icons, so we drew a twin for each of the 36 shape concepts on this page, from Lucide's own geometry. <b>These are our own first drafts, not part of Lucide.</b> The rules: same 24 grid and footprint (the fill's outer edge is the outline stroke's outer edge, 2 px with round caps and joins, so nothing moves when an icon is swapped on selection); interior details become cuts through the fill <span id="gapnote"></span>; parts that sit inside the fill are knocked out with a gap; details that would clog are dropped; rays, waves and handles stay strokes. Each twin is plain filled path data built with Skia's path operations from a short construction that can be rerun when Lucide changes. Outline left, filled right; 48 and 24 px, then 16 px at real size.</p>
+<div class="ours" id="oursgrid"></div>
+<h3>Judgement calls</h3>
+<ul class="calls" id="calls"></ul>
+<h3>Lucide, adjusted</h3>
+<p>A second variant applies a few optical corrections to the outlines and their twins; everything else is plain Lucide:</p>
+<ul id="adjlist"></ul>
+</section>
+
+<section id="versus">
+<h2>Lucide with our fills, next to Tabler</h2>
+<div id="versustext"></div>
+<div class="scroll"><table class="sum vs" id="vstable"></table></div>
+<h3>The 53 concepts</h3>
+<p class="note">Outline and filled, at 16 px (real size) and 24 px. Twins we drew carry a small accent dot: all of Lucide's, and three of Tabler's (share, users, volume), which Tabler lacks.</p>
+<div class="scroll"><table class="grid" id="vsgrid"></table></div>
+<h3>In context, light and dark</h3>
+<div class="two" id="vsmocks"></div>
+</section>
+
+<section id="summary">
+<h2>Summary</h2>
+<div class="opinion" id="opinion"></div>
+<h3>Measured at 16 px (rasterised with resvg)</h3>
+<p class="note">Over the 53 concepts below. "Shapes" are the 36 concepts that enclose an area (folder, bell, user...); the other 17 are pure strokes (cross, chevrons, arrows...) and need no filled twin. Spreads are standard deviations across icons. Lower spread means more consistent. Hover a heading for its definition.</p>
+<div class="scroll"><table class="sum" id="sum"></table></div>
+<h3>The projects</h3>
+<div class="scroll"><table class="facts" id="facts"></table></div>
+</section>
+
+<section id="grid">
+<h2>Concepts</h2>
+<p>Each cell shows the outline drawing and its filled twin side by side, at the size chosen above, in primary ink.</p>
+<div class="legend"><span><span class="miss" style="width:14px;height:14px"></span> no icon, or no filled twin</span><span><span class="same">faded</span> a pure stroke with nothing to fill: the outline stands in for the twin</span><span id="fluentnote"></span></div>
+<div class="scroll"><table class="grid" id="cgrid"></table></div>
+</section>
+
+<section id="context">
+<h2>In context, at real size</h2>
+<p>The same mock for every set, with our tokens: a top bar of status icons at 16 px, a toolbar of 26 px icon buttons with 14 px icons (selected ones filled), a sidebar of 28 px rows with 16 px icons and a 13 px label (the selected row filled, in the accent), a menu with 14 px icons and shortcuts, and a segmented control. Outline at rest, filled when selected. Fluent uses its 16 px drawings here.</p>
+<div class="mocks" id="mocks"></div>
+</section>
+
+<section id="alignment">
+<h2>Alignment</h2>
+<p>Each icon rendered at 16 px by resvg (the pixels you would see at scale 1), magnified 8 times on its pixel grid. Drawn over it: the 16 px box, its centre lines, the ink's bounding box (from a 10x render) and the ink's centre of mass (dot). Under each tile: the bounding box's offset from the centre, x and y, in px.</p>
+<div class="legend">
+  <span class="ctl">Show <div class="seg" id="amode"><button data-v="set" aria-pressed="true">One set, 20 icons</button><button data-v="icon">One icon, all sets</button></div></span>
+  <span class="ctl"><select id="apick" aria-label="Set or icon"></select></span>
+</div>
+<div id="align"></div>
+</section>
+
+<section id="method">
+<h2>Method and caveats</h2>
+<ul>
+<li><b>Source.</b> Each set's drawings come from its Iconify JSON package (the set's own SVG paths, with metadata normalised), fetched from npm. Remix Icon is at 4.8.0, its last Apache-2.0 release. Material Symbols are the static weight-400 (and 300 for Light) drawings at optical size 24; the variable font's 20 px optical size, which is heavier and simpler, is not measured here.</li>
+<li><b>Rendering.</b> Every icon is rendered by resvg, black on transparent, at 16 and 20 px, and at ten times that size for geometry. Nothing is snapped or hinted.</li>
+<li><b>Centre offset.</b> The ink's bounding box (pixels at least 50% covered, on the 10x render) against the icon box. A play triangle is often moved right on purpose to look centred; such deliberate corrections count as offsets here.</li>
+<li><b>Shape size.</b> The larger side of the ink's box over the icon box, over the 36 shape concepts. A small spread means shapes fill the box alike; optically, circles should run a little larger than squares, so zero spread is not the goal either.</li>
+<li><b>Weight.</b> Coverage: the share of the 16 px box covered by ink. Line weight: twice the ink's area over its perimeter on the 10x render, which equals the stroke width for thin strokes, in px at 16.</li>
+<li><b>Crisp.</b> Of the pixels touched by ink at 16 px, the share at least 90% opaque. Higher means edges fall on whole pixels; strokes of 1 px centred on pixel edges score low.</li>
+<li><b>Twins.</b> A filled twin counts as drawn to the same outline when every edge of its ink box is within 0.5 px (at 16 px) of the outline's.</li>
+<li><b>Concept choice.</b> I picked the nearest icon in each set by hand; where a set lacks a concept (Heroicons and Ionicons have no sidebar, Iconoir no open folder) the cell is empty. Sets name things differently (Fluent's filter is three lines, Solar's and Carbon's share is a network glyph), which affects some numbers.</li>
+<li><b>Not shown.</b> Apple's SF Symbols (licence limited to Apple platforms). Release counts are stable npm versions in the 12 months to 2026-12-15.</li>
+</ul>
+</section>
+<footer>Icon drawings belong to their authors under the licences listed above. Inter: SIL Open Font License 1.1.</footer>
+</div>
+
+<script>
+{
+const D=/*DATA*/;
+const $=(s)=>document.querySelector(s);
+const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const st={size:16,weight:'regular',theme:'auto',amode:'set',apick:'lucide'};
+try{const s=JSON.parse(localStorage.getItem('icons-compared')||'{}');Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('icons-compared',JSON.stringify(st))}catch(e){}};
+const setsBy=Object.fromEntries(D.sets.map((s)=>[s.key,s]));
+
+// Pick the drawing table for a set at a size and weight.
+function table(s,size,weight){
+  const v=s.variants;
+  if(s.key==='fluent')return size<=16?v['16']:size>=24?v['24']:v.regular;
+  return v[weight]||v.regular;
+}
+function strokeFor(s,weight){return s.stroke?s.stroke[weight]:null}
+function svg(i,size,sw,cls){
+  if(i<0)return '';
+  const k=D.pool[i],p=k.indexOf('|');
+  const style=sw!=null?` style="--sw:${sw}"`:'';
+  return `<svg viewBox="${k.slice(0,p)}" width="${size}" height="${size}" class="${sw!=null?'sw ':''}${cls||''}"${style} aria-hidden="true">${k.slice(p+1)}</svg>`;
+}
+// Twins we drew ourselves (not part of the set), marked on the page.
+const ours=(s,c)=>(s.key==='lucide-ours'||s.key==='lucide-adj')?D.ours.shapes.includes(c):s.key==='tabler-ours'?c in D.ours.tabler:false;
+const mark=(s,c,h)=>ours(s,c)?`<span class="our" title="Drawn by us">${h}</span>`:h;
+const miss=(size,t)=>`<span class="miss" style="width:${size}px;height:${size}px" title="${esc(t)}"></span>`;
+// One icon of a concept: which = 'o' or 'f'. For a pure stroke without twin, f falls back to o.
+function icon(s,c,which,size,weight){
+  const t=table(s,size,weight||st.weight)[c];
+  const sw=strokeFor(s,weight||st.weight);
+  if(!t)return miss(size,`${s.label}: no icon for ${c}`);
+  if(which==='o')return svg(t[0],size,sw);
+  if(t[1]>=0)return svg(t[1],size,null);
+  if(D.linear.includes(c))return svg(t[0],size,sw,'');
+  return miss(size,`${s.label}: no filled ${c}`);
+}
+
+// ---------- summary
+const f2=(x)=>x==null?'':(+x).toFixed(2);
+function sumTable(){
+  const H=[['Set',''],['Licence','Can we ship and modify it in an MIT-licensed open-source OS?'],['Concepts','Of the 53 concepts, how many the set has'],['Filled twins','Of the shape concepts the set has, how many have a filled twin'],['Same outline','Twins whose ink box matches the outline within 0.5 px'],['Off-centre','Icons whose ink box centre is more than 0.5 px from the box centre'],['Centre spread x / y','Standard deviation of the ink box centre offset, px at 16'],['Mass spread y','Standard deviation of the vertical centre of mass, px at 16, over shapes'],['Shape size','Median ink extent over shapes, as a share of the box, ± spread, and the range'],['Weight','Ink coverage of the box over shapes, %, mean ± spread'],['Line at 16','Estimated line weight at 16 px (outline drawings), px'],['Crisp 16 / 20','Share of inked pixels at least 90% opaque, at 16 and 20 px'],['Small sizes','How small sizes are made'],['Twin shift','Largest difference between an outline\'s ink box and its twin\'s, any edge, px at 16'],['Filled weight','Ink coverage of the filled twins, %, mean ± spread']];
+  const rows=D.sets.map((s)=>{
+    const m=s.m[16].summary,m20=s.m[20].summary,sh=m.shapes;
+    const lic=s.facts.ok===true?'<span class="good">Yes</span>':s.facts.ok==='frozen'?'<span class="meh">4.8.0 only</span>':'<span class="bad">No</span>';
+    const tw=m.fillable?`${m.twins} / ${m.fillable}`:'';
+    const twc=m.twins===m.fillable?'good':m.twins===0?'bad':'meh';
+    return `<tr><td>${esc(s.label)}</td><td>${lic}</td><td class="n">${m.concepts}</td><td class="n ${twc}">${tw}</td><td class="n">${m.twins?m.twinsSameBox:'–'}</td><td class="n">${m.offCentre}</td><td class="n">${f2(m.dx.sd)} / ${f2(m.dy.sd)}</td><td class="n">${f2(sh.gy.sd)}</td><td class="n">${Math.round(sh.extent.median*100)}% ± ${Math.round(sh.extent.sd*100)} <span class="dim">(${Math.round(sh.extent.min*100)}–${Math.round(sh.extent.max*100)})</span></td><td class="n">${sh.coverage.mean.toFixed(1)} ± ${sh.coverage.sd.toFixed(1)}</td><td class="n">${f2(m.line.median)}</td><td class="n">${Math.round(m.crisp.mean)} / ${Math.round(m20.crisp.mean)}%</td><td>${esc(s.key==='fluent'?'Drawn at 16 and 20':s.key==='heroicons'?'Solid drawn at 16 and 20; outline scaled':s.key==='material-symbols'?'Optical-size axis (font); SVGs at 20, 24':s.key==='bi'?'Drawn on a 16 grid':s.key==='carbon'?'Scaled from a 32 grid':'Scaled from one drawing')}</td><td class="n">${m.twinEdge?f2(m.twinEdge.max):'–'}</td><td class="n">${m.twinCoverage?m.twinCoverage.mean.toFixed(1)+' ± '+m.twinCoverage.sd.toFixed(1):'–'}</td></tr>`;
+  });
+  $('#sum').innerHTML=`<thead><tr>${H.map(([h,t])=>`<th title="${esc(t)}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
+  const F=[['Set'],['Licence'],['Latest release'],['Releases, 12 months'],['Contributors'],['Styles'],['Drawings (outline / filled)'],['Distribution'],['Drawing guide']];
+  $('#facts').innerHTML=`<thead><tr>${F.map(([h])=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${D.sets.map((s)=>{const f=s.facts;return `<tr><td>${esc(s.label)}</td><td><a href="${esc(f.licenceUrl)}">${esc(f.licence)}</a></td><td>${esc(f.release)}</td><td class="n">${esc(f.cadence)}</td><td class="n">${esc(f.contributors)}</td><td>${esc(f.styles)}</td><td class="n">${s.counts.outline.toLocaleString('en')} / ${s.counts.filled.toLocaleString('en')}</td><td>${esc(f.dist)}</td><td>${esc(f.guide)}</td></tr>`}).join('')}</tbody>`;
+  $('#opinion').innerHTML='<h3>My ranking (opinion, not a decision)</h3>'+D.opinion.split('\n\n').map((p)=>`<p>${p}</p>`).join('');
+}
+
+// ---------- concept grid
+function grid(){
+  const z=st.size;
+  const head=`<tr><th>Concept</th>${D.sets.map((s)=>{const sw=strokeFor(s,st.weight);const w=s.weights?(s.weights.includes(st.weight)?st.weight:'regular'):'one weight';return `<th>${esc(s.label)}<br><span class="dim">${esc(w)}${sw!=null?' '+sw:''}</span></th>`}).join('')}</tr>`;
+  // The header repeats every 18 rows (a sticky header cannot work inside a sideways scroller).
+  const body=D.concepts.map((c,i)=>{
+    const lin=D.linear.includes(c);
+    return (i%18===0?head:'')+`<tr><td>${esc(c)}</td>${D.sets.map((s)=>{const t=table(s,z,st.weight)[c];const fo=icon(s,c,'o',z);let ff=mark(s,c,icon(s,c,'f',z));if(t&&t[1]<0&&lin)ff=`<span class="same" title="Nothing to fill">${ff}</span>`;return `<td><span class="pair">${fo}${t?ff:''}</span></td>`}).join('')}</tr>`;
+  }).join('');
+  $('#cgrid').innerHTML=`<tbody>${body}</tbody>`;
+  $('#fluentnote').textContent=`Fluent: its ${z<=16?16:z>=24?24:20} px drawings.`;
+}
+
+// ---------- mocks
+function mock(s){
+  const I=(c,w,z,cls)=>icon(s,c,w,z,'regular');
+  const side=[['home','Home',1],['folder','Documents'],['image','Pictures'],['download','Downloads'],['star','Favourites'],['chat','Messages'],['terminal','Terminal'],['trash','Trash'],['settings','Settings']];
+  const menu=[['copy','Copy','Ctrl+C'],['edit','Rename','F2',1],['link','Copy link',''],['share','Share…',''],0,['download','Download','Ctrl+S'],['lock','Lock',''],0,['trash','Move to trash','Del','dan']];
+  const f=s.facts;
+  return `<div class="mock"><header><b>${esc(s.label)}</b><span>${esc(f.licence.split(';')[0])}</span></header>
+  <div class="tray">${['bell','wifi','volume','battery','user'].map((c)=>I(c,'o',16)).join('')}<span>Tue 14:32</span></div>
+  <div class="ui"><div class="side"><div class="grp">Places</div>${side.map(([c,l,sel])=>`<div class="row${sel?' sel':''}">${I(c,sel?'f':'o',16)}<span>${l}</span></div>`).join('')}</div>
+  <div class="main"><div class="tb"><span class="ib sel">${I('sidebar','f',14)}</span><span class="ib">${I('chevron-left','o',14)}</span><span class="ib">${I('chevron-right','o',14)}</span><span class="title">Home</span><span class="sp"></span><span class="ib">${I('search','o',14)}</span><span class="ib">${I('filter','o',14)}</span><span class="ib sel">${I('star','f',14)}</span><span class="ib">${I('share','o',14)}</span><span class="ib">${I('more','o',14)}</span><span class="ib pri">${I('plus','o',14)}</span></div>
+  <div class="body"><div class="menu">${menu.map((m)=>m===0?'<div class="sep"></div>':`<div class="mi${m[3]===1?' hl':m[3]==='dan'?' dan':''}">${I(m[0],'o',14)}<span>${m[1]}</span>${m[2]?`<span class="k">${m[2]}</span>`:''}</div>`).join('')}</div>
+  <div class="col"><div class="segc"><span class="on">${I('sun','f',14)}Light</span><span>${I('moon','o',14)}Dark</span><span>${I('eye','o',14)}Auto</span></div>
+  <div class="segc"><span>${I('folder','o',14)}Files</span><span class="on">${I('chat','f',14)}Chat</span><span>${I('terminal','o',14)}Shell</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="btn">${I('download','o',14)}Download</span><span class="btn">${I('paperclip','o',14)}Attach</span><span class="btn">${I('send','o',14)}Send</span></div>
+  <div style="display:flex;gap:4px;align-items:center;color:var(--t2)"><span class="ib">${I('play','o',14)}</span><span class="ib">${I('pause','o',14)}</span><span class="ib">${I('mic','o',14)}</span><span class="ib sel">${I('heart','f',14)}</span><span class="ib">${I('bell','o',14)}</span><span class="ib">${I('info','o',14)}</span><span class="ib">${I('warning','o',14)}</span><span class="ib">${I('close','o',14)}</span></div></div></div></div></div></div>`;
+}
+function mocks(){
+  // Mocks use 16 px Fluent drawings for every size here (they are at 14 and 16 px).
+  $('#mocks').innerHTML=D.sets.map(mock).join('');
+}
+
+// ---------- alignment
+function colours(){
+  const probe=document.createElement('span');document.body.appendChild(probe);
+  const get=(v)=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color};
+  const c={ink:get('--t1'),l0:get('--l0'),l2:get('--l2'),ac:get('--ac'),bg:get('--s2'),dan:get('--danger')};
+  probe.remove();return c;
+}
+function decode(b64){const s=atob(b64),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a}
+function tile(m,label,C){
+  if(!m||!m.px)return `<div class="tile">${miss(128,'missing')}<span>${esc(label)}</span><i>–</i></div>`;
+  return `<div class="tile"><canvas width="128" height="128" data-m='${esc(JSON.stringify({px:m.px,bbox:m.bbox,gx:m.gx,gy:m.gy}))}'></canvas><span>${esc(label)}</span><i>${m.dx>=0?'+':''}${m.dx.toFixed(2)}, ${m.dy>=0?'+':''}${m.dy.toFixed(2)}</i></div>`;
+}
+function draw(cv,C){
+  const m=JSON.parse(cv.dataset.m),dpr=window.devicePixelRatio||1,K=8,N=16;
+  cv.width=128*dpr;cv.height=128*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
+  g.fillStyle=C.bg;g.fillRect(0,0,128,128);
+  const a=decode(m.px);
+  const ink=C.ink.match(/[\d.]+/g).slice(0,3).join(',');
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const v=a[y*N+x];if(v){g.fillStyle=`rgba(${ink},${v/255})`;g.fillRect(x*K,y*K,K,K)}}
+  g.strokeStyle=C.l0;g.lineWidth=1;g.beginPath();for(let i=1;i<N;i++){g.moveTo(i*K+.5,0);g.lineTo(i*K+.5,128);g.moveTo(0,i*K+.5);g.lineTo(128,i*K+.5)}g.stroke();
+  g.strokeStyle=C.l2;g.strokeRect(.5,.5,127,127);
+  g.strokeStyle=C.ac;g.setLineDash([3,3]);g.beginPath();g.moveTo(64,0);g.lineTo(64,128);g.moveTo(0,64);g.lineTo(128,64);g.stroke();g.setLineDash([]);
+  const[b0,b1,b2,b3]=m.bbox;g.strokeStyle=C.dan;g.lineWidth=1;g.strokeRect(b0*K,b1*K,(b2-b0)*K,(b3-b1)*K);
+  g.fillStyle=C.dan;g.beginPath();g.arc((m.gx+8)*K,(m.gy+8)*K,3,0,7);g.fill();
+}
+function align(){
+  const pick=$('#apick');
+  const opts=st.amode==='set'?D.sets.map((s)=>[s.key,s.label]):D.align.map((c)=>[c,c]);
+  if(!opts.some(([k])=>k===st.apick))st.apick=opts[0][0];
+  pick.innerHTML=opts.map(([k,l])=>`<option value="${esc(k)}"${k===st.apick?' selected':''}>${esc(l)}</option>`).join('');
+  const C=colours();let h='';
+  if(st.amode==='set'){
+    const s=setsBy[st.apick],R=s.m[16].rows;
+    h+=`<h3>${esc(s.label)}: outline</h3><div class="tiles">${D.align.map((c)=>tile(R[c]&&R[c].o,c,C)).join('')}</div>`;
+    h+=`<h3>${esc(s.label)}: filled</h3><div class="tiles">${D.align.map((c)=>tile(R[c]&&(R[c].f||(D.linear.includes(c)?R[c].o:null)),c,C)).join('')}</div>`;
+  }else{
+    const c=st.apick;
+    h+=`<h3>${esc(c)}: outline</h3><div class="tiles">${D.sets.map((s)=>tile(s.m[16].rows[c]&&s.m[16].rows[c].o,s.label,C)).join('')}</div>`;
+    h+=`<h3>${esc(c)}: filled</h3><div class="tiles">${D.sets.map((s)=>{const r=s.m[16].rows[c];return tile(r&&(r.f||(D.linear.includes(c)?r.o:null)),s.label,C)}).join('')}</div>`;
+  }
+  $('#align').innerHTML=h;
+  document.querySelectorAll('#align canvas').forEach((cv)=>draw(cv,C));
+}
+
+// ---------- controls
+function press(id,v){document.querySelectorAll(`#${id} button`).forEach((b)=>b.setAttribute('aria-pressed',String(b.dataset.v===String(v))))}
+// "Auto" follows the viewer: the host's data-theme if it set one, else the system setting.
+const hostTheme=document.documentElement.getAttribute('data-theme');
+function theme(){const t=st.theme==='auto'?hostTheme:st.theme;const r=document.documentElement;if(r.getAttribute('data-theme')===t)return;if(t)r.setAttribute('data-theme',t);else r.removeAttribute('data-theme')}
+function all(){press('size',st.size);press('weight',st.weight);press('theme',st.theme);press('amode',st.amode);theme();grid();align()}
+$('#size').addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b)return;st.size=+b.dataset.v;save();press('size',st.size);grid()});
+$('#weight').addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b)return;st.weight=b.dataset.v;save();press('weight',st.weight);grid()});
+$('#theme').addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b)return;st.theme=b.dataset.v;save();press('theme',st.theme);theme();align()});
+$('#amode').addEventListener('click',(e)=>{const b=e.target.closest('button');if(!b)return;st.amode=b.dataset.v;st.apick='';save();press('amode',st.amode);align()});
+$('#apick').addEventListener('change',(e)=>{st.apick=e.target.value;save();align()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>align());
+new MutationObserver(()=>align()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+function oursSection(){
+  const s=setsBy['lucide-ours'],t=table(s,24,'regular');
+  $('#gapnote').textContent=`(${D.ours.gap} on the 24 grid, ${(D.ours.gap*2/3).toFixed(2)} px at 16; knock-out gap ${D.ours.knock}, ${(D.ours.knock*2/3).toFixed(1)} px at 16)`;
+  $('#oursgrid').innerHTML=D.ours.shapes.map((c)=>{const p=t[c];return `<div class="op"><span class="lab"><b>${esc(c)}</b>${D.ours.notes[c]?' *':''}</span><span class="big">${svg(p[0],48,null)}${svg(p[1],48,null)}</span><span class="big">${svg(p[0],24,null)}${svg(p[1],24,null)}</span><span class="small">${svg(p[0],16,null)}${svg(p[1],16,null)}</span></div>`}).join('');
+  $('#calls').innerHTML=Object.entries(D.ours.notes).map(([c,n])=>`<li><b>${esc(c)}</b>: ${esc(n)}</li>`).join('')+Object.entries(D.ours.tabler).filter(([,n])=>n).map(([c,n])=>`<li><b>Tabler ${esc(c)}</b>: ${esc(n)}</li>`).join('');
+  $('#adjlist').innerHTML=D.ours.adjusted.map(([c,w])=>`<li><b>${esc(c)}</b>: ${esc(w)}</li>`).join('');
+}
+function versus(){
+  const A=setsBy['lucide-ours'],B=setsBy['tabler-ours'],P=[A,B];
+  $('#versustext').innerHTML=D.versus.split('\n\n').map((p)=>`<p>${p}</p>`).join('');
+  const row=(l,f)=>`<tr><td>${l}</td>${P.map((s)=>`<td class="n">${f(s)}</td>`).join('')}</tr>`;
+  const m=(s)=>s.m[16].summary, r=(s,c)=>s.m[16].rows[c];
+  const pct=(x)=>Math.round(x*100)+'%';
+  $('#vstable').innerHTML=`<thead><tr><th></th>${P.map((s)=>`<th>${esc(s.label)}</th>`).join('')}</tr></thead><tbody>`+[
+    row('Concepts of 53',(s)=>m(s).concepts),
+    row('Filled twins (of shapes)',(s)=>`${m(s).twins} / ${m(s).fillable}`),
+    row('Twin shift, largest edge (px)',(s)=>f2(m(s).twinEdge.max)),
+    row('Off-centre by more than 0.5 px',(s)=>m(s).offCentre),
+    row('Centre spread x / y (px)',(s)=>`${f2(m(s).dx.sd)} / ${f2(m(s).dy.sd)}`),
+    row('Mass spread y (px)',(s)=>f2(m(s).shapes.gy.sd)),
+    row('Shape size, median ± spread (range)',(s)=>`${pct(m(s).shapes.extent.median)} ± ${Math.round(m(s).shapes.extent.sd*100)} (${pct(m(s).shapes.extent.min)}–${pct(m(s).shapes.extent.max)})`),
+    row('Plus / cross span',(s)=>`${pct(r(s,'plus').o.extent)} / ${pct(r(s,'close').o.extent)}`),
+    row('Outline ink coverage %',(s)=>`${m(s).shapes.coverage.mean.toFixed(1)} ± ${m(s).shapes.coverage.sd.toFixed(1)}`),
+    row('Filled ink coverage %',(s)=>`${m(s).twinCoverage.mean.toFixed(1)} ± ${m(s).twinCoverage.sd.toFixed(1)}`),
+    row('Line at 16 (px)',(s)=>f2(m(s).line.median)),
+    row('Outline icons in the set',(s)=>s.counts.outline.toLocaleString('en')),
+    row('Filled icons in the set',(s)=>s.key==='lucide-ours'?`0 upstream (${D.ours.shapes.length} ours)`:`${(s.counts.filled-Object.keys(D.ours.tabler).length).toLocaleString('en')} upstream (+${Object.keys(D.ours.tabler).length} ours)`),
+    row('Releases, 12 months',(s)=>esc(s.facts.cadence)),
+    row('Contributors',(s)=>esc(s.facts.contributors)),
+  ].join('')+'</tbody>';
+  const head=`<tr><th>Concept</th>${P.map((s)=>`<th colspan="2">${esc(s.label)}<br><span class="dim">16 px · 24 px</span></th>`).join('')}</tr>`;
+  $('#vsgrid').innerHTML='<tbody>'+D.concepts.map((c,i)=>(i%18===0?head:'')+`<tr><td>${esc(c)}</td>${P.map((s)=>[16,24].map((z)=>{const t=table(s,z,'regular')[c];let ff=mark(s,c,icon(s,c,'f',z,'regular'));if(t&&t[1]<0&&D.linear.includes(c))ff=`<span class="same">${ff}</span>`;return `<td><span class="pair">${icon(s,c,'o',z,'regular')}${t?ff:''}</span></td>`}).join('')).join('')}</tr>`).join('')+'</tbody>';
+  $('#vsmocks').innerHTML=['light','dark'].map((k)=>P.map((s)=>`<div class="scheme-${k}">${mock(s)}</div>`).join('')).join('');
+}
+oursSection();versus();
+sumTable();mocks();all();
+// The sections are built by script, so a link to one lands only once they exist.
+if(location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView()}
+}
+</script>
+</body>
+</html>

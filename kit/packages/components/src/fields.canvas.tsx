@@ -1,0 +1,108 @@
+// Text fields and key shortcuts.
+import { entry, variants } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
+import { search } from "@rouge-kit/icons";
+import { TextInput, TextArea } from "./fields.tsx";
+import { Button } from "./Button.tsx";
+import { Shortcut } from "./Shortcut.tsx";
+import { Column, Text } from "./layout.tsx";
+import { Preview } from "./preview.tsx";
+
+const states: Record<string, { forceState?: "focus"[]; disabled?: boolean; value?: string }> = {
+  Empty: {},
+  Filled: { value: "Quarterly report" },
+  Focus: { forceState: ["focus"], value: "Quarterly report" },
+  Disabled: { disabled: true, value: "Quarterly report" },
+};
+
+export const TextInputs = entry("Text input", () => (
+  <Preview>
+    {variants(
+      {
+        Base: { variant: "base" as const },
+        Light: { variant: "light" as const },
+        Invalid: { invalid: true },
+        "Leading icon": { leading: search },
+        "Clear button": { clearable: true },
+      },
+      states,
+      // A visible label above, as a form gives one; the placeholder is a hint, not the label.
+      (row, s) => (
+        <Column $gap="1">
+          <Text $tone="secondary">Title</Text>
+          <TextInput label="Title" placeholder="Untitled report" {...row} {...s} />
+        </Column>
+      ),
+      { columnWidth: 150 },
+    )}
+  </Preview>
+), { group: "Components/Text input", size: "content" });
+
+export const InputSizes = entry("Text input sizes, beside buttons", () => (
+  <Preview>
+    {variants(
+      { Small: "small" as const, Regular: "regular" as const, Large: "large" as const },
+      undefined,
+      (size) => (
+        <view className="flex flex-row items-center gap-2 w-[360px]">
+          <TextInput label="Search" placeholder="Search" size={size} leading={search} />
+          <Button size={size} variant="primary">Find</Button>
+        </view>
+      ),
+      { columnWidth: 380 },
+    )}
+  </Preview>
+), { group: "Components/Text input", size: "content" });
+
+// The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
+// the ring only, and `autoFocus` applies in a dialog only, so the entry asks for a click; then the
+// caret blinks as it does in an app. The second entry draws the same field magnified eight times,
+// where the round ends and the full-line height can be seen; the canvas's light and dark switch
+// shows both appearances.
+const CaretStage = tiwi.view`flex flex-col items-start gap-3 p-6`;
+const CaretField = tiwi.view`w-[180px]`;
+// The field is magnified about its centre; the box is the magnified size (88 × 8 by 24 × 8, plus
+// room), so the field starts at the box's leading edge and fits a 1200 pt window beside the
+// sidebar, with the caret at the end of "Caret" in view.
+const Magnified = tiwi.view`flex flex-row items-center justify-center w-[704px] h-[200px] overflow-hidden`;
+const Magnifier = tiwi.view`w-[88px] scale-800`;
+
+export const TextCaret = entry("Text caret", () => (
+  <CaretStage>
+    <Text $tone="secondary">Click the field: 2 pt wide, round ends, the full line; solid while typing, then fading out and in once a second</Text>
+    <CaretField><TextInput label="Title" defaultValue="Quarterly report" /></CaretField>
+  </CaretStage>
+), { group: "Components/Text input", size: "content" });
+
+export const TextCaretMagnified = entry("Text caret, magnified", () => (
+  <CaretStage>
+    <Text $tone="secondary">The same field at eight times its size: click it</Text>
+    <Magnified><Magnifier><TextInput label="Title" defaultValue="Caret" /></Magnifier></Magnified>
+  </CaretStage>
+), { group: "Components/Text input", size: "content" });
+
+export const TextAreas = entry("Text area", () => (
+  <Preview>
+    <view className="flex flex-row gap-4">
+      <view className="w-[260px]"><TextArea label="Message" placeholder="Write a message" /></view>
+      <view className="w-[260px]"><TextArea label="Message" value={"Lines of text that wrap inside the field, to show its line height and its padding against the frame."} forceState={["focus"]} /></view>
+      <view className="w-[200px]"><TextArea label="Notes" placeholder="Notes" disabled /></view>
+      <view className="w-[200px]"><TextArea label="Notes" value="Not saved: too long." invalid /></view>
+    </view>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
+export const Shortcuts = entry("Keyboard shortcut", () => (
+  <view className="flex flex-col gap-3">
+    {variants(
+      { "Mod+K": "Mod+K", "Mod+Shift+P": "Mod+Shift+P", "Alt+Enter": "Alt+Enter", "Two strokes": "Mod+K Mod+S" },
+      { "Caps, macOS": { form: "caps" as const, platform: "mac" as const }, "Text, macOS": { form: "text" as const, platform: "mac" as const }, "Caps, other": { form: "caps" as const, platform: "other" as const }, "Text, other": { form: "text" as const, platform: "other" as const } },
+      (sc, p) => <Shortcut shortcut={sc} {...p} />,
+      { columnWidth: 130, labelWidth: 110 },
+    )}
+    <view className="flex flex-row items-center gap-1.5 mt-2">
+      <Text>Command Palette</Text>
+      <Shortcut shortcut="Mod+Shift+P" platform="mac" />
+    </view>
+  </view>
+), { group: "Components/Keyboard shortcut", size: "content" });

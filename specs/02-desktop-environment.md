@@ -723,6 +723,8 @@ The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a
 - Nvidia on a desktop is an early target. The compositor's GPU path has only run on a virtual GPU so far.
 - The two x86_64 machines have native GPU drivers on Linux, so they are where the frameworks' GPU rendering can first be measured (Q66).
 - Touchpad quality is a planned workstream (Q111) that belongs with the compositor's input handling. It has not started.
+- Owner's requirements for it, 2026-12-15: natural scrolling ("I'm going to need the OS to support natural scrolling so that my trackpad feels natural to use") and pinch to zoom on the touchpad. Natural scrolling is to be on by default for touchpads and a setting; pinch reaches apps as a gesture event of the framework (spec 13).
+- Scrolling feel, owner, 2026-12-15: the edge resistance, the bounce and the momentum of our own scrolling match macOS "as much as possible". The physics are the framework's (identical on every platform it runs on) and are fitted against recorded traces of an AppKit scroll view; the fit and its residuals are recorded in spec 13 when done.
 
 ### 10.9 Power (D119), systemd (D123) and Flathub (D124)
 
@@ -1416,6 +1418,62 @@ Native Shell matches AppKit closely. Rune coasts about 1.6 times as far, either 
 **Not checked:** dictation (no voice input), Writing Tools (appeared nowhere, the reference included), Pinyin in AppKit-based fields (an automation limit), a real trackpad, real GPUs, editing keys in a hosted `NSTextView`.
 
 **What it means for D58.** Rune is the renderer we build on, and on macOS it does not yet meet D53 with its own text field and has specific accessibility defects. Each is a defined piece of work: either fixed in Rune (a request to its owner or a patch we carry) or avoided by hosting AppKit text fields, which the backend can do without the protocol knowing. The list is in [13-app-framework.md](13-app-framework.md), section 10. Native Shell remains the stronger macOS renderer today, which keeps Q72 open.
+
+### 10.29 Tiwi-style styling in TypeScript and Rust (2026-12-15)
+
+On branch `spike/tiwi`, in `desktop/tiwi-spike/`. A proof of D57: styled components with Tailwind classes and typed variants, in both languages, with editor support checked by script.
+
+**TypeScript: it holds.**
+
+- Tiwi's own code is reused. The one change it needs is that its class merge becomes a parameter and a new entry point exports its builder (about 120 lines of difference, kept as a patch; Tiwi's own 54 tests still pass on the patched copy). The build step replaces each class string with a token and registers the compiled style; at run time the layer's 1 KiB property merge gives "later declaration wins". 34 of Tiwi's tests, ported, pass through the build step.
+- Two demo screens rewritten in the styled form match the inline-class originals exactly: 0 pixels different and identical element trees in seven states, dark included.
+- Hot reload of a template or a variant: 9 to 23 ms from save to frame, state kept in all 12 runs.
+- Variant props are typed: `$size="huge"` is a TypeScript error naming the allowed values.
+- The Tailwind language server, with Tiwi's documented settings, completes and hovers in the base template, in boolean and grouped variants and in extensions, and lists our own additions. It does not flag classes our renderer cannot draw, so the proof wrote a small language server of ours (about 100 lines) that reports unknown and unsupported classes at the exact class as the developer types. An editor extension to start it was not written.
+
+**Rust: it holds, and passes D52's bar with one caveat.**
+
+- A macro declares a component with ordinary string literals for its classes and its variants. It produces a plain copyable style value in our own terms, built by field assignments, with no parsing or allocation at run time. Each variant group becomes an enum and each variant a method; extension works across modules. Only a 210-line adapter names Rune.
+- The Rust language server's completion, hover, go-to-definition and type errors all work on the generated items and on expressions passed to them. An unknown class is an error while typing, but it marks the whole string literal, with the class and its position in the message; marking the exact class needs a compiler feature that is not yet stable.
+- The Tailwind language server completes and hovers inside the macro's class strings in Rust files. Without that extension a developer has checking but no completion inside the strings.
+- Tailwind's engine is JavaScript, so the Rust side has its own resolver reading the same theme file. On the demo's classes plus edge cases the two resolvers agree on 238 of 238. Across the 38,993 classes Tailwind lists, 164 work only in TypeScript (gaps in the Rust resolver), 24 differ, and 3,754 are a warning in TypeScript and an error in Rust.
+- Rendering matches the hand-written original apart from one-step colour rounding and one real difference: Tailwind's `truncate` clips its overflow, where Rune's own truncation does not.
+- Not measured: Rune's hot reload for an edit inside a class string.
+
+**Found on the way.** Tailwind combines some classes through shared variables (a shadow and its colour, a ring and its colour, gradient stops), so a variant such as `shadow-red-200` compiled alone would set nothing; both sides now resolve each variant together with the component's base classes. A class that only resets a value, such as `h-auto`, cannot undo a base value by property merging and needs an explicit "unset".
+
+**Decided from it** (D65): Tiwi itself with the patch in TypeScript, to go upstream once the shape is settled; the Rust macro is named `tiwi`.
+
+### 10.30 Two follow-ups on macOS (2026-12-15)
+
+Added to branch `spike/macos-vm-tests` when the test VM's screen was unlocked again. Native Shell's development server never updates the running window on macOS: it reports each rebuild, but the window keeps the old code, even after the edited screen is remounted (the cause was not looked for, and may lie in how the proof starts its demo). A multi-line AppKit text view hosted in Rune edits correctly in every key tested, except that undo does nothing; the hosted single-line field has the same fault.
+
+### 10.31 A web engine shared by every app, measured (2026-12-15; Q83)
+
+The owner asked whether Chromium, loaded once by the OS instead of once per app as in Electron, would make HTML and React apps fast and light enough to be the app runtime. The same demo was built as a web app and run in one shared Chromium, in a minimal shared host, in WebKitGTK and in Electron, against our own figures. Write-up, method and raw data: `desktop/web-runtime-eval/`. Everything was measured without a GPU (800x600, software compositing, aarch64), so it says nothing about frame rates on real hardware.
+
+| | Ours on Node | Rust on Rune | Electron, one per app | Shared Chromium | Minimal shared host |
+| --- | --- | --- | --- | --- | --- |
+| Engine with no app (MB) | none | none | none | 263 to 286 | 193 |
+| First app (MB) | 80 to 95 | 40 to 52 | 330 to 389 | 463 to 477 | 343 to 353 |
+| Each further app, 1,000 rows on screen (MB) | 21 to 25 | 9 to 14 | 154 to 199 | 71 to 84 | 75 to 83 |
+| Each further app, a small screen (MB) | same | same | 118 to 120 | 24 to 25 | 27 to 28 |
+| Ten apps (MB) | about 300 (arithmetic) | about 150 (arithmetic) | 1,749 to 2,140 | 1,087 to 1,227 | 1,004 to 1,110 |
+| New app with the engine running (ms) | 53 to 73 | 25 | 422 (cold engine) | 153 to 308 | window in 13 to 21, paint in 58 to 139 |
+| Click to frame, median (ms) | 3.4 | not measured | 12 to 14 | 9 to 12 | 10 to 11 |
+
+What it shows:
+
+- **Sharing the engine works as hoped for small apps:** a further small app costs about what ours costs on Node, and a window opens in tens of milliseconds when a host of our own is asked directly (Chromium's own launcher takes 150 to 300 ms because it starts a second browser to pass the request on).
+- **Each app keeps its own renderer process, and that is the floor.** No setting removed it; the only mode that shares renderers puts same-origin apps on one thread. Per-app memory then grows with the page: three to eight times ours with 1,000 rows on screen.
+- **The engine's fixed cost, 190 to 290 MB, is paid at login** whether or not a web app is open.
+- **Code outside the interface is extra:** a Node process per app adds about 27 MB each; one shared service is cheap but holds every app's system access in one process.
+- **Precedents agree:** every system that lasted (LG's webOS, Android's WebView, WebView2, ChromeOS web apps) shares the engine's code and gives each app its own renderer. The one that put every app in one engine instance (Palm's webOS) ran out of memory.
+- **Shipping the engine is large, permanent work:** a from-source build of 8.5 to 10 hours on a standard hosted runner (over the six-hour job limit), a new major release every two weeks with weekly security fixes, 360 to 460 MB installed. Bit-for-bit builds are achieved by two distributions.
+
+Not measured: anything on a GPU, presented frames, memory pressure, a host of our own built on Chromium directly (an Electron-based minimal host stood in).
+
+**Where this leaves Q83:** it does not change D58 unless the owner says so. Since D69 puts Chromium in the image for the browser anyway, the engine's fixed cost is already accepted there; web apps run in that shared engine become a possible second kind of app at little extra cost. Whether to offer that is the owner's.
 
 ## 11. Native dependencies
 

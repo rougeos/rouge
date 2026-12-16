@@ -1,0 +1,144 @@
+//! The Node-API module Node loads (napi-rs): the protocol's calls over the core and a backend.
+//!
+//! Process model (specs/13-app-framework.md, section 4). The default: the launcher calls
+//! `runHere` on Node's main thread, the backend's drawing loop runs there, and the app's
+//! JavaScript runs on the same thread, Node's event loop run from inside the drawing loop
+//! (`here.rs`). The worker model, on request: the launcher calls `run` on the main thread,
+//! where the drawing loop blocks until the window closes, and the app's JavaScript runs in a
+//! worker thread that calls `connect` and then `apply` once per commit. On Linux, with the
+//! backend built against the patched renderer, `runOnThread` starts the drawing loop on a
+//! thread of the backend's own instead (the single-context variant, kept for comparison).
+//!
+//! Batches and requests are decoded here, on the JavaScript thread, so the drawing thread never
+//! parses JSON; events are encoded on the drawing thread and handed to JavaScript through a
+//! thread-safe function.
+//!
+//! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
+//! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use kit_core::backend::{Backend, Fonts, PlatformBehavior, WindowSpec};
+use kit_core::protocol::{Event, Request, decode_batch_with};
+use napi::bindgen_prelude::*;
+use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use napi_derive::napi;
+
+#[cfg(feature = "web")]
+mod web;
+mod here;
+
+/// The backend this module is built with: the one place that chooses it.
+fn backend() -> &'static impl Backend {
+    &kit_backend_rune::BACKEND
+}
+
+fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSpec {
+    WindowSpec {
+        title,
+        width: width as f32,
+        height: height as f32,
+        inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
+        fonts: Fonts::from_env(),
+        backend_args: args,
+        platform: PlatformBehavior::from_env(),
+    }
+}
+
+/// Main thread: open the window and run the drawing loop until it closes. Blocks.
+/// `args` are backend flags, passed through unchanged (diagnostics only).
+#[napi]
+pub fn run(title: String, width: f64, height: f64, args: Vec<String>) -> Result<()> {
+    backend().run(window(title, width, height, args));
+    Ok(())
+}
+
+/// Linux only, with the backend built against the patched renderer: start the drawing loop on
+/// a thread of its own and return at once. Elsewhere, an error.
+#[napi]
+pub fn run_on_thread(title: String, width: f64, height: f64, args: Vec<String>) -> Result<()> {
+    backend().run_detached(window(title, width, height, args)).map_err(Error::from_reason)
+}
+
+/// Main thread, while the main script runs: open the window and run the drawing loop here, with
+/// the app's JavaScript on this same thread (`here.rs`). `start` loads the app once the window
+/// exists; `drain` runs pending ticks and promise reactions (`process._tickCallback`). Blocks
+/// until the window closes.
+#[napi]
+pub fn run_here(env: Env, title: String, width: f64, height: f64, args: Vec<String>, start: Function<(), ()>, drain: Function<(), ()>) -> Result<()> {
+    let w = window(title, width, height, args);
+    here::run_here(env.raw(), start.value().value, drain.value().value, move || backend().run(w)).map_err(Error::from_reason)
+}
+
+pub(crate) fn backend_ready(t: Duration) -> std::result::Result<(), String> {
+    backend().wait_ready(t)
+}
+
+pub(crate) fn post_ui() -> kit_core::surface::PostUi {
+    backend().post_ui().expect("the backend runs tasks on its thread")
+}
+
+type EventFn = ThreadsafeFunction<String, (), String, Status, false>;
+
+/// JavaScript thread: register the event callback and wait (up to 10 s) for the window.
+#[napi]
+pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
+    if here::connect(env.raw(), on_event.value().value) {
+        backend().set_sink(Arc::new(|e: Event| here::deliver(e.encode())));
+        return Ok(());
+    }
+    interactive_thread();
+    let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
+    backend().set_sink(Arc::new(move |e: Event| {
+        tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
+    }));
+    backend().wait_ready(Duration::from_secs(10)).map_err(Error::from_reason)
+}
+
+/// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the
+/// number of ops.
+#[napi]
+pub fn apply(batch: String) -> Result<u32> {
+    // The shared styles of the interface on this thread (kit_core::styles): one table per
+    // JavaScript thread, so a worker started again begins with an empty one.
+    thread_local! {
+        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+    }
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
+    let n = b.ops.len() as u32;
+    backend().submit(b).map_err(Error::from_reason)?;
+    Ok(n)
+}
+
+/// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
+#[napi]
+pub fn request(json: String) -> Result<String> {
+    let r = Request::decode(&json).map_err(Error::from_reason)?;
+    backend().request(r).map(|v| v.to_string()).map_err(Error::from_reason)
+}
+
+/// The app's JavaScript makes what the next frame shows, so its thread is scheduled as the
+/// drawing thread is: on macOS at the interactive quality of service, ahead of background work
+/// (a worker thread starts at the default class, which shares the cores with every build and
+/// indexer on the machine; the drawing thread is raised by the backend).
+fn interactive_thread() {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn pthread_set_qos_class_self_np(class: u32, relative_priority: i32) -> i32;
+        }
+        /// `QOS_CLASS_USER_INTERACTIVE` of `<sys/qos.h>`.
+        const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+        // SAFETY: changes only the calling thread's scheduling class.
+        unsafe {
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        }
+    }
+}
+
+/// Close the window (the launcher then exits the process).
+#[napi]
+pub fn quit() {
+    backend().quit()
+}

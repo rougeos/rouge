@@ -1,0 +1,224 @@
+//! Surfaces: elements that show pictures made outside the tree, by another process or another
+//! graphics API, replaced over time. A web view is the first user: the engine draws the page in
+//! its own processes and hands each frame over as a shared GPU texture.
+//!
+//! A surface element (kind `surface`, prop `source`) is placed, clipped, rounded, faded,
+//! transformed and covered by the tree like any other element. Its pictures and its input do
+//! not go through the tree: a producer asks the backend for the [`SurfaceHost`] of a source
+//! name, presents frames to it, and gets the element's size and input back through the
+//! [`SurfaceClient`] it attaches. Both sides run on the drawing thread unless noted, so input
+//! reaches the producer without a round trip through the interface.
+//!
+//! Nothing here names a renderer or a producer (specs/13-app-framework.md, section 2).
+//! `docs/web-view.md` describes the web view built on it.
+
+use std::ffi::c_void;
+use std::sync::Arc;
+
+/// The size the element is drawn at: its layout size in points, and the display's scale. A
+/// producer renders `width * scale` by `height * scale` pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SurfaceSize {
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+}
+
+impl SurfaceSize {
+    /// The size in device pixels, rounded as the backend draws it.
+    pub fn pixels(&self) -> (u32, u32) {
+        ((self.width * self.scale).round().max(1.0) as u32, (self.height * self.scale).round().max(1.0) as u32)
+    }
+}
+
+/// How a frame's colour channels relate to its alpha.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alpha {
+    /// Every pixel is opaque; alpha is ignored.
+    Opaque,
+    /// Colour is multiplied by alpha (a compositor's output: a browser engine's, for one).
+    Premultiplied,
+    Straight,
+}
+
+/// One plane of a Linux dmabuf.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DmabufPlane {
+    pub fd: i32,
+    pub offset: u32,
+    pub stride: u32,
+}
+
+/// Where a frame's pixels are. The handle is lent for the duration of
+/// [`SurfaceHost::present`] only: a producer's buffers come from a pool it reuses as soon as
+/// the call returns, so the backend copies or holds what it needs before returning (each
+/// backend documents which). Colour is sRGB-encoded BGRA, 8 bits a channel.
+#[derive(Clone, Copy, Debug)]
+pub enum FrameHandle<'a> {
+    /// macOS: an `IOSurfaceRef`.
+    IoSurface(*mut c_void),
+    /// Linux: dmabuf planes with a DRM fourcc and format modifier. The file descriptors stay
+    /// the producer's.
+    Dmabuf { fourcc: u32, modifier: u64, planes: &'a [DmabufPlane] },
+    /// Any platform: pixels in memory, `stride` bytes a row (a software-rendered producer).
+    Bgra { data: &'a [u8], stride: u32 },
+}
+
+/// One frame for a surface.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame<'a> {
+    pub handle: FrameHandle<'a>,
+    /// Size in device pixels.
+    pub width: u32,
+    pub height: u32,
+    pub alpha: Alpha,
+}
+
+/// Which picture of a surface a frame is for. A page's own popups (a `select`'s list, a date
+/// picker) arrive as a second picture, drawn above the first at [`SurfaceHost::popup`]'s place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    Main,
+    Popup,
+}
+
+/// The pointer shape a producer asks for while the pointer is over its surface. Names follow
+/// CSS's `cursor` values.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Cursor {
+    #[default]
+    Default,
+    Pointer,
+    Text,
+    VerticalText,
+    Wait,
+    Progress,
+    Help,
+    Crosshair,
+    Move,
+    Grab,
+    Grabbing,
+    NotAllowed,
+    ColResize,
+    RowResize,
+    EwResize,
+    NsResize,
+    NeswResize,
+    NwseResize,
+    ZoomIn,
+    ZoomOut,
+    Copy,
+    Alias,
+    ContextMenu,
+    Cell,
+    None,
+}
+
+/// Mouse buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Primary,
+    Secondary,
+    Middle,
+    Back,
+    Forward,
+}
+
+/// Modifier keys held during an input event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    /// Command on macOS, the Windows or Super key elsewhere.
+    pub meta: bool,
+}
+
+/// Where a wheel or trackpad scroll is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WheelPhase {
+    Began,
+    Moved,
+    Ended,
+    /// Coasting after the fingers lifted.
+    Momentum,
+}
+
+/// A key, by what it does rather than by where it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// A key that types: its text with the modifiers the layout applied (`"a"`, `"A"`, `"é"`).
+    Text(String),
+    Enter,
+    Tab,
+    Backspace,
+    Delete,
+    Escape,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Space,
+    /// A function key, 1 to 24.
+    F(u8),
+    Other,
+}
+
+/// Input over or into a surface, in the element's own points (top-left origin), before any
+/// scrolling of the framework's: a wheel's deltas go to the producer as they came.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Input {
+    PointerMove { x: f32, y: f32, mods: Mods },
+    PointerLeave,
+    Button { x: f32, y: f32, button: Button, down: bool, clicks: u32, mods: Mods },
+    /// `dx`, `dy` in points, positive moving the content right and down (the fingers'
+    /// direction with natural scrolling). `precise`: a trackpad's point deltas rather than a
+    /// notched wheel's.
+    Wheel { x: f32, y: f32, dx: f32, dy: f32, precise: bool, phase: WheelPhase, mods: Mods },
+    /// A key went down or up while the surface had the keyboard. `native` is the platform's
+    /// own key code (a macOS virtual key code, an evdev code on Linux), 0 if unknown; `text` is
+    /// what the key types, if anything.
+    Key { key: Key, down: bool, repeat: bool, mods: Mods, native: u32, text: Option<String> },
+    /// Text from the platform's input method, committed.
+    Commit { text: String },
+    /// The input method's composition in progress (empty to clear it); `cursor` in characters.
+    Compose { text: String, cursor: usize },
+    /// The surface gained or lost the keyboard.
+    Focus { on: bool },
+}
+
+/// What a backend gives a producer for one surface. Methods may be called from any thread.
+pub trait SurfaceHost: Send + Sync {
+    /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]).
+    fn present(&self, layer: Layer, frame: Frame<'_>);
+    /// Where the popup picture goes, in the surface's points, or `None` to hide it.
+    fn popup(&self, rect: Option<[f32; 4]>);
+    /// The pointer shape over the surface.
+    fn cursor(&self, cursor: Cursor);
+    /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
+    /// first): move focus to the next (or previous) element of the window.
+    fn focus_next(&self, forward: bool);
+    /// Where the input method's candidate window goes, in the surface's points.
+    fn caret(&self, rect: Option<[f32; 4]>);
+    /// Attaches the producer that receives size and input, replacing any other.
+    fn attach(&self, client: Option<Arc<dyn SurfaceClient>>);
+    /// The element's current size, once it has been laid out.
+    fn size(&self) -> Option<SurfaceSize>;
+}
+
+/// What a producer gives a surface. Called on the drawing thread; must not block.
+pub trait SurfaceClient: Send + Sync {
+    /// The element's drawn size or scale changed. The producer renders at the new size; until
+    /// its next frame arrives the backend keeps the last one in place (it does not stretch).
+    fn resized(&self, size: SurfaceSize);
+    fn input(&self, input: Input);
+}
+
+/// Runs a task on the drawing thread. Producers whose platform ties them to that thread (a
+/// browser engine on macOS, whose UI thread is the main thread) post their work through it.
+pub type UiTask = Box<dyn FnOnce() + Send>;
+pub type PostUi = Arc<dyn Fn(UiTask) + Send + Sync>;

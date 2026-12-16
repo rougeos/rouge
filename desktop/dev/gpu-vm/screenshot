@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Save the VM's primary display as a PNG, from the host, through UTM's
-# scripting "capture screen" command. Works with the window hidden.
+# scripting "capture screen" command. Works with the window hidden. The colours are
+# not the scanout's (UTM applies the sRGB transfer twice; README): use grim in the guest
+# to check colours.
 #   screenshot [output.png]   default: build/vm/screenshots/<timestamp>.png
 source "$(dirname "$0")/lib.sh"
 
