@@ -11,6 +11,12 @@ use kit_web::{Events, ViewOptions, WebEvent, WebView};
 
 use crate::{BROWSERS, CefEngine, keys, mark};
 
+/// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
+#[cfg(target_os = "macos")]
+type NativeCursor = *mut u8;
+#[cfg(not(target_os = "macos"))]
+type NativeCursor = std::os::raw::c_ulong;
+
 pub struct CefView {
     id: u32,
     engine: Arc<CefEngine>,
@@ -158,7 +164,7 @@ wrap_render_handler! {
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
             let Some(info) = info else { return };
-            crate::debug(|| format!("accelerated paint {:?} {}x{} surface {:?}", type_, info.extra.coded_size.width, info.extra.coded_size.height, info.shared_texture_io_surface));
+            crate::debug(|| format!("accelerated paint {:?} {}x{}", type_, info.extra.coded_size.width, info.extra.coded_size.height));
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
             self.view.present(layer, info);
         }
@@ -194,7 +200,7 @@ wrap_display_handler! {
         fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
             (self.view.events)(WebEvent::Title(text(title)))
         }
-        fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: *mut u8, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
+        fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
             self.view.host.cursor(cursor(type_));
             1
         }
