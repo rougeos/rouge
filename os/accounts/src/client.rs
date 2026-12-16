@@ -121,8 +121,16 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     print!("{line}");
+    // Succeeded, but data may have been lost (a sign-out of a folder held by
+    // another user's processes: spec 26 section 6.6): said on standard
+    // error, and a distinct exit status.
+    let lost = ok && serde_json::from_str::<Value>(line.trim()).is_ok_and(|v| v["data_may_be_lost"] == json!(true));
+    if lost {
+        let w = serde_json::from_str::<Value>(line.trim()).ok().and_then(|v| v["warning"].as_str().map(String::from));
+        eprintln!("warning: {}", w.unwrap_or_else(|| "data may be lost".into()));
+    }
     crate::util::zero(&mut line);
-    if ok { 0 } else { 1 }
+    if lost { 3 } else if ok { 0 } else { 1 }
 }
 
 /// Send one request; returns whether the service said ok, and its answer.

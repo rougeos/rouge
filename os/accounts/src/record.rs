@@ -243,15 +243,13 @@ impl Record {
         Ok(json!({"type": TOKEN_TYPE, "keyslots": [], "record": id, "mac": hex(&tag)}).to_string())
     }
 
-    /// The record a header copy vouches for, if its HMAC verifies with this
-    /// machine's key for this volume and it names `name`. Marked
-    /// provisional: the display name is not in the header.
     /// What a header copy signed by the area's key says about the image,
     /// without the checks a record must pass to be served (security
     /// re-review finding 1): to revoke or count an account whose record
-    /// cannot be read. Returns the volume-key check, the user ID and the
-    /// administrator flag.
-    pub fn token_identity(token: &str, key: &[u8], luks_uuid: &str, name: &str) -> Res<(String, u32, bool)> {
+    /// cannot be read. Returns the user name it names (the caller compares
+    /// it with the image's name), the volume-key check, the user ID and the
+    /// administrator flag. Any error means the copy does not verify.
+    pub fn token_identity(token: &str, key: &[u8], luks_uuid: &str) -> Res<(String, String, u32, bool)> {
         let v: Value = serde_json::from_str(token).map_err(|e| format!("token: {e}"))?;
         if v.get("type").and_then(Value::as_str) != Some(TOKEN_TYPE) {
             return Err("token: not a rouge-account token".into());
@@ -259,12 +257,15 @@ impl Record {
         let id = v.get("record").ok_or("token: no record")?;
         let tag = unhex(v.get("mac").and_then(Value::as_str).ok_or("token: no mac")?)?;
         verify(key, luks_uuid, id, &tag)?;
-        if user_name(id)? != name {
-            return Err("token: another name".into());
-        }
-        Ok((digest_field(id, "vkCheck", true)?, id32(id, "uid")?, id.get("admin").and_then(Value::as_bool).unwrap_or(false)))
+        // A missing flag is an error, not "no administrator": the service
+        // always writes it (final review, L6).
+        let admin = id.get("admin").and_then(Value::as_bool).ok_or("token: no admin")?;
+        Ok((user_name(id)?, digest_field(id, "vkCheck", true)?, id32(id, "uid")?, admin))
     }
 
+    /// The record a header copy vouches for, if its HMAC verifies with this
+    /// machine's key for this volume and it names `name`. Marked
+    /// provisional: the display name is not in the header.
     pub fn from_token(token: &str, key: &[u8], luks_uuid: &str, name: &str) -> Res<Record> {
         let v: Value = serde_json::from_str(token).map_err(|e| format!("token: {e}"))?;
         if v.get("type").and_then(Value::as_str) != Some(TOKEN_TYPE) {

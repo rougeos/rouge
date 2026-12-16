@@ -92,6 +92,19 @@ pub fn open_dir(path: &str) -> Res<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(r) })
 }
 
+/// The same, opened for reading (not O_PATH): what syncfs and an ioctl
+/// need.
+pub fn open_dir_read(path: &str) -> Res<OwnedFd> {
+    let p = c(path)?;
+    // SAFETY: a valid path.
+    let r = unsafe { libc::open(p.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if r < 0 {
+        return Err(format!("open {path}: {}", last_err()));
+    }
+    // SAFETY: a new descriptor.
+    Ok(unsafe { OwnedFd::from_raw_fd(r) })
+}
+
 pub fn fstat(fd: RawFd) -> std::io::Result<libc::stat> {
     // SAFETY: fstat fills the struct.
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
@@ -114,6 +127,63 @@ pub fn stat_at(dir: RawFd, name: &str) -> std::io::Result<libc::stat> {
 
 pub fn is_reg(st: &libc::stat) -> bool {
     st.st_mode & libc::S_IFMT == libc::S_IFREG
+}
+
+pub fn is_blk(st: &libc::stat) -> bool {
+    st.st_mode & libc::S_IFMT == libc::S_IFBLK
+}
+
+/// stat (`follow`) or lstat of an absolute path.
+pub fn stat_path(path: &str, follow: bool) -> std::io::Result<libc::stat> {
+    let p = CString::new(path).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    // SAFETY: stat and lstat fill the struct.
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    let r = if follow { unsafe { libc::stat(p.as_ptr(), &mut st) } } else { unsafe { libc::lstat(p.as_ptr(), &mut st) } };
+    if r != 0 {
+        return Err(last_err());
+    }
+    Ok(st)
+}
+
+/// syncfs(2) on the file system of `fd`.
+pub fn syncfs(fd: RawFd) -> std::io::Result<()> {
+    // SAFETY: a plain call on an open descriptor.
+    if unsafe { libc::syncfs(fd) } != 0 {
+        return Err(last_err());
+    }
+    Ok(())
+}
+
+const BTRFS_SUPER_MAGIC: i64 = 0x9123_683E;
+
+/// Whether `fd` is on a btrfs file system.
+pub fn is_btrfs(fd: RawFd) -> std::io::Result<bool> {
+    // SAFETY: fstatfs fills the struct.
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstatfs(fd, &mut st) } != 0 {
+        return Err(last_err());
+    }
+    Ok(st.f_type as i64 == BTRFS_SUPER_MAGIC)
+}
+
+/// BTRFS_IOC_SHUTDOWN, _IOR('X', 125, __u32) (linux/btrfs.h).
+const BTRFS_IOC_SHUTDOWN: libc::c_ulong = 0x8004_587D;
+/// No freeze: the file system is marked shut down at once. The default (0)
+/// and LOGFLUSH (1) freeze it first, and a freeze waits for every write in
+/// progress, which another namespace's process can hold for ever (spec 26
+/// section 6.6, review M1); the flush is done before, by `syncfs`.
+const BTRFS_SHUTDOWN_FLAGS_NOLOGFLUSH: u32 = 2;
+
+/// Shut down the btrfs file system of `fd`, in every mount of it in every
+/// namespace, without freezing it: from then on every open, read, write
+/// and mapping on it fails (spec 26 section 6.6). Flush it first.
+pub fn btrfs_shutdown(fd: RawFd) -> std::io::Result<()> {
+    let flags = BTRFS_SHUTDOWN_FLAGS_NOLOGFLUSH;
+    // SAFETY: the ioctl reads one u32.
+    if unsafe { libc::ioctl(fd, BTRFS_IOC_SHUTDOWN as _, &flags as *const u32) } != 0 {
+        return Err(last_err());
+    }
+    Ok(())
 }
 
 /// A detached copy of the mount at `fd` (a bind, not yet attached).
