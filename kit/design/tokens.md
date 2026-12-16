@@ -1,0 +1,242 @@
+# Design tokens
+
+Every token the generic components of the reference app use, with light and dark values, under our own names. [theme.css](theme.css) holds the same values in Tailwind v4 `@theme` form; this file says where each is used and why. Measurements are in px at scale 1. Where a value is Tailwind's default it says so.
+
+Status: taken from the reference app's look on 2026-12-15 (D60). Nothing here is decided beyond that starting point; the open points are at the end and in [README.md](README.md).
+
+## How the colours work
+
+The palette is small and almost entirely neutral. Three ideas carry it:
+
+- **Opaque surfaces, translucent everything else.** Surfaces are solid greys. Fills, lines and text are black (light) or white (dark) at an opacity, so the same token reads correctly over a surface, over a tint, or over the window's blurred material.
+- **Interaction is a ladder of fills.** A control's background steps up one rung per state: rest, hover, pressed. A selected control starts one rung higher, so its hover and pressed states are one rung higher too. An open popup's trigger looks pressed.
+- **One accent.** A warm yellow, used sparingly: the switch when on, the focus ring, the caret of an emphasised field, selected text, the drop target's frame, and the primary icon button. The primary text button is not accented: it is the monochrome inverse (near-black in light, near-white in dark).
+
+Dark mode is not an inversion. Lines and text keep their opacity steps in white; fills step wider (white on near-black reads fainter than black on white at the same opacity); disabled controls fade less (65% instead of 40%), for the same reason.
+
+## Colours
+
+### Surfaces
+
+| Token | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
+| `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
+| `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
+| `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
+| `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
+
+### Fills (translucent; interaction ladder)
+
+| Token | Light | Dark | Typical role |
+| --- | --- | --- | --- |
+| `fill-1` | black 3% | white 5% | Resting card |
+| `fill-2` | black 6% | white 12% | Hover; resting base button; highlighted menu item; key caps; selected icon button at rest |
+| `fill-3` | black 10% | white 17% | Pressed; open trigger; selected item in a list |
+| `fill-4` | black 15% | white 22% | Pressed base button; switch track when off; disabled primary icon button |
+
+### Lines
+
+| Token | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `line-0` | black 7% | white 10% | 1 px separators; resting text-field border |
+| `line-1` | black 10% | white 10% | 0.5 px hairlines on popups and tooltips; 2 px frame around an opaque preview image |
+| `line-2` | black 20% | white 20% | Emphasised borders: dialog edge, focused text field, tooltip edge in dark, the floating surface's hairline |
+| `line-3` | black 40% | white 40% | Strongest: a focused multi-line field's frame |
+
+### Text
+
+Text is translucent by default (`text-primary`, `-secondary`, `-tertiary`) and has opaque twins (`-solid`) that match it over `surface-1`. The reference switches a whole subtree to the opaque set on solid surfaces (fields, dialogs, tooltips) because translucent ink lets a solid grey show through and reads slightly off; over materials and tints the translucent set keeps contrast constant.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `primary` | black 90% | white 90% |
+| `secondary` | black 58% | white 58% |
+| `tertiary` | black 30% | white 30% |
+| `primary-solid` | `#1a1a1a` | `#e7e7e7` |
+| `secondary-solid` | `#6b6b6b` | `#9b9b9b` |
+| `tertiary-solid` | `#b3b3b3` | `#595959` |
+
+Roles: primary for labels and content; secondary for supporting text, resting icons, shortcuts in menus, check marks; tertiary for placeholders, group labels, empty states, the lightest icon buttons.
+
+### Accent, inverse, status
+
+| Token | Light | Dark | Notes |
+| --- | --- | --- | --- |
+| `accent` | `#f0b100` | `#d08700` | Tailwind yellow-500 in light, yellow-600 in dark |
+| `accent-hover` | `#c18e00` | `#a86c00` | accent mixed with 15% black in Oklab |
+| `accent-active` | `#956c00` | `#805100` | 30% black |
+| `on-accent` | white | white | Icon on the primary icon button |
+| `focus-ring` | accent at 50% | accent at 50% | 2 px ring, no offset |
+| `selection` | accent at 35% | accent at 35% | Selected text background, replacing the system highlight |
+| `inverse` | `#1a1a1a` | `#f0f0f0` | Primary button, indicator dots; 80% on hover, 70% pressed |
+| `on-inverse` | white | `#1a1a1a` | Text on the inverse |
+| `positive` | `#18864b` | `#3fb950` | Success |
+| `danger` | `#c53a3a` | `#f85149` | Destructive, invalid, errors |
+| `warning` | `#9a6700` | `#d29922` | Pending, caution |
+| `status-violet` | `#8250df` | `#a371f7` | A fourth status hue; the reference uses it for one product state, renamed here |
+| `notice-fill` | `#fffbeb` at 80% | `#461901` at 60% | Banner background (amber) |
+| `notice-line` | `#fe9a00` at 20% | same | Banner hairlines |
+| `notice-text` | `#e17100` | `#ffd230` | Banner text and icon |
+| `scrim` | black 25% | `#121212` at 60% | Behind a dialog |
+
+The accent's hover and pressed shades are derived from the accent, so a different accent recolours every control; the derivation (Oklab mix with black) should be done by the core, not precomputed, once accents are user-selectable (see open points). The notice tokens are ours: the reference writes Tailwind's amber scale directly in its banner.
+
+Destructive tints: the danger icon button uses `danger` at 10% on hover and 15% pressed, with `danger` text.
+
+## Type
+
+### Families
+
+| Role | Reference | Ours (proposal) |
+| --- | --- | --- |
+| UI text | The platform's UI font through the generic stack (`ui-sans-serif, system-ui, sans-serif`): on macOS that is San Francisco | Platform UI font on macOS and Windows; on our OS, an open font the owner chooses (see "Fonts") |
+| Code, keys, figures | `ui-monospace, monospace`: SF Mono on macOS | Platform monospace on macOS and Windows; an open monospace on our OS |
+
+No custom or bundled font is used by the reference. Weights used: 400, 500 (`medium`: card labels, key caps), 600 (`semibold`: dialog titles).
+
+### Scale
+
+| Token | Size / line | Notes |
+| --- | --- | --- |
+| `text-xs` | 13 / 18 | The workhorse: buttons, fields, menu items, tooltips, shortcuts, group labels, errors. Larger than Tailwind's 12, with a whole-pixel line height |
+| `text-sm` | 14 / 20 | Compact and extra-large buttons, the large text area, dialog descriptions, banner, empty state, card label |
+| `text-base` | 16 / 24 | Tailwind default; not used by the core components |
+| `text-xl` | 20 / 28 | Dialog title |
+| `text-code-xs` | 12 / 18 | Monospace at the xs step: one pixel smaller, sans line height |
+| `text-code-sm` | 13 / 20 | Monospace at the sm step |
+
+Line heights are lengths, never ratios, so every box built on them lands on whole pixels. Exceptions: key caps use line height 1 (`leading-none`), card descriptions 1.375 (`leading-snug`). Letter spacing is never set (platform default). Text is never transformed to upper case.
+
+**Optical correction.** Single-line labels inside controls (menu item labels and shortcuts, tooltip text, banner message) are nudged up by 0.5 px, because cap-height centring sits low in a box centred on the line. A select's chevron is nudged down 0.5 px.
+
+## Spacing and sizing
+
+The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 16, 24, 32, 40 px all appear. Sizes that matter:
+
+| What | Measure |
+| --- | --- |
+| Button, regular | 18 px line + 3.5 top / 4.5 bottom padding = 26 px high; 8 px sides; 13 px text |
+| Button, compact | 20 px line + 2 + 2 = 24 px; 6 px sides; 14 px text |
+| Button, large | 18 + 4.5 + 5.5 = 28 px; 8 px sides; 13 px text |
+| Button, extra large | 20 + 5.5 + 6.5 = 32 px; 12 px sides; 14 px text (dialog actions) |
+| Rounded (pill) button | sides become 10 px; radius 12 / 14 / 14 / 16 px by size |
+| Icon in a button | 14 px, gap 6 px |
+| Icon button | icon 14 px with padding 3 (tiny, 20 px), 4 (small, 22), 6 (regular, 26); icon 16 px with padding 6 (large, 28) or 8 (extra large, 32). Stroke width 1.75 |
+| Text field | regular 26, large 28, extra large 32 px high (the button heights); 8 px sides; 1 px border |
+| Text area frame | 6 px top and bottom, 8 px sides; grows from 1 to 16 lines by default |
+| Switch | track 38 × 20 px; thumb 22 × 16 px (a wide pill), inset 2 px, travels 12 px |
+| Menu and select row | 5 px top and bottom around an 18 px line = 28 px; 10 px sides; inset 4 px from the popup edge; popup padding 4 px top and bottom |
+| Menu columns | icon 14 px + 8 px gap; label; shortcut with 32 px lead; check 14 px with 12 px lead |
+| Group label | 14 px sides (aligned with item text), 6 px top, 4 px bottom |
+| Tooltip | 8 px sides, 4 px top and bottom, max width 288 px, 2 px from the trigger, 8 px from window edges |
+| Key cap | 16 px high, min 16 px wide, 4 px sides, radius 6, 13 px medium text, 2 px between keys of a chord, 4 px between chords |
+| Dialog | 384 px wide (wide: 512), never wider than the window less 32 px; 16 px sides and bottom, 14 px top; title, then 8 px, description, 12 px, body (8 px gaps), 16 px, actions (8 px gaps, right-aligned) |
+| Card | 12 px padding, 8 px gap, icon 16 px in a 20 px line box, label/description gap 2 px |
+| Empty state | 24 px sides, 40 px top and bottom, 12 px gap, icon 48 px with stroke 1 |
+| Drop target | veil inset 8 px; frame 2 px dashed, radius 8, gap 10, icon 20 px |
+| Button group | 8 px gap; toolbar group 4 px gap |
+| Toolbars and tab bars (outside the core) | 5 px padding, 4 px gaps |
+
+## Corners
+
+| Token | Value | Typical use |
+| --- | --- | --- |
+| `rounded` | 6 | Key caps |
+| `rounded-md` | 8 | Tiny and small icon buttons; drop frame; list rows in pickers |
+| `rounded-lg` | 10 | Buttons, icon buttons, fields, tooltips, menu rows |
+| `rounded-xl` | 12 | Popups, cards, preview images, the drop veil's lower corners |
+| `rounded-2xl` | 14 | Floating panels (outside the core) |
+| `rounded-3xl` | 16 | (defined; unused by the core) |
+| `rounded-4xl` | 20 | Dialogs |
+| `rounded-full` | pill | Switch, rounded buttons and icon buttons |
+
+Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughly.
+
+**Continuous corners.** Where the engine supports it, every radius above is drawn as a superellipse (exponent 1.5) and enlarged by 1.25 so it reads the same size; pills use a gentler superellipse (1.1). On engines without it, plain arcs at the listed values. This is a large part of the look's softness (gaps.md).
+
+## Borders
+
+1 px for fields and separators; 0.5 px hairlines for anything floating (popups, tooltips, dialogs, banner rules); 2 px for the preview frame and the dashed drop frame. Hairlines are physical half-pixels: at scale 1 they rely on the engine's antialiasing.
+
+## Shadows and elevation
+
+| Level | Token | Value | Used by |
+| --- | --- | --- | --- |
+| 0 | none | | Everything in the content plane |
+| 1 | `shadow-xs` (Tailwind) | 0 1 2 black 5% | Tooltip |
+| 1 | `shadow-sm` (Tailwind) | 0 1 3 black 10%, 0 1 2 −1 black 10% | Switch thumb; small floating buttons |
+| 2 | `shadow-lg` (Tailwind) | 0 10 15 −3 black 10%, 0 4 6 −4 black 10% | Menus, selects |
+| 3 | `shadow-floating` | inset 0.5 px `line-2` hairline, 0 24 72 black 28%, 0 8 24 black 16% | Floating panels over content |
+| 4 | `shadow-dialog` | 0 24 80 black 32%, 0 8 24 black 18% | Dialogs |
+
+Shadows are the same in dark; on dark surfaces they mostly vanish and the hairline does the separating. Elevation is carried by three things together: the hairline, the shadow, and (for popups) the frosted material.
+
+## Blur and materials
+
+- **Popup material:** `frosted-2` (80% surface) over a backdrop blur. The reference uses a heavy custom blur (standard deviation 30 px, with the blurred backdrop's alpha boosted 1.8 times near the edges) because the web engine's own backdrop blur misbehaves over a translucent window; the intended look is a strong, smooth frost. Token `blur-popup` = 30 px.
+- **Bars:** `frosted-1` over content that scrolls beneath them.
+- **Veils:** the drop target uses `surface-1` at 85% with a 12 px blur (`blur-md`).
+- **Window:** on macOS the whole window sits on the system's "under window" vibrancy, so the window background is transparent and the sidebar shows the desktop through it. Bars and popups are tuned to read over that.
+
+## Layers (z-order)
+
+Named rungs, never raw numbers; within a rung, tree order decides.
+
+| Rung | Value | What |
+| --- | --- | --- |
+| `raised` | 10 | Lifted over siblings: an icon over a field, pinned chrome over scrolled content, the drop veil |
+| `chrome` | 30 | Window chrome over panel content: dividers, resize handles |
+| `overlay` | 50 | Escapes its container: menus, selects, tooltips, dialogs, a peeking sidebar |
+
+All overlays render into one overlay root per window, above the app root, which passes pointer input through except where a popup is.
+
+## Motion
+
+The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch.
+
+| What | Duration | Curve |
+| --- | --- | --- |
+| Hover colour changes (cards, small floating buttons) | 100 ms (cards: Tailwind's 150 ms default) | ease |
+| Most controls (buttons, icon buttons, menu rows) | none: state changes are instant | |
+| Popup (menu, select, tooltip) open and close | none in the core: they appear and disappear at once | |
+| Dialog in | 150 ms, opacity 0 → 1 and scale 0.98 → 1 | ease-out `cubic-bezier(0, 0, 0.2, 1)` |
+| Dialog out | 120 ms, the reverse | ease-in `cubic-bezier(0.4, 0, 1, 1)` |
+| Scrim in / out | 140 ms ease-out / 120 ms ease-in | |
+| Switch track colour and thumb | 250 ms | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (as a spring: response 0.25 s, bounce about 0.3) |
+| A surface changing size or shape (floating panels) | 300 ms | `cubic-bezier(0.22, 0.61, 0.36, 1)`, or the springs below |
+| Spinner | 1 s per turn, linear | |
+| Text shimmer (loading text) | 1.4 s loop, linear | a highlight band at 40% sweeping across |
+| Activity dots | 650 ms loop | opacity 15% → 82% → 15%, staggered |
+| Step transitions inside a window | 140 ms out, 180 ms in | cross-fade |
+
+**Springs.** Two springs back shape and position changes: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms) for growing, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms) for collapsing, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
+
+**Reduced motion:** loops (shimmer, dots) stop; the reference does not otherwise change transitions.
+
+**Exit animations are kept** even when the component that owned the overlay has already gone: the reference retains the leaving element until its transition ends. Our core needs this as a primitive (animation presence).
+
+## Cursor, selection and focus
+
+- **Cursor:** the arrow everywhere, controls included (`cursor-default`); no pointing hand on buttons. Text cursor only in fields.
+- **Selection:** text is not selectable by default anywhere in the UI; fields are, and content areas opt in. Selected text uses `selection` (accent at 35%) instead of the system highlight.
+- **Focus:** buttons and switches show a 2 px `focus-ring` only for keyboard focus (focus-visible), with no offset, following the control's radius. Text fields show no ring: their border darkens (`line-0` to `line-2`; multi-line frames to `line-3`). Menu rows show keyboard position as the same `fill-2` highlight as hover. When focus is restored after a popup or dialog closes, it is restored without showing the ring.
+- **Disabled:** 40% opacity in light, 65% in dark, and no input.
+
+## Fonts and icons, and their licences
+
+| Asset | Reference uses | Licence | Can we ship it? |
+| --- | --- | --- | --- |
+| UI font | San Francisco (SF Pro), via the system font stack | Apple's licence: for use on Apple platforms only | Not on our OS. On macOS we use the system font without shipping it |
+| Monospace | SF Mono, via the stack | Same | Same |
+| Icons | Lucide (lucide.dev), stroke icons on a 24 px grid, drawn at 14 to 16 px with stroke 1.75 (48 px with stroke 1 in empty states); a few glyphs redrawn so they sit optically level (a plus and a cross with longer strokes, a smaller filled square, a speech bubble moved up, a folder with a corner plus) and one brand mark | ISC (permissive; keep the copyright notice). The redrawn glyphs are the reference's own; we would redraw ours. Brand marks have their owners' trademark terms | Yes: Lucide can be shipped with its notice |
+| Filled icons | Lucide shapes drawn with fill and no stroke | ISC | Yes |
+
+Translucent icons are composited as one layer (the strokes are drawn opaque and the whole icon faded), so crossing strokes do not darken where they overlap.
+
+## Open points
+
+- **The font on our OS** (owner): candidates that can be shipped include Inter, Geist, IBM Plex Sans and Noto Sans (all under the SIL Open Font Licence), with a matching monospace (Geist Mono, JetBrains Mono, IBM Plex Mono). Metrics differ from San Francisco; the 13 / 18 scale should be checked against whichever is chosen.
+- **The accent** (owner): the reference's yellow, or another; and whether users can choose it (the derivation of hover and pressed shades then belongs in the core).
+- **Contrast:** tertiary text (30%) and the disabled fade fall below common contrast guidance for text; acceptable for placeholders and decoration, not for anything that must be read.
+- **High contrast and increased-contrast modes** are not covered by the reference.

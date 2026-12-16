@@ -1,0 +1,205 @@
+/* The framework's design tokens, in Tailwind v4 `@theme` form.
+
+   One file for two readers: the build-time class compiler, which resolves every class against
+   these values, and the Tailwind editor extension, which completes them. Values come from the
+   reference app's look (see tokens.md for where each is used and why); names are ours.
+
+   Light and dark: colours are written as `light-dark(light, dark)`, which the compiler already
+   resolves into a pair that the core switches without re-running the view. The few tokens that
+   are not colours and still differ in dark (the disabled fade) are in the block at the end; the
+   compiler does not read that block yet (gaps.md, "mode-dependent tokens").
+
+   Lengths are in px. Tailwind's own scales (spacing at 4 px, the colour palette, the default
+   shadows and blurs) stay available underneath; the tokens below extend or override them. */
+
+@theme {
+  /* ------------------------------------------------------------------ surfaces
+     Opaque planes. 1 is the main content, 2 is fields and dialogs (and popups in dark),
+     3 is wells cut into a surface: code blocks, inset cards. */
+  --color-surface-1: light-dark(#ffffff, #121212);
+  --color-surface-2: light-dark(#fafafa, #262626);
+  --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
+
+  /* Translucent planes laid over blurred content: 1 for bars that content scrolls under,
+     2 for popups. Equal in light; in dark, popups lift onto surface-2. */
+  --color-frosted-1: light-dark(rgb(255 255 255 / 0.8), rgb(18 18 18 / 0.8));
+  --color-frosted-2: light-dark(rgb(255 255 255 / 0.8), rgb(38 38 38 / 0.8));
+
+  /* ------------------------------------------------------------------ fills
+     Translucent tints that step up with interaction: rest, hover, pressed, then pressed-selected.
+     Translucent so they read the same over any surface or material. Dark steps are wider,
+     because white on near-black reads fainter than black on white at the same opacity. */
+  --color-fill-1: light-dark(rgb(0 0 0 / 0.03), rgb(255 255 255 / 0.05));
+  --color-fill-2: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.12));
+  --color-fill-3: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.17));
+  --color-fill-4: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.22));
+
+  /* ------------------------------------------------------------------ lines
+     0: 1 px separators and field borders. 1: hairlines (0.5 px) and 2 px rules.
+     2: emphasised borders, focused fields. 3: strongest, a focused multi-line frame. */
+  --color-line-0: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
+  --color-line-1: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.1));
+  --color-line-2: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2));
+  --color-line-3: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4));
+
+  /* ------------------------------------------------------------------ text
+     Translucent by default, so text keeps its contrast over materials and tints.
+     The `-solid` twins match them over surface-1 and are used on opaque surfaces
+     (fields, dialogs, tooltips), where translucent ink would show the surface through. */
+  --text-color-primary: light-dark(rgb(0 0 0 / 0.9), rgb(255 255 255 / 0.9));
+  --text-color-secondary: light-dark(rgb(0 0 0 / 0.58), rgb(255 255 255 / 0.58));
+  --text-color-tertiary: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.3));
+  --text-color-primary-solid: light-dark(#1a1a1a, #e7e7e7);
+  --text-color-secondary-solid: light-dark(#6b6b6b, #9b9b9b);
+  --text-color-tertiary-solid: light-dark(#b3b3b3, #595959);
+
+  /* ------------------------------------------------------------------ accent
+     One accent recolours every accented control; hover and pressed are the accent mixed
+     with black by 15% and 30% in Oklab, precomputed here. The reference's accent is a
+     warm yellow (Tailwind yellow-500 in light, yellow-600 in dark). */
+  --color-accent: light-dark(#f0b100, #d08700);
+  --color-accent-hover: light-dark(#c18e00, #a86c00);
+  --color-accent-active: light-dark(#956c00, #805100);
+  --color-on-accent: #ffffff;
+
+  /* Focus ring: the accent at half strength, 2 px, no offset. */
+  --color-focus-ring: light-dark(rgb(240 177 0 / 0.5), rgb(208 135 0 / 0.5));
+
+  /* Selected text: the accent at 35%. */
+  --color-selection: light-dark(rgb(240 177 0 / 0.35), rgb(208 135 0 / 0.35));
+
+  /* ------------------------------------------------------------------ inverse
+     A monochrome solid: the primary button, indicator dots. */
+  --color-inverse: light-dark(#1a1a1a, #f0f0f0);
+  --color-on-inverse: light-dark(#ffffff, #1a1a1a);
+
+  /* ------------------------------------------------------------------ status */
+  --color-positive: light-dark(#18864b, #3fb950);
+  --color-danger: light-dark(#c53a3a, #f85149);
+  --color-warning: light-dark(#9a6700, #d29922);
+  --color-status-violet: light-dark(#8250df, #a371f7);
+
+  /* Notice band (the banner): an amber wash, line and ink. Derived from Tailwind's amber
+     scale, which the reference uses directly; named here so the banner uses tokens. */
+  --color-notice-fill: light-dark(rgb(255 251 235 / 0.8), rgb(70 25 1 / 0.6));
+  --color-notice-line: light-dark(rgb(254 154 0 / 0.2), rgb(254 154 0 / 0.2));
+  --color-notice-text: light-dark(#e17100, #ffd230);
+
+  /* Modal scrim behind dialogs. */
+  --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
+
+  /* ------------------------------------------------------------------ type
+     Families by role. The platform decides the face: on macOS the system UI and monospace
+     fonts; on our OS, an open font chosen by the owner (tokens.md, "Fonts"). */
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  /* The scale. The smallest step is 13 px (Tailwind's is 12) with a whole-pixel 18 px line. */
+  --text-xs: 13px;
+  --text-xs--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+
+  /* Monospace runs one pixel smaller at the two small steps, on the sans line heights,
+     so mixed lines keep their rhythm. Used as `text-code-xs` and `text-code-sm`. */
+  --text-code-xs: 12px;
+  --text-code-xs--line-height: 18px;
+  --text-code-sm: 13px;
+  --text-code-sm--line-height: 20px;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* ------------------------------------------------------------------ radii
+     The perceived values. Where continuous (superellipse) corners are drawn, each radius is
+     scaled by 1.25 so the corner reads the same (tokens.md, "Corners"). */
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 16px;
+  --radius-4xl: 20px;
+
+  /* Pill radius per button size, about half the height: compact 12, regular and large 14,
+     extra large 16. */
+  --radius-pill-compact: 12px;
+  --radius-pill-regular: 14px;
+  --radius-pill-extra-large: 16px;
+
+  /* ------------------------------------------------------------------ borders */
+  --border-width-0\.5: 0.5px;
+
+  /* ------------------------------------------------------------------ shadows
+     Floating: a hairline edge and a soft two-part lift, for a surface floating over content.
+     Dialog: a deeper lift. Popups use Tailwind's shadow-lg, tooltips shadow-xs, switch thumbs
+     and key caps shadow-sm (unchanged from Tailwind's defaults). */
+  --shadow-floating: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), 0 24px 72px rgb(0 0 0 / 0.28), 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.32), 0 8px 24px rgb(0 0 0 / 0.18);
+
+  /* ------------------------------------------------------------------ blur and materials
+     Popup material: frosted-2 over a heavy blur of what is behind (about 30 px standard
+     deviation, alpha boosted 1.8 times at the edges in the reference). Overlay panels on
+     content (the drop target) use 12 px. */
+  --blur-popup: 30px;
+  --blur-md: 12px;
+
+  /* ------------------------------------------------------------------ opacity */
+  --opacity-disabled: 40%;
+
+  /* ------------------------------------------------------------------ layers
+     Named rungs; nothing picks a raw number. Within a rung, tree order decides. */
+  --z-index-raised: 10;
+  --z-index-chrome: 30;
+  --z-index-overlay: 50;
+
+  /* ------------------------------------------------------------------ sizes */
+  --container-sm: 384px;  /* dialog width (w-sm) */
+  --container-lg: 512px;  /* wide dialog width (w-lg) */
+  --container-tooltip: 288px;
+
+  /* ------------------------------------------------------------------ motion
+     Durations, by what moves. Tailwind has no theme namespace for durations, so these are
+     plain properties for reference; components write the number (`duration-120`). */
+  --motion-hover: 100ms;          /* colour changes on hover */
+  --motion-exit: 120ms;           /* popups and dialogs leaving, ease-in */
+  --motion-scrim: 140ms;          /* the dialog scrim fading in, ease-out */
+  --motion-enter: 150ms;          /* popups and dialogs arriving, ease-out; Tailwind's default */
+  --motion-toggle: 250ms;         /* switch track colour and thumb */
+  --motion-morph: 300ms;          /* a surface changing size or shape */
+  --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
+                                     400 ms grace in which the next tooltip opens at once */
+
+  /* Curves. Standard tweens for fades; an overshoot for toggles; springs for anything that
+     changes size or place. The springs are given twice: as sampled curves for a web engine,
+     and as response and bounce for a spring engine. */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-overshoot: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-morph: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-spring: linear(0, 0.018, 0.064, 0.129, 0.207, 0.292, 0.379, 0.464, 0.545, 0.621, 0.69, 0.752, 0.806, 0.853, 0.893, 0.926, 0.954, 0.975, 0.992, 1.005, 1.015, 1.021, 1.025, 1.028, 1.028, 1.028, 1.027, 1.025, 1.023, 1.02, 1.018, 1.015, 1.013, 1.011, 1.009, 1.007, 1.006, 1.004, 1.003, 1.002, 1);
+  --ease-spring-settle: linear(0, 0.018, 0.065, 0.13, 0.206, 0.288, 0.37, 0.45, 0.526, 0.596, 0.659, 0.716, 0.766, 0.81, 0.847, 0.879, 0.906, 0.928, 0.946, 0.961, 0.973, 0.982, 0.989, 0.995, 0.999, 1.002, 1.004, 1.005, 1.006, 1.006, 1.006, 1.006, 1.006, 1.005, 1.005, 1.004, 1.004, 1.003, 1.003, 1.002, 1);
+
+  /* Spring parameters, response in seconds and bounce (0 none, 1 undamped).
+     expand: damping 0.75, overshoots about 3%, reaches 90% in 155 ms; for growing.
+     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing.
+     toggle: the switch thumb's overshoot, as a spring. */
+  --spring-expand: 0.35 0.25;
+  --spring-settle: 0.35 0.15;
+  --spring-toggle: 0.25 0.3;
+}
+
+/* Tokens that are not colours and still differ in dark. The compiler does not read this
+   block yet; until it does, components write the dark value with a `dark:` class. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --opacity-disabled: 65%;
+  }
+}
