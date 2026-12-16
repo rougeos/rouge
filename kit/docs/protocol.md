@@ -142,7 +142,8 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names (as in the `keydown` event) this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192. |
+| `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
@@ -210,6 +211,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
+| `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `closed` | |

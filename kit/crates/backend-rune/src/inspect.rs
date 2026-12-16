@@ -91,7 +91,8 @@ fn convert(v: &Value) -> InspectNode {
         id: s("key"),
         role,
         label: s("name"),
-        value: s("value"),
+        // A range control's value is its number when it has no text of its own.
+        value: s("value").or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),

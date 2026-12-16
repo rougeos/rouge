@@ -21,6 +21,7 @@ mod motion;
 mod overlay;
 mod paint;
 mod platform;
+mod range;
 mod scroll_bar;
 mod scroll_record;
 pub mod surface;

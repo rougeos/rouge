@@ -188,6 +188,18 @@ pub struct Props {
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
     pub overlay: Option<crate::overlay::Overlay>,
+    /// A range control's value, for assistive technology (a slider's, a progress bar's).
+    pub range: Option<RangeValue>,
+}
+
+/// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RangeValue {
+    pub v: f64,
+    pub min: f64,
+    pub max: f64,
+    #[serde(default)]
+    pub step: Option<f64>,
 }
 
 impl Props {

@@ -99,6 +99,37 @@ export interface BaseProps {
   onDismiss?: () => void;
   /** A secondary press (right-click, Control-click) over the element, at a point in the window. */
   onContextMenu?: (at: { x: number; y: number }) => void;
+  /** A range control's value and bounds, for assistive technology (a slider's). */
+  range?: { v: number; min: number; max: number; step?: number };
+  /** A range control's keys and assistive technology ask to change its value: arrows step by 1,
+   *  Page keys by 10 (toward the end of the reading direction is up), Home and End go to a
+   *  limit. The element becomes focusable, with the slider role unless it has another. */
+  onAdjust?: (e: AdjustEvent) => void;
+  /** The pointer pressed on the element, followed until it is released. */
+  onTrack?: (e: TrackEvent) => void;
+}
+
+/** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
+export interface AdjustEvent {
+  /** A number of the control's steps, negative toward the minimum. */
+  step?: number;
+  /** Home (`min`) or End (`max`). */
+  limit?: "min" | "max";
+  /** A value assistive technology set. */
+  value?: number;
+}
+
+/** A pointer press followed until release (protocol event `track`), in the element's own points. */
+export interface TrackEvent {
+  phase: "down" | "move" | "up";
+  /** From the element's start edge (the left, or the right in a right-to-left layout) and its top. */
+  x: number;
+  y: number;
+  /** The element's size. */
+  w: number;
+  h: number;
+  /** On `up`: the gesture was taken away (Escape, focus lost); put back what it moved. */
+  canceled: boolean;
 }
 
 /** Where an overlay goes and how it behaves (docs/overlays.md). */

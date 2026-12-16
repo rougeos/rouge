@@ -125,6 +125,11 @@ pub mod listen {
     pub const DISMISS: u32 = 1024;
     /// A secondary press (right-click, Control-click) over the node ([`super::Event::Context`]).
     pub const CONTEXT: u32 = 2048;
+    /// A range control's keyboard and assistive technology ([`super::Event::Adjust`]); the node
+    /// becomes focusable and takes the slider role unless it has another.
+    pub const ADJUST: u32 = 4096;
+    /// The pointer pressed on the node, followed until release ([`super::Event::Track`]).
+    pub const TRACK: u32 = 8192;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -312,6 +317,28 @@ pub enum Event {
     /// context menu opens.
     #[serde(rename = "context")]
     Context { id: NodeId, x: f32, y: f32 },
+    /// A range control (a node listening for [`listen::ADJUST`]) asked to change its value. One
+    /// of: `step`, a number of the control's steps (the arrow keys move by 1 and the Page keys by
+    /// 10, increasing toward the end of the reading direction, and assistive technology's
+    /// increment and decrement by 1); `limit`, `min` or `max` (Home and End); `value`, a value
+    /// assistive technology set. The client moves, snaps and clamps the value.
+    #[serde(rename = "adjust")]
+    Adjust {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        step: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        limit: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<f64>,
+    },
+    /// The pointer pressed on a node listening for [`listen::TRACK`], and is followed until it is
+    /// released: `phase` is `down`, `move` or `up`; `x`, `y` are where, in the node's own points
+    /// from its start edge (the left, or the right in a right-to-left layout) and its top; `w`,
+    /// `h` its size; on `up`, `canceled` says the gesture was taken away (Escape, the window
+    /// lost focus) and whatever it moved should go back.
+    #[serde(rename = "track")]
+    Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, canceled: bool },
 }
 
 impl Event {

@@ -169,7 +169,7 @@ function flush(force = false) {
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
-  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048],
+  ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -208,6 +208,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.keys?.length) w.keys = p.keys;
   if (p.forceState?.length) w.force = p.forceState;
   if (p.overlay) w.overlay = p.overlay;
+  if (p.range) w.range = p.range;
   if (type === "text") {
     const c = p.children;
     w.text = Array.isArray(c) ? c.filter((x) => x != null && x !== false).join("") : c == null || c === false ? "" : String(c);
@@ -404,6 +405,8 @@ function dispatch(json: string) {
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "dismiss": p.onDismiss?.(); break;
       case "context": p.onContextMenu?.({ x: m.x, y: m.y }); break;
+      case "adjust": p.onAdjust?.({ step: m.step, limit: m.limit, value: m.value }); break;
+      case "track": p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, canceled: !!m.canceled }); break;
       case "row": p.onRowAction?.(m.key, m.action); break;
       case "range":
         if (tracing) tracer().ranges.push([m.first, m.last, wall()]);
