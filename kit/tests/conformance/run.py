@@ -596,31 +596,44 @@ def t_motion():
             check(f"motion.press-instant.{pid}", pressed_px != rest_px and clean(down, rest_px, pressed_px) and clean(up, pressed_px, rest_px),
                   {"rest": rest_px, "pressed": pressed_px, "down": down[:8], "up": up[:8], "frames": [len(down), len(up)]})
 
-        # Rows a virtual list brings in while scrolling do not play their entrance or fly in.
-        x, yy = centre(a, "vlist")
-        pointer("move", int(x), int(yy))
-        before = set(ids(a.tree(), "v-"))
-        for _ in range(30):
-            pointer("scroll", 10)
-        # While the list glides, every row is drawn short of its resting place by the same
-        # distance; a row that flew in on its own would be off by more than the others.
-        t0, fresh, off = time.time(), {}, []
-        while time.time() - t0 < 1.0:
-            now = ids(a.tree(), "v-")
-            new = [k for k in now if k not in before]
-            if not new:
-                continue
-            got = drawn(*now)
-            glide = [d["target"][1] - d["bounds"][1] for k, d in got.items() if d and k in before]
-            for k in new:
-                d = got.get(k)
-                if d and k not in fresh:
-                    fresh[k] = d
-                if d and glide:
-                    off.append(abs((d["target"][1] - d["bounds"][1]) - glide[0]))
-        faded = {k: d for k, d in fresh.items() if d["opacity"] < 1 or d["exiting"]}
-        check("motion.virtual-rows-land", len(fresh) > 0 and not faded and max(off, default=0) < 1,
-              {"new_rows": len(fresh), "faded": list(faded.items())[:3], "largest_offset_from_glide": round(max(off, default=0), 2)})
+        # Rows a virtual list brings in while scrolling do not play their entrance or fly in:
+        # the React list, and the template list whose rows the core builds (docs/lists.md).
+        for list_id, prefix, name in (("vlist", "v-", "virtual-rows-land"), ("tlist", "t-", "template-rows-land")):
+            x, yy = centre(a, list_id)
+            pointer("move", int(x), int(yy))
+            before = set(ids(a.tree(), prefix))
+            for _ in range(30):
+                pointer("scroll", 10)
+            # While the list glides, every row is drawn short of its resting place by the same
+            # distance; a row that flew in on its own would be off by more than the others.
+            t0, fresh, off = time.time(), {}, []
+            while time.time() - t0 < 1.0:
+                now = ids(a.tree(), prefix)
+                new = [k for k in now if k not in before]
+                if not new:
+                    continue
+                got = drawn(*now)
+                glide = [d["target"][1] - d["bounds"][1] for k, d in got.items() if d and k in before]
+                for k in new:
+                    d = got.get(k)
+                    if d and k not in fresh:
+                        fresh[k] = d
+                    if d and glide:
+                        off.append(abs((d["target"][1] - d["bounds"][1]) - glide[0]))
+            faded = {k: d for k, d in fresh.items() if d["opacity"] < 1 or d["exiting"]}
+            check(f"motion.{name}", len(fresh) > 0 and not faded and max(off, default=0) < 1,
+                  {"new_rows": len(fresh), "faded": list(faded.items())[:3], "largest_offset_from_glide": round(max(off, default=0), 2)})
+
+        # A record the app inserts is a change with a reason: its row may play its entrance.
+        # Recorded, not required.
+        a.inspect.call("scroll", id="tlist", y=0)
+        ins.idle(3)
+        a.action("t-insert")
+        t0, seen = time.time(), None
+        while time.time() - t0 < 1.0 and seen is None:
+            got = drawn("t--2001")
+            seen = got.get("t--2001")
+        check("motion.template-insert-shows", seen is not None, {"first_drawn": seen})
     finally:
         a.stop()
 

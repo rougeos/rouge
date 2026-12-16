@@ -1,7 +1,7 @@
 // The motion fixture for the conformance suite (tests/conformance/run.py, group `motion`).
 // Each button changes state from app code; the checks sample what is drawn frame by frame
 // through the inspect interface (`drawn`) and compare it with what the classes ask for.
-import { render, VirtualList } from "@rouge-kit/react";
+import { render, TemplateList, VirtualList } from "@rouge-kit/react";
 import { useState, type ReactNode } from "react";
 
 function Button({ id, onPress }: { id: string; onPress: () => void }) {
@@ -17,6 +17,7 @@ function Row({ children }: { children: ReactNode }) {
 }
 
 const ROWS = Array.from({ length: 2000 }, (_, i) => i);
+const RECORDS = ROWS.map((i) => ({ id: i }));
 
 function App() {
   const [wide, setWide] = useState(false);
@@ -26,6 +27,7 @@ function App() {
   const [items, setItems] = useState(["a", "b", "c"]);
   const [count, setCount] = useState(0);
   const [panel, setPanel] = useState(false);
+  const [records, setRecords] = useState(RECORDS);
 
   return (
     <view className="flex flex-col gap-1 p-3 w-full h-full">
@@ -37,6 +39,7 @@ function App() {
         <Button id="insert" onPress={() => setItems((l) => (l[0] === "new" ? l.slice(1) : ["new", ...l]))} />
         <Button id="count" onPress={() => setCount((c) => c + 1)} />
         <Button id="panel" onPress={() => setPanel((v) => !v)} />
+        <Button id="t-insert" onPress={() => setRecords((l) => [{ id: -1 - l.length }, ...l])} />
       </Row>
       {/* A transition class: width on a 300 ms curve. */}
       <Row><view testID="tween" className={wide ? "h-4 w-[240px] bg-blue-500 transition duration-300 ease-out" : "h-4 w-[40px] bg-blue-500 transition duration-300 ease-out"} /><view testID="follower" className="size-4 bg-blue-200" /></Row>
@@ -78,10 +81,17 @@ function App() {
       <Row><text testID="counter" className="text-xs transition duration-300">{`Count ${count}`}</text></Row>
       {/* A panel changing size on a spring. */}
       <Row><view testID="panel-box" className={panel ? "h-6 w-[200px] rounded bg-blue-300 spring-snappy" : "h-6 w-[80px] rounded bg-blue-300 spring-snappy"} /></Row>
-      {/* A virtual list whose rows have an entrance: scrolling must not play it. */}
-      <view className="h-40 w-48">
-        <VirtualList testID="vlist" className="h-40" items={ROWS} rowHeight={20} getKey={(i) => i}
-          renderRow={(i) => <view testID={`v-${i}`} className="h-5 w-40 bg-blue-100 enter-slide-up exit-fade"><text className="text-xs">{`row ${i}`}</text></view>} />
+      {/* A virtual list and a template list whose rows have an entrance: scrolling must not play
+          it; a record inserted by the app may. */}
+      <view className="flex flex-row gap-2">
+        <view className="h-40 w-48">
+          <VirtualList testID="vlist" className="h-40" items={ROWS} rowHeight={20} getKey={(i) => i}
+            renderRow={(i) => <view testID={`v-${i}`} className="h-5 w-40 bg-blue-100 enter-slide-up exit-fade"><text className="text-xs">{`row ${i}`}</text></view>} />
+        </view>
+        <view className="h-40 w-48">
+          <TemplateList testID="tlist" className="h-40" items={records} keyField="id" rowHeight={20}
+            row={(r) => <view testID={`t-${r.id}`} className="h-5 w-40 bg-blue-100 enter-slide-up exit-fade"><text className="text-xs">{`row ${r.id}`}</text></view>} />
+        </view>
       </view>
     </view>
   );
