@@ -482,6 +482,16 @@ def t_startup():
             ("our presets", OUR_PRESETS),
             ("enable links", ENABLE_LINKS),
             ("needs-update units", NEEDS_UPDATE_CMD),
+            # Recorded, not checked: what the pcrlock services leave behind and
+            # whether anything uses it (spec 24 section 12, spec 21, Q131).
+            ("pcrlock", "for u in $(systemctl list-units --all --no-legend --plain 'systemd-pcrlock*' | awk '{print $1}'); do "
+                        "echo \"$u $(systemctl show -P ActiveState $u) $(systemctl show -P Result $u) cond=$(systemctl show -P ConditionResult $u)\"; done; "
+                        "ls -l /var/lib/systemd/pcrlock.json /var/lib/pcrlock.d 2>&1; "
+                        "esp=$(bootctl --print-esp-path 2>/dev/null); echo \"esp $esp\"; ls -l \"$esp/loader/credentials\" 2>&1; "
+                        "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '; echo; "
+                        "journalctl -b -o cat --no-pager -u 'systemd-pcrlock*' 2>&1 | tail -25; "
+                        "for d in $(lsblk -rno PATH,FSTYPE | awk '$2==\"crypto_LUKS\"{print $1}') $(losetup -nO BACK-FILE,NAME 2>/dev/null | awk '{print $2}'); do "
+                        "cryptsetup isLuks \"$d\" 2>/dev/null && echo \"luks $d tokens: $(cryptsetup luksDump \"$d\" 2>/dev/null | sed -n '/^Tokens:/,/^Digests:/p' | tr -s ' \\n' ' ')\"; done"),
             ("counts", "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                        "echo \"units active $(systemctl list-units --state=active --no-legend --plain | wc -l)\"; "
                        "echo \"enable links $(find /etc/systemd/system /etc/systemd/user -type l | wc -l)\""),
