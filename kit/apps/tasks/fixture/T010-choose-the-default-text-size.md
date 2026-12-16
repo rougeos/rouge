@@ -1,0 +1,18 @@
+---
+id: T010
+title: Choose: the default text size
+status: queued
+owner: the owner
+area: design
+created: 2026-12-16
+updated: 2026-12-16T08:10Z
+blocked: waiting for the owner: 13 or 14 pt
+---
+
+## Goal
+
+Body text at 13 or 14 pt. Both are in the canvas, "Text: default size (compare)".
+
+## Log
+
+- 2026-12-16T08:10Z blocked: waiting for the owner: 13 or 14 pt

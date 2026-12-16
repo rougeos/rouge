@@ -1,0 +1,163 @@
+// The database the window reads (src/store.ts), the folder watch (src/folder.ts), the fixture
+// and the time format.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
+import { LIST_SQL, listParams, loadFiles, applyChanges, GROUPS } from "../src/store.ts";
+import { FolderWatch } from "../src/folder.ts";
+import { containsPattern, ago, fullTime } from "../src/format.ts";
+import { FIXTURE_FILES } from "../src/fixture-files.ts";
+import { moduleText } from "./fixture-module.mjs";
+
+// The live database's write path without its live queries (live-query's source loads only in the
+// app's build): the same SQL, one transaction per batch.
+function fresh() {
+  const d = new DatabaseSync(":memory:");
+  const raw = {
+    all: (s, p = []) => d.prepare(s).all(...p),
+    get: (s, p = []) => d.prepare(s).get(...p),
+    run: (s, p = []) => ({ changes: Number(d.prepare(s).run(...p).changes) }),
+    exec: (s) => d.exec(s),
+  };
+  return {
+    raw,
+    run: (s, p) => raw.run(s, p),
+    transaction: (fn) => {
+      d.exec("BEGIN");
+      try { const v = fn(); d.exec("COMMIT"); return v; } catch (e) { d.exec("ROLLBACK"); throw e; }
+    },
+  };
+}
+const rows = (db, folder, filter = "all", search = "") => db.raw.all(LIST_SQL, listParams(folder, filter, search, containsPattern(search)));
+const groups = (rs) => rs.map((r) => `${GROUPS[r.grp]}:${r.tid ?? r.file}`);
+// tools/task sits outside kit/: a copy of kit/ alone names it with TASK_TOOL.
+const TOOL = process.env.TASK_TOOL ?? new URL("../../../../tools/task", import.meta.url).pathname;
+
+test("the fixture module is the fixture folder", () => {
+  assert.equal(readFileSync(new URL("../src/fixture-files.ts", import.meta.url), "utf8"), moduleText());
+});
+
+test("the fixture: groups in order, newest first, done by when it was finished", () => {
+  const db = fresh();
+  loadFiles(db, "f", FIXTURE_FILES);
+  assert.deepEqual(groups(rows(db, "f")), [
+    "broken:T015-notes-from-the-review.md",
+    "waiting:T010", "waiting:T009",
+    "in-progress:T016", "in-progress:T004", "in-progress:T006", "in-progress:T008", "in-progress:T005",
+    "queued:T013", "queued:T012", "queued:T011", "queued:T007",
+    "done:T014", "done:T002", "done:T003", "done:T001",
+  ]);
+});
+
+test("filter by status (broken files always shown) and search by title, owner, id and body", () => {
+  const db = fresh();
+  loadFiles(db, "f", FIXTURE_FILES);
+  assert.deepEqual(groups(rows(db, "f", "done")), ["broken:T015-notes-from-the-review.md", "done:T014", "done:T002", "done:T003", "done:T001"]);
+  // Waiting on You is a way of showing queued or in-progress tasks: the queued filter keeps them.
+  assert.ok(groups(rows(db, "f", "queued")).includes("waiting:T009"));
+  assert.deepEqual(groups(rows(db, "f", "all", "the open apps")), ["queued:T007"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "dock")), ["in-progress:T006", "queued:T007"]);
+  // A file that cannot be read is found by its name.
+  assert.deepEqual(groups(rows(db, "f", "all", "review")), ["broken:T015-notes-from-the-review.md"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "scrolling agent")), ["in-progress:T004"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "t012")), ["queued:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "bootc install")), ["queued:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "100%")), []);
+  assert.deepEqual(groups(rows(db, "f", "all", "zebra")), []);
+});
+
+test("an update keeps the row's id; a delete removes it; folders are apart", () => {
+  const db = fresh();
+  loadFiles(db, "a", FIXTURE_FILES);
+  loadFiles(db, "b", {});
+  const before = rows(db, "a").find((r) => r.tid === "T013");
+  const text = FIXTURE_FILES["T013-sound-settings-panel.md"].replace("status: queued", "status: done");
+  applyChanges(db, "a", [{ file: "T013-sound-settings-panel.md", text }, { file: "T001-window-frame-drawn-by-the-framework.md", text: null }]);
+  const after = rows(db, "a").find((r) => r.tid === "T013");
+  assert.equal(after.id, before.id);
+  assert.equal(GROUPS[after.grp], "done");
+  assert.equal(rows(db, "a").some((r) => r.tid === "T001"), false);
+  assert.equal(rows(db, "b").length, 0);
+});
+
+test("times in the list and the details", () => {
+  const now = new Date("2026-12-16T18:00:00Z");
+  const s = (iso) => Date.parse(iso) / 1000;
+  assert.equal(ago(s("2026-12-16T17:59:30Z"), now), "Just now");
+  assert.equal(ago(s("2026-12-16T17:57:00Z"), now), "3 min ago");
+  assert.equal(ago(s("2026-12-16T14:05:00Z"), now), "2:05 PM");
+  assert.equal(ago(s("2026-12-15T23:00:00Z"), now), "Yesterday");
+  assert.equal(ago(s("2026-12-12T10:00:00Z"), now), "Saturday");
+  assert.equal(ago(s("2026-12-01T10:00:00Z"), now), "12/1/26");
+  // In a zone two hours east, 23:00 UTC yesterday is today at 1:00 AM.
+  assert.equal(ago(s("2026-12-15T23:00:00Z"), now, 120), "1:00 AM");
+  assert.equal(fullTime(s("2026-12-16T14:05:00Z"), now), "Today at 2:05 PM");
+  assert.equal(fullTime(s("2026-12-04T16:20:00Z"), now), "Dec 4, 2026 at 4:20 PM");
+});
+
+// ------------------------------------------------------------------ the watch
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(pred, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (pred()) return true; await sleep(20); }
+  return pred();
+}
+const task = (args, dir) => execFileSync("python3", [TOOL, "--dir", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+test("the watch follows tools/task, a rename, a delete, and never shows a file written in two halves as broken", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tasks-watch-"));
+  try {
+    const db = fresh();
+    const seen = [];
+    const w = new FolderWatch(db, dir, { rescanMs: 500, onApplied: () => seen.push(groups(rows(db, dir))) }).loadSync().start();
+    assert.deepEqual(rows(db, dir), []);
+    task(["new", "First one", "--owner", "tester", "--area", "kit", "--goal", "g"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "queued:T001"));
+    task(["start", "T001"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
+    task(["block", "T001", "waiting"], dir);
+    task(["start", "T001", "--owner", "the owner"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "waiting:T001"));
+    task(["done", "T001", "--by", "orchestrator"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "done:T001"));
+    const [file] = readdirSync(dir);
+    renameSync(join(dir, file), join(dir, "T001-renamed.md"));
+    assert.ok(await until(() => rows(db, dir).map((r) => r.file).join() === "T001-renamed.md"));
+    // An editor writing in two halves, 50 ms apart.
+    const text = readFileSync(join(dir, "T001-renamed.md"), "utf8").replace("title: First one", "title: Second title");
+    writeFileSync(join(dir, "T001-renamed.md"), text.slice(0, 30));
+    await sleep(50);
+    writeFileSync(join(dir, "T001-renamed.md"), text);
+    assert.ok(await until(() => rows(db, dir)[0]?.title === "Second title"));
+    unlinkSync(join(dir, "T001-renamed.md"));
+    assert.ok(await until(() => rows(db, dir).length === 0));
+    w.stop();
+    assert.equal(seen.flat().some((g) => g.startsWith("broken")), false, JSON.stringify(seen));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the re-scan finds what the events missed, and a broken file is shown after the second read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tasks-scan-"));
+  try {
+    const db = fresh();
+    const w = new FolderWatch(db, dir, { rescanMs: 100, retryMs: 50 }).loadSync();
+    // Not started: no events, only the re-scan, run by hand.
+    writeFileSync(join(dir, "T003-x.md"), "---\nid: T003\nnot a field\n---\n");
+    w.rescan();
+    await sleep(40);
+    assert.equal(rows(db, dir).length, 0, "held back after the first read");
+    await sleep(150);
+    assert.equal(rows(db, dir).length, 1);
+    assert.match(rows(db, dir)[0].error, /not “key: value”/);
+    w.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
