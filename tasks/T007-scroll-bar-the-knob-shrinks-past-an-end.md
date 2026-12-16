@@ -1,0 +1,29 @@
+---
+id: T007
+title: Scroll bar: the knob shrinks past an end
+status: in-progress
+owner: scrolling agent
+area: kit
+created: 2026-12-16
+updated: 2026-12-16T22:45Z
+blocked: the renderer commit is reviewed; it is pushed together with the insets' renderer commit so the pin moves once
+---
+
+## Goal
+
+The owner: "the scrollbar behavior is not correct: its size should shrink when elastic banding at the edge."
+
+## Done when
+
+- [x] The rule measured on a real macOS scroll view.
+- [x] Implemented, with a check on drawn frames that fails on the old behavior.
+- [ ] The renderer commit reviewed and pushed to our fork; the pin moved.
+- [ ] Checked by the orchestrator and on `main`.
+
+## Log
+
+- 2026-12-16T22:45Z started
+- 2026-12-16T22:45Z checked: The rule measured on a real macOS scroll view.
+- 2026-12-16T22:45Z checked: Implemented, with a check on drawn frames that fails on the old behavior.
+- 2026-12-16T22:45Z rule from 50 pulls on macOS: length = max(26, floor(track x (visible - stretch) / content)), held against the stretched end; 1,070 of 1,075 frames match exactly
+- 2026-12-16T22:45Z blocked: the renderer commit is reviewed; it is pushed together with the insets' renderer commit so the pin moves once
