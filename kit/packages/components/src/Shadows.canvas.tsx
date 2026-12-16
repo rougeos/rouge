@@ -15,16 +15,24 @@ export const SHADOW_TOKENS = ["xs", "sm", "lg", "floating", "dialog"] as const;
 // hairline, 28 px rows) under four shadows, for the owner to pick the popup's. Each label gives
 // the exact CSS. A: the token popups use today; B: the floating token (the motion entry's
 // dropdown uses it, the likely one judged too strong); C and D: lighter, in the manner of
-// classic macOS menus, a soft short shadow with the hairline doing the separating.
+// classic macOS menus, a soft short shadow with the hairline doing the separating. Each shadow is
+// a literal variant of the template (classes handed over at run time are not compiled).
 const CHOICES = [
-  ["A · shadow-lg (menus today)", "0 10 15 −3 black 10%, 0 4 6 −4 black 10%", "shadow-lg"],
-  ["B · shadow-floating (floating panels)", "0 24 72 black 28%, 0 8 24 black 16%", "shadow-[0_24px_72px_rgb(0_0_0/0.28),0_8px_24px_rgb(0_0_0/0.16)]"],
-  ["C · soft and short", "0 4 12 black 12%, 0 1 3 black 8%", "shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]"],
-  ["D · faint", "0 2 8 black 8%", "shadow-[0_2px_8px_rgb(0_0_0/0.08)]"],
+  ["A · shadow-lg (menus today)", "0 10 15 −3 black 10%, 0 4 6 −4 black 10%", "a"],
+  ["B · shadow-floating (floating panels)", "0 24 72 black 28%, 0 8 24 black 16%", "b"],
+  ["C · soft and short", "0 4 12 black 12%, 0 1 3 black 8%", "c"],
+  ["D · faint", "0 2 8 black 8%", "d"],
 ] as const;
 const Stage = tiwi.view`flex flex-row items-start gap-12 px-12 pt-12 pb-32`;
 const Choice = tiwi.view`flex flex-col gap-3 w-64`;
-const Popup = tiwi.view`flex flex-col w-48 p-1 rounded-xl corner-continuous bg-surface-1 border-hairline border-line-2`;
+const Popup = tiwi.view`flex flex-col w-48 p-1 rounded-xl corner-continuous bg-surface-1 border-hairline border-line-2 ${{
+  shadow: {
+    a: "shadow-lg",
+    b: "shadow-[0_24px_72px_rgb(0_0_0/0.28),0_8px_24px_rgb(0_0_0/0.16)]",
+    c: "shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]",
+    d: "shadow-[0_2px_8px_rgb(0_0_0/0.08)]",
+  },
+}}`;
 const Item = tiwi.view`flex flex-row items-center h-7 px-2`;
 export const ShadowChoice = entry("Shadows: choose", () => (
   <Stage>
@@ -34,7 +42,7 @@ export const ShadowChoice = entry("Shadows: choose", () => (
           <Text $weight="medium">{name}</Text>
           <Text $tone="secondary">{css}</Text>
         </Column>
-        <Popup className={cls} role="menu" aria-label={name}>
+        <Popup $shadow={cls} role="menu" aria-label={name}>
           {["Rename", "Duplicate", "Move to…", "Delete"].map((t) => <Item key={t}><Text>{t}</Text></Item>)}
         </Popup>
       </Choice>

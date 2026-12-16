@@ -261,11 +261,19 @@ export function checkFolder(dir) {
       const ringColour = accent.map((c, i) => Math.round((c + under[i]) / 2));
       if (slug === "components-focus--focus-ring") {
         // Every focusable control, forced focused, draws the one ring: same width, offset, colour.
-        const bg = at(pic, 2, 2).slice(0, 3);
         for (const n of nodes(tree)) {
           const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
           const what = `focus ${mode} ${n.role} "${n.label ?? ""}"`;
-          const r = ringOf(pic, box, ringColour, bg);
+          // The ring is half transparent, so its colour depends on what it is drawn over. Most
+          // rings sit outside the control, over what surrounds it (the stage, or a segmented
+          // control's track); a segment's ring is inset, drawn over the segment's own fill. Each
+          // is the accent mixed with the colour sampled there, for this control.
+          const mid = Math.round((box[1] + box[3] / 2) * pic.scale);
+          const outside = at(pic, Math.round((box[0] - 3) * pic.scale), mid).slice(0, 3);
+          const inside = at(pic, Math.round((box[0] + 3) * pic.scale), mid).slice(0, 3);
+          const over = (u) => accent.map((c, i) => Math.round((c + u[i]) / 2));
+          let ringColour = over(outside), r = ringOf(pic, box, ringColour, outside);
+          if (!r) { ringColour = over(inside); r = ringOf(pic, box, ringColour, outside); }
           if (!r) { failures.push(`${what}: no focus ring`); continue; }
           rows.push({ what, ring: r.widths, offsets: r.offsets, colour: r.colour });
           if (r.widths.some((w) => Math.abs(w - RING.width) > RING.tol)) failures.push(`${what}: ring ${r.widths.join(" / ")} pt, not ${RING.width}`);
