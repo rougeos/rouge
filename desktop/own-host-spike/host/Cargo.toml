@@ -1,0 +1,54 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+# ownhost: a second host for the React layer's patch protocol (desktop/react-rune-spike,
+# packages/rune-react/PROTOCOL.md), built on widely used libraries instead of Rune:
+# winit (window, input, IME), Taffy (layout), Parley (text, editing), Vello / vello_cpu (paint),
+# AccessKit (accessibility). Same Node-API surface as the Rune host: run, connect, apply, request.
+[package]
+name = "ownhost"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+winit = { version = "0.30", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "rwh_06"] }
+taffy = { version = "0.16", default-features = false, features = ["std", "flexbox", "block_layout", "content_size", "taffy_tree"] }
+parley = { version = "0.14", default-features = false, features = ["std", "system", "complex-scripts"] }
+vello_cpu = { version = "0.5" }
+vello = { version = "0.12", optional = true }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11"] }
+accesskit = "0.25"
+accesskit_winit = { version = "0.34", default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
+smithay-clipboard = "0.7"
+raw-window-handle = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pollster = { version = "0.4", optional = true }
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"], optional = true }
+napi-derive = { version = "=3.8.0", optional = true }
+
+[features]
+default = ["napi", "gpu"]
+napi = ["dep:napi", "dep:napi-derive"]
+# The GPU path: Vello (compute) on wgpu. Without it the host has the CPU painter only.
+gpu = ["dep:vello", "dep:pollster"]
+
+[build-dependencies]
+napi-build = "=2.7.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

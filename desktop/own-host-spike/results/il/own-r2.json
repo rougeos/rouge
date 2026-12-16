@@ -1,0 +1,392 @@
+{
+ "runtime": "node",
+ "bundle": "dist/app.mjs",
+ "painter": "cpu",
+ "load_before": [
+  "5.53",
+  "7.78",
+  "5.98"
+ ],
+ "startup": {
+  "runs": [
+   {
+    "wall_ms": 142.9,
+    "process_cpu_ms": 147
+   },
+   {
+    "wall_ms": 100.3,
+    "process_cpu_ms": 90
+   },
+   {
+    "wall_ms": 105.9,
+    "process_cpu_ms": 80
+   },
+   {
+    "wall_ms": 153.8,
+    "process_cpu_ms": 113
+   },
+   {
+    "wall_ms": 109.2,
+    "process_cpu_ms": 82
+   }
+  ],
+  "wall_ms": {
+   "n": 5,
+   "min": 100.3,
+   "median": 109.2,
+   "max": 153.8
+  },
+  "cpu_ms": {
+   "n": 5,
+   "min": 80,
+   "median": 90,
+   "max": 147
+  }
+ },
+ "memory": {
+  "800x600": {
+   "pss_kb_1": 105793,
+   "marginal_kb_2": 51793,
+   "marginal_kb_3": 52140,
+   "js_heap_bytes": 6474872,
+   "rss_bytes_1": 112730112
+  },
+  "1920x1080": {
+   "pss_kb_1": 126878,
+   "marginal_kb_2": 71506,
+   "marginal_kb_3": 71663,
+   "js_heap_bytes": 6508024,
+   "rss_bytes_1": 132288512
+  }
+ },
+ "one_row_change_1000": {
+  "write_to_frame_ms": {
+   "n": 30,
+   "min": 3.9,
+   "median": 5.9,
+   "max": 38.3
+  },
+  "process_cpu_ms": {
+   "n": 30,
+   "min": 3.4,
+   "median": 6.300000000000001,
+   "max": 29.3
+  },
+  "commit_phase_ms": {
+   "n": 30,
+   "min": 0.051,
+   "median": 0.1005,
+   "max": 4.882
+  },
+  "bridge_ms": {
+   "n": 30,
+   "min": 0.019,
+   "median": 0.0295,
+   "max": 4.8
+  },
+  "write_and_query_ms": {
+   "n": 30,
+   "min": 0.85,
+   "median": 1.11,
+   "max": 3.75
+  },
+  "commits": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "ops": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "bytes": {
+   "n": 30,
+   "min": 54,
+   "median": 54.0,
+   "max": 55
+  },
+  "rune_apply_us": {
+   "n": 30,
+   "min": 14.292,
+   "median": 17.458,
+   "max": 37.875
+  },
+  "rune_view_us": {
+   "n": 30,
+   "min": 928.583,
+   "median": 1605.0415,
+   "max": 7639.789
+  },
+  "rune_views": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "rune_built": {
+   "n": 30,
+   "min": 0,
+   "median": 0.0,
+   "max": 0
+  },
+  "row_renders": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "thread_cpu_ms_median": {
+   "rune-main": 3.86,
+   "node-V8Worker": 1.02,
+   "WorkerThread": 2.43,
+   "smithay-clipboa": 0.02
+  },
+  "sample": {
+   "writeToFrameMs": 5.8,
+   "writeAndQueryMs": 1.17,
+   "processCpuMs": 5.5,
+   "delta": {
+    "js": {
+     "commitPhaseMs": 0.102,
+     "lastCommitPhaseMs": 0.051,
+     "commits": 1,
+     "ops": 1,
+     "bytes": 55,
+     "bridgeMs": 0.042,
+     "lastOps": 0,
+     "lastBytes": 0,
+     "lastBridgeMs": 0.023,
+     "events": 0,
+     "handlerMs": 0,
+     "lastHandlerMs": 0
+    },
+    "host": {
+     "applyUs": 18.625,
+     "batches": 1,
+     "encodeUs": 887.042,
+     "frames": 1,
+     "lastApplyUs": 3.916,
+     "lastOps": 0,
+     "layoutUs": 1657.166,
+     "ops": 1,
+     "rasterUs": 714.999,
+     "styleUs": 121.959,
+     "viewUs": 1779.125,
+     "views": 1
+    },
+    "heapBytes": -6217408,
+    "rssBytes": 524288,
+    "rowRenders": {
+     "bench": 1,
+     "task": 0
+    },
+    "db": {
+     "publishes": 1,
+     "queryRuns": 1,
+     "rowsKept": 999,
+     "rowsReplaced": 1,
+     "external": 0
+    }
+   },
+   "thread_cpu_ms": {
+    "rune-main": 3.98,
+    "DelayedTaskSche": 0.0,
+    "node-V8Worker": 0.12,
+    "SignalInspector": 0.0,
+    "WorkerThread": 2.82,
+    "ownhost-inspect": 0.0,
+    "node-MainThread": 0.0,
+    "smithay-clipboa": 0.02,
+    "blocking-1": 0.0,
+    "async-io": 0.0
+   }
+  }
+ },
+ "toggle_task": {
+  "write_to_frame_ms": {
+   "n": 30,
+   "min": 2.9,
+   "median": 4.2,
+   "max": 6.3
+  },
+  "process_cpu_ms": {
+   "n": 30,
+   "min": 2.6,
+   "median": 3.7,
+   "max": 5.6
+  },
+  "commit_phase_ms": {
+   "n": 30,
+   "min": 0.085,
+   "median": 0.17,
+   "max": 3.419
+  },
+  "bridge_ms": {
+   "n": 30,
+   "min": 0.027,
+   "median": 0.044,
+   "max": 3.349
+  },
+  "write_and_query_ms": {
+   "n": 30,
+   "min": 0.09,
+   "median": 0.11,
+   "max": 0.22
+  },
+  "commits": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "ops": {
+   "n": 30,
+   "min": 4,
+   "median": 4.5,
+   "max": 5
+  },
+  "bytes": {
+   "n": 30,
+   "min": 419,
+   "median": 438.0,
+   "max": 457
+  },
+  "rune_apply_us": {
+   "n": 30,
+   "min": 33.792,
+   "median": 43.271,
+   "max": 63.25
+  },
+  "rune_view_us": {
+   "n": 30,
+   "min": 120.417,
+   "median": 150.97899999999998,
+   "max": 358
+  },
+  "rune_views": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "rune_built": {
+   "n": 30,
+   "min": 0,
+   "median": 0.0,
+   "max": 0
+  },
+  "row_renders": {
+   "n": 30,
+   "min": 1,
+   "median": 1.0,
+   "max": 1
+  },
+  "thread_cpu_ms_median": {
+   "rune-main": 2.93,
+   "node-V8Worker": 0.24,
+   "WorkerThread": 1.04,
+   "node-MainThread": 0.09,
+   "smithay-clipboa": 0.02
+  },
+  "sample": {
+   "writeToFrameMs": 4.6,
+   "writeAndQueryMs": 0.16,
+   "processCpuMs": 4,
+   "delta": {
+    "js": {
+     "commitPhaseMs": 2.226,
+     "lastCommitPhaseMs": -1.193,
+     "commits": 1,
+     "ops": 4,
+     "bytes": 419,
+     "bridgeMs": 2.14,
+     "lastOps": -1,
+     "lastBytes": -38,
+     "lastBridgeMs": -1.209,
+     "events": 0,
+     "handlerMs": 0,
+     "lastHandlerMs": 0
+    },
+    "host": {
+     "applyUs": 40.583,
+     "batches": 1,
+     "encodeUs": 581.833,
+     "frames": 1,
+     "lastApplyUs": -4.625,
+     "lastOps": -1,
+     "layoutUs": 76.042,
+     "ops": 4,
+     "rasterUs": 2570.499,
+     "styleUs": 74.833,
+     "viewUs": 150.875,
+     "views": 1
+    },
+    "heapBytes": 80856,
+    "rssBytes": 0,
+    "rowRenders": {
+     "bench": 0,
+     "task": 1
+    },
+    "db": {
+     "publishes": 1,
+     "queryRuns": 2,
+     "rowsKept": 4,
+     "rowsReplaced": 1,
+     "external": 0
+    }
+   },
+   "thread_cpu_ms": {
+    "rune-main": 2.92,
+    "DelayedTaskSche": 0.0,
+    "node-V8Worker": 0.72,
+    "SignalInspector": 0.0,
+    "WorkerThread": 1.46,
+    "ownhost-inspect": 0.0,
+    "node-MainThread": 0.0,
+    "smithay-clipboa": 0.02,
+    "blocking-1": 0.0,
+    "async-io": 0.0
+   }
+  }
+ },
+ "click_roundtrip_ms": {
+  "n": 30,
+  "min": 5.7,
+  "median": 11.5,
+  "max": 76.5,
+  "count_after": "Count: 30"
+ },
+ "typing_200": {
+  "typed_in_s": 1.03,
+  "field_equals_typed": true,
+  "field_len": 200,
+  "lost": 0,
+  "react_state_matches": true,
+  "first_diff_at": null
+ },
+ "idle": {
+  "cpu_percent": 0.0,
+  "wakeups_per_s": 2.0,
+  "by_thread_cpu_ms": {
+   "rune-main": 0.0,
+   "DelayedTaskSche": 0.0,
+   "node-V8Worker": 0.0,
+   "SignalInspector": 0.0,
+   "WorkerThread": 0.0,
+   "ownhost-inspect": 0.0,
+   "node-MainThread": 0.0,
+   "blocking-1": 0.32,
+   "smithay-clipboa": 0.0,
+   "async-io": 0.0
+  },
+  "threads": 13
+ },
+ "load_after": [
+  "8.85",
+  "8.30",
+  "6.27"
+ ]
+}
