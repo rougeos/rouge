@@ -45,6 +45,16 @@ The owner's words, by item. Fonts: "Yes for Inter. For mono let's do Fira Code w
 - The window frame is designed before the shell exists, so it is judged in the canvas first.
 - The icon set was chosen the same day: D68.
 
+## Refinement, 2026-12-15: no entrance animation by default
+
+After using the first motion in the canvas, the owner narrowed the motion choice above: "In general, I don't want entrance animations unless really needed. I prefer frame perfect UI as the baseline." It followed their remark on a list whose rows slid up when its page opened and when a filter changed: "The opacity animation is okay, but it also moves vertically for no reason."
+
+- **What changes.** Nothing plays an entrance animation unless that motion has been judged to be needed. A screen, a list's rows, a popup: each appears complete in the frame in which it appears. The short fade for menus and tooltips and the extra motion for dialogs, chosen above to be tried, are no longer defaults: they are shown in the canvas beside the plain version, and the owner decides case by case.
+- **The order of work.** "Animations are added once we have consistent, high performance, frame perfect UI." Until the components and the canvas are exact in every frame and fast, no animation is added to them, the candidates above included; the work goes into correctness and performance first.
+- **What stays.** Motion that explains a change the user caused or must notice: a switch's thumb, a layout animation that moves only what moved, a spring that follows a finger.
+- **In the framework.** Entrance and exit motion stay available to app developers as styling choices; the rule is about our own components and apps, and about defaults: the framework never adds entrance motion an element did not ask for.
+- **Cost accepted.** Less visual softness than current desktop systems, in exchange for an interface that is exact in every frame; it fits the consistency rule for the framework (D70).
+
 ## Supersedes and superseded by
 
 Answers Q80 except for the icon set. Builds on D49 and D60. The user-experience reference is D63.
