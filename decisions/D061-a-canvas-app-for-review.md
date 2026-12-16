@@ -41,6 +41,10 @@ The owner's words: "let's make sure we build a simple canvas host app that can d
 
 After using the canvas in the VM, the owner found its limits: no Retina resolution as first set up, no GPU rendering (the renderer's GPU paths fail in that VM), and a trackpad that reaches the guest as a mouse, without smooth scrolling or pinch. The owner then agreed to a native macOS build as a second way to open the canvas, on one condition: "we could run it on mac but in pure renderer mode, without using AppKit at all", "so that it's like running on Linux". So on macOS the canvas draws everything with our renderer as it does on Linux (its own controls, text fields, scrolling and fonts), and the platform supplies only the window, the graphics surface and raw input. The VM remains the place to see the canvas on Linux itself. This does not bring forward macOS support for apps, which stays later in the plan.
 
+## Refinement, 2026-12-15: an interface for agents is part of the canvas
+
+The owner, after reviewing the first canvas: "make sure you have a built in API in the canvas so that agents can easy screenshot any part and easily adjust things when they don't look right." Agents do most of the design work here, so the canvas is their instrument as much as the owner's: it must let an agent picture any part of any entry, measure it, try a change and look again, quickly and without going through the screen. The shape of that interface is in spec 13, section 8.1.
+
 ## Supersedes and superseded by
 
 Replaces the gallery planned in the framework spec. Builds on D58 and D60.

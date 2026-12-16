@@ -8,7 +8,7 @@ export const Row = tiwi.view`flex`;
 export const Column = tiwi.view`flex flex-col`;
 
 const ButtonBox = tiwi.view`
-  flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 active:scale-95 focus-visible:ring-2 ring-accent disabled:opacity-40
+  flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 focus-visible:ring-2 ring-accent disabled:opacity-40
   ${{
     variant: {
       plain: "bg-surface hover:bg-raised border border-line text-ink",
