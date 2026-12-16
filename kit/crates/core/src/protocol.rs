@@ -1,0 +1,241 @@
+//! The protocol between an interface (the React renderer now, the Rust interface later) and the
+//! core: operations in batches, events back, and synchronous requests. These are the Rust types;
+//! their encoding is JSON, as documented in `docs/protocol.md`.
+//!
+//! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
+//! draws never parses anything.
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::NodeId;
+
+/// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
+/// text instance).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    View,
+    Text,
+    Input,
+    Scroll,
+    VList,
+    Raw,
+}
+
+impl Kind {
+    pub fn parse(s: &str) -> Option<Kind> {
+        Some(match s {
+            "view" => Kind::View,
+            "text" => Kind::Text,
+            "input" => Kind::Input,
+            "scroll" => Kind::Scroll,
+            "vlist" => Kind::VList,
+            "raw" => Kind::Raw,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::View => "view",
+            Kind::Text => "text",
+            Kind::Input => "input",
+            Kind::Scroll => "scroll",
+            Kind::VList => "vlist",
+            Kind::Raw => "raw",
+        }
+    }
+}
+
+/// One operation. Props travel as a JSON object and are decoded into [`crate::props::Props`] by
+/// the tree, so a patch can name only the props that changed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    /// Create a detached node.
+    Create { id: NodeId, kind: Kind, props: Map<String, Value> },
+    /// Change props; a `null` value removes the prop.
+    Patch { id: NodeId, changes: Map<String, Value> },
+    /// Set a raw text node's text.
+    Text { id: NodeId, text: String },
+    /// Set a text input's value, unless the user has edited it since the edit numbered `ack`.
+    Value { id: NodeId, value: String, ack: u64 },
+    /// Insert or move `child` into `parent` before `before` (`0` appends). Parent `0` is the root.
+    Insert { parent: NodeId, child: NodeId, before: NodeId },
+    /// Remove `child` from `parent` and delete its subtree.
+    Remove { parent: NodeId, child: NodeId },
+    /// Move keyboard focus to a node.
+    Focus { id: NodeId },
+    /// Clear keyboard focus.
+    Blur,
+    /// Scroll a scroll area to an offset in points.
+    ScrollTo { id: NodeId, x: f32, y: f32 },
+}
+
+/// One commit: the operations an interface sends together, applied before the next frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Batch {
+    pub seq: u64,
+    /// Ask for a [`Event::Presented`] once the frame containing this batch is on screen.
+    pub notify: bool,
+    pub ops: Vec<Op>,
+}
+
+/// Which events a node's client listens for (the `ev` prop), as bits.
+pub mod listen {
+    pub const PRESS: u32 = 1;
+    pub const INPUT: u32 = 2;
+    pub const SUBMIT: u32 = 4;
+    pub const FOCUS: u32 = 8;
+    pub const HOVER: u32 = 16;
+    pub const SCROLL: u32 = 32;
+    pub const DOUBLE_PRESS: u32 = 64;
+    /// Publish the drawn rectangle (same as the `measure` prop).
+    pub const MEASURE: u32 = 128;
+}
+
+fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
+    let v = a.get(i).unwrap_or(&Value::Null);
+    v.as_u64().map(|n| n as NodeId).ok_or_else(|| format!("expected an id, got {v}"))
+}
+
+fn str_at(a: &[Value], i: usize) -> String {
+    a.get(i).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn obj_at(a: &[Value], i: usize) -> Map<String, Value> {
+    match a.get(i) {
+        Some(Value::Object(m)) => m.clone(),
+        _ => Map::new(),
+    }
+}
+
+fn f32_at(a: &[Value], i: usize) -> f32 {
+    a.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
+fn u64_at(a: &[Value], i: usize) -> u64 {
+    a.get(i).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Decodes one batch (`{"seq": N, "notify": bool, "ops": [...]}`).
+pub fn decode_batch(s: &str) -> Result<Batch, String> {
+    let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
+    let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
+    let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
+    let mut ops = Vec::with_capacity(list.len());
+    for op in list {
+        let a = op.as_array().ok_or("op is not an array")?;
+        let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
+        ops.push(match tag {
+            "c" => {
+                let kind = a.get(2).and_then(Value::as_str).unwrap_or("");
+                Op::Create { id: id_at(a, 1)?, kind: Kind::parse(kind).ok_or_else(|| format!("bad kind {kind:?}"))?, props: obj_at(a, 3) }
+            }
+            "u" => Op::Patch { id: id_at(a, 1)?, changes: obj_at(a, 2) },
+            "t" => Op::Text { id: id_at(a, 1)?, text: str_at(a, 2) },
+            "v" => Op::Value { id: id_at(a, 1)?, value: str_at(a, 2), ack: u64_at(a, 3) },
+            "a" => Op::Insert { parent: id_at(a, 1)?, child: id_at(a, 2)?, before: u64_at(a, 3) as NodeId },
+            "d" => Op::Remove { parent: id_at(a, 1)?, child: id_at(a, 2)? },
+            "f" => Op::Focus { id: id_at(a, 1)? },
+            "b" => Op::Blur,
+            "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
+            t => return Err(format!("unknown op {t}")),
+        });
+    }
+    Ok(Batch { seq, notify, ops })
+}
+
+/// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
+/// interface will apply ops in process. Used by tests and tools.
+pub fn encode_batch(b: &Batch) -> String {
+    use serde_json::json;
+    let ops: Vec<Value> = b
+        .ops
+        .iter()
+        .map(|op| match op {
+            Op::Create { id, kind, props } => json!(["c", id, kind.name(), props]),
+            Op::Patch { id, changes } => json!(["u", id, changes]),
+            Op::Text { id, text } => json!(["t", id, text]),
+            Op::Value { id, value, ack } => json!(["v", id, value, ack]),
+            Op::Insert { parent, child, before } => json!(["a", parent, child, before]),
+            Op::Remove { parent, child } => json!(["d", parent, child]),
+            Op::Focus { id } => json!(["f", id]),
+            Op::Blur => json!(["b"]),
+            Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
+        })
+        .collect();
+    json!({"seq": b.seq, "notify": b.notify, "ops": ops}).to_string()
+}
+
+/// What the core reports back to the interface.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "t")]
+pub enum Event {
+    #[serde(rename = "press")]
+    Press { id: NodeId },
+    #[serde(rename = "dpress")]
+    DoublePress { id: NodeId },
+    /// The user edited a text input. `seq` counts the user's edits of this field.
+    #[serde(rename = "input")]
+    Input { id: NodeId, v: String, seq: u64 },
+    #[serde(rename = "submit")]
+    Submit { id: NodeId, v: String, seq: u64 },
+    #[serde(rename = "focus")]
+    Focus { id: NodeId, on: bool },
+    #[serde(rename = "hover")]
+    Hover { id: NodeId, on: bool },
+    #[serde(rename = "scroll")]
+    Scroll { id: NodeId, x: f32, y: f32 },
+    /// The rows a virtual list shows, from `first` up to `last` (exclusive).
+    #[serde(rename = "range")]
+    Range { id: NodeId, first: usize, last: usize },
+    /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
+    #[serde(rename = "presented")]
+    Presented { seq: u64, ms: f64 },
+    #[serde(rename = "error")]
+    Error { message: String },
+    /// The window closed.
+    #[serde(rename = "closed")]
+    Closed,
+}
+
+impl Event {
+    pub fn encode(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| "{\"t\":\"error\",\"message\":\"unencodable event\"}".into())
+    }
+}
+
+/// Synchronous reads of what the drawing thread publishes, answered without a round trip
+/// through the event queue.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// Counters: batches, ops, view runs and their time.
+    Stats,
+    /// The drawn rectangle of a node with the `measure` prop: `[x, y, width, height]` or null.
+    Rect { id: NodeId },
+    /// A scroll area's offset `[x, y]`, or null.
+    Scroll { id: NodeId },
+    /// A named shared value (a scroll offset or a drag), or null.
+    Value { name: String },
+    /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
+    Appearance { dark: Option<bool> },
+    /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
+    Marks,
+}
+
+impl Request {
+    pub fn decode(s: &str) -> Result<Request, String> {
+        let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let id = v.get("id").and_then(Value::as_u64).unwrap_or(0) as NodeId;
+        Ok(match v.get("op").and_then(Value::as_str).unwrap_or("") {
+            "stats" => Request::Stats,
+            "rect" => Request::Rect { id },
+            "scroll" => Request::Scroll { id },
+            "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
+            "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "marks" => Request::Marks,
+            o => return Err(format!("unknown request {o}")),
+        })
+    }
+}

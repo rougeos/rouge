@@ -1,0 +1,11 @@
+[package]
+name = "kit-core"
+version = "0.0.1"
+description = "The framework's renderer-neutral core: the retained tree, the protocol, style properties, roles, text-input state and the inspect interface"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

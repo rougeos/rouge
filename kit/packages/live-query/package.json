@@ -1,0 +1,11 @@
+{
+  "name": "@rouge-kit/live-query",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Live queries on SQLite in the app's own JavaScript thread, as a React hook",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

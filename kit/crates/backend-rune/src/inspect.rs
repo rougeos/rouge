@@ -1,0 +1,136 @@
+//! The core's inspect interface, implemented on Rune's own inspect socket.
+//!
+//! Rune's tooling serves a JSON-RPC socket with its accessibility tree, actions, frame capture
+//! and waits. The backend starts Rune with that socket at a private path next to ours and
+//! translates: our requests become Rune's methods, and Rune's accessibility dump becomes our
+//! [`InspectNode`]s with our role names. Nothing outside this file knows Rune's socket exists.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
+
+use kit_core::inspect::{Action, InspectNode, Inspector};
+use kit_core::role::Role;
+use serde_json::{Value, json};
+
+/// Where Rune's own socket goes, for our socket at `path`.
+pub fn renderer_socket(path: &str) -> String {
+    format!("{path}.renderer")
+}
+
+pub struct RuneInspector {
+    socket: String,
+}
+
+impl RuneInspector {
+    pub fn new(ours: &str) -> RuneInspector {
+        RuneInspector { socket: renderer_socket(ours) }
+    }
+
+    fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        // Rune opens its socket once its loop runs; wait for it a little.
+        let start = Instant::now();
+        let mut s = loop {
+            match UnixStream::connect(&self.socket) {
+                Ok(s) => break s,
+                Err(e) if start.elapsed() > Duration::from_secs(10) => return Err(format!("renderer inspect socket: {e}")),
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
+        s.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+        let mut req = json!({"jsonrpc": "2.0", "id": 1, "method": method});
+        if !params.is_null() {
+            req["params"] = params;
+        }
+        writeln!(s, "{req}").map_err(|e| e.to_string())?;
+        let mut line = String::new();
+        BufReader::new(s).read_line(&mut line).map_err(|e| e.to_string())?;
+        let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        if let Some(err) = v.get("error") {
+            return Err(err.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| err.to_string()));
+        }
+        Ok(v.get("result").cloned().unwrap_or(Value::Null))
+    }
+}
+
+/// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
+fn our_role(rune: &str) -> String {
+    let flat: String = rune.chars().filter(|c| *c != '-').collect();
+    match flat.as_str() {
+        "textinput" | "multilinetextinput" | "passwordinput" | "searchinput" => "textbox".into(),
+        "label" | "paragraph" => "text".into(),
+        "scrollview" => "scroll".into(),
+        "image" => "image".into(),
+        "genericcontainer" | "group" | "window" | "pane" => "group".into(),
+        other => {
+            let r = Role::parse(other);
+            r.name().into()
+        }
+    }
+}
+
+fn convert(v: &Value) -> InspectNode {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let b = v.get("bounds").and_then(Value::as_array);
+    let at = |i: usize| b.and_then(|b| b.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    InspectNode {
+        id: s("key"),
+        role: our_role(&s("role").unwrap_or_default()),
+        label: s("name"),
+        value: s("value"),
+        bounds: [at(0), at(1), at(2), at(3)],
+        states: v.get("states").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+        children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
+    }
+}
+
+impl Inspector for RuneInspector {
+    fn tree(&self) -> Result<InspectNode, String> {
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
+        Ok(convert(acc))
+    }
+
+    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+        let a = match action {
+            Action::Press => "click",
+            Action::Focus => "focus",
+        };
+        // Rune acts on a node of a given tree revision; ours acts by id on the current tree. When
+        // the tree changes between reading the revision and acting (an animation, a commit),
+        // Rune refuses the stale revision and we try again with the new one.
+        let mut last = String::new();
+        for _ in 0..20 {
+            let rev = self.call("tree", json!({}), Duration::from_secs(20))?.get("revision").cloned().unwrap_or(json!(0));
+            match self.call("action", json!({"revision": rev, "key": id, "action": a}), Duration::from_secs(20)) {
+                Ok(_) => return Ok(()),
+                Err(e) if e.contains("stale tree revision") => last = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last)
+    }
+
+    fn snapshot(&self, path: &str) -> Result<(), String> {
+        // Rune writes snapshots only under the working or temporary directory; ours take any
+        // path, so render to a temporary file and move it.
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = std::env::temp_dir().join(format!("kit-snapshot-{}-{n}.png", std::process::id()));
+        let tmp_s = tmp.to_str().ok_or("temporary path is not UTF-8")?;
+        self.call("snap", json!({"path": tmp_s}), Duration::from_secs(20))?;
+        let r = std::fs::copy(&tmp, path).map(|_| ()).map_err(|e| format!("snapshot to {path}: {e}"));
+        let _ = std::fs::remove_file(&tmp);
+        r
+    }
+
+    fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+        self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        Ok(())
+    }
+
+    fn frames(&self) -> Result<u64, String> {
+        let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
+        r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())
+    }
+}

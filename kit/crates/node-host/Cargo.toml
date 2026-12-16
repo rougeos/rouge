@@ -1,0 +1,20 @@
+[package]
+name = "kit-node-host"
+version = "0.0.1"
+description = "The Node-API module Node loads: the core and the backend behind the protocol's calls"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kit-core.workspace = true
+# The one line that chooses the renderer backend.
+kit-backend-rune.workspace = true
+napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
+napi-derive = "=3.8.0"
+
+[build-dependencies]
+napi-build = "=2.7.0"

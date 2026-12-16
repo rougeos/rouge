@@ -1,0 +1,142 @@
+# The protocol between an interface and the core
+
+This is the whole boundary between the code that describes an interface (React today, through
+`packages/react/src/reconciler.ts`) and the native side. A different JavaScript renderer, or a
+Rust one, can drive the same calls with the same operations. The Rust types and their encoding
+are in `crates/core/src/protocol.rs`; this page is the reference for both sides. Nothing in it
+names a renderer: the backend that draws the tree (docs/backend.md) is behind the core.
+
+Wire format: JSON text, one batch per commit. It was chosen in the proof for simplicity and
+measured as cheap enough there (a few microseconds per commit for the demo's batches); a
+binary encoding is a later, measured decision.
+
+## Calls
+
+The native module (`crates/node-host`) exposes these to JavaScript (`packages/react/src/platform.ts`).
+
+| Call | Thread | What it does |
+| --- | --- | --- |
+| `run(title, width, height, backendArgs)` | main | Opens the window and runs the drawing loop; blocks until the window closes. |
+| `runOnThread(title, width, height, backendArgs)` | main | Linux only: starts the drawing loop on a thread of the module's own and returns, so the app's JavaScript can run on the main thread (the single-context variant; needs the patched renderer, `patches/rune/README.md`). |
+| `connect(onEvent)` | JS | Registers the event callback; waits up to 10 s for the window. Fails with the reason if the window could not start. |
+| `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |
+| `request(json) -> json` | any | Synchronous reads and test controls, below. |
+| `quit()` | any | Closes the window. |
+
+`backendArgs` pass through to the backend unchanged; they are for diagnostics and are not part
+of the interface. The environment variable `KIT_INSPECT=<path>` asks for the inspect interface on
+a Unix socket at that path (docs/backend.md).
+
+## A batch
+
+```json
+{"seq": 12, "notify": false, "ops": [["c", 7, "view", {"tw": {"dir": "row"}, "ev": 1}], ["a", 0, 7, 0]]}
+```
+
+`seq` numbers commits. `notify: true` asks for a `presented` event once the frame containing
+this batch is on screen. The ops of a batch apply in order, all before the same frame.
+
+## Operations
+
+Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 0 is the root.
+
+| Op | Meaning |
+| --- | --- |
+| `["c", id, kind, props]` | Create a detached node. Kinds: `view` (a box), `text`, `input` (an editable field), `scroll` (a scrolling box), `vlist` (a virtualised list), `raw` (a bare text run inside a `text`). |
+| `["u", id, {prop: value or null}]` | Patch props; `null` removes a prop. |
+| `["t", id, text]` | Set a raw node's text. |
+| `["v", id, value, ack]` | Set an input's text. Dropped if the user has edited the field since the input event numbered `ack`, or if the value equals the field's (see "Inputs"). |
+| `["a", parent, child, before]` | Insert or move `child` into `parent`, before `before` (0 appends). |
+| `["d", parent, child]` | Remove `child` and delete its subtree. |
+| `["f", id]`, `["b"]` | Focus a node; clear focus. |
+| `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
+
+A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
+throws. An op that names an unknown node is skipped when the batch is applied, the others
+still apply, and an `error` event says which. A prop of the wrong shape is not an error: the
+node gets the defaults and the native side prints a warning (`kit: bad props …`).
+
+## Props
+
+Props are defined by what they mean, not by any renderer's types.
+
+| Prop | Meaning |
+| --- | --- |
+| `tw`, `style` | Style objects, below. `tw` comes from compiled classes, `style` from inline styles; `style` wins. |
+| `id` | Stable id for tests, agents and accessibility: the node's id in the inspect tree. Defaults to `n<id>`. |
+| `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `group`, … Unknown names become `group`. |
+| `label` | The accessible name. |
+| `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128. |
+| `text` | A `text` node's own text (instead of `raw` children). |
+| `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
+| `spring` | `[duration, bounce]`: animate layout and paint changes with this spring. |
+| `layout` | Animate this node's position and size when layout moves it. |
+| `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |
+| `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
+| `index` | A `vlist` child's row index. |
+| `horizontal` | A `scroll` scrolls sideways. |
+| `measure` | Publish the drawn rectangle, read with the `rect` request. |
+| `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
+
+### Style objects
+
+The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the field list there
+is the reference). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
+accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
+`{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
+conditionally and are resolved by the core: `dark`; the breakpoints `sm` (640), `md` (768),
+`lg` (1024), `xl` (1280), `xxl` (1536) by window width; `disabled`. The states `hover`, `press`
+and `focus` are painted by the backend without a rebuild, and may change only colours,
+opacity, scale, offsets, the ring and the shadow (`STATE_PROPS` in `packages/style/src/resolve.mjs`).
+Values the core does not know fall back to a documented default (a bad colour draws magenta,
+so it is seen).
+
+### Bindings on the drawing thread
+
+- `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.
+- `drag: {"axis": "x"|"y"|"both", "value": "card", "spring": [d, b]}` makes the node follow the
+  pointer while pressed and spring back on release; its offset is published as `card`.
+- `bind: [{"p": "opacity"|"scale"|"rotate"|"blur"|"x"|"y", "src": "feed", "i": [a, b], "o": [c, d], "extend": false}]`
+  maps a value through a linear interpolation onto a property, every frame. `rotate` is in
+  degrees; `x`, `y` and `blur` in points. Without `extend` the output is clamped to `o`.
+
+No event reaches the client and no rebuild runs while these move.
+
+## Inputs
+
+An `input` is abstract in the protocol: the client sees its text, never a caret, a selection
+or a composition. The native side owns those, so typing never waits for the client. Each user
+edit bumps the field's sequence number and sends `input` with the text and the number. The
+client answers with `v` carrying the number it has seen (`ack`). The core drops an answer older
+than the field's latest edit, and an answer equal to the field's text (an echo), so a slow
+client never undoes typing; an answer to the latest edit that differs (the client rejected or
+reformatted the edit) replaces the text.
+
+## Events
+
+JSON strings passed to `onEvent`, with `t` naming the event.
+
+| Event | Fields |
+| --- | --- |
+| `press`, `dpress` | `id` |
+| `input`, `submit` | `id`, `v` (text), `seq` |
+| `focus`, `hover` | `id`, `on` |
+| `scroll` | `id`, `x`, `y` (with the scroll bit only) |
+| `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
+| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
+| `error` | `message` |
+| `closed` | |
+
+## Requests
+
+`request` takes `{"op": …}` and returns JSON.
+
+| Request | Returns |
+| --- | --- |
+| `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
+| `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, or `null`. |
+| `{"op":"scroll","id":N}` | A scroll view's offset `[x, y]`, or `null`. |
+| `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
+| `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
+| `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |

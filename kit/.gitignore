@@ -1,0 +1,18 @@
+# Build output
+/target/
+dist/
+*.node
+node_modules/
+.vite/
+
+# The patched renderer checkout and the Cargo configuration that points at it (patches/rune/)
+/.rune/
+/.cargo/
+
+# Test and benchmark state and output
+/tests/run/
+/tests/results/
+__pycache__/
+*.db
+*.db-shm
+*.db-wal

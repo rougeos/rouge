@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Run, develop and bundle a React app on the framework.
+//
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--single] [-- backend flags]
+//   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH]
+//   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
+//
+// --single (Linux only): one JavaScript context; needs the native module built against the
+// patched renderer (patches/rune/README.md). Backend flags after `--` are passed through
+// unchanged and are for diagnostics only.
+const [cmd, ...argv] = process.argv.slice(2);
+const dd = argv.indexOf("--");
+const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
+const own = dd >= 0 ? argv.slice(0, dd) : argv;
+const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
+const flag = (k) => own.includes(k);
+
+switch (cmd) {
+  case "start": {
+    const { launch } = await import("./launch.mjs");
+    await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), single: flag("--single"), backendArgs });
+    break;
+  }
+  case "dev": {
+    const { launch } = await import("./launch.mjs");
+    await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), backendArgs });
+    break;
+  }
+  case "build": {
+    const { bundle } = await import("./build.mjs");
+    await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
+    break;
+  }
+  default:
+    process.stderr.write("usage: kit-react start|dev|build [options] (see the top of this file)\n");
+    process.exit(2);
+}

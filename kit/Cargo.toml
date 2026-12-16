@@ -1,0 +1,63 @@
+[workspace]
+members = ["crates/core", "crates/backend-rune", "crates/node-host", "tests/tools/vinput"]
+default-members = ["crates/core"]
+# The patched renderer checkout (patches/rune/apply.sh) is a workspace of its own.
+exclude = [".rune"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+kit-core = { path = "crates/core" }
+kit-backend-rune = { path = "crates/backend-rune" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The renderer, pinned by commit (specs/13-app-framework.md, section 10). Only
+# crates/backend-rune depends on it. Patches we carry are in patches/rune/; see the README there
+# for how a build picks up a patched checkout without changing this file.
+#
+# The renderer's source is one URL and one revision, repeated on the seven lines of this block
+# and the next (Cargo has no variables). To move to another source, such as our own fork at a
+# pinned commit, replace that URL and that revision here; nothing else in the tree names them
+# (patches/rune/apply.sh reads both from this file).
+rune = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348", features = ["tooling"] }
+
+# The renderer's forks of these crates, as its root Cargo.toml lists them at the pinned commit.
+# Cargo does not inherit [patch.crates-io] from a dependency, so every workspace that builds the
+# renderer repeats them, at the same URL and revision.
+[patch.crates-io]
+wgpu = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "2276b3dec29c5a7b4e03c38ee813e25e446d3348" }
+
+# The renderer's own release profile, as the proofs used, so sizes and speed compare.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.build-override]
+opt-level = 2
+
+[profile.release.package.rune]
+codegen-units = 16
+[profile.release.package.rune-text]
+codegen-units = 8
+[profile.release.package.rune-render]
+codegen-units = 8
+[profile.release.package.rune-motion]
+opt-level = 3
+[profile.release.package.rune-paint]
+opt-level = 3
+[profile.release.package.rune-taffy]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3

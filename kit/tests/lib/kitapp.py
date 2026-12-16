@@ -1,0 +1,243 @@
+"""Shared helpers for the conformance checks and the benchmarks: start an app, talk to it through
+our inspect interface (docs/backend.md, "The inspect interface") and the demo's probe socket,
+read per-thread CPU and memory from /proc, and drive the headless session's pointer.
+
+Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
+renderer's own sockets.
+"""
+import json, os, re, shutil, socket, statistics, subprocess, time
+
+LIB = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
+RUN = os.path.join(ROOT, "tests", "run")
+RESULTS = os.path.join(ROOT, "tests", "results")
+os.makedirs(RUN, exist_ok=True)
+os.makedirs(RESULTS, exist_ok=True)
+NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
+CLI = os.path.join(ROOT, "packages", "react", "node", "cli.mjs")
+DEMO = os.path.join(ROOT, "apps", "demo")
+BUNDLE = os.path.join(DEMO, "dist", "app.mjs")
+SESSION = os.environ.get("SESS_STATE", os.path.expanduser("~/kit/sess"))
+CLK = os.sysconf("SC_CLK_TCK")
+
+# Painters. "cpu" is the software painter the proof measured with; it is chosen with a variable
+# of the Rune backend's, the one place the tests name a backend detail (docs/backend.md).
+PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "shipped": {}}
+
+
+def line_call(path, req, timeout=30):
+    """One JSON line out, one JSON line back, on a Unix socket."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    s.connect(path)
+    s.sendall((json.dumps(req) + "\n").encode())
+    buf = b""
+    while b"\n" not in buf:
+        c = s.recv(1 << 20)
+        if not c:
+            break
+        buf += c
+    s.close()
+    return json.loads(buf.split(b"\n", 1)[0])
+
+
+class InspectError(RuntimeError):
+    pass
+
+
+class Inspect:
+    """Our inspect interface: tree, act, snapshot, idle, frames."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def call(self, op, wait=30, **kw):
+        r = line_call(self.path, dict(op=op, **kw), wait)
+        if "error" in r:
+            raise InspectError(f"{op}: {r['error']}")
+        return r["ok"]
+
+    def tree(self):
+        return self.call("tree")
+
+    def act(self, id, action="press"):
+        return self.call("act", id=id, action=action)
+
+    def snapshot(self, path):
+        return self.call("snapshot", path=path)
+
+    def idle(self, timeout=5):
+        return self.call("idle", wait=timeout + 5, timeout=timeout)
+
+    def frames(self):
+        return self.call("frames", wait=3)
+
+
+class App:
+    """The demo (or another bundle) started in its own process, with the inspect interface and
+    the demo's probe socket. `dev=True` starts it in dev mode with hot reload."""
+
+    def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
+                 single=False, env=None, db=None):
+        self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
+        self.prob = os.path.join(RUN, f"probe-{n}.sock")
+        for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
+            if os.path.exists(p):
+                os.remove(p)
+        self.inspect = Inspect(self.insp_path)
+        e = dict(os.environ, DEMO_TAB=tab, DEMO_DB=db or os.path.join(RUN, "bench.db"), DEMO_PROBE=self.prob,
+                 KIT_INSPECT=self.insp_path, DO_NOT_TRACK="1")
+        for vs in PAINTER_ENV.values():
+            for k in vs:
+                e.pop(k, None)
+        e.update(PAINTER_ENV[painter])
+        e.update(env or {})
+        self.err_path = os.path.join(RUN, f"app-{n}.err")
+        self.err = open(self.err_path, "w")
+        if dev:
+            cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", "--size", size]
+        else:
+            cmd = [NODE, CLI, "start", "--bundle", bundle, "--size", size] + (["--single"] if single else [])
+        self.spawn_ms = time.time() * 1000
+        self.p = subprocess.Popen(cmd, cwd=DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err)
+        self.first = None
+
+    def wait_first_frame(self, timeout=20):
+        end = time.time() + timeout
+        while time.time() < end:
+            for line in open(self.err_path):
+                # Other output on the same stream may share the line.
+                m = re.search(r'\{"event":"first-frame"[^{}]*\}', line)
+                if m:
+                    self.first = json.loads(m.group(0))
+                    return self.first
+            if self.p.poll() is not None:
+                raise RuntimeError("app exited: " + open(self.err_path).read()[-2000:])
+            time.sleep(0.002)
+        raise RuntimeError("no first frame: " + open(self.err_path).read()[-2000:])
+
+    def wait_sockets(self, timeout=10):
+        end = time.time() + timeout
+        while time.time() < end and not (os.path.exists(self.insp_path) and os.path.exists(self.prob)):
+            time.sleep(0.01)
+
+    def tree(self):
+        return self.inspect.tree()
+
+    def action(self, id, action="press"):
+        return self.inspect.act(id, action)
+
+    def frame(self):
+        return self.inspect.frames()
+
+    def probe(self, req, timeout=30):
+        return line_call(self.prob, req, timeout)
+
+    def stop(self):
+        self.p.terminate()
+        try:
+            self.p.wait(5)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
+
+
+# ---------------------------------------------------------------------------------------------
+# The inspect tree
+
+def find(node, id):
+    if isinstance(node, dict):
+        if node.get("id") == id:
+            return node
+        for c in node.get("children", []):
+            r = find(c, id)
+            if r:
+                return r
+    return None
+
+
+def ids(node, prefix, out=None):
+    out = [] if out is None else out
+    if (node.get("id") or "").startswith(prefix):
+        out.append(node["id"])
+    for c in node.get("children", []):
+        ids(c, prefix, out)
+    return out
+
+
+def summary(xs):
+    xs = sorted(xs)
+    return {"n": len(xs), "min": xs[0], "median": statistics.median(xs), "max": xs[-1]}
+
+
+# ---------------------------------------------------------------------------------------------
+# /proc
+
+def threads(pid):
+    out = {}
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        try:
+            st = open(f"/proc/{pid}/task/{tid}/stat").read()
+            name = st[st.index("(") + 1:st.rindex(")")]
+            cpu_ns = int(open(f"/proc/{pid}/task/{tid}/schedstat").read().split()[0])
+            cs = 0
+            for line in open(f"/proc/{pid}/task/{tid}/status"):
+                if "ctxt_switches" in line:
+                    cs += int(line.split()[1])
+            out[int(tid)] = (name, cpu_ns / 1e6, cs)
+        except (FileNotFoundError, ProcessLookupError, ValueError):
+            pass
+    return out
+
+
+def thread_delta(pid, a, b):
+    """CPU ms by thread group: 'main' (the drawing loop's thread), the others by name."""
+    groups = {}
+    for tid, (name, cpu, _) in b.items():
+        d = cpu - a.get(tid, (name, 0, 0))[1]
+        key = "main" if tid == pid else name
+        groups[key] = round(groups.get(key, 0) + d, 2)
+    return groups
+
+
+def pss_kb(pid):
+    for line in open(f"/proc/{pid}/smaps_rollup"):
+        if line.startswith("Pss:"):
+            return int(line.split()[1])
+
+
+def loadavg():
+    return open("/proc/loadavg").read().split()[:3]
+
+
+# ---------------------------------------------------------------------------------------------
+# The headless session (tests/lib/session.sh): the window's place, the pointer, screenshots
+
+def window_rect(pid):
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid:
+            return n["rect"]
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def centre(app, id):
+    b = find(app.tree(), id)["bounds"]
+    o = window_rect(app.p.pid)
+    return o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
+
+
+def pointer(*cmd):
+    with open(os.path.join(SESSION, "vinput"), "w") as f:
+        f.write(" ".join(str(c) for c in cmd) + "\n")
+    time.sleep(0.03)
+
+
+def screenshot(app, path):
+    """The window as the compositor shows it (grim). The inspect interface's `snapshot` is the
+    backend's own rendering; this is the one that includes the compositor's work."""
+    o = window_rect(app.p.pid)
+    subprocess.run(["grim", "-g", f"{o['x']},{o['y']} {o['width']}x{o['height']}", path], timeout=10)

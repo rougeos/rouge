@@ -141,9 +141,10 @@ A simple host app, built with the framework itself, that displays arbitrary comp
   - accessibility: the slider's role and its value set from outside; a virtual list that traps VoiceOver on its first row; hosted AppKit controls read without a name; Tab not moving focus when Full Keyboard Access is off; activating a checkbox through VoiceOver in the React layer (ours);
   - scrolling: coasting 1.6 times as far as AppKit, and no end bounce that matches it.
 - We make no requests to Rune's maintainers for now (D67).
-- Possibly needed: curvature-continuous corners (D62), if Rune does not have them.
+- Curvature-continuous corners (D62): Rune has them (a per-element switch), so no patch is needed; our style vocabulary needs a class for them.
+- The fork's branch is `patched`. The patched checkout, when one is made locally, must stay out of our Cargo workspace.
 
-## 11. Repository layout (proposed)
+## 11. Repository layout
 
 ```
 kit/
@@ -152,22 +153,24 @@ kit/
   crates/node-host      the native module Node loads
   crates/kit            the Rust interface
   crates/kit-macros     the tiwi! macro
-  packages/react        the React renderer
+  packages/react        the React renderer; its node/ folder holds the launcher (kit-react start, dev, build), dev mode and the bundler
   packages/style        Tiwi (patched), our entry for it, and the build-time compiler
   packages/components   the component library
   packages/live-query   SQLite live queries
   apps/canvas           the canvas (section 8.1)
+  apps/demo             the demo app the conformance tests drive
+  docs/                 the protocol and the core and backend boundary
   design/               tokens and the design language
-  tests/                conformance, resolver parity, benchmarks
-  patches/rune/         patches we carry
+  tests/                conformance, benchmarks, the test session and its tools
+  patches/rune/         a note for each patch we carry on our Rune fork
 ```
 
 In the OS image the framework is a BuildStream element like everything else of ours.
 
 ## 12. Order of work
 
-1. **Skeleton:** the proof's code moved into this layout, the core separated from the Rune backend, the demo running on it, headless checks in place.
-2. **Design language:** tokens and the component inventory written down from the reference.
+1. **Skeleton (done 2026-12-15):** the proof's code moved into this layout, the core separated from the Rune backend, the demo running on it, headless checks in place. 25 unit tests of the core run with no display; 16 conformance checks drive the demo through our own inspect interface and give the proof's figures; start-up, memory and hot reload are unchanged from the proof. The core names no renderer and depends only on serde. Still on the renderer's side, each with a note in `kit/docs/backend.md`: the element tree and layout, the accessibility tree, frame counting, snapshots, the light or dark signal. The inspect interface still lacks text input and scrolling by id, an appearance switch and counters; the tests use compositor tools for those.
+2. **Design language (done 2026-12-15, first version):** tokens and the component inventory written down from the reference; first choices made (D62).
 3. **Styling:** the Tiwi form in TypeScript, from the proof; the compiler defects of section 7 fixed.
 4. **The canvas (D61),** shown to the owner from a Linux VM and run headless by agents, with the demo's pieces as its first entries.
 5. **Components:** the first set and the window frame, reviewed with the owner in the canvas; then the three app prototypes of section 8.1.

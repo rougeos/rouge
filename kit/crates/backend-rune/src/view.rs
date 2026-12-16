@@ -1,0 +1,386 @@
+//! The Rune app state (the core's tree plus what only Rune keeps) and the view that turns the
+//! tree into Rune elements.
+
+use std::borrow::Cow;
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::time::Instant;
+
+use kit_core::NodeId;
+use kit_core::props::{Axis, BindTarget};
+use kit_core::protocol::{Batch, Event, Kind, listen};
+use kit_core::role::Role;
+use kit_core::style::{Direction, Env, Inherited, Style, single_line_input_padding};
+use kit_core::theme;
+use kit_core::tree::{Effect, Tree};
+use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, text, text_input};
+
+use crate::live::{Slot, scalar, shared};
+use crate::paint::{self, color, spring};
+use crate::{STATS, emit, now_ms};
+
+#[derive(Default)]
+pub struct Host {
+    pub tree: Tree,
+    /// Rune's editor for each text input: the text, caret, selection and composition.
+    pub editors: HashMap<NodeId, TextEdit>,
+    built: Cell<u64>,
+    /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
+    pub dark_override: Option<bool>,
+}
+
+impl Host {
+    pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
+        let t0 = Instant::now();
+        let n = b.ops.len() as u64;
+        let mut changed = false;
+        for op in b.ops {
+            match self.tree.apply(op) {
+                Ok(c) => changed |= c,
+                Err(message) => emit(Event::Error { message }),
+            }
+        }
+        for message in self.tree.take_warnings() {
+            eprintln!("kit: {message}");
+        }
+        for fx in self.tree.take_effects() {
+            self.effect(fx, tx);
+        }
+        if b.notify {
+            let seq = b.seq;
+            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+        }
+        let us = t0.elapsed().as_secs_f64() * 1e6;
+        let mut s = STATS.lock().unwrap();
+        s.batches += 1;
+        s.ops += n;
+        s.apply_us += us;
+        s.last_apply_us = us;
+        s.last_ops = n;
+        changed
+    }
+
+    fn effect(&mut self, fx: Effect, tx: &mut Tx) {
+        match fx {
+            Effect::Focus(key) => tx.focus(key, true),
+            Effect::Blur => tx.blur(),
+            Effect::ScrollTo(key, x, y) => tx.scroll_to(key, x, y),
+            Effect::InputCreated(id) => {
+                if let Some(i) = self.tree.inputs.get(&id) {
+                    let mut edit = TextEdit::new(&i.value);
+                    edit.set_single_line(!i.multiline);
+                    edit.set_secure(i.secure);
+                    self.editors.insert(id, edit);
+                }
+            }
+            Effect::InputReplaced(id) => {
+                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                    e.replace_text(&i.value);
+                }
+            }
+            Effect::InputConfigured(id) => {
+                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                    e.set_secure(i.secure);
+                    e.set_single_line(!i.multiline);
+                }
+            }
+            Effect::InputRemoved(id) => {
+                self.editors.remove(&id);
+            }
+        }
+    }
+}
+
+fn role(r: Role) -> &'static str {
+    // Rune's role names are ARIA's, as ours are; `image` is `image` there too.
+    r.name()
+}
+
+fn mix(a: u64, b: u64) -> u64 {
+    (a ^ b.wrapping_mul(0x9E37_79B9_7F4A_7C15)).rotate_left(17).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+}
+
+fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
+    let Some(n) = h.tree.nodes.get(&id) else { return el() };
+    // A subtree with no text input and no virtual list is reused while its version, the
+    // breakpoint, the appearance and what it inherits are unchanged. (An input's editor lives
+    // outside the tree's versions, so subtrees with inputs are rebuilt.)
+    if n.inputs_below == 0 && n.kind != Kind::VList {
+        let ver = mix(mix(n.ver, env.bucket()), inh.hash());
+        // The memo's id becomes the element's key, so it is the node's own key.
+        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env))
+    } else {
+        build_inner(h, id, inh, env)
+    }
+}
+
+fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
+    h.built.set(h.built.get() + 1);
+    let n = &h.tree.nodes[&id];
+    let p = &n.props;
+    let mut st = Style::default();
+    if let Some(t) = &p.tw {
+        st.merge(t)
+    }
+    if let Some(s) = &p.style {
+        st.merge(s)
+    }
+    let mut st = st.resolve(&env, p.disabled);
+    let inh2 = inh.with(&st);
+    let ts = inh2.text_style();
+    if n.kind == Kind::Input
+        && !p.multiline
+        && let Some(pad) = single_line_input_padding(&st, &ts)
+    {
+        st.pt = Some(pad);
+        st.pb = Some(pad);
+    }
+    let dark = env.dark;
+    let mut e = match n.kind {
+        Kind::View => {
+            if st.dir == Some(Direction::Row) { row() } else { col() }
+        }
+        Kind::Scroll => {
+            let s = if p.horizontal { row().scroll_x() } else { col().scroll(ScrollSpec::default()) };
+            let mut s = s.min_h(0.0);
+            if p.scroll_value.is_some() || p.listens(listen::SCROLL) {
+                let name = p.scroll_value.clone();
+                let report = p.listens(listen::SCROLL);
+                s = s.on_scroll_offset(move |pos| {
+                    let mut sh = shared();
+                    sh.scrolls.insert(id, pos.offset);
+                    if let Some(name) = &name {
+                        sh.set_value(name, pos.offset[1], true)
+                    }
+                    drop(sh);
+                    if report {
+                        emit(Event::Scroll { id, x: pos.offset[0], y: pos.offset[1] })
+                    }
+                });
+            }
+            s
+        }
+        Kind::VList => {
+            let count = p.count.unwrap_or(0);
+            let est = p.estimate.unwrap_or(theme::VLIST_DEFAULT_ESTIMATE);
+            let inh3 = inh2.clone();
+            let range = Cell::new((usize::MAX, usize::MAX));
+            let list = col()
+                .w_full()
+                .growth(rune::GrowthSpec::default())
+                .virtual_rows(
+                    count,
+                    est,
+                    move |h: &Host, i| -> Cow<'_, str> {
+                        match h.tree.row(id, i) {
+                            Some(c) => Cow::Owned(format!("r{c}")),
+                            None => Cow::Owned(format!("p{id}-{i}")),
+                        }
+                    },
+                    move |h: &Host, i| match h.tree.row(id, i) {
+                        Some(c) => build(h, c, &inh3, env),
+                        None => el().h(est).w_full(),
+                    },
+                )
+                .virtual_rows_version(n.ver);
+            col()
+                .scroll(ScrollSpec::default())
+                .min_h(0.0)
+                .on_scroll_offset(move |pos| {
+                    shared().scrolls.insert(id, pos.offset);
+                    let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
+                    if range.get() != (first, last) {
+                        range.set((first, last));
+                        emit(Event::Range { id, first, last: last.min(count) });
+                    }
+                })
+                .child(list)
+        }
+        Kind::Text | Kind::Raw => {
+            let e = text(p.text.clone().unwrap_or_default()).font(paint::text_style(&ts));
+            paint::apply_text(e, &st, &inh2, dark)
+        }
+        Kind::Input => {
+            let fallback;
+            let edit = match h.editors.get(&id) {
+                Some(e) => e,
+                None => {
+                    fallback = TextEdit::default();
+                    &fallback
+                }
+            };
+            let mut e = text_input(edit, paint::text_style(&ts));
+            e = paint::apply_text(e, &st, &inh2, dark);
+            if let Some(ph) = &p.placeholder {
+                let c = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::placeholder_base(dark));
+                e = e.placeholder(ph.as_str(), color(c).alpha(theme::PLACEHOLDER_ALPHA));
+            }
+            if p.secure {
+                e = e.secure()
+            }
+            if !p.multiline {
+                e = e.single_line()
+            }
+            e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
+                let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
+                if let Some(seq) = h.tree.input_edited(id, &v) {
+                    emit(Event::Input { id, v, seq })
+                }
+            });
+            if p.listens(listen::SUBMIT) {
+                e = e.on_submit(move |h: &mut Host, tx: &mut Tx| {
+                    if let (Some(ed), Some(i)) = (h.editors.get(&id), h.tree.inputs.get(&id)) {
+                        emit(Event::Submit { id, v: ed.text.clone(), seq: i.seq })
+                    }
+                    tx.live_only();
+                });
+            }
+            if p.autofocus {
+                e = e.autofocus()
+            }
+            e
+        }
+    };
+    e = e.key(n.key.clone());
+    if p.id.is_some() {
+        e = e.test_id(n.key.clone())
+    }
+    e = paint::apply(e, &st, dark);
+    if let Some([d, b]) = p.spring {
+        e = e.motion(Spring::new(d, b))
+    }
+    if p.layout && p.spring.is_none() && st.motion.is_none() {
+        e = e.motion(spring(theme::LAYOUT_SPRING))
+    }
+    if let Some(m) = &p.matched {
+        e = e.matched(m.clone())
+    }
+    // UI-thread bindings
+    if let Some(binds) = &p.bind {
+        let mut sh = shared();
+        let mut off: Option<Live<[f32; 2]>> = None;
+        for b in binds {
+            let k = (id, b.target);
+            let cur = sh.values.get(&b.src).copied().unwrap_or(0.0);
+            let slot = match sh.targets.get(&k) {
+                Some((old, slot)) if old == b => slot.clone(),
+                _ => {
+                    let slot = if matches!(b.target, BindTarget::X | BindTarget::Y) { Slot::Offset(sh.offset(id)) } else { Slot::Scalar(Live::new(scalar(b, cur))) };
+                    sh.targets.insert(k, (b.clone(), slot.clone()));
+                    slot
+                }
+            };
+            let smooth = spring(theme::BIND_SMOOTHING);
+            match (&slot, b.target) {
+                (Slot::Scalar(l), BindTarget::Opacity) => e = e.live_opacity(l.smooth(smooth)),
+                (Slot::Scalar(l), BindTarget::Scale) => e = e.live_scale(l.smooth(smooth)),
+                (Slot::Scalar(l), BindTarget::Rotate) => e = e.live_rotation(l.smooth(smooth)),
+                (Slot::Scalar(l), BindTarget::Blur) => e = e.live_blur(l.smooth(smooth)),
+                (Slot::Offset(l), _) => off = Some(l.clone()),
+                _ => {}
+            }
+        }
+        drop(sh);
+        if p.drag.is_none()
+            && let Some(l) = off
+        {
+            e = e.live_offset(l.smooth(spring(theme::BIND_SMOOTHING)))
+        }
+    }
+    if let Some(d) = &p.drag {
+        let live = shared().offset(id);
+        let back = d.spring.map(|[a, b]| (a, b)).unwrap_or(theme::DRAG_RETURN_SPRING);
+        e = e.live_offset(live.smooth(spring(back)));
+        let axis = d.axis;
+        let name = d.value.clone();
+        e = e.on_drag(move |_h: &mut Host, g: &mut rune::Drag, tx: &mut Tx| {
+            let (dx, dy) = (if axis == Axis::Y { 0.0 } else { g.dx }, if axis == Axis::X { 0.0 } else { g.dy });
+            let mut sh = shared();
+            match g.phase {
+                Phase::Down | Phase::Move => {
+                    live.snap([dx, dy]);
+                    if let Some(n) = &name {
+                        sh.set_value(n, if axis == Axis::Y { dy } else { dx }, true)
+                    }
+                }
+                Phase::Up => {
+                    live.set([0.0, 0.0]);
+                    if let Some(n) = &name {
+                        sh.set_value(n, 0.0, false)
+                    }
+                }
+            }
+            tx.live_only();
+        });
+    }
+    if p.listens(listen::MEASURE) || p.measure {
+        let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
+        e = e.drawn_rect_into(&live);
+    }
+    // Semantics and events
+    if let Some(r) = p.role {
+        e = e.role(role(r))
+    }
+    if let Some(l) = &p.label {
+        e = e.label(l.clone())
+    }
+    if let Some(c) = p.checked {
+        e = e.checked(c)
+    }
+    if p.disabled {
+        e = e.disabled(true)
+    }
+    if let Some(f) = p.focusable {
+        e = e.focusable(f)
+    }
+    if p.listens(listen::PRESS) {
+        e = e.focusable(true).press_on_return().on_press(move |_h: &mut Host, tx: &mut Tx| {
+            emit(Event::Press { id });
+            tx.live_only();
+        });
+    }
+    if p.listens(listen::DOUBLE_PRESS) {
+        e = e.on_double_press(move |_h: &mut Host, tx: &mut Tx| {
+            emit(Event::DoublePress { id });
+            tx.live_only();
+        });
+    }
+    if p.listens(listen::FOCUS) {
+        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    }
+    if p.listens(listen::HOVER) {
+        e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
+            emit(Event::Hover { id, on });
+            tx.live_only();
+        });
+    }
+    if matches!(n.kind, Kind::View | Kind::Scroll) {
+        for &c in &n.children {
+            e = e.child(build(h, c, &inh2, env))
+        }
+    }
+    e
+}
+
+pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
+    let t0 = Instant::now();
+    h.built.set(0);
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), width: cx.window_size().0 };
+    let inh = Inherited::default();
+    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)));
+    for &c in &h.tree.root {
+        root = root.child(build(h, c, &inh, env))
+    }
+    let us = t0.elapsed().as_secs_f64() * 1e6;
+    let mut s = STATS.lock().unwrap();
+    s.views += 1;
+    s.view_us += us;
+    s.built += h.built.get();
+    s.last_view_us = us;
+    s.last_built = h.built.get();
+    root
+}
+
+pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+    false
+}

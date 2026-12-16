@@ -1,0 +1,136 @@
+//! The inspect interface: how tests and agent tools see and drive a running app, whatever
+//! draws it. A backend implements [`Inspector`]; [`serve`] exposes it on a Unix socket as one
+//! JSON request per line and one JSON reply per line (`docs/protocol.md`, "Inspect").
+//!
+//! Tests and tools use only this, never a renderer's own inspection tools
+//! (specs/13-app-framework.md, section 2).
+
+use std::io::{BufRead, BufReader, Write};
+use std::sync::Arc;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+/// One node of the accessibility tree as an assistive technology or an agent sees it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct InspectNode {
+    /// The node's stable id (the `id` prop), if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Our role name (ARIA's), or `group`.
+    pub role: String,
+    /// The accessible name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// A text field's text, or another value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// `[x, y, width, height]` in points, relative to the window's content.
+    pub bounds: [f32; 4],
+    /// States such as `focused`, `checked`, `disabled`, `selected`, `focusable`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<InspectNode>,
+}
+
+impl InspectNode {
+    /// The first node with this id, depth first.
+    pub fn find(&self, id: &str) -> Option<&InspectNode> {
+        if self.id.as_deref() == Some(id) {
+            return Some(self);
+        }
+        self.children.iter().find_map(|c| c.find(id))
+    }
+}
+
+/// What can be done to a node by id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// What a click or Return does.
+    Press,
+    Focus,
+}
+
+impl Action {
+    pub fn parse(s: &str) -> Option<Action> {
+        match s {
+            "press" | "click" => Some(Action::Press),
+            "focus" => Some(Action::Focus),
+            _ => None,
+        }
+    }
+}
+
+pub trait Inspector: Send + Sync {
+    /// The accessibility tree of the window.
+    fn tree(&self) -> Result<InspectNode, String>;
+    /// Performs an action on the node with this id.
+    fn act(&self, id: &str, action: Action) -> Result<(), String>;
+    /// Writes an image of the window's content to `path` (PNG).
+    fn snapshot(&self, path: &str) -> Result<(), String>;
+    /// Waits until nothing is animating and no work is pending, or `timeout_s` passes.
+    fn wait_idle(&self, timeout_s: f64) -> Result<(), String>;
+    /// How many frames have been presented.
+    fn frames(&self) -> Result<u64, String>;
+}
+
+/// Answers one request line.
+pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
+    let reply = (|| -> Result<Value, String> {
+        let v: Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
+        let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+        match v.get("op").and_then(Value::as_str).unwrap_or("") {
+            "tree" => Ok(serde_json::to_value(ins.tree()?).map_err(|e| e.to_string())?),
+            "act" => {
+                let id = s("id").ok_or("act needs an id")?;
+                let action = s("action").unwrap_or_else(|| "press".into());
+                ins.act(&id, Action::parse(&action).ok_or_else(|| format!("unknown action {action}"))?)?;
+                Ok(json!(true))
+            }
+            "snapshot" => {
+                ins.snapshot(&s("path").ok_or("snapshot needs a path")?)?;
+                Ok(json!(true))
+            }
+            "idle" => {
+                ins.wait_idle(v.get("timeout").and_then(Value::as_f64).unwrap_or(5.0))?;
+                Ok(json!(true))
+            }
+            "frames" => Ok(json!(ins.frames()?)),
+            o => Err(format!("unknown inspect op {o:?}")),
+        }
+    })();
+    match reply {
+        Ok(r) => json!({"ok": r}),
+        Err(e) => json!({"error": e}),
+    }
+}
+
+/// Serves the inspect interface on a Unix socket at `path`, on a thread of its own, one thread
+/// per client. The socket is removed first if it exists.
+#[cfg(unix)]
+pub fn serve(path: &str, ins: Arc<dyn Inspector>) -> std::io::Result<()> {
+    use std::os::unix::net::UnixListener;
+    let _ = std::fs::remove_file(path);
+    let listener = UnixListener::bind(path)?;
+    std::thread::Builder::new().name("inspect".into()).spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(conn) = conn else { continue };
+            let ins = ins.clone();
+            let _ = std::thread::Builder::new().name("inspect-client".into()).spawn(move || {
+                let Ok(mut out) = conn.try_clone() else { return };
+                for line in BufReader::new(conn).lines() {
+                    let Ok(line) = line else { break };
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    let reply = handle(ins.as_ref(), &line);
+                    if writeln!(out, "{reply}").is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    })?;
+    Ok(())
+}

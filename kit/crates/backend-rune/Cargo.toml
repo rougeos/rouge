@@ -1,0 +1,12 @@
+[package]
+name = "kit-backend-rune"
+version = "0.0.1"
+description = "The Rune backend: draws the core's tree with Rune and turns Rune's input into the core's events"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-core.workspace = true
+rune.workspace = true
+serde_json.workspace = true

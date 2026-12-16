@@ -1,0 +1,32 @@
+/* Utilities for motion Tailwind lacks, compiled into our motion properties by @rouge-kit/style.
+   Declared with @utility so Tailwind IntelliSense completes them like built-in classes. */
+
+/* Springs for layout and paint changes: duration in seconds, bounce. */
+@utility spring { --ui-spring: 0.5 0.25; }
+@utility spring-smooth { --ui-spring: 0.5 0; }
+@utility spring-snappy { --ui-spring: 0.3 0.1; }
+@utility spring-bouncy { --ui-spring: 0.55 0.45; }
+@utility spring-slow { --ui-spring: 0.9 0.2; }
+
+/* Enter and exit transitions: played when the element mounts or unmounts. */
+@utility enter-fade { --ui-enter: fade; }
+@utility enter-scale { --ui-enter: scale; }
+@utility enter-slide-up { --ui-enter: slide-up; }
+@utility enter-slide-down { --ui-enter: slide-down; }
+@utility enter-slide-left { --ui-enter: slide-left; }
+@utility enter-push { --ui-enter: push; }
+@utility enter-blur { --ui-enter: blur; }
+@utility exit-fade { --ui-exit: fade; }
+@utility exit-scale { --ui-exit: scale; }
+@utility exit-slide-up { --ui-exit: slide-up; }
+@utility exit-slide-down { --ui-exit: slide-down; }
+@utility exit-push { --ui-exit: push; }
+@utility exit-blur { --ui-exit: blur; }
+
+/* Renderer-owned loops beyond animate-spin/pulse/ping/bounce: slide by x y fractions of the
+   element's own size, every N s. */
+@utility loop-drift { --ui-loop: slide 4 1.2 0.25; }
+@utility loop-sway { --ui-loop: slide 3 0.2 0; }
+
+/* A hover group (Tailwind's `group`, which has no CSS of its own). */
+@utility hover-group { --ui-group: 1; }

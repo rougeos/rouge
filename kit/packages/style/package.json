@@ -1,0 +1,19 @@
+{
+  "name": "@rouge-kit/style",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Tailwind classes compiled at build time into the core's style properties: the resolver, the source transform, its Vite, esbuild and Bun plugins, and the small run-time merge",
+  "exports": {
+    "./runtime": "./src/runtime.mjs",
+    "./plugins": "./src/plugins.mjs",
+    "./resolve": "./src/resolve.mjs",
+    "./transform": "./src/transform.mjs",
+    "./utilities.css": "./utilities.css"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "coverage": "node src/coverage.mjs ../../apps/demo/src/app.css"
+  }
+}

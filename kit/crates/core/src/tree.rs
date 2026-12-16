@@ -1,0 +1,293 @@
+//! The retained tree: a flat store of nodes by id, changed by [`Op`]s.
+//!
+//! Every node carries a version that moves when it or a descendant changes, so a backend can
+//! reuse what it built for an unchanged subtree. Text inputs keep their value and an edit
+//! counter here (the fence that stops a late value from the interface overwriting newer
+//! typing); the caret, selection and input-method composition are the backend's.
+//!
+//! What a backend must do in response to an op (move focus, scroll, replace a field's text) is
+//! queued as an [`Effect`] and taken with [`Tree::take_effects`] after a batch.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use serde_json::{Map, Value};
+
+use crate::props::Props;
+use crate::protocol::{Kind, Op};
+use crate::{NodeId, ROOT};
+
+pub struct Node {
+    pub kind: Kind,
+    /// The props as sent, so a patch can change some of them.
+    pub raw: Map<String, Value>,
+    pub props: Props,
+    pub parent: NodeId,
+    pub children: Vec<NodeId>,
+    /// The tree's revision when this node or a descendant last changed.
+    pub ver: u64,
+    /// Number of text inputs in this subtree, the node included.
+    pub inputs_below: u32,
+    /// The stable key: the `id` prop, or `n<id>`.
+    pub key: String,
+}
+
+/// A text input's state as the core knows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InputState {
+    pub value: String,
+    /// Bumped on every user edit; the interface echoes it back so stale values are ignored.
+    pub seq: u64,
+    pub secure: bool,
+    pub multiline: bool,
+}
+
+/// Work for the backend that an op asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    /// Move keyboard focus to the node with this key.
+    Focus(String),
+    Blur,
+    /// Scroll the scroll area with this key to an offset.
+    ScrollTo(String, f32, f32),
+    /// A text input was created; its state is in [`Tree::inputs`].
+    InputCreated(NodeId),
+    /// The interface replaced an input's text; the backend replaces its editor's text.
+    InputReplaced(NodeId),
+    /// An input's `secure` or `multiline` changed.
+    InputConfigured(NodeId),
+    InputRemoved(NodeId),
+}
+
+#[derive(Default)]
+pub struct Tree {
+    pub nodes: HashMap<NodeId, Node>,
+    /// The root's children.
+    pub root: Vec<NodeId>,
+    pub root_ver: u64,
+    pub inputs: HashMap<NodeId, InputState>,
+    /// Bumped on every change.
+    pub rev: u64,
+    effects: Vec<Effect>,
+    /// Per virtual list: (its version, row index -> child id).
+    rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
+    /// Problems found while applying ops (bad props), for the backend to report.
+    warnings: Vec<String>,
+}
+
+fn key_for(id: NodeId, p: &Props) -> String {
+    p.id.clone().unwrap_or_else(|| format!("n{id}"))
+}
+
+impl Tree {
+    fn decode(&mut self, raw: &Map<String, Value>) -> Props {
+        match Props::decode(raw) {
+            Ok(p) => p,
+            Err(e) => {
+                self.warnings.push(e);
+                Props::default()
+            }
+        }
+    }
+
+    fn bump(&mut self, mut id: NodeId) {
+        self.rev += 1;
+        let rev = self.rev;
+        while id != ROOT {
+            let Some(n) = self.nodes.get_mut(&id) else { break };
+            n.ver = rev;
+            id = n.parent;
+        }
+        self.root_ver = rev;
+    }
+
+    fn add_inputs(&mut self, mut id: NodeId, delta: i64) {
+        while id != ROOT {
+            let Some(n) = self.nodes.get_mut(&id) else { break };
+            n.inputs_below = (n.inputs_below as i64 + delta).max(0) as u32;
+            id = n.parent;
+        }
+    }
+
+    fn detach(&mut self, child: NodeId) {
+        let Some(n) = self.nodes.get(&child) else { return };
+        let (parent, inputs) = (n.parent, n.inputs_below);
+        if parent == ROOT {
+            self.root.retain(|c| *c != child);
+            self.bump(ROOT);
+        } else {
+            if let Some(p) = self.nodes.get_mut(&parent) {
+                p.children.retain(|c| *c != child);
+            }
+            self.add_inputs(parent, -(inputs as i64));
+            self.bump(parent);
+        }
+        if let Some(n) = self.nodes.get_mut(&child) {
+            n.parent = ROOT
+        }
+    }
+
+    fn delete(&mut self, id: NodeId) {
+        if let Some(n) = self.nodes.remove(&id) {
+            if self.inputs.remove(&id).is_some() {
+                self.effects.push(Effect::InputRemoved(id));
+            }
+            self.rows.borrow_mut().remove(&id);
+            for c in n.children {
+                self.delete(c)
+            }
+        }
+    }
+
+    fn is_attached(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.parent != ROOT) || self.root.contains(&id)
+    }
+
+    /// Applies one op. Returns whether what is drawn may have changed (the backend's view must
+    /// run again).
+    pub fn apply(&mut self, op: Op) -> Result<bool, String> {
+        match op {
+            Op::Create { id, kind, props: raw } => {
+                let props = self.decode(&raw);
+                let key = key_for(id, &props);
+                if kind == Kind::Input {
+                    let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
+                    self.inputs.insert(id, state);
+                    self.effects.push(Effect::InputCreated(id));
+                }
+                self.rev += 1;
+                let inputs_below = (kind == Kind::Input) as u32;
+                self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
+                Ok(false)
+            }
+            Op::Patch { id, changes } => {
+                let mut raw = std::mem::take(&mut self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?.raw);
+                for (k, v) in changes {
+                    if v.is_null() {
+                        raw.remove(&k);
+                    } else {
+                        raw.insert(k, v);
+                    }
+                }
+                let props = self.decode(&raw);
+                let n = self.nodes.get_mut(&id).expect("checked above");
+                n.key = key_for(id, &props);
+                n.raw = raw;
+                if n.kind == Kind::Input
+                    && let Some(i) = self.inputs.get_mut(&id)
+                    && (i.secure != props.secure || i.multiline != props.multiline)
+                {
+                    i.secure = props.secure;
+                    i.multiline = props.multiline;
+                    self.effects.push(Effect::InputConfigured(id));
+                }
+                n.props = props;
+                self.bump(id);
+                Ok(true)
+            }
+            Op::Text { id, text } => {
+                let n = self.nodes.get_mut(&id).ok_or_else(|| format!("text: unknown node {id}"))?;
+                n.raw.insert("text".into(), Value::String(text.clone()));
+                n.props.text = Some(text);
+                self.bump(id);
+                Ok(true)
+            }
+            Op::Value { id, value, ack } => {
+                let i = self.inputs.get_mut(&id).ok_or_else(|| format!("value: not an input {id}"))?;
+                // The user typed after the interface's render started: its value is stale.
+                if ack < i.seq || i.value == value {
+                    return Ok(false);
+                }
+                i.value = value;
+                self.effects.push(Effect::InputReplaced(id));
+                self.bump(id);
+                Ok(true)
+            }
+            Op::Insert { parent, child, before } => {
+                if !self.nodes.contains_key(&child) {
+                    return Err(format!("insert: unknown child {child}"));
+                }
+                if parent != ROOT && !self.nodes.contains_key(&parent) {
+                    return Err(format!("insert: unknown parent {parent}"));
+                }
+                if self.is_attached(child) {
+                    self.detach(child)
+                }
+                let inputs = self.nodes[&child].inputs_below;
+                let list = if parent == ROOT { &mut self.root } else { &mut self.nodes.get_mut(&parent).expect("checked above").children };
+                let at = if before == 0 { list.len() } else { list.iter().position(|c| *c == before).unwrap_or(list.len()) };
+                list.insert(at, child);
+                self.nodes.get_mut(&child).expect("checked above").parent = parent;
+                if parent != ROOT {
+                    self.add_inputs(parent, inputs as i64)
+                }
+                self.bump(parent);
+                Ok(true)
+            }
+            Op::Remove { parent: _, child } => {
+                self.detach(child);
+                self.delete(child);
+                Ok(true)
+            }
+            Op::Focus { id } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push(Effect::Focus(n.key.clone()))
+                }
+                Ok(false)
+            }
+            Op::Blur => {
+                self.effects.push(Effect::Blur);
+                Ok(false)
+            }
+            Op::ScrollTo { id, x, y } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    /// The effects queued since the last call, in order.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    /// Problems found since the last call (props that could not be decoded).
+    pub fn take_warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.warnings)
+    }
+
+    /// The user edited an input (the backend's editor now holds `value`): bumps the field's
+    /// edit counter and returns it.
+    pub fn input_edited(&mut self, id: NodeId, value: &str) -> Option<u64> {
+        let i = self.inputs.get_mut(&id)?;
+        i.seq += 1;
+        i.value = value.to_string();
+        let seq = i.seq;
+        self.bump(id);
+        Some(seq)
+    }
+
+    /// The child of virtual list `list` that renders row `index`, if the interface sent it.
+    pub fn row(&self, list: NodeId, index: usize) -> Option<NodeId> {
+        let n = self.nodes.get(&list)?;
+        let mut rows = self.rows.borrow_mut();
+        let entry = rows.entry(list).or_insert((u64::MAX, HashMap::new()));
+        if entry.0 != n.ver {
+            entry.1.clear();
+            for c in &n.children {
+                if let Some(ix) = self.nodes.get(c).and_then(|c| c.props.index) {
+                    entry.1.insert(ix, *c);
+                }
+            }
+            entry.0 = n.ver;
+        }
+        entry.1.get(&index).copied()
+    }
+
+    /// The node with this key, if any (keys are unique when the interface gives unique ids).
+    pub fn find_key(&self, key: &str) -> Option<NodeId> {
+        self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+}

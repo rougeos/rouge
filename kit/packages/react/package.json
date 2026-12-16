@@ -1,0 +1,17 @@
+{
+  "name": "@rouge-kit/react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The React renderer: a reconciler over the core's protocol, the intrinsic elements, the virtual list, the runtime seam, and the Node launcher, dev mode and production bundler",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",
+    "./platform": "./src/platform.ts"
+  },
+  "bin": {
+    "kit-react": "./node/cli.mjs"
+  }
+}

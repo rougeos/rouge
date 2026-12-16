@@ -1,0 +1,4 @@
+# The renderer's toolchain, as its own rust-toolchain.toml names it at the pinned commit. The
+# core needs nothing this new; the backend does.
+[toolchain]
+channel = "1.99.1"

@@ -1,0 +1,213 @@
+//! The Rune backend: the only crate that names Rune.
+//!
+//! It draws the core's tree with Rune and turns Rune's input into the core's events. Threads:
+//! Rune's loop runs on the thread that calls [`RuneBackend::run`] (on macOS it must be the
+//! process's main thread) and blocks there until the window closes; batches arrive from another
+//! thread and are queued with Rune's `AppHandle::update_if`; events go out through the sink.
+//! Springs, transitions, loops, hover and press states, scrolling, text editing and the
+//! bindings all run on Rune's thread, so they keep going while the interface is busy.
+//!
+//! `docs/backend.md` describes the boundary with the core.
+
+mod inspect;
+mod live;
+mod paint;
+mod view;
+
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use kit_core::backend::{Backend, EventSink, WindowSpec};
+use kit_core::protocol::{Batch, Event, Request};
+use rune::{App, AppHandle, AppSpec, Tx};
+use serde_json::{Value, json};
+
+use view::Host;
+
+// ---------------------------------------------------------------------------------------------
+// Shared between the threads
+
+static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
+static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
+
+enum Start {
+    Waiting,
+    Ready,
+    Failed(String),
+}
+static START: (Mutex<Start>, Condvar) = (Mutex::new(Start::Waiting), Condvar::new());
+
+fn set_start(s: Start) {
+    let (m, c) = &START;
+    *m.lock().unwrap() = s;
+    c.notify_all();
+}
+
+pub(crate) fn emit(e: Event) {
+    let s = SINK.lock().unwrap().clone();
+    if let Some(s) = s {
+        s(e)
+    }
+}
+
+pub(crate) fn now_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Stats {
+    pub batches: u64,
+    pub ops: u64,
+    pub apply_us: f64,
+    pub views: u64,
+    pub view_us: f64,
+    pub built: u64,
+    pub last_view_us: f64,
+    pub last_built: u64,
+    pub last_apply_us: f64,
+    pub last_ops: u64,
+}
+pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
+    batches: 0,
+    ops: 0,
+    apply_us: 0.0,
+    views: 0,
+    view_us: 0.0,
+    built: 0,
+    last_view_us: 0.0,
+    last_built: 0,
+    last_apply_us: 0.0,
+    last_ops: 0,
+});
+
+// ---------------------------------------------------------------------------------------------
+// The backend
+
+/// The Rune backend. There is one per process (Rune runs one app loop per process).
+pub struct RuneBackend;
+
+pub static BACKEND: RuneBackend = RuneBackend;
+
+/// Rune's own flags for a window spec: the backend's pass-through flags, plus Rune's inspect
+/// socket next to ours when the inspect interface is asked for.
+fn rune_args(w: &WindowSpec) -> Vec<String> {
+    let mut args = w.backend_args.clone();
+    if let Some(path) = &w.inspect {
+        args.push("--inspect-socket".into());
+        args.push(inspect::renderer_socket(path));
+    }
+    args
+}
+
+fn run_loop(w: WindowSpec) {
+    let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
+    let spec = AppSpec::<Host> { poll: Some(view::poll), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    let app = App::new(spec).args(rune_args(&w));
+    let _ = HANDLE.set(app.handle());
+    if let Some(path) = &w.inspect
+        && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
+    {
+        eprintln!("kit: inspect socket {path}: {e}");
+    }
+    set_start(Start::Ready);
+    app.run();
+    emit(Event::Closed);
+}
+
+impl Backend for RuneBackend {
+    fn run(&'static self, window: WindowSpec) {
+        run_loop(window)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_detached(&'static self, window: WindowSpec) -> Result<(), String> {
+        // Needs Rune built with patches/rune/0001-linux-event-loop-off-main-thread.patch, which
+        // reads this variable. Without the patch, Rune refuses to start off the main thread and
+        // the failure is reported to `wait_ready`.
+        // SAFETY: set before the thread that reads it starts; nothing else reads the
+        // environment concurrently at this point of start-up.
+        unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+        std::thread::Builder::new()
+            .name("kit-ui".into())
+            .spawn(move || {
+                let r = std::panic::catch_unwind(move || run_loop(window));
+                if let Err(p) = r {
+                    let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                    let message = format!(
+                        "the renderer could not start off the main thread ({msg}); is the native module built against the patched renderer? (patches/rune/README.md)"
+                    );
+                    eprintln!("kit: {message}");
+                    // `connect` may already have returned (the window handle exists before the
+                    // loop starts), so the failure also goes out as events: the client logs the
+                    // error and exits on `closed`.
+                    set_start(Start::Failed(message.clone()));
+                    emit(Event::Error { message });
+                    emit(Event::Closed);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn run_detached(&'static self, _window: WindowSpec) -> Result<(), String> {
+        Err("the drawing loop must run on the main thread on this platform".into())
+    }
+
+    fn set_sink(&self, sink: EventSink) {
+        *SINK.lock().unwrap() = Some(sink);
+    }
+
+    fn wait_ready(&self, timeout: Duration) -> Result<(), String> {
+        let (m, c) = &START;
+        let g = c.wait_timeout_while(m.lock().unwrap(), timeout, |s| matches!(s, Start::Waiting)).unwrap();
+        match &*g.0 {
+            Start::Ready => Ok(()),
+            Start::Failed(e) => Err(e.clone()),
+            Start::Waiting => Err("the window did not start".into()),
+        }
+    }
+
+    fn submit(&self, batch: Batch) -> Result<(), String> {
+        let h = HANDLE.get().ok_or("not running")?;
+        h.update_if(move |host, tx| host.apply_batch(batch, tx));
+        Ok(())
+    }
+
+    fn request(&self, req: Request) -> Result<Value, String> {
+        Ok(match req {
+            Request::Stats => {
+                let s = *STATS.lock().unwrap();
+                json!({"batches": s.batches, "ops": s.ops, "applyUs": s.apply_us, "views": s.views, "viewUs": s.view_us,
+                    "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops})
+            }
+            Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
+            Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
+            Request::Value { name } => json!(live::shared().values.get(&name)),
+            Request::Appearance { dark } => {
+                // Re-runs the view only: dark variants and light-dark tokens resolve there.
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |s: &mut Host, _tx: &mut Tx| {
+                        s.dark_override = dark;
+                        true
+                    })
+                }
+                json!(true)
+            }
+            Request::Marks => {
+                let (now, wall) = (Instant::now(), now_ms());
+                let m: serde_json::Map<String, Value> = rune::marks::marks()
+                    .into_iter()
+                    .map(|(n, at)| (n.to_string(), json!(wall - now.saturating_duration_since(at).as_secs_f64() * 1000.0)))
+                    .collect();
+                Value::Object(m)
+            }
+        })
+    }
+
+    fn quit(&self) {
+        if let Some(h) = HANDLE.get() {
+            h.quit()
+        }
+    }
+}
