@@ -41,6 +41,7 @@ Every core decision is recorded clearly enough to be published. The project will
 - The image contains only what freedesktop-sdk provides plus our own elements. There is no package manager in it: a library the desktop needs must exist in freedesktop-sdk or be added as an element.
 - Do not patch freedesktop-sdk elements; a patch loses the public build cache for everything that depends on them. Fix upstream or add our own element.
 - Rouge targets both x86_64 and aarch64.
+- The app framework lives in `kit/` and is designed in [specs/13-app-framework.md](specs/13-app-framework.md). We own everything a developer writes against (a React renderer, a Rust interface, a component library); Rune is the renderer underneath. Nothing specific to Rune may appear in those interfaces: only the backend crate names it.
 - Builds run on GitHub Actions and publish to GHCR.
 - On the owner's Mac (Apple Silicon), OrbStack runs containers and Linux build machines. It cannot boot our disk image, so boot tests use QEMU with swtpm.
 
@@ -60,6 +61,8 @@ Every core decision is recorded clearly enough to be published. The project will
 - More disk space on GitHub's hosted runners: first check whether GitHub now offers a better way (larger standard runners, leaner runner images). Otherwise the workflows in the Universal Blue org's repos (`ublue-os`) and the DaVinci Resolve Flatpak repo in the `flatsoftware` org free a lot of space; reuse what fits and credit the source.
 
 - CI concurrency: a push to a branch whose `base` run is still in progress cancels that run, tests included. Wait for the run to finish before pushing changes under `os/`, or mark a commit that needs no build `[skip ci]`.
+
+- macOS tests: the owner has a macOS virtual machine, reached with their `rex` command, that may be used for macOS testing of the app framework (offered on 2026-12-15: "It's not doing anything else"). Keep everything there under one folder, leave the sessions already on it alone, and do not unlock or work around its screen lock. Windows, synthetic input and VoiceOver are fine there; they are not fine on the owner's own Mac.
 
 - Test lab: a physical x86_64 test machine (Alienware Aurora ACT1250, RTX 5080) is on the owner's network, with a KVM for its screen and keyboard and a smart plug for its power. How to reach it, the tools, and what was checked are in [lab/README.md](lab/README.md). Credentials are in the gitignored `.env`; never print or commit them. The owner approved wiping that machine's whole disk on 2026-12-14; the approval covers that machine only. The owner is not next to the lab machines and must not be needed to get one out of a stuck state: before any step that could leave a machine unable to start or to boot our OS, know the way back that uses only the remote tools (the KVM, which may be restarted, the plug, SSH), and if there is none, do not take the step. A stuck machine is the agent's problem to solve with those tools. The lab exists to test the OS. Do not investigate a machine's own quirks (firmware, TPM counters, the KVM) beyond what blocks the OS work: note them in a line, take the shortest safe way around, and move on.
 

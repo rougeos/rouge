@@ -1,0 +1,72 @@
+# The design language
+
+The look of our framework's component library, written for someone who will never see the app it comes from. It starts from the core components of a reference desktop app the owner pointed to (D60, spec 13 section 8); only the look and the generic components were taken, described in our own words.
+
+| File | What it holds |
+| --- | --- |
+| [tokens.md](tokens.md) | Every token with light and dark values, and where each is used |
+| [theme.css](theme.css) | The same tokens in Tailwind v4 `@theme` form, for our compiler and the editor |
+| [components.md](components.md) | Each component: anatomy, variants, states, behaviour, accessibility; the build order |
+| [inventory.md](inventory.md) | Everything the library needs, first set and later, with the core primitives each needs |
+| [gaps.md](gaps.md) | What our styling vocabulary can draw today, measured class by class, and what to add |
+
+## The character of the look
+
+**Quiet, dense and neutral.** A desktop tool, not a web page: 13 px text on 18 px lines is the default everywhere, controls are 26 px tall (24 to 32 by size), rows in menus are 28 px, and spacing works in 4 px steps with half and quarter steps where optics need them. Almost everything is grey; colour is reserved for one warm yellow accent and four status hues.
+
+**Surfaces separate by tone and hairline, not by borders and boxes.** Content sits on near-white (or near-black) planes that differ by a few percent. Controls have no borders at rest: a button is a faint tint, an icon button is nothing until hovered. What floats is marked by three things together: a 0.5 px hairline, a soft shadow, and for popups a frosted material (80% surface over a heavy blur). Fields are the exception: a 1 px border that darkens on focus.
+
+**Translucency is structural.** Fills, lines and text are black or white at an opacity, never fixed greys, so a control looks the same over a white page, a tinted bar or the window's blurred material. On opaque surfaces text switches to solid greys that match.
+
+**State is a ladder.** Each interaction step raises a control's fill by one rung (3, 6, 10, 15% in light). A selected control starts one rung up. An open menu's trigger looks pressed. Disabled is a uniform fade. Hover changes ink as well as fill: resting icons are secondary and become primary.
+
+**Little motion, all of it purposeful.** Buttons and menus change state instantly; popups appear and vanish without animation; dialogs fade in with a 2% scale in 150 ms and leave in 120 ms; only the switch overshoots. Shape and position changes use two gentle springs (about 3% and under 1% overshoot). Loops exist only to show waiting.
+
+**Focus is visible only when it matters.** A 2 px half-strength accent ring appears for keyboard focus, never for clicks. Fields show focus by their border instead. Focus returns, without a ring, to where it was when a popup or dialog closes.
+
+**Soft geometry.** Radii are generous for the size (10 px on a 26 px control, 12 on popups, 20 on dialogs), nested radii stay roughly concentric, and where the engine allows, corners are continuous curves rather than arcs.
+
+**Native manners.** The arrow cursor on controls, no selectable text in the chrome, the platform's own fonts, the platform's notation for shortcuts, and the operating system's own context menu.
+
+## Principles we can infer
+
+1. **Tokens, not values.** Every colour, layer and duration is a named token; components never pick a raw number for stacking or a raw grey.
+2. **One accent, derived.** Hover and pressed shades come from the accent, so one value recolours everything accented.
+3. **Whole pixels.** Line heights are lengths, sizes are chosen so boxes land on whole pixels, and labels get a half-pixel optical lift.
+4. **Icons are labelled.** An icon-only control must have a label, which is also its tooltip.
+5. **Fields and buttons line up.** Fields come in the button heights, so a row of both aligns.
+6. **Popups share one surface.** Menus and selects are the same popup with the same rows and columns; only the role differs.
+7. **Overlays are controlled and polite.** A dialog asks its owner to close; Escape in a field stops at the field; dismissal never steals focus the user has moved.
+8. **Commands, not handlers.** Buttons and menu items can be bound to app commands, which give them a title, a shortcut shown in their tooltip, and their action.
+
+## What is unresolved
+
+Things the reference does inconsistently:
+
+- Popup hairlines use `line-1`, the dialog `line-2`, tooltips `line-1` in light and `line-2` in dark.
+- Durations vary by component without a scale (100, 120, 140, 150, 250, 300 ms), and only the dialog animates among the overlays.
+- The banner uses Tailwind's amber palette directly instead of tokens (we added notice tokens).
+- The switch declares a colour transition twice, once with a class name that does not exist.
+- The shortcut and check columns of menu rows rely on a grid with shared columns, the only grid in the core.
+
+Web-only choices that need a decision for a native platform:
+
+- **Fonts.** The reference uses the platform's system fonts, which on macOS cannot be shipped elsewhere. Our OS needs an open font (tokens.md lists candidates), and the 13 / 18 scale must be checked against it.
+- **Window chrome.** The reference sits in a macOS window with inset traffic lights, under-window vibrancy and drag regions. Our OS has no such chrome to borrow: the window frame, title bar, controls and material are ours to design (spec 02).
+- **Scroll bars.** Hidden in popups and tab strips, the platform's elsewhere. We draw our own on Linux; their look is not defined by the reference.
+- **Text selection.** Off in the chrome, on in content, accent-tinted. Our core must offer the same defaults.
+- **Focus rings.** The web engine's keyboard-versus-pointer heuristic decides when the ring shows; our core must make that decision itself.
+- **Materials.** The popup frost is a backdrop blur of the window's own content; blur of what is behind the window needs a compositor protocol on our OS.
+- **Context and app menus.** The reference uses the operating system's native menus. On our OS there is no native menu to use: the drawn menu becomes the context menu too.
+- **Corners.** Continuous corners are part of the look where available; the renderer's support is not known.
+
+## Questions for the owner
+
+1. **Font on our OS:** which open UI and monospace fonts (Inter, Geist, IBM Plex, Noto, or another)?
+2. **Accent:** keep the reference's warm yellow, or choose ours; and may users change it?
+3. **Primary buttons:** the reference makes its primary text button monochrome (inverse) and only its primary icon button accented. Keep that split?
+4. **Motion for popups:** keep menus and tooltips instant, or give them a short fade?
+5. **Select placement:** below the trigger, as the reference, or over it at the selected item, as macOS does?
+6. **Hover changes ink:** text and icon colour change on hover in nearly every control, which our renderer's hover states cannot do today without a view run (gaps.md, addition 6). Ask Rune's owner for it, carry a patch, or accept a view run on hover?
+7. **Continuous corners:** worth a renderer feature (or a request) if Rune lacks them?
+8. **Window chrome on our OS:** design our own frame in this language now, or later with the shell?

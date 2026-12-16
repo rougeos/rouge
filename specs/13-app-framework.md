@@ -1,0 +1,167 @@
+# 13. The app framework
+
+The framework used to build the desktop shell, the apps we ship, and third-party apps. It runs on our OS first and is meant to reach macOS and Windows (D50). Its working name in the repository is `kit` (Q79).
+
+**Status:** direction decided on 2026-12-15 (D57 to D61). The design below is the orchestrator's proposal for meeting those decisions; each part says whether it is decided, proposed or open. Nothing here is built yet beyond the proofs in [02-desktop-environment.md](02-desktop-environment.md), section 10.
+
+## 1. What is decided
+
+- **We own the developer interface; Rune is the renderer underneath (D58).** Three things are built first: a React renderer, a new Rust interface, and a rich component library. Rune is not exposed and can be replaced, or differ by platform, later. The work targets Rune only for now.
+- **Styling is Tiwi-style styled components with Tailwind classes, in TypeScript and in Rust (D57),** with autocomplete and checking inside the class strings.
+- **Node runs the React side, for now (D59).**
+- **The component library's look starts from a reference app's core components (D60).**
+- **Earlier decisions that bind the design:** a React-like experience where data drives the UI (D41) and a SQLite database can drive it directly (D42, [10-reactive-data.md](10-reactive-data.md)); TSX is acceptable, and a Rust macro only where the editor's completion and type checking work inside it (D52); state-of-the-art start-up, memory and speed (D48); agent control, accessibility and rich animation (D51); native text controls and some degree of accessibility on macOS (D53, D56); no GTK (D54).
+- **How the owner expects it to be used (D58):** an app often starts in React, for iteration speed, and more of it moves to Rust over time. A hybrid app, sharing components between the two, should be possible.
+
+## 2. The standing rule
+
+**Nothing specific to the renderer appears in what a developer writes.** Every element, style property, event and component in the React and Rust interfaces is defined by us and documented without reference to Rune. A feature Rune has that we cannot describe in our own terms is not exposed. A conformance suite (section 9) states what any renderer must do. This rule is what keeps D58's "we can change renderer" true.
+
+What the rule means in practice, from the sizing of a second renderer (spec 02, section 10.27):
+
+- Props are defined by what they mean, not by a Rune type.
+- Behaviour is specified by conformance tests against the protocol, not by looking at what Rune does.
+- Tests and agent tools use an inspect protocol of ours, not Rune's inspect socket.
+- An `input` stays abstract: a native text field on macOS is a backend's business and does not appear in the protocol.
+- Our platform's own protocols are not implemented inside Rune's patched forks of other libraries.
+
+## 3. Layers (proposed)
+
+```
+  app code: TSX + Tiwi styling            app code: Rust + styled!
+  components (ours)                       components (ours)
+  ------------------------------          ------------------------------
+  React renderer (reconciler),            Rust component runtime
+  in a Node process                       (in the app's own process)
+            \                                   /
+             operations and events (one protocol)
+            ------------------------------------------
+            core: the retained tree, styles, events,
+            focus, text input state, ids and roles,
+            native components (section 6)
+            ------------------------------------------
+            renderer backend: Rune (now)
+            others possible later (Native Shell on macOS, our own)
+```
+
+- **The core is ours and renderer-neutral.** It holds the tree of elements that both interfaces build, with our style properties and our events. The React proof's host already has this shape (a retained tree built from protocol operations, turned into Rune elements); the work is to separate the tree from the Rune-specific part.
+- **One protocol.** The React renderer sends operations across the Node-API boundary; the Rust interface applies the same operations in process. The proof's protocol (nine operations, eleven events) is the starting point; it gains what the proof lacked (images, rich text, overlays and windows, native components).
+- **A backend** turns the core's tree into the renderer's elements and the renderer's input into the core's events. Only this layer names Rune.
+
+## 4. The React interface (decided in outline; the proof exists)
+
+From the proof in section 10.22 of spec 02, made into a product:
+
+- Real React with a custom reconciler; intrinsic elements `view`, `text`, `input`, `scroll`, `image` and a virtual list; `testID`, `role` and `aria-*` props that become our ids, roles and labels.
+- The app runs in one Node process (D59): the renderer's event loop on the main thread and the app's JavaScript on a worker, so drawing and animation continue while JavaScript is busy. On Linux a small patch to Rune removes the second JavaScript context (section 10); it is the first patch we carry.
+- Vite for development, with React Fast Refresh keeping state (11 to 27 ms per edit in the proof).
+- Styling compiled at build time (section 7); live queries on SQLite as a hook (spec 10).
+- A small runtime seam stays, so another JavaScript runtime can be added later; only Node is built and tested.
+- Known gaps to close: images, rich text, overlays and extra windows, grid layout, the remaining Tailwind families, React DOM-like event semantics where developers expect them, and the extra accessibility group each `view` adds on macOS.
+
+## 5. The Rust interface (proposed; Q78)
+
+Rune's own Rust interface (one state struct for the whole app and a pure view function, with builder methods) is not what we expose: it would tie apps to Rune, it has no component-local state, and a port from React would be a rewrite of the app's state. The proposal:
+
+- **Components are functions that re-run,** as in React: they take props, hold local state, and return elements. The runtime compares the result with the last one and applies operations to the same core tree the React renderer uses.
+- **State lives in small copyable handles** (`let count = use_state(|| 0);`), so there are no dependency lists and handlers can capture state without lifetime trouble. A component re-runs when state it read changes.
+- **Elements are written with builder methods, not a UI macro,** so the Rust language server's completion and checking work everywhere (D52). Styling is the one macro, `styled!` (section 7).
+- **The same names as the React interface** (elements, props, events, components, hooks), so a port from TSX to Rust is close to mechanical, for a person or an agent.
+- **Hot reload** uses the binary patching that Rune's own tooling uses (edits inside functions land in about a second with state kept, section 10.20); what an edit to state or to a `styled!` string does is to be measured.
+
+Why this and not fine-grained signals where components run once: the owner asked for an experience as close to React as possible (D41) and expects code to move from React to Rust (D58); the same model on both sides makes that move cheap. It costs a comparison of element trees on each update, which Rust does quickly. The owner confirms or changes this after a prototype.
+
+## 6. Hybrid apps (proposed; Q77)
+
+- **A Rust component can be placed in a React tree.** The app's Rust components are compiled into the app's host (the native module Node loads) and registered by name; the build generates a typed React component for each, from its Rust props. React passes props and children; the component runs in the core, on the UI thread, with no JavaScript per frame.
+- **This is also how a port proceeds:** a leaf component is rewritten in Rust and the TSX that used it does not change.
+- **The component library follows the same path** (section 8): written first in TSX, with behaviour-heavy primitives in the core; components move to Rust as the Rust interface matures and stay available to React through this mechanism.
+- **React components inside a Rust app** are not planned.
+- **UI-thread code for gestures and scroll-linked effects** (Q74) uses declarative bindings evaluated in the core, as the proof did; a Rust component is the escape hatch.
+
+## 7. Styling (D57; proof running, Q76)
+
+- A component is declared once with its classes and its variants: `tiwi.view` with a template string in TypeScript, `styled!` with ordinary string literals in Rust. Variants become typed props in TypeScript and real enums and methods in Rust.
+- Class strings are resolved when the app is built: to style constants in TypeScript (Tailwind's own engine resolves each class, a table of ours maps the result to our style properties), and to direct calls in Rust (a resolver of ours for the same classes). Nothing parses classes when the app runs. A shared test runs the same classes through both.
+- The vocabulary is Tailwind's where our style properties can express it, plus additions of ours for what Tailwind lacks (springs, enter and exit transitions, shared-element transitions). A class we cannot draw is an error at build time, and should be flagged in the editor.
+- Colours, spacing, type and motion come from one theme, the design tokens of section 8, with light and dark values resolved in the core.
+- **Measured against the reference look** (`kit/design/gaps.md`): of 272 distinct class strings in its generic components, 174 map today, 21 need only a table entry for something the renderer has, 33 need a new feature, and 42 rely on CSS selectors or the cascade and must be re-expressed (as a variant, a paint state or a core primitive). Eleven additions cover 77 of the 98 that do not map; the largest are component states as paint states (open, checked, highlighted, selected), text and icon colour that changes on hover, window-relative and percentage sizes, icon size set by the parent, scroll-element properties, overlay layers, and text-field properties.
+- **Compiler defects found by that check, to fix before components are built:** `100vw` read as 100 px; `inset-x-0` losing its right edge; a bezier with overshoot turned into a spring without bounce; two-part shadows keeping one part; `focus-visible` and `focus-within` both treated as focus. A class the compiler cannot express exactly must be a build error, never a silent approximation.
+
+## 8. The component library (D60)
+
+- **Source of the look:** the reference app's core components and its theme. Taken: the look, and the generic components. Not taken: its name, its code, its product-specific components.
+- **Build order** (from `kit/design/components.md`): row, column, text and icon; button and icon button; tooltip and shortcut hint; text input and text area; switch; the shared popup surface, then popover, menu and select; dialog; then the rest.
+- **First set,** from the reference's inventory: button and icon button, text input and text area, switch, select, menu and dropdown surface, popover, dialog, tooltip, collapsible, text link, banner and card, empty state, keyboard-shortcut hint, file drop zone, image preview. To follow: checkbox, radio, slider, tabs, list and table, scroll area, toast, progress, segmented control, date and time, and the desktop pieces (window frame, sidebar, toolbar).
+- **The design language is written down** in [`kit/design/`](../kit/design/README.md): the character of the look, the tokens (`theme.css`, in Tailwind's theme form, read by both the compiler and the editor extension), each component's anatomy, states and behaviour, the inventory, and the measured gaps. It is a first version for the owner to review in the canvas.
+- **Design tokens** come first: colours in light and dark, type scale, spacing, radii, shadows, blur, durations and easing or spring values.
+- **Where behaviour lives:** focus scopes, popups and their positioning, dismissal, text editing, scrolling and virtualisation are core primitives, so both interfaces and every component get the same behaviour, accessibility and agent interface.
+- **The canvas (8.1)** shows every component in every variant and state, in light and dark; it is how the owner reviews the look, and its snapshots are part of the tests.
+
+### 8.1 The canvas (D61)
+
+A simple host app, built with the framework itself, that displays arbitrary components with fake data and hot reload. It is where prototypes and the design system are reviewed with the owner before full apps are built. Proposed shape:
+
+- **Entries are files next to the code.** A file named `*.canvas.tsx` exports named entries; each entry is a component rendered with fixed props and fake data. An entry can be one control in one state, a grid of every variant, or a whole prototype screen. The canvas finds the files of any folder it is pointed at, so a prototype of an app lives in that app's folder and not in the framework.
+- **The window:** a list of entries grouped by folder, and the stage where the selected entry is shown. Stage controls: light or dark, the stage's size (presets for a small window, a large one, a panel), its background, and scale. Later: controls to change an entry's props by hand.
+- **Fake data:** helpers that give an entry what an app would give it: a throwaway SQLite database filled from a fixture, so live queries work as in an app (spec 10); fake time; delayed and failing requests, so loading and error states can be seen.
+- **Hot reload:** an edit to a component, its styling or an entry shows in place with state kept, as in any app on the framework.
+- **Snapshots:** one command renders every entry to images in light and dark without a visible window. The images are how agents review their own work, how a change is shown to the owner when they are away, and what the tests compare.
+- **Where it runs:** on Linux. The owner views it in a Linux virtual machine on their own computer (D61: it does not need to run on macOS); agents run it headless in the build machines. The canvas therefore comes with one command that starts it in the VM and shows its window on the host's screen, and it must pick up edits made to the source files on the host. A native macOS run comes with the macOS step.
+- **Rust components** appear in the canvas through the hybrid mechanism of section 6, once it exists.
+
+## 9. Tests and conformance
+
+- A conformance suite drives a small set of apps through the protocol and checks the tree, the accessibility tree and screenshots. Any renderer backend must pass it.
+- The two class resolvers are compared on one list of classes.
+- Each component has checks for keyboard use and for its accessibility roles and actions.
+- Measurements from the proofs (memory, start-up, a one-row change, typing) are kept as tracked benchmarks.
+- A second, partial renderer exists on branch `spike/own-host` (spec 02, section 10.27). It is the fallback's starting point and a check that the protocol does not assume Rune: the React demo ran on it unchanged.
+
+## 10. Rune as a dependency
+
+- Pinned by commit. Rune has no releases; we move the pin deliberately.
+- Patches we carry are kept as patch files with a note each, applied at build. Known needs: the Linux threading change (7 lines, measured in section 10.24); on macOS, the order of hosted native views in the accessibility tree, positions in virtual lists, and bounce scrolling that matches AppKit (section 10.23).
+- Found on macOS with a visible window (spec 02, section 10.28), each to be fixed in Rune or worked around in our backend before the framework is offered on macOS:
+  - text: Japanese input commits nothing; Return adds no line break in a multi-line field; word and line movement is wrong with a selection; press-and-hold accents repeat the letter; the right-click menu lacks the system's items; undo in a hosted AppKit field;
+  - accessibility: the slider's role and its value set from outside; a virtual list that traps VoiceOver on its first row; hosted AppKit controls read without a name; Tab not moving focus when Full Keyboard Access is off; activating a checkbox through VoiceOver in the React layer (ours);
+  - scrolling: coasting 1.6 times as far as AppKit, and no end bounce that matches it.
+- Whether to ask Rune's owner for these changes is the owner's call; we cannot contribute them.
+
+## 11. Repository layout (proposed)
+
+```
+kit/
+  crates/core           the retained tree, protocol, styles, events
+  crates/backend-rune   the Rune backend
+  crates/node-host      the native module Node loads
+  crates/kit            the Rust interface
+  crates/kit-macros     styled!
+  packages/react        the React renderer
+  packages/style        the Tiwi-style runtime and the build-time compiler
+  packages/components   the component library
+  packages/live-query   SQLite live queries
+  apps/canvas           the canvas (section 8.1)
+  design/               tokens and the design language
+  tests/                conformance, resolver parity, benchmarks
+  patches/rune/         patches we carry
+```
+
+In the OS image the framework is a BuildStream element like everything else of ours.
+
+## 12. Order of work
+
+1. **Skeleton:** the proof's code moved into this layout, the core separated from the Rune backend, the demo running on it, headless checks in place.
+2. **Design language:** tokens and the component inventory written down from the reference.
+3. **Styling:** the Tiwi form in TypeScript, from the running proof.
+4. **The canvas (D61),** shown to the owner from a Linux VM and run headless by agents, with the demo's pieces as its first entries.
+5. **Components:** the first set, reviewed with the owner in the canvas.
+6. **The Rust interface:** a prototype of section 5 with `styled!`, then the owner's confirmation.
+7. **Hybrid:** a Rust component in a React tree.
+8. **macOS:** the build, native text fields, the accessibility and scrolling work of section 10.
+9. **What the proof lacked:** overlays and windows, images, rich text.
+
+## 13. Open
+
+- Q78: the Rust interface's model. Q77: hybrid apps. Q79: the name. Q76: how D57 is met in detail. Q74: UI-thread code. Q72: a different renderer on macOS.
+- Not designed: packaging an app (a Node app as a Flatpak, spec 03), the debugger and developer tools, internationalisation of the component library, and how the shell itself is written (in this framework's Rust interface is the expectation; not decided).

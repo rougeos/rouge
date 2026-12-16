@@ -462,6 +462,32 @@ In these two tests no registry is used, and B carries the same kernel as A (the 
 
 Not tested: an update that boots and then fails later, and a hang in the firmware or the boot loader.
 
+### 10.1 An update back to an image the machine ran before (Q139)
+
+**The defect.** Found on the lab desktop on 2026-12-15 with bootc 1.17.6: a machine that had run A, then B, then C refused an image with A's content:
+
+```
+error: Switching: Composefs Switching: Performing Upgrade Operation: Writing composefs state: Failed to create symlink for /var: File exists (os error 17)
+```
+
+For users this is a release that reverts to an earlier one: every machine that ran the earlier one would refuse it.
+
+**The cause, in bootc 1.17.6's source.** Each deployment has a folder `/sysroot/state/deploy/<composefs digest>`, made by `write_composefs_state()` (`crates/lib/src/bootc_composefs/state.rs`, lines 266 to 280), which fails if the folder already holds the `var` link. When C's staged deployment is finalized at shutdown, `finalize.rs` (line 223) runs the garbage collection with `prune_repo: false`: it removes A's boot entry and UKI, but returns before the part that removes folders no boot entry refers to (`gc.rs`, line 591; the removal is at lines 595 to 651). The next collection that prunes runs only at the end of the next update (`update.rs`, line 519), after that update has written its own state. So A's folder stays until the next update, and if that update has A's digest, it collides. `validate_update()` (`update.rs`, line 243) does remove the folder of the target digest, but it runs only when the image's config is still in the composefs repository; an image with A's files under another manifest (a rebuild, or a re-release) skips it and goes straight to `do_upgrade()`. bootc's `main` on 2026-12-15 has no change to this, and no upstream issue was found.
+
+**The test.** `os/tests/updates.py` S tests, run by `updates.yml`: from a fresh install of A, `bootc switch` to each image in turn through the registry, with a restart after each, recording the folders under `state/deploy` and the role bootc gives each. `a2` is A with one more label in its config (`make-variant.py --label`): the same layers and composefs digest, another manifest, as the hardware case had.
+
+- `ABCA` (A, `ours`, `kernel`, `a2`): the case found on hardware.
+- `ABCA-same-manifest` (A, `ours`, `kernel`, `a`): the same with A's own manifest.
+- `ABA` (A, `ours`, then `a2` and `a`, observed only): back to A while A is still the rollback.
+
+Without the fix (updates run [49637830748](https://github.com/rougeos/rouge/actions/runs/49637830748), against main's base run 49601279447): after the restart into C, `state/deploy` holds `ours` (rollback), `kernel` (booted) and A's folder, which no deployment refers to; the switch to `a2` fails with the error above, exactly as on hardware. With A's own manifest the switch works (`validate_update()` removes the folder). `ABA` is refused both ways, with "Target image has the same fs-verity digest as the existing Some(Rollback) deployment"; going back there is `bootc rollback` (as above). After every update the deployment that drops out leaves its folder until the next update: this is not specific to A.
+
+**The fix as built.** bootc is our own element (`rouge/bootc.bst`), so it carries one patch (`os/files/bootc/patches/0001-composefs-remove-stale-state-dir.patch`), applied before the build with freedesktop-sdk's `patch`: in `do_upgrade()`, just before the state is written, once no live deployment (booted, staged, rollback, pinned; a staged one not yet finalized included, as it is in bootc's own list) has the new digest, a folder of that digest under `state/deploy` is removed, as `validate_update()` already does. Nothing else is touched: other leftovers stay until bootc's own collection removes them at the end of the update. If the removal is interrupted, what remains is still a folder of no deployment, with no boot entry pointing to it, and the next attempt removes it again. Drop the patch when bootc fixes this upstream; a report for upstream is drafted for the owner to file.
+
+With the fix (base run [49638333523](https://github.com/rougeos/rouge/actions/runs/49638333523), the update tests in it): all three sequences pass, and the M and F tests still pass. In `ABCA`, after the restart into C, A's folder is again left over ("UNREFERENCED"), the switch to `a2` now stages, and the machine restarts into A's digest. `ABA` is refused as before. The S tests run in every `base` build, through `updates.yml`.
+
+**Not covered by the fix.** A deployment that drops out still leaves its folder until the next update (bootc's own collection removes it then, or this patch does if that update has its digest); machines that already hold such a folder from before the fix are covered, since the patch acts on whatever folder is there when the update is staged. Removing the folder when bootc drops the deployment (the collection at finalization) was not done: that code runs at shutdown for every update, and moving the state removal ahead of its `prune_repo` check changes what every collection without pruning does, which is more than this defect needs.
+
 ## 11. Bit for bit
 
 `repro.yml` builds our elements and both images twice, on two fresh `ubuntu-24.04` runners, with fdsdk's elements from the public cache and none of ours cached. It checks first that the two builds computed the same cache keys. For every element it then compares a per-file listing (type, mode, size, SHA-256, and for image layers the times), and the OCI index, manifest, config and layer digests. diffoscope explains any differing file. Since week three it builds our kernel and its relink kit too (`kernel=rouge`, the default), and then seals the test image of each build with one set of test keys made in the comparison job, and compares the two `seal-summary.txt` files.

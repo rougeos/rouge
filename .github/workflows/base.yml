@@ -10,9 +10,10 @@ name: base
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
   # that every branch can restore from; base/week5 is this week's work;
-  # base/layers is the image layers' work (spec 29).
+  # base/layers is the image layers' work (spec 29); base/updates-revert is
+  # the fix for an update back to an earlier image (spec 08 section 10.1).
   push:
-    branches: [main, base/week3, base/week4, base/week5, base/layers, base/nvidia]
+    branches: [main, base/week3, base/week4, base/week5, base/layers, base/updates-revert, base/nvidia]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never

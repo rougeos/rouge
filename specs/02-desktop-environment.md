@@ -819,6 +819,7 @@ Criteria this adds to the comparison in Q4:
 | No GTK (D54) | The framework does not depend on GTK; rendering on our platform is chosen for speed |
 | Our platform's own pieces (D55) | On our OS a candidate is not credited for inheriting GTK's controls or accessibility, nor marked down for lacking them, if it lets us build them |
 | Accessibility on macOS (D56) | Assistive technologies on macOS can find and operate the app's interface to some degree; a candidate that leaves macOS apps invisible to them is out |
+| Styling (D57) | Styled components declared once with Tailwind classes and typed variants, in the manner of Tiwi, in TypeScript and in Rust; autocomplete and checking work inside the class strings |
 
 The proofs in 10.3 to 10.7 were judged without these criteria and need re-reading against them. The proofs started on 2026-12-14 (GTK 4 from Rust, React on GTK 4, Native Shell, Day) were told of them while running.
 
@@ -1319,6 +1320,102 @@ The first-frame points differ: Rune's is its first encoded frame, Native Shell's
 **What this changes.** On macOS Native Shell is ahead of Rune on the two requirements the owner has called necessary: its text fields are native without a hosting layer and sit correctly in the accessibility tree, its tree has no reading-order problem, its bounce already matches AppKit's, and its gaps can be fixed upstream. Rune is ahead on start-up CPU and has a scroll-to-visible action. Neither has been heard through VoiceOver. On Linux the position of 10.18 stands: Native Shell needs a new backend without GTK (D54), and its TypeScript runs on an embedded engine without Node's APIs, where 10.22 and 10.24 showed real React on Node, Bun or QuickJS-ng on Rune.
 
 **Left outside the project folder by the macOS runs:** Rune writes a Metal pipeline cache to a `rune` folder in the home Library's cache folder (1.9 MB); the Rune job did not report it. Everything else is under the gitignored `build/macos-nsh/` (3.5 GB) and `build/macos-rune/` (9.3 GB).
+
+### 10.26 React on Native Shell (2026-12-15)
+
+On branch `spike/react-nsh`, in `desktop/react-nsh-spike/`. A time-boxed proof of whether unmodified React can drive Native Shell 0.9.0, asked for by the owner when neither remaining candidate met every requirement. Built in the Linux build machine on Native Shell's GTK backend; the JavaScript layer is the same on every platform.
+
+**Result: it works, and the reconciler is the easy part.** React 19.3 with `react-reconciler`, unmodified and without polyfills, runs on Native Shell's embedded QuickJS engine and drives its renderer through `nsh:rt`, the internal module its compiled JSX calls. Native Shell was not patched. The host config is about 250 lines (about 400 with two bridges).
+
+- **Verified by running** (headless and on GTK through the accessibility tree, with screenshots): a counter; a controlled text field with no character lost in 200 typed at full speed; a keyed list with add, remove, reverse, rotate and a one-row change; a tab switch; Native Shell's Tailwind `class` on every element; Native Shell's own virtualised list holding 10,000 rows rendered by React; one of its Rust base components inside the React tree.
+- **Two gaps in `nsh:rt`:** no way to remove a node and none to set a text node's text. Both were worked around (a text change then costs 6 operations where Native Shell's own code sends 1). A 41-line patch to Native Shell adds both and brings the count to 1; it is kept as a patch file and was run headless only.
+- **Cost against Native Shell's own signals** (headless trace, three interleaved rounds):
+
+| | Signals | React |
+| --- | --- | --- |
+| One-row change in 1,000 rows, JavaScript time | 0.07 to 0.10 ms | 2.4 to 2.8 ms |
+| Mounting 1,000 rows, JavaScript time | about 1.5 ms | 10 to 12 ms |
+| Native commit for that mount | about 5 ms | about 5 ms |
+| Bundle | 3 KB | 146 KB |
+| Memory (PSS), idle / 1,000 rows | 86 / 90 MB (GTK backend) | 89 / 100 MB |
+
+- **What does not come along yet:** hot update reloads but loses React state (Fast Refresh needs per-module bundling, the refresh transform and a hook, none of which exist); React children inside Native Shell's components, and so navigation and windows; error boundaries across the two systems. Animation classes pass through.
+- **The hard part is Native Shell's reactive ownership,** not the reconciler: effects belong to whichever owner is current, and apps cannot reach `createRoot` or `runWithOwner`. Two bugs in the proof came from this (a leak of about 700 nodes per mount and unmount of 1,000 rows on one route; a list that stopped updating).
+- **Dependence on internals:** `nsh:rt` is not meant for apps, but Native Shell's compatibility rule freezes every function a compiler ever emitted, since shipped bundles call them. The bridges ride on less protected behaviour.
+- **From our React-on-Rune layer,** the reconciler's structure and the hooks carry over. The patch protocol, the Rust host, the Tailwind transform and the controlled-input sequencing are not needed on Native Shell.
+- **The agent's estimate** to a React layer for app developers on Native Shell: 4 to 7 weeks for one engineer.
+
+**What it does not change.** React here still runs on the embedded engine, with no Node APIs (D44), and Native Shell still has no Linux backend without GTK (D54). It removes one objection to Native Shell (signals in place of React, D41) and shows that our React layer can sit on a second renderer, which bears on Q75.
+
+### 10.27 A second renderer for our protocol, on shared libraries (2026-12-15)
+
+On branch `spike/own-host`, in `desktop/own-host-spike/`. A sizing proof for Q75: what our own renderer would cost, should Rune become a problem (D58). A second host for the React layer's protocol was written on winit, Taffy, Parley, Vello (with its CPU renderer) and AccessKit, with the same Node-API surface, so the React demo of 10.22 runs on it with nothing changed on the JavaScript side. It was cut short after the owner chose Rune; about three hours of building went into it.
+
+**How far it got.** 3,835 lines of Rust. The first milestone (boxes, text, layout, press and hover, light and dark) was completed and checked: the Basics screen is close to pixel-identical to the Rune host's, 30 clicks counted 30, and 200 characters typed fast lost none. The task list, the 10,000-row list, the text screen and the motion screen render, but were not exercised. Not run at all: the GPU path, the accessibility tree, an input method, scrolling, focus movement, animation.
+
+**Design finding: write it on the primitive libraries, not on Masonry.** Masonry's widgets each lay out their own children, which breaks flex layout across widgets (one layout tree for the window is needed); its paint pass has no group opacity, filters or backdrop; it has no animation; and its window driver is GPU only. What it would save comes mostly from Parley and AccessKit anyway.
+
+**Against the Rune host** (two interleaved rounds, Node, CPU painter; first round / second round):
+
+| | Own host | Rune host |
+| --- | --- | --- |
+| Memory, one app at 800x600 | 102 / 103 MB | 141 / 142 MB |
+| Each further app | 51 / 51 MB | 72 / 73 MB |
+| CPU to React's first frame, minimum | 100 / 80 ms | 117 / 95 ms |
+| One-row change in 1,000 rows | 10.6 / 5.9 ms | 10.7 / 4.4 ms |
+| Task toggle | 8.3 / 4.2 ms | 2.8 / 1.5 ms |
+| Click to new pixels, median | 22.6 / 11.5 ms | 3.9 / 2.9 ms |
+| Idle | 0% CPU, 2 wake-ups a second | 0% CPU, 4 wake-ups a second |
+| Native module | 18 MB | 40 MB |
+
+The own host is lighter and starts no slower. It is slower on interaction because any change re-lays out and repaints the whole window; Rune has damage tracking and incremental layout, which is part of what the long tail buys.
+
+**The agent's estimates** (estimates, not measurements): a renderer at Rune's level is about 6 to 9 engineer-months for Linux only, and 15 to 24 for Linux, macOS and Windows. The toolkit layer would grow from about 2,300 lines to 30,000 to 60,000. On our own OS only (one compositor, which we write; one graphics stack; one input-method protocol; one accessibility bus) the long tail is about 40% of the cross-platform one.
+
+**What Rune's carried patches are for,** from reading them: about 10,500 added lines against winit (about 6,300 for macOS and Windows windows, keyboard and input methods; 2,200 for Wayland; 1,160 for X11); about 7,700 against the GPU hardware layer (mostly Direct3D 12 and Vulkan memory, swapchains and device loss); about 5,000 against the text shaper (speed); about 14,000 against AccessKit's platform adapters. Most of it serves macOS and Windows.
+
+**What would make leaving Rune hard,** and so must stay out of our interface (now rules in [13-app-framework.md](13-app-framework.md)): props defined by Rune's types and not by what they mean; behaviour tested only by looking at Rune; agent and test tools tied to Rune's inspect socket (we need our own small inspect protocol); our platform protocols living in Rune's patched winit or AccessKit; the macOS native text field leaking into the protocol; apps that only perform at Rune's speed.
+
+### 10.28 macOS with a visible window: VoiceOver, real input, measured scrolling (2026-12-15)
+
+On branch `spike/macos-vm-tests`, in `desktop/macos-vm-tests/`. The tests that 10.23 and 10.25 could not run on the owner's Mac, run in a macOS 27 virtual machine the owner offered: windows shown, keyboard, mouse and scroll events sent through the system, the accessibility tree read from another process, VoiceOver switched on and its spoken text read from its caption panel. Five apps were compared: Rune's drawn controls, Rune with hosted AppKit controls, our React demo on Rune, Native Shell, and a plain AppKit window. Nothing in Rune or Native Shell was changed. The VM's graphics device is paravirtual, so frame rates compare the frameworks with each other only.
+
+**Text (D53): Native Shell is clearly ahead; Rune's own text field has defects on macOS.**
+
+- Native Shell's fields behaved like AppKit's in every editing key, undo included; they have the full system right-click menu (Look Up, Translate, Spelling, Services), Japanese input and secure input.
+- Rune's drawn field, which the React layer uses: Japanese input commits nothing; Return inserts no line break in the multi-line field; Command-Right and Option-Left are wrong when text is selected; press-and-hold types repeated letters before the accent; the right-click menu has only Cut, Copy and Paste. Pinyin works, with the candidate window under the caret.
+- An AppKit field hosted in Rune is correct except that Command-Z does nothing, and Japanese input came out garbled.
+- **Correction to 10.23:** hosted fields rotate with a transform, and popovers and blur draw over them. The earlier in-process finding (rotation ignored, a cut-out under popovers) did not reproduce with a visible window.
+
+**Accessibility (D56): mixed, with gaps on both sides.**
+
+| | Rune / React on Rune | Native Shell |
+| --- | --- | --- |
+| Tree for an outside client | Complete on the first query, about 0.3 s after launch | Real roles, visual order |
+| VoiceOver reading | Tabs with position ("Tasks, tab, 2 of 8"); buttons and switches correct; slider read as "circular slider" | Reads like a native app |
+| Value-change notifications to an outside observer | Delivered | None delivered |
+| Setting a value from outside | Slider: accepted but ignored | Slider: not settable; a field's new text does not reach the app's state |
+| Large virtual list | Rune's own list traps VoiceOver on the first row; the React layer's list let VoiceOver reach unmounted rows | VoiceOver stops at row 76 of 10,000 |
+| Hosted AppKit controls in Rune | Read as "(none)" | not applicable |
+| Other | Tab does not move focus when Full Keyboard Access is off; in the React demo, VoiceOver's activate did not toggle a checkbox | Tab moves focus even with Full Keyboard Access off |
+
+**Scrolling, measured** (the same synthetic trackpad gestures, three runs each):
+
+| Gesture | AppKit | Native Shell | Rune as shipped | Rune with its bounce on |
+| --- | --- | --- | --- | --- |
+| Drag past the top: overshoot / settle | 17 pt / 0.26 s | 12 pt / 0.30 s | hard stop | 92 pt / 0.61 s |
+| Flick into the top: overshoot / settle | 94 pt / 0.67 s | 95 pt / 0.68 s | dead stop | 238 pt / 2.37 s |
+| Flick mid-list: coast distance / time | 643 pt / 0.73 s | 686 pt / 0.77 s | 1,049 pt / 1.39 s | 1,069 pt / 1.39 s |
+
+Native Shell matches AppKit closely. Rune coasts about 1.6 times as far, either stops dead at an end or, with its bounce on, overshoots 2.5 times as far and takes 3.5 times as long to settle. A wheel notch moves 10 pt at once in AppKit and Native Shell, and 40 pt animated over 0.4 s in Rune.
+
+**Frame rates and CPU** (paravirtual graphics): both hold about 60 frames a second for animation with blur. Rune uses 5 to 9% CPU in the app; Native Shell 2 to 3% in the app and 8 to 12% in the window server. Idle: Rune 0%, Native Shell 1.0 to 1.4%. Native Shell scrolls its list at 46 to 58 frames a second. 200 fields on one screen during a flick: 250 ms of CPU for hosted fields in Rune, 160 ms for Native Shell, 140 ms for Rune's drawn fields.
+
+**Hot reload on macOS:** the React layer's works. Native Shell's development server rebuilt each edit in 7 to 16 ms but the running window never showed the change; a follow-up check was not run.
+
+**Not checked:** dictation (no voice input), Writing Tools (appeared nowhere, the reference included), Pinyin in AppKit-based fields (an automation limit), a real trackpad, real GPUs, editing keys in a hosted `NSTextView`.
+
+**What it means for D58.** Rune is the renderer we build on, and on macOS it does not yet meet D53 with its own text field and has specific accessibility defects. Each is a defined piece of work: either fixed in Rune (a request to its owner or a patch we carry) or avoided by hosting AppKit text fields, which the backend can do without the protocol knowing. The list is in [13-app-framework.md](13-app-framework.md), section 10. Native Shell remains the stronger macOS renderer today, which keeps Q72 open.
 
 ## 11. Native dependencies
 
