@@ -16,6 +16,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p .",
+    "test": "npm test --workspaces --if-present",
     "test:style": "npm test -w @rouge-kit/style",
     "test:canvas": "npm test -w @rouge-kit/canvas"
   },
