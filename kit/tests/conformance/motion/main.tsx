@@ -1,6 +1,6 @@
 // The motion fixture for the conformance suite (tests/conformance/run.py, group `motion`).
 // Each button changes state from app code; the checks sample what is drawn frame by frame
-// through the inspect interface (`drawn`, `clock`) and compare it with what the classes ask for.
+// through the inspect interface (`drawn`) and compare it with what the classes ask for.
 import { render, VirtualList } from "@rouge-kit/react";
 import { useState, type ReactNode } from "react";
 
@@ -52,6 +52,16 @@ function App() {
       <Row><view testID="swatch" className="size-4 bg-swatch transition duration-300" /></Row>
       {/* Enters and exits: a popup that fades and scales, on the default curves. */}
       <Row>{open && <view testID="popup" className="w-20 h-6 rounded bg-blue-500 enter-scale exit-fade" />}</Row>
+      {/* An exit on the design's ease-in curve, which only an entrance or an exit can draw. */}
+      <Row>{open && <view testID="ease-in-exit" className="w-20 h-6 rounded bg-blue-500 transition duration-200 ease-in exit-fade" />}</Row>
+      {/* Pressed controls: a colour change on press, no motion of their own, and the same with a
+          transition. Pressing changes app state, as a real control does. Neither may move. */}
+      <Row>
+        <view testID="press-plain" role="button" aria-label="press-plain" onPress={() => setCount((c) => c + 1)}
+          className="h-6 w-24 rounded bg-blue-300 active:bg-blue-700" />
+        <view testID="press-transition" role="button" aria-label="press-transition" onPress={() => setCount((c) => c + 1)}
+          className="h-6 w-24 rounded bg-blue-300 active:bg-blue-700 transition duration-150 ease-out" />
+      </Row>
       {/* Present from the first frame, with an entrance: the app's first render lands at once. */}
       <Row><view testID="at-start" className="w-20 h-4 rounded bg-blue-500 enter-fade" /></Row>
       {/* Added later, with no entrance: appears whole. */}

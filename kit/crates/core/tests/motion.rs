@@ -31,8 +31,26 @@ fn a_transition_class_moves_its_changes_on_its_curve() {
     let s = style(json!({"motion": {"d": 0.55, "b": 0.45}}));
     assert_eq!(plan(&Props::default(), &s, None).change, Some(Curve::Spring { duration: 0.55, bounce: 0.45 }));
     // Too short to see is raised to the shortest motion.
-    let s = style(json!({"motion": {"d": 0.0, "b": 0}}));
+    let s = style(json!({"motion": {"d": 0.01, "b": 0}}));
     assert_eq!(plan(&Props::default(), &s, None).change.unwrap().duration(), theme::MIN_MOTION_DURATION);
+    // `transition-none` (duration zero) asks for no motion.
+    let s = style(json!({"motion": {"d": 0, "b": 0}}));
+    assert_eq!(plan(&Props::default(), &s, None), Plan::default());
+}
+
+#[test]
+fn an_ease_in_curve_times_the_entrance_and_exit_alone() {
+    // `transition duration-120 ease-in exit-fade`: no spring draws ease-in, so the compiler
+    // gives it as a presence curve; the element's other changes land at once.
+    let s = style(json!({"exit": "fade", "presence": {"d": 0.12, "e": [0.4, 0, 1, 1]}}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.change, None);
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE }));
+    // It wins over the element's own spring for the entrance and exit.
+    let s = style(json!({"enter": "scale", "motion": {"d": 0.3, "b": 0}, "presence": {"d": 0.2, "e": [0, 0, 1, 1]}}));
+    let p = plan(&Props::default(), &s, None);
+    assert_eq!(p.change, Some(Curve::Spring { duration: 0.3, bounce: 0.0 }));
+    assert_eq!(p.enter.unwrap().curve, Curve::Ease { duration: 0.2, bezier: [0.0, 0.0, 1.0, 1.0] });
 }
 
 #[test]

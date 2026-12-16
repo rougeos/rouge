@@ -332,6 +332,20 @@ export function springForEase(e) {
   return { bounce: bounceForOvershoot(bezierPeak(x1, y1, x2, y2) - 1) };
 }
 
+/**
+ * A CSS timing function as the four control points of a cubic Bézier, or null (steps). Enter
+ * and exit transitions are drawn as tweens, so any such curve plays exactly there, including
+ * the ones no spring draws (ease-in, linear).
+ */
+export function bezierForEase(e) {
+  const t = e.trim();
+  if (t === "linear") return [0, 0, 1, 1];
+  const m = t.match(/^cubic-bezier\(([^)]*)\)$/);
+  if (!m) return null;
+  const p = m[1].split(",").map((x) => parseFloat(x));
+  return p.length === 4 && p.every(Number.isFinite) ? p : null;
+}
+
 // ------------------------------------------------------------------ declarations -> our properties
 
 const r = (o) => ({ ok: o });
@@ -870,7 +884,11 @@ export async function createResolver({ cssFile, css } = {}) {
         const sp = ease ? springForEase(ease.v) : { bounce: 0 };
         // Name the class that chose the curve (ease-in), not the one that applies it (transition).
         const easeCls = items.find((i) => i.decls.some(([p]) => p === "--tw-ease"))?.cls ?? ease?.cls;
-        if (sp.no) err(easeCls, `not supported: ${sp.no}`);
+        // A curve no spring draws (ease-in, linear) is drawn exactly on an entrance or an exit,
+        // which are tweens: on an element with enter-* or exit-*, it times those alone.
+        const bez = sp.no && (part.enter || part.exit) ? bezierForEase(ease.v) : null;
+        if (bez) part.presence = { d: dur ?? 0.15, e: bez };
+        else if (sp.no) err(easeCls, `not supported: ${sp.no}${part.enter || part.exit ? "" : " (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly)"}`);
         else part.motion = { d: dur ?? 0.15, b: sp.bounce };
       }
       if (pos === "abs") {

@@ -320,3 +320,8 @@ ps-2
 px-
 bg-nope-500
 nonsense
+transition ease-in exit-fade
+transition duration-120 ease-in exit-fade
+transition ease-linear enter-fade
+transition duration-150 ease-in enter-scale exit-fade
+transition ease-in hover:bg-red-500

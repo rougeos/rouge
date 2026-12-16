@@ -341,58 +341,116 @@ def t_motion():
         ins.call("appearance", dark=False)
         ins.idle(5)
 
-        s = run(lambda: a.action("toggle"), ["tween", "spring", "plain", "fader", "follower"])
-        tw, sp, pl = series(s, "tween", w), series(s, "spring", w), series(s, "plain", w)
-        # The sibling the tween pushes moves with it, instead of jumping to where it ends up.
-        fx = series(s, "follower", lambda d: d["bounds"][0])
-        x1 = fx[-1][1]
-        gap = x1 - tw[-1][1]  # the follower's x minus the tween's width, at rest
-        check("motion.sibling-follows", len(between(fx, x1 - 200, x1)) >= 2
-              and all(abs(f[1] - (t[1] + gap)) < 1.5 for f, t in zip(fx, tw)),
-              {"follower_x": fx[:10] + fx[-1:]})
-        mids = between(tw, 40, 240)
-        check("motion.transition", len(mids) >= 2 and all(b >= a_ - 0.01 for a_, b in zip(mids, mids[1:])) and tw[-1][1] == 240,
-              {"tween_width": tw[:12] + tw[-1:]})
-        check("motion.spring", len(between(sp, 40, 240)) >= 2 and sp[-1][1] == 240, {"spring_width": sp[:12] + sp[-1:]})
-        check("motion.none-asked-lands-at-once", not between(pl, 40, 240) and pl[-1][1] == 240, {"plain_width": pl[:4] + pl[-1:]})
-        op, sc = series(s, "fader", lambda d: d["opacity"]), series(s, "fader", lambda d: d["scale"])
-        check("motion.paint", len(between(op, 0.2, 1.0)) >= 2 and len(between(sc, 1.0, 1.1)) >= 2 and op[-1][1] == 0.2 and sc[-1][1] == 1.1,
-              {"opacity": op[:10] + op[-1:], "scale": sc[:10] + sc[-1:]})
+        # Sampling is timed by this script, so a busy machine can leave a gap of a hundred
+        # milliseconds between samples and miss a short motion. A scenario whose checks fail
+        # with such a gap in its first 300 ms is played again (up to three times); a failure
+        # with dense samples is reported at once.
+        def dense(samples):
+            ts = [t for t, _ in samples if t != "end" and t <= 300]
+            return len(ts) > 2 and max(b - a_ for a_, b in zip(ts, ts[1:])) < 50
+
+        def tried(scenario, tries=3):
+            for i in range(tries):
+                results, sampled = scenario()
+                if all(ok for _, ok, _ in results) or i == tries - 1 or all(dense(s) for s in sampled):
+                    break
+            for name, ok, seen in results:
+                check(name, ok, dict(seen, attempts=i + 1))
+
+        state = {"wide": False, "open": False}
+
+        def toggled():
+            if state["wide"]:
+                a.action("toggle")
+                ins.idle(5)
+            s = run(lambda: a.action("toggle"), ["tween", "spring", "plain", "fader", "follower"])
+            state["wide"] = True
+            tw, sp, pl = series(s, "tween", w), series(s, "spring", w), series(s, "plain", w)
+            # The sibling the tween pushes moves with it, instead of jumping to where it ends up.
+            fx = series(s, "follower", lambda d: d["bounds"][0])
+            x1 = fx[-1][1]
+            gap = x1 - tw[-1][1]  # the follower's x minus the tween's width, at rest
+            mids = between(tw, 40, 240)
+            op, sc = series(s, "fader", lambda d: d["opacity"]), series(s, "fader", lambda d: d["scale"])
+            return [
+                ("motion.sibling-follows", len(between(fx, x1 - 200, x1)) >= 2 and all(abs(f[1] - (t[1] + gap)) < 1.5 for f, t in zip(fx, tw)),
+                 {"follower_x": fx[:10] + fx[-1:]}),
+                ("motion.transition", len(mids) >= 2 and all(b >= a_ - 0.01 for a_, b in zip(mids, mids[1:])) and tw[-1][1] == 240,
+                 {"tween_width": tw[:12] + tw[-1:]}),
+                ("motion.spring", len(between(sp, 40, 240)) >= 2 and sp[-1][1] == 240, {"spring_width": sp[:12] + sp[-1:]}),
+                ("motion.none-asked-lands-at-once", not between(pl, 40, 240) and pl[-1][1] == 240, {"plain_width": pl[:4] + pl[-1:]}),
+                ("motion.paint", len(between(op, 0.2, 1.0)) >= 2 and len(between(sc, 1.0, 1.1)) >= 2 and op[-1][1] == 0.2 and sc[-1][1] == 1.1,
+                 {"opacity": op[:10] + op[-1:], "scale": sc[:10] + sc[-1:]}),
+            ], [s]
+        tried(toggled)
 
         # A spring that gets a new target mid-flight keeps going from where it is (and with its
         # velocity) instead of jumping to either end.
-        a.action("toggle")  # back to narrow
-        time.sleep(0.12)
-        before = w(drawn("spring")["spring"])
-        s = run(lambda: a.action("toggle"), ["spring"])  # wide again, mid-flight
-        sp = series(s, "spring", w)
-        # The press takes a moment to land, so `before` is context only. Kept velocity shows as
-        # the width going on shrinking for a while after the new (wider) target lands, then
-        # turning; a jump or a restart would show as a sample at either end or a step of half
-        # the travel. (Samples are timed by the test, not by frames, so speeds are too noisy.)
-        # The first 250 ms after the press, where the turn happens (a stall in a loaded machine
-        # later on would read as a step).
-        mid = [x for t, x in sp[:-1] if t < 250]
-        steps = [abs(b - a_) for a_, b in zip(mid, mid[1:])]
-        check("motion.retarget", 40 < before < 240 and mid and mid[0] not in (40.0, 240.0) and min(mid) < mid[0]
-              and max(steps, default=0) < 100 and sp[-1][1] == 240,
-              {"before": round(before, 1), "after": sp[:8] + sp[-1:], "largest_step": round(max(steps, default=0), 1)})
+        def retargeted():
+            if not state["wide"]:
+                a.action("toggle")
+                ins.idle(5)
+            a.action("toggle")  # back to narrow
+            time.sleep(0.12)
+            before = w(drawn("spring")["spring"])
+            s = run(lambda: a.action("toggle"), ["spring"])  # wide again, mid-flight
+            state["wide"] = True
+            sp = series(s, "spring", w)
+            # The press takes a moment to land, so `before` is context only. Kept velocity shows
+            # as the width going on shrinking for a while after the new (wider) target lands,
+            # then turning; a jump or a restart would show as a sample at either end or a step
+            # of half the travel. Only the first 250 ms count, where the turn happens.
+            mid = [x for t, x in sp[:-1] if t < 250]
+            steps = [abs(b - a_) for a_, b in zip(mid, mid[1:])]
+            return [("motion.retarget", bool(mid) and 40 < before < 240 and mid[0] not in (40.0, 240.0) and min(mid) < mid[0]
+                     and max(steps, default=0) < 100 and sp[-1][1] == 240,
+                     {"before": round(before, 1), "after": sp[:8] + sp[-1:], "largest_step": round(max(steps, default=0), 1)})], [s]
+        tried(retargeted)
 
         # A change made by a timer, with no input in the window when it lands.
-        s = run(lambda: a.action("timer"), ["timed"], span=0.9)
-        tm = series(s, "timed", w)
-        check("motion.from-a-timer", len(between(tm, 40, 240)) >= 2 and tm[-1][1] == 240, {"timed_width": [x for x in tm if x[1] not in (40.0,)][:10]})
+        def timed():
+            s = run(lambda: a.action("timer"), ["timed"], span=0.9)
+            tm = series(s, "timed", w)
+            lo, hi = sorted([tm[0][1], tm[-1][1]])
+            after = [(t - 300, d) for t, d in s if t != "end" and t >= 300]
+            return [("motion.from-a-timer", len(between(tm, lo, hi)) >= 2 and (lo, hi) == (40.0, 240.0),
+                     {"timed_width": [x for x in tm if x[1] not in (lo, hi)][:10] + tm[-1:]})], [after]
+        tried(timed)
 
-        # Enter and exit: the popup scales and fades in, then fades out and is removed.
-        s = run(lambda: a.action("open"), ["popup"], span=0.5)
-        op, sc = series(s, "popup", lambda d: d["opacity"]), series(s, "popup", lambda d: d["scale"])
-        check("motion.enter", len(between(op, 0, 1)) >= 2 and len(between(sc, 0.9, 1.0)) >= 1 and op[-1][1] == 1,
-              {"opacity": op[:10] + op[-1:], "scale": sc[:10]})
-        s = run(lambda: a.action("open"), ["popup"], span=0.5)
-        op = series(s, "popup", lambda d: d["opacity"])
-        exiting = [t for t, d in s if d["popup"] and d["popup"]["exiting"]]
-        check("motion.exit", len(between(op, 0, 1)) >= 2 and exiting and op[-1][1] is None,
-              {"opacity": op[:10] + op[-1:]})
+        # Enter and exit: the popup scales and fades in, then fades out and is removed; a
+        # second element leaves on the design's ease-in curve.
+        def opened():
+            if state["open"]:
+                a.action("open")
+                ins.idle(5)
+            s = run(lambda: a.action("open"), ["popup"], span=0.5)
+            state["open"] = True
+            op, sc = series(s, "popup", lambda d: d["opacity"]), series(s, "popup", lambda d: d["scale"])
+            return [("motion.enter", len(between(op, 0, 1)) >= 2 and len(between(sc, 0.9, 1.0)) >= 1 and op[-1][1] == 1,
+                     {"opacity": op[:10] + op[-1:], "scale": sc[:10]})], [s]
+        tried(opened)
+
+        def closed():
+            if not state["open"]:
+                a.action("open")
+                ins.idle(5)
+            s = run(lambda: a.action("open"), ["popup", "ease-in-exit"], span=0.5)
+            state["open"] = False
+            op = series(s, "popup", lambda d: d["opacity"])
+            exiting = [t for t, d in s if d["popup"] and d["popup"]["exiting"]]
+            # `transition duration-200 ease-in exit-fade`: the exit plays on the exact curve,
+            # slow at first: 50 to 90 ms after it starts (a quarter to under half of the way), an
+            # ease-in fade (0.4, 0, 1, 1) has done at most about a third, where an ease-out one
+            # would have done most of it.
+            ei = series(s, "ease-in-exit", lambda d: d["opacity"])
+            t0 = next((t for t, x in ei if x is not None and x < 0.999), None)
+            early = [x for t, x in ei if t0 is not None and t != "end" and x is not None and 50 <= t - t0 <= 90]
+            return [
+                ("motion.exit", len(between(op, 0, 1)) >= 2 and bool(exiting) and op[-1][1] is None, {"opacity": op[:10] + op[-1:]}),
+                ("motion.exit-ease-in", len(between(ei, 0, 1)) >= 2 and ei[-1][1] is None and bool(early) and min(early) > 0.55,
+                 {"opacity": ei[:14] + ei[-1:], "50_to_90ms_in": early}),
+            ], [s]
+        tried(closed)
 
         # Added in an animated commit without an entrance: drawn whole from its first frame.
         s = run(lambda: a.action("add-plain"), ["added"], span=0.4)
@@ -417,6 +475,48 @@ def t_motion():
               {"before": light_fill, "fills_drawn_after": sorted(set(fills))})
         ins.call("appearance", dark=False)
         ins.idle(5)
+
+        # A pressed control never changes size or place and never pops on release: with a real
+        # pointer held down then released, frame by frame, its bounds and scale stay put while its
+        # colour changes (press-plain: only active:bg-*; press-transition: the same with a
+        # transition class). The press also changes app state, as a control's does.
+        def pixel(pid, d):
+            """The colour drawn at the middle of the element, from the backend's own snapshot."""
+            from PIL import Image
+            path = os.path.join(RUN, "motion-press.png")
+            ins.call("snapshot", path=path)
+            im = Image.open(path).convert("RGB")
+            b = d["bounds"]
+            k = im.size[0] / 600  # the window is 600 points wide
+            return "#%02x%02x%02x" % im.getpixel((int((b[0] + b[2] / 2) * k), int((b[1] + b[3] / 2) * k)))
+
+        for pid in ("press-plain", "press-transition"):
+            x, yy = centre(a, pid)
+            pointer("move", int(x), int(yy))
+            time.sleep(0.2)
+            rest = drawn(pid)[pid]
+            before_px = pixel(pid, rest)
+            count0 =(find(a.tree(), "counter") or {}).get("label")
+            seen, t0 = [], time.time()
+            pointer("down")
+            while time.time() - t0 < 0.35:
+                seen.append(("down", round((time.time() - t0) * 1000), drawn(pid)[pid]))
+            held = pixel(pid, rest)
+            pointer("up")
+            t1 = time.time()
+            while time.time() - t1 < 0.5:
+                seen.append(("up", round((time.time() - t1) * 1000), drawn(pid)[pid]))
+            ins.idle(5)
+            after = pixel(pid, rest)
+            moved = [(p, t, d["bounds"], d["target"], d["scale"]) for p, t, d in seen
+                     if d["bounds"] != rest["bounds"] or d["target"] != rest["bounds"] or d["scale"] != rest["scale"] or d["moving"]]
+            # The press landed: the app's state changed (the press colour is painted by the
+            # renderer as a state, which `drawn` does not report).
+            count1 = (find(a.tree(), "counter") or {}).get("label")
+            check(f"motion.press-stays-put.{pid}", not moved and count1 != count0 and held != before_px and after == before_px,
+                  {"rest": [rest["bounds"], rest["scale"]], "samples": len(seen), "moved": moved[:4], "count": [count0, count1],
+                   "colour_at_rest_held_released": [before_px, held, after]})
+            ins.idle(5)
 
         # Rows a virtual list brings in while scrolling do not play their entrance or fly in.
         x, yy = centre(a, "vlist")

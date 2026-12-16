@@ -10,7 +10,7 @@ error: `focus-within:ring-2`: variant "focus-within:" is not supported: a descen
 5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {
   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error: `ease-in`: not supported: the curve cubic-bezier(0.4, 0, 1, 1) ends at speed; a spring always settles (use an ease-out or overshooting curve) (character 51 of the string)
+error: `ease-in`: not supported: the curve cubic-bezier(0.4, 0, 1, 1) ends at speed; a spring always settles (use an ease-out or overshooting curve) (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly) (character 51 of the string)
  --> tests/ui/undrawable_class.rs:5:17
   |
 5 |     Card = view "p-2 cursor-pointer focus-within:ring-2 transition ease-in" {

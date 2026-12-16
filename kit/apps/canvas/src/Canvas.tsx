@@ -73,7 +73,9 @@ function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: n
     const p = { x: Math.max(0, fx * s + pad - px), y: Math.max(0, fy * s + pad - py) };
     offset.current = p;
     shown.current = s;
-    set({ scale: s });
+    // Each step of a zoom lands at once: the glide below and a pinch move the zoom frame by
+    // frame themselves, and the entry's own transitions must not chase the magnification.
+    instantly(() => set({ scale: s }));
     // A scroll asked for before the frame is laid out at its new size is clamped to the old
     // one, so ask again on the next frames until it holds.
     let tries = 0;

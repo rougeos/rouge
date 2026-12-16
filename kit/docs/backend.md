@@ -170,7 +170,12 @@ every new element. The backend instead sets, on every element it builds (`src/mo
 - `transition(Transition::none())` unless the element has an `enter` or `exit` style; then
   `Transition::asymmetric(enter or identity, exit or identity)` with
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
-  exit curves are the design's dialog curves, as tweens.
+  exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
+  is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
+  `press_offset` only when the style asks) on Rune's own press curves, which `El::motion` does
+  not touch; an element on `Spring::NONE` keeps its bounds and scale through a press and its
+  release (`motion.press-stays-put`).
 - `matched_motion` on a default spring for a shared-element morph without a curve of its own
   (a `Spring::NONE` motion would otherwise stop the flight).
 - The window root and empty virtual-list slots on `Spring::NONE` and no transition.

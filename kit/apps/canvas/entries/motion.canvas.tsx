@@ -71,10 +71,10 @@ export const Durations = entry("Durations and curves", () => {
       <Track label="hover · 100 ms" note="ease">
         <view className={on ? "h-4 w-[296px] transition duration-100 ease-in-out" : "h-4 w-0 transition duration-100 ease-in-out"} /><Dot />
       </Track>
-      {/* The design's exit curve is ease-in, which the compiler rejects today (a transition settles
-          like a spring and cannot end at speed), so this row uses ease-out until exit curves exist. */}
-      <Track label="exit · 120 ms" note="ease-out for now">
-        <view className={on ? "h-4 w-[296px] transition duration-120 ease-out" : "h-4 w-0 transition duration-120 ease-out"} /><Dot />
+      {/* The design's exit curve is ease-in: no spring draws it, so it times exits alone (an exit
+          is drawn on the exact curve). The bar is there while on, and fades out on that curve. */}
+      <Track label="exit · 120 ms" note="ease-in, fading out">
+        {on && <view className="h-4 w-[312px] rounded-full bg-accent transition duration-120 ease-in exit-fade" />}
       </Track>
       <Track label="scrim · 140 ms" note="ease-out">
         <view className={on ? "h-4 w-[296px] transition duration-140 ease-out" : "h-4 w-0 transition duration-140 ease-out"} /><Dot />
@@ -88,7 +88,7 @@ export const Durations = entry("Durations and curves", () => {
       <Track label="morph · 300 ms" note="ease-morph">
         <view className={on ? "h-4 w-[296px] transition duration-300 ease-morph" : "h-4 w-0 transition duration-300 ease-morph"} /><Dot />
       </Track>
-      <text className="text-xs text-tertiary mt-2">Curves are drawn as springs today; an overshoot curve loses its bounce (kit/design/gaps.md).</text>
+      <text className="text-xs text-tertiary mt-2">Changes move on a spring of the curve's duration and overshoot; entrances and exits play the exact curve.</text>
     </view>
   );
 }, { group: "Design/Motion", size: [640, 400], center: true });

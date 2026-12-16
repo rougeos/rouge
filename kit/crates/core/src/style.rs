@@ -288,6 +288,15 @@ pub struct Motion {
     pub bounce: f32,
 }
 
+/// A tween: a duration in seconds and a CSS cubic Bézier's control points `[x1, y1, x2, y2]`.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Tween {
+    #[serde(rename = "d")]
+    pub duration: f32,
+    #[serde(rename = "e")]
+    pub bezier: [f32; 4],
+}
+
 /// A transition played when an element mounts (`enter`) or unmounts (`exit`).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -478,6 +487,9 @@ pub struct Style {
     pub select: Option<bool>,
     // Motion
     pub motion: Option<Motion>,
+    /// The curve the entrance and exit play on, when it is one no spring draws (ease-in,
+    /// linear): it times `enter` and `exit` alone.
+    pub presence: Option<Tween>,
     pub enter: Option<Transition>,
     pub exit: Option<Transition>,
     #[serde(rename = "loop")]
@@ -533,7 +545,7 @@ impl Style {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
             blur bblur rot scale off clip ring size weight lh lhr tracking color italic mono liga align truncate
-            wrap_text lines select motion enter exit loop_ group);
+            wrap_text lines select motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
             dark sm md lg xl xxl);
     }

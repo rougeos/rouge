@@ -9,8 +9,9 @@
 //!   style (`transition`, `duration-*`, `spring-*` classes), or the `layout` prop. Everything else
 //!   lands at once: its size, place, colours, opacity and transforms.
 //! - An element enters with its `enter` style and leaves with its `exit` style, on its own motion
-//!   curve if it has one, otherwise on the default enter and exit curves ([`crate::theme`]). An
-//!   element without an `enter` appears whole; one without an `exit` is gone at once.
+//!   curve if it has one, otherwise on the default enter and exit curves ([`crate::theme`]). A
+//!   `presence` style (a curve no spring draws, such as ease-in) times the entrance and exit
+//!   alone. An element without an `enter` appears whole; one without an `exit` is gone at once.
 //!
 //! The backend turns a [`Plan`] into its renderer's settings.
 
@@ -66,8 +67,13 @@ pub struct Plan {
 pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
     let change = own_curve(props, style);
     let known = |t: Option<Transition>| t.filter(|t| *t != Transition::Unknown);
-    let enter = known(style.enter).map(|effect| Presence { effect, curve: change.unwrap_or(theme::ENTER_CURVE) });
-    let exit = known(style.exit).map(|effect| Presence { effect, curve: change.unwrap_or(theme::EXIT_CURVE) });
+    // A curve given for the entrance and exit alone (an ease-in, which no spring draws) wins.
+    let own = style
+        .presence
+        .map(|t| Curve::Ease { duration: t.duration.max(theme::MIN_MOTION_DURATION), bezier: t.bezier })
+        .or(change);
+    let enter = known(style.enter).map(|effect| Presence { effect, curve: own.unwrap_or(theme::ENTER_CURVE) });
+    let exit = known(style.exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
     Plan { change, layout: change.or(flow), enter, exit }
 }
 
@@ -84,12 +90,13 @@ pub fn flow(parent: &Plan, children: impl IntoIterator<Item = Option<Curve>>) ->
 }
 
 /// The curve an element asks for itself, if any: the `spring` prop, a motion style, or the
-/// `layout` prop's default spring.
+/// `layout` prop's default spring. A motion style of duration zero (`transition-none`) asks for
+/// none: its changes land at once.
 pub fn own_curve(props: &Props, style: &Style) -> Option<Curve> {
     if let Some([d, b]) = props.spring {
         Some(Curve::spring((d.max(theme::MIN_MOTION_DURATION), b)))
     } else if let Some(m) = &style.motion {
-        Some(Curve::spring((m.duration.max(theme::MIN_MOTION_DURATION), m.bounce)))
+        (m.duration > 0.0).then(|| Curve::spring((m.duration.max(theme::MIN_MOTION_DURATION), m.bounce)))
     } else if props.layout {
         Some(Curve::spring(theme::LAYOUT_SPRING))
     } else {

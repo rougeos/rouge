@@ -64,9 +64,21 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+- **Curves.** A change moves on a spring: a CSS curve that settles becomes a spring of its
+  duration and overshoot, and one that ends at speed (ease-in, linear) is a build error, since no
+  spring draws it. Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
+  classes such a curve is accepted and times the entrance and exit alone, exactly: the style
+  compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
+  changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
 - **What never moves:** the appearance switch (light to dark) lands at once, colours included; an
-  `input`'s text set from the client; the bindings (`bind`, `drag`, `scroll_value`), which follow
-  their source every frame anyway.
+  `input`'s text set from the client; a `scrollTo` (`["s", id, x, y]`), which jumps; the
+  bindings (`bind`, `drag`, `scroll_value`), which follow their source every frame anyway. A
+  pressed element changes only what its `press` style sets, on the renderer's press curves: a
+  colour change never moves or scales it (checked by the `motion.press-stays-put` conformance
+  checks).
+- **Gestures driven by the app.** A zoom (the `zoom` event) or any value the app moves frame by
+  frame itself should be committed with `instantly`, so elements with transitions do not chase
+  each step; the canvas does this for its stage zoom.
 
 ## Operations
 

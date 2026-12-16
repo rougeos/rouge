@@ -117,6 +117,18 @@ pub fn bounce_for_overshoot(o: f64) -> f64 {
     round3(1.0 - z)
 }
 
+/// A CSS timing function as the control points of a cubic Bézier, or `None` (steps); see
+/// `bezierForEase`. Enter and exit transitions are tweens, so any such curve plays exactly there.
+pub fn bezier_for_ease(e: &str) -> Option<[f64; 4]> {
+    let t = e.trim();
+    if t == "linear" {
+        return Some([0.0, 0.0, 1.0, 1.0]);
+    }
+    let body = t.strip_prefix("cubic-bezier(")?.strip_suffix(')')?;
+    let p: Vec<f64> = body.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    (p.len() == 4 && p.iter().all(|x| x.is_finite())).then(|| [p[0], p[1], p[2], p[3]])
+}
+
 /// A CSS timing function as a spring bounce, or why it has none (see `springForEase`).
 pub fn spring_for_ease(e: &str) -> Result<f64, String> {
     let t = e.trim();
@@ -933,9 +945,18 @@ impl Resolver {
                 let d = vars.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.15);
                 let ease = vars.get("ease").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| "cubic-bezier(0.4, 0, 0.2, 1)".into());
                 let ease_cls = items.iter().find(|(_, ds)| ds.iter().any(|d| matches!(d, D::Var("ease", _)))).map(|(c, _)| c.clone()).unwrap_or(first.clone());
+                // A curve no spring draws (ease-in, linear) is drawn exactly on an entrance or an
+                // exit, which are tweens: on an element with enter-* or exit-*, it times those alone.
+                let presence = part.contains_key("enter") || part.contains_key("exit");
                 match spring_for_ease(&ease) {
                     Ok(b) => { part.insert("motion".into(), json!({"d": d, "b": b})); }
-                    Err(e) => issues.push(Issue { cls: ease_cls, message: format!("not supported: {e}") }),
+                    Err(_) if presence && bezier_for_ease(&ease).is_some() => {
+                        part.insert("presence".into(), json!({"d": d, "e": bezier_for_ease(&ease).unwrap()}));
+                    }
+                    Err(e) => {
+                        let hint = if presence { "" } else { " (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly)" };
+                        issues.push(Issue { cls: ease_cls, message: format!("not supported: {e}{hint}") })
+                    }
                 }
             }
             let place = |ins: &[Option<Value>; 4]| -> Value {
