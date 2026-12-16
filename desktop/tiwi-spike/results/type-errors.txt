@@ -1,0 +1,11 @@
+packages/tiwi-rune/test/typeErrors.tsx(13,24): error TS2322: Type '"huge"' is not assignable to type '"large" | "small" | null | undefined'.
+packages/tiwi-rune/test/typeErrors.tsx(14,24): error TS2322: Type 'string' is not assignable to type 'boolean | null | undefined'.
+packages/tiwi-rune/test/typeErrors.tsx(15,24): error TS2322: Type '{ size: string; }' is not assignable to type 'IntrinsicAttributes & Omit<Omit<BaseProps, "$isUrgent" | "$size" | "variants"> & { variants?: TiwiVariantsProp<"isUrgent">; } & MergeTiwiVariantProps<...>, "ref"> & RefAttributes<...>'.
+  Property 'size' does not exist on type 'IntrinsicAttributes & Omit<Omit<BaseProps, "$isUrgent" | "$size" | "variants"> & { variants?: TiwiVariantsProp<"isUrgent">; } & MergeTiwiVariantProps<...>, "ref"> & RefAttributes<...>'. Did you mean '$size'?
+packages/tiwi-rune/test/typeErrors.tsx(16,30): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type '[{ $defaultVariants: { size: string; }; size: { small: string; }; }]' is not assignable to parameter of type 'readonly [{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }] & readonly [never]'.
+      Type '[{ $defaultVariants: { size: string; }; size: { small: string; }; }]' is not assignable to type 'readonly [{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }]'.
+        Type '{ $defaultVariants: { size: string; }; size: { small: string; }; }' is not assignable to type '{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }'.
+          The types of '$defaultVariants.size' are incompatible between these types.
+            Type 'string' is not assignable to type '"medium"'.

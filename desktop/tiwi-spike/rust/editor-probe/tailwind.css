@@ -1,0 +1,8 @@
+/* The probe crate's Tailwind entry, as an app would ship it: read by styled! when the crate is
+   compiled and by the Tailwind editor extension. */
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: light-dark(oklch(0.225 0.006 265), oklch(0.955 0.003 265));
+  --color-card: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));
+}

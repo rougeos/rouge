@@ -1,0 +1,2868 @@
+{
+ "summary": {
+  "lines": 38993,
+  "match": 35047,
+  "mismatch": 3946,
+  "accepted_by_typescript": 11354,
+  "rejected_by_both": 27635
+ },
+ "mismatch_categories": {
+  "accepted by TypeScript only, non-empty style": 164,
+  "accepted by TypeScript as a no-op (empty style), rejected by Rust": 3754,
+  "both accept, styles differ": 24,
+  "accepted by Rust only": 4
+ },
+ "mismatches_with_effect": [
+  {
+   "classes": "-bg-linear-0",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-0: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-30",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-30: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-60",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-60: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-90",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-90: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-120",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-120: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-150",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-150: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-180",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-180: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-210",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-210: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-240",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-240: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-270",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-270: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-300",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-300: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-bg-linear-330",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-bg-linear-330: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-0",
+   "ts": {
+    "scale": 0
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-0: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-50",
+   "ts": {
+    "scale": -0.5
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-50: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-75",
+   "ts": {
+    "scale": -0.75
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-75: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-90",
+   "ts": {
+    "scale": -0.9
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-90: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-95",
+   "ts": {
+    "scale": -0.95
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-95: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-100",
+   "ts": {
+    "scale": -1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-100: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-105",
+   "ts": {
+    "scale": -1.05
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-105: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-110",
+   "ts": {
+    "scale": -1.1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-110: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-125",
+   "ts": {
+    "scale": -1.25
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-125: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-150",
+   "ts": {
+    "scale": -1.5
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-150: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-200",
+   "ts": {
+    "scale": -2
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-200: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-0",
+   "ts": {
+    "scale": 0
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-0: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-50",
+   "ts": {
+    "scale": -0.5
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-50: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-75",
+   "ts": {
+    "scale": -0.75
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-75: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-90",
+   "ts": {
+    "scale": -0.9
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-90: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-95",
+   "ts": {
+    "scale": -0.95
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-95: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-100",
+   "ts": {
+    "scale": -1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-100: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-105",
+   "ts": {
+    "scale": -1.05
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-105: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-110",
+   "ts": {
+    "scale": -1.1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-110: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-125",
+   "ts": {
+    "scale": -1.25
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-125: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-150",
+   "ts": {
+    "scale": -1.5
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-150: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-x-200",
+   "ts": {
+    "scale": -2
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-x-200: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-0",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-0: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-50",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-50: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-75",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-75: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-90",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-90: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-95",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-95: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-100",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-100: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-105",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-105: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-110",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-110: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-125",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-125: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-150",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-150: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-y-200",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-y-200: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-0",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-0: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-50",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-50: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-75",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-75: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-90",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-90: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-95",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-95: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-100",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-100: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-105",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-105: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-110",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-110: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-125",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-125: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-150",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-150: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-scale-z-200",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-scale-z-200: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-normal",
+   "ts": {
+    "tracking": 0
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-normal: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-tight",
+   "ts": {
+    "tracking": 0.025
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-tight: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-tighter",
+   "ts": {
+    "tracking": 0.05
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-tighter: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-wide",
+   "ts": {
+    "tracking": -0.025
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-wide: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-wider",
+   "ts": {
+    "tracking": -0.05
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-wider: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-tracking-widest",
+   "ts": {
+    "tracking": -0.1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-tracking-widest: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "-translate-z-0",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-0: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-0.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-0.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-1",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-1: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-1.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-1.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-2",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-2: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-2.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-2.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-3",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-3: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-3.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-3.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-4",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-4: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-6",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-6: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-7",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-7: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-8",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-8: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-9",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-9: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-10",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-10: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-11",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-11: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-12",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-12: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-14",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-14: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-16",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-16: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-20",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-20: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-24",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-24: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-28",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-28: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-32",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-32: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-36",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-36: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-40",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-40: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-44",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-44: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-48",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-48: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-52",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-52: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-56",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-56: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-60",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-60: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-64",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-64: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-72",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-72: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-80",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-80: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-96",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-96: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "-translate-z-px",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "-translate-z-px: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "backdrop-blur-none",
+   "ts": {},
+   "rust": {
+    "bblur": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-0",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 0.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-30",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 30.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-60",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 60.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-90",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 90.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-120",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 120.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-150",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 150.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-180",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 180.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-210",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 210.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-240",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 240.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-270",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 270.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-300",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 300.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-330",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 330.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-b",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 180.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-bl",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 225.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-br",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 135.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-l",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 270.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-r",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 90.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-t",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 0.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-tl",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 315.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-tr",
+   "ts": {
+    "grad": {
+     "a": 180,
+     "s": []
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 45.0,
+     "s": [
+      [
+       0.0,
+       "#00000000"
+      ],
+      [
+       1.0,
+       "#00000000"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "blur-none",
+   "ts": {},
+   "rust": {
+    "blur": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "break-keep",
+   "ts": {
+    "wrap_text": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "break-keep: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "break-normal",
+   "ts": {
+    "wrap_text": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "break-normal: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "container",
+   "ts": {
+    "w": "full"
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "container: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "flex-initial",
+   "ts": {
+    "grow": 0,
+    "shrink": null
+   },
+   "rust": {
+    "grow": 0.0,
+    "shrink": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "items-baseline-last",
+   "ts": {
+    "items": "baseline"
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "items-baseline-last: not supported: last baseline"
+   ]
+  },
+  {
+   "classes": "line-clamp-none",
+   "ts": {
+    "lines": null
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-block-none",
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "max-block-none: not supported: size none"
+   ],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-h-none",
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "max-h-none: not supported: size none"
+   ],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-inline-none",
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "max-inline-none: not supported: size none"
+   ],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-w-none",
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "max-w-none: not supported: size none"
+   ],
+   "rust_rejected": []
+  },
+  {
+   "classes": "scale-3d",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-3d: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-0",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-0: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-50",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-50: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-75",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-75: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-90",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-90: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-95",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-95: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-100",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-100: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-105",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-105: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-110",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-110: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-125",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-125: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-150",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-150: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-y-200",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-y-200: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-0",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-0: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-50",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-50: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-75",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-75: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-90",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-90: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-95",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-95: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-100",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-100: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-105",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-105: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-110",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-110: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-125",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-125: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-150",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-150: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "scale-z-200",
+   "ts": {
+    "scale": 1
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "scale-z-200: not supported: non-uniform scale"
+   ]
+  },
+  {
+   "classes": "text-ellipsis",
+   "ts": {
+    "truncate": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "text-ellipsis: unknown class"
+   ]
+  },
+  {
+   "classes": "translate-3d",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-3d: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-0",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-0: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-0.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-0.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-1",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-1: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-1.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-1.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-2",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-2: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-2.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-2.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-3",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-3: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-3.5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-3.5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-4",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-4: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-5",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-5: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-6",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-6: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-7",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-7: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-8",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-8: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-9",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-9: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-10",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-10: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-11",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-11: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-12",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-12: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-14",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-14: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-16",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-16: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-20",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-20: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-24",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-24: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-28",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-28: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-32",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-32: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-36",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-36: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-40",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-40: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-44",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-44: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-48",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-48: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-52",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-52: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-56",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-56: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-60",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-60: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-64",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-64: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-72",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-72: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-80",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-80: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-96",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-96: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "translate-z-px",
+   "ts": {
+    "off": [
+     0,
+     0
+    ]
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "translate-z-px: not supported: 3D transforms"
+   ]
+  },
+  {
+   "classes": "wrap-anywhere",
+   "ts": {
+    "wrap_text": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "wrap-anywhere: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "wrap-break-word",
+   "ts": {
+    "wrap_text": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "wrap-break-word: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  },
+  {
+   "classes": "wrap-normal",
+   "ts": {
+    "wrap_text": true
+   },
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": [
+    "wrap-normal: unknown class: Tailwind has no such utility, or this resolver does not know it"
+   ]
+  }
+ ],
+ "typescript_noops_rejected_by_rust_sample": [
+  "-outline-offset-0",
+  "-outline-offset-1",
+  "-outline-offset-2",
+  "-outline-offset-4",
+  "-outline-offset-8",
+  "antialiased",
+  "appearance-auto",
+  "appearance-none",
+  "box-border",
+  "box-content",
+  "collapse",
+  "drop-shadow-accent",
+  "drop-shadow-accent/50",
+  "drop-shadow-accent-soft",
+  "drop-shadow-accent-soft/50",
+  "drop-shadow-amber-50",
+  "drop-shadow-amber-50/50",
+  "drop-shadow-amber-100",
+  "drop-shadow-amber-100/50",
+  "drop-shadow-amber-200",
+  "drop-shadow-amber-200/50",
+  "drop-shadow-amber-300",
+  "drop-shadow-amber-300/50",
+  "drop-shadow-amber-400",
+  "drop-shadow-amber-400/50",
+  "drop-shadow-amber-500",
+  "drop-shadow-amber-500/50",
+  "drop-shadow-amber-600",
+  "drop-shadow-amber-600/50",
+  "drop-shadow-amber-700",
+  "drop-shadow-amber-700/50",
+  "drop-shadow-amber-800",
+  "drop-shadow-amber-800/50",
+  "drop-shadow-amber-900",
+  "drop-shadow-amber-900/50",
+  "drop-shadow-amber-950",
+  "drop-shadow-amber-950/50",
+  "drop-shadow-black",
+  "drop-shadow-black/50",
+  "drop-shadow-blue-50",
+  "drop-shadow-blue-50/50",
+  "drop-shadow-blue-100",
+  "drop-shadow-blue-100/50",
+  "drop-shadow-blue-200",
+  "drop-shadow-blue-200/50",
+  "drop-shadow-blue-300",
+  "drop-shadow-blue-300/50",
+  "drop-shadow-blue-400",
+  "drop-shadow-blue-400/50",
+  "drop-shadow-blue-500",
+  "drop-shadow-blue-500/50",
+  "drop-shadow-blue-600",
+  "drop-shadow-blue-600/50",
+  "drop-shadow-blue-700",
+  "drop-shadow-blue-700/50",
+  "drop-shadow-blue-800",
+  "drop-shadow-blue-800/50",
+  "drop-shadow-blue-900",
+  "drop-shadow-blue-900/50",
+  "drop-shadow-blue-950",
+  "drop-shadow-blue-950/50",
+  "drop-shadow-canvas",
+  "drop-shadow-canvas/50",
+  "drop-shadow-current",
+  "drop-shadow-current/50",
+  "drop-shadow-cyan-50",
+  "drop-shadow-cyan-50/50",
+  "drop-shadow-cyan-100",
+  "drop-shadow-cyan-100/50",
+  "drop-shadow-cyan-200",
+  "drop-shadow-cyan-200/50",
+  "drop-shadow-cyan-300",
+  "drop-shadow-cyan-300/50",
+  "drop-shadow-cyan-400",
+  "drop-shadow-cyan-400/50",
+  "drop-shadow-cyan-500",
+  "drop-shadow-cyan-500/50",
+  "drop-shadow-cyan-600",
+  "drop-shadow-cyan-600/50",
+  "drop-shadow-cyan-700",
+  "drop-shadow-cyan-700/50",
+  "drop-shadow-cyan-800",
+  "drop-shadow-cyan-800/50",
+  "drop-shadow-cyan-900",
+  "drop-shadow-cyan-900/50",
+  "drop-shadow-cyan-950",
+  "drop-shadow-cyan-950/50",
+  "drop-shadow-emerald-50",
+  "drop-shadow-emerald-50/50",
+  "drop-shadow-emerald-100",
+  "drop-shadow-emerald-100/50",
+  "drop-shadow-emerald-200",
+  "drop-shadow-emerald-200/50",
+  "drop-shadow-emerald-300",
+  "drop-shadow-emerald-300/50",
+  "drop-shadow-emerald-400",
+  "drop-shadow-emerald-400/50",
+  "drop-shadow-emerald-500",
+  "drop-shadow-emerald-500/50",
+  "drop-shadow-emerald-600",
+  "drop-shadow-emerald-600/50",
+  "drop-shadow-emerald-700",
+  "drop-shadow-emerald-700/50",
+  "drop-shadow-emerald-800",
+  "drop-shadow-emerald-800/50",
+  "drop-shadow-emerald-900",
+  "drop-shadow-emerald-900/50",
+  "drop-shadow-emerald-950",
+  "drop-shadow-emerald-950/50",
+  "drop-shadow-fuchsia-50",
+  "drop-shadow-fuchsia-50/50",
+  "drop-shadow-fuchsia-100",
+  "drop-shadow-fuchsia-100/50",
+  "drop-shadow-fuchsia-200",
+  "drop-shadow-fuchsia-200/50",
+  "drop-shadow-fuchsia-300",
+  "drop-shadow-fuchsia-300/50",
+  "drop-shadow-fuchsia-400",
+  "drop-shadow-fuchsia-400/50",
+  "drop-shadow-fuchsia-500",
+  "drop-shadow-fuchsia-500/50",
+  "drop-shadow-fuchsia-600",
+  "drop-shadow-fuchsia-600/50",
+  "drop-shadow-fuchsia-700",
+  "drop-shadow-fuchsia-700/50",
+  "drop-shadow-fuchsia-800",
+  "drop-shadow-fuchsia-800/50",
+  "drop-shadow-fuchsia-900",
+  "drop-shadow-fuchsia-900/50",
+  "drop-shadow-fuchsia-950",
+  "drop-shadow-fuchsia-950/50",
+  "drop-shadow-gray-50",
+  "drop-shadow-gray-50/50",
+  "drop-shadow-gray-100",
+  "drop-shadow-gray-100/50",
+  "drop-shadow-gray-200",
+  "drop-shadow-gray-200/50",
+  "drop-shadow-gray-300",
+  "drop-shadow-gray-300/50",
+  "drop-shadow-gray-400",
+  "drop-shadow-gray-400/50",
+  "drop-shadow-gray-500",
+  "drop-shadow-gray-500/50",
+  "drop-shadow-gray-600",
+  "drop-shadow-gray-600/50",
+  "drop-shadow-gray-700",
+  "drop-shadow-gray-700/50",
+  "drop-shadow-gray-800",
+  "drop-shadow-gray-800/50",
+  "drop-shadow-gray-900",
+  "drop-shadow-gray-900/50",
+  "drop-shadow-gray-950",
+  "drop-shadow-gray-950/50",
+  "drop-shadow-green-50",
+  "drop-shadow-green-50/50",
+  "drop-shadow-green-100",
+  "drop-shadow-green-100/50",
+  "drop-shadow-green-200",
+  "drop-shadow-green-200/50",
+  "drop-shadow-green-300",
+  "drop-shadow-green-300/50",
+  "drop-shadow-green-400",
+  "drop-shadow-green-400/50",
+  "drop-shadow-green-500",
+  "drop-shadow-green-500/50",
+  "drop-shadow-green-600",
+  "drop-shadow-green-600/50",
+  "drop-shadow-green-700",
+  "drop-shadow-green-700/50",
+  "drop-shadow-green-800",
+  "drop-shadow-green-800/50",
+  "drop-shadow-green-900",
+  "drop-shadow-green-900/50",
+  "drop-shadow-green-950",
+  "drop-shadow-green-950/50",
+  "drop-shadow-indigo-50",
+  "drop-shadow-indigo-50/50",
+  "drop-shadow-indigo-100",
+  "drop-shadow-indigo-100/50",
+  "drop-shadow-indigo-200",
+  "drop-shadow-indigo-200/50",
+  "drop-shadow-indigo-300",
+  "drop-shadow-indigo-300/50",
+  "drop-shadow-indigo-400",
+  "drop-shadow-indigo-400/50",
+  "drop-shadow-indigo-500",
+  "drop-shadow-indigo-500/50",
+  "drop-shadow-indigo-600",
+  "drop-shadow-indigo-600/50",
+  "drop-shadow-indigo-700",
+  "drop-shadow-indigo-700/50",
+  "drop-shadow-indigo-800",
+  "drop-shadow-indigo-800/50",
+  "drop-shadow-indigo-900",
+  "drop-shadow-indigo-900/50",
+  "drop-shadow-indigo-950",
+  "drop-shadow-indigo-950/50",
+  "drop-shadow-inherit",
+  "drop-shadow-inherit/50",
+  "drop-shadow-ink"
+ ]
+}

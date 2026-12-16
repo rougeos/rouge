@@ -1,0 +1,232 @@
+{
+ "server": "tailwindcss-language-server",
+ "positions": {
+  "base template": {
+   "count": 24061,
+   "elapsed_s": 0.149,
+   "sample": [
+    "*:",
+    "**:",
+    "not-[]:",
+    "not-first:",
+    "not-last:",
+    "not-only:",
+    "not-odd:",
+    "not-even:"
+   ],
+   "resolved": {
+    "label": "bg-red-500",
+    "kind": 16,
+    "detail": "background-color: oklch(63.7% 0.237 25.331);",
+    "documentation": "#fb2c36"
+   },
+   "ours_listed": [
+    "enter-blur",
+    "enter-fade",
+    "enter-push",
+    "enter-scale",
+    "enter-slide-down",
+    "enter-slide-left",
+    "enter-slide-up",
+    "exit-blur",
+    "exit-fade",
+    "exit-push",
+    "exit-scale",
+    "exit-slide-down"
+   ]
+  },
+  "boolean variant string": {
+   "count": 24061,
+   "elapsed_s": 0.075,
+   "sample": [
+    "*:",
+    "**:",
+    "not-[]:",
+    "not-first:",
+    "not-last:",
+    "not-only:",
+    "not-odd:",
+    "not-even:"
+   ],
+   "resolved": {
+    "label": "bg-red-500",
+    "kind": 16,
+    "detail": "background-color: oklch(63.7% 0.237 25.331);",
+    "documentation": "#fb2c36"
+   },
+   "ours_listed": [
+    "enter-blur",
+    "enter-fade",
+    "enter-push",
+    "enter-scale",
+    "enter-slide-down",
+    "enter-slide-left",
+    "enter-slide-up",
+    "exit-blur",
+    "exit-fade",
+    "exit-push",
+    "exit-scale",
+    "exit-slide-down"
+   ]
+  },
+  "grouped variant string": {
+   "count": 24061,
+   "elapsed_s": 0.076,
+   "sample": [
+    "*:",
+    "**:",
+    "not-[]:",
+    "not-first:",
+    "not-last:",
+    "not-only:",
+    "not-odd:",
+    "not-even:"
+   ],
+   "resolved": {
+    "label": "bg-red-500",
+    "kind": 16,
+    "detail": "background-color: oklch(63.7% 0.237 25.331);",
+    "documentation": "#fb2c36"
+   },
+   "ours_listed": [
+    "enter-blur",
+    "enter-fade",
+    "enter-push",
+    "enter-scale",
+    "enter-slide-down",
+    "enter-slide-left",
+    "enter-slide-up",
+    "exit-blur",
+    "exit-fade",
+    "exit-push",
+    "exit-scale",
+    "exit-slide-down"
+   ]
+  },
+  "extension tiwi(Base)": {
+   "count": 24061,
+   "elapsed_s": 0.072,
+   "sample": [
+    "*:",
+    "**:",
+    "not-[]:",
+    "not-first:",
+    "not-last:",
+    "not-only:",
+    "not-odd:",
+    "not-even:"
+   ],
+   "resolved": {
+    "label": "bg-red-500",
+    "kind": 16,
+    "detail": "background-color: oklch(63.7% 0.237 25.331);",
+    "documentation": "#fb2c36"
+   },
+   "ours_listed": [
+    "enter-blur",
+    "enter-fade",
+    "enter-push",
+    "enter-scale",
+    "enter-slide-down",
+    "enter-slide-left",
+    "enter-slide-up",
+    "exit-blur",
+    "exit-fade",
+    "exit-push",
+    "exit-scale",
+    "exit-slide-down"
+   ]
+  },
+  "outside a class string (control)": {
+   "count": 0,
+   "elapsed_s": 0.001,
+   "sample": [],
+   "ours_listed": []
+  },
+  "plain className (reference)": {
+   "count": 24061,
+   "elapsed_s": 0.1,
+   "sample": [
+    "*:",
+    "**:",
+    "not-[]:",
+    "not-first:",
+    "not-last:",
+    "not-only:",
+    "not-odd:",
+    "not-even:"
+   ],
+   "resolved": {
+    "label": "bg-red-500",
+    "kind": 16,
+    "detail": "background-color: oklch(63.7% 0.237 25.331);",
+    "documentation": "#fb2c36"
+   },
+   "ours_listed": [
+    "enter-blur",
+    "enter-fade",
+    "enter-push",
+    "enter-scale",
+    "enter-slide-down",
+    "enter-slide-left",
+    "enter-slide-up",
+    "exit-blur",
+    "exit-fade",
+    "exit-push",
+    "exit-scale",
+    "exit-slide-down"
+   ]
+  }
+ },
+ "hovers": {
+  "base template": {
+   "hovered": "bg-surface",
+   "contents": {
+    "language": "css",
+    "value": ".bg-surface {\n  background-color: light-dark(#ffffff, #23242b);\n}"
+   },
+   "elapsed_s": 0.001
+  },
+  "boolean variant string": {
+   "hovered": "shadow-red-200",
+   "contents": {
+    "language": "css",
+    "value": ".shadow-red-200 {\n  --tw-shadow-color: color-mix(in oklab, oklch(88.5% 0.062 18.334) var(--tw-shadow-alpha), transparent);\n}\n@property --tw-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-inset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-offset-width {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n@property --tw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: #fff;\n}\n@property --tw-ring-offset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}"
+   },
+   "elapsed_s": 0.001
+  },
+  "grouped variant string": {
+   "hovered": "text-sm",
+   "contents": {
+    "language": "css",
+    "value": ".text-sm {\n  font-size: 0.875rem /* 14px */;\n  line-height: var(--tw-leading, calc(1.25 / 0.875) /* 1.428571 */);\n}"
+   },
+   "elapsed_s": 0.001
+  },
+  "our addition (rune.css)": {
+   "hovered": "spring-bouncy",
+   "contents": {
+    "language": "css",
+    "value": ".spring-bouncy {\n  --rune-spring: 0.55 0.45;\n}"
+   },
+   "elapsed_s": 0.0
+  }
+ },
+ "initialize_s": 0.12,
+ "diagnostics": [
+  {
+   "line": 13,
+   "col": 32,
+   "severity": 2,
+   "code": "cssConflict",
+   "message": "'p-2' applies the same CSS properties as 'p-4'."
+  },
+  {
+   "line": 13,
+   "col": 36,
+   "severity": 2,
+   "code": "cssConflict",
+   "message": "'p-4' applies the same CSS properties as 'p-2'."
+  }
+ ]
+}

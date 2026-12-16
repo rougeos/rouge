@@ -1,0 +1,18 @@
+// Workspace settings for the Tailwind CSS IntelliSense extension with styled components
+// (from Tiwi's README, github.com/baqhub/tiwi, MIT). These are the settings dev/tw_lsp_check.py
+// gives the Tailwind CSS language server.
+{
+  // Completion while typing inside template strings.
+  "editor.quickSuggestions": { "strings": "on" },
+
+  // `tiwi`…`` and `tiwi.view`…``.
+  "tailwindCSS.classFunctions": ["tiwi", "tiwi\\.[a-z-]+"],
+
+  // `tiwi(Base)`…``, `tiwi.view<V>`…``, and the strings inside `${{…}}` variant blocks.
+  "tailwindCSS.experimental.classRegex": [
+    [
+      "tiwi(?:\\.[\\w-]+)?(?:\\([^)]*\\)|<)[^`]*(`[\\s\\S]*?`);",
+      "(?:[\"'`]|}}(?!}))([^\"'`$}]*)[\"'`$]"
+    ]
+  ]
+}

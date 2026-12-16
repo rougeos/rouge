@@ -1,0 +1,59 @@
+build warnings: 0
+✔ display name (0.356208ms)
+✔ intrinsic with no class (3.372374ms)
+✔ intrinsic with style (0.465417ms)
+✔ intrinsic with class override (inline className last) (0.241375ms)
+✔ intrinsic with inheritance (0.20425ms)
+✔ extension overrides the base (0.1835ms)
+✔ function component with style and own props (0.263375ms)
+✔ function component with legacy variants and a same-named prop (0.241459ms)
+✔ direct variant props are not forwarded (0.197375ms)
+✔ class component (0.453625ms)
+✔ single boolean variant, off and on, legacy forms (0.71475ms)
+✔ grouped variant with direct prop (0.175333ms)
+✔ multi variants with overlap: later declared wins (0.139209ms)
+✔ multi variants overwrite order: template order, base text after a variant wins over it (0.315958ms)
+✔ README: density declared after size wins, whatever the JSX order (0.158625ms)
+✔ explicit variant types (0.101583ms)
+✔ variants with inheritance and more variants (0.121542ms)
+✔ grouped variants with inheritance (0.119209ms)
+✔ legacy variants mixed with direct props (0.161167ms)
+✔ direct variants in template order, then className (0.11025ms)
+✔ native prop and variant prop of the same name stay apart (0.071041ms)
+✔ invalid values from untyped callers are ignored (0.081542ms)
+✔ boolean and grouped definitions sharing a name (0.101458ms)
+✔ old and new variants through inheritance (0.07725ms)
+✔ defaults: applied when omitted or undefined, overridden by props, disabled by null (0.187833ms)
+✔ defaults with legacy variants (0.158041ms)
+✔ defaults in template order and before className (0.0755ms)
+✔ latest default for a repeated variant, component-wide (0.052084ms)
+✔ defaults stay local across nested components (0.089042ms)
+✔ memoised: unrelated prop changes give the same style object (0.505667ms)
+✔ context: a shadow colour in a variant colours the base's shadow (0.103834ms)
+✔ context: gradient stops and ring colour in variants (0.121916ms)
+✔ state and dark parts merge per property (0.055042ms)
+✔ types: VariantPropsOf (0.109917ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 39.836906
+
+tsc -p tsconfig.styled.json (app, packages, ported type tests): exit 0
+
+with typeErrors.tsx: exit 1
+packages/tiwi-rune/test/typeErrors.tsx(13,24): error TS2322: Type '"huge"' is not assignable to type '"large" | "small" | null | undefined'.
+packages/tiwi-rune/test/typeErrors.tsx(14,24): error TS2322: Type 'string' is not assignable to type 'boolean | null | undefined'.
+packages/tiwi-rune/test/typeErrors.tsx(15,24): error TS2322: Type '{ size: string; }' is not assignable to type 'IntrinsicAttributes & Omit<Omit<BaseProps, "$isUrgent" | "$size" | "variants"> & { variants?: TiwiVariantsProp<"isUrgent">; } & MergeTiwiVariantProps<...>, "ref"> & RefAttributes<...>'.
+  Property 'size' does not exist on type 'IntrinsicAttributes & Omit<Omit<BaseProps, "$isUrgent" | "$size" | "variants"> & { variants?: TiwiVariantsProp<"isUrgent">; } & MergeTiwiVariantProps<...>, "ref"> & RefAttributes<...>'. Did you mean '$size'?
+packages/tiwi-rune/test/typeErrors.tsx(16,30): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type '[{ $defaultVariants: { size: string; }; size: { small: string; }; }]' is not assignable to parameter of type 'readonly [{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }] & readonly [never]'.
+      Type '[{ $defaultVariants: { size: string; }; size: { small: string; }; }]' is not assignable to type 'readonly [{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }]'.
+        Type '{ $defaultVariants: { size: string; }; size: { small: string; }; }' is not assignable to type '{ readonly $defaultVariants: { readonly size: "medium"; }; readonly size: { readonly small: "p-2"; }; }'.
+          The types of '$defaultVariants.size' are incompatible between these types.
+            Type 'string' is not assignable to type '"medium"'.
+

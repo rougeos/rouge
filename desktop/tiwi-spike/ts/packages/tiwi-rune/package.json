@@ -1,0 +1,12 @@
+{
+  "name": "tiwi-rune",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugins": "./src/plugins.mjs",
+    "./transform": "./src/transform.mjs"
+  }
+}

@@ -1,0 +1,3438 @@
+{
+ "summary": {
+  "lines": 238,
+  "match": 238,
+  "mismatch": 0,
+  "accepted_by_typescript": 233,
+  "rejected_by_both": 5
+ },
+ "mismatches": [],
+ "rows": [
+  {
+   "classes": "absolute",
+   "match": true,
+   "ts": {
+    "abs": [
+     0,
+     0
+    ]
+   },
+   "rust": {
+    "abs": [
+     0.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "active:scale-95",
+   "match": true,
+   "ts": {
+    "press": {
+     "scale": 0.95
+    }
+   },
+   "rust": {
+    "press": {
+     "scale": 0.95
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "animate-pulse",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "pulse",
+     "p": 2
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "pulse",
+     "p": 2.0
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "animate-spin",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "spin",
+     "p": 1
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "spin",
+     "p": 1.0
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "backdrop-blur-lg",
+   "match": true,
+   "ts": {
+    "bblur": 16
+   },
+   "rust": {
+    "bblur": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-accent",
+   "match": true,
+   "ts": {
+    "fill": "#6b5cf2ff"
+   },
+   "rust": {
+    "fill": "#6b5cf2ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-accent-soft",
+   "match": true,
+   "ts": {
+    "fill": {
+     "l": "#e6e2ffff",
+     "d": "#3a3366ff"
+    }
+   },
+   "rust": {
+    "fill": {
+     "d": "#3a3366ff",
+     "l": "#e6e2ffff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-amber-300",
+   "match": true,
+   "ts": {
+    "fill": "#ffd230ff"
+   },
+   "rust": {
+    "fill": "#ffd230ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-amber-400",
+   "match": true,
+   "ts": {
+    "fill": "#ffb900ff"
+   },
+   "rust": {
+    "fill": "#ffb900ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-canvas",
+   "match": true,
+   "ts": {
+    "fill": {
+     "l": "#f4f5f8ff",
+     "d": "#16171bff"
+    }
+   },
+   "rust": {
+    "fill": {
+     "d": "#16171bff",
+     "l": "#f4f5f8ff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-emerald-400",
+   "match": true,
+   "ts": {
+    "fill": "#00d492ff"
+   },
+   "rust": {
+    "fill": "#00d492ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-raised",
+   "match": true,
+   "ts": {
+    "fill": {
+     "l": "#eef0f4ff",
+     "d": "#2c2e36ff"
+    }
+   },
+   "rust": {
+    "fill": {
+     "d": "#2c2e36ff",
+     "l": "#eef0f4ff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-rose-400",
+   "match": true,
+   "ts": {
+    "fill": "#ff637eff"
+   },
+   "rust": {
+    "fill": "#ff637eff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-rose-500",
+   "match": true,
+   "ts": {
+    "fill": "#ff2056ff"
+   },
+   "rust": {
+    "fill": "#ff2056ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-sky-400",
+   "match": true,
+   "ts": {
+    "fill": "#00bcffff"
+   },
+   "rust": {
+    "fill": "#00bcffff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-surface",
+   "match": true,
+   "ts": {
+    "fill": {
+     "l": "#ffffffff",
+     "d": "#23242bff"
+    }
+   },
+   "rust": {
+    "fill": {
+     "d": "#23242bff",
+     "l": "#ffffffff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-violet-400",
+   "match": true,
+   "ts": {
+    "fill": "#a684ffff"
+   },
+   "rust": {
+    "fill": "#a684ffff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-white/20",
+   "match": true,
+   "ts": {
+    "fill": "#ffffff33"
+   },
+   "rust": {
+    "fill": "#ffffff33"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border",
+   "match": true,
+   "ts": {
+    "bw": 1
+   },
+   "rust": {
+    "bw": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-accent",
+   "match": true,
+   "ts": {
+    "bc": "#6b5cf2ff"
+   },
+   "rust": {
+    "bc": "#6b5cf2ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-line",
+   "match": true,
+   "ts": {
+    "bc": {
+     "l": "#e3e5eaff",
+     "d": "#353740ff"
+    }
+   },
+   "rust": {
+    "bc": {
+     "d": "#353740ff",
+     "l": "#e3e5eaff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-white/40",
+   "match": true,
+   "ts": {
+    "bc": "#ffffff66"
+   },
+   "rust": {
+    "bc": "#ffffff66"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "disabled:opacity-40",
+   "match": true,
+   "ts": {
+    "disabled": {
+     "opacity": 0.4
+    }
+   },
+   "rust": {
+    "disabled": {
+     "opacity": 0.4
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "duration-150",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.15,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.15
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "duration-200",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.2,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.2
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-fade",
+   "match": true,
+   "ts": {
+    "enter": "fade"
+   },
+   "rust": {
+    "enter": "fade"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-push",
+   "match": true,
+   "ts": {
+    "enter": "push"
+   },
+   "rust": {
+    "enter": "push"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-scale",
+   "match": true,
+   "ts": {
+    "enter": "scale"
+   },
+   "rust": {
+    "enter": "scale"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-slide-up",
+   "match": true,
+   "ts": {
+    "enter": "slide-up"
+   },
+   "rust": {
+    "enter": "slide-up"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "exit-fade",
+   "match": true,
+   "ts": {
+    "exit": "fade"
+   },
+   "rust": {
+    "exit": "fade"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "exit-push",
+   "match": true,
+   "ts": {
+    "exit": "push"
+   },
+   "rust": {
+    "exit": "push"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "exit-slide-down",
+   "match": true,
+   "ts": {
+    "exit": "slide-down"
+   },
+   "rust": {
+    "exit": "slide-down"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex",
+   "match": true,
+   "ts": {
+    "dir": "row"
+   },
+   "rust": {
+    "dir": "row"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex-col",
+   "match": true,
+   "ts": {
+    "dir": "col"
+   },
+   "rust": {
+    "dir": "col"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "focus-visible:ring-2",
+   "match": true,
+   "ts": {
+    "focus": {}
+   },
+   "rust": {
+    "focus": {}
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "focus:border-accent",
+   "match": true,
+   "ts": {
+    "focus": {
+     "bc": "#6b5cf2ff"
+    }
+   },
+   "rust": {
+    "focus": {
+     "bc": "#6b5cf2ff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-bold",
+   "match": true,
+   "ts": {
+    "weight": 700
+   },
+   "rust": {
+    "weight": 700.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-medium",
+   "match": true,
+   "ts": {
+    "weight": 500
+   },
+   "rust": {
+    "weight": 500.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-semibold",
+   "match": true,
+   "ts": {
+    "weight": 600
+   },
+   "rust": {
+    "weight": 600.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-1",
+   "match": true,
+   "ts": {
+    "gap": 4
+   },
+   "rust": {
+    "gap": 4.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-1.5",
+   "match": true,
+   "ts": {
+    "gap": 6
+   },
+   "rust": {
+    "gap": 6.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-2",
+   "match": true,
+   "ts": {
+    "gap": 8
+   },
+   "rust": {
+    "gap": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-2.5",
+   "match": true,
+   "ts": {
+    "gap": 10
+   },
+   "rust": {
+    "gap": 10.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-3",
+   "match": true,
+   "ts": {
+    "gap": 12
+   },
+   "rust": {
+    "gap": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-4",
+   "match": true,
+   "ts": {
+    "gap": 16
+   },
+   "rust": {
+    "gap": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "grow",
+   "match": true,
+   "ts": {
+    "grow": 1
+   },
+   "rust": {
+    "grow": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-12",
+   "match": true,
+   "ts": {
+    "h": 48
+   },
+   "rust": {
+    "h": 48.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-16",
+   "match": true,
+   "ts": {
+    "h": 64
+   },
+   "rust": {
+    "h": 64.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-2.5",
+   "match": true,
+   "ts": {
+    "h": 10
+   },
+   "rust": {
+    "h": 10.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-24",
+   "match": true,
+   "ts": {
+    "h": 96
+   },
+   "rust": {
+    "h": 96.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-32",
+   "match": true,
+   "ts": {
+    "h": 128
+   },
+   "rust": {
+    "h": 128.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-40",
+   "match": true,
+   "ts": {
+    "h": 160
+   },
+   "rust": {
+    "h": 160.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-44",
+   "match": true,
+   "ts": {
+    "h": 176
+   },
+   "rust": {
+    "h": 176.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-56",
+   "match": true,
+   "ts": {
+    "h": 224
+   },
+   "rust": {
+    "h": 224.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-6",
+   "match": true,
+   "ts": {
+    "h": 24
+   },
+   "rust": {
+    "h": 24.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-7",
+   "match": true,
+   "ts": {
+    "h": 28
+   },
+   "rust": {
+    "h": 28.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-8",
+   "match": true,
+   "ts": {
+    "h": 32
+   },
+   "rust": {
+    "h": 32.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-9",
+   "match": true,
+   "ts": {
+    "h": 36
+   },
+   "rust": {
+    "h": 36.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-full",
+   "match": true,
+   "ts": {
+    "h": "full"
+   },
+   "rust": {
+    "h": "full"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover:bg-raised",
+   "match": true,
+   "ts": {
+    "hover": {
+     "fill": {
+      "l": "#eef0f4ff",
+      "d": "#2c2e36ff"
+     }
+    }
+   },
+   "rust": {
+    "hover": {
+     "fill": {
+      "d": "#2c2e36ff",
+      "l": "#eef0f4ff"
+     }
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover:bg-rose-600",
+   "match": true,
+   "ts": {
+    "hover": {
+     "fill": "#ec003fff"
+    }
+   },
+   "rust": {
+    "hover": {
+     "fill": "#ec003fff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover:bg-violet-600",
+   "match": true,
+   "ts": {
+    "hover": {
+     "fill": "#7f22feff"
+    }
+   },
+   "rust": {
+    "hover": {
+     "fill": "#7f22feff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "items-center",
+   "match": true,
+   "ts": {
+    "items": "center"
+   },
+   "rust": {
+    "items": "center"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "items-start",
+   "match": true,
+   "ts": {
+    "items": "start"
+   },
+   "rust": {
+    "items": "start"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "justify-center",
+   "match": true,
+   "ts": {
+    "justify": "center"
+   },
+   "rust": {
+    "justify": "center"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute left-14",
+   "match": true,
+   "ts": {
+    "abs": [
+     56,
+     0
+    ]
+   },
+   "rust": {
+    "abs": [
+     56.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute left-2",
+   "match": true,
+   "ts": {
+    "abs": [
+     8,
+     0
+    ]
+   },
+   "rust": {
+    "abs": [
+     8.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute left-40",
+   "match": true,
+   "ts": {
+    "abs": [
+     160,
+     0
+    ]
+   },
+   "rust": {
+    "abs": [
+     160.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute left-72",
+   "match": true,
+   "ts": {
+    "abs": [
+     288,
+     0
+    ]
+   },
+   "rust": {
+    "abs": [
+     288.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "loop-drift",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "slide",
+     "p": 4,
+     "to": [
+      1.2,
+      0.25
+     ]
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "slide",
+     "p": 4.0,
+     "to": [
+      1.2,
+      0.25
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "min-h-0",
+   "match": true,
+   "ts": {
+    "min_h": 0
+   },
+   "rust": {
+    "min_h": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "min-h-28",
+   "match": true,
+   "ts": {
+    "min_h": 112
+   },
+   "rust": {
+    "min_h": 112.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "min-w-24",
+   "match": true,
+   "ts": {
+    "min_w": 96
+   },
+   "rust": {
+    "min_w": 96.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "ml-2",
+   "match": true,
+   "ts": {
+    "ml": 8
+   },
+   "rust": {
+    "ml": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "mt-2",
+   "match": true,
+   "ts": {
+    "mt": 8
+   },
+   "rust": {
+    "mt": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "opacity-0",
+   "match": true,
+   "ts": {
+    "opacity": 0
+   },
+   "rust": {
+    "opacity": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "overflow-hidden",
+   "match": true,
+   "ts": {
+    "clip": true
+   },
+   "rust": {
+    "clip": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "p-2",
+   "match": true,
+   "ts": {
+    "pt": 8,
+    "pr": 8,
+    "pb": 8,
+    "pl": 8
+   },
+   "rust": {
+    "pb": 8.0,
+    "pl": 8.0,
+    "pr": 8.0,
+    "pt": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "p-3",
+   "match": true,
+   "ts": {
+    "pt": 12,
+    "pr": 12,
+    "pb": 12,
+    "pl": 12
+   },
+   "rust": {
+    "pb": 12.0,
+    "pl": 12.0,
+    "pr": 12.0,
+    "pt": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "p-4",
+   "match": true,
+   "ts": {
+    "pt": 16,
+    "pr": 16,
+    "pb": 16,
+    "pl": 16
+   },
+   "rust": {
+    "pb": 16.0,
+    "pl": 16.0,
+    "pr": 16.0,
+    "pt": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "px-2",
+   "match": true,
+   "ts": {
+    "pl": 8,
+    "pr": 8
+   },
+   "rust": {
+    "pl": 8.0,
+    "pr": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "px-2.5",
+   "match": true,
+   "ts": {
+    "pl": 10,
+    "pr": 10
+   },
+   "rust": {
+    "pl": 10.0,
+    "pr": 10.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "px-3",
+   "match": true,
+   "ts": {
+    "pl": 12,
+    "pr": 12
+   },
+   "rust": {
+    "pl": 12.0,
+    "pr": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "py-0.5",
+   "match": true,
+   "ts": {
+    "pt": 2,
+    "pb": 2
+   },
+   "rust": {
+    "pb": 2.0,
+    "pt": 2.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "py-1",
+   "match": true,
+   "ts": {
+    "pt": 4,
+    "pb": 4
+   },
+   "rust": {
+    "pb": 4.0,
+    "pt": 4.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "py-1.5",
+   "match": true,
+   "ts": {
+    "pt": 6,
+    "pb": 6
+   },
+   "rust": {
+    "pb": 6.0,
+    "pt": 6.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "py-2",
+   "match": true,
+   "ts": {
+    "pt": 8,
+    "pb": 8
+   },
+   "rust": {
+    "pb": 8.0,
+    "pt": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "ring-accent",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-2xl",
+   "match": true,
+   "ts": {
+    "radius": 16
+   },
+   "rust": {
+    "radius": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-3xl",
+   "match": true,
+   "ts": {
+    "radius": 24
+   },
+   "rust": {
+    "radius": 24.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-full",
+   "match": true,
+   "ts": {
+    "radius": 9999
+   },
+   "rust": {
+    "radius": 9999.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-lg",
+   "match": true,
+   "ts": {
+    "radius": 8
+   },
+   "rust": {
+    "radius": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-md",
+   "match": true,
+   "ts": {
+    "radius": 6
+   },
+   "rust": {
+    "radius": 6.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-xl",
+   "match": true,
+   "ts": {
+    "radius": 12
+   },
+   "rust": {
+    "radius": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-lg",
+   "match": true,
+   "ts": {
+    "shadow": [
+     10,
+     15,
+     "#0000001a"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     10.0,
+     15.0,
+     "#0000001a"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-sm",
+   "match": true,
+   "ts": {
+    "shadow": [
+     1,
+     3,
+     "#0000001a"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     1.0,
+     3.0,
+     "#0000001a"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-10",
+   "match": true,
+   "ts": {
+    "w": 40,
+    "h": 40
+   },
+   "rust": {
+    "h": 40.0,
+    "w": 40.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-11",
+   "match": true,
+   "ts": {
+    "w": 44,
+    "h": 44
+   },
+   "rust": {
+    "h": 44.0,
+    "w": 44.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-12",
+   "match": true,
+   "ts": {
+    "w": 48,
+    "h": 48
+   },
+   "rust": {
+    "h": 48.0,
+    "w": 48.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-28",
+   "match": true,
+   "ts": {
+    "w": 112,
+    "h": 112
+   },
+   "rust": {
+    "h": 112.0,
+    "w": 112.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-4.5",
+   "match": true,
+   "ts": {
+    "w": 18,
+    "h": 18
+   },
+   "rust": {
+    "h": 18.0,
+    "w": 18.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "spring",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.5,
+     "b": 0.25
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.25,
+     "d": 0.5
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "spring-bouncy",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.55,
+     "b": 0.45
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.45,
+     "d": 0.55
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-[11px]",
+   "match": true,
+   "ts": {
+    "size": 11
+   },
+   "rust": {
+    "size": 11.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-base",
+   "match": true,
+   "ts": {
+    "size": 16,
+    "lhr": 1.5
+   },
+   "rust": {
+    "lhr": 1.5,
+    "size": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-ink",
+   "match": true,
+   "ts": {
+    "color": {
+     "l": "#1c1d22ff",
+     "d": "#f2f3f5ff"
+    }
+   },
+   "rust": {
+    "color": {
+     "d": "#f2f3f5ff",
+     "l": "#1c1d22ff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-lg",
+   "match": true,
+   "ts": {
+    "size": 18,
+    "lhr": 1.556
+   },
+   "rust": {
+    "lhr": 1.556,
+    "size": 18.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-muted",
+   "match": true,
+   "ts": {
+    "color": {
+     "l": "#6b6f7bff",
+     "d": "#9a9eabff"
+    }
+   },
+   "rust": {
+    "color": {
+     "d": "#9a9eabff",
+     "l": "#6b6f7bff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-sm",
+   "match": true,
+   "ts": {
+    "size": 14,
+    "lhr": 1.429
+   },
+   "rust": {
+    "lhr": 1.429,
+    "size": 14.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-white",
+   "match": true,
+   "ts": {
+    "color": "#ffffffff"
+   },
+   "rust": {
+    "color": "#ffffffff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-xl",
+   "match": true,
+   "ts": {
+    "size": 20,
+    "lhr": 1.4
+   },
+   "rust": {
+    "lhr": 1.4,
+    "size": 20.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-xs",
+   "match": true,
+   "ts": {
+    "size": 12,
+    "lhr": 1.333
+   },
+   "rust": {
+    "lhr": 1.333,
+    "size": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute top-12",
+   "match": true,
+   "ts": {
+    "abs": [
+     0,
+     48
+    ]
+   },
+   "rust": {
+    "abs": [
+     0.0,
+     48.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute top-2",
+   "match": true,
+   "ts": {
+    "abs": [
+     0,
+     8
+    ]
+   },
+   "rust": {
+    "abs": [
+     0.0,
+     8.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute top-4",
+   "match": true,
+   "ts": {
+    "abs": [
+     0,
+     16
+    ]
+   },
+   "rust": {
+    "abs": [
+     0.0,
+     16.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "absolute top-8",
+   "match": true,
+   "ts": {
+    "abs": [
+     0,
+     32
+    ]
+   },
+   "rust": {
+    "abs": [
+     0.0,
+     32.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "tracking-wide",
+   "match": true,
+   "ts": {
+    "tracking": 0.025
+   },
+   "rust": {
+    "tracking": 0.025
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "transition",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.15,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.15
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "truncate",
+   "match": true,
+   "ts": {
+    "clip": true,
+    "truncate": true
+   },
+   "rust": {
+    "clip": true,
+    "truncate": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-24",
+   "match": true,
+   "ts": {
+    "w": 96
+   },
+   "rust": {
+    "w": 96.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-28",
+   "match": true,
+   "ts": {
+    "w": 112
+   },
+   "rust": {
+    "w": 112.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-36",
+   "match": true,
+   "ts": {
+    "w": 144
+   },
+   "rust": {
+    "w": 144.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-40",
+   "match": true,
+   "ts": {
+    "w": 160
+   },
+   "rust": {
+    "w": 160.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-48",
+   "match": true,
+   "ts": {
+    "w": 192
+   },
+   "rust": {
+    "w": 192.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-56",
+   "match": true,
+   "ts": {
+    "w": 224
+   },
+   "rust": {
+    "w": 224.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-64",
+   "match": true,
+   "ts": {
+    "w": 256
+   },
+   "rust": {
+    "w": 256.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-72",
+   "match": true,
+   "ts": {
+    "w": 288
+   },
+   "rust": {
+    "w": 288.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-80",
+   "match": true,
+   "ts": {
+    "w": 320
+   },
+   "rust": {
+    "w": 320.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-96",
+   "match": true,
+   "ts": {
+    "w": 384
+   },
+   "rust": {
+    "w": 384.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-[420px]",
+   "match": true,
+   "ts": {
+    "w": 420
+   },
+   "rust": {
+    "w": 420.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-[460px]",
+   "match": true,
+   "ts": {
+    "w": 460
+   },
+   "rust": {
+    "w": 460.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-full",
+   "match": true,
+   "ts": {
+    "w": "full"
+   },
+   "rust": {
+    "w": "full"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-r from-violet-500 to-pink-500",
+   "match": true,
+   "ts": {
+    "grad": {
+     "a": 90,
+     "s": [
+      [
+       0,
+       "#8e51ffff"
+      ],
+      [
+       1,
+       "#f6339aff"
+      ]
+     ]
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 90.0,
+     "s": [
+      [
+       0.0,
+       "#8e51ffff"
+      ],
+      [
+       1.0,
+       "#f6339aff"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-br from-sky-400 to-teal-400",
+   "match": true,
+   "ts": {
+    "grad": {
+     "a": 135,
+     "s": [
+      [
+       0,
+       "#00bcffff"
+      ],
+      [
+       1,
+       "#00d5beff"
+      ]
+     ]
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 135.0,
+     "s": [
+      [
+       0.0,
+       "#00bcffff"
+      ],
+      [
+       1.0,
+       "#00d5beff"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-br from-rose-400 to-amber-300",
+   "match": true,
+   "ts": {
+    "grad": {
+     "a": 135,
+     "s": [
+      [
+       0,
+       "#ff637eff"
+      ],
+      [
+       1,
+       "#ffd230ff"
+      ]
+     ]
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 135.0,
+     "s": [
+      [
+       0.0,
+       "#ff637eff"
+      ],
+      [
+       1.0,
+       "#ffd230ff"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-linear-to-r from-accent to-violet-500",
+   "match": true,
+   "ts": {
+    "grad": {
+     "a": 90,
+     "s": [
+      [
+       0,
+       "#6b5cf2ff"
+      ],
+      [
+       1,
+       "#8e51ffff"
+      ]
+     ]
+    }
+   },
+   "rust": {
+    "grad": {
+     "a": 90.0,
+     "s": [
+      [
+       0.0,
+       "#6b5cf2ff"
+      ],
+      [
+       1.0,
+       "#8e51ffff"
+      ]
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "focus-visible:ring-2 ring-accent",
+   "match": true,
+   "ts": {
+    "focus": {
+     "ring": [
+      2,
+      0,
+      "#6b5cf2ff"
+     ]
+    }
+   },
+   "rust": {
+    "focus": {
+     "ring": [
+      2.0,
+      0.0,
+      "#6b5cf2ff"
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "transition duration-200",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.2,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.2
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "transition duration-150",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.15,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.15
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-md shadow-neutral-200",
+   "match": true,
+   "ts": {
+    "shadow": [
+     4,
+     6,
+     "#e5e5e5ff"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     4.0,
+     6.0,
+     "#e5e5e5ff"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-[33.5px]",
+   "match": true,
+   "ts": {
+    "h": 33.5
+   },
+   "rust": {
+    "h": 33.5
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-[#f25966]",
+   "match": true,
+   "ts": {
+    "fill": "#f25966ff"
+   },
+   "rust": {
+    "fill": "#f25966ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-red-500/50",
+   "match": true,
+   "ts": {
+    "fill": "#fb2c3680"
+   },
+   "rust": {
+    "fill": "#fb2c3680"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-red-500/[0.3]",
+   "match": true,
+   "ts": {
+    "fill": "#fb2c364d"
+   },
+   "rust": {
+    "fill": "#fb2c364d"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-sky-600/75",
+   "match": true,
+   "ts": {
+    "color": "#0084d1bf"
+   },
+   "rust": {
+    "color": "#0084d1bf"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover:bg-white",
+   "match": true,
+   "ts": {
+    "hover": {
+     "fill": "#ffffffff"
+    }
+   },
+   "rust": {
+    "hover": {
+     "fill": "#ffffffff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover:scale-105",
+   "match": true,
+   "ts": {
+    "hover": {
+     "scale": 1.05
+    }
+   },
+   "rust": {
+    "hover": {
+     "scale": 1.05
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "active:bg-raised",
+   "match": true,
+   "ts": {
+    "press": {
+     "fill": {
+      "l": "#eef0f4ff",
+      "d": "#2c2e36ff"
+     }
+    }
+   },
+   "rust": {
+    "press": {
+     "fill": {
+      "d": "#2c2e36ff",
+      "l": "#eef0f4ff"
+     }
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "active:translate-y-px",
+   "match": true,
+   "ts": {
+    "press": {
+     "off": [
+      0,
+      1
+     ]
+    }
+   },
+   "rust": {
+    "press": {
+     "off": [
+      0.0,
+      1.0
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "focus:ring-2 focus:ring-accent",
+   "match": true,
+   "ts": {
+    "focus": {
+     "ring": [
+      2,
+      0,
+      "#6b5cf2ff"
+     ]
+    }
+   },
+   "rust": {
+    "focus": {
+     "ring": [
+      2.0,
+      0.0,
+      "#6b5cf2ff"
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "dark:bg-neutral-900",
+   "match": true,
+   "ts": {
+    "dark": {
+     "fill": "#171717ff"
+    }
+   },
+   "rust": {
+    "dark": {
+     "fill": "#171717ff"
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "dark:hover:bg-neutral-800",
+   "match": true,
+   "ts": {
+    "dark": {
+     "hover": {
+      "fill": "#262626ff"
+     }
+    }
+   },
+   "rust": {
+    "dark": {
+     "hover": {
+      "fill": "#262626ff"
+     }
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "-mt-2",
+   "match": true,
+   "ts": {
+    "mt": -8
+   },
+   "rust": {
+    "mt": -8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "-ml-4",
+   "match": true,
+   "ts": {
+    "ml": -16
+   },
+   "rust": {
+    "ml": -16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "-translate-y-1",
+   "match": true,
+   "ts": {
+    "off": [
+     0,
+     -4
+    ]
+   },
+   "rust": {
+    "off": [
+     0.0,
+     -4.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "translate-x-2",
+   "match": true,
+   "ts": {
+    "off": [
+     8,
+     0
+    ]
+   },
+   "rust": {
+    "off": [
+     8.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "-rotate-6",
+   "match": true,
+   "ts": {
+    "rot": -6
+   },
+   "rust": {
+    "rot": -6.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rotate-45",
+   "match": true,
+   "ts": {
+    "rot": 45
+   },
+   "rust": {
+    "rot": 45.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "scale-90",
+   "match": true,
+   "ts": {
+    "scale": 0.9
+   },
+   "rust": {
+    "scale": 0.9
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "mx-4",
+   "match": true,
+   "ts": {
+    "ml": 16,
+    "mr": 16
+   },
+   "rust": {
+    "ml": 16.0,
+    "mr": 16.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "my-1.5",
+   "match": true,
+   "ts": {
+    "mt": 6,
+    "mb": 6
+   },
+   "rust": {
+    "mb": 6.0,
+    "mt": 6.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "pt-3 pr-1 pb-0.5 pl-6",
+   "match": true,
+   "ts": {
+    "pt": 12,
+    "pr": 4,
+    "pb": 2,
+    "pl": 24
+   },
+   "rust": {
+    "pb": 2.0,
+    "pl": 24.0,
+    "pr": 4.0,
+    "pt": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "m-px",
+   "match": true,
+   "ts": {
+    "mt": 1,
+    "mr": 1,
+    "mb": 1,
+    "ml": 1
+   },
+   "rust": {
+    "mb": 1.0,
+    "ml": 1.0,
+    "mr": 1.0,
+    "mt": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "p-[7px]",
+   "match": true,
+   "ts": {
+    "pt": 7,
+    "pr": 7,
+    "pb": 7,
+    "pl": 7
+   },
+   "rust": {
+    "pb": 7.0,
+    "pl": 7.0,
+    "pr": 7.0,
+    "pt": 7.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-1/2",
+   "match": true,
+   "ts": {
+    "w": "50%"
+   },
+   "rust": {
+    "w": "50%"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "w-fit",
+   "match": true,
+   "ts": {
+    "w": "fit"
+   },
+   "rust": {
+    "w": "fit"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "h-px",
+   "match": true,
+   "ts": {
+    "h": 1
+   },
+   "rust": {
+    "h": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-w-md",
+   "match": true,
+   "ts": {
+    "max_w": 448
+   },
+   "rust": {
+    "max_w": 448.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "max-w-80",
+   "match": true,
+   "ts": {
+    "max_w": 320
+   },
+   "rust": {
+    "max_w": 320.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "min-w-0",
+   "match": true,
+   "ts": {
+    "min_w": 0
+   },
+   "rust": {
+    "min_w": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "size-[18px]",
+   "match": true,
+   "ts": {
+    "w": 18,
+    "h": 18
+   },
+   "rust": {
+    "h": 18.0,
+    "w": 18.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded",
+   "match": true,
+   "ts": {
+    "radius": 4
+   },
+   "rust": {
+    "radius": 4.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-none",
+   "match": true,
+   "ts": {
+    "radius": 0
+   },
+   "rust": {
+    "radius": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-t-lg",
+   "match": true,
+   "ts": {
+    "corners": [
+     8,
+     8,
+     0,
+     0
+    ]
+   },
+   "rust": {
+    "corners": [
+     8.0,
+     8.0,
+     0.0,
+     0.0
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "rounded-[5px]",
+   "match": true,
+   "ts": {
+    "radius": 5
+   },
+   "rust": {
+    "radius": 5.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-2",
+   "match": true,
+   "ts": {
+    "bw": 2
+   },
+   "rust": {
+    "bw": 2.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-[3px]",
+   "match": true,
+   "ts": {
+    "bw": 3
+   },
+   "rust": {
+    "bw": 3.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "border-red-500",
+   "match": true,
+   "ts": {
+    "bc": "#fb2c36ff"
+   },
+   "rust": {
+    "bc": "#fb2c36ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "opacity-50",
+   "match": true,
+   "ts": {
+    "opacity": 0.5
+   },
+   "rust": {
+    "opacity": 0.5
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "opacity-[0.35]",
+   "match": true,
+   "ts": {
+    "opacity": 0.35
+   },
+   "rust": {
+    "opacity": 0.35
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow",
+   "match": true,
+   "ts": {
+    "shadow": [
+     1,
+     3,
+     "#0000001a"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     1.0,
+     3.0,
+     "#0000001a"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-xl",
+   "match": true,
+   "ts": {
+    "shadow": [
+     20,
+     25,
+     "#0000001a"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     20.0,
+     25.0,
+     "#0000001a"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-none",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-lg shadow-red-200",
+   "match": true,
+   "ts": {
+    "shadow": [
+     10,
+     15,
+     "#ffc9c9ff"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     10.0,
+     15.0,
+     "#ffc9c9ff"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shadow-md shadow-red-200",
+   "match": true,
+   "ts": {
+    "shadow": [
+     4,
+     6,
+     "#ffc9c9ff"
+    ]
+   },
+   "rust": {
+    "shadow": [
+     4.0,
+     6.0,
+     "#ffc9c9ff"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "ring-2 ring-sky-400",
+   "match": true,
+   "ts": {
+    "ring": [
+     2,
+     0,
+     "#00bcffff"
+    ]
+   },
+   "rust": {
+    "ring": [
+     2.0,
+     0.0,
+     "#00bcffff"
+    ]
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "ring-1",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "blur-sm",
+   "match": true,
+   "ts": {
+    "blur": 8
+   },
+   "rust": {
+    "blur": 8.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "backdrop-blur-md",
+   "match": true,
+   "ts": {
+    "bblur": 12
+   },
+   "rust": {
+    "bblur": 12.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-2xl",
+   "match": true,
+   "ts": {
+    "size": 24,
+    "lhr": 1.333
+   },
+   "rust": {
+    "lhr": 1.333,
+    "size": 24.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-[15px]",
+   "match": true,
+   "ts": {
+    "size": 15
+   },
+   "rust": {
+    "size": 15.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-light",
+   "match": true,
+   "ts": {
+    "weight": 300
+   },
+   "rust": {
+    "weight": 300.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-[650]",
+   "match": true,
+   "ts": {
+    "weight": 650
+   },
+   "rust": {
+    "weight": 650.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "leading-6",
+   "match": true,
+   "ts": {
+    "lh": 24
+   },
+   "rust": {
+    "lh": 24.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "leading-tight",
+   "match": true,
+   "ts": {
+    "lhr": 1.25
+   },
+   "rust": {
+    "lhr": 1.25
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "leading-[20px]",
+   "match": true,
+   "ts": {
+    "lh": 20
+   },
+   "rust": {
+    "lh": 20.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "tracking-tight",
+   "match": true,
+   "ts": {
+    "tracking": -0.025
+   },
+   "rust": {
+    "tracking": -0.025
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "italic",
+   "match": true,
+   "ts": {
+    "italic": true
+   },
+   "rust": {
+    "italic": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "font-mono",
+   "match": true,
+   "ts": {
+    "mono": true
+   },
+   "rust": {
+    "mono": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-center",
+   "match": true,
+   "ts": {
+    "align": "center"
+   },
+   "rust": {
+    "align": "center"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-right",
+   "match": true,
+   "ts": {
+    "align": "end"
+   },
+   "rust": {
+    "align": "end"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "line-clamp-2",
+   "match": true,
+   "ts": {
+    "clip": true,
+    "lines": 2
+   },
+   "rust": {
+    "clip": true,
+    "lines": 2
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex-row",
+   "match": true,
+   "ts": {
+    "dir": "row"
+   },
+   "rust": {
+    "dir": "row"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex-wrap",
+   "match": true,
+   "ts": {
+    "wrap": true
+   },
+   "rust": {
+    "wrap": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "items-end",
+   "match": true,
+   "ts": {
+    "items": "end"
+   },
+   "rust": {
+    "items": "end"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "items-stretch",
+   "match": true,
+   "ts": {
+    "items": "stretch"
+   },
+   "rust": {
+    "items": "stretch"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "justify-between",
+   "match": true,
+   "ts": {
+    "justify": "between"
+   },
+   "rust": {
+    "justify": "between"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "justify-end",
+   "match": true,
+   "ts": {
+    "justify": "end"
+   },
+   "rust": {
+    "justify": "end"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "self-center",
+   "match": true,
+   "ts": {
+    "self": "center"
+   },
+   "rust": {
+    "self": "center"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "grow-0",
+   "match": true,
+   "ts": {
+    "grow": 0
+   },
+   "rust": {
+    "grow": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "shrink-0",
+   "match": true,
+   "ts": {
+    "shrink": 0
+   },
+   "rust": {
+    "shrink": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex-1",
+   "match": true,
+   "ts": {
+    "grow": 1,
+    "shrink": 1
+   },
+   "rust": {
+    "grow": 1.0,
+    "shrink": 1.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "flex-none",
+   "match": true,
+   "ts": {
+    "grow": 0,
+    "shrink": 0
+   },
+   "rust": {
+    "grow": 0.0,
+    "shrink": 0.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "gap-[10px]",
+   "match": true,
+   "ts": {
+    "gap": 10
+   },
+   "rust": {
+    "gap": 10.0
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hidden",
+   "match": true,
+   "ts": {
+    "hidden": true
+   },
+   "rust": {
+    "hidden": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "duration-300",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.3,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.3
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "ease-out",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.15,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.15
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "animate-ping",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "ping",
+     "p": 1
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "ping",
+     "p": 1.0
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "animate-bounce",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "bounce",
+     "p": 1
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "bounce",
+     "p": 1.0
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "spring-smooth",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.5,
+     "b": 0
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.0,
+     "d": 0.5
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "spring-snappy",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.3,
+     "b": 0.1
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.1,
+     "d": 0.3
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "spring-slow",
+   "match": true,
+   "ts": {
+    "motion": {
+     "d": 0.9,
+     "b": 0.2
+    }
+   },
+   "rust": {
+    "motion": {
+     "b": 0.2,
+     "d": 0.9
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-slide-down",
+   "match": true,
+   "ts": {
+    "enter": "slide-down"
+   },
+   "rust": {
+    "enter": "slide-down"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "enter-blur",
+   "match": true,
+   "ts": {
+    "enter": "blur"
+   },
+   "rust": {
+    "enter": "blur"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "exit-scale",
+   "match": true,
+   "ts": {
+    "exit": "scale"
+   },
+   "rust": {
+    "exit": "scale"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "exit-blur",
+   "match": true,
+   "ts": {
+    "exit": "blur"
+   },
+   "rust": {
+    "exit": "blur"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "loop-sway",
+   "match": true,
+   "ts": {
+    "loop": {
+     "k": "slide",
+     "p": 3,
+     "to": [
+      0.2,
+      0
+     ]
+    }
+   },
+   "rust": {
+    "loop": {
+     "k": "slide",
+     "p": 3.0,
+     "to": [
+      0.2,
+      0.0
+     ]
+    }
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "hover-group",
+   "match": true,
+   "ts": {
+    "group": true
+   },
+   "rust": {
+    "group": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "group",
+   "match": true,
+   "ts": {
+    "group": true
+   },
+   "rust": {
+    "group": true
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-transparent",
+   "match": true,
+   "ts": {
+    "fill": "#00000000"
+   },
+   "rust": {
+    "fill": "#00000000"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-black",
+   "match": true,
+   "ts": {
+    "fill": "#000000ff"
+   },
+   "rust": {
+    "fill": "#000000ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "text-neutral-900",
+   "match": true,
+   "ts": {
+    "color": "#171717ff"
+   },
+   "rust": {
+    "color": "#171717ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "bg-neutral-100",
+   "match": true,
+   "ts": {
+    "fill": "#f5f5f5ff"
+   },
+   "rust": {
+    "fill": "#f5f5f5ff"
+   },
+   "ts_rejected": [],
+   "rust_rejected": []
+  },
+  {
+   "classes": "px-",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "px-: Tailwind does not know this class"
+   ],
+   "rust_rejected": [
+    "px-: unknown class"
+   ]
+  },
+  {
+   "classes": "bg-nope-500",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "bg-nope-500: Tailwind does not know this class"
+   ],
+   "rust_rejected": [
+    "bg-nope-500: unknown class"
+   ]
+  },
+  {
+   "classes": "z-10",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "z-10: not supported: z-index: Rune paints in tree order"
+   ],
+   "rust_rejected": [
+    "z-10: not supported: z-index: we paint in tree order"
+   ]
+  },
+  {
+   "classes": "space-x-2",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "space-x-2: not supported: it styles children or siblings (a CSS selector Rune has no equivalent of)"
+   ],
+   "rust_rejected": [
+    "space-x-2: not supported: it styles children or siblings (a CSS selector we have no equivalent of)"
+   ]
+  },
+  {
+   "classes": "peer-checked:bg-red-500",
+   "match": true,
+   "ts": {},
+   "rust": {},
+   "ts_rejected": [
+    "peer-checked:bg-red-500: variant \"peer-checked:\" is not supported: peer-* variants need sibling state Rune does not expose"
+   ],
+   "rust_rejected": [
+    "peer-checked:bg-red-500: variant \"peer-checked:\" is not supported: peer-* variants need sibling state we do not expose"
+   ]
+  }
+ ]
+}

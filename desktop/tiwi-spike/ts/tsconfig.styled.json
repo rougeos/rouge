@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "app/src",
+    "packages/rune-react/src",
+    "packages/live-query/src",
+    "packages/tiwi-rune/src",
+    "packages/tiwi-rune/test"
+  ]
+}

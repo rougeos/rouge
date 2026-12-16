@@ -1,0 +1,69 @@
+{
+ "clean file, pulled": [],
+ "unknown class in a variant string": {
+  "pulled": [
+   {
+    "code": "macro-error",
+    "line": 6,
+    "cols": [
+     1,
+     8
+    ],
+    "message": "`bg-nope-500`: unknown class (character 16 of the string)"
+   },
+   {
+    "code": "macro-error",
+    "line": 8,
+    "cols": [
+     20,
+     48
+    ],
+    "message": "`bg-nope-500`: unknown class (character 16 of the string)"
+   }
+  ],
+  "pushed_within_3s": []
+ },
+ "unknown enum option": {
+  "pulled": [
+   {
+    "code": "E0599",
+    "line": 22,
+    "cols": [
+     48,
+     62
+    ],
+    "message": "no such associated item"
+   }
+  ],
+  "pushed_within_3s": []
+ },
+ "wrong argument type": {
+  "pulled": [
+   {
+    "code": "E0308",
+    "line": 22,
+    "cols": [
+     35,
+     36
+    ],
+    "message": "expected bool, found i32"
+   }
+  ],
+  "pushed_within_3s": []
+ },
+ "new variant completes at the use site before saving": {
+  "labels": [
+   "is_urgent",
+   "is_flat",
+   "size",
+   "is_urgent(…)",
+   "is_flat(…)",
+   "size(…)",
+   "into()",
+   "try_into()",
+   "style()",
+   "eq(…)"
+  ],
+  "elapsed_s": 0.056
+ }
+}

@@ -1,0 +1,12 @@
+# The Rust half of the styled-components proof: a class resolver, the `styled!` macro, our own
+# renderer-neutral style type, and a small Rune adapter. Built in the Linux machine; see
+# ../dev/rust-setup.sh.
+[workspace]
+members = ["tw-resolve", "tw-styled", "tw-style", "editor-probe"]
+# tw-rune depends on Rune and is built from the demo's workspace (see ../dev/rust-setup.sh).
+exclude = ["tw-rune"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT"

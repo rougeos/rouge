@@ -1,0 +1,56 @@
+{
+ "basics-dark": {
+  "size": [
+   2000,
+   1520
+  ],
+  "pixels_differing": 232,
+  "max_channel_difference": 1,
+  "tree_equal": true,
+  "tree_differences": []
+ },
+ "basics-light": {
+  "size": [
+   2000,
+   1520
+  ],
+  "pixels_differing": 174,
+  "max_channel_difference": 1,
+  "tree_equal": true,
+  "tree_differences": []
+ },
+ "tasks-dark": {
+  "size": [
+   2000,
+   1520
+  ],
+  "pixels_differing": 916,
+  "max_channel_difference": 211,
+  "tree_equal": false,
+  "tree_differences": [
+   "/elements[28]/clips: only in styled",
+   "/elements[31]/clips: only in styled",
+   "/elements[34]/clips: only in styled",
+   "/elements[37]/clips: only in styled",
+   "/elements[40]/clips: only in styled",
+   "/elements[43]/clips: only in styled"
+  ]
+ },
+ "tasks-light": {
+  "size": [
+   2000,
+   1520
+  ],
+  "pixels_differing": 4696,
+  "max_channel_difference": 229,
+  "tree_equal": false,
+  "tree_differences": [
+   "/elements[28]/clips: only in styled",
+   "/elements[31]/clips: only in styled",
+   "/elements[34]/clips: only in styled",
+   "/elements[37]/clips: only in styled",
+   "/elements[40]/clips: only in styled",
+   "/elements[43]/clips: only in styled"
+  ]
+ }
+}

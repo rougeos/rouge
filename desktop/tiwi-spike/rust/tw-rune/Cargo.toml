@@ -1,0 +1,12 @@
+[package]
+name = "tw-rune"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+description = "The Rune backend for tw-style: apply(El, &Style, dark) and the constructors"
+
+# Built inside the Rune demo's workspace (dev/rust-setup.sh adds it there), where `rune` and its
+# [patch] list are defined.
+[dependencies]
+rune = { workspace = true }
+tw-style = { path = "../tw-style" }

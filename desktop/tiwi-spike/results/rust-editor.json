@@ -1,0 +1,625 @@
+{
+ "rust-analyzer": {
+  "ready_s": 20.0,
+  "server": "rust-analyzer 1.99.1 (58cf8f9 2026-10-13)",
+  "completion": {
+   "method chain after Card::new().": {
+    "count": 32,
+    "elapsed_s": 0.216,
+    "first": [
+     "type_id()",
+     "fmt(…)",
+     "is_urgent",
+     "size",
+     "is_urgent(…)",
+     "size(…)",
+     "into()",
+     "try_into()",
+     "eq(…)",
+     "ne(…)"
+    ],
+    "is_urgent": {
+     "label": "is_urgent",
+     "detail": null,
+     "kind": 5
+    },
+    "size": {
+     "label": "size",
+     "detail": null,
+     "kind": 5
+    },
+    "style": {
+     "label": "style()",
+     "detail": null,
+     "kind": 2
+    }
+   },
+   "variant enum CardSize::": {
+    "count": 16,
+    "elapsed_s": 0.112,
+    "first": [
+     "type_id(…)",
+     "fmt(…)",
+     "hash(…)",
+     "hash_slice(…)",
+     "Small",
+     "Large",
+     "from(…)",
+     "eq(…)",
+     "ne(…)",
+     "to_owned(…)"
+    ],
+    "Small": {
+     "label": "Small",
+     "detail": null,
+     "kind": 20
+    },
+    "Large": {
+     "label": "Large",
+     "detail": null,
+     "kind": 20
+    }
+   },
+   "extension's enum BigCardSize::": {
+    "count": 17,
+    "elapsed_s": 0.024,
+    "first": [
+     "type_id(…)",
+     "fmt(…)",
+     "hash(…)",
+     "hash_slice(…)",
+     "Small",
+     "Large",
+     "Huge",
+     "from(…)",
+     "eq(…)",
+     "ne(…)"
+    ],
+    "Small": {
+     "label": "Small",
+     "detail": null,
+     "kind": 20
+    },
+    "Large": {
+     "label": "Large",
+     "detail": null,
+     "kind": 20
+    },
+    "Huge": {
+     "label": "Huge",
+     "detail": null,
+     "kind": 20
+    }
+   },
+   "Rust expression passed to a variant": {
+    "count": 141,
+    "elapsed_s": 0.135,
+    "first": [
+     "EULER_GAMMA",
+     "EULER_GAMMA",
+     "saturating_add(…)",
+     "saturating_sub(…)",
+     "simd_saturating_add(…)",
+     "simd_saturating_sub(…)",
+     "Saturating",
+     "self::",
+     "crate::",
+     "urgent"
+    ],
+    "urgent": {
+     "label": "urgent",
+     "detail": null,
+     "kind": 6
+    }
+   },
+   "type name Car": {
+    "count": 147,
+    "elapsed_s": 0.062,
+    "first": [
+     "CharTryFromError",
+     "ParseCharError",
+     "TryFromCharError",
+     "FpCategory",
+     "CommandArgs",
+     "CharIndices",
+     "Chars",
+     "CharArrayRefSearcher",
+     "CharArraySearcher",
+     "CharPredicateSearcher"
+    ],
+    "Card": {
+     "label": "Card",
+     "detail": null,
+     "kind": 22
+    }
+   },
+   "inside the macro, variant key position": {
+    "count": 0,
+    "elapsed_s": 0.001,
+    "first": []
+   },
+   "inside a class string": {
+    "count": 0,
+    "elapsed_s": 0.006,
+    "first": []
+   }
+  },
+  "hover": {
+   "component at use (Card::new)": {
+    "text": "```rust\neditor_probe\n```\n\n```rust\npub struct Card {\n    is_urgent: bool,\n    size: Option<CardSize>,\n}\n```",
+    "elapsed_s": 0.016
+   },
+   "new()": {
+    "text": "```rust\neditor_probe::Card\n```\n\n```rust\npub const fn new() -> Self\n```\n\n---\n\nA `view` styled with its classes; variants at their defaults.",
+    "elapsed_s": 0.001
+   },
+   "variant method .is_urgent(..)": {
+    "text": "```rust\neditor_probe::Card\n```\n\n```rust\npub const fn is_urgent(self, on: bool) -> Self\n```\n\n---\n\nTurns the `is_urgent` variant on or off.",
+    "elapsed_s": 0.0
+   },
+   "group method .size(..)": {
+    "text": "```rust\neditor_probe::Card\n```\n\n```rust\npub fn size(self, v: impl ::core::convert::Into<::core::option::Option<CardSize>>) -> Self\n```\n\n---\n\nChooses the `size` variant; `None` turns it off (Tiwi's `null`).",
+    "elapsed_s": 0.0
+   },
+   "enum value CardSize::Large": {
+    "text": "```rust\neditor_probe::CardSize\n```\n\n```rust\nLarge = 1\n```",
+    "elapsed_s": 0.0
+   },
+   "Rust expression passed (urgent)": {
+    "text": "```rust\nlet urgent: bool\n```",
+    "elapsed_s": 0.0
+   },
+   "inside macro: component name": {
+    "text": "```rust\neditor_probe\n```\n\n```rust\npub struct Card {\n    is_urgent: bool,\n    size: Option<CardSize>,\n}\n```\n\n---\n\nsize = 2, align = 0x1, no Drop\n\n---\n\n```rust\neditor_probe\n```\n\n```rust\npub struct Card {\n    is_urgent: bool,\n    size: Option<CardSize>,\n}\n```\n\n---\n\n```rust\neditor_probe\n```\n\n```rust\nmac",
+    "elapsed_s": 0.004
+   },
+   "inside macro: variant key is_urgent": {
+    "text": "```rust\neditor_probe::Card\n```\n\n```rust\nis_urgent: bool\n```\n\n---\n\nsize = 1, align = 0x1, offset = 0x0, no Drop\n\n---\n\n```rust\neditor_probe::Card\n```\n\n```rust\nis_urgent: bool\n```\n\n---\n\n```rust\neditor_probe::Card\n```\n\n```rust\npub const fn is_urgent(self, on: bool) -> Self\n```\n\n---\n\nTurns the `is_urgent",
+    "elapsed_s": 0.001
+   },
+   "inside macro: group key size": {
+    "text": "```rust\neditor_probe::Card\n```\n\n```rust\nsize: Option<CardSize>\n```\n\n---\n\nsize = 1, align = 0x1, offset = 0x1, no Drop\n\n---\n\n```rust\neditor_probe::Card\n```\n\n```rust\nsize: Option<CardSize>\n```\n\n---\n\n```rust\neditor_probe::Card\n```\n\n```rust\npub fn size(self, v: impl ::core::convert::Into<::core::option:",
+    "elapsed_s": 0.001
+   },
+   "inside macro: option small": {
+    "text": "```rust\neditor_probe::CardSize\n```\n\n```rust\nSmall = 0\n```\n\n---\n\nsize = 1, align = 0x1, no Drop\n\n---\n\n```rust\neditor_probe::CardSize\n```\n\n```rust\nSmall = 0\n```",
+    "elapsed_s": 0.0
+   },
+   "inside macro: element kind view": {
+    "text": "",
+    "elapsed_s": 0.0
+   },
+   "inside macro: class string": {
+    "text": "",
+    "elapsed_s": 0.0
+   }
+  },
+  "definition": {
+   "Card at use": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 7,
+      "text": "Card",
+      "line_text": "pub Card = view \"p-2 bg-neutral-100 hover:bg-white shadow-md shadow-neutral-200\" {"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "new()": {
+    "targets": [
+     {
+      "file": "rust/tw-styled/src/lib.rs",
+      "line": 172,
+      "text": "styled",
+      "line_text": "pub fn styled(input: proc_macro::TokenStream) -> proc_macro::TokenStream {"
+     },
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 6,
+      "text": "styled!",
+      "line_text": "styled! {"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   ".is_urgent(..)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 8,
+      "text": "is_urgent",
+      "line_text": "is_urgent: \"shadow-red-200\","
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   ".size(..)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 9,
+      "text": "size",
+      "line_text": "size: { small: \"p-3\", large: \"p-5\" },"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "CardSize (enum)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 9,
+      "text": "size",
+      "line_text": "size: { small: \"p-3\", large: \"p-5\" },"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "CardSize::Large (option)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 9,
+      "text": "large",
+      "line_text": "size: { small: \"p-3\", large: \"p-5\" },"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "BigCardSize::Huge (extension option)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 14,
+      "text": "huge",
+      "line_text": "size: { huge: \"p-8\" },"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "BigCard at use": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 13,
+      "text": "BigCard",
+      "line_text": "pub BigCard = Card \"rounded-xl\" {"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   "Card as base of BigCard (inside macro)": {
+    "targets": [
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 7,
+      "text": "Card",
+      "line_text": "pub Card = view \"p-2 bg-neutral-100 hover:bg-white shadow-md shadow-neutral-200\" {"
+     }
+    ],
+    "elapsed_s": 0.0
+   },
+   ".style()": {
+    "targets": [
+     {
+      "file": "rust/tw-styled/src/lib.rs",
+      "line": 172,
+      "text": "styled",
+      "line_text": "pub fn styled(input: proc_macro::TokenStream) -> proc_macro::TokenStream {"
+     },
+     {
+      "file": "rust/editor-probe/src/lib.rs",
+      "line": 6,
+      "text": "styled!",
+      "line_text": "styled! {"
+     }
+    ],
+    "elapsed_s": 0.0
+   }
+  },
+  "diagnostics": {
+   "unknown class in a variant string": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.29,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "line": 8,
+       "range": [
+        20,
+        48
+       ],
+       "message": "`bg-nope-500`: unknown class (character 16 of the string)",
+       "underlines": "\"shadow-red-200 bg-nope-500\""
+      }
+     ]
+    }
+   },
+   "unsupported class in the base string": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.48,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "line": 7,
+       "range": [
+        21,
+        90
+       ],
+       "message": "`z-10`: not supported: z-index: we paint in tree order (character 35 of the string)",
+       "underlines": "\"p-2 bg-neutral-100 hover:bg-white z-10 shadow-md shadow-neutral-200\""
+      }
+     ]
+    }
+   },
+   "text property on a view": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.1,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "line": 7,
+       "range": [
+        21,
+        93
+       ],
+       "message": "`lhr` is a text property: it applies to `text` and `input` components (there is no inheritance), not to a `view`",
+       "underlines": "\"p-2 text-sm bg-neutral-100 hover:bg-white shadow-md shadow-neutral-200\""
+      }
+     ]
+    }
+   },
+   "variant with no effect in context": {
+    "while_typing": null,
+    "on_save_cargo_check": null
+   },
+   "unknown enum option": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.31,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "line": 22,
+       "range": [
+        58,
+        62
+       ],
+       "message": "no variant, associated function, or constant named `Huge` found for enum `CardSize` in the current scope\nvariant, associated function, or constant not found in `CardSize`",
+       "underlines": "Huge"
+      },
+      {
+       "source": "rustc",
+       "code": "E0599",
+       "line": 6,
+       "range": "multi-line",
+       "message": "variant, associated function, or constant `Huge` not found for this enum",
+       "underlines": "(multi-line)"
+      }
+     ]
+    }
+   },
+   "wrong argument type": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.12,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "line": 22,
+       "range": [
+        35,
+        36
+       ],
+       "message": "mismatched types\nexpected `bool`, found integer",
+       "underlines": "3"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "line": 22,
+       "range": [
+        25,
+        34
+       ],
+       "message": "arguments to this method are incorrect",
+       "underlines": "is_urgent"
+      },
+      {
+       "source": "rustc",
+       "code": "E0308",
+       "line": 8,
+       "range": [
+        9,
+        18
+       ],
+       "message": "method defined here",
+       "underlines": "is_urgent"
+      }
+     ]
+    }
+   },
+   "unknown default option": {
+    "while_typing": null,
+    "on_save_cargo_check": {
+     "after_s": 0.13,
+     "diagnostics": [
+      {
+       "source": "rustc",
+       "code": null,
+       "line": 10,
+       "range": [
+        27,
+        31
+       ],
+       "message": "`tiny` is not an option of `size`",
+       "underlines": "tiny"
+      }
+     ]
+    }
+   }
+  },
+  "memory_mb": 693
+ },
+ "tailwind": {
+  "initialize_s": 0.38,
+  "completion": {
+   "base string": {
+    "count": 19321,
+    "elapsed_s": 0.138,
+    "first": [
+     "*:",
+     "**:",
+     "not-[]:",
+     "not-first:",
+     "not-last:",
+     "not-only:"
+    ],
+    "app_token_listed": [
+     "bg-card",
+     "bg-ink",
+     "text-ink"
+    ],
+    "resolved": {
+     "label": "bg-card",
+     "detail": "background-color: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));",
+     "documentation": "#ffffff"
+    }
+   },
+   "boolean variant string": {
+    "count": 19321,
+    "elapsed_s": 0.054,
+    "first": [
+     "*:",
+     "**:",
+     "not-[]:",
+     "not-first:",
+     "not-last:",
+     "not-only:"
+    ],
+    "app_token_listed": [
+     "bg-card",
+     "bg-ink",
+     "text-ink"
+    ],
+    "resolved": {
+     "label": "bg-card",
+     "detail": "background-color: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));",
+     "documentation": "#ffffff"
+    }
+   },
+   "grouped variant string": {
+    "count": 19321,
+    "elapsed_s": 0.053,
+    "first": [
+     "*:",
+     "**:",
+     "not-[]:",
+     "not-first:",
+     "not-last:",
+     "not-only:"
+    ],
+    "app_token_listed": [
+     "bg-card",
+     "bg-ink",
+     "text-ink"
+    ],
+    "resolved": {
+     "label": "bg-card",
+     "detail": "background-color: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));",
+     "documentation": "#ffffff"
+    }
+   },
+   "extension's string": {
+    "count": 19321,
+    "elapsed_s": 0.059,
+    "first": [
+     "*:",
+     "**:",
+     "not-[]:",
+     "not-first:",
+     "not-last:",
+     "not-only:"
+    ],
+    "app_token_listed": [
+     "bg-card",
+     "bg-ink",
+     "text-ink"
+    ],
+    "resolved": {
+     "label": "bg-card",
+     "detail": "background-color: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));",
+     "documentation": "#ffffff"
+    }
+   },
+   "string outside styled! (control)": {
+    "count": 19321,
+    "elapsed_s": 0.068,
+    "first": [
+     "*:",
+     "**:",
+     "not-[]:",
+     "not-first:",
+     "not-last:",
+     "not-only:"
+    ],
+    "app_token_listed": [
+     "bg-card",
+     "bg-ink",
+     "text-ink"
+    ],
+    "resolved": {
+     "label": "bg-card",
+     "detail": "background-color: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));",
+     "documentation": "#ffffff"
+    }
+   }
+  },
+  "hover": {
+   "base string": {
+    "text": ".bg-neutral-100 {\n    background-color: var(--color-neutral-100) /* oklch(97% 0 0) = #f5f5f5 */;\n}",
+    "elapsed_s": 0.002
+   },
+   "boolean variant string": {
+    "text": ".shadow-red-200 {\n    --tw-shadow-color: color-mix(in oklab, var(--color-red-200) /* oklch(88.5% 0.062 18.334) */ var(--tw-shadow-alpha), transparent);\n}\n@property --tw-shadow {\n    syntax: \"*\";\n    inherits: false;\n    initial-value: 0 0 #0000;\n}\n@property --tw-shadow-color {\n    syntax: \"*\";\n    i",
+    "elapsed_s": 0.001
+   },
+   "grouped variant string": {
+    "text": ".p-3 {\n    padding: calc(var(--spacing) * 3) /* 0.75rem = 12px */;\n}",
+    "elapsed_s": 0.001
+   },
+   "app token (text-ink)": {
+    "text": ".text-ink {\n    color: light-dark(oklch(0.225 0.006 265), oklch(0.955 0.003 265));\n}",
+    "elapsed_s": 0.0
+   },
+   "hover: prefix": {
+    "text": ".hover\\:bg-white {\n    &:hover {\n        @media (hover: hover) {\n            background-color: var(--color-white) /* #fff = #ffffff */;\n        }\n    }\n}",
+    "elapsed_s": 0.0
+   }
+  },
+  "diagnostics": [
+   {
+    "line": 7,
+    "col": 22,
+    "code": "cssConflict",
+    "message": "'p-2' applies the same CSS properties as 'p-4'."
+   },
+   {
+    "line": 7,
+    "col": 26,
+    "code": "cssConflict",
+    "message": "'p-4' applies the same CSS properties as 'p-2'."
+   }
+  ],
+  "memory_mb": 497
+ }
+}

@@ -1,0 +1,18 @@
+/* The demo's Tailwind entry: read by styled! when the app is compiled (its @theme tokens) and by
+   the Tailwind editor extension (which needs the import to know it is a v4 project). The colours
+   are Rune's own `tok` theme for this demo, with a light and a dark value. */
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: light-dark(oklch(0.958 0.004 265), oklch(0.185 0.004 265));
+  --color-card: light-dark(oklch(1 0 0), oklch(0.232 0.005 265));
+  --color-ink: light-dark(oklch(0.225 0.006 265), oklch(0.955 0.003 265));
+  --color-ink-secondary: light-dark(oklch(0.5 0.01 265), oklch(0.72 0.008 265));
+  --color-separator: light-dark(oklch(0 0 0 / 0.13), oklch(1 0 0 / 0.055));
+  --color-control-off: light-dark(oklch(0.2 0.01 265 / 0.24), oklch(1 0 0 / 0.085));
+  --color-hover: light-dark(oklch(0.2 0.01 265 / 0.07), oklch(1 0 0 / 0.016));
+  --color-press: light-dark(oklch(0.2 0.01 265 / 0.12), oklch(1 0 0 / 0.03));
+  --color-accent: light-dark(oklch(0.6 0.17 256), oklch(0.66 0.17 256));
+  --color-accent-row: light-dark(oklch(0.6 0.17 256 / 0.18), oklch(0.66 0.17 256 / 0.18));
+  --color-accent-tab: light-dark(oklch(0.6 0.17 256 / 0.25), oklch(0.66 0.17 256 / 0.25));
+}

@@ -1,0 +1,106 @@
+{
+ "steps": [
+  {
+   "typed": "",
+   "ms": 1.1,
+   "diagnostics": []
+  },
+  {
+   "typed": " z",
+   "ms": 1.4,
+   "diagnostics": [
+    {
+     "at": "6:31-32",
+     "severity": "error",
+     "message": "z: Tailwind does not know this class"
+    }
+   ]
+  },
+  {
+   "typed": " z-1",
+   "ms": 0.9,
+   "diagnostics": [
+    {
+     "at": "6:31-34",
+     "severity": "warning",
+     "message": "z-1: not supported: z-index: Rune paints in tree order"
+    }
+   ]
+  },
+  {
+   "typed": " z-10",
+   "ms": 1.1,
+   "diagnostics": [
+    {
+     "at": "6:31-35",
+     "severity": "warning",
+     "message": "z-10: not supported: z-index: Rune paints in tree order"
+    }
+   ]
+  },
+  {
+   "typed": " z-10 bg-nop",
+   "ms": 1.2,
+   "diagnostics": [
+    {
+     "at": "6:36-42",
+     "severity": "error",
+     "message": "bg-nop: Tailwind does not know this class"
+    },
+    {
+     "at": "6:31-35",
+     "severity": "warning",
+     "message": "z-10: not supported: z-index: Rune paints in tree order"
+    }
+   ]
+  },
+  {
+   "typed": " z-10 bg-nope",
+   "ms": 1.1,
+   "diagnostics": [
+    {
+     "at": "6:36-43",
+     "severity": "error",
+     "message": "bg-nope: Tailwind does not know this class"
+    },
+    {
+     "at": "6:31-35",
+     "severity": "warning",
+     "message": "z-10: not supported: z-index: Rune paints in tree order"
+    }
+   ]
+  },
+  {
+   "typed": " ring-2",
+   "ms": 4.0,
+   "diagnostics": [
+    {
+     "at": "6:31-37",
+     "severity": "warning",
+     "message": "ring-2: has no effect here: alone and with this component's base classes it sets nothing (a colour without its shadow, ring or gradient, or the reverse)"
+    }
+   ]
+  },
+  {
+   "typed": " space-x-2",
+   "ms": 1.5,
+   "diagnostics": [
+    {
+     "at": "6:31-40",
+     "severity": "warning",
+     "message": "space-x-2: not supported: it styles children or siblings (a CSS selector Rune has no equivalent of)"
+    }
+   ]
+  },
+  {
+   "typed": "",
+   "ms": 0.9,
+   "diagnostics": []
+  }
+ ],
+ "initialize_s": 0.034,
+ "open": {
+  "ms": 5.8,
+  "diagnostics": []
+ }
+}
