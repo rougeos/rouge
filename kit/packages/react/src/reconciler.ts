@@ -61,7 +61,7 @@ let instantDepth = 0;
 
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
- * The commit happens before `instantly` returns.
+ * React commits before `instantly` returns; the batch goes out at the end of the task (flush).
  */
 export function instantly<T>(fn: () => T): T {
   instantDepth++;
@@ -87,11 +87,32 @@ let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
 const tracer = () => (trace ??= { ranges: [], rows: [] });
 
+// One update in one pass (D76, docs/threads.md): the commits React makes in one task go out as one
+// batch, at the end of the task. A layout effect that sets state (measure, then update) makes
+// React commit a second time before the task ends; sent as it came, the first commit could be
+// drawn without the second. A batch animates only if every commit in it does.
+let pendingAnimate: boolean | undefined;
+let flushQueued = false;
+function commitDone() {
+  const animate = committed && instantDepth === 0;
+  pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
+  scheduleFlush();
+}
+function scheduleFlush() {
+  if (flushQueued) return;
+  flushQueued = true;
+  queueMicrotask(() => {
+    flushQueued = false;
+    flush();
+  });
+}
+
 function flush(force = false) {
   if (ops.length === 0 && !(force && answering !== undefined)) return;
   seq++;
   const t0 = performance.now();
-  const animate = committed && instantDepth === 0;
+  const animate = pendingAnimate ?? (committed && instantDepth === 0);
+  pendingAnimate = undefined;
   committed = true;
   const traced = trace;
   if (traced?.event) notifyNext = true;
@@ -429,7 +450,7 @@ const hostConfig: any = {
     return null;
   },
   resetAfterCommit: () => {
-    flush();
+    commitDone();
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
@@ -546,6 +567,6 @@ export const native = {
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
   value: (name: string) => request<number | null>({ op: "value", name }),
-  focus: (n: HostNode) => { ops.push(["f", n.id]); flush(); },
-  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); flush(); },
+  focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
+  scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
 };

@@ -781,11 +781,69 @@ def t_busy():
         a.stop()
 
 
-TESTS = {"busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_one_pass():
+    """One update in one pass (D76, docs/threads.md): a React update reaches the screen whole.
+    The fixture (tests/bench/onepass) steps 300 times; each step changes 500 boxes, replaces half
+    of a list and sets a marker from a layout effect (a second commit in the same task), while a
+    spinner keeps the renderer drawing at full rate. Every frame drawn meanwhile is recorded with
+    the props of some of those elements as the tree held them for that frame (the inspect request
+    `lists` with KIT_WATCH_NODES): no frame may show part of a step."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "onepass.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", "tests/bench/onepass/main.tsx",
+                    "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    boxes = ["b-0", "b-1", "b-250", "b-499"]
+    watch = boxes + ["marker", "ilast", "i-0", "i-74"]
+    a = App(bundle=bundle, size="900x700", n=7, env={"KIT_WATCH_NODES": ",".join(watch)})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.0)
+        ins = a.inspect
+        ins.call("lists", record=True)
+        x, y = centre(a, "run")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        t = time.time()
+        while time.time() - t < 30:
+            time.sleep(0.25)
+            d = find(a.tree(), "done")
+            if d and str(d.get("label", "")).startswith("done") and d.get("label") != "done 0":
+                break
+        time.sleep(0.3)
+        rec = ins.call("lists", record=False)
+        num = lambda raw, p: next((int(v[1:]) for v in (raw or {}).values() if isinstance(v, str) and v[:1] == p and v[1:].isdigit()), None)
+        frames, partial, steps = 0, [], set()
+        for f in rec["frames"]:
+            w = f.get("watched") or {}
+            if not all(k in w for k in boxes + ["marker", "ilast"]):
+                continue
+            frames += 1
+            ps = [num(w[k], "p") for k in boxes + ["ilast"]]
+            m = num(w["marker"], "m")
+            s = ps[0]
+            steps.add(s)
+            odd = s is not None and s % 2 == 1
+            whole = len(set(ps)) == 1 and m == s and (("i-74" in w) == odd) and (("i-0" in w) == (not odd))
+            if not whole:
+                partial.append({"seq": f.get("seq"), "p": ps, "m": m, "i0": "i-0" in w, "i74": "i-74" in w})
+        seen = {"frames": frames, "steps_drawn": len(steps), "partial_frames": len(partial), "first_partial": partial[:5],
+                "frame_gap_ms": None}
+        ats = [f["at"] for f in rec["frames"]]
+        if len(ats) > 2:
+            gaps = sorted(b - a_ for a_, b in zip(ats, ats[1:]))
+            seen["frame_gap_ms"] = {"median": round(gaps[len(gaps) // 2], 1), "max": round(gaps[-1], 1)}
+        check("one-pass.exercised", frames >= 100 and len(steps) >= 50, seen)
+        check("one-pass.no-partial-frame", frames > 0 and not partial, seen)
+    finally:
+        a.stop()
+
+
+TESTS = {"one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,one-pass,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

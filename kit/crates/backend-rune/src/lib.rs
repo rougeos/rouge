@@ -247,6 +247,7 @@ impl Backend for RuneBackend {
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
             rows::applied(seq);
+            rows::watch(host, seq);
             // The app answered: a busy window is drawn as usual again.
             changed | busy::answered()
         });

@@ -1,0 +1,4 @@
+/* The one-pass fixture's Tailwind entry (tests/bench/onepass/main.tsx). */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";

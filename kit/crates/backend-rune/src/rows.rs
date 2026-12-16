@@ -332,6 +332,40 @@ struct Probe {
     applied: HashMap<u64, f64>,
     /// The latest state, for a request without `record`.
     last: Vec<Value>,
+    /// The last batch applied, and the watched nodes' props as it left them
+    /// (`KIT_WATCH_NODES`): what the next frame draws.
+    last_seq: u64,
+    watched: Value,
+}
+
+/// Nodes whose props each recorded frame lists (`KIT_WATCH_NODES`, keys separated by commas):
+/// for checks that read what each drawn frame showed, such as one update in one pass
+/// (tests/conformance, `one-pass`).
+static WATCH: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+    std::env::var("KIT_WATCH_NODES").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
+});
+
+/// A batch was applied, on the drawing thread: while recording, the watched nodes' props as the
+/// tree holds them now, which is what the next frame draws (a batch is applied whole, between
+/// frames).
+pub fn watch(h: &Host, seq: u64) {
+    let mut p = PROBE.lock().unwrap();
+    if !p.recording {
+        return;
+    }
+    p.last_seq = seq;
+    if WATCH.is_empty() {
+        return;
+    }
+    let mut m = serde_json::Map::new();
+    for n in h.tree.nodes.values() {
+        if WATCH.iter().any(|k| *k == n.key) {
+            let mut raw = n.raw.clone();
+            raw.remove("children");
+            m.insert(n.key.clone(), Value::Object(raw));
+        }
+    }
+    p.watched = Value::Object(m);
 }
 
 static PROBE: std::sync::LazyLock<Mutex<Probe>> = std::sync::LazyLock::new(Default::default);
@@ -375,7 +409,11 @@ pub fn frame_encoded(f: &rune::FrameEncoded) {
     let lists = lists_json();
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        p.frames.push(json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone()}));
+        let mut fr = json!({"at": wall(f.at()), "started": f.started().map(wall), "update": f.update_ms(), "encode": f.encode_ms(), "lists": lists.clone(), "seq": p.last_seq});
+        if !WATCH.is_empty() {
+            fr["watched"] = p.watched.clone();
+        }
+        p.frames.push(fr);
     }
     p.last = lists;
 }

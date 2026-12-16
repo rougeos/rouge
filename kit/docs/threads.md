@@ -227,6 +227,60 @@ The places:
    item highlighted by hover state kept in JavaScript) lags the backend's part by one commit or
    more.
 
+## One update in one pass
+
+D76 asks that the app's JavaScript update the interface in one pass: no frame shows part of
+an update.
+
+**How it holds.**
+- The commits React makes in one task go out as one batch, at the end of the task
+  (`packages/react/src/reconciler.ts`, `commitDone`).
+- A batch is applied whole, on the drawing thread, in one queued update
+  (`crates/backend-rune/src/lib.rs`, `submit`). A frame is drawn before it or after it, never
+  in the middle.
+- So a frame shows the tree as one task of the app's left it.
+
+**Where it broke, and was fixed.** React commits a second time inside the same task when a
+layout effect sets state (measure, then update). Until this change every commit was sent as it
+came. The check below saw frames with the first commit and without the second:
+
+| Version | Frames with part of an update |
+| --- | --- |
+| Before the fix (worker model, load 4 to 5) | 29 of 169 and 23 of 173 |
+| After the fix | 0 of 169 and 0 of 174 |
+
+**Where it can still break.** These are not one task, so not one pass:
+- **Passive effects** (`useEffect`) that set state. React runs them after the commit, in a
+  later task, so a frame can show the first commit alone. The same happens in a browser. Use
+  `useLayoutEffect` for measure-then-update, and for `focus()` and `scrollTo()` after a change:
+  calls made in the same task join the batch.
+- **Updates split by the app across tasks**: a timer, a promise, data loaded later. Data loaded
+  later is the asynchronous loading D76 rules out for lists (docs/lists.md).
+- **Suspense fallbacks**: a fallback, then the content. Nothing in `packages/react` or
+  `packages/components` uses Suspense.
+- **A controlled text field that rejects an edit.** The field shows the typed text, and the
+  app's value is put back a task later (`reconciler.ts`, `input`). The same happens in React
+  DOM. Typing is measured separately.
+- **The React list's rows.** They come from the app after the core asks for a range, and the
+  frame waits for them (docs/lists.md).
+- **A web view's content.** Pages load on their own, as in a browser; the surface is in the
+  first commit.
+
+Nothing in `packages/react` or `packages/components` sets state in an effect. The only effects
+are the web view's, which open and navigate the page.
+
+**The check.** The conformance group `one-pass` (`tests/conformance/run.py`) uses the fixture
+`tests/bench/onepass`:
+- 300 steps, 7 ms apart;
+- each step changes 500 boxes (colour and size), replaces half of a 50-item list, and sets a
+  marker from a layout effect;
+- a spinner keeps the renderer drawing at full rate.
+
+Every frame drawn meanwhile is recorded with the props of eight of those elements, as the tree
+held them for that frame: the inspect request `lists` with `record`, and `KIT_WATCH_NODES`
+naming the nodes (`crates/backend-rune/src/rows.rs`, `watch`). A frame that shows one step for
+some of them and another step for the rest fails the check.
+
 ## Not done yet
 
 - **macOS, the interface model with a real window (left as found, D76).** In the macOS test VM,
