@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 kit-core.workspace = true
 rune.workspace = true
+rune-kit-core.workspace = true
 serde_json.workspace = true
 
 [features]

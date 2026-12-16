@@ -95,6 +95,27 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Who uses it**: `kit-backend-rune` (`src/platform.rs`), for the scrolling mode `system-glide`.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
+### Scroll bar: opt-in settings for an overlay bar drawn as the macOS overlay scroller
+
+- **What**: five opt-in setters on the component crate's scroll bar style (`rune-kit-core`,
+  `scroll_bar/overlay.rs`): `overlay()` (shown while scrolling and faded at rest whatever the
+  system's scroll bar preference), `scroll_only_strip()` (the pointer anywhere over the shown
+  bar's strip holds it up and widens the thumb, not only over the thumb), `edge(points)` (the
+  thumb's gap from the edge; 2 by default), `widen(secs)` (the widen and colour spring) and
+  `track_groove()` (the hover track drawn as a pill under the thumb, not across the whole strip).
+- **Why**: the framework draws an overlay scroll bar to the numbers measured on a real AppKit
+  scroll view (`kit/docs/scrolling.md`): a 3 pt edge gap, and a track that appears only under
+  the pointer as an 11 pt groove. The stock bar has a fixed 2 pt gap, paints the track across
+  the strip, and follows the system preference.
+- **Defaults**: unchanged; every preset keeps its values.
+- **Who uses it**: `kit/crates/backend-rune/src/scroll_bar.rs`, for every scrolling element
+  unless the element opts out. This is the first use of the component crate (`rune-kit-core`)
+  by the backend; only the bar comes from it.
+- **Tests**: the commit adds strip tests. The crate's scroll bar tests on Linux: 98 pass, 1
+  fails (`pose_chrome_tests.rs`, `held_overlay_bar_admits_mid_fade_opacity…`), and that one
+  fails without this patch too (seen at `78297903e`).
+- **In the pin since** 2026-12-16 (`6534f0781`).
+
 ### Surfaces: premultiplied BGRA frames
 
 - **What**: `NativeSurface::set_premultiplied(true)` declares that the surface's BGRA frames

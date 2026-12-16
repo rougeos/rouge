@@ -92,6 +92,24 @@
   --caret-fade-steps: 4;      /* each fade in four equal, held steps */
   --caret-ink: currentColor;  /* or var(--color-accent) */
 
+  /* ------------------------------------------------------------------ scroll bar
+     The overlay scroll bar every scrolling element draws (a list, a scroll area, either axis),
+     as macOS AppKit draws its overlay scroller (measured; see kit/docs/scrolling.md): a pill
+     over the content's edge, shown at once by a scroll and never by the pointer alone, held after
+     the scroll, then faded out. The pointer over a shown bar holds it, widens the thumb and lays
+     a faint track under it. Plain properties the core reads (theme::scroll_bar), not classes;
+     an element turns its bar off with scrollBar={false}. */
+  --scroll-bar-width: 6px;            /* the thumb */
+  --scroll-bar-width-hover: 11px;     /* the thumb and track under the pointer */
+  --scroll-bar-edge: 3px;             /* from the edge it runs along */
+  --scroll-bar-inset: 3px;            /* the track from each end */
+  --scroll-bar-min-length: 26px;
+  --scroll-bar-hold: 550ms;           /* shown after the last scroll (and after the pointer leaves it) */
+  --scroll-bar-fade-out: 240ms;       /* ease-in-out */
+  --scroll-bar-widen: 85ms;           /* to the hover width */
+  --scroll-bar-thumb: light-dark(#00000080, #ffffff8c);
+  --scroll-bar-track-hover: light-dark(#0000000d, #ffffff0d);
+
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);

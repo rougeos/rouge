@@ -183,6 +183,8 @@ export interface InputProps extends BaseProps {
 
 export interface ScrollProps extends BaseProps {
   horizontal?: boolean;
+  /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
+  scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
   onScroll?: (pos: { x: number; y: number }) => void;
@@ -191,6 +193,8 @@ export interface ScrollProps extends BaseProps {
 export interface VListProps extends BaseProps {
   count: number;
   estimate: number;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
   /** A frame is waiting for these rows (`last` exclusive): render them now. Falls back to `onRange`. */
   onRows?: (first: number, last: number) => void;
@@ -202,6 +206,8 @@ export interface TListProps extends BaseProps {
   keyField?: string;
   items: readonly unknown[];
   estimate: number;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
   onRowAction?: (key: string, action: number) => void;
 }

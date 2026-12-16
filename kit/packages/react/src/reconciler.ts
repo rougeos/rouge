@@ -233,6 +233,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   }
   if (p.layout) w.layout = true;
   if (p.horizontal) w.horizontal = true;
+  if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines

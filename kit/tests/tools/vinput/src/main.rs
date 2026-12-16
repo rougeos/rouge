@@ -81,6 +81,11 @@ fn main() {
                     ptr.axis_source(wl_pointer::AxisSource::Wheel);
                     ptr.axis(t(), wl_pointer::Axis::VerticalScroll, dy);
                 }
+                ["hscroll", dx] => {
+                    let dx: f64 = dx.parse().unwrap_or(0.0);
+                    ptr.axis_source(wl_pointer::AxisSource::Wheel);
+                    ptr.axis(t(), wl_pointer::Axis::HorizontalScroll, dx);
+                }
                 ["swipe", dy, n, ms] => {
                     // A two-finger touchpad swipe: `n` moves of `dy` pixels, `ms` apart, then the
                     // fingers lift (the client's momentum takes over from the last speed).

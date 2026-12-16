@@ -35,6 +35,8 @@ export interface VirtualListProps<T> {
   getKey: (item: T, index: number) => string | number;
   className?: string;
   testID?: string;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
 }
 
 type Win = readonly [number, number];
@@ -54,7 +56,7 @@ function band(first: number, last: number, v: number, count: number): Win {
   return [Math.max(0, a), Math.min(count, Math.max(b, last))];
 }
 
-function VirtualListImpl<T>({ items, rowHeight, renderRow, getKey, className, testID }: VirtualListProps<T>) {
+function VirtualListImpl<T>({ items, rowHeight, renderRow, getKey, className, testID, scrollBar }: VirtualListProps<T>) {
   const [win, setWin] = useState<Win>(INITIAL);
   const motion = useRef({ t: 0, first: 0, v: 0 });
   const count = items.length;
@@ -114,7 +116,7 @@ function VirtualListImpl<T>({ items, rowHeight, renderRow, getKey, className, te
   }
   // `index` is a host prop of rows inside a vlist (docs/protocol.md).
   return (
-    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className}>
+    <vlist count={count} estimate={rowHeight} onRange={onRange} onRows={onRows} testID={testID} className={className} scrollBar={scrollBar}>
       {rows}
     </vlist>
   );

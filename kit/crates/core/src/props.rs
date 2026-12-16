@@ -153,6 +153,9 @@ pub struct Props {
     pub drag: Option<Drag>,
     /// A scroll area that scrolls horizontally.
     pub horizontal: bool,
+    /// Draw no scroll bar on this scroll area or list (`scrollBar={false}`); every scrolling
+    /// element draws one by default ([`crate::theme::scroll_bar`]).
+    pub no_scroll_bar: bool,
     /// Publish the drawn rectangle for [`crate::protocol::Request::Rect`].
     pub measure: bool,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).

@@ -113,7 +113,8 @@ What the table says:
   gesture and nothing moves; ours passes it to the outer list, which scrolls. We keep ours, a
   deliberate difference until the owner decides (D63 follows AppKit's behaviour elsewhere).
 - **Diagonal:** fixed by the renderer change; both stay still.
-- **Overlay scroll bar:** ours draws none; AppKit's is measured below.
+- **Overlay scroll bar:** this run had none in ours; every scrolling element now draws one,
+  built to AppKit's numbers (below).
 
 ## The platform's glide with our edges
 
@@ -169,10 +170,17 @@ against an `NSScrollView` fed the same events:
 
 ## The overlay scroll bar
 
-**Ours draws no scroll bar.** A list is the renderer's plain scroll viewport, which has none;
-the renderer's scroll bar is a component in its own component library, which the backend does
-not use. Captures of both windows in the middle of the same drag show AppKit's knob and nothing
-in ours.
+Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual
+list and a template list. An element turns its bar off with `scrollBar={false}` (the core's
+`no_scroll_bar`). Its size, timing and colours are the `--scroll-bar-*` tokens of
+`design/theme.css`, which the core reads (`theme::scroll_bar`) as it reads the caret's. The
+backend draws it with the renderer's scroll bar component set to those tokens
+(`crates/backend-rune/src/scroll_bar.rs`). The component's gap from the edge, an overlay shown
+whatever the system's preference, the pointer anywhere over the strip holding and widening the
+bar, the widening's speed and the track painted as a pill under the thumb are opt-in settings of
+the renderer that were added for this. The canvas entry
+"Scrolling / Scroll bar" shows it, and the three lists of "Scrolling: compare" have it. The
+conformance check `scroll-bar` (`tests/lib/scroll_bar.py`) reads it from pictures.
 
 AppKit's overlay scroller (`NSScrollView`, overlay style, 400 by 600 point list, macOS 27 test
 VM at scale 1), recorded every frame by the reference app (`tests/bench/appkit/akref.swift`, the
@@ -187,15 +195,57 @@ knob's rectangle and the scroller's own knob and track alpha) and read from scre
 | Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
 | Hiding | after a drag that stops: full for about 0.55 s after the last event, then a fade of about 0.24 s, slow at both ends (gone 0.78 s after the last event); after a flick: gone 0.29 to 0.37 s after the momentum's last event |
 | Pointer over the edge, knob hidden | nothing: the pointer alone does not bring a hidden knob back |
-| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05, the length of the viewport less 3 points at each end; the knob stays while the pointer is there and fades about a second after it leaves |
+| Pointer over the edge, knob showing | the knob widens from 6 to 11 points in about 85 ms, toward the content (its right side stays), and a track appears at once: an 11 point pill of black at about 0.05 (white at about 0.05 in the dark appearance), the length of the viewport less 3 points at each end; the knob stays while the pointer is there and fades about a second after it leaves |
+| A click on the track | a page toward the click: 590 points for a 600 point list (the list's height less 10), animated over about 0.16 s; the knob widens to 11 at once. Held, it pages again and again, faster, until the knob reaches the pointer. This is the system's default ("Jump to the next page"); the other setting jumps to the spot clicked, and the renderer's component follows that setting on macOS |
 
-The renderer's scroll bar component comes close and can be set to most of this (width, width
-under the pointer, track inset, shortest thumb, hold, fade curves, colours, only scrolling
-showing it). Its defaults differ in a fade in where AppKit shows at once, a pointer near the
-edge revealing a hidden bar, a hold of 0.75 s (AppKit about 0.55) and a shortest thumb of 24
-(AppKit 26); and its gap from the edge is fixed at 2 points (AppKit 3), which only a change in
-the renderer can set. Drawing a bar is for the design (`design/README.md`: we draw our own on
-Linux); these are the numbers it can be built to.
+### Ours against AppKit
+
+The same gestures in the macOS test VM (dark appearance, scale 1, load 1.8 to 3.2), screen
+captures of both windows at the same times after each gesture started, and the knob read from
+the pixels; the drawn details from the Linux check
+(`scroll-bar`, light and dark, scale 1):
+
+| | Ours | AppKit |
+|---|---|---|
+| Knob | 6 points, 3 from the edge, white over the rows at 0.56 (dark); black at 0.50 (light, Linux) | the same, to the pixel |
+| Length | the visible share of the track (38 points for 571 of 8,400 on Linux); 26 at the shortest | the visible share in whole points, about a point shorter (41 for 600 of 8,400) |
+| Shown | on the frame that moves the list, at full strength (Linux: 45 ms after the wheel event, the first picture taken) | the same |
+| Hidden after a wheel notch | full until 1.1 s after the capture started, fading then (0.33), gone by 1.3 | the same; fading at 1.1 (0.50), gone by 1.3 |
+| Hidden after a slow drag | gone 0.5 s after the last event | still shown 0.5 s after it |
+| Hidden after a flick | 0.55 s after our own glide stops (our glide is longer: gone at 3.2 s against AppKit's 2.4) | 0.29 to 0.37 s after the momentum's last event |
+| Pointer over the edge, hidden | nothing | nothing |
+| Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) and an 11-point pill track at 0.05 appears under it, the track's length; held while the pointer is there | widens to 11 in about 85 ms; the track at once at about 0.05 |
+| Pointer leaves | hold and fade again: gone about 0.8 s later | fades about 1 s later |
+| Click on the track | a page of 0.9 of the list's height (514 of 571), at once | a page of the height less 10 points (590 of 600), animated over about 0.16 s |
+| Dragging the knob | the list follows the knob (travel ratio) | the same |
+
+What could not be matched, and why:
+
+- **The hold after a drag counts from the last movement, not the last event.** Fingers that
+  rest before lifting send events without movement; ours starts the hold at the last scrolled
+  frame, so the bar goes earlier than AppKit's. The renderer's bar knows only when the list
+  moved.
+- **After a flick** ours holds 0.55 s after its own glide; AppKit hides about 0.3 s after the
+  momentum's last event. Ours has no momentum events to count from (our glide is ours), and the
+  bar has one hold for all cases.
+- **The pointer leaving** a shown bar fades it after the same hold (0.55 s plus the fade), not
+  AppKit's second: the component has one hold.
+- **The page** is the renderer's (0.9 of the height, at once), not AppKit's (the height less 10,
+  eased). A setting in the renderer would change it.
+- **The length** is the exact share; AppKit's is about a point shorter.
+- **The horizontal bar** sits as AppKit's does (6 points, 3 from the bottom edge, in the captures
+  of a sideways drag); its length could not be read from the captures (a white knob over white
+  columns), so only its place is compared.
+
+## Frames on Linux: the sidebar check
+
+On the Linux build machine (CPU painter, headless compositor), a fling over the canvas's
+sidebar draws 44 to 49 frames of the 65 to 68 due, with gaps of up to about 100 ms. The missed
+frames are waits, not work: the drawing thread spends 1.7 to 3.8 ms of CPU per frame it draws,
+and the compositor about 10 ms over a whole fling (`canvas.sidebar-scroll` reports both, per
+thread, from `/proc`). The wait is in the pacing between the CPU frame host and the headless
+compositor. It is left there for now; the renderer's frame log, which would time each stage,
+is written only on the GPU path.
 
 ## What the virtual machine cannot measure
 

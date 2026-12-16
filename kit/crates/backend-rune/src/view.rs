@@ -153,8 +153,11 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         if h.tree.window_relative {
             ver = mix(ver, (env.width.to_bits() as u64) << 32 | env.height.to_bits() as u64);
         }
-        // The memo's id becomes the element's key, so it is the node's own key.
-        rune::memo::memo_with_hash(n.key.clone(), ver, || build_inner(h, id, inh, env, flow, row_root))
+        // The memo's id becomes the element's key, so it is the node's own key; for a scroll area
+        // that draws a scroll bar, the key of the area the bar wraps it in (scroll_bar.rs), so the
+        // node's key still names the scrolling element.
+        let key = if crate::scroll_bar::wraps(n) { crate::scroll_bar::area_key(&n.key) } else { n.key.clone() };
+        rune::memo::memo_with_hash(key, ver, || build_inner(h, id, inh, env, flow, row_root))
     } else {
         build_inner(h, id, inh, env, flow, row_root)
     }
@@ -532,6 +535,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         for &c in &n.children {
             e = child(h, e, c, &inh2, env, flow)
         }
+    }
+    // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
+    // takes the element's outer size and place, so it comes last.
+    if crate::scroll_bar::wraps(n) {
+        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal)
     }
     e
 }

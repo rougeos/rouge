@@ -165,6 +165,87 @@ pub fn caret_from(css: &str) -> Caret {
     }
 }
 
+/// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
+/// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
+/// (kit/docs/scrolling.md, "The overlay scroll bar").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollBar {
+    /// The thumb's width (its height, on a horizontal bar), in points.
+    pub width: f32,
+    /// The thumb's and track's width under the pointer.
+    pub width_hover: f32,
+    /// The thumb's gap from the edge it runs along.
+    pub edge: f32,
+    /// The track's gap from each end of the scrolling element.
+    pub inset: f32,
+    /// The thumb's least length.
+    pub min_length: f32,
+    /// How long the bar stays after the last scroll, in seconds.
+    pub hold: f32,
+    /// How long it then fades out (ease-in-out), in seconds.
+    pub fade_out: f32,
+    /// How long the thumb takes to widen under the pointer, in seconds.
+    pub widen: f32,
+    /// The thumb.
+    pub thumb: ColorValue,
+    /// The track under the pointer.
+    pub track_hover: ColorValue,
+}
+
+/// The scroll bar from the design tokens. Read once.
+pub fn scroll_bar() -> ScrollBar {
+    static BAR: std::sync::OnceLock<ScrollBar> = std::sync::OnceLock::new();
+    *BAR.get_or_init(|| scroll_bar_from(DESIGN_THEME))
+}
+
+/// [`scroll_bar`] from a theme file's text. A token that is missing or that does not read falls
+/// back to the measured value and says so on standard error.
+pub fn scroll_bar_from(css: &str) -> ScrollBar {
+    let var = |name: &str| -> Option<&str> {
+        let key = format!("--{name}:");
+        let at = css.find(&key)? + key.len();
+        let rest = &css[at..];
+        Some(rest[..rest.find(';')?].trim())
+    };
+    let num = |name: &str, unit: &str, fallback: f32| -> f32 {
+        let parsed = var(name).and_then(|v| v.strip_suffix(unit).unwrap_or(v).trim().parse::<f32>().ok());
+        match parsed {
+            Some(v) if v.is_finite() && v >= 0.0 => v,
+            _ => {
+                eprintln!("kit: the theme's --{name} does not read; using {fallback}{unit}");
+                fallback
+            }
+        }
+    };
+    let ms = |name: &str, fallback: f32| num(name, "ms", fallback * 1000.0) / 1000.0;
+    // Black and white at the alphas AppKit draws, as fallbacks.
+    let colour = |name: &str, l: u8, d: u8| -> ColorValue {
+        let fallback = || ColorValue::LightDark {
+            l: Color { r: 0, g: 0, b: 0, a: l },
+            d: Color { r: 255, g: 255, b: 255, a: d },
+        };
+        match var(name).and_then(theme_color) {
+            Some(c) => c,
+            None => {
+                eprintln!("kit: the theme's --{name} does not read; using the measured colour");
+                fallback()
+            }
+        }
+    };
+    ScrollBar {
+        width: num("scroll-bar-width", "px", 6.0),
+        width_hover: num("scroll-bar-width-hover", "px", 11.0),
+        edge: num("scroll-bar-edge", "px", 3.0),
+        inset: num("scroll-bar-inset", "px", 3.0),
+        min_length: num("scroll-bar-min-length", "px", 26.0),
+        hold: ms("scroll-bar-hold", 0.55),
+        fade_out: ms("scroll-bar-fade-out", 0.24),
+        widen: ms("scroll-bar-widen", 0.085),
+        thumb: colour("scroll-bar-thumb", 0x80, 0x8c),
+        track_hover: colour("scroll-bar-track-hover", 0x0d, 0x0d),
+    }
+}
+
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {

@@ -26,9 +26,11 @@ export interface TemplateListProps<T extends object> {
   row: (r: Fields<T>) => ReactNode;
   className?: string;
   testID?: string;
+  /** `false`: no scroll bar. */
+  scrollBar?: boolean;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID }: TemplateListProps<T>) {
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar }: TemplateListProps<T>) {
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -49,7 +51,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
   }, [byKey]);
   return (
     <tlist template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} />
+      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} />
   );
 }
 
