@@ -12,10 +12,27 @@ import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
 
 /** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
 export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
+/**
+ * The vertical centring of text read from its ink band, per scale. At scale 1 the band is a
+ * whole-pixel reading of hinted glyphs whose ink depends on the letters (a Q's tail, an
+ * overshoot), and the baseline itself lands 0.27 pt low (the nearest pixel): a label centred to
+ * the pixel reads up to 0.75 pt off, one a whole pixel off reads 1 pt or more. The true placement
+ * is held to 0.3 pt at both scales by test/cap-centring.mjs, from the font's metrics.
+ */
+export const TEXT_TOL = { 1: 0.8, 2: TOL.centre };
+
+/**
+ * A control's box as the renderer paints it: fills, borders and icon origins snap to whole device
+ * pixels while layout (and the tree's bounds) keeps the exact fractional rects.
+ */
+export function snapped(box, scale) {
+  const r = (v) => Math.round(v * scale) / scale;
+  const x0 = r(box[0]), y0 = r(box[1]);
+  return [x0, y0, r(box[0] + box[2]) - x0, r(box[1] + box[3]) - y0];
+}
 
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
-  [/ring uneven/, "pill and switch rings drawn uneven by the pinned renderer; held once the continuous-corners renderer commit is pinned"],
   [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
   [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
   [/#size-C-small-(icon-label|field) /, "scale C's 16 pt small row: textPart does not separate a 12 pt icon from an 11 pt label, and the placeholder offset differs at 11 pt; held once the text checks measure from the font's cap height and baseline (the canvas control API's measure) instead of the ink band"],
@@ -127,12 +144,18 @@ export function ringOf(pic, box, ring, bg) {
       const d = dist(p, ring);
       if (d < best) { best = d; colour = p; }
     }
+    // The shape starts where two pixels in a row are unlike the background: a selected segment's
+    // soft shadow (one pixel deep at scale 1) is not its edge; a faint resting fill is.
     let gap = 0;
-    for (; gap < 6 * s; gap++) if (dist(px(k + 1 + n + gap), bg) > 12) break;
+    const off = (i) => dist(px(k + 1 + n + i), bg) > 12;
+    for (; gap < 6 * s; gap++) if (off(gap) && off(gap + 1)) break;
     return { width: round(cover / s), gap: round(gap / s), colour };
   };
   const sides = [side(mx, by0 - 1, 0, 1), side(bx1 + 1, my, -1, 0), side(mx, by1 + 1, 0, -1), side(bx0 - 1, my, 1, 0)];
-  return { widths: sides.map((v) => v.width), offsets: sides.map((v) => v.gap), colour: sides[0].colour };
+  // Inset: the ring is drawn inside the control's box (a segment's), so it has no offset from the shape.
+  const [cx0, cy0, cx1, cy1] = devBox(pic, box);
+  const inset = bx0 >= cx0 && by0 >= cy0 && bx1 < cx1 && by1 < cy1;
+  return { widths: sides.map((v) => v.width), offsets: sides.map((v) => v.gap), colour: sides[0].colour, inset };
 }
 
 /** The ring every focusable component draws (focus.ts): 2 pt, no offset, the focus-ring colour. */
@@ -224,6 +247,8 @@ export function textPart(pic, box, trailing = false) {
 
 export function checkFolder(dir) {
   const rows = [], failures = [];
+  // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
+  const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
     const slug = f.slice(0, -".tree.json".length);
     if (!slug.startsWith("components-")) continue;
@@ -255,7 +280,7 @@ export function checkFolder(dir) {
     }
     for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
     for (const mode of ["light", "dark"]) {
-      const pic = readPng(join(dir, `${slug}.${mode}.png`), 2);
+      const pic = readPng(join(dir, `${slug}.${mode}.png`), scale);
       // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
       // it, taken here as the picture's background.
       const under = at(pic, 2, 2).slice(0, 3);
@@ -279,13 +304,13 @@ export function checkFolder(dir) {
           if (!r) { failures.push(`${what}: no focus ring`); continue; }
           rows.push({ what, ring: r.widths, offsets: r.offsets, colour: r.colour });
           if (r.widths.some((w) => Math.abs(w - RING.width) > RING.tol)) failures.push(`${what}: ring ${r.widths.join(" / ")} pt, not ${RING.width}`);
-          if (r.offsets.some((o) => o < 6 && Math.abs(o - RING.offset) > RING.tol)) failures.push(`${what}: ring offset ${r.offsets.join(" / ")} pt, not ${RING.offset}`);
+          if (!r.inset && r.offsets.some((o) => o < 6 && Math.abs(o - RING.offset) > RING.tol)) failures.push(`${what}: ring offset ${r.offsets.join(" / ")} pt, not ${RING.offset}`);
           if (!r.colour || dist(r.colour, ringColour) > RING.colour) failures.push(`${what}: ring colour ${r.colour} is not the focus-ring colour ${ringColour}`);
         }
         continue;
       }
       for (const n of nodes(tree)) {
-        const box = [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]];
+        const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
         const what = `${slug.replace("components-", "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
         // A trigger whose popup is open is measured closed in its own entry: the popup's edge and
@@ -300,7 +325,7 @@ export function checkFolder(dir) {
           const c = labelCentring(pic, part, part === box ? Math.min(box[3] / 2, 8) : 1);
           if (c) {
             row.label = c;
-            if (Math.abs(c.dy) > TOL.centre) failures.push(`${what}: label ${c.dy} pt off centre vertically`);
+            if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: label ${c.dy} pt off centre vertically`);
           }
         } else if (n.role === "textbox" && box[3] <= 32) {
           // A single-line field: its text (value or placeholder) centred vertically, like a label.
@@ -316,7 +341,7 @@ export function checkFolder(dir) {
             // The renderer draws a placeholder about 0.3 pt higher than a value in the same field
             // (a renderer matter, reported); an empty field is held to that offset, not hidden by it.
             const want = n.value ? 0 : -0.3;
-            if (Math.abs(c.dy - want) > TOL.centre) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
+            if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
         } else if (n.role === "button" && square) {
           const c = glyphCentring(pic, box);

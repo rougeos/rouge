@@ -74,7 +74,12 @@ export function magnify(pic, box, k = 8, grid = 0) {
 /** A box in points -> device pixels [x0, y0, x1, y1), clamped to the picture. */
 export function devBox(pic, [x, y, w, h]) {
   const s = pic.scale;
-  return [Math.max(0, Math.round(x * s)), Math.max(0, Math.round(y * s)), Math.min(pic.w, Math.round((x + w) * s)), Math.min(pic.h, Math.round((y + h) * s))];
+  // A box of at least a point covers at least one device pixel, whatever the rounding (at scale 1
+  // a 1 pt strip on a half point can otherwise round to none).
+  const x0 = Math.max(0, Math.round(x * s)), y0 = Math.max(0, Math.round(y * s));
+  const x1 = Math.min(pic.w, Math.max(Math.round((x + w) * s), w > 0 ? x0 + 1 : x0));
+  const y1 = Math.min(pic.h, Math.max(Math.round((y + h) * s), h > 0 ? y0 + 1 : y0));
+  return [x0, y0, x1, y1];
 }
 
 export const at = (pic, x, y) => { const o = (y * pic.w + x) * 4; return [pic.px[o], pic.px[o + 1], pic.px[o + 2], pic.px[o + 3]]; };
@@ -84,6 +89,7 @@ const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Ma
 export function dominant(pic, box) {
   const [x0, y0, x1, y1] = devBox(pic, box), n = new Map();
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = at(pic, x, y).slice(0, 3).join(","); n.set(k, (n.get(k) ?? 0) + 1); }
+  if (!n.size) throw new Error(`dominant: the box ${JSON.stringify(box)} has no pixel in the ${pic.w}×${pic.h} picture`);
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0][0].split(",").map(Number);
 }
 
