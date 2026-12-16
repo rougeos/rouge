@@ -1251,18 +1251,71 @@ def _loops_on(name):
 
 
 def _stuckwrite(path, release):
-    """A write into `path` whose source buffer faults into a userfaultfd
-    nobody serves: it stays in progress until `release` exists."""
-    import ctypes, fcntl, mmap, platform, struct, threading
+    """A write into `path` whose source buffer is mapped from a file of a FUSE
+    file system this process serves and never answers a read of (review M1:
+    what another user can do with an unprivileged FUSE mount; this kernel has
+    no userfaultfd). The write stays in progress until `release` exists."""
+    import ctypes, mmap, select, struct, threading
     libc = ctypes.CDLL(None, use_errno=True)
-    uffd = libc.syscall({"x86_64": 323, "aarch64": 282}[platform.machine()], os.O_CLOEXEC)
-    if uffd < 0:
-        print("userfaultfd failed", ctypes.get_errno(), flush=True)
+    libc.write.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t]
+    libc.write.restype = ctypes.c_ssize_t
+    mnt = "/run/ag-q144-fuse"
+    os.makedirs(mnt, exist_ok=True)
+    dev = os.open("/dev/fuse", os.O_RDWR)
+    opts = f"fd={dev},rootmode=40000,user_id=0,group_id=0".encode()
+    if libc.mount(b"ag-q144", mnt.encode(), b"fuse", 0, opts) != 0:
+        print("fuse mount failed", ctypes.get_errno(), flush=True)
         return 2
-    fcntl.ioctl(uffd, 0xC018AA3F, bytearray(struct.pack("QQQ", 0xAA, 0, 0)))
-    buf = mmap.mmap(-1, 4096, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS, prot=mmap.PROT_READ | mmap.PROT_WRITE)
-    addr = ctypes.addressof(ctypes.c_char.from_buffer(buf))
-    fcntl.ioctl(uffd, 0xC020AA00, bytearray(struct.pack("QQQQ", addr, 4096, 1, 0)))
+    stop = threading.Event()
+
+    def attr(ino):
+        mode = 0o40755 if ino == 1 else 0o100444
+        return struct.pack("QQQQQQIIIIIIIIII", ino, 0 if ino == 1 else 4096, 8, 0, 0, 0, 0, 0, 0, mode, 1, 0, 0, 0, 4096, 0)
+
+    def serve():
+        while not stop.is_set():
+            if not select.select([dev], [], [], 0.2)[0]:
+                continue
+            try:
+                req = os.read(dev, 1 << 17)
+            except OSError:
+                return
+            ln, op, uniq, node = struct.unpack_from("IIQQ", req)
+            body = None
+            err = 0
+            if op == 26:  # INIT
+                body = struct.pack("IIIIHHIIHHII", 7, 31, 0, 0, 1, 1, 4096, 1, 1, 0, 0, 0) + b"\0" * 24
+            elif op == 1:  # LOOKUP
+                if req[40:].split(b"\0")[0] == b"f":
+                    body = struct.pack("QQQQII", 2, 0, 3600, 3600, 0, 0) + attr(2)
+                else:
+                    err = -errno.ENOENT
+            elif op == 3:  # GETATTR
+                body = struct.pack("QII", 3600, 0, 0) + attr(node)
+            elif op in (14, 27):  # OPEN, OPENDIR
+                body = struct.pack("QIi", 0, 0, 0)
+            elif op == 15:  # READ: never answered
+                continue
+            elif op in (2, 42):  # FORGET: no answer
+                continue
+            elif op in (18, 25, 29):  # RELEASE, FLUSH, RELEASEDIR
+                body = b""
+            else:
+                err = -errno.ENOSYS
+            out = body or b""
+            try:
+                os.write(dev, struct.pack("IiQ", 16 + len(out), err, uniq) + out)
+            except OSError:
+                pass
+    srv = threading.Thread(target=serve, daemon=True)
+    srv.start()
+    src = os.open(f"{mnt}/f", os.O_RDONLY)
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
+    addr = libc.mmap(None, 4096, mmap.PROT_READ, mmap.MAP_SHARED, src, 0)
+    if addr in (None, ctypes.c_void_p(-1).value):
+        print("mmap failed", ctypes.get_errno(), flush=True)
+        return 2
     fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
     res = {}
 
@@ -1271,12 +1324,18 @@ def _stuckwrite(path, release):
         res["errno"] = ctypes.get_errno()
     t = threading.Thread(target=w, daemon=True)
     t.start()
-    print("writing", flush=True)
+    time.sleep(1)
+    print("writing" if t.is_alive() else f"not stuck: {res}", flush=True)
     while not os.path.exists(release):
         time.sleep(0.1)
-    os.close(uffd)
+    # The connection aborted: the read fails, the write returns.
+    stop.set()
+    srv.join(5)
+    os.close(dev)
     t.join(10)
-    print("released", res, flush=True)
+    print("released", res, "writer alive" if t.is_alive() else "", flush=True)
+    os.close(fd)
+    libc.umount2(mnt.encode(), 2)
     return 0
 
 

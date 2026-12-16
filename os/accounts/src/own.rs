@@ -381,7 +381,7 @@ fn signout_locked(name: &str) -> R {
     }
     Ok(json!({"already": false, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
               "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
-              "shut_down": c.shut_down, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired,
+              "shut_down": c.shut_down, "flushed": c.flushed, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired,
               "holders": c.holders}))
 }
 

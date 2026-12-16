@@ -567,7 +567,7 @@ def part_o():
            "of u12's has a crypt target or shows a key (dmsetup table --showkeys), no libcryptsetup key is in "
            "/proc/keys, no loop device is left on the image, and the name is free; the next sign-in succeeds with the "
            "file intact, on a file system other than the holder's; a sign-out with a write held in progress for ever "
-           "(userfaultfd) by a process it does not end succeeds within 120 s, shut down and retired; the wipe succeeds, "
+           "(its buffer mapped from a FUSE file whose server never answers) by a process it does not end succeeds within 120 s, shut down and retired; the wipe succeeds, "
            "the image is gone and its volume-key check is revoked; once the namespaces end, nothing of u12's is "
            "mapped. Recorded, not judged: a mapping of the file made through the holder before the sign-out, read after",
            bool(pp.get("created")) and pp.get("written") is True and pp.get("held_reads_before") is True
