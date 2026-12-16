@@ -11,7 +11,9 @@
 # - the glide after the fingers lift: distance and duration, as drawn in the list that had the
 #   pointer; and the system's own momentum for the same lift (macOS: the momentum events it sent,
 #   summed), which is what the platform's scrolling follows;
-# - the edges: the deepest stretch past an end and how long the return took.
+# - the edges: the deepest stretch past an end and how long the return took;
+# - frames: presented against due at the display's own rate (the recorder's enc and pr lines),
+#   the longest gap between two presented frames, frames skipped and frames the system dropped.
 # With --replay (the scroll_trace example), the finger events are replayed through our physics
 # headless, so a gesture done in the platform's list can be compared with ours for the same fingers.
 import json, math, os, subprocess, sys, tempfile
@@ -19,13 +21,34 @@ import json, math, os, subprocess, sys, tempfile
 
 def load(path):
     evs, frs, modes = [], [], []
+    global ENC, PR
+    ENC, PR = [], {}
     for line in open(path):
         try:
             r = json.loads(line)
         except Exception:
             continue
-        {"ev": evs, "fr": frs, "mode": modes}.get(r.get("k"), []).append(r)
+        {"ev": evs, "fr": frs, "mode": modes, "enc": ENC}.get(r.get("k"), []).append(r)
+        if r.get("k") == "pr":
+            PR[r["seq"]] = r["t"]
     return evs, frs, modes
+
+
+def presented(t0, t1):
+    """Frames presented against frames due at the display's rate while the list moved (t0..t1),
+    from the recorder's enc and pr lines: due counts the display's refreshes, presented the drawn
+    frames that reached the screen, skipped the frames the window ended without drawing."""
+    enc = [e for e in ENC if t0 <= e["t"] <= t1]
+    if not enc:
+        return None
+    hz = next((e["hz"] for e in reversed(enc) if e.get("hz")), None)
+    shown = sorted(PR[e["seq"]] for e in enc if e["outcome"] == "drawn" and PR.get(e["seq"]) is not None)
+    if not hz or len(shown) < 2:
+        return {"hz": hz, "presented": len(shown)}
+    gaps = [b - a for a, b in zip(shown, shown[1:])]
+    return {"hz": round(hz, 1), "presented": len(shown), "due": round((shown[-1] - shown[0]) * hz) + 1,
+            "longest_gap_ms": round(max(gaps) * 1000, 1), "skipped": sum(1 for e in enc if e["outcome"] == "skipped"),
+            "dropped_by_system": sum(1 for e in enc if e["outcome"] == "drawn" and e["seq"] in PR and PR[e["seq"]] is None)}
 
 
 def gestures(evs):
@@ -100,6 +123,7 @@ def analyze(g, frs, nxt_t):
         "latency_ms": {"to_thread_median": med(lat_arrive), "to_thread_worst": round(max(lat_arrive), 1) if lat_arrive else None,
                        "to_frame_median": med(lat_draw), "to_frame_worst": round(max(lat_draw), 1) if lat_draw else None},
         "glide_drawn": glide, "glide_system": os_glide,
+        "frames": presented(hw(fin[0]), (last["t"] if glide and key else end["t"]) if key else end["t"]),
     }
 
 

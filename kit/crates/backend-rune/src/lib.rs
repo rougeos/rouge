@@ -166,8 +166,12 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
-    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs).
-    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(rows::frame_encoded);
+    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
+    // recorded with the scrolling (scroll_record.rs).
+    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+        rows::frame_encoded(f);
+        scroll_record::encoded(f);
+    });
     let _ = HANDLE.set(app.handle());
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))

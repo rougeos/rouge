@@ -12,7 +12,7 @@ dev/checks.py and dev/shots.py), with pass conditions written down.
 import argparse, json, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer, screenshot  # noqa: E402
+from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer, screenshot, window_rect  # noqa: E402
 
 results = {}
 failures = []
@@ -923,11 +923,82 @@ def t_one_pass():
         a.stop()
 
 
-TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_scroll_record():
+    """The scroll recorder in the canvas, started as the owner starts it (dev mode on kit/ with
+    KIT_SCROLL_RECORD) with "Scrolling: compare" opened from the sidebar: a fling over each of its
+    two lists must leave scroll events (`ev`), drawn frames with the offsets of both lists (`fr`),
+    the scrolling mode (`mode`) and every frame the window ended (`enc`) in the recording
+    (crates/backend-rune/src/scroll_record.rs). The display's refresh rate and present times
+    (`enc`'s `hz`, `pr`) are reported, not required: a headless session has neither; macOS
+    gives both."""
+    import shutil, signal
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    run = os.path.join(RUN, "scroll-record")
+    shutil.rmtree(run, ignore_errors=True)
+    os.makedirs(run)
+    sock = os.path.join(run, "inspect.sock")
+    rec = os.path.join(run, "rec.jsonl")
+    env = dict(os.environ, KIT_SCROLL_RECORD=rec, KIT_CANVAS_DARK="0", KIT_INSPECT=sock, XDG_STATE_HOME=os.path.join(run, "state"))
+    p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", kit],
+                         cwd=kit, env=env, stdout=open(os.path.join(run, "canvas.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    from kitapp import line_call
+    call = lambda op, **kw: line_call(sock, dict(op=op, **kw), 10)
+
+    def nodes(n, acc):
+        for c in n if isinstance(n, list) else [n]:
+            acc.append(c)
+            nodes(c.get("children") or [], acc)
+        return acc
+    try:
+        entry = None
+        for _ in range(600):
+            try:
+                all_ = nodes(call("tree").get("ok") or [], [])
+                entry = next((n for n in all_ if str(n.get("id", "")).startswith("entry:") and (n.get("label") or "").endswith("Scrolling: compare")), None)
+                if entry:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.1)
+        call("act", id=entry["id"], action="press")
+        lists = {}
+        for _ in range(100):
+            time.sleep(0.1)
+            try:
+                all_ = nodes(call("tree").get("ok") or [], [])
+            except Exception:
+                continue
+            lists = {k: next((n for n in all_ if str(n.get("id", "")).endswith(k)), None) for k in ("scroll-own", "scroll-platform")}
+            if all(lists.values()):
+                break
+        o = window_rect(p.pid)
+        for k, n in lists.items():
+            b = n["bounds"]
+            pointer("move", int(o["x"] + b[0] + b[2] / 2), int(o["y"] + b[1] + b[3] / 2))
+            time.sleep(0.3)
+            pointer("swipe", 20, 6, 8)
+            time.sleep(2.0)
+        time.sleep(0.5)
+        lines = [json.loads(l) for l in open(rec)] if os.path.exists(rec) else []
+        kinds = {}
+        for l in lines:
+            kinds[l["k"]] = kinds.get(l["k"], 0) + 1
+        both = [l for l in lines if l["k"] == "fr" and {"scroll-own", "scroll-platform"} <= set(l.get("y", {}))]
+        moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in ("scroll-own", "scroll-platform")}
+        hz = [l["hz"] for l in lines if l["k"] == "enc" and l.get("hz")]
+        ok = kinds.get("ev", 0) > 0 and len(both) > 0 and kinds.get("mode", 0) > 0 and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0
+        check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_both": len(both), "moved": moved, "hz": hz[-1] if hz else None,
+                                           "keys": [l["found"] for l in lines if l["k"] == "keys"][-1:]})
+    finally:
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(10)
+
+
+TESTS = {"no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,scroll-record,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

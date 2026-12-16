@@ -48,7 +48,10 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.on_window_event(on_scroll_event);
     }
     if scroll_record::enabled() {
-        app = app.on_frame_drawn(scroll_record::frame);
+        app = app
+            .on_frame_drawn(scroll_record::frame)
+            .on_frame_presented(scroll_record::presented)
+            .on_visibility(scroll_record::visibility);
     }
     if p.text == Behavior::Own {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
@@ -72,6 +75,10 @@ pub(crate) fn set_platform_scrolling(platform: bool, tx: &mut Tx) {
     PLATFORM_SCROLLING.store(platform, Ordering::Relaxed);
     tx.set_trackpad_momentum(!platform);
     scroll_record::mode(platform);
+}
+
+pub(crate) fn platform_scrolling() -> bool {
+    PLATFORM_SCROLLING.load(Ordering::Relaxed)
 }
 
 fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
