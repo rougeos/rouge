@@ -1,7 +1,7 @@
 // The canvas window: the list of entries on the left (with a filter and the stage settings
 // under it), the selected entry on the stage to the right.
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { addKeyListener, request } from "@rouge-kit/react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { addKeyListener, native, request, type HostNode, type ZoomEvent } from "@rouge-kit/react";
 import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from "./entries.ts";
 import { saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
@@ -32,7 +32,97 @@ function Choice<T extends string | number>({ label, value, options, onChange, id
 
 const SIZES: [SizeChoice, string][] = [["preferred", "Entry's"], ["free", "Free"], ["popup", "Popup"], ["phone", "Phone"], ["800x600", "800×600"], ["1280x800", "1280×800"], ["1920x1080", "1920×1080"]];
 const BACKGROUNDS: [BackgroundChoice, string][] = [["preferred", "Entry's"], ["window", "Window"], ["sunken", "Sunken"], ["checker", "Checker"], ["image", "Image"]];
-const SCALES: [Settings["scale"], string][] = [[1, "100%"], [1.5, "150%"], [2, "200%"]];
+const SCALES: [Settings["scale"], string][] = [[0.5, "50%"], [1, "100%"], [1.5, "150%"], [2, "200%"], [4, "400%"]];
+
+// ------------------------------------------------------------------ zoom
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 8;
+/** One zoom key press multiplies or divides by this. */
+const KEY_STEP = 1.25;
+/** The stage's padding around a sized frame (`p-8`). */
+const STAGE_PAD = 32;
+const clampZoom = (s: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s));
+const percent = (s: number) => `${Math.round(s * 100)}%`;
+
+/**
+ * The stage's zoom: pinches and Control with the wheel (`onZoom` on the stage), the zoom keys
+ * and the Scale control. A zoom keeps the point under the pointer (or the stage's centre, for
+ * keys) where it is, by scrolling the stage. Wheel steps and keys glide to their target over a
+ * few frames; a pinch follows the fingers directly.
+ */
+function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: number) {
+  const outer = useRef<HostNode>(null); // the stage's vertical scroll
+  const inner = useRef<HostNode>(null); // the horizontal scroll inside it
+  const offset = useRef({ x: 0, y: 0 });
+  const shown = useRef(scale);
+  shown.current = scale;
+  const target = useRef(scale);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const at = useRef<[number, number]>([0, 0]);
+  // While a zoom's scroll is being applied, the stage's own scroll reports (clamped to the old
+  // size) are stale: the offset we asked for is the truth.
+  const anchoring = useRef(0);
+
+  // Show scale `s`, keeping the frame point under (px, py) in place.
+  const apply = useCallback((s: number, px: number, py: number) => {
+    const s0 = shown.current;
+    if (s === s0) return;
+    const fx = (offset.current.x + px - pad) / s0;
+    const fy = (offset.current.y + py - pad) / s0;
+    const p = { x: Math.max(0, fx * s + pad - px), y: Math.max(0, fy * s + pad - py) };
+    offset.current = p;
+    shown.current = s;
+    set({ scale: s });
+    // A scroll asked for before the frame is laid out at its new size is clamped to the old
+    // one, so ask again on the next frames until it holds.
+    let tries = 0;
+    const mine = ++anchoring.current;
+    const scroll = () => {
+      if (shown.current !== s || anchoring.current !== mine) return;
+      const i = inner.current, o = outer.current;
+      if (i) native.scrollTo(i, p.x, 0);
+      if (o) native.scrollTo(o, 0, p.y);
+      const xi = i ? native.scroll(i) : null, yo = o ? native.scroll(o) : null;
+      const held = (!xi || Math.abs(xi[0] - p.x) < 1) && (!yo || Math.abs(yo[1] - p.y) < 1);
+      if (!held && ++tries < 60) setTimeout(scroll, 16);
+      else setTimeout(() => { if (anchoring.current === mine) anchoring.current = 0; }, 50);
+    };
+    setTimeout(scroll, 0);
+  }, [set, pad]);
+
+  const glide = useCallback(() => {
+    if (timer.current) return;
+    const step = () => {
+      const s = shown.current, t = target.current;
+      const next = Math.abs(t - s) < 0.002 * t ? t : s + (t - s) * 0.4;
+      apply(next, at.current[0], at.current[1]);
+      timer.current = next === t ? null : setTimeout(step, 16);
+    };
+    step();
+  }, [apply]);
+
+  /** Zoom by `factor` about (px, py) in the stage's points; `smooth` glides there. */
+  const zoomBy = useCallback((factor: number, px: number, py: number, smooth: boolean) => {
+    const base = timer.current ? target.current : shown.current;
+    target.current = clampZoom(base * factor);
+    at.current = [px, py];
+    if (smooth) glide();
+    else apply(target.current, px, py);
+  }, [apply, glide]);
+
+  const zoomTo = useCallback((s: number, px: number, py: number) => {
+    target.current = clampZoom(s);
+    at.current = [px, py];
+    glide();
+  }, [glide]);
+
+  const onZoom = useCallback((e: ZoomEvent) => zoomBy(e.scale, e.x, e.y, e.wheel), [zoomBy]);
+  const onScrollY = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { ...offset.current, y: p.y }; }, []);
+  const onScrollX = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { ...offset.current, x: p.x }; }, []);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  return { outer, inner, onZoom, onScrollX, onScrollY, zoomBy, zoomTo };
+}
 
 // ------------------------------------------------------------------ the sidebar
 
@@ -45,8 +135,9 @@ const EntryRow = memo(function EntryRow({ item, selected, onSelect }: { item: It
   );
 });
 
-function Sidebar({ items, shown, loaded, settings, set }: {
+function Sidebar({ items, shown, loaded, settings, set, onScale }: {
   items: Item[]; shown: Item[]; loaded: Loaded; settings: Settings; set: (p: Partial<Settings>) => void;
+  onScale: (s: number) => void;
 }) {
   const rows: ReactNode[] = [];
   let group: string | null = null;
@@ -84,8 +175,9 @@ function Sidebar({ items, shown, loaded, settings, set }: {
         <Choice id="appearance" label="Appearance" value={settings.dark ? "dark" : "light"} options={[["light", "Light"], ["dark", "Dark"]]} onChange={(v) => set({ dark: v === "dark" })} />
         <Choice id="size" label="Stage size" value={settings.size} options={SIZES} onChange={(v) => set({ size: v })} />
         <Choice id="background" label="Background" value={settings.background} options={BACKGROUNDS} onChange={(v) => set({ background: v })} />
-        <Choice id="scale" label="Scale" value={settings.scale} options={SCALES} onChange={(v) => set({ scale: v })} />
+        <Choice id="scale" label={`Scale · ${percent(settings.scale)}`} value={settings.scale} options={SCALES} onChange={onScale} />
         <text className="text-xs text-tertiary">↑ ↓ entries · D light or dark</text>
+        <text className="text-xs text-tertiary">Ctrl+wheel or pinch zooms · + − 0</text>
       </view>
     </view>
   );
@@ -136,32 +228,64 @@ export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settin
     }
   }), [shown, current?.id]);
 
-  const size = current ? frameSize(current, settings) : null;
+  const sized = current ? frameSize(current, settings) : null;
+  // A free entry fills the stage; zoomed, it gets the stage's size and is magnified like a
+  // sized one, so the stage scrolls over it.
+  const [freeSize, setFreeSize] = useState<[number, number] | null>(null);
+  const freeZoom = !!current && !sized && settings.scale !== 1 && !!freeSize;
+  const size = sized ?? (freeZoom ? freeSize : null);
+  const pad = sized ? STAGE_PAD : 0;
+  const zoom = useStageZoom(settings.scale, set, pad);
+  const stageBox = useRef<HostNode>(null);
+  const stageCentre = useCallback((): [number, number] => {
+    const r = stageBox.current ? native.rect(stageBox.current) : null;
+    if (r && !sized) setFreeSize([Math.round(r[2]), Math.round(r[3])]);
+    return r ? [r[2] / 2, r[3] / 2] : [400, 300];
+  }, [sized]);
+  // A free entry shown zoomed (a kept setting) needs the stage's size once it is drawn.
+  useEffect(() => {
+    if (current && !sized && settings.scale !== 1 && !freeSize) {
+      const t = setTimeout(stageCentre, 50);
+      return () => clearTimeout(t);
+    }
+  }, [current?.id, sized, settings.scale, freeSize, stageCentre]);
+  // Before a free entry is zoomed the first time, take the stage's size.
+  const onZoom = useCallback((e: ZoomEvent) => { stageCentre(); zoom.onZoom(e); }, [stageCentre, zoom.onZoom]);
+  const onScale = useCallback((s: number) => { const [x, y] = stageCentre(); zoom.zoomTo(s, x, y); }, [stageCentre, zoom.zoomTo]);
+  useEffect(() => addKeyListener((k) => {
+    const key = k.key;
+    if (k.alt) return;
+    if (key === "=" || key === "+") { const [x, y] = stageCentre(); zoom.zoomBy(KEY_STEP, x, y, true); }
+    else if (key === "-" || key === "_") { const [x, y] = stageCentre(); zoom.zoomBy(1 / KEY_STEP, x, y, true); }
+    else if (key === "0") { const [x, y] = stageCentre(); zoom.zoomTo(1, x, y); }
+  }), [stageCentre, zoom.zoomBy, zoom.zoomTo]);
   return (
     <view className="flex flex-row w-full h-full bg-surface-1">
-      <Sidebar items={items} shown={shown} loaded={loaded} settings={settings} set={set} />
+      <Sidebar items={items} shown={shown} loaded={loaded} settings={settings} set={set} onScale={onScale} />
       <view className="w-px h-full bg-line-0" />
       <view className="flex flex-col grow min-w-0 h-full">
         <view className="flex flex-row items-center gap-2 h-9 px-4 bg-surface-1">
           <text testID="canvas-title" className="text-xs font-medium text-primary">{current ? current.title : "No entries"}</text>
           <text className="text-xs text-tertiary truncate grow">{current ? `${current.group} · ${current.rel}` : ""}</text>
-          <text className="text-xs text-tertiary">{size ? `${size[0]}×${size[1]}` : "free"}</text>
+          <text className="text-xs text-tertiary">{`${sized ? `${sized[0]}×${sized[1]}` : "free"}${settings.scale !== 1 ? ` at ${percent(settings.scale)}` : ""}`}</text>
         </view>
         <view className="h-px bg-line-0" />
         {current ? (
-          size ? (
-            <scroll testID="canvas-stage" className="grow min-h-0 bg-surface-3">
-              <scroll horizontal className="w-full">
-                <view className="flex flex-row p-8">
-                  <Frame item={current} settings={settings} version={version} />
-                </view>
+          <view ref={stageBox} measure className="flex flex-col grow min-h-0" onZoom={onZoom}>
+            {size ? (
+              <scroll ref={zoom.outer} testID="canvas-stage" className="grow min-h-0 bg-surface-3" onScroll={zoom.onScrollY}>
+                <scroll ref={zoom.inner} horizontal className="w-full" onScroll={zoom.onScrollX}>
+                  <view className={sized ? "flex flex-row p-8" : "flex flex-row"}>
+                    <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />
+                  </view>
+                </scroll>
               </scroll>
-            </scroll>
-          ) : (
-            <view testID="canvas-stage" className="flex flex-col grow min-h-0">
-              <Frame item={current} settings={settings} version={version} />
-            </view>
-          )
+            ) : (
+              <view testID="canvas-stage" className="flex flex-col grow min-h-0">
+                <Frame item={current} settings={settings} version={version} />
+              </view>
+            )}
+          </view>
         ) : (
           <view className="flex flex-col grow items-center justify-center gap-2">
             {loaded.errors.length ? <ErrorView error={loaded.errors[0]} title={`${loaded.errors[0].rel} failed to load`} /> : null}

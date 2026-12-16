@@ -35,6 +35,24 @@ sync_kit() {
     -e "$(ssh_e)" "$KIT/" "$GUEST_USER@127.0.0.1:$GUEST_KIT/"
 }
 
+# The UTM window's bounds, "left,top,right,bottom" in Mac points (top-left origin), through UTM's
+# scripting interface (no screen access needed). UTM shrinks the window to the guest's first
+# mode when the VM boots, so `stop` keeps the bounds and `open` puts them back; the guest then
+# follows the window (guest-display.py).
+WINDOW_BOUNDS=$CANVAS_STATE/window-bounds
+utm_window_bounds() {
+  osascript -e "tell application \"UTM\" to get bounds of window \"$VM_NAME\"" 2>/dev/null | tr -d ' '
+}
+set_utm_window_bounds() {
+  osascript -e "tell application \"UTM\" to set bounds of window \"$VM_NAME\" to {$1}" >/dev/null 2>&1
+}
+# The main display's visible area (below the menu bar, beside the Dock), as window bounds.
+main_screen_bounds() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); var s = $.NSScreen.mainScreen, f = s.frame, v = s.visibleFrame;
+    var top = f.size.height - (v.origin.y + v.size.height);
+    [v.origin.x, top, v.origin.x + v.size.width, top + v.size.height].join(",")' 2>/dev/null
+}
+
 # Copy one folder outside kit/ onto the guest.
 sync_ext() {
   local dst; dst=$(guest_path_for "$1")

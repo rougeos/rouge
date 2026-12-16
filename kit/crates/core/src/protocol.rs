@@ -91,6 +91,8 @@ pub mod listen {
     pub const DOUBLE_PRESS: u32 = 64;
     /// Publish the drawn rectangle (same as the `measure` prop).
     pub const MEASURE: u32 = 128;
+    /// Zoom gestures over the node ([`super::Event::Zoom`]).
+    pub const ZOOM: u32 = 256;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -187,6 +189,13 @@ pub enum Event {
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
     Scroll { id: NodeId, x: f32, y: f32 },
+    /// The user asked to zoom over a node listening for it ([`listen::ZOOM`]): a pinch on a
+    /// trackpad or touchscreen, or the platform's zoom on a wheel (Control with the wheel).
+    /// `scale` multiplies the current zoom (above 1 zooms in); `x`, `y` are where, in the node's
+    /// own points; `phase` is `begin`, `change` or `end` (a wheel step is a lone `change`);
+    /// `wheel` says it came from a wheel rather than a pinch.
+    #[serde(rename = "zoom")]
+    Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive).
     #[serde(rename = "range")]
     Range { id: NodeId, first: usize, last: usize },

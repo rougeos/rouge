@@ -358,6 +358,19 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env) -> El {
             tx.live_only();
         });
     }
+    if p.listens(listen::ZOOM) {
+        // Rune's magnify covers trackpad and touchscreen pinches and Control with the wheel.
+        e = e.on_magnify(move |_h: &mut Host, m: rune::MagnifyEvent, tx: &mut Tx| {
+            let phase = match m.phase {
+                rune::GesturePhase::Began => "begin",
+                rune::GesturePhase::Ended => "end",
+                _ => "change",
+            };
+            emit(Event::Zoom { id, scale: 1.0 + m.delta, x: m.x, y: m.y, phase, wheel: m.wheel });
+            tx.live_only();
+            true
+        });
+    }
     if matches!(n.kind, Kind::View | Kind::Scroll) {
         for &c in &n.children {
             e = e.child(build(h, c, &inh2, env))

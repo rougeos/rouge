@@ -67,7 +67,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `group`, … Unknown names become `group`. |
 | `label` | The accessible name. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256. |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
 | `spring` | `[duration, bounce]`: animate layout and paint changes with this spring. |
@@ -124,6 +124,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focus`, `hover` | `id`, `on` |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `range` | `id`, `first`, `last`: the rows a `vlist` shows; the client renders children with `index` props for them |
+| `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `closed` | |

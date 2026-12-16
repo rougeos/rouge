@@ -107,8 +107,11 @@ config = {
     "Sharing": {"DirectoryShareMode": "VirtFS", "DirectoryShareReadOnly": False, "ClipboardSharing": False},
     # virtio-gpu-gl-pci is the accelerated device. With UTM's default renderer
     # (ANGLE on Metal) and Vulkan driver, UTM adds venus=true,blob=true,hostmem=8G.
+    # NativeResolution is UTM's Retina mode: one guest pixel per Mac pixel, so a
+    # compositor at scale 2 draws at the Mac's density. DynamicResolution sends the
+    # window's size to the guest (through the SPICE agent channel, see README).
     "Display": [{"Hardware": "virtio-gpu-gl-pci", "DynamicResolution": True,
-                 "NativeResolution": False, "UpscalingFilter": "Linear", "DownscalingFilter": "Linear"}],
+                 "NativeResolution": True, "UpscalingFilter": "Linear", "DownscalingFilter": "Linear"}],
     "Drive": [
         {"ImageName": "disk.qcow2", "ImageType": "Disk", "Interface": "VirtIO",
          "InterfaceVersion": 0, "Identifier": e["DISK_UUID"], "ReadOnly": False},

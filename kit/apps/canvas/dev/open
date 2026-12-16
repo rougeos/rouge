@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Opens the canvas on the GPU VM's display, with hot reload from edits made on this machine.
 #
-#   kit/apps/canvas/dev/open [--painter cpu|gpu|gl|auto] [--scale 1|2|auto] [folder...]
+#   kit/apps/canvas/dev/open [--painter cpu|gpu|gl|auto] [--scale 1|2|auto] [--no-natural-scroll] [folder...]
 #
+# The VM's display is in UTM's Retina mode (one guest pixel per Mac pixel) and follows the UTM
+# window's size; the scale defaults to 2 then. Scrolling is natural unless --no-natural-scroll.
 # Folders to show default to kit/. Steps: start the VM if it is not running (and remember that
 # this script started it), copy kit/ and the folders onto the guest's own disk, build what is
 # stale there, start a compositor on the VM's display with the canvas full screen, then keep
@@ -12,28 +14,35 @@ source "$(dirname "$0")/lib.sh"
 
 painter=${CANVAS_PAINTER:-cpu}
 scale=auto
+natural=on
 folders=()
 while (( $# )); do
   case $1 in
     --painter) painter=$2; shift 2 ;;
     --scale) scale=$2; shift 2 ;;
-    -h|--help) sed -n 2,11p "$0"; exit 0 ;;
+    --no-natural-scroll) natural=off; shift ;;
+    --natural-scroll) natural=on; shift ;;
+    -h|--help) sed -n 2,14p "$0"; exit 0 ;;
     *) [[ -d $1 ]] || die "not a folder: $1"; folders+=("$(cd "$1" && pwd)"); shift ;;
   esac
 done
 (( ${#folders[@]} )) || folders=("$KIT")
+# In UTM's Retina mode a guest pixel is a Mac pixel, so the interface needs scale 2.
+if [[ $scale == auto ]] && [[ $(vm_native_resolution) == true ]]; then scale=2; fi
 
 if [[ -f $CANVAS_STATE/sync.pid ]] && kill -0 "$(cat "$CANVAS_STATE/sync.pid")" 2>/dev/null; then
   die "the canvas is already open (kit/apps/canvas/dev/stop first)"
 fi
 
 t0=$(date +%s)
+started_now=false
 case $(vm_status) in
   started) ;;
   *)
     clog "starting the VM"
     "$GPU_VM_SCRIPTS/start"
     touch "$CANVAS_STATE/started-vm"
+    started_now=true
     ;;
 esac
 wake_display
@@ -55,7 +64,14 @@ clog "building what is stale in the guest"
 guest_ssh "bash -s -- $GUEST_KIT" < "$CANVAS_DEV/guest-build.sh"
 
 clog "starting the canvas (painter: $painter)"
-guest_ssh "bash -s -- start $GUEST_KIT $painter $scale ${guest_folders[*]}" < "$CANVAS_DEV/guest-canvas.sh"
+guest_ssh "bash -s -- start $GUEST_KIT $painter $scale $natural ${guest_folders[*]}" < "$CANVAS_DEV/guest-canvas.sh"
+
+# UTM shrinks its window to the guest's first mode at boot: put back the last size (or fill the
+# main display), and the guest's display follows it.
+if $started_now; then
+  b=$( [[ -f $WINDOW_BOUNDS ]] && cat "$WINDOW_BOUNDS" || main_screen_bounds )
+  [[ -n $b ]] && set_utm_window_bounds "$b"
+fi
 
 # Keep copying edits into the guest.
 ssh_json=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' ssh $(ssh_opts) "$GUEST_USER@127.0.0.1")

@@ -19,10 +19,10 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 
 `open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
 
-1. starts the VM if it is not running;
+1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
 2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
 3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
-4. starts sway on the VM's display with the canvas full screen;
+4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
 
 The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
@@ -30,7 +30,33 @@ The first run builds the native module, which takes about 6 minutes. After that 
 Options:
 
 - `--painter cpu|gpu|gl|auto` (default `cpu`): see "Rendering in the VM".
-- `--scale N`: the display scale; by default 2 on an output 2400 pixels wide or more, otherwise 1.
+- `--scale N`: the display scale; by default 2 when the VM is in UTM's Retina mode (as `create` makes it), otherwise 2 on an output 2400 pixels wide or more, otherwise 1.
+- `--no-natural-scroll`: scroll the traditional way (natural scrolling is on by default).
+
+### The display: Retina, and following the window
+
+The VM is in UTM's Retina mode (`desktop/dev/gpu-vm/retina`): one guest pixel per Mac pixel, so with the scale at 2 the canvas is drawn at the Mac's density. The guest's display follows the UTM window: resize it or make it full screen, and the mode changes to the window's size in pixels (on the 5K display, full screen is 5120×2880).
+
+How: UTM sends the window's size through the SPICE agent channel, QEMU hands it to the virtio-gpu device, and the kernel makes it the connector's preferred mode. Two things in the guest are needed, and `guest-canvas.sh` sets both up:
+
+- The agent channel opens only while a session agent is connected to `spice-vdagentd`. There is no login session (sway runs under seatd), so the daemon runs without session checks (`-X`, in `/etc/sysconfig/spice-vdagentd`), and `guest-display.py` is the session agent. While it is connected, the pointer reaches the guest through the agent's virtual tablet (`spice vdagent tablet`) instead of QEMU's USB tablet; the script reports the display's real pixel size so that tablet maps the pointer correctly.
+- sway does not change the mode by itself (wlroots keeps the mode list it read at start), so `guest-display.py` sets the requested size as a custom mode. Its log is `~/.kit-canvas/display.log`.
+
+UTM shrinks its window to the guest's first mode (1280×800, so 640×400 points) when the VM boots; `stop` keeps the window's bounds and `open` puts them back.
+
+### Scrolling and the trackpad in the VM
+
+What reaches the guest from the Mac's trackpad, from UTM's source (5.0.9) and measured in the guest:
+
+- **Vertical scrolling only, as wheel clicks.** UTM turns each scroll event's coarse `deltaY` into whole wheel clicks (a fraction is carried to the next event); libinput reports each as one 15-point wheel step (`v120` 120). There are no pixel-precise deltas, so a slow two-finger scroll moves in steps.
+- **No horizontal scrolling.** UTM sends only `deltaY`; none of the guest's pointer devices has a horizontal wheel.
+- **Momentum arrives as more clicks.** UTM does not filter macOS's momentum-phase events, so the coasting after the fingers lift reaches the guest as further clicks; the guest cannot tell them from the fingers.
+- **The direction.** macOS hands UTM deltas already in the natural direction, and UTM maps a negative delta to wheel-up, so with the Mac's natural scrolling on, a swipe up arrives as wheel-up and the guest, scrolling the traditional way, moves the content the opposite way to the Mac. Natural scrolling in sway (on by default here) makes it match the Mac. UTM's own "Invert scrolling" setting would do the same, but for every VM.
+- **No pinch, rotate or swipe.** UTM's display view handles no magnify gesture and the guest has no touchpad device, so a pinch sends nothing. Zoom with Control and the wheel (Control and two fingers on the trackpad) instead.
+
+### Colours in the VM
+
+The canvas's colours are right in the guest: `grim` there reads the token values exactly (accent `#f0b100`, surface-2 `#fafafa`, dark surface-1 `#121212`). UTM's `capture screen` (the gpu-vm `screenshot` script) applies the sRGB transfer a second time: `#121212` comes out `#4b4b4b`, `#999999` comes out `#cbcbcb`, the accent `#f8d900`. So dark screens look washed out and the yellow lemon in those captures. Use `grim` in the guest for any colour check. Whether UTM's window shows the same shift on screen was not checked (nothing but the VM's display may be captured on the Mac); if the owner sees the lemon yellow in the window too, it is in UTM's display path, not ours.
 
 Logs:
 
@@ -39,23 +65,33 @@ Logs:
 
 ### Rendering in the VM
 
-The renderer's GPU paths do not work in this VM today:
+The canvas uses the renderer's CPU painter by default, and sway composites and presents on the GPU (virgl, GLES). The GPU paths, as of 2026-12-15:
 
-- Vulkan through Venus loses the device at the first frame ("the GPU device was lost: Out of memory"), and the window stays empty.
-- OpenGL through virgl (`--painter gl`) panics in the graphics library ("Could not lock adapter context").
+- **OpenGL through virgl (`--painter gl`) works.** It drew correctly and held 60 fps on the spinner and 59 to 60 fps scrolling at 5120×2740, across output mode changes and with its window hidden, in every run. The panic seen earlier ("Could not lock adapter context", wgpu-hal giving up after 6 s waiting for the EGL context) did not happen again; its cause is not known. A likely one is the VM stalling while the Mac's display sleeps (gpu-vm README), which holds the context past the timeout.
+- **Vulkan through Venus (`--painter gpu`) works with a renderer patch** not yet on our fork (`kit/patches/rune/proposed/`). Without it, the device is lost at the first frame: MoltenVK's bounds checks, which wgpu turns on through robustBufferAccess, produce Metal that does not compile for a struct read, the pipeline is missing on the host, and binding it kills the host context. With the patch and `WGPU_VK_NO_ROBUST_BUFFER_ACCESS` (which `--painter gpu` sets), it draws correctly with exact colours: spinner 60 fps, scrolling 59.5 fps on an 800×600 stage and 46 fps on the free stage at 5120×2740, at about 5 % of a core (the CPU painter needs about 31 % for 58 fps). The Vulkan validation layers still report invalid SPIR-V from naga (`VUID-StandaloneSpirv-None-10684`, layout decorations on function variables), harmless here.
 
-So the canvas uses the renderer's CPU painter, and sway composites and presents on the GPU (virgl, GLES).
+Neither GPU path is faster than the CPU painter in this VM for the canvas's content: each frame costs a round trip to the host, and presentation is capped near 60 fps. They use far less CPU.
 
-Measured at 1280×800, scale 1:
+Measured at 1280×800, scale 1 (before the Retina mode):
 
 - An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
 - From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
 - The copy to the guest takes 20 to 80 ms of that.
 
+Measured in Retina mode, scale 2 (frames counted through the inspect interface; scrolling driven by a virtual wheel in the guest, 40 points every 8 ms):
+
+| | 2560×1440 pixels | 5120×2740 pixels (the 5K display's visible area) |
+| --- | --- | --- |
+| Spinner (Design/Motion/Loops) | 60 fps | 60 fps |
+| Scrolling the 10,000 rows, 800×600 stage | 60 fps | 84 frames per second counted (not capped at the display's 60) |
+| Scrolling the 10,000 rows, free stage | | 58 to 60 fps, the renderer at about 31 % of one core |
+
+The CPU painter repaints only what changed, so these are not full-screen repaints; a change that repaints the whole window (switching light and dark) was not timed.
+
 ### Using the canvas
 
 - **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown.
-- **Toolbar:** the selected entry's title, group, file and stage size.
+- **Toolbar:** the selected entry's title, group, file, stage size and zoom.
 - **D:** switches between light and dark.
 
 Stage controls:
@@ -63,7 +99,9 @@ Stage controls:
 - appearance (light or dark);
 - stage size: the entry's own, free (fills the stage), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
 - background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
-- scale: 100, 150 or 200%.
+- scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.
+
+Zoom: Control with the wheel (on a trackpad, Control and two fingers) or a pinch zooms the stage about the pointer, smoothly for wheel steps; `+` (or `=`) and `-` zoom in and out by 25 % about the stage's centre, `0` returns to 100 %, with or without Control. The zoom runs from 25 % to 800 %. A free entry, zoomed, gets the stage's size and is magnified like a sized one, and the stage scrolls over it. Pinches come through the framework's `zoom` event (`onZoom`), which also carries Control with the wheel; there is no pinch in the VM (above).
 
 The selection and the controls are kept across restarts and reloads. They are stored in `~/.local/state/kit-canvas/<hash of the folders>.json`, or in the file `KIT_CANVAS_STATE` names.
 
@@ -176,6 +214,6 @@ The launcher (`packages/react/node/launch.mjs`) passes them to every app through
   - per-side borders (`border-t`, `border-b`, `border-r`): separators are views 1 px wide or high instead;
   - `min-w-full`.
 - The demo's task row is not exported, so it is shown inside the Tasks screen and not alone.
-- In the VM, the renderer's GPU paths do not work (see "Rendering in the VM").
+- In the VM, the Vulkan path needs the proposed renderer patch, and the earlier OpenGL panic is not explained (see "Rendering in the VM").
 - The dev worker's `hmr` log line (`saveToFrameMs`) is wrong for entry files: it is written at the next presented frame, which can be seconds later. Read the tree to time a reload, as the figures above were.
 - Snapshots run on Linux only, like the headless session.

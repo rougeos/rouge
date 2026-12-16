@@ -12,7 +12,8 @@ export interface Settings {
   dark: boolean;
   size: SizeChoice;
   background: BackgroundChoice;
-  scale: 1 | 1.5 | 2;
+  /** The stage's zoom: 1 is 100%. Set by the Scale control, the zoom keys, Control with the wheel and pinches. */
+  scale: number;
   filter: string;
 }
 

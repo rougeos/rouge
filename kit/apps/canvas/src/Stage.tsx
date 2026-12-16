@@ -139,15 +139,19 @@ const Backdrop = memo(function Backdrop({ w, h }: { w: number; h: number }) {
 /** Size used to draw patterned backgrounds when the frame fills the stage. */
 const FREE_PATTERN: [number, number] = [2000, 1400];
 
-export function Frame({ item, settings, version, onError, onReady, testID = "canvas-frame" }: {
+export function Frame({ item, settings, version, onError, onReady, testID = "canvas-frame", size: sizeOverride }: {
   item: Item; settings: Settings; version: number; testID?: string;
   onError?: (e: Error | null) => void; onReady?: (ready: boolean) => void;
+  /** A size for a free entry (the stage's, when it is zoomed). */
+  size?: readonly [number, number] | null;
 }) {
-  const size = frameSize(item, settings);
+  const size = frameSize(item, settings) ?? sizeOverride ?? null;
   const bg = frameBackground(item, settings);
-  const big = !!size && size[0] >= 800;
+  // A free entry keeps its free layout when the zoomed stage gives it a size.
+  const free = !frameSize(item, settings);
+  const big = !free && !!size && size[0] >= 800;
   const pad = item.entry.padding ?? (big ? 0 : 24);
-  const center = item.entry.center ?? (!size || item.entry.size === "popup" || settings.size === "popup");
+  const center = item.entry.center ?? (free || item.entry.size === "popup" || settings.size === "popup");
   const [pw, ph] = size ?? FREE_PATTERN;
   const body = (
     <>

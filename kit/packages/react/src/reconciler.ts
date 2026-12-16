@@ -73,7 +73,7 @@ function flush() {
 
 const EV: [string, number][] = [
   ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
-  ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64],
+  ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
 ];
 
 function toWire(type: string, p: Props): Props {
@@ -191,7 +191,7 @@ function dispatch(json: string) {
   if (!node) return;
   const p = node.props;
   const prev = currentPriority;
-  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" ? ContinuousEventPriority : DiscreteEventPriority;
+  currentPriority = m.t === "scroll" || m.t === "hover" || m.t === "range" || m.t === "zoom" ? ContinuousEventPriority : DiscreteEventPriority;
   const t0 = performance.now();
   try {
     switch (m.t) {
@@ -218,6 +218,7 @@ function dispatch(json: string) {
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
       case "scroll": p.onScroll?.({ x: m.x, y: m.y }); break;
       case "range": p.onRange?.(m.first, m.last); break;
+      case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);

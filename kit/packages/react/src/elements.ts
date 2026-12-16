@@ -64,6 +64,21 @@ export interface BaseProps {
   onHoverChange?: (hovered: boolean) => void;
   onHoverIn?: () => void;
   onHoverOut?: () => void;
+  /** A zoom asked for over this element: a pinch, or Control with the wheel. */
+  onZoom?: (e: ZoomEvent) => void;
+}
+
+/** A zoom step (protocol event `zoom`). */
+export interface ZoomEvent {
+  /** Multiplies the current zoom: above 1 zooms in. */
+  scale: number;
+  /** Where, in the element's own points. */
+  x: number;
+  y: number;
+  /** A pinch begins, changes and ends; a wheel step is a lone `change`. */
+  phase: "begin" | "change" | "end";
+  /** It came from a wheel (Control with the wheel), not a pinch. */
+  wheel: boolean;
 }
 
 export interface InputProps extends BaseProps {

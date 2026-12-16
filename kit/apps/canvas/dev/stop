@@ -14,6 +14,7 @@ if [[ -f $CANVAS_STATE/sync.pid ]]; then
 fi
 
 if [[ $(vm_status) == started ]]; then
+  b=$(utm_window_bounds); [[ -n $b ]] && echo "$b" > "$WINDOW_BOUNDS"
   guest_ssh "bash -s -- stop" < "$CANVAS_DEV/guest-canvas.sh" && clog "stopped the canvas"
   if [[ -f $CANVAS_STATE/started-vm ]] && ! $keep_vm; then
     clog "stopping the VM (open started it)"

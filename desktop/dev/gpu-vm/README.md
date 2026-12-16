@@ -35,7 +35,8 @@ one VM, and keep all of its files in the main checkout's `build/vm/`.
 | `run [-C dir] command...` | Run a command in a login shell in the guest, from the shared repository at `/rouge`, or from `dir` (repository-relative, absolute, or `~/...`). One argument is run as shell code; several are run as a program and its arguments. Returns its exit status. |
 | `sync [dir]` | Copy a checkout or worktree (default: the current one) to `~/work/<name>` on the guest's own disk with rsync, for builds. |
 | `compositor start [sway\|weston\|labwc] [gles2\|vulkan\|pixman]`, `compositor stop`, `compositor status` | Run a stand-in Wayland compositor on the guest's DRM/KMS display. Later `ssh` and `run` sessions get `WAYLAND_DISPLAY` automatically. |
-| `screenshot [file.png]` | Capture the VM's display from the host, through UTM's scripting `capture screen` command. Default output: `build/vm/screenshots/`. |
+| `screenshot [file.png]` | Capture the VM's display from the host, through UTM's scripting `capture screen` command. Default output: `build/vm/screenshots/`. Its colours are wrong (see "The display path"); use `grim` in the guest to check colours. |
+| `retina [on\|off]` | Turn UTM's Retina mode for the display on or off (the VM stopped), through UTM's scripting interface. `create` turns it on. |
 | `provision` | Re-apply `guest-setup.sh` (packages and configuration) to a running guest. |
 
 `guest-setup.sh`, `guest-compositor.sh` and `guest-bench.sh` run inside the
@@ -181,10 +182,30 @@ guest's own disk.
     Vulkan clients inside it are fine.
 - **Screenshots from the host work** through UTM's AppleScript
   `capture screen` (`./screenshot`), with no screen-recording permission
-  needed. They show the real scanout: they matched `grim` inside the guest.
-- The display starts at 1280x800. Dynamic resolution is on in the VM
-  settings and the virtual monitor offers modes up to 5120x2160; resizing the
-  UTM window was not tested.
+  needed. They have the scanout's size and content, but not its colours:
+  UTM applies the sRGB transfer a second time, so `#121212` comes out
+  `#4b4b4b` and `#f0b100` comes out `#f8d900` (measured on 2026-12-15 against
+  `grim` in the guest, which reads the exact values). Dark colours are the
+  most affected. Whether the UTM window shows the same shift was not checked.
+- **Retina mode and the window's size.** `create` turns on UTM's Retina mode
+  (`NativeResolution`): one guest pixel per Mac pixel, so a compositor at
+  scale 2 draws at the Mac's density; `./retina` changes it on an existing VM.
+  The display starts at 1280x800 (UTM then shrinks the window to 640x400
+  points). With dynamic resolution on, UTM sends the window's size in pixels
+  whenever the window is resized or made full screen, but only through the
+  SPICE agent channel, which opens only while a session agent is connected to
+  `spice-vdagentd` in the guest. QEMU hands the size to virtio-gpu and the
+  kernel makes it the connector's preferred mode (a `change` uevent on
+  `card0`); a stand-in compositor does not switch to it by itself (sway keeps
+  the modes it read at start). The canvas's scripts do both parts
+  (`kit/apps/canvas/dev/guest-display.py`, described in the canvas README);
+  verified: a 1280x800-point window gives 2560x1600, the 5K display's
+  visible area 5120x2740.
+- **Input devices:** QEMU's USB keyboard, mouse and tablet; while a SPICE
+  session agent is connected, the pointer comes through the agent's own
+  virtual tablet instead. Scrolling arrives as vertical wheel clicks only (no
+  horizontal axis, no pixel-precise deltas, no pinch); the canvas README has
+  the detail.
 
 ### SSH, commands and files
 

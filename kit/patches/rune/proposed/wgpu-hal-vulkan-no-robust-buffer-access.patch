@@ -1,0 +1,52 @@
+Proposed patch on rougeos/rune (branch `patched`, against a1be6a527ff14c125359426ebf27d58af6121694):
+wgpu-hal's Vulkan backend: a switch to leave robustBufferAccess off.
+
+Why. In the UTM VM (Venus on MoltenVK), the renderer's Vulkan path lost the device at the first
+frame. The cause is on the host: wgpu enables robustBufferAccess (and robustBufferAccess2) when the
+device offers them, and MoltenVK then asks SPIRV-Cross to bounds-check storage-buffer reads. For a
+read of a struct element it writes `i < size ? buf[i] : T(0)`, which is not valid Metal for a
+struct (`no matching conversion for functional-style cast from 'int' to '_10'` in the QEMU log),
+so the vertex shader fails to compile. Venus creates pipelines asynchronously, so the guest is not
+told; the first draw binds the missing pipeline (`vkr: vkCmdBindPipeline resulted in CS error`),
+the host context dies, and the guest reports the device lost.
+
+With WGPU_VK_NO_ROBUST_BUFFER_ACCESS set, wgpu-hal does not enable the two features. naga then
+clamps buffer indices itself (its `Restrict` policy, which wgpu-hal already chooses when the
+features are absent), so shaders stay memory-safe, and MoltenVK writes no `T(0)`.
+
+Measured in the VM on 2026-12-15 (kit canvas, Retina, 5120x2740 pixels, scale 2): no shader fails
+to compile, no command-stream error, the window draws correctly with exact colours, and it ran
+for several 30 to 45 s sessions. Spinner 60 fps; scrolling the 10,000-row entry 59.5 fps (800x600
+stage) and 46 fps (free stage), the app at about 5 % of a core where the CPU painter needs about
+31 % for 58 fps. Not measured: anything outside the VM; the abort on exit the gpu-vm README
+describes (no pipeline failed to build here, so the cause it names is gone, but this was not
+checked).
+
+How the kit would use it: `kit/apps/canvas/dev/guest-canvas.sh` exports the variable for
+`--painter gpu`. Upstream wgpu has an open TODO at this line ("make configurable"); a better
+long-term fix is MoltenVK's (SPIRV-Cross's) zero value for structs, or detecting MoltenVK through
+Venus.
+
+--- a/vendor/wgpu-hal/src/vulkan/adapter.rs
++++ b/vendor/wgpu-hal/src/vulkan/adapter.rs
+@@ -2461,14 +2461,18 @@
+             non_coherent_map_mask: phd_capabilities.properties.limits.non_coherent_atom_size - 1,
+             can_present: true,
+             //TODO: make configurable
+-            robust_buffer_access: phd_features.core.robust_buffer_access != 0,
++            // WGPU_VK_NO_ROBUST_BUFFER_ACCESS leaves robust buffer access off (naga then clamps
++            // buffer indices itself): MoltenVK's bounds checks emit invalid Metal for structs.
++            robust_buffer_access: phd_features.core.robust_buffer_access != 0
++                && std::env::var_os("WGPU_VK_NO_ROBUST_BUFFER_ACCESS").is_none(),
+             robust_image_access: match phd_features.robustness2 {
+                 Some(ref f) => f.robust_image_access2 != 0,
+                 None => phd_features
+                     .image_robustness
+                     .is_some_and(|ext| ext.robust_image_access != 0),
+             },
+-            robust_buffer_access2: has_robust_buffer_access2,
++            robust_buffer_access2: has_robust_buffer_access2
++                && std::env::var_os("WGPU_VK_NO_ROBUST_BUFFER_ACCESS").is_none(),
+             robust_image_access2: phd_features
+                 .robustness2
+                 .as_ref()
