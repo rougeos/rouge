@@ -10,6 +10,7 @@ refined_by: []
 refines: []
 specs:
   - specs/00-vision.md
+  - specs/30-drm-media.md
 ---
 
 # D145: Full DRM support for media playback
@@ -47,6 +48,20 @@ These are the orchestrator's observations. Facts marked unverified were not chec
 - **aarch64.** Whether Google ships Widevine for Linux on aarch64 today is unverified. On Apple hardware nothing of Apple's protected video path is available to another OS.
 - **A tension to keep in view.** DRM modules are closed binaries that the OS is asked to trust. The OS is open source (D139) and promises that what runs is what was shipped (D102). Where such a module runs, and that it is delivered and updated as a signed part of the system or of the browser, has to be designed.
 
+## What research found afterwards (2026-12-15)
+
+Desk research the same day ([specs/30-drm-media.md](../specs/30-drm-media.md), sources cited there) settled or corrected several points above.
+
+- **Netflix on Linux browsers:** Netflix's own help page now lists up to 1080p for Chrome, Firefox, Edge and Opera on Linux; earlier versions of the page, and user reports through mid-2026, said 720p. No HDR and no 4K. Whether 1080p is really delivered was not measured.
+- **Our own browser needs its own agreement: confirmed.** The Widevine module's licence file forbids use or distribution without a separate agreement with Google; Google says it charges no fee. The last documented case found was a refusal of an open-source browser in 2019.
+- **The hardware level cannot be borrowed from a retail PC: confirmed as far as sources go.** The chips have the protected parts and Linux has the drivers ChromeOS uses. What a retail PC lacks for any Linux system is the chip maker's DRM program inside the protected area, a key written into each machine at the factory, Google's licence for device makers, certification of each model, and each service's acceptance. No independent desktop OS has obtained it.
+- **Windows is different because Microsoft ships PlayReady inside Windows** and the graphics vendors support it in their Windows drivers. Chrome itself now reaches 4K on Windows through that component. A browser of ours on Windows could use it too.
+- **aarch64: corrected.** Google ships Widevine for Linux on arm64 in Chrome, at the software level; Firefox does not ship it yet.
+- **Several limits are the services' own policy,** which no DRM work changes: Amazon gives standard definition on every OS but Windows and macOS, Disney+ limits every browser to 720p, YouTube's purchased films are standard definition in every browser except Safari. Netflix 4K and HDR is the one clear gap with Windows and macOS.
+- **The hardware level would require Secure Boot to be on,** while D106 makes Secure Boot encouraged, not mandatory. On a machine with it off, only the software level would be available.
+
+Nothing in this section is a decision. The questions it leaves for the owner are in spec 30 section 12 and Q143.
+
 ## Relation to other decisions
 
 - D139: the product standard this follows from.
@@ -56,4 +71,5 @@ These are the orchestrator's observations. Facts marked unverified were not chec
 ## Where the detail lives
 
 - [specs/00-vision.md](../specs/00-vision.md).
+- [specs/30-drm-media.md](../specs/30-drm-media.md): the research.
 - Open: [Q143](../specs/open-questions.md).
