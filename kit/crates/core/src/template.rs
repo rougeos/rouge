@@ -9,7 +9,7 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "shown": E, "glyph": E, "filled": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
 //!  "on": {"press": 3},
 //!  "children": [ ... ]}
@@ -255,6 +255,10 @@ pub struct TNode {
     pub bind_label: Option<Expr>,
     pub bind_text: Option<Expr>,
     pub bind_checked: Option<Expr>,
+    /// The selected state (a list's selected row: `selected` styles, reported as selected).
+    pub bind_selected: Option<Expr>,
+    /// The expanded state (a disclosure row's: `open` styles, reported as expanded).
+    pub bind_expanded: Option<Expr>,
     /// Shown only while this is truthy.
     pub bind_shown: Option<Expr>,
     /// An icon's glyph (a glyph object, or null for none).
@@ -312,6 +316,8 @@ impl TNode {
             bind_label: b("label")?,
             bind_text: b("text")?,
             bind_checked: b("checked")?,
+            bind_selected: b("selected")?,
+            bind_expanded: b("expanded")?,
             bind_shown: b("shown")?,
             bind_glyph: b("glyph")?,
             bind_filled: b("filled")?,
@@ -346,6 +352,12 @@ impl TNode {
         }
         if let Some(e) = &self.bind_checked {
             p.checked = Some(truthy(&e.eval(rec, now_ms)));
+        }
+        if let Some(e) = &self.bind_selected {
+            p.selected = truthy(&e.eval(rec, now_ms));
+        }
+        if let Some(e) = &self.bind_expanded {
+            p.expanded = truthy(&e.eval(rec, now_ms));
         }
         if let Some(e) = &self.bind_glyph {
             p.glyph = serde_json::from_value(e.eval(rec, now_ms)).ok();

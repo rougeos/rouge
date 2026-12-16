@@ -62,6 +62,15 @@ fn a_node_for_a_record() {
 }
 
 #[test]
+fn selected_and_expanded_bound_to_fields() {
+    let t = TNode::decode(&json!({"kind": "view", "bind": {"selected": {"f": "sel"}, "expanded": {"f": "open"}}})).unwrap();
+    let p = t.props_for(&json!({"sel": true, "open": false}), 0.0).unwrap();
+    assert!(p.selected && !p.expanded);
+    let p = t.props_for(&json!({"sel": false, "open": true}), 0.0).unwrap();
+    assert!(!p.selected && p.expanded);
+}
+
+#[test]
 fn an_icon_chosen_by_a_field() {
     let folder = json!({"v": 24, "o": "M3 7h18"});
     let file = json!({"v": 24, "o": "M6 2h9l5 5v15H6z", "f": "M6 2h9l5 5v15H6z"});

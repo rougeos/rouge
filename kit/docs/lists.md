@@ -81,8 +81,9 @@ At the list's first render the row function runs once, with `f` standing for any
 field read gives a placeholder. What the function returns is walked, components and all:
 
 - our elements (`view`, `text`) become template nodes with their props;
-- a field used as a `<text>`'s content, inside a template string, or as `testID`, `aria-label`
-  or `aria-checked` becomes a **binding**;
+- a field used as a `<text>`'s content, inside a template string, or as `testID`, `aria-label`,
+  `aria-checked`, `aria-selected` or `aria-expanded`, becomes a **binding** (a selected or
+  expanded state selects the `selected` or `open` styles and is reported as such);
 - a field given to a styled component's variant (`$kind={f.kind.is("folder", "file")}`) makes
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
@@ -167,7 +168,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, shown, glyph, filled}, styles:
+A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled}, styles:
 [{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text` or `icon`. An icon's
 glyph may be bound (usually a choice of glyphs by a field: a component given the field with
 `.is(...)` that picks an icon per value becomes such a choice), and so may its fill. Expressions: a field path `{"f": "author.name"}`; a literal; text

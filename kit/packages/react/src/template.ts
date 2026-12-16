@@ -238,7 +238,7 @@ class Walker {
   component(fn: (p: any) => unknown, props: any, name: string): TNodeWire | null {
     // A field given to a variant (`$name`), or with its values named (`.is`, `.map`), is
     // evaluated per value; any other field passes through to where the component uses it.
-    const varying = Object.entries(props).filter(([k, v]) => isRef(v) && (k.startsWith("$") || metaOf(v)!.values !== undefined) && !["testID", "id", "aria-label", "aria-checked", "checked"].includes(k));
+    const varying = Object.entries(props).filter(([k, v]) => isRef(v) && (k.startsWith("$") || metaOf(v)!.values !== undefined) && !["testID", "id", "aria-label", "aria-checked", "checked", "aria-selected", "aria-expanded"].includes(k));
     if (varying.length === 0) return this.node(this.call(fn, props, name));
     if (varying.length > 1) throw new TemplateError(`${name}: only one prop may depend on a field (${varying.map(([k]) => k).join(", ")})`);
     const [k, v] = varying[0]!;
@@ -268,8 +268,9 @@ class Walker {
       const m = metaOf(v);
       if (m) {
         const target = k === "testID" || k === "id" ? "id" : k === "aria-label" ? "label" : k === "aria-checked" || k === "checked" ? "checked"
+          : k === "aria-selected" ? "selected" : k === "aria-expanded" ? "expanded"
           : type === "icon" && (k === "glyph" || k === "filled") ? k : undefined;
-        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, an icon's glyph and filled, and variants)`);
+        if (!target) throw new TemplateError(`<${type}> ${k} cannot depend on a field (bind text, ids, labels, checked, selected, expanded, an icon's glyph and filled, and variants)`);
         bind[target] = m.expr;
         continue;
       }
