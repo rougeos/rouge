@@ -77,6 +77,12 @@ pub fn is_mounted(path: &str) -> bool {
     top(path).is_some()
 }
 
+/// Whether anything is mounted below `path` (not on it).
+pub fn has_under(path: &str) -> bool {
+    let pre = format!("{}/", path.trim_end_matches('/'));
+    mounts().iter().any(|m| m.point.starts_with(&pre))
+}
+
 fn ro(opts: &str) -> bool {
     opts.split(',').any(|o| o == "ro")
 }

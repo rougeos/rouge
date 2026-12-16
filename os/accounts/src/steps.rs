@@ -621,22 +621,19 @@ pub fn wipe(ctx: &Ctx, user: &str) -> Res<usize> {
     // section 6.4). An image that cannot be read refuses it too, before
     // anything is written, so that it can be retried (L1).
     let copy = header_copy(ctx, user)?;
-    // Refused only while that account exists (a record, readable or not, or
-    // an image at its name) and its image is not revoked; otherwise the
-    // image is a dead account's and is wiped, and revoked, as this one's
-    // would be (review L-g).
-    let other_lives = |other: &str, h: &HeaderId| -> Res<bool> {
-        let exists = !matches!(ctx.area.read_record(other), Ok(None)) || matches!(ctx.images.exists(other), Ok(true) | Err(_));
-        Ok(exists && !ctx.area.is_revoked(&h.vk_check)?)
-    };
+    // Refused unless that account's identity is revoked (it was wiped: its
+    // image can never be taken back in). An account whose record is lost
+    // and whose image was moved is not "dead": its image is never destroyed
+    // by another account's wipe (review N4, which narrows L-g back to the
+    // revoked case). A revoked image at this name only loses its name,
+    // unless it is the one the intent names (an unreadable record).
     if let HeaderCopy::Another(other, h) = &copy {
-        if other_lives(other, h)? {
+        if !ctx.area.is_revoked(&h.vk_check)? {
             return Err(format!("{user}: the image at this name is {other:?}'s (its header copy is signed by this machine \
-                                and names that account); nothing was wiped: put it back at {other}.home, or remove it \
-                                by hand"));
+                                and names that account, which is not revoked); nothing was wiped: put it back at \
+                                {other}.home, or remove it by hand"));
         }
-        eprintln!("{user:?}: the image at this name is {other:?}'s, an account that no longer exists or whose image is \
-                   revoked: wiped with this account");
+        eprintln!("{user:?}: the image at this name is {other:?}'s, whose identity is revoked: removed with this account");
     }
     // The identity of the image being wiped goes into the intent: every
     // replay revokes that image and destroys no other (spec 26 section 6.4).
@@ -2795,6 +2792,39 @@ pub mod tests {
             let back = b.disk.imgs.borrow_mut().remove("u1").unwrap();
             b.disk.imgs.borrow_mut().insert("u2".into(), back);
             assert!(full(&b, "u2", "pw2").is_ok() && full(&b, "u2", &rk2).is_ok());
+        }
+    }
+
+    // Review N4: the same when the other account's record is lost as well
+    // (its image moved offline, its record gone): that account is not
+    // "dead" until its identity is revoked, so nothing of its image is
+    // destroyed, whether this account's record can be read or not.
+    #[test]
+    fn a_wipe_never_destroys_a_moved_image_whose_record_is_lost() {
+        for readable in [false, true] {
+            let b = Bed::new(&format!("n4-{readable}"));
+            let imgs = Imgs(b.disk.clone());
+            let c = b.ctx(&imgs, &NoHook);
+            b.account("u1", "pw1");
+            let rk2 = account_as(&b, "u2", 1001, "pw2");
+            let r2 = b.area.read_record("u2").unwrap().unwrap();
+            if !readable {
+                std::fs::write(b.dir.join("accounts/users/u1.json"), b"{\"version\": 1, \"uid\": 0").unwrap();
+            }
+            let moved = b.disk.imgs.borrow_mut().remove("u2").unwrap();
+            b.disk.imgs.borrow_mut().insert("u1".into(), moved);
+            std::fs::remove_file(b.dir.join("accounts/users/u2.json")).unwrap();
+            let slots = b.disk.imgs.borrow()["u1"].slots.clone();
+            let r = wipe(&c, "u1");
+            assert!(matches!(&r, Err(e) if e.contains("\"u2\"'s")), "readable {readable}: {r:?}");
+            assert_eq!(b.disk.imgs.borrow()["u1"].slots, slots, "readable {readable}: a slot was destroyed");
+            assert_eq!(b.area.read_intent("u1").unwrap(), None);
+            assert!(!b.area.is_revoked(&r2.vk_check).unwrap());
+            // Its record and image put back, it is u2's again.
+            b.area.write_record(&r2).unwrap();
+            let back = b.disk.imgs.borrow_mut().remove("u1").unwrap();
+            b.disk.imgs.borrow_mut().insert("u2".into(), back);
+            assert!(full(&b, "u2", "pw2").is_ok() && full(&b, "u2", &rk2).is_ok(), "readable {readable}");
         }
     }
 

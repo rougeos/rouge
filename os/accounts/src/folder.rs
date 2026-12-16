@@ -154,9 +154,11 @@ fn io(what: &str, e: std::io::Error) -> String {
 
 /// Mount the top level of the open device at the staging path.
 pub fn mount_top(user: &str) -> Res<PathBuf> {
+    if let Err(e) = private_stage() {
+        eprintln!("{user}: the stage is not private ({e}); its mount may reach a namespace made as a slave of /run");
+    }
     let st = stage_of(user);
     std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
-    let _ = std::fs::set_permissions(STAGE, std::fs::Permissions::from_mode(0o700));
     if !mounts::is_mounted(&st) {
         // The kernel's node for this mapping, not the udev link: a link not
         // yet moved off a retired mapping of the same name never gets
@@ -240,11 +242,18 @@ pub fn ensure_locked(home: &str) -> Res<()> {
 /// What closing a folder did (spec 26 section 6.6).
 #[derive(Debug, Default)]
 pub struct Closed {
-    /// The file system was shut down.
+    /// The file system was shut down (only ever when the mapping was still
+    /// held after the unmounts here).
     pub shut_down: bool,
-    /// It was flushed first, within the time allowed.
-    pub flushed: bool,
-    /// Why it was not, if it was mounted here and could not be.
+    /// Held: whether its flush through the stage completed. Not held: None,
+    /// the last unmount wrote and committed everything.
+    pub flushed: Option<bool>,
+    /// The flush was given up (writes had stopped making progress, or the
+    /// ceiling was reached) or could not run: what was written in the folder
+    /// since its last commit may be lost. A distinct, loud outcome (review
+    /// N1): the reply says `data_may_be_lost` and a warning, the client exits 3.
+    pub data_may_be_lost: bool,
+    /// Why it was not shut down, if it was held and could not be.
     pub not_shut_down: Option<String>,
     /// Mounts still busy after 5 s, detached instead.
     pub detached: Vec<String>,
@@ -258,15 +267,16 @@ pub struct Closed {
 }
 
 /// Close the folder (spec 26 section 6.6), whoever else holds it:
-/// 1. flush its file system and shut it down, through a mount of it here:
-///    from then on every open, read, write and mapping of it fails, in every
-///    mount of it in every namespace;
-/// 2. unmount the three folders, the root and the top level (detached if
-///    still busy after 5 s);
-/// 3. remove the mapping; if something still holds it after 3 s, replace its
-///    table with one that fails every I/O (the volume key leaves the kernel,
-///    the loop device is let go), rename it and leave its removal to the
-///    kernel, when the last holder lets go.
+/// 1. unmount the three folders, the root and the top level (detached if
+///    still busy after 5 s). With nothing else holding the file system, the
+///    last unmount writes and commits everything, however long it takes;
+/// 2. remove the mapping. If something still holds it after 3 s: mount it at
+///    a private point (the kernel gives back the file system the holders
+///    have), flush it, given up only once writes stop making progress, and
+///    shut it down (from then on every open, read and write on it fails, in
+///    every namespace), unmount it there; then replace the mapping's table
+///    with one that fails every I/O (the volume key leaves the kernel, the
+///    loop device is let go), rename it and leave its removal to the kernel.
 /// Every step is repeatable, so a close cut short anywhere is finished by
 /// the next (the start-up pass, or the next sign-in or sign-out).
 pub fn close(user: &str) -> Res<Closed> {
@@ -274,124 +284,263 @@ pub fn close(user: &str) -> Res<Closed> {
     let mut out = Closed::default();
     std::fs::create_dir_all(CLOSING).map_err(|e| io(CLOSING, e))?;
     std::fs::write(closing_mark(user), b"").map_err(|e| io(&closing_mark(user), e))?;
-    // 1. Whichever mount of it is here: the root, or the top level (a
-    // sign-in cut short).
-    if let Some(at) = [home.clone(), stage_of(user)].into_iter().find(|p| mounts::is_mounted(p)) {
-        match shut_down(&at) {
-            Ok(flushed) => {
-                out.shut_down = true;
-                out.flushed = flushed;
-            }
-            Err(e) => {
-                eprintln!("{user}: the file system was not shut down: {e}");
-                out.not_shut_down = Some(e);
-            }
-        }
-    }
-    // 2.
-    for p in [format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)] {
+    // 1. (and any shutdown point a close cut short left mounted)
+    let mut points = vec![format!("{home}/user"), format!("{home}/config"), format!("{home}/apps"), home.clone(), stage_of(user)];
+    points.extend(shut_points(user));
+    for p in points {
         if umount_or_detach(&p, Duration::from_secs(5))? {
             out.detached.push(p);
         }
     }
     let _ = std::fs::remove_dir(stage_of(user));
-    // 3.
+    // 2.
     let t0 = Instant::now();
     let dm = dm_name(user)?;
     loop {
         let Some(st) = crate::dm::state(&dm)? else { break };
         // Left by a retirement cut short (its table replaced, or suspended):
-        // finished, never handed to libcryptsetup.
+        // finished, never handed to libcryptsetup, never mounted (a
+        // suspended device would hold the mount).
         if !st.only("crypt") || st.suspended {
             out.retired = Some(retire(user)?);
             break;
         }
         match luks::deactivate(&dm) {
-            Ok(()) => break,
+            Ok(()) => {
+                forget_shut(&st);
+                break;
+            }
             Err(e) if t0.elapsed() < Duration::from_secs(3) => {
                 eprintln!("{user}: {e}; retrying");
                 std::thread::sleep(Duration::from_millis(100));
             }
             Err(e) => {
                 let h = holders(user);
-                eprintln!("{user}: {e}: still held after 3 s (holders: {h}); retiring the mapping");
+                eprintln!("{user}: {e}: still held after 3 s (holders: {h}); shutting its file system down and retiring the mapping");
                 out.holders = Some(h);
-                // Held, and not shut down by this close (nothing was mounted
-                // here: an earlier close failed after unmounting, or root
-                // unmounted it by hand): mounted at the stage for the
-                // shutdown, which reaches the holders' copies, then
-                // unmounted (review L-a).
-                if !out.shut_down {
-                    match shut_down_through_stage(user, &dm) {
-                        Ok(flushed) => {
-                            out.shut_down = true;
-                            out.flushed = flushed;
-                            out.not_shut_down = None;
-                        }
-                        Err(e) => {
-                            eprintln!("{user}: the held file system was not shut down: {e}");
-                            out.not_shut_down = Some(e);
-                        }
+                match shut_down_held(user, &dm, &st) {
+                    Ok(flushed) => {
+                        out.shut_down = true;
+                        out.flushed = Some(flushed);
+                        out.data_may_be_lost = !flushed;
+                    }
+                    Err(e) => {
+                        eprintln!("{user}: the held file system was not shut down: {e}");
+                        out.not_shut_down = Some(e);
+                        out.data_may_be_lost = true;
                     }
                 }
                 out.retired = Some(retire(user)?);
+                forget_shut(&st);
                 break;
             }
         }
     }
     out.device_seconds = t0.elapsed().as_secs_f64();
+    if out.data_may_be_lost {
+        eprintln!("{user}: DATA MAY BE LOST: the folder was closed without its last writes being committed ({out:?})");
+    }
     let _ = std::fs::remove_file(closing_mark(user));
     Ok(out)
 }
 
-/// Flush the file system mounted at `at` and shut it down (step 1 above),
-/// in bounded time whatever another namespace's processes do (review M1):
-/// the flush (`syncfs`) runs in a thread of its own and is waited for at most
-/// `FLUSH_LIMIT`; the shutdown does not freeze, so no write in progress can
-/// hold it. Returns whether the flush completed.
-fn shut_down(at: &str) -> Res<bool> {
-    let fd = sys::open_dir_read(at)?;
-    if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
-        return Err(format!("{at}: not a btrfs file system"));
-    }
-    let (tx, rx) = std::sync::mpsc::channel();
-    let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
-    std::thread::spawn(move || {
-        let _ = tx.send(sys::syncfs(flush_fd.as_raw_fd()));
-    });
-    let flushed = match rx.recv_timeout(FLUSH_LIMIT) {
-        Ok(Ok(())) => true,
-        Ok(Err(e)) => {
-            eprintln!("syncfs {at}: {e}; shutting down without it");
-            false
-        }
-        // The thread stays, blocked: logged, and the close goes on.
-        Err(_) => {
-            eprintln!("syncfs {at}: still running after {} s; shutting down without it", FLUSH_LIMIT.as_secs());
-            false
-        }
-    };
-    sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))?;
-    Ok(flushed)
+/// Where a held file system is mounted for its shutdown: under the stage,
+/// whose own mount is private (`private_stage`), so this never propagates
+/// into another namespace.
+fn shut_point(user: &str) -> String {
+    format!("{STAGE}/.shut-{user}-{}", crate::util::now_ns())
 }
 
-/// The held mapping `dm` mounted at the stage (the kernel gives back the
-/// file system the holders have), shut down there, and unmounted.
-fn shut_down_through_stage(user: &str, dm: &str) -> Res<bool> {
-    let st = stage_of(user);
-    std::fs::create_dir_all(&st).map_err(|e| format!("mkdir {st}: {e}"))?;
+/// Shutdown points of the user's left by a close cut short.
+fn shut_points(user: &str) -> Vec<String> {
+    let pre = format!(".shut-{user}-");
+    let mut v: Vec<String> = std::fs::read_dir(STAGE)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.strip_prefix(&pre).is_some_and(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit())))
+                .map(|n| format!("{STAGE}/{n}"))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// The stage directory is a mount of its own, private: a mount made under
+/// it never propagates to another namespace (a namespace made as a slave of
+/// /run would otherwise get a copy of every top level mounted there, and
+/// hold it after the unmount here: section 6.6).
+pub fn private_stage() -> Res<()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::fs::create_dir_all(STAGE).map_err(|e| format!("mkdir {STAGE}: {e}"))?;
+    let _ = std::fs::set_permissions(STAGE, std::fs::Permissions::from_mode(0o700));
+    if !mounts::is_mounted(STAGE) {
+        if mounts::has_under(STAGE) {
+            // A bind now would hide them (left by a start-up still under
+            // way): made private at the next call, once they are gone.
+            return Err(format!("{STAGE} has mounts below it and is not yet a mount of its own"));
+        }
+        mount(Some(STAGE), STAGE, None, libc::MS_BIND, None)?;
+    }
+    mount(None, STAGE, None, libc::MS_PRIVATE, None)
+}
+
+/// How long the mount of a held file system may take before the close goes
+/// on without its shutdown (review N3: a mount of an existing superblock
+/// waits for its `s_umount`).
+const MOUNT_LIMIT: Duration = Duration::from_secs(30);
+/// A flush is given up only once the mapping has written nothing for this
+/// long (review N1)...
+const STALL_LIMIT: Duration = Duration::from_secs(20);
+/// ... or, as a backstop that keeps the key's removal bounded, after this
+/// long in all.
+const FLUSH_CEILING: Duration = Duration::from_secs(120);
+/// Flush threads left blocked at once, at most (review N5).
+const LEFT_MAX: usize = 8;
+static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Mappings (by device number and UUID) whose file system this process has
+/// shut down and that are still live (a retirement that failed after the
+/// shutdown): never mounted again for it (review N3). Forgotten once the
+/// mapping is removed or retired, so a later mapping given the same number
+/// is not taken for it.
+static SHUT: std::sync::Mutex<Vec<(u32, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn forget_shut(st: &crate::dm::State) {
+    SHUT.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| *k != (st.minor, st.uuid.clone()));
+}
+
+/// Run `f` in a thread of its own, counted against `LEFT_MAX` while it runs
+/// past its caller's wait. None: no thread could be had.
+fn worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<std::sync::mpsc::Receiver<T>> {
+    use std::sync::atomic::Ordering;
+    if LEFT.load(Ordering::SeqCst) >= LEFT_MAX {
+        eprintln!("{} flush or mount threads are still blocked: no new one", LEFT_MAX);
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    LEFT.fetch_add(1, Ordering::SeqCst);
+    let r = std::thread::Builder::new().name("close-worker".into()).spawn(move || {
+        let _ = tx.send(f());
+        LEFT.fetch_sub(1, Ordering::SeqCst);
+    });
+    match r {
+        Ok(_) => Some(rx),
+        Err(e) => {
+            LEFT.fetch_sub(1, Ordering::SeqCst);
+            eprintln!("no thread for the close: {e}");
+            None
+        }
+    }
+}
+
+/// Sectors the mapping has written so far (its block statistics).
+fn written(minor: u32) -> Option<u64> {
+    let s = std::fs::read_to_string(format!("/sys/block/dm-{minor}/stat")).ok()?;
+    s.split_whitespace().nth(6)?.parse().ok()
+}
+
+/// Step 2 for a mapping still held: mounted at a point of its own, flushed
+/// (given up only when writes stop making progress, or at the ceiling), shut
+/// down without a freeze (a freeze waits for every write in progress, which
+/// another namespace's process can hold for ever: review M1), unmounted
+/// there. Returns whether the flush completed.
+fn shut_down_held(user: &str, dm: &str, st: &crate::dm::State) -> Res<bool> {
+    let key = (st.minor, st.uuid.clone());
+    if SHUT.lock().unwrap_or_else(|e| e.into_inner()).contains(&key) {
+        return Err("already shut down by an earlier close (its flush result is in that close's log)".into());
+    }
+    if let Err(e) = private_stage() {
+        eprintln!("{user}: the stage is not private ({e})");
+    }
+    let at = shut_point(user);
+    std::fs::create_dir(&at).map_err(|e| format!("mkdir {at}: {e}"))?;
     let dev = crate::dm::node(dm)?;
-    mount(Some(&dev), &st, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS))?;
-    let r = mount(None, &st, None, libc::MS_PRIVATE, None).and_then(|()| shut_down(&st));
-    let u = umount_or_detach(&st, Duration::from_secs(5));
-    let _ = std::fs::remove_dir(&st);
+    // The mount, in a thread with a time limit; given up, the thread
+    // unmounts what it made once it can.
+    let abandoned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (a2, at2, dev2) = (abandoned.clone(), at.clone(), dev.clone());
+    let rx = worker(move || {
+        let r = mount(Some(&dev2), &at2, Some("btrfs"), libc::MS_NODEV | libc::MS_NOSUID, Some(OPTIONS));
+        if r.is_ok() && a2.load(std::sync::atomic::Ordering::SeqCst) {
+            let _ = umount_or_detach(&at2, Duration::from_secs(1));
+            let _ = std::fs::remove_dir(&at2);
+        }
+        r
+    })
+    .ok_or("no thread to mount the held file system")?;
+    match rx.recv_timeout(MOUNT_LIMIT) {
+        Ok(r) => r?,
+        Err(_) => {
+            abandoned.store(true, std::sync::atomic::Ordering::SeqCst);
+            return Err(format!("the mount of the held file system did not end in {} s", MOUNT_LIMIT.as_secs()));
+        }
+    }
+    let r = flush_and_shut(&at, st.minor);
+    if r.is_ok() {
+        SHUT.lock().unwrap_or_else(|e| e.into_inner()).push(key);
+    }
+    let u = umount_or_detach(&at, Duration::from_secs(5));
+    let _ = std::fs::remove_dir(&at);
     let flushed = r?;
     u?;
     Ok(flushed)
 }
 
-/// How long a close waits for the folder's flush.
-const FLUSH_LIMIT: Duration = Duration::from_secs(20);
+/// Wait for a flush's result on `rx`: given up only once `progress` (the
+/// mapping's written sectors) has not moved for `stall`, or after `ceiling`
+/// in all (review N1). A progress that cannot be read never counts as
+/// progress.
+fn wait_flush(rx: &std::sync::mpsc::Receiver<std::io::Result<()>>, mut progress: impl FnMut() -> Option<u64>,
+              stall: Duration, ceiling: Duration) -> Res<()> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let t0 = Instant::now();
+    let (mut last, mut since) = (progress(), Instant::now());
+    let tick = (stall / 20).clamp(Duration::from_millis(1), Duration::from_secs(1));
+    loop {
+        match rx.recv_timeout(tick) {
+            Ok(r) => return r.map_err(|e| e.to_string()),
+            Err(RecvTimeoutError::Disconnected) => return Err("the flush thread ended without a result".into()),
+            Err(RecvTimeoutError::Timeout) => {
+                let now = progress();
+                if now.is_some() && now != last {
+                    last = now;
+                    since = Instant::now();
+                }
+                if since.elapsed() >= stall {
+                    return Err(format!("nothing written for {:?}; given up", stall));
+                }
+                if t0.elapsed() >= ceiling {
+                    return Err(format!("still writing after {:?}; given up", ceiling));
+                }
+            }
+        }
+    }
+}
+
+/// Flush the file system mounted at `at` (on mapping `minor`), then shut it
+/// down. Returns whether the flush completed.
+fn flush_and_shut(at: &str, minor: u32) -> Res<bool> {
+    let fd = sys::open_dir_read(at)?;
+    if !sys::is_btrfs(fd.as_raw_fd()).map_err(|e| io(at, e))? {
+        return Err(format!("{at}: not a btrfs file system"));
+    }
+    let flush_fd = fd.try_clone().map_err(|e| io(at, e))?;
+    let flushed = match worker(move || sys::syncfs(flush_fd.as_raw_fd())) {
+        None => false,
+        Some(rx) => match wait_flush(&rx, || written(minor), STALL_LIMIT, FLUSH_CEILING) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("syncfs {at}: {e}");
+                false
+            }
+        },
+    };
+    sys::btrfs_shutdown(fd.as_raw_fd()).map_err(|e| io(&format!("shut down {at}"), e))?;
+    Ok(flushed)
+}
 
 /// Step 3's second half: the mapping retired under a new name. Returns it.
 fn retire(user: &str) -> Res<String> {
@@ -770,12 +919,16 @@ impl Images for Disk {
             let top = mount_top(user)?;
             layout(&top, rec)
         })();
-        // Closed as at a sign-out: flushed, shut down, unmounted, the
-        // mapping removed (or retired, if something took a copy of the
-        // mount meanwhile).
+        // Closed as at a sign-out: unmounted (which commits everything),
+        // the mapping removed (or, if something took a copy of the mount
+        // meanwhile, flushed, shut down and retired). A layout that may not
+        // have been committed fails the creation, which is then undone
+        // (review N2).
         let d = close(user);
         let entries = r?;
-        d?;
+        if d?.data_may_be_lost {
+            return Err(format!("{user}: the new folder's layout may not have been written; not created"));
+        }
         Ok(entries)
     }
 
@@ -1127,6 +1280,50 @@ mod tests {
         }
     }
 
+    // Review N1: a flush is given up only when writes stop making progress
+    // (or at the ceiling), never while they move.
+    #[test]
+    fn a_flush_is_given_up_only_when_writes_stop() {
+        let ms = Duration::from_millis;
+        // Progressing for five times the stall limit, then done: waited for.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(ms(500));
+            let _ = tx.send(Ok(()));
+        });
+        let n = std::sync::atomic::AtomicU64::new(0);
+        let r = wait_flush(&rx, || Some(n.fetch_add(1, std::sync::atomic::Ordering::SeqCst)), ms(100), Duration::from_secs(10));
+        assert_eq!(r, Ok(()));
+        t.join().unwrap();
+        // No progress: given up after the stall limit, not before.
+        let (_tx, rx) = std::sync::mpsc::channel::<std::io::Result<()>>();
+        let t0 = Instant::now();
+        let r = wait_flush(&rx, || Some(7), ms(200), Duration::from_secs(10));
+        assert!(r.as_ref().is_err_and(|e| e.contains("nothing written")) && t0.elapsed() >= ms(200), "{r:?}");
+        // Statistics that cannot be read: no progress either.
+        let r = wait_flush(&rx, || None, ms(100), Duration::from_secs(10));
+        assert!(r.is_err(), "{r:?}");
+        // Progressing for ever: given up at the ceiling.
+        let t0 = Instant::now();
+        let n = std::sync::atomic::AtomicU64::new(0);
+        let r = wait_flush(&rx, || Some(n.fetch_add(1, std::sync::atomic::Ordering::SeqCst)), ms(100), ms(400));
+        assert!(r.as_ref().is_err_and(|e| e.contains("still writing")) && t0.elapsed() >= ms(400), "{r:?}");
+        // A flush that fails: an error.
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Err(std::io::Error::from_raw_os_error(libc::EIO))).unwrap();
+        assert!(wait_flush(&rx, || Some(0), ms(100), ms(400)).is_err());
+    }
+
+    /// The service's paths, on fresh tmpfs mounts in this (private)
+    /// namespace; a stage bind left by an earlier test dropped first.
+    fn fresh_paths() {
+        let _ = umount_all(STAGE, Duration::from_secs(1));
+        for p in [HOMES, "/run/rouge/accounts"] {
+            std::fs::create_dir_all(p).unwrap();
+            mount(Some("tmpfs"), p, Some("tmpfs"), 0, None).unwrap();
+        }
+    }
+
     /// Mappings whose name starts with `prefix`, with their tables.
     fn mappings(prefix: &str) -> Vec<(String, Vec<String>)> {
         crate::dm::names().unwrap().into_iter().filter(|n| n.starts_with(prefix))
@@ -1145,20 +1342,21 @@ mod tests {
     fn a_folder_held_by_another_namespace_is_closed_at_sign_out() {
         let images = crate::store::temp_dir("q144");
         // The service's paths, in this private namespace only.
-        for p in [HOMES, "/run/rouge/accounts"] {
-            std::fs::create_dir_all(p).unwrap();
-            mount(Some("tmpfs"), p, Some("tmpfs"), 0, None).unwrap();
-        }
+        fresh_paths();
         let disk = Disk { home: images.clone() };
         let user = "q144u";
         let vk = signed_in_folder(&disk, user, b"the known content");
         let known = format!("{}/user/known", home_of(user));
         // The holder: a mount namespace of its own, a copy of every mount.
+        // A large write just before the sign-out, held: flushed through the
+        // stage before the shutdown, so kept (review N1).
+        let big: Vec<u8> = (0..48u32 << 20).map(|i| (i.wrapping_mul(40503) >> 7) as u8).collect();
+        std::fs::write(format!("{}/user/big-held", home_of(user)), &big).unwrap();
         let holder = Holder::new();
         let through = format!("/proc/{}/root{known}", holder.0.id());
         assert_eq!(std::fs::read(&through).unwrap(), b"the known content", "the holder's copy, before");
         let c = close(user).unwrap();
-        assert!(c.shut_down && c.retired.is_some(), "{c:?}");
+        assert!(c.shut_down && c.retired.is_some() && c.flushed == Some(true) && !c.data_may_be_lost, "{c:?}");
         assert!(!is_open(user).unwrap(), "still open: {c:?}");
         let r = std::fs::read(&through);
         assert!(r.is_err(), "the holder still reads the folder: {r:?}");
@@ -1171,12 +1369,34 @@ mod tests {
         // file system of its own (not the holder's shut-down one).
         sign_in(&disk, user, &vk);
         assert_eq!(std::fs::read(&known).unwrap(), b"the known content");
+        assert!(std::fs::read(format!("{}/user/big-held", home_of(user))).unwrap() == big, "the held write was lost");
         let here = crate::sys::stat_path(&home_of(user), true).unwrap().st_dev;
         let there = crate::sys::stat_path(&format!("/proc/{}/root{}", holder.0.id(), home_of(user)), true).unwrap().st_dev;
         assert_ne!(here, there, "the new sign-in got the holder's file system");
         std::fs::write(format!("{}/user/after", home_of(user)), b"x").unwrap();
+        // A second holder while the first one's retired mapping (the same
+        // file system ID) is still held: the mount for the shutdown reaches
+        // the second holder's file system, not a new one (re-review, VM
+        // question 1), and a write made just before is kept.
+        let holder2 = Holder::new();
+        let through2 = format!("/proc/{}/root{}/user/after", holder2.0.id(), home_of(user));
+        assert_eq!(std::fs::read(&through2).unwrap(), b"x");
+        let big2: Vec<u8> = (0..32u32 << 20).map(|i| (i.wrapping_mul(97) >> 3) as u8).collect();
+        std::fs::write(format!("{}/user/big-held2", home_of(user)), &big2).unwrap();
+        let c = close(user).unwrap();
+        assert!(c.shut_down && c.retired.is_some() && c.flushed == Some(true) && !c.data_may_be_lost, "{c:?}");
+        let r = std::fs::read(&through2);
+        assert_eq!(r.as_ref().map_err(|e| e.raw_os_error()).err(), Some(Some(libc::EIO)), "the second holder still reads: {r:?}");
+        no_key_left(&images, user);
+        sign_in(&disk, user, &vk);
+        assert!(std::fs::read(format!("{}/user/big-held2", home_of(user))).unwrap() == big2, "the second held write was lost");
+        holder2.end();
+        // Not held this time: a plain unmount, which commits everything
+        // (review N1), even a large write made just before.
+        let big: Vec<u8> = (0..48u32 << 20).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        std::fs::write(format!("{}/user/big-unheld", home_of(user)), &big).unwrap();
         let c2 = close(user).unwrap();
-        assert!(c2.shut_down && c2.retired.is_none(), "the second sign-out: {c2:?}");
+        assert!(!c2.shut_down && c2.flushed.is_none() && !c2.data_may_be_lost && c2.retired.is_none(), "the second sign-out: {c2:?}");
         // The holder ends: the retired mapping goes with it.
         holder.end();
         let t0 = Instant::now();
@@ -1188,6 +1408,7 @@ mod tests {
         // its table was replaced: finished by the next close and by the sweep.
         sign_in(&disk, user, &vk);
         assert_eq!(std::fs::read(format!("{}/user/after", home_of(user))).unwrap(), b"x");
+        assert!(std::fs::read(format!("{}/user/big-unheld", home_of(user))).unwrap() == big, "the unheld write was lost");
         let holder = Holder::new();
         for p in [format!("{}/user", home_of(user)), format!("{}/config", home_of(user)), format!("{}/apps", home_of(user)), home_of(user)] {
             umount_all(&p, Duration::from_secs(5)).unwrap();
@@ -1222,7 +1443,7 @@ mod tests {
         assert!(!is_closing(user).unwrap());
         std::fs::create_dir_all(CLOSING).unwrap();
         std::fs::write(closing_mark(user), b"").unwrap();
-        shut_down(&home_of(user)).unwrap();
+        umount_all(&format!("{}/user", home_of(user)), Duration::from_secs(5)).unwrap();
         assert!(is_closing(user).unwrap(), "a close cut short not seen as such");
         assert!(clear_stale(user).unwrap());
         assert!(!is_open(user).unwrap() && mappings(&dm_name(user).unwrap()).is_empty(), "{:?}", mappings(&dm_name(user).unwrap()));
@@ -1248,10 +1469,7 @@ mod tests {
     #[ignore = "needs root in a private mount namespace, libcryptsetup, dm-crypt and btrfs: sudo unshare -m --propagation private <test binary> --ignored"]
     fn a_stuck_writer_does_not_hold_a_sign_out() {
         let images = crate::store::temp_dir("m1");
-        for p in [HOMES, "/run/rouge/accounts"] {
-            std::fs::create_dir_all(p).unwrap();
-            mount(Some("tmpfs"), p, Some("tmpfs"), 0, None).unwrap();
-        }
+        fresh_paths();
         let disk = Disk { home: images.clone() };
         let user = "m1u";
         let vk = signed_in_folder(&disk, user, b"kept");

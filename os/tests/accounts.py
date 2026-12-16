@@ -560,26 +560,43 @@ def part_o():
            json.dumps(sg, indent=1))
     pp = rr.get("propagation") or {}
     r1, r2 = pp.get("signout1_reply") or {}, pp.get("signout2_reply") or {}
+    r3 = pp.get("signout3_reply") or {}
+    first = lambda k: (pp.get(k) or [False])[0] is True
+    fd = pp.get("fd_after_signout") if isinstance(pp.get("fd_after_signout"), dict) else {}
+    sl = (pp.get("after_signout") or {})
     record("O22", "A folder held by another user's namespaces is closed at sign-out (Q144)",
-           "u13 keeps two user and mount namespaces, made before and after u12 signs in (the second holds copies "
-           "of u12's mounts and reads a known file through them); while they live: u12's sign-out succeeds, shut down "
-           "and retired; reading the file through the holder then fails with EIO and writing there fails; no mapping "
-           "of u12's has a crypt target or shows a key (dmsetup table --showkeys), no libcryptsetup key is in "
-           "/proc/keys, no loop device is left on the image, and the name is free; the next sign-in succeeds with the "
-           "file intact, on a file system other than the holder's; a sign-out with a write held in progress for ever "
-           "(its buffer mapped from a FUSE file whose server never answers) by a process it does not end succeeds within 120 s, shut down and retired; the wipe succeeds, "
-           "the image is gone and its volume-key check is revoked; once the namespaces end, nothing of u12's is "
-           "mapped. Recorded, not judged: a mapping of the file made through the holder before the sign-out, read after",
+           "u13 keeps three user and mount namespaces: one made before u12 signs in (private), one made before as a "
+           "slave of the host's mounts, and one made after (it holds copies of u12's mounts and reads a known file "
+           "through them). While they live: u12's sign-out, just after a 64 MiB write, succeeds, flushed, shut down "
+           "and retired, with no data_may_be_lost; reading the file through the holder fails with EIO, and so do "
+           "pread, sendfile and splice on a descriptor the holder opened before; writing there fails; the slave "
+           "namespace has no mount of u12's left and cannot read the file; no mapping of u12's has a crypt target or "
+           "shows a key (dmsetup table --showkeys), no libcryptsetup key is in /proc/keys, no loop device is left on "
+           "the image, and the name is free; the next sign-in succeeds with the file and the 64 MiB write intact, on "
+           "a file system other than the holder's; a sign-out with a write confirmed stuck (the helper reports it in "
+           "progress and the file is still empty; its buffer is mapped from a FUSE file whose server never answers) "
+           "by a process it does not end succeeds within 120 s, flushed, shut down and retired, with no key left; a "
+           "sign-out nothing holds, just after a 64 MiB write, is not shut down and loses nothing (the write is "
+           "there at the next sign-in); the wipe succeeds, the image is gone and its volume-key check is revoked; "
+           "once the namespaces end, nothing of u12's is mapped. Recorded, not judged: a mapping of the file made "
+           "through the holder before the sign-out, read after",
            bool(pp.get("created")) and pp.get("written") is True and pp.get("held_reads_before") is True
-           and (pp.get("signin1") or [False])[0] is True and (pp.get("signout1") or [False])[0] is True
-           and r1.get("shut_down") is True and bool(r1.get("retired"))
+           and first("signin1") and first("signout1")
+           and r1.get("shut_down") is True and bool(r1.get("retired")) and r1.get("flushed") is True
+           and r1.get("data_may_be_lost") is False
            and pp.get("unreadable_after_signout") is True and str(pp.get("write_after_signout", "")).startswith("error")
+           and pp.get("fd_ready") == "open" and all(fd.get(k) == "error: EIO" for k in ("pread", "sendfile", "splice"))
+           and sl.get("slave_mounts") == [] and str(sl.get("slave_read", "")).startswith("error")
            and pp.get("no_key_after_signout") is True and pp.get("keys_after_signout") == []
            and pp.get("loops_after_signout") == [] and pp.get("name_free_after_signout") is True
-           and (pp.get("signin2") or [False])[0] is True and pp.get("intact") is True and pp.get("own_file_system") is True
-           and pp.get("stuck_writing") is True and (pp.get("signout2") or [False])[0] is True
+           and first("signin2") and pp.get("intact") is True and pp.get("own_file_system") is True
+           and pp.get("big1_kept") is True
+           and pp.get("stuck_writing") is True and first("signout2")
            and (pp.get("signout2_seconds") or 999) < 120 and r2.get("shut_down") is True and bool(r2.get("retired"))
-           and (pp.get("wipe") or [False])[0] is True
+           and r2.get("flushed") is True and r2.get("data_may_be_lost") is False and pp.get("no_key_after_signout2") is True
+           and first("signin3") and first("signout3") and r3.get("shut_down") is False and r3.get("flushed") is None
+           and r3.get("data_may_be_lost") is False and first("signin4") and pp.get("big3_kept") is True
+           and first("signout4") and first("wipe")
            and pp.get("image_gone") is True and pp.get("revoked") is True and pp.get("nothing_mapped_at_end") is True,
            json.dumps({"propagation": pp, "userdbd": rr.get("userdbd")}, indent=1))
 

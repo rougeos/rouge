@@ -1061,6 +1061,7 @@ def cmd_rereview():
     # a crypt target (the volume key), the next sign-in and sign-out work,
     # the wipe succeeds, and nothing is left mapped once the holders end.
     pw1, pw2 = _account("u12"), _account("u13")
+    KEYS = ("shut_down", "flushed", "data_may_be_lost", "warning", "not_shut_down", "detached", "retired", "holders")
     prop = {"created": bool(pw1 and pw2)}
     res["propagation"] = prop
     if pw1 and pw2:
@@ -1069,9 +1070,9 @@ def cmd_rereview():
         known = "/home/u12/user/q144-known"
         content = f"q144 {random.getrandbits(64):016x}\n"
 
-        def ns():
+        def ns(*extra):
             p = subprocess.Popen(["setpriv", f"--reuid={uid2}", f"--regid={uid2}", "--clear-groups",
-                                  "unshare", "-Urm", "sleep", "infinity"], stderr=subprocess.PIPE, text=True)
+                                  "unshare", "-Urm", *extra, "sleep", "infinity"], stderr=subprocess.PIPE, text=True)
             time.sleep(1)
             return p
 
@@ -1105,9 +1106,14 @@ def cmd_rereview():
                     seen[f"{name}_mounts"] = str(e)
             prop[label] = seen
 
-        sleepers = {"before": ns()}
-        if sleepers["before"].poll() is not None:
-            prop["unshare_error"] = sleepers["before"].stderr.read()[-300:]
+        # And one made before as a slave of the host's mounts (re-review,
+        # section 4): it receives u12's mounts as they are made; the unmounts
+        # at sign-out must take them away again, and the stage's mounts must
+        # never reach it (the stage is a private mount of its own).
+        sleepers = {"before": ns(), "slave": ns("--propagation", "slave")}
+        for k in ("before", "slave"):
+            if sleepers[k].poll() is not None:
+                prop[f"unshare_error_{k}"] = sleepers[k].stderr.read()[-300:]
         prop["signin1"] = _try("u12", pw1)
         try:
             with open(known, "w") as f:
@@ -1132,10 +1138,21 @@ def cmd_rereview():
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         # Mapped before the sign-out starts (run 49783329405 raced it).
         prop["mmap_ready"] = mapper.stdout.readline().strip()
+        # Review N1: a large write just before the sign-out, while held, is
+        # flushed before the shutdown and is there at the next sign-in.
+        big1 = _bigwrite("/home/u12/user/q144-big1")
+        # A descriptor the holder opened before the sign-out: read, sendfile
+        # and splice from it after the sign-out all fail.
+        rel3 = "/run/ag-q144-fd-go"
+        if os.path.exists(rel3):
+            os.unlink(rel3)
+        fdr = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_fdread", held + known, rel3],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        prop["fd_ready"] = fdr.stdout.readline().strip()
         prop["keys_signed_in"] = _crypt_keys()
         ok, reply, _ = fe("signout", "u12")
         prop["signout1"] = [ok, reply.get("error")]
-        prop["signout1_reply"] = {k: reply.get(k) for k in ("shut_down", "flushed", "not_shut_down", "detached", "retired", "holders")}
+        prop["signout1_reply"] = {k: reply.get(k) for k in KEYS}
         look("after_signout")
         a = prop["after_signout"]
         # The namespace that holds the mounts: the read fails with EIO (the
@@ -1147,6 +1164,13 @@ def cmd_rereview():
             prop["write_after_signout"] = "written"
         except OSError as e:
             prop["write_after_signout"] = f"error: {errno.errorcode.get(e.errno, e.errno)}"
+        open(rel3, "w").close()
+        try:
+            out, err = fdr.communicate(timeout=30)
+            prop["fd_after_signout"] = json.loads(out.strip().splitlines()[-1])
+        except (subprocess.TimeoutExpired, ValueError, IndexError) as e:
+            fdr.kill()
+            prop["fd_after_signout"] = f"no result: {e}"
         open(rel, "w").close()
         try:
             out, err = mapper.communicate(timeout=30)
@@ -1169,6 +1193,7 @@ def cmd_rereview():
             prop["own_file_system"] = os.stat("/home/u12").st_dev != os.stat(f"{held}/home/u12").st_dev
         except OSError as e:
             prop["own_file_system"] = str(e)
+        prop["big1_kept"] = _bigsame("/home/u12/user/q144-big1", big1)
         # Review M1: a write held in progress for ever (its buffer faults into
         # a userfaultfd nobody serves), by a process the sign-out does not
         # end; the sign-out must still end, in bounded time.
@@ -1177,13 +1202,19 @@ def cmd_rereview():
             os.unlink(rel2)
         stuck = subprocess.Popen([sys.executable, os.path.abspath(__file__), "_stuckwrite", "/home/u12/user/q144-stuck", rel2],
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        time.sleep(2)
-        prop["stuck_writing"] = stuck.poll() is None
+        # The helper says "writing" only once its write has been in progress
+        # for a second (re-review T1); then the file's size is still 0.
+        prop["stuck_ready"] = stuck.stdout.readline().strip()
+        try:
+            stuck_size = os.stat("/home/u12/user/q144-stuck").st_size
+        except OSError as e:
+            stuck_size = str(e)
+        prop["stuck_writing"] = prop["stuck_ready"] == "writing" and stuck.poll() is None and stuck_size == 0
         t1 = time.time()
         ok, reply, _ = fe("signout", "u12", timeout=300)
         prop["signout2"] = [ok, reply.get("error")]
         prop["signout2_seconds"] = round(time.time() - t1, 1)
-        prop["signout2_reply"] = {k: reply.get(k) for k in ("shut_down", "flushed", "not_shut_down", "detached", "retired", "holders")}
+        prop["signout2_reply"] = {k: reply.get(k) for k in KEYS}
         open(rel2, "w").close()
         try:
             out, err = stuck.communicate(timeout=30)
@@ -1192,6 +1223,19 @@ def cmd_rereview():
             stuck.kill()
             prop["stuck_released"] = "timed out"
         look("after_signout2")
+        prop["no_key_after_signout2"] = all(not m["key_shown"] and "crypt" not in m["targets"]
+                                            for m in prop["after_signout2"]["maps"].values())
+        # Review N1, not held: a large write just before a sign-out nothing
+        # else holds is committed by the unmount, never shut down.
+        prop["signin3"] = _try("u12", pw1)
+        big3 = _bigwrite("/home/u12/user/q144-big3")
+        ok, reply, _ = fe("signout", "u12")
+        prop["signout3"] = [ok, reply.get("error")]
+        prop["signout3_reply"] = {k: reply.get(k) for k in KEYS}
+        prop["signin4"] = _try("u12", pw1)
+        prop["big3_kept"] = _bigsame("/home/u12/user/q144-big3", big3)
+        ok, reply, _ = fe("signout", "u12")
+        prop["signout4"] = [ok, reply.get("error")]
         rec = _record("u12") or {}
         vk = rec.get("vkCheck")
         ok, reply, _ = fe("wipe", "u12")
@@ -1339,6 +1383,56 @@ def _stuckwrite(path, release):
     print("released", res, "writer alive" if t.is_alive() else "", flush=True)
     os.close(fd)
     libc.umount2(mnt.encode(), 2)
+    return 0
+
+
+def _bigwrite(path, mib=64):
+    """Write `mib` MiB of random data to `path` (no sync); returns its hash."""
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "wb") as f:
+            for _ in range(mib):
+                b = os.urandom(1 << 20)
+                h.update(b)
+                f.write(b)
+        return h.hexdigest()
+    except OSError as e:
+        return f"error: {e}"
+
+
+def _bigsame(path, digest):
+    """Whether `path` hashes to `digest`."""
+    import hashlib
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        return h.hexdigest() == digest
+    except OSError as e:
+        return f"error: {errno.errorcode.get(e.errno, e.errno)}"
+
+
+def _fdread(path, release):
+    """Open `path` now; once `release` exists, read from that descriptor
+    with pread, sendfile and splice, and print what each gave (JSON)."""
+    fd = os.open(path, os.O_RDONLY)
+    os.pread(fd, 16, 0)
+    print("open", flush=True)
+    while not os.path.exists(release):
+        time.sleep(0.1)
+    out = {}
+    null = os.open("/dev/null", os.O_WRONLY)
+    r, w = os.pipe()
+    for name, f in (("pread", lambda: os.pread(fd, 64, 0)), ("sendfile", lambda: os.sendfile(null, fd, 0, 64)),
+                    ("splice", lambda: os.splice(fd, w, 64, offset_src=0))):
+        try:
+            v = f()
+            out[name] = f"gave {len(v) if isinstance(v, bytes) else v}"
+        except OSError as e:
+            out[name] = f"error: {errno.errorcode.get(e.errno, e.errno)}"
+    print(json.dumps(out), flush=True)
     return 0
 
 
@@ -2185,8 +2279,8 @@ def cmd_empty_records():
 
 
 def main():
-    if sys.argv[1] in ("_stuckwrite", "_mmapread"):
-        sys.exit({"_stuckwrite": _stuckwrite, "_mmapread": _mmapread}[sys.argv[1]](*sys.argv[2:]))
+    if sys.argv[1] in ("_stuckwrite", "_mmapread", "_fdread"):
+        sys.exit({"_stuckwrite": _stuckwrite, "_mmapread": _mmapread, "_fdread": _fdread}[sys.argv[1]](*sys.argv[2:]))
     os.makedirs(AG, exist_ok=True)
     cmd, args = sys.argv[1], sys.argv[2:]
     if not os.path.exists(STATE):

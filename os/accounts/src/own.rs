@@ -379,10 +379,22 @@ fn signout_locked(name: &str) -> R {
     if let Some(r) = &c.retired {
         eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
     }
+    // Writes since the folder's last commit may be lost (review N1): only
+    // when another namespace held the folder and its flush stopped making
+    // progress or could not run. Said loudly: in the reply (the client
+    // exits 3 and prints the warning) and in the operations log.
+    let warning = c.data_may_be_lost.then(|| {
+        format!("{name}: signed out, but the folder was held by another user's processes and its last writes may not have been saved")
+    });
+    if let Some(w) = &warning {
+        util::log_line("ops.log", &json!({"t": util::now_ns().to_string(), "event": "data_may_be_lost", "user": name,
+                                          "holders": c.holders, "not_shut_down": c.not_shut_down}).to_string());
+        eprintln!("{w}");
+    }
     Ok(json!({"already": false, "end_programs_seconds": ended, "processes_signalled": signalled, "trimmed_bytes": trimmed,
               "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
-              "shut_down": c.shut_down, "flushed": c.flushed, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired,
-              "holders": c.holders}))
+              "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
+              "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
 }
 
 fn op_signout(req: &Value) -> R {
@@ -391,21 +403,48 @@ fn op_signout(req: &Value) -> R {
 }
 
 fn op_signout_all(_req: &Value) -> R {
-    let mut out = Vec::new();
-    let mut failed = Vec::new();
-    for r in svc().area.records()? {
-        // Despite NeedsRepair: such a user may be signed in with the
-        // recovery key (crash re-check, finding 4).
-        match with_user_as(&r.user_name, true, || signout_locked(&r.user_name)) {
+    // All at once, each under its own lock (review N6): the slowest user,
+    // not their sum, bounds the service's stop.
+    let users: Vec<String> = svc().area.records()?.into_iter().map(|r| r.user_name).collect();
+    let results: Vec<(String, R)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = users
+            .iter()
+            .map(|u| {
+                // Despite NeedsRepair: such a user may be signed in with the
+                // recovery key (crash re-check, finding 4).
+                let job = move || with_user_as(u, true, || signout_locked(u));
+                (u.clone(), std::thread::Builder::new().spawn_scoped(sc, job))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|(u, h)| {
+                let r = match h {
+                    Ok(h) => h.join().unwrap_or_else(|_| Err("the sign-out panicked".into())),
+                    // No thread: done here, in turn.
+                    Err(_) => with_user_as(&u, true, || signout_locked(&u)),
+                };
+                (u, r)
+            })
+            .collect()
+    });
+    let (mut out, mut failed, mut lost) = (Vec::new(), Vec::new(), Vec::new());
+    for (u, r) in results {
+        match r {
             Ok(v) if v["already"] == json!(true) => {}
-            Ok(_) => out.push(r.user_name),
-            Err(e) => failed.push(format!("{}: {e}", r.user_name)),
+            Ok(v) => {
+                if v["data_may_be_lost"] == json!(true) {
+                    lost.push(u.clone());
+                }
+                out.push(u);
+            }
+            Err(e) => failed.push(format!("{u}: {e}")),
         }
     }
     if !failed.is_empty() {
-        return Err(format!("could not sign out: {failed:?} (signed out: {out:?})"));
+        return Err(format!("could not sign out: {failed:?} (signed out: {out:?}; data may be lost: {lost:?})"));
     }
-    Ok(json!({"signed_out": out}))
+    let warning = (!lost.is_empty()).then(|| format!("signed out, but the last writes of {lost:?} may not have been saved"));
+    Ok(json!({"signed_out": out, "data_may_be_lost": !lost.is_empty(), "lost": lost, "warning": warning}))
 }
 
 fn op_passwd(req: &Value) -> R {
@@ -577,6 +616,11 @@ fn reconcile() -> R {
         }
     };
     let mut done = steps::reconcile(&ctx(), &locked, &kernel)?;
+    // The stage made a private mount of its own (section 6.6), once every
+    // folder left open is closed.
+    if let Err(e) = folder::private_stage() {
+        done.push(format!("stage: {e}"));
+    }
     // Retirements cut short (section 6.6): finished.
     match folder::sweep_retired() {
         Ok(v) => done.extend(v),
