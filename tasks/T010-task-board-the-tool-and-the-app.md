@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
+updated: 2026-12-16T23:09Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ The owner: "I want to build a mini software factory type dashboard": a `tasks/` 
 - 2026-12-16T22:45Z checked: `tools/task` built, tested and on `main`.
 - 2026-12-16T22:45Z checked: The board seeded with the work in flight.
 - 2026-12-16T22:45Z tool on main (14 tests); board seeded by the orchestrator; the app is being built
+- 2026-12-16T22:46Z tool landed on main; starting the app (kit/apps/tasks): data layer, grouped list, details, watch
+- 2026-12-16T22:47Z the owner agreed to four groups in the app's list: waiting on the owner, in progress, queued, done (spec 14 updated)
+- 2026-12-16T22:47Z plan: groups Needs Attention (broken files), Waiting on You, In Progress, Queued, Done; data in in-memory SQLite through live queries
+- 2026-12-16T23:09Z data layer committed (0930149): parser, Markdown blocks, SQLite store, folder watch; 20 unit tests pass in the build machine; typecheck clean

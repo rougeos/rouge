@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
+updated: 2026-12-16T22:46Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 ## Log
 
 - 2026-12-16T22:45Z started
+- 2026-12-16T22:46Z Built: a group-active style variant (core state group_press, fill and border) drawn by the backend as live colours set from the group's pointer press, no view run; switch track keeps only off, on and the fade; thumb takes a new knob-pressed token; checkbox and radio rows are groups so a press on the label shows on the box. Suites running, including new drawn-frame checks for the labeled and unlabeled switch and for checkbox and radio labels.

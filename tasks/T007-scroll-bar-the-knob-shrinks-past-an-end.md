@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
+updated: 2026-12-16T22:46Z
 blocked: the renderer commit is reviewed; it is pushed together with the insets' renderer commit so the pin moves once
 ---
 
@@ -27,3 +27,4 @@ The owner: "the scrollbar behavior is not correct: its size should shrink when e
 - 2026-12-16T22:45Z checked: Implemented, with a check on drawn frames that fails on the old behavior.
 - 2026-12-16T22:45Z rule from 50 pulls on macOS: length = max(26, floor(track x (visible - stretch) / content)), held against the stretched end; 1,070 of 1,075 frames match exactly
 - 2026-12-16T22:45Z blocked: the renderer commit is reviewed; it is pushed together with the insets' renderer commit so the pin moves once
+- 2026-12-16T22:46Z kit commit rebased onto main; waiting only on the renderer push with the insets' commit

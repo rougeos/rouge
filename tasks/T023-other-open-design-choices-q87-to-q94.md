@@ -5,8 +5,7 @@ status: queued
 owner: the owner
 area: design
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
-blocked: waiting for the owner's choices
+updated: 2026-12-16T23:33Z
 ---
 
 ## Goal
@@ -16,3 +15,5 @@ Each has a canvas entry and a row in `specs/open-questions.md`: typing consisten
 ## Log
 
 - 2026-12-16T22:45Z blocked: waiting for the owner's choices
+- 2026-12-16T23:33Z unblocked: split into one task per choice: T026, T027, T028, T029, T030, T031, T032, T033, T034, T035
+- 2026-12-16T23:33Z this task is now only the parent of T026 to T035; it is done when they are
