@@ -130,7 +130,7 @@ Props are defined by what they mean, not by any renderer's types.
 | --- | --- |
 | `tw`, `style` | Style objects, below. `tw` comes from compiled classes, `style` from inline styles; `style` wins. |
 | `id` | Stable id for tests, agents and accessibility: the node's id in the inspect tree. Defaults to `n<id>`. |
-| `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `group`, … Unknown names become `group`. |
+| `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
 | `label` | The accessible name. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). |

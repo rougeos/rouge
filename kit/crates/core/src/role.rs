@@ -35,6 +35,14 @@ pub enum Role {
     Menu,
     MenuItem,
     Tooltip,
+    /// A hierarchical list (a sidebar, an outline) and its items, which may expand.
+    Tree,
+    TreeItem,
+    /// A table: rows of cells under column headers.
+    Grid,
+    Row,
+    ColumnHeader,
+    Cell,
     /// Not exposed to assistive technology.
     None,
     /// A generic container; also what an unknown role becomes.
@@ -73,6 +81,12 @@ impl Role {
             "menu" => Role::Menu,
             "menuitem" => Role::MenuItem,
             "tooltip" => Role::Tooltip,
+            "tree" => Role::Tree,
+            "treeitem" => Role::TreeItem,
+            "grid" | "table" | "treegrid" => Role::Grid,
+            "row" => Role::Row,
+            "columnheader" => Role::ColumnHeader,
+            "gridcell" | "cell" => Role::Cell,
             "none" => Role::None,
             _ => Role::Group,
         }
@@ -110,6 +124,12 @@ impl Role {
             Role::Menu => "menu",
             Role::MenuItem => "menuitem",
             Role::Tooltip => "tooltip",
+            Role::Tree => "tree",
+            Role::TreeItem => "treeitem",
+            Role::Grid => "grid",
+            Role::Row => "row",
+            Role::ColumnHeader => "columnheader",
+            Role::Cell => "gridcell",
             Role::None => "none",
             Role::Group => "group",
         }

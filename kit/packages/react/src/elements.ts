@@ -13,7 +13,8 @@ export type CompiledStyle = Readonly<Record<string, unknown>>;
 export type Role =
   | "button" | "checkbox" | "switch" | "list" | "listitem" | "heading" | "link" | "tab" | "tablist" | "tabpanel"
   | "textbox" | "status" | "dialog" | "window" | "toolbar" | "region" | "main" | "navigation" | "alert" | "separator" | "image"
-  | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip";
+  | "radio" | "option" | "listbox" | "group" | "none" | "radiogroup" | "slider" | "menu" | "menuitem" | "tooltip"
+  | "tree" | "treeitem" | "grid" | "row" | "columnheader" | "gridcell";
 
 /** A property evaluated on the drawing thread every frame from a named shared value (Q74). */
 export interface Binding {
