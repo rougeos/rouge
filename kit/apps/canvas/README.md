@@ -255,9 +255,9 @@ Snapshots on the Mac use the renderer's own offscreen host (no window appears). 
 
 The entry "Scrolling: compare" shows three lists side by side, and the window switches as the pointer moves over each:
 
-- "Ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
-- "The platform's glide, our edges": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
-- "The platform's": the system's momentum, stopping dead at the ends.
+- "A: all ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
+- "B: macOS glide, our bounce": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
+- "C: all macOS": the system's momentum, stopping dead at the ends.
 
 To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
 
