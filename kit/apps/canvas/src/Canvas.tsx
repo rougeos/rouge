@@ -6,6 +6,7 @@ import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from
 import { loadSettings, saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
 import { useControl } from "./control.ts";
+import { noteSwitch } from "./recorder.ts";
 import { TextInput, Select, SegmentedControl, IconButton, Tooltip } from "@rouge-kit/components";
 import { search, sun, moon, zoomIn, zoomOut } from "@rouge-kit/icons";
 
@@ -230,13 +231,19 @@ export function Canvas({ files }: { files: EntryFile[] }) {
   const { loaded, version } = useEntries(files);
   // Read when the Canvas mounts: at launch, and again when a hot update remounts it (state.ts).
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const set = useCallback((p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p })), []);
+  // The entry shown, for the switch recorder (recorder.ts): told in the handler that changes it.
+  const shownRef = useRef<string | null>(null);
+  const set = useCallback((p: Partial<Settings>) => {
+    if (p.selected) noteSwitch(shownRef.current, p.selected);
+    setSettings((s) => ({ ...s, ...p }));
+  }, []);
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
 
   const items = loaded.items;
   const shown = useMemo(() => filterItems(items, settings.filter), [items, settings.filter]);
   const current = items.find((i) => i.id === settings.selected) ?? shown[0] ?? items[0];
+  shownRef.current = current?.id ?? null;
 
   // Keyboard: arrows move through the shown entries; D switches light and dark.
   useEffect(() => addKeyListener((k) => {

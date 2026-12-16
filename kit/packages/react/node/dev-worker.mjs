@@ -34,6 +34,7 @@ const bubble = workerData.bubble ? new RegExp(workerData.bubble) : null;
 const extraPlugins = workerData.plugins ? await (await import(workerData.plugins)).default(workerData) : [];
 
 let pendingSave = null;
+const savedFiles = new Set();
 let timer = null;
 let runner;
 let kit = null; // the renderer module the app runs on (loaded with the app)
@@ -49,15 +50,22 @@ function armSaveTiming() {
   // it is reported as such rather than timed against some later, unrelated commit.
   const commits = kit.stats.commits;
   let done = false;
+  // Every file saved since the last update (a save of several files lands as one update).
+  const files = [...savedFiles];
+  savedFiles.clear();
   kit.notifyOnNextCommit().then(({ ms }) => {
     if (done) return;
     done = true;
-    out({ event: "hmr", file: save.file, saveToFrameMs: Math.round(ms - save.mtime), notifyToFrameMs: Math.round(ms - save.t) });
+    const line = { event: "hmr", file: save.file, saveToFrameMs: Math.round(ms - save.mtime), notifyToFrameMs: Math.round(ms - save.t) };
+    out(line);
+    globalThis.__kitHotApplied?.({ ...line, files });
   });
   setTimeout(() => {
     if (done || kit.stats.commits !== commits) return;
     done = true;
-    out({ event: "hmr", file: save.file, saveToFrameMs: null, unchanged: true });
+    const line = { event: "hmr", file: save.file, saveToFrameMs: null, unchanged: true };
+    out(line);
+    globalThis.__kitHotApplied?.({ ...line, files });
   }, 50);
 }
 
@@ -110,7 +118,10 @@ const server = await createServer({
 for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
 // A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
 const saved = (file) => {
-  try { pendingSave = { file: file.replace(root + "/", ""), mtime: statSync(file).mtimeMs, t: Date.now() }; } catch {}
+  try {
+    pendingSave = { file: file.replace(root + "/", ""), mtime: statSync(file).mtimeMs, t: Date.now() };
+    savedFiles.add(pendingSave.file);
+  } catch {}
 };
 server.watcher.on("change", saved);
 server.watcher.on("add", saved);

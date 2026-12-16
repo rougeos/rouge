@@ -7,7 +7,9 @@
 //   kit-canvas list [folder...]                       the entry files found, one per line
 //
 // Environment: KIT_CANVAS_STATE names the file where the selection and the stage settings are
-// kept (default: ~/.local/state/kit-canvas/<folders>.json); the launcher's variables apply.
+// kept (default: ~/.local/state/kit-canvas/<folders>.json); KIT_CANVAS_SWITCH_LOG, in dev mode, a
+// file in the project where each change of entry and each hot update is recorded
+// (apps/canvas/src/recorder.ts); the launcher's variables apply.
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -50,6 +52,20 @@ export function stateFile(folders) {
   return join(base, "kit-canvas", `${key}.json`);
 }
 
+// The switch recorder (apps/canvas/src/recorder.ts): only in dev mode, and only to a file in the
+// project (the folder that holds kit/), where the launcher puts it (open-mac: build/kit-mac/).
+function switchLog() {
+  const p = process.env.KIT_CANVAS_SWITCH_LOG;
+  if (!p) return;
+  const path = resolve(p);
+  if (isInside(path, dirname(KIT)) && path !== dirname(KIT)) process.env.KIT_CANVAS_SWITCH_LOG = path;
+  else {
+    process.stderr.write(`kit-canvas: KIT_CANVAS_SWITCH_LOG is outside the project (${path}); switches are not recorded\n`);
+    delete process.env.KIT_CANVAS_SWITCH_LOG;
+  }
+}
+if (cmd !== "dev") delete process.env.KIT_CANVAS_SWITCH_LOG;
+
 switch (cmd) {
   case "list":
     for (const f of findEntryFiles(folders)) console.log(f);
@@ -58,6 +74,7 @@ switch (cmd) {
     const { launch } = await import(pathToFileURL(join(KIT, "packages/react/node/launch.mjs")).href);
     process.env.KIT_TITLE ??= "Canvas";
     process.env.KIT_CANVAS_STATE = stateFile(folders);
+    switchLog();
     process.env.KIT_CANVAS_FOLDERS = JSON.stringify(folders);
     (await import("./control/session.mjs")).prepareDev(folders); // the control API's socket
     await launch({

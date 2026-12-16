@@ -82,6 +82,17 @@ let answering: number | undefined;
 // reaches the screen, and then logs one line with its stages on this thread
 // (`{"event":"trace", ...}`, read by tests/bench/switch.py).
 const tracing = !!process.env.KIT_TRACE;
+// The same stages for every press or key, given to a recorder (the canvas's switch recorder,
+// apps/canvas/src/recorder.ts) without the log lines; set with `recordInputs`.
+export interface InputTiming {
+  t: string; at: number; seq: number; handlerMs: number; renderMs: number; commitMs: number; encodeMs: number; applyMs: number;
+  ops: number; bytes: number; presentedMs: number; totalMs: number;
+}
+let inputRecorder: ((t: InputTiming) => void) | null = null;
+export function recordInputs(fn: ((t: InputTiming) => void) | null) {
+  inputRecorder = fn;
+}
+const timingInputs = () => tracing || inputRecorder !== null;
 type Trace = { ranges: number[][]; rows: number[][]; event?: { t: string; at: number; handlerEnd: number }; commitStart?: number };
 let trace: Trace | undefined;
 const wall = () => performance.timeOrigin + performance.now();
@@ -118,7 +129,7 @@ function flush(force = false) {
   if (traced?.event) notifyNext = true;
   const msg: Record<string, unknown> = { seq, notify: notifyNext, animate, ops };
   if (answering !== undefined) msg.answers = answering;
-  if (traced) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
+  if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   answering = undefined;
   trace = undefined;
   const batch = JSON.stringify(msg);
@@ -133,7 +144,11 @@ function flush(force = false) {
       commitMs: performance.timeOrigin + performance.now() - start, encodeMs: tEncoded - t0, applyMs: performance.now() - tEncoded,
       ops: ops.length, bytes: batch.length,
     };
-    presentedWaiters.set(s, (ms) => log(JSON.stringify({ ...line, presentedMs: ms, totalMs: ms - e.at })));
+    presentedWaiters.set(s, (ms) => {
+      const full = { ...line, presentedMs: ms, totalMs: ms - e.at };
+      if (tracing) log(JSON.stringify(full));
+      inputRecorder?.(full);
+    });
   } else if (tracing) {
     log(JSON.stringify({ event: "trace-batch", seq, at: performance.timeOrigin + t0, ops: ops.length, bytes: batch.length }));
   }
@@ -339,7 +354,7 @@ function dispatch(json: string) {
     try {
       const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
       for (const l of [...keyListeners]) l(e);
-      if (tracing) tracer().event = { t: "key", at, handlerEnd: wall() };
+      if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
     } finally {
@@ -411,7 +426,7 @@ function dispatch(json: string) {
   } finally {
     currentPriority = prev;
     const dt = performance.now() - t0;
-    if (tracing && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
+    if (timingInputs() && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
     stats.events++;
     stats.handlerMs += dt;
     stats.lastHandlerMs = dt;
