@@ -11,6 +11,7 @@
 //!   down | up     left button
 //!   click         down + up
 //!   scroll DY     vertical wheel (positive = down), in pixels
+//!   swipe DY N MS two-finger touchpad swipe: N moves of DY pixels, MS apart, then lift
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
 
@@ -73,6 +74,22 @@ fn main() {
                     let dy: f64 = dy.parse().unwrap_or(0.0);
                     ptr.axis_source(wl_pointer::AxisSource::Wheel);
                     ptr.axis(t(), wl_pointer::Axis::VerticalScroll, dy);
+                }
+                ["swipe", dy, n, ms] => {
+                    // A two-finger touchpad swipe: `n` moves of `dy` pixels, `ms` apart, then the
+                    // fingers lift (the client's momentum takes over from the last speed).
+                    let dy: f64 = dy.parse().unwrap_or(0.0);
+                    let n: u32 = n.parse().unwrap_or(1);
+                    let ms: u64 = ms.parse().unwrap_or(16);
+                    for _ in 0..n {
+                        ptr.axis_source(wl_pointer::AxisSource::Finger);
+                        ptr.axis(t(), wl_pointer::Axis::VerticalScroll, dy);
+                        ptr.frame();
+                        conn.flush().unwrap();
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                    }
+                    ptr.axis_source(wl_pointer::AxisSource::Finger);
+                    ptr.axis_stop(t(), wl_pointer::Axis::VerticalScroll);
                 }
                 _ => {
                     eprintln!("vinput: unknown command {line:?}");

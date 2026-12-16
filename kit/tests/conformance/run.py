@@ -625,11 +625,37 @@ def t_motion():
         a.stop()
 
 
-TESTS = {"motion": t_motion, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_lists():
+    """Lists (D70, docs/lists.md): no presented frame shows an empty row slot, under wheel steps,
+    touchpad flings and jumps far down the list, for the React list (rows from JavaScript, waited
+    for) and the template list (rows built by the core). Frame times during the same scrolls are
+    recorded alongside, so a slowdown that waiting causes is seen and tracked."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench"))
+    import lists  # noqa: E402
+
+    class Args:
+        size = "800x600"
+        mode = "sync"
+        painter = "cpu"
+        single = False
+    for tab in ("big", "template"):
+        Args.tab = tab
+        worst = {"blank_frames": 0, "frames": 0, "scripts": {}}
+        for script in ("wheel", "fling-5000", "jump"):
+            r = lists.run_one(Args, script)
+            worst["blank_frames"] += r["blank_frames"]
+            worst["frames"] += r["frames"]
+            worst["scripts"][script] = {k: r[k] for k in ("frames", "blank_frames", "most_empty_rows", "frame_ms", "over_budget", "waits", "load")}
+        check(f"lists.{tab}.no-empty-rows", worst["frames"] > 20 and worst["blank_frames"] == 0, worst)
+        times = {s: v["frame_ms"] for s, v in worst["scripts"].items()}
+        check(f"lists.{tab}.frame-times", all(times.values()), {s: (t, worst["scripts"][s]["over_budget"]) for s, t in times.items()})
+
+
+TESTS = {"motion": t_motion, "lists": t_lists, "canvas": t_canvas, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,motion,lists,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

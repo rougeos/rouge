@@ -18,13 +18,15 @@ vinput=${KIT_VINPUT:-$root/target/release/vinput}
 case "${1:-}" in
 start)
   scale=${2:-1.5}; renderer=${3:-pixman}
+  # The output size in pixels (SESS_RES, default 1920x1080), for large windows at scale 2.
+  res=${SESS_RES:-1920x1080}; resw=${res%x*}; resh=${res#*x}
   "$0" stop >/dev/null 2>&1 || true
   mkdir -p "$state/xdg"; chmod 700 "$state/xdg"
   export XDG_RUNTIME_DIR=$state/xdg
   dbus-daemon --session --fork --print-address=1 --print-pid=1 --address="unix:path=$state/bus" >"$state/dbus.out"
   sed -n 2p "$state/dbus.out" >"$state/dbus.pid"
   cat >"$state/sway.conf" <<EOF
-output HEADLESS-1 resolution 1920x1080 scale $scale bg #3b4252 solid_color
+output HEADLESS-1 resolution ${resw}x${resh} scale $scale bg #3b4252 solid_color
 default_border none
 focus_follows_mouse no
 seat seat0 hide_cursor 0
@@ -50,7 +52,7 @@ EOF
   # seat keeps both capabilities: the headless backend has no input devices of its own.
   export WAYLAND_DISPLAY=$sock
   mkfifo "$state/vinput"
-  lw=$(awk "BEGIN{printf \"%d\", 1920/$scale}"); lh=$(awk "BEGIN{printf \"%d\", 1080/$scale}")
+  lw=$(awk "BEGIN{printf \"%d\", $resw/$scale}"); lh=$(awk "BEGIN{printf \"%d\", $resh/$scale}")
   setsid "$vinput" "$state/vinput" "$lw" "$lh" >"$state/vinput.log" 2>&1 </dev/null &
   echo $! >"$state/vinput.pid"
   setsid wtype -s 86400000 >"$state/wtype.log" 2>&1 </dev/null &
