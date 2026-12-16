@@ -165,6 +165,8 @@ Nothing of the renderer appears here (spec 13, section 2).
 | batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
+| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
+| op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
@@ -195,6 +197,14 @@ or removed above them (the renderer's scroll anchoring). At its top, a row inser
 and the rest move down, as in a Mac table: the backend turns anchoring off for a list whose last
 known offset is its top. Checked by `lists.insert-at-top-shows` and
 `lists.insert-above-keeps-view` (in the motion group, on the template list).
+
+## Opening at a place
+
+A list is built at the place it should show and moved with the change that moves it, never a
+frame later (D70): `initialScroll` on `<TemplateList>` (the `scroll_start` prop), and
+`native.show` from a layout effect when the content changes. The components use them: a table's
+`reveal` row is where it is built, and a change of it moves the table in the same frame. Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
+in the conformance suite.
 
 ## No asynchronous loading: the rule for apps
 

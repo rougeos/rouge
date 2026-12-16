@@ -45,6 +45,8 @@ fn round_trips_through_the_encoder() {
             Op::Value { id: 1, value: "é✓".into(), ack: 0 },
             Op::Insert { parent: 0, child: 1, before: 0 },
             Op::ScrollTo { id: 1, x: 0.0, y: 4.0 },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::Row("k".into()) },
+            Op::Show { id: 1, place: kit_core::props::ScrollPlace::End },
             Op::Blur,
         ],
         ..Default::default()

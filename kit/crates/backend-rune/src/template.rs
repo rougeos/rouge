@@ -82,6 +82,11 @@ pub fn translate(e: Event) -> Event {
     }
 }
 
+/// The renderer's key of the virtual slot of template list `id` that holds the record keyed `k`.
+pub fn row_key(id: NodeId, k: &str) -> String {
+    format!("t{id}-{k}")
+}
+
 /// The scroll view and virtual rows of template list `id`.
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
     let Some(data) = h.tree.lists.get(&id) else { return el() };

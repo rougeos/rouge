@@ -1116,6 +1116,127 @@ export const WithDb = entry("With a database", () => <Rows />, {
 """
 
 
+PLACE_APP = """import { render, native, TemplateList, type HostNode } from "@rouge-kit/react";
+import { useLayoutEffect, useRef, useState } from "react";
+
+const make = (n: number, gen: number) => Array.from({ length: n }, (_, i) => ({ k: `${gen}-${i}`, t: `Row ${i} of set ${gen}` }));
+const ROWS = make(1000, 0);
+
+function Lists() {
+  return (
+    <view className="flex-row gap-2 h-[300px]">
+      <TemplateList testID="pl-end" items={ROWS} keyField="k" rowHeight={28} initialScroll="end" className="w-[200px] h-[300px]"
+        row={(r) => <text className="h-7 text-sm">{r.t}</text>} />
+      <TemplateList testID="pl-row" items={ROWS} keyField="k" rowHeight={28} initialScroll={{ row: "0-600" }} className="w-[200px] h-[300px]"
+        row={(r) => <text className="h-7 text-sm">{r.t}</text>} />
+    </view>
+  );
+}
+
+function Shown() {
+  const [gen, setGen] = useState(1);
+  const items = useRef(new Map<number, ReturnType<typeof make>>());
+  const rows = items.current.get(gen) ?? items.current.set(gen, make(1000, gen)).get(gen)!;
+  const list = useRef<HostNode>(null);
+  useLayoutEffect(() => { if (gen > 1 && list.current) native.show(list.current, "start"); }, [gen]);
+  return (
+    <view className="flex-col gap-2">
+      <view testID="pl-next" role="button" aria-label="next" className="h-8 w-24 bg-gray-300" onPress={() => setGen((g) => g + 1)} />
+      <view testID="pl-gen" aria-label={`g${gen}`} className="h-1 w-1" />
+      <TemplateList testID="pl-show" listRef={list} items={rows} keyField="k" rowHeight={28} className="w-[200px] h-[300px]"
+        row={(r) => <text className="h-7 text-sm">{r.t}</text>} />
+    </view>
+  );
+}
+
+function App() {
+  const [open, setOpen] = useState(false);
+  return (
+    <view className="flex-row gap-4 p-4 w-full h-full bg-white">
+      <Shown />
+      <view className="flex-col gap-2">
+        <view testID="pl-open" role="button" aria-label="open" className="h-8 w-24 bg-gray-300" onPress={() => setOpen(true)} />
+        {open ? <Lists /> : null}
+      </view>
+    </view>
+  );
+}
+
+render(<App />);
+"""
+
+
+def t_list_place():
+    """A list built at a place, and moved with its content, draws no frame elsewhere first (D70).
+    `lists.place-first-frame`: two template lists of 1000 rows mount on a press, one with
+    `initialScroll="end"`, one at the row keyed 0-600; in the first recorded frame that draws them,
+    the first already shows its last row and the second row 600. `lists.show-same-frame`: a list
+    scrolled down gets new records and `native.show(list, "start")` from a layout effect; every
+    frame drawing the new records (a watched marker) shows the list at its top."""
+    import shutil, tempfile
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    os.makedirs(os.path.join(kit, "build"), exist_ok=True)
+    scratch = tempfile.mkdtemp(prefix="list-place-", dir=os.path.join(kit, "build"))
+    open(os.path.join(scratch, "main.tsx"), "w").write(PLACE_APP)
+    bundle = os.path.join(RUN, "listplace.mjs")
+    try:
+        subprocess.run([NODE, os.path.join(kit, "packages", "react", "node", "cli.mjs"), "build", "--entry", os.path.relpath(os.path.join(scratch, "main.tsx"), kit),
+                        "--out", bundle, "--css", "tests/bench/onepass/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    a = App(bundle=bundle, size="900x500", n=8, env={"KIT_WATCH_NODES": "pl-gen"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(0.8)
+        ins = a.inspect
+        by = lambda f, k: next((l for l in f.get("lists") or [] if l.get("id") == k), None)
+
+        # Built at its place.
+        ins.call("lists", record=True)
+        x, y = centre(a, "pl-open")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(1.0)
+        rec = ins.call("lists", record=False)
+        firsts = {}
+        for f in rec["frames"]:
+            for k in ("pl-end", "pl-row"):
+                l = by(f, k)
+                if l and k not in firsts:
+                    firsts[k] = {"first": l["first"], "last": l["last"], "offset": l["offset"]}
+        end, row = firsts.get("pl-end"), firsts.get("pl-row")
+        check("lists.place-first-frame",
+              bool(end and row) and end["last"] >= 1000 and end["offset"] > 0 and row["first"] <= 600 < row["last"],
+              {"first_frame": firsts, "frames": len(rec["frames"])})
+
+        # Moved with its content.
+        ins.call("scroll", id="pl-show", y=8000)
+        time.sleep(0.6)
+        ins.call("lists", record=True)
+        x, y = centre(a, "pl-next")
+        pointer("move", int(x), int(y))
+        pointer("click")
+        time.sleep(1.0)
+        rec = ins.call("lists", record=False)
+        before, after, wrong = 0, 0, []
+        for f in rec["frames"]:
+            g = ((f.get("watched") or {}).get("pl-gen") or {}).get("label")
+            l = by(f, "pl-show")
+            if not l or not g:
+                continue
+            if g == "g1":
+                before += 1
+            else:
+                after += 1
+                if l["first"] != 0 or l["offset"] != 0:
+                    wrong.append({"gen": g, "first": l["first"], "offset": l["offset"], "seq": f.get("seq")})
+        check("lists.show-same-frame", after > 0 and not wrong,
+              {"frames_before": before, "frames_after": after, "wrong": wrong[:5]})
+    finally:
+        a.stop()
+
+
 def t_fixture_switch():
     """Switching to a canvas entry with a fixture database (D70): the database is made in the same
     pass as the switch, so the first frame that no longer shows the old entry already shows the
@@ -1429,11 +1550,11 @@ def t_scroll_bar():
     scroll_bar.run(check)
 
 
-TESTS = {"fixture-switch": t_fixture_switch, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,list-place,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

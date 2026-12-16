@@ -4,6 +4,7 @@ import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
 import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import type { ScrollPlace } from "./elements.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -241,6 +242,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.horizontal) w.horizontal = true;
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
+  if (p.initialScroll != null) w.scroll_start = p.initialScroll;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
   // NODE_ENV, so this line is not in its bundle.
@@ -634,4 +636,8 @@ export const native = {
   value: (name: string) => request<number | null>({ op: "value", name }),
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
+  /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
+   *  start, its end, or a template list's row by key (centred unless already in view). Called
+   *  from a layout effect, it travels with the commit that changed the rows. */
+  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
 };

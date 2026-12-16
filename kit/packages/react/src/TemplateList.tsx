@@ -16,6 +16,7 @@
 import { memo, useCallback, useMemo, useRef, type ReactNode, type Ref } from "react";
 import { capture, withRecord, type Captured, type Fields } from "./template.ts";
 import { toWire, type HostNode } from "./reconciler.ts";
+import type { ScrollPlace } from "./elements.ts";
 
 export interface TemplateListProps<T extends object> {
   items: readonly T[];
@@ -28,11 +29,14 @@ export interface TemplateListProps<T extends object> {
   testID?: string;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
-  /** The list's node, for `native.scroll`, `native.rect` and `native.scrollTo` (keeping a row in view). */
+  /** The list's node, for `native.scroll`, `native.rect`, `native.scrollTo` and `native.show`. */
   listRef?: Ref<HostNode>;
+  /** Where the list shows from when it is built, before its first frame: its start, its end, or
+   *  a row by key. Later moves: `native.show` from a layout effect. */
+  initialScroll?: ScrollPlace;
 }
 
-function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef }: TemplateListProps<T>) {
+function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, className, testID, scrollBar, listRef, initialScroll }: TemplateListProps<T>) {
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -53,7 +57,7 @@ function TemplateListImpl<T extends object>({ items, keyField, rowHeight, row, c
   }, [byKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} />
+      onRowAction={onRowAction} testID={testID} className={className} scrollBar={scrollBar} initialScroll={initialScroll} />
   );
 }
 

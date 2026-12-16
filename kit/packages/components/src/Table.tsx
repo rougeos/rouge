@@ -23,7 +23,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -91,8 +91,9 @@ export interface TableProps<T> {
   onKeyDown?: (e: KeyDownEvent) => boolean | void;
   /** Take the focus when the table appears. */
   autoFocus?: boolean;
-  /** Keep this row in view: scrolled to when the table appears and whenever the value changes
-   *  (a row the app just added or came back to). */
+  /** Keep this row in view: the table is built showing it (its first frame is already there),
+   *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
+   *  or came back to). Centred unless it is already in view. */
   reveal?: string | null;
 }
 
@@ -199,15 +200,18 @@ export function Table<T>({
   useEffect(() => {
     if (autoFocus && s.wrapRef.current) native.focus(s.wrapRef.current);
   }, []);
-  // A table that has just appeared has no viewport until its first frame is laid out: try again
-  // on the next frames, a few times.
-  useEffect(() => {
-    if (reveal == null) return;
-    let tries = 0, stop = false;
-    const go = () => void s.reveal(reveal).then((done) => { if (!done && !stop && ++tries < 20) setTimeout(go, 16); });
-    go();
-    return () => { stop = true; };
-  }, [reveal, reveal != null && order.includes(reveal)]);
+  // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
+  // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
+  // batch), so no frame shows the list elsewhere first.
+  const shown = reveal != null && order.includes(reveal) ? reveal : null;
+  const sent = useRef<{ list: unknown; row: string | null }>({ list: null, row: shown });
+  useLayoutEffect(() => {
+    const list = s.listRef.current;
+    const was = sent.current;
+    sent.current = { list, row: shown };
+    if (!list || was.list !== list) return;
+    if (shown != null && shown !== was.row) native.show(list, { row: shown });
+  }, [shown, rows.length === 0]);
 
   // A record keeps its identity while its row and its selection are unchanged, so a change of
   // selection sends only the records that changed.
@@ -296,6 +300,7 @@ export function Table<T>({
             keyField="key"
             rowHeight={rowHeight}
             listRef={s.listRef}
+            initialScroll={shown != null ? { row: shown } : undefined}
             className="grow min-h-0 w-full"
             testID={`${testID}-list`}
             row={(r) => (

@@ -51,6 +51,9 @@ pub enum Effect {
     Blur,
     /// Scroll the scroll area with this key to an offset.
     ScrollTo(String, f32, f32),
+    /// Show a place in the list or scroll area with this key (the node's id for a template
+    /// list's rows): on its creation (`scroll_start`) or by the `show` op.
+    Show(String, NodeId, crate::props::ScrollPlace),
     /// A text input was created; its state is in [`Tree::inputs`].
     InputCreated(NodeId),
     /// The interface replaced an input's text; the backend replaces its editor's text.
@@ -168,6 +171,9 @@ impl Tree {
                 if kind == Kind::TList {
                     self.set_template(id, &raw);
                 }
+                if let Some(place) = props.scroll_start.clone() {
+                    self.effects.push(Effect::Show(key.clone(), id, place));
+                }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
                 self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
@@ -268,6 +274,12 @@ impl Tree {
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                }
+                Ok(false)
+            }
+            Op::Show { id, place } => {
+                if let Some(n) = self.nodes.get(&id) {
+                    self.effects.push(Effect::Show(n.key.clone(), id, place))
                 }
                 Ok(false)
             }

@@ -83,6 +83,14 @@ impl Host {
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
             Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
+            // A place shown at once, in the frame that draws this batch (a list built already
+            // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
+            // unless it is already in view.
+            Effect::Show(key, id, place) => match place {
+                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
+                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
+                kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
+            },
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);

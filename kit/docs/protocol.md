@@ -72,7 +72,8 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
   changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
 - **What never moves:** the appearance switch (light to dark) lands at once, colours included; an
-  `input`'s text set from the client; a `scrollTo` (`["s", id, x, y]`), which jumps; the
+  `input`'s text set from the client; a `scrollTo` (`["s", id, x, y]`) and a `show`
+  (`["sh", id, place]`), which jump; the
   bindings (`bind`, `drag`, `scroll_value`), which follow their source every frame anyway. A
   pressed element changes only what its `press` style sets, on the renderer's press curves: a
   colour change never moves or scales it (checked by the `motion.press-stays-put` conformance
@@ -95,6 +96,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["d", parent, child]` | Remove `child` and delete its subtree. |
 | `["f", id]`, `["b"]` | Focus a node; clear focus. |
 | `["s", id, x, y]` | Scroll a scroll view to an offset, in points. |
+| `["sh", id, place]` | Show a place in a list or scroll view at once, in the frame that draws this batch: `"start"`, `"end"`, or `{"row": key}` (a template list's record, centred unless already in view). Sent with the ops that change the rows, the new rows are first drawn at that place. |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
 | `["gl", id, glyph]` | Define shared glyph `id` (an icon's path data, as `glyph`), below. |
 
@@ -156,6 +158,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points). |
 | `index` | A `vlist` child's row index. |
 | `horizontal` | A `scroll` scrolls sideways. |
+| `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `scroll_value`, `drag`, `bind` | Bindings evaluated on the drawing thread each frame, below. |
 | `glyph`, `stroke`, `filled` | An `icon`'s drawing: `glyph` is `{"v": grid, "o": outline, "f": filled twin}` in SVG path syntax on a square grid (`v` defaults to 24); the outline is stroked `stroke` grid units wide (default 2) with round caps and joins; `filled` draws `f` instead, filled with non-zero winding. The icon's box is its style's width (or the text size); its colour is the inherited text colour. It is rasterised at device pixels from a pixel-snapped origin. |

@@ -240,8 +240,13 @@ export interface InputProps extends BaseProps {
   onSubmit?: (text: string) => void;
 }
 
+/** A place in a list or scroll area: its start, its end, or a template list's row by its record's key. */
+export type ScrollPlace = "start" | "end" | { row: string };
+
 export interface ScrollProps extends BaseProps {
   horizontal?: boolean;
+  /** Where it shows from when it is built, before its first frame is drawn. */
+  initialScroll?: ScrollPlace;
   /** `false`: no scroll bar. Every scrolling element draws the theme's overlay scroll bar by default. */
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
@@ -252,6 +257,8 @@ export interface ScrollProps extends BaseProps {
 export interface VListProps extends BaseProps {
   count: number;
   estimate: number;
+  /** Where it shows from when it is built, before its first frame is drawn (`start` or `end`). */
+  initialScroll?: ScrollPlace;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;
@@ -265,6 +272,9 @@ export interface TListProps extends BaseProps {
   keyField?: string;
   items: readonly unknown[];
   estimate: number;
+  /** Where it shows from when it is built, before its first frame is drawn: its start, its end,
+   *  or a row by key (centred). */
+  initialScroll?: ScrollPlace;
   /** `false`: no scroll bar. */
   scrollBar?: boolean;
   onRange?: (first: number, last: number) => void;

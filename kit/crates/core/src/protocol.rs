@@ -82,6 +82,9 @@ pub enum Op {
     Blur,
     /// Scroll a scroll area to an offset in points.
     ScrollTo { id: NodeId, x: f32, y: f32 },
+    /// Show a place in a list or scroll area (its start, its end, a template list's row), at
+    /// once, in the frame that draws this batch.
+    Show { id: NodeId, place: crate::props::ScrollPlace },
     /// Replace `delete` records of a template list from `start` with `records` (a splice).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
 }
@@ -208,6 +211,10 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "f" => Op::Focus { id: id_at(a, 1)? },
             "b" => Op::Blur,
             "s" => Op::ScrollTo { id: id_at(a, 1)?, x: f32_at(a, 2), y: f32_at(a, 3) },
+            "sh" => Op::Show {
+                id: id_at(a, 1)?,
+                place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+            },
             "rd" => Op::Records {
                 id: id_at(a, 1)?,
                 start: u64_at(a, 2) as usize,
@@ -240,6 +247,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
+            Op::Show { id, place } => json!(["sh", id, place]),
             Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
         })
         .collect();

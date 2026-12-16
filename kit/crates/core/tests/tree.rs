@@ -134,3 +134,18 @@ fn errors_name_the_problem() {
     assert!(t.apply(Op::Insert { parent: 42, child: 1, before: 0 }).unwrap_err().contains("unknown parent"));
     assert!(t.apply(Op::Value { id: 1, value: "x".into(), ack: 0 }).unwrap_err().contains("not an input"));
 }
+
+#[test]
+fn a_list_is_built_at_its_place_and_shown_by_op() {
+    use kit_core::props::ScrollPlace;
+    let mut t = Tree::default();
+    // `scroll_start` is read at creation: the backend shows the place before the first frame.
+    apply(&mut t, r#"[["c",1,"scroll",{"id":"thread","scroll_start":"end"}],["c",2,"scroll",{"scroll_start":{"row":"k7"}}],["c",3,"scroll",{}]]"#);
+    assert_eq!(t.nodes[&1].props.scroll_start, Some(ScrollPlace::End));
+    let k2 = t.nodes[&2].key.clone();
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
+    // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
+    apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
+    assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
+    assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
+}

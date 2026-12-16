@@ -97,6 +97,16 @@ pub struct Forced {
     pub focus: bool,
 }
 
+/// A place in a list or scroll area to show: its start, its end, or a template list's row by its
+/// record's key (`"start"`, `"end"`, `{"row": "<key>"}` on the wire).
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrollPlace {
+    Start,
+    End,
+    Row(String),
+}
+
 /// The order a column header sorts its table in.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -134,6 +144,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
+    /// Where a list or scroll area shows from when it is built, applied before its first frame
+    /// is drawn (a thread opening at its end, a table showing the row the user came back to).
+    /// Read when the node is created; later, the `show` op moves it.
+    pub scroll_start: Option<ScrollPlace>,
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,
