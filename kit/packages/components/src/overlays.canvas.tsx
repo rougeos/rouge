@@ -126,7 +126,7 @@ export const MenuRowHeights = entry("Menu: row height (compare)", () => (
     <Note>Rows as tall as a button of the same size. At 28 pt: the 18 pt line with 5 pt above and below. At 24 pt: 3 pt above and below. At both (ours): the 14 pt icon and check mark, the 8 pt row radius and 4 pt inset from the surface, the surface's 4 pt padding, the separator's 4 pt above and below, a group label as tall as a row with its line 1 pt below the middle, and a submenu's first row on its item with 5 pt of overlap. The default stays 28 until the owner picks.</Note>
     <Row $gap="6" $align="start">
       {(["large", "regular"] as const).map((sz) => (
-        <view key={sz} className="flex flex-col items-start gap-2 w-[420px]">
+        <view key={sz} className="flex flex-col items-start gap-2 w-[540px]">
           <Text $weight="medium">{sz === "large" ? "28 pt Rows, Beside a 28 pt Button" : "24 pt Rows, Beside a 24 pt Button"}</Text>
           <Row $gap="2">
             <Menu label="View" entries={VIEW} onAction={() => {}} defaultSubmenu="sort" rowSize={sz} testID={`rows-${sz}`}
@@ -142,7 +142,7 @@ export const MenuRowHeights = entry("Menu: row height (compare)", () => (
       ))}
     </Row>
   </Stage>
-), { group: "Components/Menu", size: [1000, 700] });
+), { group: "Components/Menu", size: [1200, 700] });
 
 export const SelectClosed = entry("Select", () => (
   <Stage>
