@@ -4,7 +4,7 @@
 #
 #   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--keep]
 #
-# Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout.
+# Defaults: the canvas's own entries, --scale 2, --out build/kit-mac/snapshots in the main checkout (snapshots-<worktree> from a worktree).
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 "$CANVAS_DEV/build-mac"
@@ -16,7 +16,7 @@ while (( $# )); do
     *) args+=("$1"); shift ;;
   esac
 done
-[[ -n $out ]] || out=$KIT_MAC_BUILD/snapshots
+[[ -n $out ]] || out=$KIT_MAC_BUILD/snapshots$MAC_KEY
 has_folder=false
 for a in "${args[@]+"${args[@]}"}"; do [[ -d $a ]] && has_folder=true; done
 $has_folder || args=("$KIT/apps/canvas" "${args[@]+"${args[@]}"}")

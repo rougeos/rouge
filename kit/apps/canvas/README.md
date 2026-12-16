@@ -249,7 +249,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 - **Accessibility:** the adapter is macOS's (AccessKit for macOS), not AT-SPI.
 - **Pinch:** the windowing layer delivers macOS's pinch, rotation and smart-zoom double tap, but the canvas does not use them yet.
 
-Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` unless `--out` is given.
+Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
 
 ## Fonts
 

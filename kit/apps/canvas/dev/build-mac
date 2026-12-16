@@ -8,6 +8,13 @@
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 cd "$KIT"
+# One build-and-copy at a time per target folder: the worktrees share release/, and another
+# worktree's build could replace the library between this build and its copy.
+if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then
+  mkdir -p "$CARGO_TARGET_DIR"
+  export KIT_ADDON_LOCKED=1
+  exec lockf -k "$CARGO_TARGET_DIR/.addon.lock" "$0" "$@"
+fi
 
 stamp=node_modules/.lock-hash-darwin
 want=$(shasum -a 256 package-lock.json | cut -c1-64)
@@ -33,10 +40,13 @@ if [[ -n ${KIT_RUNE_PATCH:-} ]]; then
   for c in wgpu wgpu-hal naga winit sctk-adwaita parley_engine; do
     args+=(--config "$u.$c.path=\"$KIT_RUNE_PATCH/vendor/$c\"")
   done
-  cp Cargo.lock "$KIT_MAC_BUILD/Cargo.lock.pinned"
+  # Kept per build (worktrees share KIT_MAC_BUILD), and put back even if the build is stopped.
+  pinned=$(mktemp "$TMPDIR/Cargo.lock.XXXXXX")
+  cp Cargo.lock "$pinned"
+  trap 'cp "$pinned" Cargo.lock; rm -f "$pinned"' EXIT
   status=0
   cargo build --release -p kit-node-host "${args[@]}" >/dev/null || status=$?
-  cp "$KIT_MAC_BUILD/Cargo.lock.pinned" Cargo.lock
+  cp "$pinned" Cargo.lock
   (( status == 0 )) || mdie "native module build failed"
   mkdir -p "$(dirname "$KIT_ADDON")"
   # Copied aside and moved into place: a canvas that has the old file loaded keeps it.
