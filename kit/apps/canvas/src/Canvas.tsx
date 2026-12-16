@@ -6,34 +6,21 @@ import { filterItems, loadEntries, type EntryFile, type Loaded, type Item } from
 import { saveSettings, type Settings, type SizeChoice, type BackgroundChoice } from "./state.ts";
 import { ErrorView, Frame, frameSize } from "./Stage.tsx";
 import { useControl } from "./control.ts";
+import { TextInput, Select, SegmentedControl, IconButton, Tooltip } from "@rouge-kit/components";
+import { search, sun, moon, zoomIn, zoomOut } from "@rouge-kit/icons";
 
-// ------------------------------------------------------------------ small controls
+// ------------------------------------------------------------------ stage settings
 
-function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
-  return (
-    <view testID={testID} role="radio" aria-label={label} aria-checked={on} onPress={onPress}
-      className={on ? "flex items-center h-6 px-2 rounded-md bg-fill-3" : "flex items-center h-6 px-2 rounded-md active:bg-fill-2"}>
-      <text className={on ? "text-xs text-primary" : "text-xs text-secondary"}>{label}</text>
-    </view>
-  );
-}
-
-function Choice<T extends string | number>({ label, value, options, onChange, id }: {
-  label: string; value: T; options: [T, string][]; onChange: (v: T) => void; id: string;
-}) {
-  return (
-    <view className="flex flex-col gap-1">
-      <text className="text-xs text-tertiary">{label}</text>
-      <view role="group" aria-label={label} className="flex flex-row flex-wrap gap-0.5">
-        {options.map(([v, l]) => <Chip key={String(v)} testID={`${id}-${v}`} label={l} on={v === value} onPress={() => onChange(v)} />)}
-      </view>
-    </view>
-  );
-}
-
-const SIZES: [SizeChoice, string][] = [["preferred", "Entry's"], ["free", "Free"], ["content", "Content"], ["popup", "Popup"], ["phone", "Phone"], ["800x600", "800×600"], ["1280x800", "1280×800"], ["1920x1080", "1920×1080"]];
-const BACKGROUNDS: [BackgroundChoice, string][] = [["preferred", "Entry's"], ["window", "Window"], ["sunken", "Sunken"], ["checker", "Checker"], ["image", "Image"]];
-const SCALES: [Settings["scale"], string][] = [[0.5, "50%"], [1, "100%"], [1.5, "150%"], [2, "200%"], [4, "400%"]];
+const SIZES: { value: SizeChoice; label: string }[] = [
+  { value: "preferred", label: "Entry's Size" }, { value: "free", label: "Free" }, { value: "content", label: "Content" },
+  { value: "popup", label: "Popup" }, { value: "phone", label: "Phone" }, { value: "800x600", label: "800×600" },
+  { value: "1280x800", label: "1280×800" }, { value: "1920x1080", label: "1920×1080" },
+];
+const BACKGROUNDS: { value: BackgroundChoice; label: string }[] = [
+  { value: "preferred", label: "Entry's Background" }, { value: "window", label: "Window" }, { value: "sunken", label: "Sunken" },
+  { value: "checker", label: "Checker" }, { value: "image", label: "Image" },
+];
+const SCALES = [0.5, 1, 1.5, 2, 4];
 
 // ------------------------------------------------------------------ zoom
 
@@ -131,16 +118,15 @@ function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: n
 
 const EntryRow = memo(function EntryRow({ item, selected, onSelect }: { item: Item; selected: boolean; onSelect: (id: string) => void }) {
   return (
-    <view testID={`entry:${item.id}`} role="option" aria-label={`${item.group}/${item.title}`} aria-checked={selected} onPress={() => onSelect(item.id)}
-      className={selected ? "flex flex-row items-center h-7 pl-5 pr-2 rounded-md bg-fill-3" : "flex flex-row items-center h-7 pl-5 pr-2 rounded-md"}>
-      <text className="text-xs text-primary truncate">{item.title}</text>
+    <view testID={`entry:${item.id}`} role="option" aria-label={`${item.group}/${item.title}`} aria-selected={selected} onPress={() => onSelect(item.id)}
+      className="flex flex-row items-center h-7 ps-5 pe-2 rounded-lg corner-continuous selected:bg-fill-3">
+      <text className="truncate text-primary">{item.title}</text>
     </view>
   );
 });
 
-function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
+function Sidebar({ items, shown, loaded, loading, settings, set }: {
   items: Item[]; shown: Item[]; loaded: Loaded; loading: boolean; settings: Settings; set: (p: Partial<Settings>) => void;
-  onScale: (s: number) => void;
 }) {
   // One handler for every row, so a selection re-renders only the two rows whose state changed.
   const onSelect = useCallback((id: string) => set({ selected: id }), [set]);
@@ -150,7 +136,7 @@ function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
     if (it.group !== group) {
       group = it.group;
       rows.push(
-        <view key={`g:${group}`} className="flex flex-row items-center h-7 px-2 mt-1">
+        <view key={`g:${group}`} className="flex flex-row items-center h-7 ps-2 pe-2 mt-1">
           <text className="text-xs font-medium text-tertiary truncate">{group}</text>
         </view>,
       );
@@ -159,30 +145,55 @@ function Sidebar({ items, shown, loaded, loading, settings, set, onScale }: {
   }
   return (
     <view className="flex flex-col w-64 h-full bg-surface-2">
-      <view className="flex flex-col p-2 gap-1">
-        <input testID="canvas-filter" aria-label="Filter entries" placeholder="Filter" value={settings.filter}
-          onChangeText={(t) => set({ filter: t })}
-          className="h-[26px] px-2 rounded-lg bg-surface-1 border border-line-0 text-xs text-primary focus:border-line-2" />
-        <text className="text-xs text-tertiary px-1">{loading ? "Loading entries…" : `${shown.length} of ${items.length} entries`}</text>
+      <view className="flex flex-col p-2">
+        <TextInput testID="canvas-filter" label="Filter entries" placeholder="Filter" leading={search} clearable value={settings.filter}
+          onChange={(t) => set({ filter: t })} />
       </view>
-      <scroll testID="canvas-list" role="listbox" aria-label="Entries" className="grow min-h-0 px-2">
+      <scroll testID="canvas-list" role="listbox" aria-label="Entries" className="grow min-h-0 ps-2 pe-2">
         {rows}
         {loaded.errors.map((e) => (
-          <view key={`e:${e.rel}`} testID={`file-error:${e.rel}`} role="alert" aria-label={e.message} className="flex flex-col gap-0.5 p-2 my-1 rounded-md bg-fill-1">
+          <view key={`e:${e.rel}`} testID={`file-error:${e.rel}`} role="alert" aria-label={e.message} className="flex flex-col gap-0.5 p-2 my-1 rounded-lg corner-continuous bg-fill-1">
             <text className="text-xs text-danger truncate">{e.rel}</text>
             <text className="text-xs text-secondary">{e.message}</text>
           </view>
         ))}
         <view className="h-2" />
       </scroll>
-      <view className="h-px bg-line-0" />
-      <view className="flex flex-col gap-2.5 p-3">
-        <Choice id="appearance" label="Appearance" value={settings.dark ? "dark" : "light"} options={[["light", "Light"], ["dark", "Dark"]]} onChange={(v) => set({ dark: v === "dark" })} />
-        <Choice id="size" label="Stage size" value={settings.size} options={SIZES} onChange={(v) => set({ size: v })} />
-        <Choice id="background" label="Background" value={settings.background} options={BACKGROUNDS} onChange={(v) => set({ background: v })} />
-        <Choice id="scale" label={`Scale · ${percent(settings.scale)}`} value={settings.scale} options={SCALES} onChange={onScale} />
-        <text className="text-xs text-tertiary">↑ ↓ entries · D light or dark</text>
-        <text className="text-xs text-tertiary">Ctrl+wheel or pinch zooms · + − 0</text>
+      <view className="flex flex-row items-center h-8 ps-3 pe-3 border-t-hairline border-line-1">
+        <text testID="canvas-count" className="text-xs text-tertiary">{loading ? "Loading entries…" : `${shown.length} of ${items.length} entries`}</text>
+      </view>
+    </view>
+  );
+}
+
+// The stage's toolbar: what is shown, and the stage settings (appearance, size, background,
+// zoom). The keys are in each control's tooltip.
+function Toolbar({ current, version, sized, settings, set, onScale }: {
+  current: Item | undefined; version: number; sized: readonly [number, number] | null; settings: Settings;
+  set: (p: Partial<Settings>) => void; onScale: (s: number) => void;
+}) {
+  const scales = SCALES.includes(settings.scale) ? SCALES : [...SCALES, settings.scale].sort((a, b) => a - b);
+  const step = (dir: 1 | -1) => {
+    const next = dir > 0 ? SCALES.find((v) => v > settings.scale + 1e-6) : [...SCALES].reverse().find((v) => v < settings.scale - 1e-6);
+    if (next !== undefined) onScale(next);
+  };
+  return (
+    <view className="flex flex-row items-center gap-2 h-11 ps-4 pe-3 bg-surface-1">
+      <view className="flex flex-col grow shrink min-w-0">
+        <text testID="canvas-title" className="font-medium text-primary truncate">{current ? current.title : version === 0 ? "" : "No entries"}</text>
+        <text className="text-xs text-tertiary truncate">{current ? `${current.group} · ${current.rel}${sized ? ` · ${sized[0]}×${sized[1]}` : ""}` : ""}</text>
+      </view>
+      <Tooltip label="Light or Dark (D)">
+        <SegmentedControl testID="appearance" label="Appearance" value={settings.dark ? "dark" : "light"}
+          options={[{ value: "light", label: "Light", icon: sun, iconOnly: true }, { value: "dark", label: "Dark", icon: moon, iconOnly: true }]}
+          onChange={(v) => set({ dark: v === "dark" })} />
+      </Tooltip>
+      <Select testID="size" label="Stage size" options={SIZES} value={settings.size} onChange={(v) => set({ size: v as SizeChoice })} />
+      <Select testID="background" label="Background" options={BACKGROUNDS} value={settings.background} onChange={(v) => set({ background: v as BackgroundChoice })} />
+      <view className="flex flex-row items-center gap-1">
+        <Tooltip label="Zoom Out (−)"><IconButton testID="zoom-out" icon={zoomOut} label="Zoom Out" bare onPress={() => step(-1)} disabled={settings.scale <= SCALES[0]} /></Tooltip>
+        <Select testID="scale" label="Zoom" options={scales.map((v) => ({ value: String(v), label: percent(v) }))} value={String(settings.scale)} onChange={(v) => onScale(Number(v))} width={76} />
+        <Tooltip label="Zoom In (+)"><IconButton testID="zoom-in" icon={zoomIn} label="Zoom In" bare onPress={() => step(1)} disabled={settings.scale >= SCALES[SCALES.length - 1]} /></Tooltip>
       </view>
     </view>
   );
@@ -273,15 +284,11 @@ export function Canvas({ files, initial }: { files: EntryFile[]; initial: Settin
   useControl({ files, loaded, version, settings, current, frameSize: size, set, zoomTo: onScale });
   return (
     <view className="flex flex-row w-full h-full bg-surface-1">
-      <Sidebar items={items} shown={shown} loaded={loaded} loading={version === 0} settings={settings} set={set} onScale={onScale} />
-      <view className="w-px h-full bg-line-0" />
+      <Sidebar items={items} shown={shown} loaded={loaded} loading={version === 0} settings={settings} set={set} />
+      <view className="w-[0.5px] h-full bg-line-1" />
       <view className="flex flex-col grow min-w-0 h-full">
-        <view className="flex flex-row items-center gap-2 h-9 px-4 bg-surface-1">
-          <text testID="canvas-title" className="text-xs font-medium text-primary">{current ? current.title : version === 0 ? "" : "No entries"}</text>
-          <text className="text-xs text-tertiary truncate grow">{current ? `${current.group} · ${current.rel}` : ""}</text>
-          <text className="text-xs text-tertiary">{`${sized ? `${sized[0]}×${sized[1]}` : "free"}${settings.scale !== 1 ? ` at ${percent(settings.scale)}` : ""}`}</text>
-        </view>
-        <view className="h-px bg-line-0" />
+        <Toolbar current={current} version={version} sized={sized} settings={settings} set={set} onScale={onScale} />
+        <view className="h-[0.5px] bg-line-1" />
         {current ? (
           <view ref={stageBox} measure className="flex flex-col grow min-h-0" onZoom={onZoom}>
             {size ? (

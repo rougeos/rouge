@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@rouge-kit/canvas": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"
