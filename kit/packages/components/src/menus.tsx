@@ -14,8 +14,8 @@
 //     still moving: AppKit opened it 207 to 215 ms after the pointer arrived, either way) or by
 //     the arrow keys. A press on it, Right (the end direction), Return or Space open it at once
 //     with its first item highlighted and the keys in it.
-//   - The submenu's first row lines up with its item; it opens at the menu's end edge and flips
-//     to the start edge where the window has no room.
+//   - The submenu's first row lines up with its item; it lies 5 pt over the menu's end edge
+//     (AppKit: 5 pt) and flips to the start edge where the window has no room.
 //   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
 //     its way to the submenu: each move inside the triangle between the last point and the
 //     submenu's near edge keeps it open for 450 ms (AppKit closed it 420 to 500 ms after the
@@ -77,6 +77,8 @@ const TYPEAHEAD_MS = 1000;
 export const SUBMENU_OPEN_MS = 200;
 /** On the way to an open submenu, another item takes over after this long (AppKit: 420 to 500 ms). */
 export const SUBMENU_GRACE_MS = 450;
+/** How far a submenu lies over its menu's edge: the theme's --menu-submenu-overlap (AppKit: 5 pt). */
+export const SUBMENU_OVERLAP = 5;
 
 type Pt = [number, number];
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
@@ -277,7 +279,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
           entries={subItem.submenu}
           label={subItem.label}
           role="menu"
-          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: 0, fit: true, restore: false }}
+          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: -SUBMENU_OVERLAP, fit: true, restore: false }}
           initial={sub.keys ? subItem.submenu.filter(isItem).find((i) => !i.disabled)?.value ?? null : null}
           keysTo={childKeys}
           onPick={onPick}

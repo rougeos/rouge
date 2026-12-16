@@ -378,7 +378,7 @@ def submenu_checks(a):
     check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
     # Its first row lines up with its item; it opens at the menu's end edge.
     mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
-    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2])) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] - 5)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
     # Straight down to Distribute (away from the submenu): Align's closes at once.
     dx, dy, dw, dh = at("arr-menu-distribute")
     pointer("move", int(x + 30), int(dy + dh / 2))
@@ -472,7 +472,7 @@ def submenu_checks(a):
     key("Down")
     key("Right")
     mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
-    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - mb[0]) < 0.6, [mb, sb])
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] + 5)) < 0.6, [mb, sb])
     key("Escape")
 
 

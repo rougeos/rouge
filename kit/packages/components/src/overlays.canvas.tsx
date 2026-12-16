@@ -60,7 +60,7 @@ const ARRANGE: MenuEntry[] = [
   { value: "group", label: "Group", shortcut: "Mod+G" },
 ];
 
-const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item; at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
+const SUBMENU_NOTE = "A submenu opens 200 ms after its item is highlighted, by the pointer or the arrow keys (AppKit, measured: 207 to 215 ms); a press, Right, Return or Space open it at once with its first item highlighted. Its first row lines up with the item, and it lies 5 pt over the menu's edge (AppKit: 5 pt); at the window's end edge it opens at the menu's start edge instead (checked in a real window by the behavior test: a canvas stage is not the window, so it is not shown here). On the way to it the pointer may cross other items: each move inside the triangle toward the submenu keeps it open for 450 ms (AppKit: 420 to 500 ms); a move away closes it at once. Left gives the keys back; Escape closes every level.";
 
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
@@ -69,7 +69,7 @@ export const MenuSubmenu = entry("Menu: submenu", () => (
       <Menu label="Arrange" entries={ARRANGE} onAction={() => {}} defaultSubmenu="align" testID="arrange"
         trigger={(t) => <Button {...t}>Arrange</Button>} />
     </Row>
-    <view className="h-[270px]" />
+    <view className="h-[250px]" />
   </Stage>
 ), { group: "Components/Menu", size: [640, 560] });
 

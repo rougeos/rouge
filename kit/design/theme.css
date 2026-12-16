@@ -217,6 +217,7 @@
   --motion-enter: 150ms;          /* popups and dialogs arriving, ease-out; Tailwind's default */
   --motion-toggle: 250ms;         /* switch track colour and thumb */
   --motion-morph: 300ms;          /* a surface changing size or shape */
+  --menu-submenu-overlap: 5px;    /* a submenu over its menu's edge, as AppKit's (measured: 5 pt) */
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 
