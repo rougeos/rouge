@@ -43,6 +43,8 @@ jobs:
     name: build (arm64)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
+    outputs:
+      built: ${{ steps.build.outcome }}
     steps: &build-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -74,6 +76,7 @@ jobs:
     - name: Start the Fedora 44 container
       run: kit/tests/ci/box.sh start --rust
     - name: Build
+      id: build
       run: |
         (while sleep 5; do free -m | awk '/^Mem:/{m=$3} /^Swap:/{s=$3} END{print m, s}'; done) >"$RUNNER_TEMP/mem.txt" &
         sampler=$!
@@ -109,7 +112,7 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "build ($RUNNER_ARCH)"
-        { echo; echo '```'; cat "$KIT_CI_LOGS/memory.txt" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        { echo; echo '```'; cat "$KIT_CI_LOGS/memory.txt" 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
     - name: Upload logs
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -122,7 +125,10 @@ jobs:
     name: build (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    # Reports without failing the run until x86_64 is proven.
     continue-on-error: true
+    outputs:
+      built: ${{ steps.build.outcome }}
     steps: *build-steps
 
   test-arm64:
@@ -170,6 +176,8 @@ jobs:
   test-x86_64:
     name: ${{ matrix.suite }} (x86_64)
     needs: build-x86_64
+    # build-x86_64 counts as a success even when it fails (continue-on-error).
+    if: needs.build-x86_64.outputs.built == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
