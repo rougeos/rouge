@@ -472,7 +472,16 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
             visible.push(json!({"id": e.test_id, "role": e.role, "label": e.accessible_name.clone().or(e.label.clone())}));
         }
         let Some(id) = e.test_id.as_ref().filter(|t| watched(t)) else { continue };
-        m.insert(id.clone(), json!({"fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect}));
+        // How it is drawn beyond its place: faded, scaled or leaving (a row fading in or out of
+        // a list), and its name, so a check can tell a row drawn with another row's content.
+        m.insert(
+            id.clone(),
+            json!({
+                "fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect,
+                "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
+                "label": e.accessible_name.clone().or(e.label.clone()).or(e.text.clone()),
+            }),
+        );
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {

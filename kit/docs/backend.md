@@ -244,7 +244,14 @@ widening, scrolling's physics, loops (the busy indicator's ring). The checks are
 prototypes, switched to in the canvas, draws no frame between the old entry and its settled
 picture) and the `settled.*` behaviour checks (packages/components/test/settled.py,
 apps/prototypes/test/settled.py), on `unsettled` and pictures sampled in wall time
-(tests/lib/frames.py).
+(tests/lib/frames.py). Lists have their own, frame by frame: `lists.*`
+(packages/components/test/lists.py) adds, removes and moves rows in every kind of list (keyed
+children of a scrolling view, the virtual list, the template list, List, Table, Sidebar),
+remounts them and changes their key, at rest and while a flick glides, and requires every
+drawn frame to show the list before or after the change, each row opaque, in its place and
+with its own content. A control list that asks for motion (`layout`, `enter-fade exit-fade`)
+must fail it. Lists do not animate for now (the owner, 2026-12-16); their motion is designed
+later (T045).
 
 And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so

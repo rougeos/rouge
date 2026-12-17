@@ -75,7 +75,8 @@ Neither GPU path is faster than the CPU painter in this VM for the canvas's cont
 Measured at 1280×800, scale 1 (before the Retina mode):
 
 - An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
-- The other Design/Motion entries (durations and curves, springs, a popup in and out, layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- The other Design/Motion entries (durations and curves, springs, a popup in and out, a panel's size under Layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- Lists are not animated for now: rows added, removed or moved land in one frame (the owner, 2026-12-16). The rows that Layout showed entering, leaving and moving return with the design of list motion (T045).
 - From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
 - The copy to the guest takes 20 to 80 ms of that.
 
