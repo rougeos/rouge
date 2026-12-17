@@ -41,6 +41,7 @@ function summary(cmd, r, extra) {
       L.push(`${r.entries} entries from ${r.files} files${r.failed.length || r.build ? `; FILES FAILED TO LOAD:` : "; every file loaded"}`);
       for (const e of r.failed) L.push(`! ${e.file}: ${e.message}`);
       if (r.build) L.push(`! ${r.build}`);
+      if (r.assistive) L.push("an assistive client is reading the window's accessibility tree");
       break;
     case "entries":
       for (const e of r.entries) L.push(`${e.current ? "*" : " "} ${e.group} / ${e.title}  (${e.id}, ${Array.isArray(e.size) ? e.size.join("x") : e.size})`);
