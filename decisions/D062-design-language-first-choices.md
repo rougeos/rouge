@@ -118,3 +118,9 @@ Shown rows of 28 pt (as the large controls and the sidebar's rows; the default u
 
 The scale was chosen earlier the same day as provisional ("I'm still 40% on the fence"). Asked again in the task board's app with the three candidates side by side in the canvas (T035), the owner kept 20 / 24 / 28. It is no longer provisional. The comparison entry and the two other candidates can be removed from the code when the components are next touched.
 
+## Refinement, 2026-12-16: lists do not animate for now; when they do, by React key
+
+The owner found the animations of lists buggy and gave two acceptable outcomes: "Either we do no animations at all for now, or we need to properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time." Following the earlier rule that animation comes after a consistent, frame-perfect interface, the orchestrator took the first for now: an added, removed or moved item is at its final place in the first frame that shows the change (T044).
+
+The second is the bar for list animation when it is built (T045, opt-in), with the owner's rule for identity: "we should respect react keys to know when to keep or not. If the parent list is a different key/gets remounted, there should be no animations at all." The same key is the same item (kept, and moved if its place changed); a new key is a new item; a list that is mounted, remounted or given a different key shows its items at once, with no animation.
+
