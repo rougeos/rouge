@@ -1,11 +1,11 @@
 ---
 id: T067
 title: Menu entries: one frame differs after opening, in the full conformance run
-status: queued
+status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:36Z
+updated: 2026-12-17T05:59Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ In the full conformance run on every tree that carries the sidebar batch (three 
 - [ ] The state that makes it happen, reproduced outside the full run.
 - [ ] Fixed at its cause; first-frame.entries passes in the full conformance run three times in a row.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T05:59Z started

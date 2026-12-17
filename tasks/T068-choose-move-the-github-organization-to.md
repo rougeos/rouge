@@ -1,13 +1,11 @@
 ---
 id: T068
 title: Choose: move the GitHub organization to the Team plan?
-status: queued
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:49Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-17T05:58Z
 ---
 
 ## Goal
@@ -24,6 +22,16 @@ Move the GitHub organization from Free to Team, for 60 jobs at once instead of 2
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T05:58Z option 1: Yes, I will upgrade it; Told to the coordinator in its session: 'I've upgraded the org to team.' and, for the cache, 'I've set it to 50GB.'
+
 ## Log
 
 - 2026-12-17T05:49Z asked: Move the GitHub organization from Free to Team, for 60 jobs at once instead of 20 and the option of more build cache? (1: Yes, I will upgrade it; 2: No, wait for our own build machine; 3: No, accept slower builds for now)
+- 2026-12-17T05:58Z answered: option 1 (Yes, I will upgrade it); Told to the coordinator in its session: 'I've upgraded the org to team.' and, for the cache, 'I've set it to 50GB.'
+- 2026-12-17T05:58Z done
+
+## Result
+
+The organization is on the Team plan and the repository's cache limit is 50 GB; the coordinator confirmed both through GitHub's API. Recorded as decision D162 and in the agent rules. Not yet checked: 60 jobs at once under a real load.
