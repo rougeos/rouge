@@ -57,12 +57,32 @@ pub struct Caret {
     pub width: f32,
     /// Radius of its ends, in points (half the width: fully round).
     pub radius: f32,
-    /// Share of the line box it spans, centred on it (1: the whole line box).
-    pub extent: f32,
+    /// How tall it is, centred on the line box.
+    pub extent: CaretExtent,
     /// The ink; `None` is the field's text colour. A field's `caret-*` class wins.
     pub ink: Option<ColorValue>,
     /// The blink.
     pub blink: CaretBlink,
+}
+
+/// How tall the caret is. It is centred on the line box, which centres the font's ascender and
+/// descender, so `Em` of the font's ascender plus descender spans exactly those.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CaretExtent {
+    /// A share of the line box (1: the whole line box).
+    Line(f32),
+    /// This many times the text size, never more than the line box (`--caret-extent: 1.21em`).
+    Em(f32),
+}
+
+impl CaretExtent {
+    /// The caret's height in points, for text of `size` points in a line box `line` points tall.
+    pub fn height(self, size: f32, line: f32) -> f32 {
+        match self {
+            CaretExtent::Line(share) => share * line,
+            CaretExtent::Em(em) => (em * size).min(line),
+        }
+    }
 }
 
 /// How the caret blinks while nothing happens in its field. After any activity (focus, a key, a
@@ -153,7 +173,13 @@ pub fn caret_from(css: &str) -> Caret {
     Caret {
         width: num("caret-width", "px", 2.0),
         radius: num("caret-radius", "px", 1.0),
-        extent: num("caret-extent", "", 1.0).clamp(0.05, 1.0),
+        extent: match var("caret-extent").and_then(|v| v.strip_suffix("em")) {
+            Some(em) => CaretExtent::Em(em.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or_else(|| {
+                eprintln!("kit: the theme's --caret-extent does not read; using 1.21em");
+                1.21
+            })),
+            None => CaretExtent::Line(num("caret-extent", "", 1.0).clamp(0.05, 1.0)),
+        },
         ink,
         blink: CaretBlink {
             on: ms("caret-on", 0.5),
