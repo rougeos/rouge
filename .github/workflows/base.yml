@@ -356,6 +356,8 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+      # This run builds rouge-nvidia with our kernel: its tests are required.
+      nvidia-image: ${{ (inputs.kernel || 'rouge') == 'rouge' }}
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).

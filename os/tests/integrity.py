@@ -981,6 +981,8 @@ def t_product_nvidia():
     and nothing of Nvidia's loads. It has no shell; the serial console is
     the evidence (Nvidia's kernel module logs as NVRM or nvidia)."""
     if not A.product_nvidia_disk:
+        if A.product_nvidia_absent:
+            record("PN", "rouge-nvidia, sealed, Secure Boot on, no Nvidia card", "-", "recorded", A.product_nvidia_absent)
         return
     d = overlay("PN", base=A.product_nvidia_disk)
     pvars = None
@@ -1334,6 +1336,7 @@ def main():
     ap.add_argument("--disk", required=True)
     ap.add_argument("--product-disk")
     ap.add_argument("--product-nvidia-disk", dest="product_nvidia_disk", help="rouge-nvidia, sealed with the product's keys (D142)")
+    ap.add_argument("--product-nvidia-absent", dest="product_nvidia_absent", help="why there is no rouge-nvidia to test (recorded as PN)")
     ap.add_argument("--keys", required=True)
     ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
     ap.add_argument("--dump", required=True)
