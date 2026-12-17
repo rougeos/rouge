@@ -1,11 +1,11 @@
 ---
 id: T051
 title: Nvidia: merge the branch; the lab image runs Nvidia's driver
-status: in-progress
+status: done
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:11Z
+updated: 2026-12-17T07:47Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Bring base/nvidia up to date with main and merge it, so that the lab image built
 
 - [x] CI green on the branch's final commit; reproducibility check read
 - [x] Reviewed and merged to main by the coordinator
-- [ ] Lab desktop on main's image with Nvidia's driver; short sleep tests recorded
+- [x] Lab desktop on main's image with Nvidia's driver; short sleep tests recorded
 
 ## Log
 
@@ -29,3 +29,10 @@ Bring base/nvidia up to date with main and merge it, so that the lab image built
 - 2026-12-17T05:11Z Coordinator: both runs on the branch were green; reviewed and merged to main as 9c8c4aa. Main's build 49980993476 and the reproducibility run 49980993622 are running on the combined tree
 - 2026-12-17T05:11Z checked: CI green on the branch's final commit; reproducibility check read
 - 2026-12-17T05:11Z checked: Reviewed and merged to main by the coordinator
+- 2026-12-17T07:46Z Main's build of the merge (run 49980993476, commit 9c8c4aa) passed every job: both images, integrity, accounts, updates, the lab image. The lab desktop was updated to that lab image (155 MiB download in 6 s, back after 58 s): Nvidia's driver 620.85.02 loaded and signed-module enforcement on, the card recognised as RTX 5080, no failed units, start-up 15.3 s as before, and 72 of 72 sleeps came back so far (T053)
+- 2026-12-17T07:47Z checked: Lab desktop on main's image with Nvidia's driver; short sleep tests recorded
+- 2026-12-17T07:47Z done
+
+## Result
+
+Merged as 9c8c4aa; main's build green; the lab desktop runs main's image with Nvidia's driver and sleeps and wakes (sleep counts continue on T053). The reproducibility run on main for this commit is still in progress and is read when it ends.

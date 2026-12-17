@@ -1,11 +1,11 @@
 ---
 id: T075
 title: First visit to a heavy screen costs 3 to 5 frames
-status: queued
-owner: unassigned
+status: in-progress
+owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T07:37Z
+updated: 2026-12-17T07:55Z
 ---
 
 ## Goal
@@ -17,3 +17,9 @@ Found in T073: the first visit to a screen with many elements takes 40 to 80 ms 
 - [ ] A profile of each of the three shapes, with the share of each stage.
 - [ ] First visits within two frames on a quiet machine, or the bound explained, with a check that holds it.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T07:37Z assigned: reliability agent
+- 2026-12-17T07:37Z started
+- 2026-12-17T07:55Z Profiling set up in the build machine (rouge-de-ts): the canvas in dev mode with a V8 CPU profile of the app's thread (scratch hook, not committed), 6 first visits each to the heavy entries; and the canvas as a production bundle for comparison. RUNE_FRAME_LOG writes nothing on the Linux session (the live frame log needs stamps the software path does not set), so the renderer's side is to be profiled with perf on a module built with symbols.
