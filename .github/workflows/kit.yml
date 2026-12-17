@@ -6,7 +6,8 @@
 # Eight jobs per architecture: the build, then unit, pictures, conformance and the behaviour
 # checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
 # behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
-# fail the run until it is proven. The compiled renderer is carried between runs as a workflow artifact keyed
+# fail the run until it is proven. Beside them, from the start, a macOS job compiles the native
+# module for macOS (nothing is run there). The compiled renderer is carried between runs as a workflow artifact keyed
 # by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
 # Actions cache, which the OS builds need; this workflow saves nothing to that cache.
 name: kit
@@ -217,7 +218,9 @@ jobs:
     steps: *test-steps
 
   # Every behaviour part ran in exactly one shard, and every shard passed: the shards' counts
-  # summed in one line, and every FAIL line.
+  # summed in one line, and every FAIL line. arm64 only, so that a run stays at 16 jobs with the
+  # macOS one: the shard table is the same for both architectures, and each x86_64 shard reports
+  # its own counts.
   behaviour-check-arm64:
     name: behaviour (arm64)
     needs: [build-arm64, behaviour-arm64]
@@ -226,7 +229,7 @@ jobs:
     timeout-minutes: 10
     env:
       SHARD_ARCH: ARM64
-    steps: &check-steps
+    steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -240,13 +243,81 @@ jobs:
     - name: Every part in one shard, every shard passed
       run: python3 kit/tests/ci/shards.py check "$RUNNER_TEMP/shards" "behaviour ($SHARD_ARCH)"
 
-  behaviour-check-x86_64:
-    name: behaviour (x86_64)
-    needs: [build-x86_64, behaviour-x86_64]
-    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    continue-on-error: true
-    env:
-      SHARD_ARCH: X64
-    steps: *check-steps
+  # The native module for macOS, compiled as apps/canvas/dev/build-mac compiles it on a Mac
+  # (crates/node-host/build-addon.sh: kit/rust-toolchain.toml, the default features, release), so
+  # that a change that breaks the macOS build fails here and not when the canvas is next rebuilt.
+  # Nothing is run or drawn. It needs no other job, so it is off the Linux jobs' path; the
+  # renderer's macOS build is carried between runs as an artifact, like the Linux one.
+  macos:
+    name: macos (arm64)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Find the renderer built by an earlier run
+      id: renderer
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FRESH: ${{ inputs.fresh || false }}
+      run: |
+        echo "CARGO_HOME_HOST=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        command -v zstd >/dev/null || brew install zstd
+        key=$(kit/tests/ci/renderer.sh key)
+        run=; [ "$FRESH" = true ] || run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
+    - name: Download it
+      if: steps.renderer.outputs.run != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer
+        run-id: ${{ steps.renderer.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Unpack it
+      if: steps.renderer.outputs.run != ''
+      run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
+    - name: The toolchain of kit/rust-toolchain.toml
+      working-directory: kit
+      run: |
+        sw_vers; xcodebuild -version | head -1; sysctl -n hw.ncpu hw.memsize
+        rustup toolchain install || rustup show
+        rustc --version
+    - name: Build the native module for macOS
+      run: |
+        mkdir -p "$KIT_CI_LOGS"
+        t=$(date +%s); code=0
+        CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
+        s=$(( $(date +%s) - t ))
+        tail -40 "$KIT_CI_LOGS/macos.log"
+        if grep -q '^ *Compiling rune v' "$KIT_CI_LOGS/macos.log"; then r="the renderer's main crate was compiled"; else r="the renderer was carried from an earlier run"; fi
+        if [ "$code" = 0 ]; then
+          line="PASS macos.native-module: built in $((s / 60))m$((s % 60))s ($r): $(file -b kit/target/addon/kit_node_host.node)"
+        else
+          line="FAIL macos.native-module: does not compile for macOS (exit $code, after $((s / 60))m$((s % 60))s)"
+          grep -E '^error' "$KIT_CI_LOGS/macos.log" | head -30 | sed 's/^/FAIL /' || true
+        fi
+        echo "$line"
+        { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    - name: Keep the renderer build for later runs
+      if: steps.renderer.outputs.run == ''
+      run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
+    - name: Upload it
+      if: steps.renderer.outputs.run == ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer-out/renderer.tar.zst
+        retention-days: 30
+        compression-level: 0
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-macos-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
