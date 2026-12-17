@@ -352,7 +352,10 @@ def messages_checks(a):
     grow = drawn_during(lambda: key("shift+Return"))
     h1 = bounds(a, "messages-field")[3]
     shrink = drawn_during(lambda: key("BackSpace"))
-    check("messages.field-grows", abs(h0 - 26) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1])
+    # At one line the field is as tall as a text input of its size (the search field, in the same
+    # window), then a line (18 pt) taller.
+    hs = bounds(a, "messages-search")[3]
+    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
           {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
     check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),

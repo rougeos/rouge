@@ -177,9 +177,11 @@ export function TextArea({ label, value, defaultValue, placeholder, onChange, on
   const forced = useForced(forceState);
   const m = useMetrics(size);
   const line = m.line;
-  // The space around the lines: the box form's 6 pt above and below; the growing form's makes
-  // one line as tall as a text input (26 pt at regular: 18 pt of line, 4 pt and the hairline).
+  // The space around the lines, hairlines included: the box form's 6 pt above and below; the
+  // growing form's makes one line as tall as a text input, its text where a text input puts it
+  // (fieldStyle: the same padding inside the hairlines, lowered where the scale says).
   const around = grow ? m.height - line : 14;
+  const pad = (m.height - 2 - line) / 2, lower = m.lower ?? 0;
   return (
     <Area
       $invalid={invalid}
@@ -199,7 +201,7 @@ export function TextArea({ label, value, defaultValue, placeholder, onChange, on
       autoFocus={autoFocus}
       forceState={forced.forceState}
       testID={testID}
-      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: grow ? around / 2 : 6, pb: grow ? around / 2 : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
+      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: grow ? pad + lower : 6, pb: grow ? pad - lower : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
     />
   );
 }

@@ -107,6 +107,17 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
       <Column className="w-[220px] gap-2"><Text $tone="secondary">At Five Lines, Scrolling</Text><TextArea grow returnSubmits label="Message" value={FULL} /></Column>
       <Column className="w-[220px] gap-2"><Text $tone="secondary">Small</Text><TextArea grow returnSubmits size="small" label="Message" value={GROWN} /></Column>
     </view>
+    <view className="flex flex-row gap-4 items-end">
+      {(["small", "regular", "large"] as const).map((s) => (
+        <Column key={s} className="w-[220px] gap-2">
+          <Text $tone="secondary">{`Beside a Text Input, ${s[0].toUpperCase()}${s.slice(1)}`}</Text>
+          <view className="flex flex-row gap-2">
+            <TextInput size={s} label="Pair" placeholder="Message" />
+            <TextArea grow size={s} label="Pair" placeholder="Message" />
+          </view>
+        </Column>
+      ))}
+    </view>
     </Column>
   </Preview>
 ), { group: "Components/Text area", size: "content" });

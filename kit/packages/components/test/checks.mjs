@@ -11,7 +11,7 @@ import { readPng, dominant, inkBand, ink, extreme, at, devBox, round } from "./p
 import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
 
 /** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
-export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
+export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25, same: 0.05 };
 /**
  * The vertical centring of text read from its ink band, per scale. At scale 1 the band is a
  * whole-pixel reading of hinted glyphs whose ink depends on the letters (a Q's tail, an
@@ -337,6 +337,10 @@ export function checkFolder(dir) {
         }
         continue;
       }
+      // Fields that must place their text alike (a one-line growing text area beside a text input
+      // of the same size, both labelled "Pair"): by row and height, the text's offset from the
+      // box's centre is the same, to TOL.same.
+      const pairs = {};
       for (const n of nodes(tree)) {
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
         const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
@@ -378,6 +382,7 @@ export function checkFolder(dir) {
             const want = n.value ? 0 : -0.3;
             if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
+          if (n.label === "Pair") (pairs[`${round(box[1])},${round(box[3])}`] ??= []).push({ what, dy: c ? c.dy : null });
         } else if ((n.role === "row" || n.role === "option") && box[3] <= 28 && box[2] > box[3]
           // Rows built ahead of the scroll position (overscan) lie outside the picture.
           && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
@@ -416,6 +421,11 @@ export function checkFolder(dir) {
           if (Math.max(...ring) - Math.min(...ring) > TOL.ring) failures.push(`${what}: ring uneven ${ring.join(" / ")}`);
         }
         rows.push(row);
+      }
+      for (const [at, ps] of Object.entries(pairs)) {
+        const dys = ps.map((x) => x.dy);
+        if (ps.length < 2 || dys.includes(null) || Math.max(...dys) - Math.min(...dys) > TOL.same)
+          failures.push(`${slug} ${mode}: the paired fields at ${at} place their text differently (${ps.map((x) => `${x.what.split(" @")[0].split(" ").slice(-1)} @${x.what.split(" @")[1]} dy ${x.dy}`).join(", ")})`);
       }
     }
   }
