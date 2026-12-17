@@ -1,11 +1,11 @@
 ---
 id: T060
 title: Kit checks on GitHub Actions, asynchronously
-status: queued
+status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T02:24Z
+updated: 2026-12-17T02:27Z
 ---
 
 ## Goal
@@ -19,3 +19,8 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 - [ ] Three runs of the same commit: every check that differs between runs is listed with its cause.
 - [ ] kit/docs/ci.md: how an agent pushes a branch, reads a run's result and its pictures, and what stays local.
 - [ ] Checked by the coordinator and on main; AGENTS.md updated by the coordinator.
+
+## Log
+
+- 2026-12-17T02:25Z started
+- 2026-12-17T02:27Z Constraint from the OS coordinator (shared Actions cache, 10 GB, OS holds 8.9 GiB): no target/ or sccache in actions/cache; kit- prefix, a few hundred MB at most, saved from main only; carry the compiled renderer as artifacts (within a run, and across runs keyed by pin, toolchain, arch); about five jobs per architecture; check gh cache list before and after.

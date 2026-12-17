@@ -1,11 +1,11 @@
 ---
 id: T014
 title: Window corners as large as macOS 27's
-status: in-progress
+status: done
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:31Z
+updated: 2026-12-17T02:27Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ The owner: "I'm going to want bigger rounded corners on the window itself to mat
 - 2026-12-17T01:31Z checked: The radius and shape measured on macOS 27.
 - 2026-12-17T01:31Z checked: One token; a compare entry beside today's 12 pt.
 - 2026-12-17T01:31Z Ready for review: commit 27b0c9f on branch t014-window-corners (based on main 8523a02). rounded-window = 18 in design/theme.css and tokens.md (with the measurement); the window frame uses it; controls on the corner's diagonal (19 pt, 26 with a toolbar); toolbar's last item 8 pt from the right. Entry 'Window frame / Window corners: compare' (today's 12 beside 18). Check test/window-corner.mjs, wired into snapshots.sh: drawn corner within 0.29 pt of macOS's measured outline at scale 1 (0.30 at 2), controls at 19,19 and 26,26; checks.mjs passes on the window entries; type check clean. Note: docs/scrolling.md's corner clearance treats AppKit's 16 as our 16; by this measurement it is our 18.
+- 2026-12-17T02:27Z done
+
+## Result
+
+Window corners at macOS 27's radius (16 pt on macOS, matched by our continuous corner at 18), the window controls on the corner's diagonal, a compare entry beside today's 12. Checked by the coordinator on Linux (build, type check, all pictures with the corner check at both scales, 248 behaviour checks) and on main; the owner's open canvas hot-reloaded it and its own picture of Files was looked at.
