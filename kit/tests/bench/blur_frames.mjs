@@ -34,9 +34,10 @@ try {
   await c.open("Materials/Blur test/Blur test: frame cost");
   const ins = inspectClient(c.record.inspect);
   for (const size of sizes) {
-    await c.stage({ size, scale });
+    const st = await c.stage({ size, scale });
+    console.log(JSON.stringify({ size, frameSize: st.frameSize, scale: st.scale }));
     for (const over of overs) for (const radius of radii) {
-      await c.knobs({ radius, over });
+      await c.knobs({ radius, over, moving: true });
       await sleep(500);
       await ins.call({ op: "lists", record: true });
       await sleep(seconds * 1000);
