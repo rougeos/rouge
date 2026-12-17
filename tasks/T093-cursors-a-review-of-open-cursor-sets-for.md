@@ -5,7 +5,7 @@ status: in-progress
 owner: cursors agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:14Z
+updated: 2026-12-17T23:20Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 - 2026-12-17T23:14Z Second round: adding the remaining current-looking surveyed sets to the page (branch kit/t101).
 - 2026-12-17T23:14Z unblocked
 - 2026-12-17T23:14Z answered: Recorded by the coordinator from the owner's words in conversation, not picked in the app: "Not a fan of the open [cursor] sets so far. They all look quite outdated compared to the Apple one. Could we draw a new one in svg that we would then render? Maybe inspired by the more rounded nature of Apple's, and with the accent color for the spinners." "Unless you found others to add to the compare?" None of the six is taken; more sets are added to the page and a draft of our own is drawn (T101).
+- 2026-12-17T23:20Z Page with the added sets is ready in build/t093-page (18 open sets in three groups plus macOS; hero shows arrow, hand and spinner of every set; 57 sprites, 3.8 MB; headless Chromium: all files 200, no console errors, readable at 400 px and in dark). Added and measured: Yaru, Posy, Pop, elementary (SVGs rendered), Fluent, BreezeX, Vimix, Google Dot, Volantes (SVGs rendered), capitaine (SVGs rendered), WhiteSur, McMojave. Not shown: Simp1e (no pinnable archive; needs its generator submodule). None stands clearly above the first shortlist. Coordinator may republish now; going on to T101.

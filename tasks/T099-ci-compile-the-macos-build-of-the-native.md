@@ -5,7 +5,7 @@ status: in-progress
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:14Z
+updated: 2026-12-17T23:20Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ Nothing compiles kit's macOS code before it lands: the workflow builds Linux onl
 - 2026-12-17T22:54Z Pushed kit/t099 (f914369): a job 'macos (arm64)' on macos-15 builds the native module with build-addon.sh (as build-mac does), carries the renderer's macOS build as an artifact keyed kit-renderer-macos-arm64-<pin>-rust<toolchain> (renderer.sh now works with bsdtar), and prints a PASS or FAIL line with the time. The x86_64 shard check job is dropped to keep a run at 16 jobs. First run (cold) started.
 - 2026-12-17T23:13Z Run 50177750310 on kit/t099 green, all 16 jobs. macos (arm64) cold: 9m17s for the job (macos-15, 3 CPUs, 7 GB, Xcode 16.4; toolchain 1.99.1 installed in 8 s; build 8m24s, the renderer's main crate included; packing 737 MB in 10 s, upload 21 s), started with the builds and ended at 9m17s, before the Linux test jobs (last arm64 job ended 14m after the push). Result: a Mach-O arm64 library. Warm run dispatched.
 - 2026-12-17T23:14Z Pushed a throwaway branch kit/t099-fail (a deliberate macOS-only type error in backend-rune's macOS module) to see the macOS job fail while Linux passes; its run will be cancelled once the macOS job has reported, and the branch is not to land (the coordinator may delete it).
+- 2026-12-17T23:20Z Warm run 50180955797: macos (arm64) 3m27s (artifact download 12 s, unpack 9 s, toolchain 9 s, build of our three crates 2m43s). The failure probe's first run (50180991231) failed in the toolchain step, not on the probe: 'xcodebuild -version | head -1' under pipefail aborts xcodebuild when head closes the pipe (a race; it passed twice before). Fixed on kit/t099 (935df3a), merged into kit/t099-fail, probe run again; the push to kit/t099 cancelled that branch's dispatched run after its macOS job had finished.
