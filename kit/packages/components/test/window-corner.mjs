@@ -64,4 +64,7 @@ for (const [id, want] of [["corner-after-title", 19], ["corner-after-toolbar", 2
   const cx = close.bounds[0] + close.bounds[2] / 2 - frame.bounds[0], cy = close.bounds[1] + close.bounds[3] / 2 - frame.bounds[1];
   check(`window-corner.controls.${id}`, Math.abs(cx - want) <= 0.5 && Math.abs(cy - want) <= 0.5, `close control's centre at ${cx}, ${cy}; wanted ${want}, ${want}`);
 }
-process.exit(failed);
+// Not process.exit(): it tears the process down while the engine's own threads are still at work,
+// and now and then (4 runs in 40 here, on both architectures) the process then never ends. The
+// script leaves no handle open, so it ends by itself (see checks.mjs).
+process.exitCode = failed;
