@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:50Z
+updated: 2026-12-17T06:15Z
 parent: T019
 ---
 
@@ -28,3 +28,4 @@ The owner (2026-12-16, on "Scrolling: compare"): "the option where we manage eve
 - 2026-12-17T05:48Z checked: On the owner's recording replayed through our physics, each flick's start speed, distance and time to rest are within a stated small margin of macOS's own momentum; a check holds it.
 - 2026-12-17T05:48Z checked: The flick that did not glide at all is explained and fixed.
 - 2026-12-17T05:50Z coordinator: read both commits. Renderer 6b3104277 pushed to the fork's patched branch (tag pin-2026-12-17a). The kit change is stacked for the next landing with the pin move, the freeze fix (T062) and the native-Mac-list candidate (T019); my full check of that tree is running.
+- 2026-12-17T06:15Z coordinator: on main (c52d592) and in the owner's canvas since the restart of 2026-12-17; list A of "Scrolling: compare" has it, with a native AppKit list in a window beside it (kit/apps/canvas/dev/open-appkit-ref). Waiting for the owner's word on the feel.

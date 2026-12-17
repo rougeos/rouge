@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:20Z
+updated: 2026-12-17T06:14Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T05:15Z Following the coordinator's notes: a hand rerun of the integrity tests against an older build without the Nvidia image now records 'no Nvidia image in this base run' instead of failing. A run started by the build itself still requires the image. Per D160, the settings file says that older Nvidia cards run the base image with nouveau. Committed, not pushed yet: pushing now would cancel the run in progress. I am also keeping my integrity changes small and self-contained, because another task is reworking the same files.
 - 2026-12-17T05:20Z First run failed in a few minutes: the new settings element lacked one line, a setting that the lab's element had. Fixed and pushed together with the earlier commit (hand reruns, D160 comment). New CI run started.
 - 2026-12-17T05:20Z Plan change from the coordinator: the branch keeps its own name in the build triggers, and the coordinator takes it out at the merge. I report as soon as a run is green on the code; spec-only commits after that need no new run.
+- 2026-12-17T06:14Z Scope change from the coordinator (owner, for the graphics tests of T069): rouge-nvidia will also carry Nvidia's graphics user-space. That means EGL and OpenGL ES with the glvnd vendor file, the GBM backend, and the Vulkan driver with its ICD file, all unmodified and with the licence beside them. It goes in a following commit with a run of its own, after the current run reports.

@@ -1,11 +1,11 @@
 ---
 id: T062
 title: Canvas: clicks stopped working while the window stayed up
-status: in-progress
+status: done
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:45Z
+updated: 2026-12-17T06:15Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The owner (2026-12-16, evening): "In the canvas app, I can't click on sidebar it
 
 - [x] The cause, stated with evidence; a check that reproduces it and fails before the fix.
 - [x] If the app's worker stops or stops answering, the log says so and the window shows it.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -29,3 +29,9 @@ The owner (2026-12-16, evening): "In the canvas app, I can't click on sidebar it
 - 2026-12-17T05:44Z Commit 75b59fe on branch kit/t062-canvas-worker (not pushed). Cause confirmed: with the old Stage.tsx and the new logging, the log shows 'database is not open' thrown from Stage.tsx's close timer. Checks in rouge-de-ts: worker.sh 10/10 (Node 26), 5 fail on the unfixed tree; typecheck clean; npm test all pass except components style-rules 'start and end' (Window.tsx from main, not this change); kit-core protocol 6/6; components behaviour suite 0 failures (248 PASS, 3 KNOWN as on main); conformance busy and canvas-control all pass. Not verified on macOS. Ready for the coordinator.
 - 2026-12-17T05:44Z checked: If the app's worker stops or stops answering, the log says so and the window shows it.
 - 2026-12-17T05:45Z coordinator: read the agent's commit 75b59fe (cause: a fixture database closed twice from a timer after a hot update of the canvas's stage, which ended the app's thread silently). Stacked on the sidebar batch as replayed onto main; my check is running (build, unit tests, worker.sh three times, both behaviour suites, restart, switches, conformance). Not yet tried on the Mac: the worker-ended hook, the ping, and the busy layer after a sleep.
+- 2026-12-17T06:15Z checked: Checked by the coordinator and on main.
+- 2026-12-17T06:15Z done
+
+## Result
+
+On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log). Checked by the coordinator on Linux on the landed tree: npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches; conformance still running at the time of writing. apps/canvas/test/worker.sh passes (11 PASS, four runs in two trees). Not tried on the Mac: the hook that reports the app's thread ending, the ping, and the busy layer after a sleep.
