@@ -67,7 +67,8 @@ const FOCUS_ALLOWED = new Set([
   "focus:bg-surface-2",
 ]);
 
-const HAIRLINE_RINGS = new Set(["Frame"]);
+// The window frame, and the content card of the unified layout.
+const HAIRLINE_RINGS = new Set(["Frame", "Content"]);
 
 test("one focus ring for every component", () => {
   assert.ok(FOCUS_RING && FIELD_FOCUS_RING, "src/focus.ts exports FOCUS_RING and FIELD_FOCUS_RING");

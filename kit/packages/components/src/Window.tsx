@@ -48,7 +48,7 @@ const Frame = tiwi.view`
 const Bar = tiwi.view`
   flex flex-row items-center shrink-0 gap-3
   ${{
-    toolbar: { no: "h-[38px] pl-[13px] pr-3", yes: "h-[52px] pl-5 pr-2" },
+    toolbar: { no: "h-[38px] ps-[13px] pe-3", yes: "h-[52px] ps-5 pe-2" },
     layout: { divided: "border-b border-line-0 bg-surface-2 pt-px", unified: "" },
     $defaultVariants: { toolbar: "no", layout: "divided" },
   }}
@@ -58,9 +58,9 @@ const Bar = tiwi.view`
 const Content = tiwi.view`
   flex flex-col grow min-w-0 min-h-0
   ${{
-    layout: { divided: "bg-surface-1", unified: "mr-2 mb-2 rounded-window-card corner-continuous bg-surface-1 overflow-hidden" },
+    layout: { divided: "bg-surface-1", unified: "me-2 mb-2 rounded-window-card corner-continuous bg-surface-1 overflow-hidden" },
     line: "ring-[0.5px] ring-line-1",
-    alone: "ml-2",
+    alone: "ms-2",
     $defaultVariants: { layout: "divided" },
   }}
 `;
