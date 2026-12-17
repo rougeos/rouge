@@ -1593,11 +1593,19 @@ def t_scroll_bar():
     scroll_bar.run(check)
 
 
-TESTS = {"fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_first_frame():
+    """The first frame is the settled frame (D70): every canvas entry of the components and the
+    prototypes, switched to by a press in the sidebar, draws no frame that fades, slides or grows
+    on the way to its settled picture (tests/lib/first_frame.py; docs/backend.md, "Motion")."""
+    import first_frame
+    first_frame.run(check)
+
+
+TESTS = {"first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,list-place,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

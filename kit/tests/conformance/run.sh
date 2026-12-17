@@ -16,4 +16,6 @@ cargo build --release -q -p kit-backend-rune --example scroll_trace
 export KIT_SCROLL_TRACE=${KIT_SCROLL_TRACE:-${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace}
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
-timeout 600 python3 tests/conformance/run.py "$@"
+# The first-frame check alone switches through every entry of the components and prototypes
+# (about three minutes).
+timeout 900 python3 tests/conformance/run.py "$@"

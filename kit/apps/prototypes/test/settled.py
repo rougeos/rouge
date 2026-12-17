@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""The prototypes' interactions draw no frame between the action and the settled picture (D70;
+docs/backend.md, "Motion"): no element enters, leaves or moves on its way, and every sampled
+picture is the one before the action or the one after (tests/lib/frames.py, `watch`). Real
+pointer and keyboard input in the headless session, on the test apps (test/app/*.tsx).
+
+    apps/prototypes/test/behaviour.sh     # builds the apps, starts a session, runs this after behaviour.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, RUN  # noqa: E402
+# Input that returns as soon as it is sent, so the first sample is close to the first frame.
+from frames import Window, watch, key, typed, click  # noqa: E402
+from behaviour import check, failures  # noqa: E402
+
+
+def double_click(a, id):
+    click(a, id, count=2)
+
+
+def flow(win, name, act, moving=(), scrolling=False, least=0.0):
+    # A scroll moves content on purpose; then only what fades (rows entering) counts.
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), scrolling=scrolling)
+    check(f"settled.{name}", r["ok"], r)
+
+
+def first_folder(a):
+    """The id of the first row of the Files table that is a folder."""
+    from behaviour import node, walk
+    lst = node(a, "files-table-list")
+    rows = [n for n in walk(lst) if n.get("role") == "row"] if lst else []
+    return next((r["id"] for r in rows if "Folder" in (r.get("label") or "")), None)
+
+
+def files():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "files"))
+        # The caret blinks in a focused field.
+        field = ("files-search",)
+        flow(win, "files.place", lambda: click(a, "files-sidebar-pictures"))
+        flow(win, "files.place-back", lambda: click(a, "files-sidebar-documents"))
+        folder = first_folder(a)
+        flow(win, "files.open-folder", lambda: double_click(a, folder))
+        flow(win, "files.back", lambda: click(a, "files-back"))
+        flow(win, "files.sort", lambda: click(a, "files-table-h-size"))
+        click(a, "files-table-h-name")
+        time.sleep(0.4)
+        click(a, "files-search")
+        time.sleep(0.3)
+        # One character at a time: each filters the table, and each is one change to settle.
+        flow(win, "files.search-typing", lambda: typed("r"), moving=field)
+        flow(win, "files.search-typing-more", lambda: typed("e"), moving=field)
+        flow(win, "files.search-clear", lambda: key("Escape"), moving=field)
+        flow(win, "files.new-folder", lambda: click(a, "files-new-folder"), moving=field)
+        click(a, "files-sidebar-pictures")
+        time.sleep(0.5)
+        flow(win, "files.scroll-fast", lambda: a.inspect.call("scroll", id="files-table-list", y=40000, glide=250), scrolling=True)
+    finally:
+        a.stop()
+
+
+def messages():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "messages"))
+        field = ("messages-field", "messages-search")
+        flow(win, "messages.change-conversation", lambda: click(a, "messages-list-2"))
+        flow(win, "messages.change-back", lambda: click(a, "messages-list-1"))
+        click(a, "messages-list-4")
+        time.sleep(0.4)
+        click(a, "messages-field")
+        time.sleep(0.3)
+        typed("See you at seven")
+        time.sleep(0.3)
+        # Sending: the message joins the thread, the conversation moves to the top, the other
+        # side starts typing; then the reply arrives (the app answers 1.5 s later).
+        flow(win, "messages.send", lambda: key("Return"), moving=field)
+        flow(win, "messages.reply-arrives", lambda: None, moving=field, least=2.0)
+        click(a, "messages-search")
+        time.sleep(0.3)
+        flow(win, "messages.search-typing", lambda: typed("l"), moving=field)
+        flow(win, "messages.search-clear", lambda: key("Escape"), moving=field)
+        click(a, "messages-list-1")
+        time.sleep(0.5)
+        flow(win, "messages.scroll-fast", lambda: a.inspect.call("scroll", id="messages-thread", y=0, glide=250), scrolling=True)
+    finally:
+        a.stop()
+
+
+def main():
+    files()
+    messages()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()
