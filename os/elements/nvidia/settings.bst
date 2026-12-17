@@ -10,6 +10,9 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
+variables:
+  strip-binaries: ''
+
 config:
   install-commands:
   - install -Dm644 nvidia.conf "%{install-root}%{indep-libdir}/modprobe.d/50-rouge-nvidia.conf"
