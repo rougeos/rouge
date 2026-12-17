@@ -1,11 +1,11 @@
 ---
 id: T032
 title: Choose: should a typed key wait for the app before it is drawn
-status: queued
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:48Z
+updated: 2026-12-17T01:49Z
 parent: T023
 ---
 
@@ -35,3 +35,8 @@ Lean: 2
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Should a typed key wait for the app before it is drawn? (Q87)
 - 2026-12-17T01:48Z answered: Could text inputs have a controlled and non-controlled mode to choose that behavior depending on the situation? There are cases where we might want app logic to run sync so that it prevents some characters, but in the default case like a large textbox for a messaging app, we want to be as responsive as possible.
+- 2026-12-17T01:49Z done
+
+## Result
+
+The owner: two modes rather than one rule. Drawn at once by default; a field can opt into the app answering first. Recorded in D76 (refinement); the design note and the build are T049.

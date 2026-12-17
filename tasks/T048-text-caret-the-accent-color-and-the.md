@@ -5,7 +5,7 @@ status: queued
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:48Z
+updated: 2026-12-17T01:49Z
 parent: T030
 ---
 
@@ -18,3 +18,7 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - [ ] Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
 - [ ] Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T01:49Z the owner's second answer on T030: the caret appears at once on focus ("Are you sure macOS fades the first appear on focus? That's not what it looks like to me."). Measure the first appearance on focus again on recorded frames in the test VM and correct kit/docs/caret.md if the 250 ms fade was wrong; if ours fades in on focus today, remove that
