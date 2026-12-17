@@ -1298,6 +1298,7 @@ def t_graphics():
             if rc == 0:
                 break
             time.sleep(1)
+        krc, _ = v.run("pgrep -x kmscube")
         _, _, px = shot("kmscube")
         distinct = len(set(px[i:i + 3] for i in range(0, len(px), 3 * 7)))
         end = time.time() + 60
@@ -1310,7 +1311,8 @@ def t_graphics():
         kfps = re.findall(r"Rendered (\d+) frames in ([\d.]+) sec \(([\d.]+) fps\)", kout)
         fps["kmscube"] = float(kfps[-1][2]) if kfps else 0.0
         checks["kmscube"] = bool(kfps) and int(kfps[-1][0]) >= 30 and top(px, 1)[0][0] == "808080" and distinct > 1000
-        ev.append(f"--- kmscube: {distinct} colours in a sample of the screen, main colours {top(px)}\n{kout}")
+        ev.append(f"--- kmscube: {'running' if krc == 0 else 'NOT running'} when the screen was read; {distinct} colours "
+                  f"in a sample of the screen, main colours {top(px)}\n{kout}")
         v.run("rouge-test-graphics stop")
     except Exception:
         ev.append(traceback.format_exc())

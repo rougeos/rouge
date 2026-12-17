@@ -215,7 +215,7 @@ cmd_kmscube() {
   chvt "$VT"
   echo "kmscube on $card, $frames frames"
   timeout -k 5 120 "$B/kmscube" -D "$card" -c "$frames" -N < /dev/null 2>&1 | tee "$S/kmscube.log" \
-    | grep -vE '^  (client |display )?extensions:'
+    | grep --line-buffered -vE '^  (client |display )?extensions:'
   chvt 1
 }
 
