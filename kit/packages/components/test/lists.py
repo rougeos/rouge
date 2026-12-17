@@ -189,7 +189,7 @@ def judge(kind, frames, before, after, geo):
         slid = [(i, o) for i, o in enumerate(offsets) if all(abs(v - end) > 0.5 for v in o.values())]
         if slid:
             bad.append(("content moved", slid[:4], "ends at", end))
-    return not bad, {"frames": len(frames), "first_after": changed, "scrolling_after": moving, "scroll": scrolls[:1] + scrolls[-1:], "bad": bad[:5]}
+    return not bad, {"frames": len(frames), "first_after": changed, "scrolling_after": moving, "moved": len(set(scrolls)) > 1, "scroll": scrolls[:1] + scrolls[-1:], "bad": bad[:5]}
 
 
 def record(a, act, settle=0.6):
@@ -265,14 +265,22 @@ def main():
                 x, y = centre(a, KINDS[k]["viewport"])
 
                 def flick():
+                    # A move the window hears before every flick. TEMPORARY (T071): until the
+                    # renderer's pin keeps the pointer's place when the window loses focus, a
+                    # blurred window takes no scroll until the pointer moves; remove these two
+                    # moves with that pin (blur.py holds the fault itself). A move to where the
+                    # pointer already is sends nothing, so it goes a point aside first.
+                    pointer("move", int(x), int(y) + 1)
                     pointer("move", int(x), int(y))
                     pointer("swipe", 30, 6, 8)
                     time.sleep(0.12)
                     a.inspect.act(f"do-{op}")
                 fr = record(a, flick, settle=1.2)
                 ok, det = judge(k, fr, d0, d1, geos[k])
-                if not det["scrolling_after"]:
-                    # The flick had stopped (or never started) before the change: not the case asked.
+                if not det["moved"]:
+                    det["note"] = "the flick did not move the list"
+                elif not det["scrolling_after"]:
+                    # The flick had stopped before the change: not the case asked.
                     det["note"] = "not gliding at the change"
                 check(f"lists.{k}.{op}.glide", ok and det["scrolling_after"], det)
     finally:

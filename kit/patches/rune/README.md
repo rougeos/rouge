@@ -280,3 +280,49 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   renderer paints from the pointer's press only.
 - **Upstream**: a candidate to offer upstream.
 - **In the pin since** 2026-12-17 (`247f801a5`).
+
+### Scrolling: a list keeps its end in view
+
+- **What**: `El::keep_end_in_view`, an opt-in on a vertical scroll viewport, off by default. The
+  rule: a viewport that is at its end when its own height or its content's height changes during
+  layout is still at its end after that pass, in the frame drawn with the change, with no glide
+  and no slack; one that is not at its end keeps its offset, as before. "At its end" means at rest
+  and within a point of the end: a viewport that a hand is moving, that is gliding, coasting or
+  bouncing, or that the app scrolls in the same frame, is left alone. A flag in `ScrollEdges` and
+  a few lines in the frame's scroll step (`runtime/motion/tracks/scrolling.rs`, where the step
+  takes the viewport's new extent from layout). It is not a `ScrollSpec` field because that
+  struct is built by name in more than a thousand places across the renderer's crates.
+- **Why**: a following list (`followEnd`, the Messages thread) keeps its last row in view in the
+  same frame (D70) when the compose field under it grows or shrinks by a line or the window
+  changes height. The field grows inside the renderer on the keystroke's frame, before any app
+  commit, so the app cannot do it itself. `ScrollSpec::stick_bottom` keeps the end too, but holds
+  the room it gains and closes it on a spring, and follows growth by motion: with it, opening a
+  conversation drifted over four frames.
+- **Used by**: the backend's template lists with `follow_end` (`crates/backend-rune/src/template.rs`).
+- **Defaults**: no viewport sets it unless asked, so nothing else changes.
+- **Tests**: none in the renderer (type-checked only). Checked on drawn frames in the prototypes'
+  behaviour suite: `messages.end-in-view-as-field-grows`, `messages.end-in-view-as-field-shrinks`,
+  `messages.scrolled-up-rows-stay-as-field-changes`, `messages.end-in-view-as-window-resizes`.
+- **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016); until then nothing sets it.
+
+### Focus: a window that loses focus keeps the pointer's place
+
+- **What**: one commit (`4a46dd486`, on `8816a847e`). Losing focus still cancels presses, drags
+  and a key-held press, and still ends hover. It no longer clears the pointer's position: the
+  runtime keeps where the pointer rests (`PointerState::blurred_at`). The host's wheel, pinch and
+  rotation paths take that point (`RuntimeCore::gesture_point`), and refocusing with the pointer
+  still puts it back there. A real move or leave ends the rest. About thirty lines in
+  `runtime/frame/wakes.rs`, `runtime/input/capture.rs`, `runtime/input/pointer/cursor.rs` and
+  `input/host_events/wheel.rs`.
+- **Why**: before, a window that lost focus (another window took the keys, or a switch to another
+  app and back) dropped every scroll until the pointer moved, and a two-finger scroll moves no
+  pointer. macOS scrolls an inactive window under the pointer. Found as T071: the test session's
+  keyboard went after 500 s, and the lists check's flicks stopped moving its lists.
+- **Kept**: hover stays off in an inactive window until focus returns or the pointer moves, as
+  before (plain hover follows the position, so the rest is kept apart from it).
+- **Tests**: none in the renderer (its test binary is not built on our machines). Checked on
+  drawn frames in the framework: `blur.*` in the components' behaviour suite
+  (`packages/components/test/blur.py`). The two scroll checks fail without this patch and pass
+  with it; the held press is cancelled either way.
+- **Upstream**: a candidate to offer upstream.
+- **In the pin since** 2026-12-17: on the fork it is `e9b387047` (applied from the patch file, so its hash differs from the one above), the pinned commit.

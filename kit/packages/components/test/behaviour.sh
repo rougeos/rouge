@@ -23,4 +23,7 @@ timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + 
 [ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); }
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
 [ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,lists,* ]] && { timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); }
+# A window that loses focus with the pointer resting over it still scrolls, and cancels a held
+# press (T071). Last: it takes the session's keyboard away and gives it back.
+[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,blur,* ]] && { timeout 300 python3 packages/components/test/blur.py || failed=$((failed + $?)); }
 exit "$failed"

@@ -105,5 +105,19 @@ stop)
     exit 1
   fi
   ;;
-*) echo "usage: $0 start [SCALE] [RENDERER] | stop" >&2; exit 2 ;;
+blur)
+  # The seat's keyboard goes, so every window loses focus while the pointer stays where it is
+  # (as when another window takes the keys). `focus` brings it back. Between the two, the seat
+  # check knows the keyboard is away on purpose.
+  [ -f "$state/wtype.pid" ] && kill "$(cat "$state/wtype.pid")" 2>/dev/null || true
+  touch "$state/blurred"
+  sleep 0.3
+  ;;
+focus)
+  setsid wtype -s 4000000 >>"$state/wtype.log" 2>&1 </dev/null &
+  echo $! >"$state/wtype.pid"
+  rm -f "$state/blurred"
+  sleep 0.3
+  ;;
+*) echo "usage: $0 start [SCALE] [RENDERER] | stop | blur | focus" >&2; exit 2 ;;
 esac
