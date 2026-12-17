@@ -298,7 +298,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Time sync** | Servers from the image; works before sign-in (H7) | OS, M |
 | **Firmware, Secure Boot, TPM** | Firmware NVRAM and TPM | OS |
 | **OS update state and channel** | bootc deployments; channel is the deployment's image reference | OS |
-| **Swap, hibernation** | zram only. No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
+| **Swap, hibernation** | zram only. **Not built yet:** as of 2026-12-17 the image has no swap of any kind (no zram device, no swap on disk; checked on the lab desktop), task T085, open points Q162. No hibernation in v1: the image would hold every signed-in user's decrypted memory, and kernel lockdown under Secure Boot disables hibernation **(from memory, unverified for our config)**. **To re-examine under D119 (Q115):** moving from sleep to hibernation is the usual way to stop a sleeping laptop draining. | M |
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/cache/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
