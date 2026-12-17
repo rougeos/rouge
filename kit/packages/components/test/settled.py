@@ -72,12 +72,18 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "desktop"))
-        flow(win, "sidebar.expands", lambda: click(a, "sb-docs-disclosure"))
-        flow(win, "sidebar.collapses", lambda: click(a, "sb-docs-disclosure"))
+        # The pointer rests on the chevron first: it shows only while the pointer is over its row
+        # (the owner's hover exception), so the move draws it before the press that is measured.
+        x, y = centre(a, "sb-docs-disclosure")
+        pointer("move", int(x), int(y))
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        flow(win, "sidebar.expands", lambda: pointer("click"))
+        flow(win, "sidebar.collapses", lambda: pointer("click"))
         # Frame by frame: the rows after the group are at their final place in the first frame
         # that shows the change, both ways.
         for name in ("expands", "collapses"):
-            ok, d = landed(a, lambda: click(a, "sb-docs-disclosure"))
+            ok, d = landed(a, lambda: pointer("click"))
             check(f"landed.sidebar.{name}", ok, d)
     finally:
         a.stop()
