@@ -118,6 +118,7 @@ jobs:
         hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
                  printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
+        echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
         # The image job's peak use of disk is above what is free before the
         # cleanup, so the cleanup is needed; it runs while the caches are
         # restored and the build starts (task T084).
@@ -153,6 +154,18 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}
+    # Every freedesktop-sdk artifact this build used, which it would
+    # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
+    # about 3 minutes, on 2026-12-17; task T084). Saved once per
+    # freedesktop-sdk key; a stale entry is harmless (BuildStream's keys).
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: fdsdk-all-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}
+        restore-keys: fdsdk-all-${{ matrix.arch }}-
     - name: Import the cache
       if: env.OWN_CACHE == 'true'
       run: |
@@ -160,8 +173,10 @@ jobs:
         sudo -E os/tools/own-cache import own-cache-kernel
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
+        sudo -E os/tools/own-cache import fdsdk-all-cache
         echo "cache_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-${{ matrix.arch }}.txt
         echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
     - name: Cache coverage
@@ -171,7 +186,15 @@ jobs:
       id: build
       run: |
         t0=$(date +%s)
-        sudo -E $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
+        images="oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-}"
+        # Everything but the images themselves, one element at a time as
+        # buildstream.conf says (a kernel build takes all the memory there
+        # is); then the images, which are mostly disk and one processor
+        # each, composed side by side (task T084).
+        sudo -E $BST build --deps build $images rouge/seal-tools.bst
+        t1=$(date +%s)
+        sudo -E $BST --builders 4 build $images rouge/seal-tools.bst
+        echo "compose_seconds=$(( $(date +%s) - t1 ))" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
     # so some of its elements are built here from source (spec 08 section
@@ -234,6 +257,21 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}
+    - name: Export the freedesktop-sdk artifacts used
+      id: fdsdk-all-export
+      if: steps.build.outcome == 'success' && env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-all-cache.outputs.cache-hit != 'true'
+      run: |
+        t0=$(date +%s)
+        sudo find "$BST_CACHE/buildstream/artifacts/refs/freedesktop-sdk" -type f -printf '%f\n' | sort -u > /tmp/fdsdk-all-keys
+        sudo -E os/tools/own-cache export-keys fdsdk-all-cache /tmp/fdsdk-all-keys | tail -1 | tee -a out/cache-${{ matrix.arch }}.txt
+        sudo chown -R "$(id -u)" fdsdk-all-cache
+        echo "fdsdk_all_raw_bytes=$(du -sb fdsdk-all-cache | cut -f1) export_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-fdsdk-all
+      if: steps.fdsdk-all-export.outcome == 'success' && hashFiles('fdsdk-all-cache/buildstream/artifacts/refs/**') != ''
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}
     # A save that GitHub refuses (a full or read-only cache) does not fail
     # its step, and then every later run builds again: so each save is
     # checked, and a refused one shows as a warning and in cache-ARCH.txt.
@@ -249,9 +287,11 @@ jobs:
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY" fdsdk_cache | tee -a $f; fi
+        if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
         os/tools/gh-cache prune "fdsdk-$a-" 2
+        os/tools/gh-cache prune "fdsdk-all-$a-" 1
     - name: Record the cache's use
       if: always()
       continue-on-error: true
