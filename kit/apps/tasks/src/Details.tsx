@@ -1,10 +1,11 @@
-// The selected task: its title, its status (a mark and a word), why it is blocked, its fields
+// The selected task: its title, its status (a mark and a word), why it is blocked or that nobody
+// has it yet (waiting for its area's coordinator, D78), its fields
 // (owner, area, created, updated, and the task it is part of, a link that selects it), then its
 // body drawn from the Markdown. A file that cannot be read shows its name, what is wrong and its
 // text as it is. Opens scrolled to the top; a change to the same file keeps the place.
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
-import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
+import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint, userRound } from "@rouge-kit/icons";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { useCallback, useMemo } from "react";
 import { Choice, type Answerer } from "./Choice.tsx";
@@ -12,7 +13,7 @@ import { splitChoice } from "./choice.ts";
 import { dateSeconds } from "./parse.ts";
 import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./Markdown.tsx";
-import { BY_ID_SQL, DETAIL_SQL, type DetailRow } from "./store.ts";
+import { AREA_SQL, BY_ID_SQL, DETAIL_SQL, UNASSIGNED, type AreaRow, type DetailRow } from "./store.ts";
 import { strings } from "./strings.ts";
 import { markOf } from "./TaskList.tsx";
 
@@ -53,6 +54,8 @@ export function Details({ folder, file, now, offset, onSelect, onAnswer, testID 
   // keeps a row's object by the first table named and its id).
   const t = useLiveQuery<DetailRow>(DETAIL_SQL, [folder, file], ["task-detail", "tasks"])[0];
   const parent = useLiveQuery<{ id: number; file: string; title: string }>(BY_ID_SQL, [folder, t?.parent ?? ""], ["task-parent", "tasks"])[0];
+  // Its area from the folder's list (its name), if the list has it.
+  const area = useLiveQuery<AreaRow>(AREA_SQL, [folder, t?.area ?? ""], ["task-area", "areas"])[0];
   // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
   const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
   // A choice for the owner is drawn as a form, not as Markdown (Choice.tsx).
@@ -81,6 +84,8 @@ export function Details({ folder, file, now, offset, onSelect, onAnswer, testID 
   const extra = t.waiting ? [strings.waitingOnYou] : t.blocked ? [strings.blocked] : [];
   const status = strings.status[t.status ?? "queued"];
   const created = t.created ? dateSeconds(t.created) : null;
+  const areaName = area?.name ?? t.area ?? "";
+  const unassigned = t.status !== "done" && (t.owner ?? "").trim().toLowerCase() === UNASSIGNED;
   return (
     <Pane role="none" testID={testID}>
       <Head role="none">
@@ -96,13 +101,19 @@ export function Details({ folder, file, now, offset, onSelect, onAnswer, testID 
           <NoticeText>{`${strings.blocked}: ${t.blocked}`}</NoticeText>
         </Notice>
       ) : null}
+      {unassigned ? (
+        <Notice role="status" testID={`${testID}-unassigned`}>
+          <NoticeIcon role="none"><Icon icon={userRound} size={14} /></NoticeIcon>
+          <NoticeText>{strings.unassignedNotice(areaName)}</NoticeText>
+        </Notice>
+      ) : null}
       {split.choice ? (
         <Choice choice={split.choice} tid={t.tid ?? ""} raw={t.body ?? ""} done={t.status === "done"} now={now} offset={offset}
           onAnswer={onAnswer} testID={`${testID}-choice`} />
       ) : null}
       <Fields role="none">
         <Field role="none"><Label>{strings.owner}</Label><Value testID={`${testID}-owner`}>{t.owner ?? ""}</Value></Field>
-        <Field role="none"><Label>{strings.area}</Label><Value>{t.area ?? ""}</Value></Field>
+        <Field role="none"><Label>{strings.area}</Label><Value testID={`${testID}-area`}>{areaName}</Value></Field>
         <Field role="none"><Label>{strings.created}</Label><Value>{created != null ? fullDate(created) : ""}</Value></Field>
         <Field role="none"><Label>{strings.updated}</Label><Value testID={`${testID}-updated`}>{t.updated_at != null ? fullTime(t.updated_at, now, offset) : ""}</Value></Field>
         {t.parent ? (

@@ -6,11 +6,17 @@ owner: lab agent
 area: os
 created: 2026-12-14
 updated: 2026-12-14T17:45Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The image boots on the **physical** test machine and reaches the login screen *without* help, in a test that takes a few minutes, not an hour.
+
+## Choice
+
+May the test wipe the second disk of the test machine too, or only the first?
 
 ## Done when
 
@@ -30,3 +36,7 @@ lab/boot-test --image latest --timeout 300
 ```
 
 Notes from the [lab's guide](https://example.invalid/lab-guide): keep the test _short_, and know the way back before every step.
+
+## Log
+
+- 2026-12-14T17:45Z asked: May the test wipe the second disk of the test machine too, or only the first?

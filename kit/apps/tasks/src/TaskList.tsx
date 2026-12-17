@@ -141,9 +141,9 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, gro
       const when = r.updated_at != null ? ago(r.updated_at, now, offset) : "";
       const status = strings.status[r.status ?? "queued"];
       out.push({
-        key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area}`,
+        key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area_name ?? r.area}`,
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint: sel === "accent" ? "on" : mark,
-        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area ?? "", when),
+        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area_name ?? r.area ?? "", when),
         selected: on, onAccent: sel === "accent", sel, waiting: mark === "waiting",
       });
     }

@@ -36,7 +36,7 @@ const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now
 export const Main = entry("Tasks", () => (
   <view className="flex flex-col gap-3">
     <Window folder={FIXTURE} />
-    <Note className="w-[1100px]">{`It opens on the Inbox, since two tasks wait on the owner: the tasks waiting on the owner across areas, oldest question first. Try: the sidebar (All Tasks, or an area, with its open tasks counted); a row, or Up and Down in the list; the filter in the toolbar; the search, which matches titles, owners, ids and the text of each task. ${FAKE}`}</Note>
+    <Note className="w-[1100px]">{`It opens on the Inbox, since three tasks wait on the owner: the tasks waiting on the owner across areas, oldest question first. Try: the sidebar (All Tasks, or an area, with its open tasks counted); a row, or Up and Down in the list; the filter in the toolbar; the search, which matches titles, owners, ids and the text of each task. ${FAKE}`}</Note>
   </view>
 ), { ...SIZE, size: [1148, 760] });
 
@@ -60,6 +60,20 @@ export const Broken = entry("Tasks: a broken file", () => (
     <Note className="w-[1100px]">{`A file whose fields cannot be read (here a status the board does not know) is shown first in All Tasks, under Needs Attention, with its name and what is wrong, never hidden. ${FAKE}`}</Note>
   </view>
 ), { ...SIZE, size: [1148, 620] });
+
+export const Unassigned = entry("Tasks: a new task, unassigned", () => (
+  <view className="flex flex-col gap-3">
+    <Window folder={FIXTURE} initialView="area:kit" start="T013-sound-settings-panel.md" height={440} testID="tasks-unassigned" />
+    <Note className="w-[1100px]">{`A task nobody has been given yet (owner "unassigned", as New Task writes it): the details say it waits for its area's coordinator, named from the folder's list of areas; the coordinator's watch prints it, and assigning it removes the notice. ${FAKE}`}</Note>
+  </view>
+), { ...SIZE, size: [1148, 560] });
+
+export const Asking = entry("Tasks: an open question for the owner", () => (
+  <view className="flex flex-col gap-3">
+    <Window folder={FIXTURE} initialView="inbox" start="T012-boot-test-on-the-lab-machine.md" height={480} testID="tasks-question" />
+    <Note className="w-[1100px]">{`A question with no options, in the Inbox: the owner writes a reply and presses Send Reply, which runs tools/task answer in the app (here it says the canvas does not write). ${FAKE}`}</Note>
+  </view>
+), { ...SIZE, size: [1148, 600] });
 
 export const Choosing = entry("Tasks: a choice for the owner", () => (
   <view className="flex flex-col gap-3">

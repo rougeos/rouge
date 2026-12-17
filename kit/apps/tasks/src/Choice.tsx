@@ -1,5 +1,6 @@
-// A choice waiting on the owner, in the details pane (T036): the question, the options (the one the
-// orchestrator leans to marked "Recommended"), a written answer, and Send Answer. The answer is
+// A question waiting on the owner, in the details pane (T036, D78). A choice: the question, the
+// options (the one the agent leans to marked "Recommended"), a written answer or a note with the
+// option, and Send Answer. An open question (no options): the question, a reply, and Send Reply. The answer is
 // written by tools/task answer (one writer, one set of rules); nothing is drawn ahead of the file:
 // the controls stay disabled from the press until the watch brings the file's change in, and the
 // answer shown is always the one in the file. Once answered, the choice shows what was chosen and
@@ -53,6 +54,10 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
   const sending = sentFrom != null && sentFrom === raw;
   const form = !done && (answer == null || changingFrom === choice.answers.length);
   const label = (n: number, t: string) => (choice.lean === n ? `${t} ${strings.recommended}` : t);
+  const open = choice.options.length === 0;
+  const words = open
+    ? { heading: form ? strings.yourQuestion : strings.question, text: strings.reply, hint: strings.replyHint, send: strings.sendReply, change: strings.changeReply }
+    : { heading: form ? strings.yourChoice : strings.choice, text: strings.writtenAnswer, hint: strings.writtenAnswerHint, send: strings.sendAnswer, change: strings.changeAnswer };
 
   const send = () => {
     if (!onAnswer || sending) return;
@@ -72,20 +77,22 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
   };
 
   return (
-    <Box role="group" aria-label={form ? strings.yourChoice : strings.choice} testID={testID}>
-      <Heading role="heading">{form ? strings.yourChoice : strings.choice}</Heading>
+    <Box role="group" aria-label={words.heading} testID={testID}>
+      <Heading role="heading">{words.heading}</Heading>
       <Question testID={`${testID}-question`}>{choice.question}</Question>
       {form ? (
         <>
-          <RadioGroup
-            label={choice.question}
-            options={choice.options.map((o) => ({ value: String(o.n), label: label(o.n, o.text) }))}
-            value={pick}
-            onChange={setPick}
-            disabled={sending}
-            testID={`${testID}-options`}
-          />
-          <TextArea label={strings.writtenAnswer} placeholder={strings.writtenAnswerHint} value={text} onChange={setText}
+          {!open ? (
+            <RadioGroup
+              label={choice.question}
+              options={choice.options.map((o) => ({ value: String(o.n), label: label(o.n, o.text) }))}
+              value={pick}
+              onChange={setPick}
+              disabled={sending}
+              testID={`${testID}-options`}
+            />
+          ) : null}
+          <TextArea label={words.text} placeholder={words.hint} value={text} onChange={setText}
             minLines={2} maxLines={8} disabled={sending} testID={`${testID}-text`} />
           {error != null ? (
             <Problem role="status" testID={`${testID}-error`}>
@@ -95,7 +102,7 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
           ) : null}
           <Row role="none">
             <Button variant="primary" disabled={!onAnswer || sending || (pick == null && !text.trim())} onPress={send} testID={`${testID}-send`}>
-              {strings.sendAnswer}
+              {words.send}
             </Button>
             {answer != null ? (
               <Button disabled={sending} onPress={() => setChangingFrom(null)} testID={`${testID}-cancel`}>{strings.cancel}</Button>
@@ -104,7 +111,7 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
         </>
       ) : (
         <>
-          <Options role="list" testID={`${testID}-options`}>
+          {!open ? <Options role="list" testID={`${testID}-options`}>
             {choice.options.map((o) => {
               const on = answer?.option === o.n;
               return (
@@ -114,15 +121,18 @@ export function Choice({ choice, tid, raw, done, now, offset, onAnswer, testID }
                 </OptionRow>
               );
             })}
-          </Options>
-          {answer != null && answer.option == null ? <Written testID={`${testID}-written`}>{strings.wrote(answer.text)}</Written> : null}
-          {answer != null && answer.option != null && answer.text !== choice.options[answer.option - 1]?.text ? (
+          </Options> : null}
+          {answer != null && answer.option == null ? (
+            <Written testID={`${testID}-written`}>{open ? strings.replied(answer.text) : strings.wrote(answer.text)}</Written>
+          ) : null}
+          {answer?.note != null ? <Written testID={`${testID}-note`}>{strings.note(answer.note)}</Written> : null}
+          {answer != null && answer.option != null && answer.note == null && answer.text !== choice.options[answer.option - 1]?.text ? (
             <Written testID={`${testID}-written`}>{strings.answeredAs(answer.text)}</Written>
           ) : null}
           <Row role="none">
             <When testID={`${testID}-when`}>{answer != null ? strings.answeredAt(logTime(answer.at, now, offset)) : strings.notAnswered}</When>
             {!done ? (
-              <Button onPress={() => { setError(null); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{strings.changeAnswer}</Button>
+              <Button onPress={() => { setError(null); setPick(undefined); setText(""); setChangingFrom(choice.answers.length); }} testID={`${testID}-change`}>{words.change}</Button>
             ) : null}
           </Row>
         </>

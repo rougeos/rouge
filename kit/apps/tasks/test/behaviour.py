@@ -198,16 +198,18 @@ def fixture_checks(folder):
         # groups, the first selected; the sidebar's counts.
         sb = sidebar(a)
         rs = rows(a)
-        check("tasks.opens-on-inbox", [f.split("-")[0] for f, _, _ in rs] == ["T009", "T010"] and headers(a) == []
-              and waiting(a) == [f for f, _, _ in rs] and sb.get("inbox") == ("Inbox", "2", True)
-              and details_title(a) == "Choose: the accent color" and [f for f, _, s in rs if s] == [file_of(folder, "T009")], [rs, sb.get("inbox"), details_title(a)])
-        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "2"), ("all", None), ("area:os", "2"), ("area:kit", "7"),
+        check("tasks.opens-on-inbox", [f.split("-")[0] for f, _, _ in rs] == ["T012", "T009", "T010"] and headers(a) == []
+              and waiting(a) == [f for f, _, _ in rs] and sb.get("inbox") == ("Inbox", "3", True)
+              and details_title(a) == "Boot test on the lab machine" and [f for f, _, s in rs if s] == [file_of(folder, "T012")], [rs, sb.get("inbox"), details_title(a)])
+        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "3"), ("all", None), ("area:os", "2"), ("area:kit", "7"),
                                                                        ("area:apps", None), ("area:design", "2")]
               and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "OS", "Kit", "Apps", "Design"], sb)
         areas_header = [n.get("label") for n in walk(node(a, "tasks-sidebar")) if n.get("role") == "heading"]
         check("tasks.sidebar-areas-header", areas_header == ["Areas"], areas_header)
         # An area: its tasks in groups, no file that cannot be read.
         show(a, "area:os")
+        row5 = [n.get("label") for n in walk(node(a, f"tasks-list-{file_of(folder, 'T005')}")) if n.get("label")]
+        check("tasks.row-area-name", "build agent · OS" in row5, row5)
         check("tasks.area", [(f.split("-")[0], g) for f, g, _ in rows(a)] == [("T005", "in-progress"), ("T012", "queued")]
               and details_title(a) == "Fonts fetched at build time" and sidebar(a)["area:os"][2], [rows(a), details_title(a)])
         # All Tasks: every file, grouped; a task waiting on the owner in its status group, marked.
@@ -220,7 +222,7 @@ def fixture_checks(folder):
         order = [f.split("-")[0] for f, _, _ in rs]
         check("tasks.order-newest-first", order == ["T015", "T016", "T004", "T006", "T008", "T005", "T013", "T010", "T009", "T012", "T011", "T007",
                                                    "T014", "T002", "T003", "T001"], order)
-        check("tasks.waiting-marked-in-group", [f.split("-")[0] for f in waiting(a)] == ["T010", "T009"]
+        check("tasks.waiting-marked-in-group", [f.split("-")[0] for f in waiting(a)] == ["T010", "T009", "T012"]
               and all(g == "queued" for f, g, _ in rs if f in waiting(a)), waiting(a))
         # Another list selects its first task as drawn, below the file that needs attention, with
         # the list open at its top.
@@ -260,6 +262,13 @@ def fixture_checks(folder):
         click(a, f"tasks-list-{file_of(folder, 'T008')}")
         click(a, "tasks-details-parent")
         check("tasks.parent-link", details_title(a) == "Desktop shell prototype", details_title(a))
+        # A task nobody has been given: the notice names its area's coordinator, the area by name.
+        click(a, f"tasks-list-{file_of(folder, 'T013')}")
+        un = node(a, "tasks-details-unassigned").get("label") or [n.get("label") for n in walk(node(a, "tasks-details-unassigned")) if n.get("label")]
+        check("tasks.unassigned-notice", "Unassigned: waiting for the Kit coordinator" in (un if isinstance(un, list) else [un])
+              and node(a, "tasks-details-area").get("label") == "Kit", [un, node(a, "tasks-details-area").get("label")])
+        click(a, f"tasks-list-{file_of(folder, 'T008')}")
+        click(a, "tasks-details-parent")
         # The body: a checklist half done, a code block, a long log (the details open at the top).
         body = [n for n in walk(a.tree()) if (n.get("id") or "").startswith("tasks-details-body-")]
         checks = [n.get("label") for n in body if (n.get("label") or "").startswith(("Done:", "Not done:"))]
@@ -288,7 +297,7 @@ def fixture_checks(folder):
         check("tasks.filter-done", [g for g, _ in hs] == ["broken", "done"] and len(rows(a)) == 5, hs)
         click(a, "tasks-filter-queued")
         hs = headers(a)
-        check("tasks.filter-queued-keeps-waiting", [g for g, _ in hs] == ["broken", "queued"] and len(rows(a)) == 7 and len(waiting(a)) == 2, [hs, waiting(a)])
+        check("tasks.filter-queued-keeps-waiting", [g for g, _ in hs] == ["broken", "queued"] and len(rows(a)) == 7 and len(waiting(a)) == 3, [hs, waiting(a)])
         click(a, "tasks-filter-all")
         check("tasks.filter-all", len(rows(a)) == 16, len(rows(a)))
     finally:
@@ -299,7 +308,7 @@ def watch_checks(folder):
     """tools/task on the folder while the app is open: each change shows, frames stay whole."""
     a = open_app(folder, 1)
     try:
-        check("watch.opens-on-inbox", sidebar(a).get("inbox", (0, 0, False))[2] and len(rows(a)) == 2, [sidebar(a).get("inbox"), rows(a)])
+        check("watch.opens-on-inbox", sidebar(a).get("inbox", (0, 0, False))[2] and len(rows(a)) == 3, [sidebar(a).get("inbox"), rows(a)])
         show(a, "all")
         before = dict(headers(a))
         with Sampler(a, [f"tasks-list-group:{g}" for g in GROUPS]) as s:
@@ -354,11 +363,11 @@ def watch_checks(folder):
         step("log", ["log", tid, "a step that the details show"], "same", False, 7)
         step("block", ["block", tid, "waiting for a review"], "same", True, 8)
         step("block-on-owner", ["start", tid, "--owner", "the owner"], "same", True, 9)
-        check("watch.waiting-count", sidebar(a)["inbox"][1] == "3" and f in waiting(a), [sidebar(a)["inbox"], waiting(a)])
+        check("watch.waiting-count", sidebar(a)["inbox"][1] == "4" and f in waiting(a), [sidebar(a)["inbox"], waiting(a)])
         # done: the log line, then a Result section (heading and paragraph).
         step("done", ["done", tid, "It shows.", "--by", "orchestrator"], "done", False, 12)
         hs = dict(headers(a))
-        check("watch.done-counts", hs.get("done") == "Done, 5 tasks" and sidebar(a)["inbox"][1] == "2" and sidebar(a)["area:kit"][1] == "7",
+        check("watch.done-counts", hs.get("done") == "Done, 5 tasks" and sidebar(a)["inbox"][1] == "3" and sidebar(a)["area:kit"][1] == "7",
               [hs, sidebar(a)["inbox"], sidebar(a)["area:kit"]])
         check("watch.stays-selected", details_title(a) == "Watched task" and [r for r in rows(a) if r[2]] == [(f, "done", True)], [details_title(a), [r for r in rows(a) if r[2]]])
 
@@ -410,19 +419,31 @@ def watch_checks(folder):
 
         # The inbox follows a question and its answer: the question goes in last (the newest),
         # the answer takes it out; the selected task stays shown when it leaves the list.
-        show(a, "inbox")
+        # assign: the notice goes in the same frame as the owner changes (the notice and the
+        # owner's field are read from one drawn frame each time).
         q = file_of(folder, "T013")
+        click(a, f"tasks-list-{q}")
+        had = bool(node(a, "tasks-details-unassigned"))
+        with Sampler(a, ["tasks-details-unassigned", f"tasks-list-{q}"]) as s:
+            tool(folder, "assign", "T013", "--owner", "settings agent")
+            time.sleep(0.8)
+        samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+        gone_at = next((i for i, d in enumerate(samples) if not d.get("tasks-details-unassigned")), None)
+        back = gone_at is not None and any(d.get("tasks-details-unassigned") for d in samples[gone_at:])
+        check("watch.assign-clears-unassigned", had and gone_at is not None and not back and all(d.get(f"tasks-list-{q}") for d in samples)
+              and node(a, "tasks-details-owner").get("label") == "settings agent", {"had": had, "gone_at": gone_at, "back": back, "samples": len(samples)})
+        show(a, "inbox")
         with Sampler(a, [f"tasks-list-{q}", "tasks-list-group:broken"]) as s:
             tool(folder, "ask", "T013", "Is the volume step right?", "--option", "5%", "--option", "10%")
             time.sleep(0.8)
         rs = [r[0].split("-")[0] for r in rows(a)]
-        check("watch.ask-into-inbox", rs == ["T009", "T010", "T013"] and sidebar(a)["inbox"][1] == "3"
+        check("watch.ask-into-inbox", rs == ["T012", "T009", "T010", "T013"] and sidebar(a)["inbox"][1] == "4"
               and not any(d.get("tasks-list-group:broken") for _, d in s.samples if isinstance(d, dict)), [rs, sidebar(a)["inbox"]])
         click(a, f"tasks-list-{q}")
         tool(folder, "answer", "T013", "--option", "2")
         time.sleep(0.8)
         rs = [r[0].split("-")[0] for r in rows(a)]
-        check("watch.answer-out-of-inbox", rs == ["T009", "T010"] and sidebar(a)["inbox"][1] == "2"
+        check("watch.answer-out-of-inbox", rs == ["T012", "T009", "T010"] and sidebar(a)["inbox"][1] == "3"
               and details_title(a) == "Sound settings, written in halves", [rs, sidebar(a)["inbox"], details_title(a)])
     finally:
         a.stop()
@@ -479,7 +500,7 @@ def choice_checks(folder):
         answer([f"{C}-options-1"], "answer-option", "option 1: 13 pt", True)
         hs = dict(headers(a))
         chosen = [n.get("label") for n in walk(node(a, f"{C}-options")) if (n.get("label") or "").startswith("Chosen")]
-        check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and sidebar(a)["inbox"][1] == "1" and f not in waiting(a)
+        check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and sidebar(a)["inbox"][1] == "2" and f not in waiting(a)
               and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "design agent", [chosen, sidebar(a)["inbox"], hs])
         check_headers(a, folder, "after-answer")
         # Change Answer: the form again, a written answer this time; the history stays.
@@ -489,6 +510,54 @@ def choice_checks(folder):
         answer([], "answer-written", "wrote: Fourteen after all", False)
         w = node(a, f"{C}-written").get("label")
         check("choice.written-shown", w == "You wrote: Fourteen after all", w)
+        # A chosen option with a note: the option is checked, the note shown under it.
+        click(a, f"{C}-change")
+        click(a, f"{C}-options-2")
+        click(a, f"{C}-text")
+        typed("and try it at 2x")
+        answer([], "answer-with-note", "option 2: 14 pt, closer to current macOS; and try it at 2x", False)
+        chosen = [n.get("label") for n in walk(node(a, f"{C}-options")) if (n.get("label") or "").startswith("Chosen")]
+        check("choice.note-shown", chosen == ["Chosen: 14 pt, closer to current macOS"] and node(a, f"{C}-note").get("label") == "Note: and try it at 2x"
+              and not node(a, f"{C}-written"), [chosen, node(a, f"{C}-note").get("label")])
+
+        # An open question (no options): a reply only, Send Reply; the same rules as Send Answer.
+        q = file_of(folder, "T012")
+        qrow = f"tasks-list-{q}"
+        show(a, "inbox")
+        click(a, qrow)
+        for _ in range(100):
+            if node(a, f"{C}-send"):
+                break
+            time.sleep(0.02)
+        if not node(a, f"{C}-send"):
+            check("choice.open-question-shown", False, [details_title(a), [r for r in rows(a) if r[2]], [(n.get("id"), n.get("label")) for n in walk(node(a, "tasks-details"))][:20]])
+            return
+        radios = [n for n in walk(node(a, C)) if n.get("role") == "radio"]
+        send = node(a, f"{C}-send")
+        heads = [n.get("label") for n in walk(node(a, C)) if n.get("role") == "heading"]
+        check("choice.open-question-form", not radios and send.get("label") == "Send Reply" and "disabled" in (send.get("states") or [])
+              and heads == ["Your Question"] and (node(a, f"{C}-question").get("label") or "").startswith("May the test wipe"), [len(radios), send.get("label"), heads])
+        click(a, f"{C}-text")
+        typed("Only the first")
+        ids = [qrow, f"{C}-send", f"{C}-when", "tasks-details-blocked"]
+        with Sampler(a, ids) as s:
+            click(a, f"{C}-send")
+            time.sleep(1.2)
+        samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+        # Every frame: the form (with the row in the inbox and the task blocked) or the reply (the
+        # row gone from the inbox, not blocked), never one with the other.
+        bad = [d for d in samples if bool(d.get(f"{C}-when")) == bool(d.get(f"{C}-send"))
+               or (d.get(f"{C}-when") and (d.get(qrow) or d.get("tasks-details-blocked")))
+               or (d.get(f"{C}-send") and not (d.get(qrow) and d.get("tasks-details-blocked")))]
+        text = open(os.path.join(folder, q)).read()
+        head = text.split("\n---", 1)[0]
+        check("choice.open-question-reply", not bad and re.search(r"\n- \S+ wrote: Only the first\n", text) and "\nwaiting:" not in head
+              and "\nblocked:" not in head and "\nowner: lab agent\n" in head and text.rstrip().endswith("answered: Only the first"),
+              {"samples": len(samples), "bad": len(bad)})
+        r = node(a, f"{C}-written").get("label")
+        ch = node(a, f"{C}-change").get("label")
+        check("choice.open-question-replied", r == "You replied: Only the first" and ch == "Change Reply" and details_title(a) == "Boot test on the lab machine"
+              and sidebar(a)["inbox"][1] == "1", [r, ch, details_title(a), sidebar(a)["inbox"]])
     finally:
         a.stop()
 
@@ -511,6 +580,14 @@ def empty_checks(folder):
         time.sleep(0.8)
         rs = rows(a)
         check("empty.first-task-appears-selected", len(rs) == 1 and details_title(a) == "The first task" and rs[0][2], [rs, details_title(a)])
+        # A renamed area: its row in the sidebar, the task's row and its details follow.
+        row = f"tasks-list-{rs[0][0]}" if rs else ""
+        with open(os.path.join(folder, "areas.md"), "w") as fh:
+            fh.write("- kit: Kit; coordinator: kit coordinator\n- specs: The Specs; coordinator: kit coordinator\n")
+        time.sleep(0.8)
+        texts = [n.get("label") for n in walk(node(a, row)) if n.get("label")]
+        check("empty.area-renamed", "orchestrator · The Specs" in texts and sidebar(a)["area:specs"][0] == "The Specs"
+              and node(a, "tasks-details-area").get("label") == "The Specs", [texts, sidebar(a).get("area:specs"), node(a, "tasks-details-area").get("label")])
     finally:
         a.stop()
 

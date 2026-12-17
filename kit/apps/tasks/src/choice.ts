@@ -1,6 +1,7 @@
-// A choice for the owner in a task's body (T036): a `## Choice` section (the question, the options
-// as a numbered list counted from 1, an optional `Lean: N` line) and an `## Answer` section (one
-// dated line per answer, the last one counts). The same rules as tools/task, which writes both. The
+// A question for the owner in a task's body (T036, D78): a `## Choice` section (the question, the
+// options as a numbered list counted from 1, an optional `Lean: N` line; no options for an open
+// question) and an `## Answer` section (one dated line per answer, the last one counts). A task
+// may ask more than once: the sections hold the latest question, the log the earlier ones. The same rules as tools/task, which writes both. The
 // details pane draws them as a form, not as Markdown; a section that does not follow the rules is
 // left in the body and drawn as the text it is. No JSX: runs under plain Node for the unit tests.
 import { stampSeconds } from "./parse.ts";
@@ -17,10 +18,13 @@ export interface ChoiceAnswer {
   option: number | null;
   /** What the line says after `option N: ` or `wrote: `. */
   text: string;
+  /** The note written with a chosen option (`option N: <option>; <note>`), if any. */
+  note: string | null;
 }
 
 export interface Choice {
   question: string;
+  /** None for an open question, answered in writing. */
   options: ChoiceOption[];
   lean: number | null;
   answers: ChoiceAnswer[];
@@ -70,12 +74,14 @@ function readChoice(lines: readonly string[], s: Section): Omit<Choice, "answers
     } else if (options.length || lean != null) return null;
     else question.push(line.trim());
   }
-  if (!question.length || options.length < 2) return null;
+  // An open question has no options; a choice has two or more.
+  if (!question.length || options.length === 1) return null;
   if (lean != null && !options.some((o) => o.n === lean)) return null;
   return { question: question.join(" "), options, lean };
 }
 
-function readAnswers(lines: readonly string[], s: Section, count: number): ChoiceAnswer[] | null {
+function readAnswers(lines: readonly string[], s: Section, options: readonly ChoiceOption[]): ChoiceAnswer[] | null {
+  const count = options.length;
   const out: ChoiceAnswer[] = [];
   for (let i = s.start + 1; i < s.end; i++) {
     const line = lines[i]!;
@@ -85,7 +91,10 @@ function readAnswers(lines: readonly string[], s: Section, count: number): Choic
     if (!m || at == null) return null;
     const option = m[2] != null ? Number(m[2]) : null;
     if (option != null && (option < 1 || option > count)) return null;
-    out.push({ at, option, text: (m[3] ?? m[4])!.trim() });
+    const text = (m[3] ?? m[4])!.trim();
+    const picked = option != null ? options[option - 1]!.text : null;
+    const note = picked != null && text.startsWith(`${picked}; `) ? text.slice(picked.length + 2).trim() || null : null;
+    out.push({ at, option, text, note });
   }
   return out;
 }
@@ -99,7 +108,7 @@ export function splitChoice(body: string): { body: string; choice: Choice | null
   const a = secs.find((s) => s.title === "answer");
   if (!c) return { body, choice: null };
   const choice = readChoice(lines, c);
-  const answers = choice && (a ? readAnswers(lines, a, choice.options.length) : []);
+  const answers = choice && (a ? readAnswers(lines, a, choice.options) : []);
   if (!choice || !answers) return { body, choice: null };
   const drop = new Set<number>();
   for (const s of a ? [c, a] : [c]) for (let i = s.start; i < s.end; i++) drop.add(i);

@@ -90,7 +90,7 @@ function useTasks({ folder, initialView, start, initialSearch = "", initialFilte
   if (chosenView === undefined) setChosenView(view);
   const pattern = containsPattern(search);
   const q = listQuery(folder, view, filter, search, pattern);
-  const rows = useLiveQuery<ListRow>(q.sql, q.params, ["tasks"]);
+  const rows = useLiveQuery<ListRow>(q.sql, q.params, ["tasks", "areas"]);
   // Every file of the folder, so a task stays shown when it leaves the list (answered in the
   // inbox, or reached by its parent link from another list).
   const files = useLiveQuery<{ id: number; file: string; tid: string | null }>(

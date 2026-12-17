@@ -15,8 +15,8 @@ test("a choice and its answers come out of the body; the rest stays as written",
     options: [{ n: 1, text: "24 pt" }, { n: 2, text: "28 pt: the default" }],
     lean: 2,
     answers: [
-      { at: at("2026-12-17T09:12:00Z"), option: 2, text: "28 pt: the default" },
-      { at: at("2026-12-17T09:20:00Z"), option: null, text: "26 pt after all" },
+      { at: at("2026-12-17T09:12:00Z"), option: 2, text: "28 pt: the default", note: null },
+      { at: at("2026-12-17T09:20:00Z"), option: null, text: "26 pt after all", note: null },
     ],
   });
   assert.deepEqual(lastAnswer(choice), choice.answers[1]);
@@ -26,6 +26,8 @@ test("no choice, or one that breaks the rules: the body as it is, drawn as Markd
   const cases = [
     "## Goal\n\ng\n",
     "## Choice\n\nQ?\n\n1. only one\n",
+    "## Choice\n\nQ?\n\nLean: 1\n",
+    "## Choice\n\nQ?\n\n## Answer\n\n- 2026-12-17T09:12Z option 1: a\n",
     "## Choice\n\n1. a\n2. b\n",
     "## Choice\n\nQ?\n\n1. a\n3. b\n",
     "## Choice\n\nQ?\n\n1. a\n2. b\n\nLean: 3\n",
@@ -43,4 +45,13 @@ test("a choice with no answer yet; a heading inside a code block is not a sectio
   assert.equal(choice.lean, null);
   assert.deepEqual(choice.answers, []);
   assert.equal(lastAnswer(choice), null);
+});
+
+test("an open question (no options) is answered in writing; a chosen option may carry a note", () => {
+  const open = splitChoice("## Goal\n\ng\n\n## Choice\n\nWhich font mirror?\n\n## Answer\n\n- 2026-12-17T09:12Z wrote: the second one\n\n## Log\n\n- x\n");
+  assert.equal(open.body, "## Goal\n\ng\n\n## Log\n\n- x\n");
+  assert.deepEqual(open.choice, { question: "Which font mirror?", options: [], lean: null,
+    answers: [{ at: at("2026-12-17T09:12:00Z"), option: null, text: "the second one", note: null }] });
+  const noted = splitChoice("## Choice\n\nQ?\n\n1. a; b\n2. c\n\n## Answer\n\n- 2026-12-17T09:12Z option 1: a; b; and try it at 2x\n- 2026-12-17T09:13Z option 2: c\n");
+  assert.deepEqual(noted.choice.answers.map((a) => a.note), ["and try it at 2x", null]);
 });

@@ -123,7 +123,9 @@ export type View = "inbox" | "all" | `area:${string}`;
 
 const SEARCH = `(? = '' OR title LIKE ? ESCAPE '\\' OR owner LIKE ? ESCAPE '\\' OR tid LIKE ? ESCAPE '\\'
          OR body LIKE ? ESCAPE '\\' OR file LIKE ? ESCAPE '\\')`;
-const COLUMNS = "id, file, error, tid, title, status, owner, area, updated_at, blocked, waiting, grp, sort_at";
+// The area by its name from the folder's list, else its id.
+const COLUMNS = `id, file, error, tid, title, status, owner, area, updated_at, blocked, waiting, grp, sort_at,
+  COALESCE((SELECT name FROM areas a WHERE a.folder = tasks.folder AND a.aid = tasks.area), area) AS area_name`;
 
 /** The list's rows for a view of a folder, a status filter and a search, in display order.
  *  - inbox: the waiting tasks across areas, oldest question first, in no groups;
@@ -179,6 +181,8 @@ export interface ListRow {
   status: Status | null;
   owner: string | null;
   area: string | null;
+  /** The area's name from areas.md, else its id. */
+  area_name: string | null;
   updated_at: number | null;
   blocked: string | null;
   waiting: number;

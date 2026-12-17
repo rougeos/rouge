@@ -52,7 +52,7 @@ test("the fixture: groups in order, newest first, done by when it was finished",
   assert.deepEqual(groups(rows(db, "f")), [
     "broken:T015-notes-from-the-review.md",
     "in-progress:T016", "in-progress:T004", "in-progress:T006", "in-progress:T008", "in-progress:T005",
-    "queued:T013", "queued?:T010", "queued?:T009", "queued:T012", "queued:T011", "queued:T007",
+    "queued:T013", "queued?:T010", "queued?:T009", "queued?:T012", "queued:T011", "queued:T007",
     "done:T014", "done:T002", "done:T003", "done:T001",
   ]);
 });
@@ -68,8 +68,8 @@ test("filter by status (broken files always shown) and search by title, owner, i
   // A file that cannot be read is found by its name.
   assert.deepEqual(groups(rows(db, "f", "all", "review")), ["broken:T015-notes-from-the-review.md"]);
   assert.deepEqual(groups(rows(db, "f", "all", "scrolling agent")), ["in-progress:T004"]);
-  assert.deepEqual(groups(rows(db, "f", "all", "t012")), ["queued:T012"]);
-  assert.deepEqual(groups(rows(db, "f", "all", "bootc install")), ["queued:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "t012")), ["queued?:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "bootc install")), ["queued?:T012"]);
   assert.deepEqual(groups(rows(db, "f", "all", "100%")), []);
   assert.deepEqual(groups(rows(db, "f", "all", "zebra")), []);
 });
@@ -79,17 +79,17 @@ test("the inbox, the areas and their counts (D78)", () => {
   loadFiles(db, "f", FIXTURE_FILES);
   // The inbox: the tasks waiting on the owner across areas, oldest question first; T009 waits by
   // the form used before the `waiting` field.
-  assert.deepEqual(groups(rows(db, "f", "all", "", "inbox")), ["queued?:T009", "queued?:T010"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "inbox")), ["queued?:T012", "queued?:T009", "queued?:T010"]);
   assert.deepEqual(groups(rows(db, "f", "all", "text size", "inbox")), ["queued?:T010"]);
   assert.deepEqual(groups(rows(db, "f", "done", "", "inbox")), []);
   // The areas in the file's order, each with its open tasks (an area no task names has none; a
   // task in an area not listed, T015's "specs", is in All Tasks only).
   assert.deepEqual(areas(db, "f"), ["os=OS/2", "kit=Kit/7", "apps=Apps/0", "design=Design/2"]);
-  assert.deepEqual(groups(rows(db, "f", "all", "", "area:os")), ["in-progress:T005", "queued:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "area:os")), ["in-progress:T005", "queued?:T012"]);
   assert.deepEqual(groups(rows(db, "f", "all", "", "area:design")), ["queued?:T010", "queued?:T009"]);
   assert.deepEqual(groups(rows(db, "f", "done", "", "area:kit")), ["done:T014", "done:T002", "done:T003", "done:T001"]);
   // The list of areas is not a task: sixteen task files.
-  assert.deepEqual({ ...db.raw.all(COUNTS_SQL, ["f", "f"])[0] }, { waiting: 2, total: 16 });
+  assert.deepEqual({ ...db.raw.all(COUNTS_SQL, ["f", "f"])[0] }, { waiting: 3, total: 16 });
   // A changed list of areas replaces the folder's: an area kept keeps its row; one gone goes.
   const kit = db.raw.all(AREAS_SQL, ["f"]).find((a) => a.aid === "kit");
   applyChanges(db, "f", [{ file: "areas.md", text: "- kit: The Kit; coordinator: x\n- os: OS; coordinator: y\n" }]);
