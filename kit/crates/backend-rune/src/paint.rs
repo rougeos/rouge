@@ -166,7 +166,14 @@ pub fn press_shade(rest: kit_core::style::Color, pressed: kit_core::style::Color
     Some(kit_core::style::Color { r: sr, g: sg, b: sb, a: (alpha * 255.0).round() as u8 })
 }
 
-pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
+pub fn apply(e: El, s: &Style, dark: bool) -> El {
+    apply_border(e, s, dark, true)
+}
+
+/// [`apply`], with the border taking room in layout or not (`border_room`): a multi-line
+/// field's box draws its border over its edge, so the field inside spans the box (view.rs,
+/// `multiline_box`).
+pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     // Layout
     if let Some(w) = s.w {
         e = width(e, w)
@@ -291,7 +298,7 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     // A border takes room in layout, as a CSS border does (the core's styles mean what the
     // classes mean on the web): padding and content lie inside it. Rune's border alone draws
     // over the padding, which put a bordered field's text one border width too high.
-    if widest > 0.0 {
+    if widest > 0.0 && border_room {
         e = e.border_layout()
     }
     if s.bstyle == Some(BorderStyle::Dashed) && widest > 0.0 {

@@ -360,8 +360,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.id.is_some() {
         e = e.test_id(n.key.clone())
     }
-    e = paint::apply(e, &st, dark);
-    if let Some(r) = forced_ring {
+    // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
+    // takes the element's frame, paint and ring, the field inside it the padding and the text.
+    let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
+    match &boxed {
+        Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
+        None => e = paint::apply(e, &st, dark),
+    }
+    if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
@@ -371,7 +377,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         plan.enter = None;
         plan.exit = None;
     }
-    e = motion::apply(e, &plan, p.matched.is_some());
+    if boxed.is_some() {
+        // The box moves and appears as the element asks; the field inside it only follows the
+        // element's own curve for its paint.
+        e = motion::apply(e, &kit_core::motion::Plan { change: plan.change, ..Default::default() }, false);
+    } else {
+        e = motion::apply(e, &plan, p.matched.is_some());
+    }
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
@@ -627,7 +639,57 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if crate::scroll_bar::wraps(n) {
         e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
     }
+    if let Some((outer, _)) = boxed {
+        e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
+    }
     e
+}
+
+/// A multi-line field's style, split between its box and the field inside it. The box keeps
+/// the frame (size and its bounds, place, margins), the paint (fill, corners, border, shadow,
+/// opacity) and the interaction states; the field takes the padding, with the border's widths
+/// added since the box's border takes no room (`multiline_box`), and the box's least height, so
+/// that at its fewest lines the field fills the box: the field's bounds are the box's, as a
+/// single-line field's are.
+fn multiline_split(st: &Style) -> (Style, Style) {
+    let mut outer = st.clone();
+    let bw = st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4]);
+    let inner = Style {
+        pt: Some(st.pt.unwrap_or(0.0) + bw[0]),
+        pr: Some(st.pr.unwrap_or(0.0) + bw[1]),
+        pb: Some(st.pb.unwrap_or(0.0) + bw[2]),
+        pl: Some(st.pl.unwrap_or(0.0) + bw[3]),
+        min_h: st.min_h,
+        ..Style::default()
+    };
+    (outer.pt, outer.pr, outer.pb, outer.pl) = (None, None, None, None);
+    (outer, inner)
+}
+
+/// The box a multi-line field is drawn in: a scroll viewport as tall as the field's text,
+/// between its least and greatest heights, clipping the text to the box and scrolling it inside
+/// once the text is taller. The renderer keeps the caret's line in view in this viewport in the
+/// frame of each edit; a text input alone neither clips nor scrolls its lines.
+///
+/// The border is drawn over the box's edge without taking room (`paint::apply_border`), so the
+/// field inside spans the whole box and reports the box's bounds; the field's padding includes
+/// the border's width. The ring of `focus:` and `focus-visible:` shows while the field inside
+/// has focus.
+fn multiline_box(field: El, key: &str, st: &Style, forced_ring: Option<kit_core::style::Ring>, plan: &kit_core::motion::Plan, matched: bool, dark: bool) -> El {
+    let mut st = st.clone();
+    let focus_ring = st.focus.as_mut().and_then(|f| f.ring.take());
+    let visible_ring = st.focus_visible.as_mut().and_then(|f| f.ring.take());
+    let mut b = col().key(format!("{key}/box")).scroll(ScrollSpec::default());
+    b = paint::apply_border(b, &st, dark, false);
+    if let Some(r) = focus_ring {
+        b = b.focus_within_ring(r.0, r.1, paint::cv(&r.2, dark))
+    } else if let Some(r) = visible_ring {
+        b = b.focus_visible_within_ring(r.0, r.1, paint::cv(&r.2, dark))
+    }
+    if let Some(r) = forced_ring {
+        b = b.outline(r.0, r.1, paint::cv(&r.2, dark))
+    }
+    motion::apply(b, plan, matched).child(field)
 }
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
