@@ -141,7 +141,7 @@ class TaskToolTest(unittest.TestCase):
         self.assertNotIn("blocked:", text.split("\n---\n", 1)[0])
         self.assertIn("- [ ] First.\n- [x] Second.\n", text)
         r = self.fails("done", tid, "it is built")
-        self.assertIn("orchestrator", r.stderr)
+        self.assertIn("coordinator", r.stderr)
         self.assertIn("status: in-progress", self.read(path))
         self.ok("block", tid, "again")
         self.ok("done", tid, "Built in commit abc.", "--by", "orchestrator")
@@ -323,12 +323,13 @@ class TaskToolTest(unittest.TestCase):
         self.fails("choose", tid, "Again?", "--option", "a", "--option", "b")  # already has one
         text = self.read(path)
         f = dict(self.fields(text))
-        self.assertEqual((f["owner"], f["blocked"]), ("the owner", "waiting for the owner's choice"))
+        # the question goes to the owner's inbox; the task stays with whoever asked
+        self.assertEqual((f["owner"], f["blocked"], f["waiting"]), ("scrolling agent", "waiting for the owner's answer", "the owner"))
         body = text.split("\n---\n", 1)[1]
         # the Choice section sits after Goal and before Log; the Log keeps its lines
         self.assertIn("## Goal\n\nMake the bar sit inside the edge.\n\n## Choice\n\nHow tall is a sidebar row?\n\n"
                       "1. 24 pt\n2. 28 pt: the default until chosen\n3. 32 pt\n\nLean: 2\n\n## Log\n", body)
-        self.assertRegex(body, r"- \S+ built three heights\n- \S+ choice: How tall is a sidebar row\?\n$")
+        self.assertRegex(body, r"- \S+ built three heights\n- \S+ asked: How tall is a sidebar row\?\n$")
         self.ok("validate")
 
         self.fails("answer", tid)  # neither an option nor text
@@ -340,8 +341,9 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), f"{tid} answered")
         text = self.read(path)
         f = dict(self.fields(text))
-        self.assertEqual(f["owner"], "orchestrator")
+        self.assertEqual(f["owner"], "scrolling agent")  # back to whoever asked
         self.assertNotIn("blocked", f)
+        self.assertNotIn("waiting", f)
         self.assertEqual(f["status"], "queued")
         self.assertRegex(text, r"Lean: 2\n\n## Answer\n\n- \S+ option 2: 28 pt: the default until chosen\n\n## Log\n")
         self.assertRegex(text, r"- \S+ answered: option 2 \(28 pt: the default until chosen\)\n$")
@@ -352,10 +354,142 @@ class TaskToolTest(unittest.TestCase):
         answers = re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[1].split("## Log")[0], re.M)
         self.assertEqual(answers, ["option 2: 28 pt: the default until chosen", "option 3: 32 pt; and try it at 2x",
                                    "wrote: Keep 28 pt after all."])
-        self.assertTrue(text.rstrip().endswith("answered in writing"))
+        self.assertTrue(text.rstrip().endswith("answered: Keep 28 pt after all."))
         self.ok("validate")
         self.ok("done", tid, "--by", "orchestrator")
         self.fails("answer", tid, "--option", "1")  # a done task takes no answer
+
+    # ---- areas, coordinators, the inbox (D78)
+
+    def areas(self, extra=""):
+        os.makedirs(self.tasks, exist_ok=True)
+        with open(os.path.join(self.tasks, "areas.md"), "w") as f:
+            f.write("# Areas\n\nOne line per area.\n\n- os: OS; coordinator: os coordinator\n"
+                    "- kit: Kit; coordinator: kit coordinator\n- apps: Apps; coordinator: apps coordinator\n" + extra)
+
+    def test_areas_assign_and_done_by_coordinator(self):
+        self.areas()
+        r = self.fails("new", "Off the list", "--owner", "unassigned", "--area", "design", "--goal", "g")
+        self.assertIn("no area 'design' in areas.md", r.stderr)
+        r = self.ok("new", "A new task", "--owner", "unassigned", "--area", "apps", "--goal", "g")
+        tid, path = r.stdout.split()
+        self.ok("validate")  # areas.md itself is not a task
+        r = self.ok("assign", tid, "--owner", "board agent")
+        self.assertEqual(r.stdout.strip(), f"{tid} board agent")
+        text = self.read(path)
+        self.assertEqual(dict(self.fields(text))["owner"], "board agent")
+        self.assertRegex(text, r"## Log\n\n- \S+ assigned: board agent\n$")
+        self.ok("done", tid, "--by", "coordinator")
+        # a file whose area is not listed: every command still reads and writes it; validate says so
+        with open(os.path.join(self.tasks, "T009-old-area.md"), "w") as f:
+            f.write("---\nid: T009\ntitle: t\nstatus: queued\nowner: o\narea: design\ncreated: 2026-12-01\n"
+                    "updated: 2026-12-01T10:00Z\n---\n\n## Goal\n\ng\n")
+        self.ok("log", "9", "still works")
+        r = run(self.tasks, "validate")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("T009-old-area.md: area 'design' is not in areas.md", r.stdout)
+        # a malformed area line is a problem of areas.md
+        self.areas("- broken line\n")
+        r = run(self.tasks, "validate")
+        self.assertIn("areas.md: line 8 is not '- id: Name; coordinator: role'", r.stdout)
+
+    def test_open_question_inbox_and_the_old_form(self):
+        self.areas()
+        r = self.ok("new", "Name the shell", "--owner", "shell agent", "--area", "apps", "--goal", "g")
+        tid, path = r.stdout.split()
+        self.fails("ask", tid, "What is it called?", "--lean", "1")  # a lean with no options
+        r = self.ok("ask", tid, "What is the shell called?")
+        self.assertEqual(r.stdout.strip(), f"{tid} waiting")
+        text = self.read(path)
+        f = dict(self.fields(text))
+        self.assertEqual((f["owner"], f["waiting"], f["blocked"]), ("shell agent", "the owner", "waiting for the owner's answer"))
+        self.assertEqual([k for k, _ in self.fields(text)], ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting"])
+        self.assertIn("## Choice\n\nWhat is the shell called?\n\n## Log\n", text)
+        self.ok("validate")
+        # an old-style waiting task (blocked, owner the owner) is in the inbox too; a done one is not
+        with open(os.path.join(self.tasks, "T005-old-style.md"), "w") as fh:
+            fh.write("---\nid: T005\ntitle: Old style\nstatus: queued\nowner: the owner\narea: kit\ncreated: 2026-12-01\n"
+                     "updated: 2026-12-01T10:00Z\nblocked: waiting for the owner's choice\n---\n\n## Goal\n\ng\n\n"
+                     "## Log\n\n- 2026-12-01T10:00Z blocked: waiting for the owner's choice\n")
+        with open(os.path.join(self.tasks, "T006-done.md"), "w") as fh:
+            fh.write("---\nid: T006\ntitle: Done one\nstatus: done\nowner: the owner\narea: kit\ncreated: 2026-12-01\n"
+                     "updated: 2026-12-01T10:00Z\nblocked: x\n---\n\n## Goal\n\ng\n")
+        inbox = self.ok("list", "--waiting").stdout.splitlines()
+        self.assertEqual(len(inbox), 2)
+        self.assertTrue(inbox[0].startswith("T005  kit  2026-12-01T10:00Z  Old style: waiting for the owner's choice"), inbox)
+        self.assertTrue(inbox[1].startswith(f"{tid}  apps  ") and inbox[1].endswith("Name the shell: What is the shell called?"), inbox)
+        # an open question takes text only
+        self.fails("answer", tid, "--option", "1")
+        self.ok("answer", tid, "--text", "Harbor, for now")
+        text = self.read(path)
+        f = dict(self.fields(text))
+        self.assertNotIn("waiting", f)
+        self.assertNotIn("blocked", f)
+        self.assertEqual((f["owner"], f["status"]), ("shell agent", "queued"))
+        self.assertRegex(text, r"## Answer\n\n- \S+ wrote: Harbor, for now\n\n## Log\n")
+        self.assertRegex(text, r"- \S+ answered: Harbor, for now\n$")
+        self.ok("validate")
+        self.assertEqual([l.split()[0] for l in self.ok("list", "--waiting").stdout.splitlines()], ["T005"])
+        # `choose` is the same command as `ask`
+        r = self.ok("new", "Pick", "--owner", "o", "--area", "kit", "--goal", "g")
+        self.ok("choose", r.stdout.split()[0], "Which?", "--option", "a", "--option", "b")
+        self.assertIn("waiting: the owner", self.read(r.stdout.split()[1]))
+
+    def test_watch(self):
+        self.areas()
+        new = lambda title, area="kit", owner="unassigned": self.ok("new", title, "--owner", owner, "--area", area, "--goal", "g").stdout.split()
+        a, _ = new("First new one")
+        new("Another area", area="os")
+        b, _ = new("Being worked on", owner="components agent")
+        self.ok("ask", b, "Which one?", "--option", "x", "--option", "y")
+        self.fails("watch", "--area", "nope", "--once")
+        r = self.ok("watch", "--area", "kit", "--once")
+        self.assertEqual(r.stdout, f"{a} new First new one\n")  # a waiting task needs nobody yet
+        self.ok("answer", b, "--option", "2")
+        self.assertEqual(self.ok("watch", "--area", "kit", "--once").stdout, f"{a} new First new one\n{b} answered Being worked on\n")
+
+        # Kept running: a line each time a task newly needs its coordinator, never a repeat,
+        # never a stop on a half-written file or on a broken one.
+        with open(os.path.join(self.tasks, "T080-broken.md"), "w") as fh:
+            fh.write("no fields at all\n")
+        e = dict(os.environ)
+        e.pop("TASKS_DIR", None)
+        p = subprocess.Popen([sys.executable, TOOL, "--dir", self.tasks, "watch", "--area", "kit"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+        lines = []
+        reader = threading.Thread(target=lambda: [lines.append(l.rstrip("\n")) for l in p.stdout], daemon=True)
+        reader.start()
+
+        def wait_for(n, timeout=6):
+            end = time.time() + timeout
+            while len(lines) < n and time.time() < end:
+                time.sleep(0.05)
+            return list(lines)
+        try:
+            self.assertEqual(wait_for(2), [f"{a} new First new one", f"{b} answered Being worked on"])
+            self.ok("assign", a, "--owner", "kit agent")   # no longer needs the coordinator: no line
+            self.ok("log", b, "acted on the answer")        # acted on: no line
+            c, _ = new("Second new one")
+            self.assertEqual(wait_for(3)[2:], [f"{c} new Second new one"])
+            # a half-written file is skipped, then seen once whole
+            half = os.path.join(self.tasks, "T090-half.md")
+            whole = ("---\nid: T090\ntitle: Written in two goes\nstatus: queued\nowner: unassigned\narea: kit\n"
+                     "created: 2026-12-01\nupdated: 2026-12-01T10:00Z\n---\n\n## Goal\n\ng\n")
+            with open(half, "w") as fh:
+                fh.write(whole[:30])
+            time.sleep(1.5)
+            with open(half, "w") as fh:
+                fh.write(whole)
+            self.assertEqual(wait_for(4)[3:], ["T090 new Written in two goes"])
+            # the owner answers again: the task needs its coordinator anew
+            self.ok("answer", b, "--option", "1")
+            self.assertEqual(wait_for(5)[4:], [f"{b} answered Being worked on"])
+            time.sleep(1.5)
+            self.assertEqual(len(lines), 5, lines)  # nothing repeated
+            self.assertIsNone(p.poll())
+        finally:
+            p.terminate()
+            p.wait(5)
 
     def test_choice_validation_and_old_files(self):
         head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: the owner\narea: kit\ncreated: 2026-12-01\n" \
@@ -381,7 +515,7 @@ class TaskToolTest(unittest.TestCase):
         r = run(self.tasks, "validate")
         out = r.stdout
         self.assertEqual(r.returncode, 1)
-        for needle in ["T002-one-option.md: the choice has fewer than two options",
+        for needle in ["T002-one-option.md: the choice has one option",
                        "T003-bad-lean.md: 'Lean: 5' is not one of the options",
                        "T004-out-of-order.md: option 3 is out of order",
                        "T005-no-question.md: the choice has no question",

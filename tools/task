@@ -16,18 +16,25 @@ import select
 import subprocess
 import sys
 import tempfile
+import time
 
 try:
     import fcntl
 except ImportError:  # not on a POSIX system: fall back to exclusive creation only
     fcntl = None
 
-FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "parent"]
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
 SECTIONS = ["Goal", "Choice", "Answer", "Done when", "Log", "Result"]
 OWNER = "the owner"
-CHOICE_BLOCKED = "waiting for the owner's choice"
+UNASSIGNED = "unassigned"
+ASK_BLOCKED = "waiting for the owner's answer"
+AREAS_FILE = "areas.md"
+# One line per area in tasks/areas.md: "- os: OS; coordinator: os coordinator".
+AREA_LINE_RE = re.compile(r"^- ([a-z0-9][a-z0-9-]*): ([^;]+?); coordinator: (.+?)\s*$")
+AREA_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+DONE_BY = ("orchestrator", "coordinator")
 OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
 LEAN_RE = re.compile(r"^Lean: (\d+)$")
 ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
@@ -44,6 +51,45 @@ CHECK_RE = re.compile(r"^(\s*[-*] \[)([ xX])(\] )(.*)$")
 
 class TaskError(Exception):
     """An error shown to the user as one line, with a non-zero exit."""
+
+
+def read_areas(folder):
+    """The areas of tasks/areas.md as ({id: (name, coordinator)}, problems), or (None, [])
+    when the folder has no such file (then any area of the right form is accepted)."""
+    path = os.path.join(folder, AREAS_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return None, []
+    except (OSError, UnicodeDecodeError) as e:
+        return {}, [f"cannot be read: {e}"]
+    areas, problems = {}, []
+    fence = False
+    for i, line in enumerate(lines, 1):
+        if FENCE_RE.match(line):
+            fence = not fence
+            continue
+        if fence or not line.startswith("- "):
+            continue
+        m = AREA_LINE_RE.match(line)
+        if not m:
+            problems.append(f"line {i} is not '- id: Name; coordinator: role': {line!r}")
+        elif m.group(1) in areas:
+            problems.append(f"area '{m.group(1)}' appears twice")
+        else:
+            areas[m.group(1)] = (m.group(2).strip(), m.group(3).strip())
+    return areas, problems
+
+
+def is_waiting(t):
+    """Whether a task is in the owner's inbox: `waiting: the owner`, or (the form used before the
+    field existed) blocked with `owner: the owner`; never once done."""
+    if t.get("status") == "done":
+        return False
+    if t.get("waiting") == OWNER:
+        return True
+    return bool(t.get("blocked")) and (t.get("owner") or "").strip().lower() == OWNER
 
 
 # ---------------------------------------------------------------- time
@@ -382,8 +428,11 @@ def cmd_new(folder, args):
     title = one_line(args.title, "the title")
     owner = one_line(args.owner, "--owner")
     area = one_line(args.area, "--area")
-    if not re.match(r"^[a-z0-9][a-z0-9-]*$", area):
+    if not AREA_RE.match(area):
         raise TaskError(f"--area should be one short lowercase word, not {area!r}")
+    areas, _ = read_areas(folder)
+    if areas is not None and area not in areas:
+        raise TaskError(f"no area {area!r} in {AREAS_FILE} (there are: {', '.join(sorted(areas)) or 'none'})")
     parent = None
     if args.parent:
         parent = f"T{normalize_id(args.parent):03d}"
@@ -520,16 +569,17 @@ def cmd_check(folder, args):
 
 
 def cmd_done(folder, args):
-    if args.by != "orchestrator":
+    if args.by not in DONE_BY:
         raise TaskError(
-            "only the orchestrator marks a task done (AGENTS.md); log your result with "
-            "'tools/task log' and say so in your report. The orchestrator adds --by orchestrator"
+            "only a coordinator marks a task done (AGENTS.md); log your result with "
+            "'tools/task log' and say so in your report. The coordinator adds --by coordinator"
         )
     result = one_line(args.result, "the result") if args.result else None
 
     def change(t):
         t.set("status", "done")
         t.remove("blocked")
+        t.remove("waiting")
         t.append_to_section("Log", [log_line("done")])
         if result:
             t.append_to_section("Result", [result])
@@ -539,9 +589,10 @@ def cmd_done(folder, args):
 
 
 def read_choice(t):
-    """The task's choice as (question, {number: option text}, lean or None, problems), or None
-    when it has no '## Choice' section. The section is the question (one or more lines), then
-    the options as a numbered list counted from 1, then an optional 'Lean: N' line."""
+    """The task's question as (question, {number: option text}, lean or None, problems), or None
+    when it has no '## Choice' section. The section is the question (one or more lines), then,
+    for a choice, the options as a numbered list counted from 1 and an optional 'Lean: N' line.
+    With no options it is an open question, answered in writing."""
     lines, start, end = t.section("Choice")
     if start is None:
         return None
@@ -569,34 +620,49 @@ def read_choice(t):
             question.append(line.strip())
     if not question:
         problems.append("the choice has no question")
-    if len(options) < 2:
-        problems.append("the choice has fewer than two options")
+    if len(options) == 1:
+        problems.append("the choice has one option (give two or more, or none for an open question)")
     if lean is not None and lean not in options:
         problems.append(f"'Lean: {lean}' is not one of the options")
     return " ".join(question), options, lean, problems
 
 
-def cmd_choose(folder, args):
+def cmd_ask(folder, args):
     question = one_line(args.question, "the question")
     options = [one_line(o, "an --option") for o in (args.option or [])]
-    if len(options) < 2:
-        raise TaskError("a choice needs at least two --option")
+    if len(options) == 1:
+        raise TaskError("a choice needs at least two --option (or none, for an open question)")
     if args.lean is not None and not 1 <= args.lean <= len(options):
-        raise TaskError(f"--lean {args.lean} is not one of the options (1 to {len(options)})")
+        raise TaskError(f"--lean {args.lean} is not one of the options"
+                        + (f" (1 to {len(options)})" if options else " (there are none)"))
 
     def change(t):
         if t.get("status") == "done":
             raise TaskError(f"{t.get('id') or t.name} is done")
         if t.section("Choice")[1] is not None:
-            raise TaskError(f"{t.name}: already has a '## Choice' section")
-        content = [question, ""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
+            raise TaskError(f"{t.name}: already has a '## Choice' section (one question per task)")
+        content = [question]
+        if options:
+            content += [""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
         if args.lean is not None:
             content += ["", f"Lean: {args.lean}"]
         t.add_section("Choice", content)
-        t.set("owner", OWNER)
-        t.set("blocked", CHOICE_BLOCKED)
-        t.append_to_section("Log", [log_line(f"choice: {question}")])
-    update(folder, args.id, change)
+        t.set("waiting", OWNER)
+        t.set("blocked", ASK_BLOCKED)
+        t.append_to_section("Log", [log_line(f"asked: {question}")])
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} waiting")
+    return 0
+
+
+def cmd_assign(folder, args):
+    owner = one_line(args.owner, "--owner")
+
+    def change(t):
+        t.set("owner", owner)
+        t.append_to_section("Log", [log_line(f"assigned: {owner}")])
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} {owner}")
     return 0
 
 
@@ -616,24 +682,179 @@ def cmd_answer(folder, args):
             raise TaskError(f"{t.name}: {problems[0]}")
         stamp = now_stamp()
         if args.option is not None:
+            if not options:
+                raise TaskError(f"{t.name}: an open question takes --text, not --option")
             if args.option not in options:
                 raise TaskError(f"{t.name}: no option {args.option} (1 to {len(options)})")
             picked = options[args.option]
             line = f"- {stamp} option {args.option}: {picked}" + (f"; {text}" if text else "")
-            note = f"answered: option {args.option} ({picked})"
+            note = f"answered: option {args.option} ({picked})" + (f"; {text}" if text else "")
         else:
             line = f"- {stamp} wrote: {text}"
-            note = "answered in writing"
+            note = f"answered: {text}"
         t.append_to_section("Answer", [line])
+        # The answer goes back to whoever asked: `owner` and the status stay as they are.
+        t.remove("waiting")
         t.remove("blocked")
-        t.set("owner", "orchestrator")
         t.append_to_section("Log", [f"- {stamp} {note}"])
     t = update(folder, args.id, change)
     print(f"{t.get('id')} answered")
     return 0
 
 
+def last_log(t):
+    """(time, text) of the task's last log line, or ('', '')."""
+    lines, start, end = t.section("Log")
+    if start is not None:
+        for i in range(end - 1, start, -1):
+            m = re.match(r"^- (\S+) (.*?)\s*$", lines[i])
+            if m:
+                return m.group(1), m.group(2)
+    return "", ""
+
+
+def needs_coordinator(t):
+    """Why a task needs its area's coordinator, or None: 'new' when nobody has been given it
+    (owner unassigned), 'answered' when the owner answered and nobody has acted since (the
+    answer is the last log line)."""
+    if t.get("status") == "done":
+        return None
+    if (t.get("owner") or "").strip().lower() == UNASSIGNED:
+        return "new"
+    if last_log(t)[1].startswith("answered:"):
+        return "answered"
+    return None
+
+
+def scan_needs(folder, area, cache):
+    """The area's tasks that need their coordinator, as {id: (why, mark, title)}; the mark
+    changes each time a task needs the coordinator anew (a second answer). `cache` maps a file
+    name to (its stat, the task read from it) and is kept up to date: a file is read again only
+    when its size or time changed, and one that cannot be read (caught while being written, or
+    broken) keeps what was read of it before. Returns (needs, ok); ok is False when a file could
+    not be read, so the caller looks again soon."""
+    ok = True
+    seen = set()
+    for _, name in task_files(folder):
+        seen.add(name)
+        path = os.path.join(folder, name)
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            continue
+        key = (st.st_mtime_ns, st.st_size, st.st_ino)
+        old = cache.get(name)
+        if old and old[0] == key:
+            continue
+        try:
+            cache[name] = (key, read_task(path))
+        except (TaskError, OSError):
+            # Read again a second later; a file still unreadable then, and unchanged, is broken
+            # (validate says why) and is not read again until it changes.
+            before = old[1] if old else None
+            if old and len(old) == 3 and old[2] == key:
+                cache[name] = (key, before)
+            else:
+                ok = False
+                cache[name] = (None, before, key)
+    for name in list(cache):
+        if name not in seen:
+            del cache[name]
+    needs = {}
+    for name, entry in cache.items():
+        t = entry[1]
+        if t is None or t.get("area") != area:
+            continue
+        why = needs_coordinator(t)
+        if why:
+            mark = f"answered {last_log(t)[0]}" if why == "answered" else "new"
+            needs[t.get("id") or name] = (why, mark, t.get("title") or "")
+    return needs, ok
+
+
+def cmd_watch(folder, args):
+    area = args.area
+    areas, _ = read_areas(folder)
+    if areas is not None and area not in areas:
+        raise TaskError(f"no area {area!r} in {AREAS_FILE} (there are: {', '.join(sorted(areas)) or 'none'})")
+    cache, shown = {}, {}
+
+    def report():
+        needs, ok = scan_needs(folder, area, cache)
+        for tid in sorted(needs, key=lambda x: (len(x), x)):
+            why, mark, title = needs[tid]
+            if shown.get(tid) != mark:
+                print(f"{tid} {why} {title}", flush=True)
+        shown.clear()
+        shown.update({tid: v[1] for tid, v in needs.items()})
+        return ok
+
+    def folder_key():
+        # The folder, and each file that could not be read: a file being written in place (by
+        # an editor) does not change the folder, so a broken one is watched by itself.
+        out = []
+        for path in [folder] + [os.path.join(folder, n) for n, e in cache.items() if e[1] is None or len(e) == 3]:
+            try:
+                st = os.stat(path)
+                out.append((st.st_mtime_ns, st.st_size, st.st_ino))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    ok = report()
+    key = folder_key()
+    if args.once:
+        return 0
+    # tools/task and most editors write a new file and rename it into place, which changes the
+    # folder. So, while all is quiet, one stat of the folder a second (and of any file that
+    # could not be read); a file caught half written is read again a second later.
+    try:
+        while True:
+            time.sleep(1.0)
+            now = folder_key()
+            if now != key or not ok:
+                try:
+                    ok = report()
+                except Exception:  # noqa: BLE001 - a watch outlives a bad moment
+                    ok = False
+                key = folder_key()
+    except KeyboardInterrupt:
+        return 0
+
+
+def waiting_since(t):
+    """When a waiting task was put in the inbox: its last 'asked:' (or, in the form used before
+    'ask', 'blocked:') log line, else its last update."""
+    lines, start, end = t.section("Log")
+    if start is not None:
+        for i in range(end - 1, start, -1):
+            m = re.match(r"^- (\S+) (asked|blocked):", lines[i])
+            if m:
+                return m.group(1)
+    return t.get("updated") or ""
+
+
+def cmd_inbox(folder):
+    rows = []
+    for _, name in task_files(folder):
+        try:
+            t = read_task(os.path.join(folder, name))
+        except TaskError:
+            continue
+        if not is_waiting(t):
+            continue
+        choice = read_choice(t)
+        ask = choice[0] if choice and not choice[3] else (t.get("blocked") or "")
+        rows.append((waiting_since(t), t.get("id") or "?", t.get("area") or "", t.get("title") or "", ask))
+    rows.sort()
+    for since, tid, area, title, ask in rows:
+        print(f"{tid}  {area}  {since}  {title}" + (f": {ask}" if ask else ""))
+    return 0
+
+
 def cmd_list(folder, args):
+    if args.waiting:
+        return cmd_inbox(folder)
     rows = []
     for _, name in task_files(folder):
         path = os.path.join(folder, name)
@@ -666,7 +887,7 @@ def cmd_show(folder, args):
     return 0
 
 
-def validate_task(folder, name, ids):
+def validate_task(folder, name, ids, areas=None):
     """Problems with one file, as strings."""
     path = os.path.join(folder, name)
     try:
@@ -683,7 +904,7 @@ def validate_task(folder, name, ids):
             problems.append(f"missing field '{key}'")
         elif not v:
             problems.append(f"field '{key}' is empty")
-    for key in ("blocked", "parent"):
+    for key in ("blocked", "waiting", "parent"):
         if t.get(key) == "":
             problems.append(f"field '{key}' is empty (remove it instead)")
     known = [k for k, _, _ in t.field_lines if k in FIELDS]
@@ -707,8 +928,13 @@ def validate_task(folder, name, ids):
     elif created and updated and DATE_RE.match(created) and updated[:10] < created:
         problems.append("updated is earlier than created")
     area = t.get("area")
-    if area and not re.match(r"^[a-z0-9][a-z0-9-]*$", area):
+    if area and not AREA_RE.match(area):
         problems.append(f"area {area!r} is not one short lowercase word")
+    elif area and areas is not None and area not in areas:
+        problems.append(f"area {area!r} is not in {AREAS_FILE}")
+    waiting = t.get("waiting")
+    if waiting is not None and waiting != OWNER:
+        problems.append(f"waiting {waiting!r} is not '{OWNER}'")
     parent = t.get("parent")
     if parent:
         if not ID_RE.match(parent):
@@ -762,8 +988,12 @@ def cmd_validate(folder, args):
     ids = {n for n, _ in task_files(folder)}
     numbers = {}
     bad = 0
+    areas, area_problems = read_areas(folder)
+    for p in area_problems:
+        print(f"{AREAS_FILE}: {p}")
+    bad += bool(area_problems)
     for name in names:
-        if name.startswith(".") or not name.endswith(".md") or name == "README.md":
+        if name.startswith(".") or not name.endswith(".md") or name in ("README.md", AREAS_FILE):
             continue
         problems = []
         m = NAME_RE.match(name)
@@ -771,7 +1001,7 @@ def cmd_validate(folder, args):
             problems.append("the name is not T<number>-<slug>.md")
         else:
             numbers.setdefault(int(m.group(1)), []).append(name)
-            problems += validate_task(folder, name, ids)
+            problems += validate_task(folder, name, ids, areas)
         for p in problems:
             print(f"{name}: {p}")
         bad += bool(problems)
@@ -824,24 +1054,34 @@ def main(argv=None):
     s.add_argument("item", type=int)
     s.add_argument("--uncheck", action="store_true", help="untick it instead")
 
-    s = sub.add_parser("done", help="status done, clears blocked, writes Result (orchestrator only)")
+    s = sub.add_parser("done", help="status done, clears blocked, writes Result (a coordinator only)")
     s.add_argument("id")
     s.add_argument("result", nargs="?")
     s.add_argument("--by", default="")
 
-    s = sub.add_parser("choose", help="write a choice for the owner; blocks the task on it")
-    s.add_argument("id")
-    s.add_argument("question")
-    s.add_argument("--option", action="append", metavar="TEXT", help="an option (repeat, at least two)")
-    s.add_argument("--lean", type=int, metavar="N", help="the option the orchestrator leans to")
+    for name in ("ask", "choose"):
+        s = sub.add_parser(name, help="ask the owner: a question, or a choice with --option; puts the task in the inbox")
+        s.add_argument("id")
+        s.add_argument("question")
+        s.add_argument("--option", action="append", metavar="TEXT", help="an option (repeat, at least two; none for an open question)")
+        s.add_argument("--lean", type=int, metavar="N", help="the option the coordinator leans to")
 
-    s = sub.add_parser("answer", help="record the owner's answer; unblocks, hands back to the orchestrator")
+    s = sub.add_parser("answer", help="record the owner's answer; out of the inbox, back to whoever asked")
     s.add_argument("id")
     s.add_argument("--option", type=int, metavar="N", help="the option chosen, counted from 1")
     s.add_argument("--text", help="a written answer, or a note with --option")
 
+    s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
+    s.add_argument("id")
+    s.add_argument("--owner", required=True)
+
+    s = sub.add_parser("watch", help="print the area's tasks that need its coordinator, as they come")
+    s.add_argument("--area", required=True)
+    s.add_argument("--once", action="store_true", help="print the current ones and exit")
+
     s = sub.add_parser("list", help="list the tasks")
     s.add_argument("--status", choices=STATUSES)
+    s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first")
 
     s = sub.add_parser("path", help="print the folder, or a task's file")
     s.add_argument("id", nargs="?")
@@ -856,7 +1096,7 @@ def main(argv=None):
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
-        "choose": cmd_choose, "answer": cmd_answer,
+        "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
     }
     try:
         folder = tasks_dir(args.dir)
