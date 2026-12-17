@@ -136,3 +136,7 @@ What the reference app does, read from its source: the sender's own message sits
 
 The second sentence is not a decision: an accent chosen per app is recorded as an open question (Q95). The accent was already to be configurable (first choices, above).
 
+## Refinement, 2026-12-16: the selection in sidebars and tables stays a neutral fill, for now
+
+Asked to choose between a neutral fill whether or not the list has the keyboard focus, and the macOS way (the accent while the list has the focus, a gray otherwise) (T027), the owner: "Let's do neutral for now. But we'll do work on colors later anyway, so that might change then." The neutral fill was already the default. The macOS variant stays in the code, switchable, until the color work.
+
