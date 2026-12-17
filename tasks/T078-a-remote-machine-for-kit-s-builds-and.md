@@ -5,7 +5,7 @@ status: in-progress
 owner: infrastructure agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:49Z
+updated: 2026-12-17T21:52Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner has provided a second machine, reached with their remote tool, for rem
 - 2026-12-17T21:44Z kit/tests/tools/remote works end to end (branch kit/t078). Measured on the machine, 6 cargo jobs: the native module cold (empty target, cargo home empty) 2m23s, largest process 5.9 GB, container peak 7.2 GB, target 1.7 GB, cargo home 0.8 GB; warm after touching kit-core 31 s. Hosted arm64 runner: 6m16s cold.
 - 2026-12-17T21:49Z The owner raised the remote Linux VM's memory cap to 32 GB (2026-12-17); its restart killed my behaviour run 20261217-214414-77a4 midway (114 PASS so far, not a failure of the tool). 'wait' reported it lost and returned, as intended; a docker that does not answer now reads 'unknown' (keep waiting) instead of 'lost'. Rerunning. Host memory just after: 49% free, swap 9.2 of 10 GB used, 14 GB in the compressor (the other VM's pages).
 - 2026-12-17T21:49Z coordinator: read on the machine after the owner raised the Linux VM's memory cap (2026-12-17): 32 GB, 18 CPUs, 71 GB of disk free, host memory 48% free. The owner confirms the other virtual machine there is the macOS test VM, so it stays up and the two share the host: kit's containers are sized for the host with that VM running.
+- 2026-12-17T21:52Z Laptop's build machine (rouge-de-ts, through build/locks/heavy, HEAVY_NO_CACHE=1, 3 cargo jobs, nice, a fresh target folder, crates already downloaded): native module cold 5m14s, largest process 5.35 GB. Remote: 2m23s cold with downloads, 6 jobs.
