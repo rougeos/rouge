@@ -62,6 +62,10 @@ Asked whether icons should be fitted to whole pixels on a 1x display, the owner 
 
 What it means: on a display at scale 1, an icon's stems and edges land on whole pixels, so ours are crisper there than macOS draws its own. How it is done (fitted drawings for the small sizes, or fitting when the icon is drawn) is not decided; it is task T041's first step, with a compare entry in the canvas before anything becomes the default. Displays at scale 2 and above are not changed.
 
+## Refinement, 2026-12-16: the three redrawn filled twins are taken
+
+Three of the first filled twins were judged weak and redrawn: calendar, share and copy. Shown the first versions beside the redraws in the canvas, the owner chose, in the task board's app (T031): "All three redraws: calendar, share and copy". The orchestrator had recommended the calendar redraw only. The work is T043.
+
 ## Supersedes and superseded by
 
 Answers Q81. Completes the icon item of D62.
