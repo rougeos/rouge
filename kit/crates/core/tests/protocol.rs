@@ -113,6 +113,7 @@ fn decodes_requests() {
     };
     assert_eq!(mode(r#"{"op":"scrolling","mode":"system-glide"}"#), ScrollingMode::SystemGlide);
     assert_eq!(mode(r#"{"op":"scrolling","mode":"own"}"#), ScrollingMode::Own);
+    assert_eq!(mode(r#"{"op":"scrolling","mode":"mac-list"}"#), ScrollingMode::MacList);
     assert_eq!(mode(r#"{"op":"scrolling","platform":true}"#), ScrollingMode::Platform);
     assert_eq!(mode(r#"{"op":"scrolling"}"#), ScrollingMode::Own);
     assert!(Request::decode(r#"{"op":"scrolling","mode":"fast"}"#).is_err());

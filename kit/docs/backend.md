@@ -313,7 +313,10 @@ kit/README.md for what a macOS build needs.
 The framework's own touch and trackpad scrolling is the same on every platform and follows
 classic macOS (D63). That covers the stretch past an end, the return to it, and the momentum
 after the fingers lift. The core names it `ScrollPhysics::Classic`, the default.
-`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison. The
+`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison, and
+`KIT_SCROLL_PHYSICS=mac-list` (`ScrollPhysics::MacList`) a candidate: how a native macOS list
+draws a trackpad flick, a pull past an end and its return (docs/scrolling.md, "As a native Mac
+list"; also the scrolling mode `mac-list`, list D of the canvas's "Scrolling: compare"). The
 backend maps the setting onto the renderer's `ScrollPhysics`, a patch we carry
 (`patches/rune/README.md`).
 

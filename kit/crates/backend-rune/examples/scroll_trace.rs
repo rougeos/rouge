@@ -16,11 +16,15 @@
 
 use rune::{Cx, El, Env, GesturePhase, Runtime, ScrollSpec, WheelEvent, col, el};
 
-const VIEW: (f32, f32) = (500.0, 600.0);
+/// The list's size: 500 x 600 points, or `SCROLL_VIEW_H` points tall.
+fn view_size() -> (f32, f32) {
+    static H: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    (500.0, *H.get_or_init(|| std::env::var("SCROLL_VIEW_H").ok().and_then(|v| v.parse().ok()).unwrap_or(600.0)))
+}
 
 fn view(_: &(), _: &mut Cx<()>) -> El {
-    col().size(VIEW.0, VIEW.1).child(
-        col().key("list").size(VIEW.0, VIEW.1).scroll(ScrollSpec { stick_bottom: false }).child(el().w_full().h(28.0 * 1000.0)),
+    col().size(view_size().0, view_size().1).child(
+        col().key("list").size(view_size().0, view_size().1).scroll(ScrollSpec { stick_bottom: false }).child(el().w_full().h(28.0 * 1000.0)),
     )
 }
 
@@ -32,12 +36,13 @@ fn main() {
     let start = g["start"].as_f64().unwrap_or(0.0);
     let events = g["events"].as_array().expect("events");
 
-    // SCROLL_PHYSICS=classic (ours, the default)|appkit (WebKit's model)|rune, then optional
-    // overrides of single values.
-    let classic = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune"));
+    // SCROLL_PHYSICS=classic (ours, the default)|appkit (WebKit's model)|rune|mac-list (a native
+    // macOS list's), then optional overrides of single values.
+    let classic = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune") | Ok("mac-list"));
     let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
         Ok("appkit") => rune::ScrollPhysics::APPKIT,
         Ok("rune") => rune::ScrollPhysics::RUNE,
+        Ok("mac-list") => rune::ScrollPhysics::APPKIT_NATIVE,
         _ => kit_backend_rune::classic_scroll_physics(),
     };
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
@@ -53,14 +58,14 @@ fn main() {
     p.system_momentum = system_glide;
     rune::set_scroll_physics(p);
 
-    let mut rt = Runtime::new((), view, VIEW, Env::new(true, 2.0));
+    let mut rt = Runtime::new((), view, view_size(), Env::new(true, 2.0));
     rt.set_trackpad_momentum(true);
     if classic {
         rt.set_wheel_line(Some(kit_backend_rune::classic_wheel_line()));
         rt.set_wheel_glide(false);
     }
     rt.frame(0.0);
-    rt.pointer_move(VIEW.0 / 2.0, VIEW.1 / 2.0);
+    rt.pointer_move(view_size().0 / 2.0, view_size().1 / 2.0);
     // The runtime's clock when the trace starts.
     let mut clock0 = 0.0;
     if start > 0.0 {
@@ -87,7 +92,7 @@ fn main() {
             if e["line"].as_bool() == Some(true) {
                 // A wheel notch: lines, made points as the window does (its line size).
                 let line = rt.wheel_line().unwrap_or(40.0);
-                let mut w = WheelEvent::new(dx * line, dy * line).at(VIEW.0 / 2.0, VIEW.1 / 2.0);
+                let mut w = WheelEvent::new(dx * line, dy * line).at(view_size().0 / 2.0, view_size().1 / 2.0);
                 w.notch = true;
                 w.ticks = Some(dy);
                 w.ticks_x = Some(dx);
@@ -110,7 +115,7 @@ fn main() {
                 // otherwise be the frames they were fed at.
                 let at = clock0 + lead + e["t"].as_f64().unwrap_or(0.0);
                 rt.wheel_event(
-                    WheelEvent::new(dx, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true).momentum(true).time(Some(at)),
+                    WheelEvent::new(dx, dy).at(view_size().0 / 2.0, view_size().1 / 2.0).phase(phase).precise(true).momentum(true).time(Some(at)),
                 );
                 continue;
             }
@@ -119,7 +124,7 @@ fn main() {
                 4 | 8 => GesturePhase::Ended,
                 _ => GesturePhase::Moved,
             };
-            rt.wheel_event(WheelEvent::new(dx, dy).at(VIEW.0 / 2.0, VIEW.1 / 2.0).phase(phase).precise(true));
+            rt.wheel_event(WheelEvent::new(dx, dy).at(view_size().0 / 2.0, view_size().1 / 2.0).phase(phase).precise(true));
         }
         rt.frame(dt);
         samples.push([t, offset(&rt)]);

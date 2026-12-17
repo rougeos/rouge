@@ -417,7 +417,7 @@ pub enum Request {
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// Measurements: whose trackpad scrolling the window uses from now on, to compare them under
-    /// the same hands: `{"op":"scrolling","mode":"own"|"system-glide"|"platform"}` (or the
+    /// the same hands: `{"op":"scrolling","mode":"own"|"system-glide"|"platform"|"mac-list"}` (or the
     /// older `"platform": true`, the platform's).
     Scrolling { mode: ScrollingMode },
 }
@@ -437,6 +437,9 @@ pub enum ScrollingMode {
     /// The platform's: its momentum moves the content and stops dead at the ends (on macOS);
     /// no stretch.
     Platform,
+    /// Ours, with the physics of a native macOS list (`backend::ScrollPhysics::MacList`) in
+    /// place of the window's own.
+    MacList,
 }
 
 impl ScrollingMode {
@@ -445,11 +448,12 @@ impl ScrollingMode {
             ScrollingMode::Own => "own",
             ScrollingMode::SystemGlide => "system-glide",
             ScrollingMode::Platform => "platform",
+            ScrollingMode::MacList => "mac-list",
         }
     }
 
     pub fn parse(s: &str) -> Option<ScrollingMode> {
-        [ScrollingMode::Own, ScrollingMode::SystemGlide, ScrollingMode::Platform].into_iter().find(|m| m.name() == s)
+        [ScrollingMode::Own, ScrollingMode::SystemGlide, ScrollingMode::Platform, ScrollingMode::MacList].into_iter().find(|m| m.name() == s)
     }
 }
 

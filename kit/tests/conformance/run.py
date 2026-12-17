@@ -926,9 +926,10 @@ def t_one_pass():
 def t_scroll_record():
     """The scroll recorder in the canvas, started as the owner starts it (dev mode on kit/ with
     KIT_SCROLL_RECORD) with "Scrolling: compare" opened from the sidebar: a fling over each of its
-    three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
+    first three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
     (`fr`), the three scrolling modes the window switched to over them (`mode`: own,
-    system-glide, platform) and every frame the window ended (`enc`) in the recording
+    system-glide, platform; the fourth, mac-list, may appear too, when the pointer starts over
+    list D) and every frame the window ended (`enc`) in the recording
     (crates/backend-rune/src/scroll_record.rs). The display's refresh rate and present times
     (`enc`'s `hz`, `pr`) are reported, not required: a headless session has neither; macOS
     gives both."""
@@ -989,7 +990,7 @@ def t_scroll_record():
         moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in KEYS}
         modes = sorted({l.get("mode") for l in lines if l["k"] == "mode"} - {None})
         hz = [l["hz"] for l in lines if l["k"] == "enc" and l.get("hz")]
-        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and modes == ["own", "platform", "system-glide"]
+        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and {"own", "platform", "system-glide"} <= set(modes)
               and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0)
         check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_all": len(both), "moved": moved, "modes": modes, "hz": hz[-1] if hz else None,
                                            "keys": [l["found"] for l in lines if l["k"] == "keys"][-1:]})
@@ -1601,11 +1602,22 @@ def t_first_frame():
     first_frame.run(check)
 
 
-TESTS = {"first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_mac_list():
+    """Our scrolling with a native Mac list's physics (the scrolling mode mac-list): headless
+    against the formulas it is made from, and drawn in the canvas's "Scrolling: compare" list D
+    (tests/lib/mac_list.py; kit/docs/scrolling.md, "As a native Mac list")."""
+    import mac_list
+    kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
+    mac_list.run(check, tool, kit)
+    mac_list.drawn(check)
+
+
+TESTS = {"mac-list": t_mac_list, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

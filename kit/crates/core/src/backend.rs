@@ -81,12 +81,17 @@ pub enum ScrollPhysics {
     Classic,
     /// The renderer's own defaults (an iOS-like, looser feel), for comparison.
     Renderer,
+    /// As a native macOS list draws a trackpad flick, a pull past an end and its return: a
+    /// cubic glide launched from an average of the finger's speed, a stretch that tends to the
+    /// view's own length, and AppKit's return (kit/docs/scrolling.md, "As a native Mac list").
+    /// A candidate, for comparison.
+    MacList,
 }
 
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_SCROLLING`, `KIT_PLATFORM_TEXT` and
     /// `KIT_PLATFORM_MENUS`, each `own` (the default) or `platform`, and `KIT_SCROLL_PHYSICS`,
-    /// `classic` (the default) or `renderer`.
+    /// `classic` (the default), `renderer` or `mac-list`.
     pub fn from_env() -> PlatformBehavior {
         let get = |k: &str| match std::env::var(k) {
             Ok(v) => Behavior::parse(&v).unwrap_or_else(|| {
@@ -98,8 +103,9 @@ impl PlatformBehavior {
         let scroll_physics = match std::env::var("KIT_SCROLL_PHYSICS").as_deref() {
             Err(_) | Ok("classic") => ScrollPhysics::Classic,
             Ok("renderer") => ScrollPhysics::Renderer,
+            Ok("mac-list") => ScrollPhysics::MacList,
             Ok(v) => {
-                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `classic` or `renderer`; using `classic`");
+                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `classic`, `renderer` or `mac-list`; using `classic`");
                 ScrollPhysics::Classic
             }
         };

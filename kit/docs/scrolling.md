@@ -173,6 +173,72 @@ against an `NSScrollView` fed the same events:
 - **Everything else is ours:** drags, the stretch under the fingers, the return, wheel and axes
   match as in the run above.
 
+## As a native Mac list
+
+A candidate, not the default: `request({op: "scrolling", mode: "mac-list"})`, list D of the
+canvas entry "Scrolling: compare" ("Ours, with the glide, stretch and return of a native Mac
+list"), or `KIT_SCROLL_PHYSICS=mac-list` for a whole window. It is our own scrolling (the
+system's momentum events are dropped, as in A) with the physics an `NSScrollView` draws by
+itself, from kit/docs/macos-scrolling-values.md: the renderer's `ScrollPhysics::APPKIT_NATIVE`,
+core `ScrollPhysics::MacList`.
+
+- **Glide:** a cubic ease-out, `v(t) = v0 (1 - t/T)^3` with `T = 0.063 v0^(1/3)` seconds,
+  covering `v0 T / 4`: 0.63 s and 158 pt at 1000 pt/s, 0.91 s and 682 pt at 3000. A step needs
+  only the current speed (the cube root of the speed falls by 1/0.063 per second), so it is
+  exact at any frame rate, and a snap point's projection uses the same curve. Our default glide
+  is an exponential (classic: 4.0 per second).
+- **Launch:** an exponential average of the finger's speed over its movements, each movement's
+  distance over the time since the one before, the newest weighted 0.8; movements under 2 ms
+  apart are counted with the next, a pause over 0.2 s starts over; at most 20,000 pt/s (ours:
+  the least-squares slope of the last 60 ms, at most 8,000 pt/s).
+- **Stretch under the fingers:** `c x / (1 + c x / H)` with c 0.075 and H the list's own visible
+  length on that axis, so a short list stretches less (600 pt: 17 for 240 pt of pull, 33 for
+  480, 89 for 1400; 300 pt: 77; 900 pt: 94 for 1400). AppKit floors what it draws to whole
+  points; we do not, the drawn offset is ours to snap.
+- **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`, as AppKit's; from a still hold, `s0 e^(-12.5 t)`. A
+  glide that reaches an end starts that return from the edge with its speed there: deepest
+  `0.31 u / (12.5 e) = 0.00912 u`.
+
+**Confidence.** The glide's shape, the stretch and the return were read from AppKit and checked
+live (the values document). The launch is the weakest number, medium-low confidence: it is the
+documented average, but AppKit's own timestamps could not be observed, and recomputing that
+average from scripted events gave 0.6 to 1.0 times the launch AppKit drew (median 0.87). On the
+owner's 163 recorded flicks this mode glides 0.28 to 0.77 times as far as the system's glide
+events carry lists B and C (farther apart for slow flicks), which is what a native list does
+too, since it ignores those events' length. What would settle it: one session on a Mac with a
+real trackpad, recording, for the same flicks, the finger events with their timestamps and the
+offsets an `NSScrollView` draws (the recorder, `KIT_SCROLL_RECORD`, with a native list beside
+ours), then fitting the launch factor on those pairs.
+
+**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace with
+`SCROLL_PHYSICS=mac-list` at 1000 frames a second, against the formulas: 15 flicks from that
+recording (300 to 11,000 pt/s) and one past the speed limit, every frame within half a point
+of the cubic from the launch the average gives for the same events, and at rest within half a
+point of `v0 T / 4`; held pulls at 300, 600 and 900 pt within 0.05 pt of the stretch and flooring
+to AppKit's values; returns from 17.5 and 34 pt within half a point; a glide into the top whose
+stretch peaks at `0.00912 u`. Drawn, on Linux (`scroll.mac-list.drawn`): list D under compositor
+input, its pull against list A's for the same swipe (within 10%), and a flick's drawn path
+against the cubic (within 3% rms of its distance; the path is read through the inspect tree
+every 50 to 100 ms).
+
+Results (Linux build machine, renderer commit with `APPKIT_NATIVE`): all 16 flicks within
+0.02 pt at every frame and at rest; the pulls equal the formula (17.48, 33.96, 89.36, 77.78,
+94.03, flooring to AppKit's 17, 33, 89, 77, 94); the returns within 0.08 pt; the glide into the
+top at 3000 pt/s arriving at 2455 pt/s, stretched 22.39 pt against 22.39; drawn, list D pulled
+63.9 to 64.2 pt where the formula gives the same for list A's 60.1, and glides of 90 to 383 pt
+fitting the cubic within 0.6 to 2.7 pt rms (six runs; the fitted start may fall after the
+lift, which still tests the shape, as any later part of this glide is the same curve from a
+lower speed; one earlier run read no glide at all, before the check retried a flick that ran
+into the end, and was not explained).
+
+**Open: the finger deltas on Linux.** On macOS the deltas we receive already carry the system's
+scroll acceleration, and the launch above is fitted to such deltas; on Linux libinput passes
+touchpad scrolling without acceleration, so the same hand would launch shorter glides. Three
+ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our compositor
+an acceleration curve for touchpad scrolling (a starting point is the open-source macOS HID
+event system's scroll acceleration tables); or add a gain to the launch in the physics. This is
+the owner's to decide; nothing here implements any of them.
+
 ## The overlay scroll bar
 
 Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual

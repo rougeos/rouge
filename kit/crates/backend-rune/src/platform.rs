@@ -26,6 +26,7 @@
 
 use kit_core::backend::{Behavior, PlatformBehavior, ScrollPhysics};
 use kit_core::protocol::ScrollingMode;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
@@ -37,10 +38,13 @@ use crate::scroll_record;
 use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
-    rune::set_scroll_physics(match p.scroll_physics {
+    let physics = match p.scroll_physics {
         ScrollPhysics::Classic => classic_scrolling(),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
-    });
+        ScrollPhysics::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+    };
+    *WINDOW_PHYSICS.lock().unwrap_or_else(|e| e.into_inner()) = Some(physics);
+    rune::set_scroll_physics(physics);
     let own = p.scrolling == Behavior::Own;
     let mode = if own { ScrollingMode::Own } else { ScrollingMode::Platform };
     SCROLLING.store(mode as u8, Ordering::Relaxed);
@@ -88,12 +92,21 @@ fn dismiss_menu(_: &mut Host, _: PopupMenuRequest, tx: &mut Tx) {
 /// `PlatformBehavior::scrolling`, and at run time by `Request::Scrolling` (measurements).
 static SCROLLING: AtomicU8 = AtomicU8::new(ScrollingMode::Own as u8);
 
+/// The physics the window started with (`PlatformBehavior::scroll_physics`), which every mode
+/// but `MacList` scrolls with.
+static WINDOW_PHYSICS: Mutex<Option<rune::ScrollPhysics>> = Mutex::new(None);
+
 /// Switches the window's trackpad scrolling. The platform's glide with our ends is the
 /// renderer's own scrolling told to follow the system's momentum after a lift
-/// (`ScrollPhysics::system_momentum`, a process-wide setting, as the physics are).
+/// (`ScrollPhysics::system_momentum`, a process-wide setting, as the physics are); a native
+/// Mac list's is ours with the renderer's preset for it.
 pub(crate) fn set_scrolling(mode: ScrollingMode, tx: &mut Tx) {
     SCROLLING.store(mode as u8, Ordering::Relaxed);
-    let mut physics = rune::scroll_physics();
+    let window = *WINDOW_PHYSICS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut physics = match mode {
+        ScrollingMode::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+        _ => window.unwrap_or_else(rune::scroll_physics),
+    };
     physics.system_momentum = mode == ScrollingMode::SystemGlide;
     rune::set_scroll_physics(physics);
     tx.set_trackpad_momentum(mode != ScrollingMode::Platform);
@@ -104,6 +117,7 @@ pub(crate) fn scrolling() -> ScrollingMode {
     match SCROLLING.load(Ordering::Relaxed) {
         m if m == ScrollingMode::SystemGlide as u8 => ScrollingMode::SystemGlide,
         m if m == ScrollingMode::Platform as u8 => ScrollingMode::Platform,
+        m if m == ScrollingMode::MacList as u8 => ScrollingMode::MacList,
         _ => ScrollingMode::Own,
     }
 }
@@ -116,8 +130,9 @@ fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
     let os_momentum = false;
     scroll_record::event(ev, os_momentum, mode);
     crate::rows::note_button(ev);
-    // Ours drops the system's momentum; the other two hand it to the renderer, which follows it.
-    let drop = os_momentum && mode == ScrollingMode::Own;
+    // Ours (with either physics) drops the system's momentum; the other two hand it to the
+    // renderer, which follows it.
+    let drop = os_momentum && matches!(mode, ScrollingMode::Own | ScrollingMode::MacList);
     if drop {
         tx.live_only();
     }
