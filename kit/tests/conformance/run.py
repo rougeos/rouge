@@ -1512,6 +1512,7 @@ def t_scroll_replay():
         fx = json.load(open(path))
         if "flicks" in fx:
             native_flicks(tool, fx)
+            default_launch(tool, fx)
             continue
         lift = max((e["t"] for e in fx["events"] if e["phase"] in (4, 8)), default=0.0)
         place, start, placed = fx.get("place"), fx["start"], {}
@@ -1598,7 +1599,10 @@ def native_flicks(tool, fx):
     for fl in fx["flicks"]:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
-        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60)
+        # The launch fitted on a native list, which this check holds; the default stays the one
+        # the owner chose until they choose between the two (T080; default_launch).
+        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, SCROLL_LAUNCH="native"))
         os.unlink(f.name)
         s = json.loads(r.stdout)["samples"]
         sign = 1 if sum(-e["dy"] for e in fl["events"]) > 0 else -1
@@ -1627,6 +1631,30 @@ def native_flicks(tool, fx):
     ok = med <= 0.02 and over <= len(rel) // 10
     check(f"scroll.replay.{fx['name']}", ok, {"flicks": len(rel), "median rms / path": round(med, 4), "over 5%": over,
                                              "worst": round(max(rel), 3), "path, rms (pt)": out})
+
+
+def default_launch(tool, fx):
+    """The default launch is the one the owner chose (T080: a flick carries about 2.5 times as far
+    as in a native list), until they choose: the first native flick, traced with no launch set,
+    draws exactly what the chosen launch draws, and not what the fitted one does."""
+    import tempfile
+    fl = fx["flicks"][0]
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
+    def run(launch):
+        env = dict(os.environ)
+        env.pop("SCROLL_LAUNCH", None)
+        if launch:
+            env["SCROLL_LAUNCH"] = launch
+        r = subprocess.run([tool, f.name, "240"], capture_output=True, text=True, timeout=60, env=env)
+        return json.loads(r.stdout)["samples"]
+    try:
+        d, chosen, native = run(None), run("chosen"), run("native")
+    finally:
+        os.unlink(f.name)
+    travel = lambda s: round(abs(s[-1][1] - s[0][1]), 1)
+    check("scroll.launch.default", d == chosen and d != native,
+          {"travel (pt)": {"default": travel(d), "chosen": travel(chosen), "native": travel(native)}})
 
 
 def frame_work(path):

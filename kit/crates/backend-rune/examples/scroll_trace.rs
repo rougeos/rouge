@@ -42,6 +42,12 @@ fn main() {
         Ok("rune") => rune::ScrollPhysics::RUNE,
         _ => kit_backend_rune::scroll_physics(kit_core::backend::ScrollPhysics::default()),
     };
+    // SCROLL_LAUNCH=chosen|native: how a flick's glide starts under our physics (unset: the
+    // default, GlideLaunch::default()).
+    if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LAUNCH")) {
+        let launch = kit_core::backend::GlideLaunch::parse(&l).expect("SCROLL_LAUNCH: chosen or native");
+        p = kit_backend_rune::with_launch(p, launch);
+    }
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
     if let Some(v) = num("RUBBER_DIM") { p.rubber_dim = v; }
