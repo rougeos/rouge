@@ -78,6 +78,7 @@ jobs:
     - name: Build
       id: build
       run: |
+        mkdir -p "$KIT_CI_LOGS"
         (while sleep 5; do free -m | awk '/^Mem:/{m=$3} /^Swap:/{s=$3} END{print m, s}'; done) >"$RUNNER_TEMP/mem.txt" &
         sampler=$!
         code=0; kit/tests/ci/suite.sh build || code=$?
