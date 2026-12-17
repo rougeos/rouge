@@ -25,6 +25,21 @@ CLK = os.sysconf("SC_CLK_TCK")
 PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "shipped": {}}
 
 
+def check_seat():
+    """Fails loudly when the session's held keyboard (wtype) or virtual pointer (vinput) has
+    exited: without the keyboard every window is blurred, and what a check sees after that is the
+    dead seat, not the app (T071). Run as each app starts and stops."""
+    for name in ("wtype", "vinput"):
+        try:
+            pid = int(open(os.path.join(SESSION, f"{name}.pid")).read().strip())
+        except (OSError, ValueError):
+            continue
+        if not os.path.exists(f"/proc/{pid}"):
+            msg = f"the session's {name} ({'the held keyboard' if name == 'wtype' else 'the virtual pointer'}) has exited; checks from here are not to be trusted"
+            print(f"FAIL session.seat: {msg}", flush=True)
+            raise RuntimeError(msg)
+
+
 def line_call(path, req, timeout=30):
     """One JSON line out, one JSON line back, on a Unix socket."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -79,6 +94,7 @@ class App:
 
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
                  single=False, env=None, db=None):
+        check_seat()
         self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
         self.prob = os.path.join(RUN, f"probe-{n}.sock")
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
@@ -140,6 +156,7 @@ class App:
         except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()
+        check_seat()
 
 
 # ---------------------------------------------------------------------------------------------

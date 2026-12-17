@@ -67,12 +67,21 @@ EOF
   lw=$(awk "BEGIN{printf \"%d\", $resw/$scale}"); lh=$(awk "BEGIN{printf \"%d\", $resh/$scale}")
   setsid "$vinput" "$state/vinput" "$lw" "$lh" >"$state/vinput.log" 2>&1 </dev/null &
   echo $! >"$state/vinput.pid"
-  setsid wtype -s 86400000 >"$state/wtype.log" 2>&1 </dev/null &
+  # wtype sleeps with usleep(ms * 1000) in 32 bits: a day (86400000) wrapped to 500 s, after
+  # which the keyboard went, every window lost focus, and a scroll with the pointer still did
+  # nothing (T071). 4000000 ms (66 minutes) fits, and outlasts any job the build lock allows.
+  setsid wtype -s 4000000 >"$state/wtype.log" 2>&1 </dev/null &
   echo $! >"$state/wtype.pid"
   sleep 0.3
   echo "export SESS_STATE=$state XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR WAYLAND_DISPLAY=$sock SWAYSOCK=$ipc DBUS_SESSION_BUS_ADDRESS=unix:path=$state/bus; unset DISPLAY"
   ;;
 stop)
+  # The held keyboard and the virtual pointer must last the whole session: without the keyboard
+  # every window is blurred, and checks after that fail for no fault of the app (T071).
+  gone=""
+  for p in vinput wtype; do
+    [ -f "$state/$p.pid" ] && ! kill -0 "$(cat "$state/$p.pid")" 2>/dev/null && gone="$gone $p"
+  done
   [ -f "$state/sway.pid" ] && kill "$(cat "$state/sway.pid")" 2>/dev/null || true
   for p in vinput wtype; do [ -f "$state/$p.pid" ] && kill "$(cat "$state/$p.pid")" 2>/dev/null || true; done
   [ -f "$state/atspi.pid" ] && kill "$(cat "$state/atspi.pid")" 2>/dev/null || true
@@ -90,6 +99,11 @@ stop)
   done
   sleep 0.3
   rm -rf "$state"
+  if [ -n "$gone" ]; then
+    msg="FAIL session.seat: the session's$gone exited before the session ended (the held keyboard is wtype, the pointer vinput); checks run after that are not to be trusted"
+    echo "$msg"; echo "$msg" >&2
+    exit 1
+  fi
   ;;
 *) echo "usage: $0 start [SCALE] [RENDERER] | stop" >&2; exit 2 ;;
 esac
