@@ -316,12 +316,15 @@ list (T020; D62 as refined on 2026-12-17). It covers the stretch past an end, th
 and the glide after the fingers lift; a platform's own momentum events are ignored. The core
 names it `ScrollPhysics::MacList`, the default; `KIT_SCROLL_PHYSICS=renderer` gives the
 renderer's own, looser defaults for comparison. The backend maps the setting onto the renderer's
-`ScrollPhysics` (the preset `APPKIT_NATIVE`, with the launch's weight set by the backend), a patch
-we carry (`patches/rune/README.md`).
+`ScrollPhysics` (the preset `APPKIT_NATIVE`, with the launch set by the backend), a patch we
+carry (`patches/rune/README.md`).
 
 - **Glide:** a cubic ease-out, `v0 (1 - t/T)^3` with `T = 0.063 v0^(1/3)` s.
-- **Launch:** an exponential average of the finger's speed over its movements, the newest
-  weighted 0.2, at most 20,000 pt/s; fitted on a native list's glides under a real trackpad.
+- **Launch:** an exponential average of the finger's speed over its movements, at most
+  20,000 pt/s. Two, until the owner chooses (T080): as they chose it (the default, the newest
+  movement weighted 0.8) and as a native list launches (fitted on its glides under a real
+  trackpad, 0.2). The inspect request `{"op":"launch","launch":"chosen"|"native"}` (core
+  `GlideLaunch`) sets it for the process; the canvas's "Glide and stretch" entry has the switch.
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
   overshoots; `u` is the speed a glide reaches the end with, zero after a held drag.
