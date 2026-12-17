@@ -25,8 +25,9 @@ pub struct WindowSpec {
     /// Backend-specific flags, passed through unchanged (diagnostics only; nothing in the
     /// framework or its tests depends on them).
     pub backend_args: Vec<String>,
-    /// Whose behaviour the window follows where a platform has its own (scrolling, text
-    /// rasterisation, pop-up menus). Our OS's behaviour by default, on every platform.
+    /// Whose behaviour the window follows where a platform has its own (text rasterisation,
+    /// pop-up menus), and the physics of its scrolling. Our OS's behaviour by default, on every
+    /// platform.
     pub platform: PlatformBehavior,
 }
 
@@ -37,7 +38,7 @@ pub enum Behavior {
     /// Ours: the same on every platform, as on our OS.
     #[default]
     Own,
-    /// The host platform's (macOS's momentum, text rasterisation, native menus).
+    /// The host platform's (macOS's text rasterisation, native menus).
     Platform,
 }
 
@@ -53,45 +54,38 @@ impl Behavior {
 
 /// Where a host platform (macOS today) would otherwise substitute its own behaviour for ours.
 /// On our OS both choices are the same thing. Defaults: all [`Behavior::Own`], so a preview on
-/// another platform shows what our OS shows.
+/// another platform shows what our OS shows. Scrolling is always ours: the glide after the
+/// fingers lift and the stretch and return at the ends are computed from the finger deltas, and
+/// a platform's own momentum events are ignored.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlatformBehavior {
-    /// Trackpad scrolling. Own: the momentum after the fingers lift and the elastic edges are
-    /// computed from the raw finger deltas, and the platform's momentum events are ignored.
-    /// Platform: the platform's momentum drives the coasting (on macOS: AppKit's, and the
-    /// offset stops dead at the ends).
-    pub scrolling: Behavior,
     /// How glyphs are rasterised. Own: our OS's rasteriser and weights. Platform: the
     /// platform's look (on macOS: CoreText's font smoothing, reproduced).
     pub text: Behavior,
     /// Pop-up and context menus the renderer would open by itself (a text field's menu).
     /// Own: none open, as on our OS until the framework draws its own. Platform: native menus.
     pub menus: Behavior,
-    /// How touch and trackpad scrolling moves when the renderer computes it (Own scrolling, and
-    /// touchscreens everywhere): the stretch past an end, the return to it, the glide.
+    /// How touch and trackpad scrolling moves: the stretch past an end, the return to it, the
+    /// glide.
     pub scroll_physics: ScrollPhysics,
 }
 
 /// The feel of the framework's own scrolling, the same on every platform.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollPhysics {
-    /// The first fit to classic macOS (D63), for comparison: a stretch fitted to AppKit's drawn
-    /// pulls, an exponential glide (kit/docs/backend.md).
-    Classic,
-    /// The renderer's own defaults (an iOS-like, looser feel), for comparison.
-    Renderer,
     /// As a native macOS list draws a trackpad flick, a pull past an end and its return: a
     /// cubic glide launched from an average of the finger's speed, a stretch that tends to the
     /// view's own length, and AppKit's return (kit/docs/scrolling.md, "As a native Mac list").
     /// The default, on every platform (D62, refined 2026-12-17).
     #[default]
     MacList,
+    /// The renderer's own defaults (an iOS-like, looser feel), for comparison.
+    Renderer,
 }
 
 impl PlatformBehavior {
-    /// From the environment: `KIT_PLATFORM_SCROLLING`, `KIT_PLATFORM_TEXT` and
-    /// `KIT_PLATFORM_MENUS`, each `own` (the default) or `platform`, and `KIT_SCROLL_PHYSICS`,
-    /// `mac-list` (the default), `classic` or `renderer`.
+    /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
+    /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.
     pub fn from_env() -> PlatformBehavior {
         let get = |k: &str| match std::env::var(k) {
             Ok(v) => Behavior::parse(&v).unwrap_or_else(|| {
@@ -102,15 +96,13 @@ impl PlatformBehavior {
         };
         let scroll_physics = match std::env::var("KIT_SCROLL_PHYSICS").as_deref() {
             Err(_) | Ok("mac-list") => ScrollPhysics::MacList,
-            Ok("classic") => ScrollPhysics::Classic,
             Ok("renderer") => ScrollPhysics::Renderer,
             Ok(v) => {
-                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `mac-list`, `classic` or `renderer`; using `mac-list`");
+                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `mac-list` or `renderer`; using `mac-list`");
                 ScrollPhysics::MacList
             }
         };
         PlatformBehavior {
-            scrolling: get("KIT_PLATFORM_SCROLLING"),
             text: get("KIT_PLATFORM_TEXT"),
             menus: get("KIT_PLATFORM_MENUS"),
             scroll_physics,

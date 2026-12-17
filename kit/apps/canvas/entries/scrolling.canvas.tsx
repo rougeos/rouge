@@ -1,26 +1,24 @@
-// Scrolling: the ways a window can scroll on a trackpad, under the same hands. Four lists side
-// by side; the window switches while the pointer is over each: ours (our momentum and
-// edges, computed from the finger deltas), the platform's glide with our edges (on macOS the
-// system's momentum moves the list after the fingers lift, and where it reaches an end it turns
-// into our stretch and return), and the platform's as it is (the system's momentum, stopping dead
-// at the ends), and ours with the glide, stretch and return of a native Mac list (a candidate,
-// kit/docs/scrolling.md, "As a native Mac list"). Started with KIT_SCROLL_RECORD=FILE, the window records every scroll event and
-// every drawn offset of the four lists, for tests/bench/scroll_analyze.py
-// (kit/apps/canvas/README.md, "Scrolling: compare").
+// Scrolling: the framework's own scrolling, as every scrolling element has it on every platform
+// (kit/docs/scrolling.md, "As a native Mac list"): a long list, to flick and glide and reach its
+// ends, and a short one, which a flick takes to its end at once. Started with
+// KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
+// lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
+// AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
 import { entry } from "@rouge-kit/canvas";
 import { List as KitList } from "@rouge-kit/components";
-import { request, TemplateList } from "@rouge-kit/react";
-import { memo, useCallback, useEffect, type ReactNode } from "react";
+import { TemplateList } from "@rouge-kit/react";
+import { memo, type ReactNode } from "react";
 
-// Long enough for a flick to glide and reach an end; short enough to open at once.
+// Long enough for a flick to glide and reach an end; short enough to open at once. The same rows
+// as the AppKit reference's (60 of 28 points).
 const ROWS = Array.from({ length: 60 }, (_, i) => i);
+// A short list: 12 rows in a view 196 points (7 rows) tall.
+const FEW_ROWS = Array.from({ length: 12 }, (_, i) => i);
 
-type Mode = "own" | "system-glide" | "platform" | "mac-list";
-
-const Rows = memo(function Rows() {
+const Rows = memo(function Rows({ rows }: { rows: number[] }) {
   return (
     <>
-      {ROWS.map((i) => (
+      {rows.map((i) => (
         <view key={i} className={i % 2 ? "flex flex-row items-center h-7 px-3" : "flex flex-row items-center h-7 px-3 bg-fill-1"}>
           <text className="text-xs text-primary">{`Row ${i + 1}`}</text>
         </view>
@@ -28,23 +26,6 @@ const Rows = memo(function Rows() {
     </>
   );
 });
-
-function List({ title, about, mode }: { title: string; about: string; mode: Mode }) {
-  const onHover = useCallback((on: boolean) => { if (on) request({ op: "scrolling", mode }); }, [mode]);
-  return (
-    <view className="flex flex-col grow min-w-0 h-full gap-1">
-      <view className="flex flex-col w-full px-1 gap-0.5">
-        <text className="text-xs font-semibold text-primary truncate">{title}</text>
-        <text className="text-xs text-secondary whitespace-normal w-full h-20">{about}</text>
-      </view>
-      <view onHoverChange={onHover} className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
-        <scroll testID={`scroll-${mode}`} className="grow min-h-0">
-          <Rows />
-        </scroll>
-      </view>
-    </view>
-  );
-}
 
 // The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
 // scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
@@ -197,15 +178,32 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
   </view>
 ), { group: "Scrolling" });
 
-export const Compare = entry("Scrolling: compare", () => {
-  // Back to our own scrolling when the entry goes away.
-  useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);
-  return (
-    <view className="flex flex-row w-full h-full gap-4 p-4">
-      <List title="A: all ours" about="After you lift, our own math glides the list and bounces it at the ends. What Linux will get." mode="own" />
-      <List title="B: macOS glide, our bounce" about="After you lift, macOS glides the list, as in any Mac app. Our math only bounces it at the ends." mode="system-glide" />
-      <List title="C: all macOS" about="After you lift, macOS glides the list. It stops dead at the ends, with no bounce." mode="platform" />
-      <List title="D: as a Mac list" about="Ours, with the glide, stretch and return of a native Mac list." mode="mac-list" />
+export const Glide = entry("Glide and stretch", () => (
+  <view className="flex flex-row w-full h-full gap-4 p-4">
+    <view className="flex flex-col w-56 shrink-0 gap-2 px-1">
+      <text className="text-xs font-semibold text-primary">Our scrolling, as a native Mac list</text>
+      <text className="text-xs text-secondary whitespace-normal w-full">
+        Every scrolling element, on every platform. After a flick the list glides on the curve a native Mac list draws, from the speed of your last movements. Pulled past an end it stretches less the further you pull, and less in a short list, then springs back without overshooting.
+      </text>
+      <text className="text-xs text-secondary whitespace-normal w-full">
+        A mouse wheel on a Mac moves 10 points a line, at once.
+      </text>
     </view>
-  );
-}, { group: "Scrolling" });
+    <view className="flex flex-col grow min-w-0 h-full gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Long (60 rows)</text>
+      <view className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
+        <scroll testID="scroll-long" className="grow min-h-0">
+          <Rows rows={ROWS} />
+        </scroll>
+      </view>
+    </view>
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1">Short (12 rows in 7)</text>
+      <view className="flex flex-col rounded-lg border border-line-0 bg-surface-1">
+        <scroll testID="scroll-short" className="h-[196px] shrink-0">
+          <Rows rows={FEW_ROWS} />
+        </scroll>
+      </view>
+    </view>
+  </view>
+), { group: "Scrolling" });
