@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T00:21Z
+updated: 2026-12-17T00:33Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ The owner: "I want to build a mini software factory type dashboard": a `tasks/` 
 - 2026-12-17T00:21Z checked: The app `kit/apps/tasks`: a list grouped by status and the selected task's details; watches the folder.
 - 2026-12-17T00:21Z checked: Opens on the owner's Mac with one command, checked by the orchestrator.
 - 2026-12-17T00:21Z first open on the owner's Mac by the orchestrator: open-mac works (first frame 864 ms after launch), shows the real board (36 tasks), and follows tools/task changes live in the drawn window. Defect found: after T007, T008 and T025 were marked done, the drawn group header read In Progress 5 while the inspect tree still read "In Progress, 8 tasks" (stale labels in the tree)
+- 2026-12-17T00:32Z stale header label (seen on macOS): not reproduced on Linux (fixture and real-board copies, header in view and below the fold, a burst of three done, read after 1 s and 4 s); the app gives the new label on every pass; behaviour checks now read all header labels from the tree after each watch change (commit 94daf5d)
+- 2026-12-17T00:33Z the stale header label on the Mac is explained: the app was opened in the background, an occluded window does not draw, and the inspect tree reflects the last drawn frame; a snapshot request forces a frame and the tree then matches. Not a defect of the app. Follow-up for the backend: the tree request should apply pending updates first

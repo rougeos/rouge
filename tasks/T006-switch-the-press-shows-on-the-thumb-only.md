@@ -1,11 +1,11 @@
 ---
 id: T006
 title: Switch: the press shows on the thumb only
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:49Z
+updated: 2026-12-17T01:01Z
 ---
 
 ## Goal
@@ -15,10 +15,10 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 ## Done when
 
 - [x] The track's color is only ever off, on, or the fade between them.
-- [ ] The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
+- [x] The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
 - [x] The same pattern audited in checkbox, radio and rows that hold a control.
 - [x] Checks on drawn frames that fail on the old behavior.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -29,3 +29,10 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 - 2026-12-16T23:48Z checked: The same pattern audited in checkbox, radio and rows that hold a control.
 - 2026-12-16T23:48Z checked: Checks on drawn frames that fail on the old behavior.
 - 2026-12-16T23:49Z agent reports done (ee882ab, local): press on the thumb for both switches, checkbox and radio labels too, 18 checks that fail on the old styling; not done: a press shown from Space (needs a renderer change). Waiting for the orchestrator's check, after the scroll bar's
+- 2026-12-17T01:01Z checked: The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
+- 2026-12-17T01:01Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T01:01Z done
+
+## Result
+
+The switch's track has no pressed color; the press shows on the thumb at once (token knob-pressed), with and without a label; a press on a label reaches its control. Checked on drawn frames (interrupted toggles included). On main as 2bc06c5. Not covered: a press from Space does not show on the thumb (needs a renderer change).

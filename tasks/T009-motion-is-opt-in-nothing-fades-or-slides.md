@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T00:20Z
+updated: 2026-12-17T01:01Z
 ---
 
 ## Goal
@@ -38,3 +38,9 @@ The owner saw the Files and Messages content fade in ("I said I didn't want thes
 - 2026-12-17T00:19Z Follow-up findings: the two remaining failures are real slides (about 56 pt over about 20 frames after collapsing a sidebar group; about 48 pt over about 25 frames when the Files filter removes rows). The renderer marks the rows moving through their list's row stack. Setting the lists' growth spring to none in the backend did not stop it (reverted); the source is elsewhere in the renderer's growth-stack code, not yet pinned. Reported to the orchestrator before any renderer change. Commit 4b9c0a5: note that the window snapshot does not follow changes in the headless session.
 - 2026-12-17T00:19Z Correction: the snapshot note is commit 041f8b3 (not 4b9c0a5).
 - 2026-12-17T00:20Z agent: the two failing settled checks are real slides (rows below a collapsed sidebar group slide 56 pt over ~350 ms; rows surviving a Files search slide ~48 pt), from the renderer's growth-stack motion, not a fade; also found that a headless window snapshot can return a stale picture after such a change. Orchestrator: go ahead on both, stale snapshot first
+- 2026-12-17T00:34Z Correction to the snapshot finding: the snapshot is fine. The fault was in the new checks' own picture comparison (Pillow's getbbox looks at alpha only by default, so opaque pictures never differed). Fixed in the checks (commit below); no other check in kit uses it. Rerunning the checks with pictures compared.
+- 2026-12-17T00:46Z Row slides: cause found in the renderer's growth stack. A removed row kept its space and closed it on a spring (a 0.15 s hold, then the closing glide), so the rows after it slid; this ignored that the row itself leaves at once under presence opt-in. Change (fork, one commit on the current patched head): under presence opt-in, a removed row whose exit is instant gives its space back at once. With it, all 29 settled checks and 75/75 first-frame entries pass, with pictures now compared.
+- 2026-12-17T00:54Z Row slides fixed. Renderer: one local commit (e22d5f84f) on the current patched head, not pushed: under presence opt-in a removed growth-stack row whose exit is instant gives its space back at once. Kit: frame-position checks added (edefb81). Without the renderer change: settled 4 fail (sidebar.collapses, files.search-typing, files.search-typing-more, plus one more sample set) and landed.sidebar.collapses (24 frames off) and landed.files.search-filters (26 frames off) fail. With it: settled 29/29, landed 4/4, first-frame 75/75.
+- 2026-12-17T00:54Z Correction to the last entry: without the renderer change, 3 settled checks fail (sidebar.collapses, files.search-typing, files.search-typing-more), not 4; with the landed ones, 5 of 34 fail.
+- 2026-12-17T00:55Z agent: the stale snapshot was a bug in the new check's picture comparison (fixed, a42d16e); the row slides are fixed by a second renderer commit (a removed row gives its space back at once under opt-in presence), with new frame-position checks (edefb81): settled 29 of 29, landed 4 of 4. Orchestrator: renderer commit reviewed and pushed to the fork as 5ebad690c (tag pin-2026-12-16i); queued behind the always-bounce and focus-ring check. The first part (opt-in presence, the switch) is on main as 5b7ab71..7b86494
+- 2026-12-17T01:01Z first part landed on main (5b7ab71 opt-in presence in the backend, 07b821d first-frame and settled checks; pin a95c6675c); the canvas on the owner's Mac reopened from main. The Mac's GPU painter's first frame is not verified by the orchestrator

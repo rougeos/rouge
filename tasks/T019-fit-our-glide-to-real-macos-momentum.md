@@ -1,11 +1,11 @@
 ---
 id: T019
 title: Fit our glide to real macOS momentum
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:49Z
+updated: 2026-12-17T00:49Z
 ---
 
 ## Goal
@@ -24,3 +24,12 @@ Our glide was fitted to synthetic momentum; the owner made a trackpad recording 
 - 2026-12-16T23:28Z Clean-room momentum values received from T025 (filtered release speed, launch 1.44x, start-up table, speed-dependent per-frame ratio, stop speed, 2.2 s cap); they replace the provisional single-exponential candidate. Next on this task, after T008 and T018: a proposal for how it lands in the renderer, then the candidate in the compare entry with fixtures and a per-gesture replay check.
 - 2026-12-16T23:49Z Target changed (coordinator, from T025): a native AppKit list runs its own cubic glide, v0 (1 - t/T)^3 with T = 0.063 v0^(1/3), launch an 0.8-weighted average of delta/dt; stretch floor(H (1 - 1/(1 + 0.075 x/H))), return (s0 + 0.31 u t) e^(-t/0.08), carry 0.31. The earlier events model describes what lists B and C receive. A proposal for one named candidate 'as a native macOS list' comes before code, after T018.
 - 2026-12-16T23:49Z target corrected by T025: a native list draws its own cubic glide (not the system's glide events); the candidate is 'as a native macOS list': the cubic, its launch average, the bending stretch, the 0.08 s return and the 0.31 carry; proposal first
+- 2026-12-17T00:32Z Proposal sent before code: a named candidate 'as a native macOS list' (cubic glide, memoryless step, 0.8 launch average, 20000 pt/s cap, stretch length = view, return 12.5 with carry 0.31 and kick), as a renderer preset and one kit variant beside today's classic; checks against the formulas headless and on drawn frames, and the recording's finger events as real launch inputs. Waiting for the go-ahead and the variant's name.
+- 2026-12-17T00:32Z blocked: Waiting for the coordinator's go-ahead on the proposal and the candidate's name
+- 2026-12-17T00:32Z proposal received and approved by the orchestrator: a candidate 'as a native macOS list' (cubic glide, 0.8-average launch, 20000 pt/s cap, stretch by the view's length, return 12.5/s with carry 0.31) as a fourth list D in the compare entry; A stays the default until the owner picks. Two renderer commits: a behaviour-neutral consolidation of the glide step, then the new preset. Linux input acceleration is left as an open question
+- 2026-12-17T00:32Z started: scrolling agent begins
+- 2026-12-17T00:32Z started
+- 2026-12-17T00:32Z Go-ahead received: two renderer commits (consolidation, then the new fields and APPKIT_NATIVE), core variant MacList, compare list D, no flooring, Linux input as an Open paragraph, no events model.
+- 2026-12-17T00:33Z unblocked: go-ahead given by the orchestrator
+- 2026-12-17T00:46Z Renderer commit 1 (778f6d605, glide helpers, Glide::Exponential only) is neutral: 96 headless traces (8 replay fixtures x classic/appkit/rune x 120/60 fps x own/system-glide) byte-identical before and after; scroll-replay and scroll-bar checks pass with the same end values both times (only live frame timings differ).
+- 2026-12-17T00:49Z Correction to the previous entry: the Linux copy kept the Mac's file times, so cargo could take an older renderer build as current; the before/after comparison is being rerun with files copied by content and new times.
