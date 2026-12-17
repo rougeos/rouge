@@ -5,7 +5,7 @@ status: in-progress
 owner: materials agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:36Z
+updated: 2026-12-17T22:44Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ The owner (2026-12-16): "we will need some realtime blurring." Raised by the uni
 - 2026-12-17T22:31Z assigned: materials agent
 - 2026-12-17T22:32Z started
 - 2026-12-17T22:36Z Branch kit/t061: three test entries (Materials/Blur test) over sharp black-and-white detail, pushed for the workflow's pictures. Renderer read: backdrop_blur takes a Gaussian sigma in points (as CSS), our compiler passes the class's px as sigma (right); the renderer's GPU path is a dual-filter pyramid, it says blurs stop growing past about 78 pt at 2x; it has saturate/contrast/brightness stages on the backdrop that the framework does not expose.
+- 2026-12-17T22:43Z Part 1 answered: backdrop-blur draws on Linux CPU and Mac GPU, Gaussian within 3% of profile, sigma 4/8/20/30/60 measured 4.0/7.7/20.1/28.2/56.6 (both paths); sharp edges, no drawing past rounded corners, popup layer, nesting, fractions, clipped parent all right. Two renderer gaps on the CPU painter: blur-* (element blur) draws nothing, and backdrop blur inside a layer (an ancestor with opacity < 1) draws unblurred. Runs: remote 20261217-224143-608c and 20261217-224314-9baa; Mac pictures off screen with main's module. Next: a renderer patch for both, Part 2 in parallel.
+- 2026-12-17T22:44Z coordinator: Part 1's answer read: backdrop blur draws correctly on the CPU painter and on the Mac's GPU (a sharp edge spreads by the radius: 4 to 4.02/3.88, 8 to 7.75/7.69, 20 to 20.06/20.09; edges sharp, nothing past the rounded corners). Two gaps, both in the renderer's CPU painter only: an element's own blur draws unblurred, and so does a backdrop blur under an ancestor drawn as one layer (opacity, rotation, a cache). The agent goes on with the canvas entries; the renderer patch is written only if it is small, otherwise it comes back as a proposal.
