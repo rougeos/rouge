@@ -11,6 +11,10 @@ frames at 60 Hz, so it cannot fall between two samples. The rule each sample mus
 - its picture is the picture before the action or the settled picture, nothing in between,
   outside where the declared elements were drawn.
 
+Known gap (2026-12-16): in the headless session the window's `snapshot` returned the same picture
+before and after a change that moved rows by 56 points, so the picture rule cannot fail there
+today; the `unsettled` rule is what catches a fade or a slide. Fix the snapshot, not this rule.
+
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
 
