@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod busy;
+mod group_focus;
 mod group_press;
 mod icons;
 mod inspect;

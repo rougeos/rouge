@@ -14,6 +14,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
+import rings  # noqa: E402
 
 failures = []
 
@@ -693,13 +694,20 @@ def table_checks(a):
 
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         table_checks(a)
+        shown = rings.shown_rows(a, "t")
+        rings.no_ring_on_press(a, check, shown[1:2] + ["l-b", "t-h-name"])
+        # The header's press sorted the rows again: the rows in view now.
+        rings.keyboard_after_click(a, check, rings.shown_rows(a, "t")[0], "Down", "t")
+        rings.ring_on_row(a, check, "t", "table")
+        rings.keyboard_after_click(a, check, "l-b", "Down", "l")
+        rings.ring_on_row(a, check, "l", "list")
     finally:
         a.stop()
 
@@ -800,7 +808,7 @@ def menus_at_24():
 
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -808,11 +816,23 @@ def desktop():
         time.sleep(0.5)
         sidebar_checks(a)
         toolbar_checks(a)
+        rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar"])
+        rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
+        rings.ring_on_row(a, check, "sb", "sidebar")
     finally:
         a.stop()
 
 
 def main():
+    only = [x for x in os.environ.get("KIT_ONLY", "").split(",") if x]
+    if only:
+        # A filtered run (KIT_ONLY=main,menus24,desktop,tables): only the parts named.
+        for name, run in (("menus24", menus_at_24), ("desktop", desktop), ("tables", tables)):
+            if name in only:
+                run()
+        if "main" not in only:
+            print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+            sys.exit(len(failures))
     # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
     a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb,switch-l-track,switch-l-thumb,checkbox-box,radios-b-circle"})
     try:
@@ -1007,8 +1027,17 @@ def main():
         interrupted.switch_checks(a, check, labelled=True)
         press_shows_inside(a)
         submenu_checks(a)
+        # Focus rings come from the keyboard only (rings.py).
+        rings.no_ring_on_press(a, check, ["btn", "btn-default", "icon-btn", "switch", "switch-l", "checkbox", "radios-a",
+                                          "segments-one", "slider-knob", "tip-btn"])
+        rings.no_ring_on_press(a, check, ["menu", "sel"], then=lambda _id: key("Escape"))
+        rings.drag_off(a, check, "btn")
+        rings.dialog_modality(a, check, "dlg-open", "dlg")
     finally:
         a.stop()
+    if only:
+        print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+        sys.exit(len(failures))
     menus_at_24()
     desktop()
     tables()

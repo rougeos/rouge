@@ -60,7 +60,7 @@ const VARIANTS: &[(&str, &str)] = &[
     ("disabled", "disabled"), ("aria-disabled", "disabled"), ("open", "open"), ("aria-expanded", "open"),
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
-    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("group-active", "group_press"), ("focus", "focus"), ("focus-visible", "focus_visible"),
+    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("group-active", "group_press"), ("group-focus-visible", "group_focus_visible"), ("focus", "focus"), ("focus-visible", "focus_visible"),
     ("placeholder", "placeholder"), ("selection", "selection"),
 ];
 /// Nesting order, outermost first (as in resolve.mjs).
@@ -86,6 +86,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
         "hover" => Some(&["fill", "bc", "scale"]),
         "press" => Some(&["fill", "bc", "scale", "color", "off"]),
         "group_press" => Some(&["fill", "bc"]),
+        "group_focus_visible" => Some(&["ring"]),
         "focus" => Some(&["fill", "bc", "ring"]),
         "focus_visible" => Some(&["ring"]),
         _ => None,
@@ -94,7 +95,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
 fn variant_error(v: &str) -> &'static str {
     if v == "focus-within" { "a descendant's focus is not available; style the focused element itself" }
     else if v.starts_with("peer") { "peer-* variants need sibling state, which is not available" }
-    else if v.starts_with("group-") { "only group-hover and group-active are mapped" }
+    else if v.starts_with("group-") { "only group-hover, group-active and group-focus-visible are mapped" }
     else if ["first", "last", "odd", "even", "only"].contains(&v) { "structural variants (first:, odd: ...) are not mapped; use the index in code" }
     else if ["before", "after", "marker", "file"].contains(&v) { "pseudo-elements" }
     else if ["motion-safe", "motion-reduce"].contains(&v) { "reduced motion is applied by the platform" }
@@ -1098,7 +1099,7 @@ fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
 }
 
-const NESTED: &[&str] = &["hover", "press", "group_press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
+const NESTED: &[&str] = &["hover", "press", "group_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
 
 /// `pickInContext`: what `both` sets that the part sets itself or that differs from the context.
 pub fn pick(both: &Value, own: &Value, base: &Value) -> Value {

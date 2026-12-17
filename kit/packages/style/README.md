@@ -55,6 +55,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
   pressed, a checkbox's box while its row is pressed); other properties under it are errors.
+  `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
+  focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `truncate` is one line, clipped, with an ellipsis.

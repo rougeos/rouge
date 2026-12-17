@@ -16,8 +16,8 @@ eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 failed=0
 timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
-timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?))
+[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,prototypes,* ]] && { timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); }
 # No frame between an action and its settled picture (D70): the popups, then the prototypes.
-timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?))
-timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?))
+[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?)); }
+[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); }
 exit "$failed"

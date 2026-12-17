@@ -13,3 +13,12 @@ export const FOCUS_RING = "focus-visible:ring-2 ring-focus-ring";
 
 /** Text fields: the same ring, shown however focus arrived (a click too), as on classic macOS. */
 export const FIELD_FOCUS_RING = "focus:ring-2 ring-focus-ring";
+
+/** A row of a list, a table or a sidebar: the list takes the focus as a whole (marked `group`),
+ *  and the ring is drawn on the row its keyboard is on, inside the row's shape, while the list
+ *  has focus from the keyboard (the owner, 2026-12-16: "only on a row"). */
+export const ROW_FOCUS_RING = "group-focus-visible:ring-2 ring-focus-ring ring-inset";
+
+/** Where a list's or a table's focus ring goes: on the keyboard's row (decided for the sidebar),
+ *  or around the whole list (before; kept for the compare entry). */
+export type FocusRingPlacement = "row" | "list";

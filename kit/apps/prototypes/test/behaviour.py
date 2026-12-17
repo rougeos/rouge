@@ -15,6 +15,15 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find, centre, pointer  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
+import rings  # noqa: E402
+
+
+def first_row(a, table):
+    """The first row of `table` shown, by its test id."""
+    for n in walk(node(a, table)):
+        if n.get("role") in ("row", "option") and str(n.get("id", "")).startswith(f"{table}-") and "-h-" not in str(n.get("id")):
+            return n["id"]
+    return None
 
 
 def double_click(a, id):
@@ -297,25 +306,28 @@ def messages_checks(a):
 
 
 def messages():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         messages_checks(a)
+        # Focus rings come from the keyboard only (packages/components/test/rings.py).
+        rings.no_ring_on_press(a, check, [x for x in ["messages-list-2", "messages-list-1"] if node(a, x)])
     finally:
         a.stop()
 
 
 def files():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "files"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         files_checks(a)
+        rings.no_ring_on_press(a, check, [x for x in ["files-sidebar-documents", first_row(a, "files-table"), "files-table-h-name", "files-back", "files-path-1"] if x and node(a, x)])
     finally:
         a.stop()
 

@@ -133,8 +133,9 @@ const Pill = tiwi.view`
   ${{
     tone: {
       rest: "text-secondary",
-      selected: "text-primary bg-fill-3 inactive:bg-fill-2",
-      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2",
+      // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING).
+      selected: "text-primary bg-fill-3 inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
+      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
       disabled: "text-tertiary",
     },
   }}
@@ -155,7 +156,9 @@ const Action = tiwi.view`
 const Header = tiwi.view`flex flex-row items-end w-full h-full px-2.5 pb-1`;
 const HeaderText = tiwi.text`grow min-w-0 truncate px-[6px] text-xs font-semibold text-tertiary`;
 
-const List = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+// The sidebar takes the focus as a whole; its ring is drawn on the selected row, the one the
+// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar.
+const List = tiwi.view`group flex flex-col min-h-0 grow rounded-lg corner-continuous`;
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;

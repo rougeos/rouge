@@ -457,13 +457,20 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
         return;
     }
     let mut m = serde_json::Map::new();
+    // The element whose focus the frame shows as keyboard focus (its ring, if it draws one), by
+    // test id or role and name: a frame after a pointer press should have none (the owner's
+    // rule of 2026-12-16), except in a text field, which shows its focus however it came.
+    let mut visible = Vec::new();
     for e in rt.elements() {
+        if e.focus_visible {
+            visible.push(json!({"id": e.test_id, "role": e.role, "label": e.accessible_name.clone().or(e.label.clone())}));
+        }
         let Some(id) = e.test_id.as_ref().filter(|t| WATCH_DRAWN.contains(t)) else { continue };
         m.insert(id.clone(), json!({"fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect}));
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        p.drawn.push(json!({"at": now_ms(), "nodes": m}));
+        p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
     }
 }
 

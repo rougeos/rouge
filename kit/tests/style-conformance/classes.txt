@@ -289,6 +289,9 @@ group-hover:bg-white
 group-active:bg-knob-pressed
 bg-knob group-active:bg-black/10 dark:group-active:bg-white
 group-active:text-white
+group-focus-visible:ring-2 ring-focus-ring ring-inset
+group-focus-visible:ring-2 ring-focus-ring
+group-focus-visible:bg-fill-3
 hover:focus:bg-white
 # --- component states
 disabled:opacity-40
