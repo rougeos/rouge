@@ -5,7 +5,7 @@ status: in-progress
 owner: infrastructure agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:28Z
+updated: 2026-12-17T21:37Z
 ---
 
 ## Goal
@@ -23,3 +23,5 @@ The owner has provided a second machine, reached with their remote tool, for rem
 ## Log
 
 - 2026-12-17T21:28Z started
+- 2026-12-17T21:37Z Machine probed: Apple Silicon, 18 cores, 36 GB; OrbStack's Linux VM is capped at 16 GB (its own setting, left alone); a UTM VM of about 16-17 GB has run there for 50 days, so memory is the limit (37% free with both up). Free disk 80 GB at 13:25. The Fedora image set up with kit/tests/ci/setup-fedora.sh --rust in 46 s (dnf 60 s on a first try), 3.4 GB. Coordinator: footprint within 30 GB, one target folder, df check before large steps. Design changed accordingly: one worktree and one target folder for all branches, one kit job at a time.
+- 2026-12-17T21:37Z The machine is kit only for now, by the owner, 2026-12-17 (the base-OS work does not build there): sizing to the machine itself, starting from three kit jobs at once, one compile of the renderer's main crate at a time, within the 30 GB disk budget and the 15 GB free floor. Design: three slots, each a worktree with its own target folder (a new slot's target cloned copy-on-write from another's).
