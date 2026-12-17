@@ -405,6 +405,8 @@ export function ContextMenu({ entries, label, onAction, children, defaultAt, row
       {children}
       {at ? (
         <MenuList
+          // A new opening is a new menu (its rows light only after the pointer moves over it).
+          key={at.join(",")}
           entries={entries}
           label={label}
           role="menu"
