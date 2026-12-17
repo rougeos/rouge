@@ -591,6 +591,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::leave();
         }
     }
+    // A scroll element whose content fits can still stretch under a drag (bounce-always-*).
+    // The virtual lists build their scroller elsewhere and do not take it yet.
+    if n.kind == Kind::Scroll {
+        if st.bounce_x == Some(true) {
+            e = e.always_bounce_x(true)
+        }
+        if st.bounce_y == Some(true) {
+            e = e.always_bounce_y(true)
+        }
+    }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {

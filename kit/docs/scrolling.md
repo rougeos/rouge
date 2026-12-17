@@ -291,6 +291,31 @@ continuous corners and one under a 44 point bar, the knob stays between the inse
 at the end, dragged up past the top, and stretched past either end, where it is held against the
 inset end.
 
+## Bounce when the content fits
+
+`bounce-always-y`, `bounce-always-x` and `bounce-always` (off by default) let a `<scroll>` whose
+content fits still stretch under a trackpad or touch drag and spring back, as UIKit's
+`alwaysBounceVertical` and `alwaysBounceHorizontal` do. Without them the renderer skips a
+viewport with nothing to scroll and hands the gesture to a scrolling element around it, or to
+nothing; with them that viewport takes the drag on that axis and stretches as the end of a long
+list does, in both directions, with the same curve and the same return (the travel past its
+ends is all of it). Details:
+
+- No scroll bar shows: there is nothing to scroll.
+- A mouse-wheel notch does not bounce, here or at the end of a long list.
+- Nested: the inner element that bounces takes the drag, so a short list inside a long page
+  stretches itself rather than scrolling the page. UIKit does the same (the innermost view whose
+  pan recognizer begins wins); AppKit has no such option and was not compared.
+- With the platform's glide (compare mode B) the finger part is ours anyway, so it bounces the
+  same; mode C ("all macOS") has no stretch at all.
+- A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
+- The virtual lists do not take it yet.
+
+The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
+over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
+top, down and then up. The first stretches as far as the long list at its top, within 15%, both
+ways, shows no bar and comes back to rest; the second never moves.
+
 ## Frames on Linux: the sidebar check
 
 On the Linux build machine (CPU painter, headless compositor), a fling over the canvas's

@@ -722,6 +722,10 @@ export const PROPS = {
   "--ui-bar-top": spacing("bar_top"), "--ui-bar-bottom": spacing("bar_bottom"),
   "--ui-bar-start": spacing("bar_start"), "--ui-bar-end": spacing("bar_end"),
   "--ui-bar-edge": spacing("bar_edge"),
+  "--ui-bounce": (v) => {
+    const a = v.trim();
+    return r(a === "x" ? { bounce_x: true } : a === "y" ? { bounce_y: true } : { bounce_x: true, bounce_y: true });
+  },
   "--ui-bar-corners": (v) => r({ bar_corners: v.trim() !== "none" }),
 };
 

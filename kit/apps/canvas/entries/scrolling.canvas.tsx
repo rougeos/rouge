@@ -139,6 +139,25 @@ export const BarInsets = entry("Scroll bar: insets", () => (
   </view>
 ), { group: "Scrolling" });
 
+// A list whose rows fit: with bounce-always-y a drag still stretches it and springs it back, as
+// the long list does at its top; without, nothing moves. No bar shows on either (nothing to
+// scroll). The lists are a fixed 364 points tall.
+const FEW = Array.from({ length: 5 }, (_, i) => i);
+
+export const Bounce = entry("Bounce when it fits", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <Pane title="5 rows, bounce-always-y">
+      <scroll testID="bounce-on" className={`${LIST} bounce-always-y`}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+    <Pane title="5 rows, without">
+      <scroll testID="bounce-off" className={LIST}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+    <Pane title="100 rows, at its top">
+      <scroll testID="bounce-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+  </view>
+), { group: "Scrolling" });
+
 export const Compare = entry("Scrolling: compare", () => {
   // Back to our own scrolling when the entry goes away.
   useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);

@@ -127,6 +127,9 @@ scroll-bar-inset-t-[52px] scroll-bar-inset-b-7.5
 scroll-bar-inset-s-1 scroll-bar-inset-e-0.5
 scroll-bar-edge-1
 scroll-bar-corners-none rounded-xl
+bounce-always-y
+bounce-always-x
+bounce-always
 scroll-bar-inset-[7.5px] scroll-bar-inset-b-0
 border
 border-2

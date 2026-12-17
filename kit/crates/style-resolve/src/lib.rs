@@ -382,6 +382,10 @@ impl Resolver {
                     })),
                     "--ui-group" => out.push(Set("group", json!(true))),
                     "--ui-corner" => out.push(Set("curve", json!(v))),
+                    "--ui-bounce" => {
+                        if v != "y" { out.push(Set("bounce_x", json!(true))) }
+                        if v != "x" { out.push(Set("bounce_y", json!(true))) }
+                    }
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
