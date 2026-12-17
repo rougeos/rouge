@@ -1,0 +1,445 @@
+{
+ "list": {
+  "root": {
+   "kind": "view",
+   "props": {
+    "role": "none",
+    "style": {
+     "h": 28
+    }
+   },
+   "children": [
+    {
+     "kind": "view",
+     "props": {
+      "role": "none",
+      "tw": {
+       "w": "full"
+      }
+     },
+     "children": [
+      {
+       "kind": "view",
+       "props": {
+        "role": "none"
+       },
+       "children": [
+        {
+         "kind": "view",
+         "props": {
+          "role": "option"
+         },
+         "on": {
+          "press": 0
+         },
+         "children": [
+          {
+           "kind": "view",
+           "props": {
+            "role": "none"
+           },
+           "styles": [
+            {
+             "by": {
+              "f": "cur"
+             },
+             "cases": {
+              "true": {
+               "w": 1,
+               "bg": "focus"
+              },
+              "false": {
+               "w": 1
+              }
+             }
+            }
+           ]
+          },
+          {
+           "kind": "view",
+           "props": {
+            "role": "none"
+           },
+           "children": [
+            {
+             "kind": "icon",
+             "props": {
+              "stroke": 1.75
+             },
+             "bind": {
+              "glyph": {
+               "f": "glyph"
+              }
+             }
+            }
+           ],
+           "bind": {
+            "shown": {
+             "f": "hasIcon"
+            }
+           }
+          },
+          {
+           "kind": "view",
+           "props": {
+            "role": "none"
+           },
+           "children": [
+            {
+             "kind": "text",
+             "props": {},
+             "bind": {
+              "text": {
+               "f": "avatar"
+              }
+             },
+             "styles": [
+              {
+               "by": {
+                "f": "onAccent"
+               },
+               "cases": {
+                "true": {
+                 "size": 12,
+                 "fg": "accent"
+                },
+                "false": {
+                 "size": 12,
+                 "fg": "white"
+                }
+               }
+              }
+             ]
+            }
+           ],
+           "styles": [
+            {
+             "by": {
+              "f": "onAccent"
+             },
+             "cases": {
+              "true": {
+               "w": 6,
+               "h": 6,
+               "bg": "white"
+              },
+              "false": {
+               "w": 6,
+               "h": 6,
+               "bg": "accent"
+              }
+             }
+            }
+           ],
+           "bind": {
+            "shown": {
+             "f": "hasAvatar"
+            }
+           }
+          },
+          {
+           "kind": "view",
+           "props": {
+            "role": "none"
+           },
+           "children": [
+            {
+             "kind": "text",
+             "props": {
+              "tw": {
+               "size": 13
+              }
+             },
+             "bind": {
+              "text": {
+               "f": "title"
+              }
+             }
+            },
+            {
+             "kind": "text",
+             "props": {},
+             "bind": {
+              "text": {
+               "f": "subtitle"
+              },
+              "shown": {
+               "f": "hasSubtitle"
+              }
+             },
+             "styles": [
+              {
+               "by": {
+                "f": "onAccent"
+               },
+               "cases": {
+                "true": {
+                 "size": 12,
+                 "fg": "white"
+                },
+                "false": {
+                 "size": 12,
+                 "fg": "muted"
+                }
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "kind": "view",
+           "props": {
+            "tw": {
+             "w": 2
+            }
+           },
+           "children": [
+            {
+             "kind": "text",
+             "props": {
+              "text": "•"
+             }
+            }
+           ],
+           "bind": {
+            "shown": {
+             "case": {
+              "f": "sel"
+             },
+             "cases": {
+              "f1": {
+               "lit": true
+              },
+              "ft": {
+               "lit": true
+              },
+              "fm": {
+               "lit": true
+              },
+              "fb": {
+               "lit": true
+              },
+              "a1": {
+               "lit": true
+              },
+              "at": {
+               "lit": true
+              },
+              "am": {
+               "lit": true
+              },
+              "ab": {
+               "lit": true
+              }
+             },
+             "else": {
+              "lit": false
+             }
+            }
+           }
+          }
+         ],
+         "bind": {
+          "id": {
+           "cat": [
+            "list-",
+            {
+             "f": "key"
+            }
+           ]
+          },
+          "label": {
+           "f": "name"
+          },
+          "selected": {
+           "f": "selected"
+          }
+         },
+         "styles": [
+          {
+           "by": {
+            "f": "sel"
+           },
+           "cases": {
+            "rest": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c0",
+             "rt": "none"
+            },
+            "f1": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c1",
+             "rt": "md"
+            },
+            "ft": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c2",
+             "rt": "none"
+            },
+            "fm": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c3",
+             "rt": "md"
+            },
+            "fb": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c4",
+             "rt": "none"
+            },
+            "a1": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c5",
+             "rt": "md"
+            },
+            "at": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c6",
+             "rt": "none"
+            },
+            "am": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c7",
+             "rt": "md"
+            },
+            "ab": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c8",
+             "rt": "none"
+            },
+            "off": {
+             "h": 7,
+             "px": 3,
+             "rounded": "md",
+             "bg": "c9",
+             "rt": "md"
+            }
+           }
+          }
+         ]
+        }
+       ],
+       "styles": [
+        {
+         "by": {
+          "f": "band"
+         },
+         "cases": {
+          "even": {
+           "px": 4,
+           "bg": "a"
+          },
+          "odd": {
+           "px": 4,
+           "bg": "b"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "handlers": 1
+ },
+ "files": {
+  "root": {
+   "kind": "view",
+   "props": {},
+   "on": {
+    "press": 0
+   },
+   "children": [
+    {
+     "kind": "icon",
+     "props": {},
+     "bind": {
+      "glyph": {
+       "case": {
+        "f": "kind"
+       },
+       "cases": {
+        "dir": {
+         "lit": "folder"
+        },
+        "file": {
+         "lit": "file"
+        }
+       },
+       "else": {
+        "lit": null
+       }
+      },
+      "filled": {
+       "case": {
+        "f": "kind"
+       },
+       "cases": {
+        "dir": {
+         "lit": true
+        },
+        "file": {
+         "lit": false
+        }
+       },
+       "else": {
+        "lit": null
+       }
+      }
+     }
+    },
+    {
+     "kind": "text",
+     "props": {},
+     "bind": {
+      "text": {
+       "f": "name"
+      }
+     }
+    },
+    {
+     "kind": "text",
+     "props": {},
+     "bind": {
+      "text": {
+       "fmt": "bytes",
+       "of": {
+        "f": "size"
+       }
+      }
+     }
+    }
+   ],
+   "bind": {
+    "id": {
+     "cat": [
+      "file-",
+      {
+       "f": "id"
+      }
+     ]
+    }
+   }
+  },
+  "handlers": 1
+ }
+}
