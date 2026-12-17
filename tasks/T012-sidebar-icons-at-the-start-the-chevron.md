@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:24Z
+updated: 2026-12-17T01:56Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner: "On the sidebar, let's have the icons all the way to the left, aligne
 - 2026-12-17T01:22Z checked: The chevron button shows on hover and on keyboard focus; a compare entry for its placement.
 - 2026-12-17T01:22Z checked: Checked by the orchestrator and on `main`.
 - 2026-12-17T01:24Z agent delivered 7fc84f1 (with c149d55, the two robust checks); the coordinator merged it on top of always-bounce, the focus rings and the row fix (one conflict in Sidebar.tsx: both the bounce option and the chevron options kept) and started the full check of that tree
+- 2026-12-17T01:56Z Full components behaviour suite on the T012 tree (582e32a, c149d55, 7fc84f1, settled fix): 291 PASS, 0 FAIL. The settled sidebar check sent the pointer's move and the press together; since the chevron shows on hover, under load the move could draw its own frame. Committed bbb080e: the pointer rests on the chevron first, and the press's own frame is measured.

@@ -1,11 +1,11 @@
 ---
 id: T039
 title: Task board app: the inbox, the areas, New Task
-status: in-progress
+status: done
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:52Z
+updated: 2026-12-17T01:58Z
 parent: T010
 ---
 
@@ -37,3 +37,9 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - 2026-12-17T01:36Z checked: An open question (no options) is answered in writing from the inbox.
 - 2026-12-17T01:36Z checked: Checks on drawn frames for each; canvas entries.
 - 2026-12-17T01:52Z coordinator: ad1a5b5 and 04ad716 checked on Linux (type check, unit tests, 90 behaviour checks, 8 entries' pictures in light and dark, two looked at) and landed on main (46ec959, 451a41e); the app restarted on the owner's Mac from main, log clean, its own picture looked at (Inbox 2, New Task in the toolbar, area names). Open until the three follow-ups land (no goal for an unassigned task, plain write errors, the store test's hang)
+- 2026-12-17T01:56Z commit 93cb5cc: new without a goal for an unassigned task (validate accepts it only while unassigned), plain write errors, watch tests stop their watcher in finally and fail first on a missing tool; 21 tool tests, 29 unit tests, behaviour 0 failures; with a missing TASK_TOOL the store tests fail at once and exit in under 1 s
+- 2026-12-17T01:58Z done
+
+## Result
+
+The app has the sidebar (Inbox, All Tasks, areas), the choice and open-question forms with notes, the unassigned notice, area names and New Task; the tool has ask, answer, assign, watch and list --waiting, lets an unassigned task wait for its goal, and reports a failed write in one plain line. Checked by the coordinator on Linux (type check, unit tests, 90 behaviour checks, pictures) and on main; the app runs on the owner's Mac from main, where the owner has answered twelve choices with it. New Task and Send Reply were checked with real input on Linux only.
