@@ -6,6 +6,11 @@ are in docs/backend.md, "Scrolling physics". This page says how close it is to A
 
 ## Recording and comparing
 
+A native list to feel beside ours, on a Mac: `kit/apps/canvas/dev/open-appkit-ref` opens a plain
+AppKit `NSScrollView` (overlay scroller, 60 rows of 28 points) in a small floating window, the
+size of one list of "Scrolling: compare" when that entry is open, and records its events and
+frames to `build/scroll/appkit-ref-*.jsonl` (`--stop` closes it).
+
 On a Mac, under real fingers (the owner's recordings):
 
 1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Scrolling: compare", keep the window visible, scroll each list.
@@ -168,6 +173,123 @@ against an `NSScrollView` fed the same events:
 - **Everything else is ours:** drags, the stretch under the fingers, the return, wheel and axes
   match as in the run above.
 
+## As a native Mac list
+
+A candidate, not the default: `request({op: "scrolling", mode: "mac-list"})`, list D of the
+canvas entry "Scrolling: compare" ("Ours, with the glide, stretch and return of a native Mac
+list"), or `KIT_SCROLL_PHYSICS=mac-list` for a whole window. It is our own scrolling (the
+system's momentum events are dropped, as in A) with the physics an `NSScrollView` draws by
+itself, from kit/docs/macos-scrolling-values.md: the renderer's `ScrollPhysics::APPKIT_NATIVE`,
+core `ScrollPhysics::MacList`.
+
+- **Glide:** a cubic ease-out, `v(t) = v0 (1 - t/T)^3` with `T = 0.063 v0^(1/3)` seconds,
+  covering `v0 T / 4`: 0.63 s and 158 pt at 1000 pt/s, 0.91 s and 682 pt at 3000. A step needs
+  only the current speed (the cube root of the speed falls by 1/0.063 per second), so it is
+  exact at any frame rate, and a snap point's projection uses the same curve. Our default glide
+  is an exponential (classic: 4.0 per second).
+- **Launch:** an exponential average of the finger's speed over its movements, each movement's
+  distance over the time since the one before, the newest weighted 0.8; movements under 2 ms
+  apart are counted with the next, a pause over 0.2 s starts over; at most 20,000 pt/s (ours:
+  the least-squares slope of the last 60 ms, at most 8,000 pt/s).
+- **Stretch under the fingers:** `c x / (1 + c x / H)` with c 0.075 and H the list's own visible
+  length on that axis, so a short list stretches less (600 pt: 17 for 240 pt of pull, 33 for
+  480, 89 for 1400; 300 pt: 77; 900 pt: 94 for 1400). AppKit floors what it draws to whole
+  points; we do not, the drawn offset is ours to snap.
+- **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`, as AppKit's; from a still hold, `s0 e^(-12.5 t)`. A
+  glide that reaches an end starts that return from the edge with its speed there: deepest
+  `0.31 u / (12.5 e) = 0.00912 u`.
+
+**Confidence.** The glide's shape, the stretch and the return were read from AppKit and checked
+live (the values document). The launch is the weakest number, medium-low confidence: it is the
+documented average, but AppKit's own timestamps could not be observed, and recomputing that
+average from scripted events gave 0.6 to 1.0 times the launch AppKit drew (median 0.87). On the
+owner's 163 recorded flicks this mode glides 0.28 to 0.77 times as far as the system's glide
+events carry lists B and C (farther apart for slow flicks), which is what a native list does
+too, since it ignores those events' length. What would settle it: one session on a Mac with a
+real trackpad, recording, for the same flicks, the finger events with their timestamps and the
+offsets an `NSScrollView` draws (the recorder, `KIT_SCROLL_RECORD`, with a native list beside
+ours), then fitting the launch factor on those pairs.
+
+**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace with
+`SCROLL_PHYSICS=mac-list` at 1000 frames a second, against the formulas: 15 flicks from that
+recording (300 to 11,000 pt/s) and one past the speed limit, every frame within half a point
+of the cubic from the launch the average gives for the same events, and at rest within half a
+point of `v0 T / 4`; held pulls at 300, 600 and 900 pt within 0.05 pt of the stretch and flooring
+to AppKit's values; returns from 17.5 and 34 pt within half a point; a glide into the top whose
+stretch peaks at `0.00912 u`. Drawn, on Linux (`scroll.mac-list.drawn`): list D under compositor
+input, its pull against list A's for the same swipe (within 10%), and a flick's drawn path
+against the cubic (within 3% rms of its distance; the path is read through the inspect tree
+every 50 to 100 ms).
+
+Results (Linux build machine, renderer commit with `APPKIT_NATIVE`): all 16 flicks within
+0.02 pt at every frame and at rest; the pulls equal the formula (17.48, 33.96, 89.36, 77.78,
+94.03, flooring to AppKit's 17, 33, 89, 77, 94); the returns within 0.08 pt; the glide into the
+top at 3000 pt/s arriving at 2455 pt/s, stretched 22.39 pt against 22.39; drawn, list D pulled
+63.9 to 64.2 pt where the formula gives the same for list A's 60.1, and glides of 90 to 383 pt
+fitting the cubic within 0.6 to 2.7 pt rms (six runs; the fitted start may fall after the
+lift, which still tests the shape, as any later part of this glide is the same curve from a
+lower speed; one earlier run read no glide at all, before the check retried a flick that ran
+into the end, and was not explained).
+
+**Open: the finger deltas on Linux.** On macOS the deltas we receive already carry the system's
+scroll acceleration, and the launch above is fitted to such deltas; on Linux libinput passes
+touchpad scrolling without acceleration, so the same hand would launch shorter glides. Three
+ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our compositor
+an acceleration curve for touchpad scrolling (a starting point is the open-source macOS HID
+event system's scroll acceleration tables); or add a gain to the launch in the physics. This is
+the owner's to decide; nothing here implements any of them.
+
+## The glide after a flick
+
+Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six
+recordings, 48 in the evening one whose momentum macOS ran to its end). For each flick, the
+speed macOS's momentum starts at (the largest of its first three events, over their interval)
+against the finger events of the same gesture:
+
+- **macOS starts its glide well above what the finger events show:** about 1.6 times the
+  fastest finger event (1.47 to 1.91 in most flicks), about 1.75 times an average of the last
+  two or three. The fingers are still speeding up when they lift, but macOS does not extrapolate
+  that (a fit with the last change of speed gives it a negative weight): it is a gain. The
+  finger events come 60 a second; the system sees the touches more often, and no average of the
+  events predicts its start better than a quarter either way per flick (least squares over 18 to
+  60 ms, or a weighted average with weights 0.5 to 1: p10 to p90 always about 0.7 to 1.3 of
+  macOS's). So the start can be right on the median, not flick by flick.
+- **Ours started at a third to a half of it.** The release was the least-squares slope of the
+  finger's travel over its last 60 ms: on a finger that speeds up through a quick flick (four to
+  seven events), that is about its mean speed over the window, roughly half the last event's,
+  with no gain on top; and it was capped at 8,000 points per second where macOS reached 12,900.
+  Replayed through our physics, the evening's flicks started at a median 0.53 of macOS's
+  speed and glided 0.48 of its distance (read from the live list's drawn frames, a median of
+  0.33). Nothing between the estimate and the glide lost speed: the drawn glide ran at
+  about 0.9 of the estimate, as the first frames of decay take.
+- **The fix:** the release is an average of each movement's speed, the newest weighted 0.8,
+  times 1.9, up to 20,000 points per second (`platform.rs`, `CLASSIC_RELEASE_*`; the renderer's
+  `ScrollPhysics::release_gain`). Replayed, the evening's flicks start at a median 1.06 of
+  macOS's speed (p10 0.73, p90 1.49), glide 0.95 of its distance (0.69 to 1.61), slow under 2
+  points a frame at 1.16 of its time (1.01 to 1.37), and run at 0.82 of its speed a quarter of
+  a second in. The earlier recordings give starts of 1.09 to 1.29 and distances of 0.94 to 1.21.
+- **The shape that remains:** macOS holds its speed for about 0.1 s, then slows at about 5 per
+  second; ours slows at 4 per second from the start (the renderer's glide is a function of the
+  speed alone, so it cannot hold). Ours is therefore a little slower in the first quarter of a
+  second and a little longer at the end. A glide that holds would need the renderer to keep the
+  time since the lift in every place it steps a glide (the scroll, the painted pose, snapping).
+- **On a Mac, the system's first momentum event** could seed our glide exactly (the decay and
+  the bounce staying ours): that is the third list's mode with our decay instead of the
+  system's. Not built: the fitted release brings the median to macOS's, and on our own OS the
+  input is libinput's, where the estimate is the only source.
+
+The `scroll.replay.owner-flicks` check (tests/data/scroll/owner-flicks.json, made with
+tests/bench/scroll_flicks.py from the recording: numbers only) replays those 48 flicks and holds
+the medians: start 0.85 to 1.25 of macOS's, distance 0.8 to 1.25, time 0.85 to 1.3, speed at
+0.25 s 0.7 to 1.2, and no more than a tenth of the flicks starting under 0.6. With the old
+release it fails (start 0.53, 33 flicks under 0.6); with the new one it passes (start 1.06, 2
+under 0.6).
+
+One flick in the evening's list we manage (about 267 s into the recording) did not move at all:
+no list moved during its finger events either (198 points of travel), and the window switched
+to the next list's mode 0.35 s later. The pointer was not over a list when it was made; replayed,
+it glides as the others.
+
 ## The overlay scroll bar
 
 Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual
@@ -179,7 +301,7 @@ backend draws it with the renderer's scroll bar component set to those tokens
 whatever the system's preference, the pointer anywhere over the strip holding and widening the
 bar, the widening's speed, the track painted as a pill under the thumb, the three holds (after a
 scroll, counted from the fingers lifting; after a glide; after the pointer leaves), AppKit's page
-and the thumb in whole points are opt-in settings of the renderer that were added for this. The canvas entry
+the thumb in whole points and its shrinking past an end are opt-in settings of the renderer that were added for this. The canvas entry
 "Scrolling / Scroll bar" shows it, and the three lists of "Scrolling: compare" have it. The
 conformance check `scroll-bar` (`tests/lib/scroll_bar.py`) reads it from pictures.
 
@@ -191,7 +313,7 @@ knob's rectangle and the scroller's own knob and track alpha) and read from scre
 |---|---|
 | Knob | a pill 6 points wide, 3 points in from the right edge, its track 3 points in from the top and bottom |
 | Knob length | the visible share of the track, floored to a whole point, its place rounded to one; 26 at the shortest (600 of 140,000). Measured on 3 list heights by 4 lengths, at rest at three offsets, and on a list set 40 points in from the window's edges: every length is `floor(track × visible / content)`. A list that reaches the window's bottom edge keeps its knob 10.5 points clear of the window's rounded corner instead of 3 (the track 7.5 points shorter, so 41 rather than 42 for 600 of 8,400, and the knob 11 points from the bottom at the end); one set in from the edges is 3 from both ends |
-| Past an end | it hardly shrinks: 41 to 40 points at 17 points of stretch |
+| Past an end | it shrinks by the share of the list the stretch leaves empty, held against the end it is stretched past, while pulled and while it springs back: its length is `max(26, floor(track × (visible − stretch) / content))`, its top on the track's top (stretched at the top) or its bottom on the track's bottom (at the bottom). Fitted on 1,075 frames of 50 pulls (contents 1.2, 1.5, 2, 4 and 20 times the list, pulls of 10 to 900 points at both ends, during the pull and the return): 1,070 exactly, the other 5 within a rounding (141.995 floored to 142). A 900 point pull stretches only about 60 points at the top and 84 at the bottom, so a long knob loses a lot (483 to 435 for 728 of content) and a short one stops at 26 |
 | Colour | light appearance: black at 0.50; dark appearance: white at about 0.55, whatever the content under it |
 | Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
 | Hiding | after a drag: full until 0.55 s after the last event (the fingers lifting, however long they rested), then a fade of about 0.22 s, slow at both ends (gone 0.77 s after the lift); after a wheel notch: the fade starts about 0.65 s after the event; after an edge springs back: 0.53 s after it settles; after a flick: the fade starts 0.70 s after the content stops moving (two captures), which is 0.05 to 0.18 s after the momentum's last event (those last events carry deltas under a point, about half a second of them) |
@@ -220,12 +342,14 @@ AppKit's numbers above:
 | Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
 | Click on the track | a page of the list's height less 10 points (354 of 364), gliding on a 0.24 s spring (66% of the way 0.05 s in, on Linux); held, it pages on from where the last page lands until the knob reaches the pointer | a page of the height less 10 (590 of 600), an ease over about 0.17 s (49% at 0.08 s, 78% at 0.11 s); held, it pages on, faster and faster |
 | Dragging the knob | the list follows the knob (travel ratio), exactly (624.6 for 80 points) | the same |
+| Past an end | the same rule, on every drawn frame (`scroll-bar.shrinks-past-an-end`: the long and the short list, both ends, pulled, held and released): on Linux, 46 to 37 points for the long list and 332 to 269 for the one that barely overflows at 69 points of stretch, as the rule gives, held at the end and back to its length at rest | the rule above |
 
 What could not be matched, and why:
 
 - **The window corner.** AppKit keeps a list's knob clear of the window's rounded bottom corner
-  when the list reaches the window's bottom edge. Ours knows nothing of the window's corners; our
-  window frame is still to be designed, and the rule belongs with it.
+  when the list reaches the window's bottom edge, by itself. Ours knows its own element's corners
+  only (see "Insets" below): a list that reaches a window's corner is told with an inset (the
+  canvas's stage does), until our window frame is designed and can say so itself.
 - **The page's curve.** AppKit eases each page over a fixed 0.17 s; ours is a spring, fitted
   (0.24 s) to be within about a tenth of the page of AppKit's at every frame, a little ahead early
   and behind at the end.
@@ -238,6 +362,89 @@ What could not be matched, and why:
   could not be read from the captures (a white knob over white columns).
 - **Fingers that rest longer than the hold** (0.55 s) let a shown bar fade while they rest; the
   lift then leaves it to fade. AppKit's in that case is not measured.
+
+### Insets
+
+A scrolling element can leave room at each end of its bar's track, as a scroll indicator inset
+does: `scroll-bar-inset-t-*` and `-b-*` (the vertical bar's top and bottom), `-s-*` and `-e-*`
+(the horizontal bar's start and end), `-y-*`, `-x-*` and the bare form for both ends of one bar
+or all four, and `scroll-bar-edge-*` to move the bars further in from their edges
+(`packages/style/README.md`). The room is beyond the bar's own 3 points. The knob runs, is sized
+(the floor rule, on the shorter track) and shrinks past an end between the insets; the track and
+the hover pill are inset with it; a click on the track still pages by the list's height (the
+content still scrolls under a bar laid over it). The renderer's opt-in `track_ends` carries it.
+
+AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
+with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
+corner radius is 16 points in all of them):
+
+| Case | Where the knob's track runs |
+|---|---|
+| A list that reaches the window's bottom edge | from 3 below its top to 10.5 above the bottom: the scroller ends 7.5 points up, clear of the window's corner, plus the knob's own 3 |
+| A list set 40 points in from the window's edges | 3 from both ends: no corner to clear |
+| Under a toolbar, full-size content (`automaticallyAdjustsContentInsets`) | from 3 below the toolbar (the content inset, 48 or 66 points, is also the scroller's) |
+| A bar 30 points tall laid over the bottom (`contentInsets.bottom = 30`) | to 33 above the bottom: the content inset, not added to the corner's 7.5 |
+
+`scrollerInsets` stays zero in every case: AppKit moves the scroller by the content insets.
+Ours: an end's room is the larger of its inset and the corner's clearance, as AppKit's bar over
+the bottom shows.
+
+**The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
+clear of them without being told, at the ends on the bar's side (top right and bottom right for
+the vertical bar, bottom left and bottom right for the horizontal one): `max(0, r − 5.5 − 3)`
+points of room for a corner of radius `r`, so the knob's tip is `max(3, r − 5.5)` from the end.
+The derivation: AppKit's knob (6 points wide, 3 from the side) stops 10.5 points from the end at
+the window's 16 point continuous corner, which leaves 2.6 points between the knob's cap and the
+curve, measured along the curve's normal. Keeping that gap for other radii (the renderer's
+continuous corner, a superellipse 1.25 r long of exponent 2√2, and a circular one) gives tips of
+5.1, 6.8, 10.5, 14.3 and 18.3 points for continuous corners of 10, 12, 16, 20 and 24, and
+5.3, 6.9, 10.3, 13.8 and 17.4 for circular ones: `r − 5.5` is within half a point of both from
+10 to 24 points, a little generous for circular ones, and 0 under 8.5. Only the one radius of
+AppKit's could be measured (every window has 16), so the gap is a choice fitted to that sample.
+Corners drawn by a frame around the element are not its own: set the inset for those (the
+canvas's stage sets `scroll-bar-inset-b-[7.5px]` for the window's corner, the sidebar
+`scroll-bar-inset-y-[1.5px]` for its 10 point list). To turn the automatic clearance off, an app
+writes `scroll-bar-corners-none` on the scrolling element: then only the insets it writes count
+(`scroll-bar-corners-none scroll-bar-inset-y-0` puts the knob 3 points from both ends of a
+rounded list).
+
+The check `scroll-bar.inset.*` (entry "Scrolling / Scroll bar: insets"): on a list with 20 point
+continuous corners and one under a 44 point bar, the knob stays between the insets near the top,
+at the end, dragged up past the top, and stretched past either end, where it is held against the
+inset end.
+
+## Bounce when the content fits
+
+`bounce-always-y`, `bounce-always-x` and `bounce-always` (off by default) let a `<scroll>` whose
+content fits still stretch under a trackpad or touch drag and spring back, as UIKit's
+`alwaysBounceVertical` and `alwaysBounceHorizontal` do. Without them the renderer skips a
+viewport with nothing to scroll and hands the gesture to a scrolling element around it, or to
+nothing; with them that viewport takes the drag on that axis and stretches as the end of a long
+list does, in both directions, with the same curve and the same return (the travel past its
+ends is all of it). Details:
+
+- No scroll bar shows: there is nothing to scroll.
+- A mouse-wheel notch does not bounce, here or at the end of a long list.
+- Nested: the inner element that bounces takes the drag, so a short list inside a long page
+  stretches itself rather than scrolling the page. UIKit does the same (the innermost view whose
+  pan recognizer begins wins); AppKit has no such option and was not compared.
+- With the platform's glide (compare mode B) the finger part is ours anyway, so it bounces the
+  same; mode C ("all macOS") has no stretch at all.
+- A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
+- The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
+  List, Table and Sidebar take a `bounce` prop that puts it on their rows (off by default).
+- AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
+  Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
+  `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,
+  stretched 12 points down and 15 up with `automatic`, 11 and 15 with `allowed`, and not at
+  all with `none`.
+
+The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
+over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
+top, down and then up. The first stretches as far as the long list at its top, within 15%, both
+ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
+the same on "Bounce when it fits: lists": a five-row List with `bounce` and a five-row template
+list with `bounce-always-y`, each beside the same list without it.
 
 ## Frames on Linux: the sidebar check
 

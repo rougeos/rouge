@@ -1,0 +1,5 @@
+/* The Tasks app's Tailwind entry: the design tokens, as the canvas uses them. */
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../design/theme.css" theme(inline);

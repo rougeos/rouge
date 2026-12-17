@@ -95,6 +95,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
     let inh = inh.clone();
     let range = Cell::new((usize::MAX, usize::MAX));
     let list_key = key.to_string();
+    // Rows are built as they scroll into view, outside this build: they keep its groups.
+    let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
     // growth spring would ease them in, and the end would be followed over several frames.
     let follow = h.tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
@@ -122,7 +124,7 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
                         crate::rows::row_root();
                         build(h, c, &inh, env, None)
                     }
-                    None => row(h, id, i, &inh, env).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
+                    None => crate::group_focus::within(&groups, || row(h, id, i, &inh, env)).unwrap_or_else(|| el().h(est).w_full().motion(rune::Spring::NONE)),
                 }
             },
         )
@@ -173,8 +175,8 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
         // (for tests, agents and accessibility) inside it.
         crate::rows::row_root();
         let row = build(&sc.host, root, inh, env, None);
-        // The slot itself neither moves nor fades (the renderer's default would fade it).
-        Some(col().w_full().motion(rune::Spring::NONE).transition(rune::Transition::none()).child(row))
+        // The slot itself does not move (and, as every element, does not fade: lib.rs).
+        Some(col().w_full().motion(rune::Spring::NONE).child(row))
     })
 }
 

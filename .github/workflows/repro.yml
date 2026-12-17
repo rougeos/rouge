@@ -52,12 +52,18 @@ jobs:
       matrix:
         copy: [a, b]
     runs-on: ${{ (inputs.arch || 'x86_64') == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 240
+    # A build from scratch takes 2 h 50 to 3 h 50 depending on the runner's
+    # CPU; on the slower ones, with Nvidia's elements, 240 was too short.
+    timeout-minutes: 330
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner (no cache of our own elements)
       run: |
-        [ "$KERNEL" = rouge ] && echo "ELEMENTS=kernel/linux.bst kernel/relink-kit.bst $ELEMENTS" >> "$GITHUB_ENV"
+        e="$ELEMENTS"
+        [ "$KERNEL" = rouge ] && e="kernel/linux.bst kernel/relink-kit.bst $e"
+        # Nvidia's driver, in the x86_64 TEST image with our kernel (spec 28).
+        [ "$KERNEL" = rouge ] && [ "$ARCH" = x86_64 ] && e="$e nvidia/kernel-modules.bst nvidia/userspace.bst test/nvidia-lab.bst"
+        echo "ELEMENTS=$e" >> "$GITHUB_ENV"
         os/tools/ci-prepare
         mkdir -p out/elements
         { echo "copy=${{ matrix.copy }} runner=$(hostname) kernel=$(uname -r) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"; } | tee out/host.txt
@@ -69,9 +75,12 @@ jobs:
     - name: Cache keys and file manifests
       run: |
         sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL show --deps all --format '%{full-key} %{name}' oci/image.bst oci/test/image.bst | grep -E '^[0-9a-f]{64} ' | sort -k2 > out/keys.txt
+        # Each artifact as built: without --no-integrate, checkout runs the
+        # element's own integration commands (nvidia/kernel-modules.bst's
+        # depmod), with no shell staged.
         for e in $ELEMENTS; do
           n=$(echo "$e" | sed 's,/,-,g; s,\.bst$,,')
-          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --directory /src/.co-$n "$e"
+          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --no-integrate --directory /src/.co-$n "$e"
           case "$e" in
             oci/*) sudo python3 os/tools/repro-manifest.py --oci os/.co-$n > out/elements/$n.manifest ;;
             *) sudo python3 os/tools/repro-manifest.py os/.co-$n > out/elements/$n.manifest ;;

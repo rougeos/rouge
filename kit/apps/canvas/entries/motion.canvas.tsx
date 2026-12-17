@@ -144,22 +144,15 @@ export const Popup = entry("Popup in and out", () => {
   );
 }, { group: "Design/Motion", size: [420, 280], center: true });
 
-// Layout animation: a row inserted at the top pushes the others down and a removed one lets
-// them close up (`layout` on each row, `enter-fade exit-fade`); a panel changes size on a spring.
+// Layout animation: a panel changes size on a spring. Rows that enter, leave and move in a list
+// are not animated for now (the owner, 2026-12-16: no list animation until it can be done right,
+// also while the list scrolls); the rows that were here return with that design (T045).
 export const Layout = entry("Layout", () => {
   const cycle = useCycle(1600);
-  const rows = cycle.on ? ["New message", "Design review", "Lunch", "Weekly sync"] : ["Design review", "Lunch", "Weekly sync"];
   return (
     <view className="flex flex-col gap-2">
-      <Controls cycle={cycle} note="layout rows · spring-snappy panel" />
+      <Controls cycle={cycle} note="spring-snappy panel" />
       <view className="flex flex-row items-start gap-6">
-        <view className="flex flex-col gap-1 w-48">
-          {rows.map((r) => (
-            <view key={r} testID={`motion-row-${r}`} layout className="flex items-center h-7 px-2 rounded-md bg-fill-1 enter-fade exit-fade">
-              <text className="text-xs text-primary">{r}</text>
-            </view>
-          ))}
-        </view>
         <view testID="motion-panel" className={cycle.on ? "w-56 h-32 rounded-xl bg-fill-2 spring-snappy" : "w-28 h-20 rounded-xl bg-fill-2 spring-snappy"} />
       </view>
     </view>

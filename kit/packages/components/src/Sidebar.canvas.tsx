@@ -1,5 +1,5 @@
-// Sidebar: a typical source list, its states, and the two choices put to the owner (the row
-// height and the selection look).
+// Sidebar: a typical source list, its states, and the choices put to the owner (the row height,
+// the selection look and where the chevron shows).
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import {
@@ -47,8 +47,8 @@ export const Sidebars = entry("Sidebar", () => (
   <view className="flex flex-row gap-6">
     <Pane className="h-[560px]"><Sidebar label="Sidebar" {...base} /></Pane>
     <view className="flex flex-col gap-2 w-[360px]">
-      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. The chevron expands without selecting. The More button shows on the selected row only (never on hover); the badge is a count in tertiary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
-      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in secondary ink; the 8 pt continuous corner; headers 13 pt semibold in tertiary ink at the bottom of a full row; the focus ring (keyboard only) inside the list's edge.</Note>
+      <Note>Click a row to select it; Up and Down move, Home and End go to the ends, typing selects by label; Right expands a row or enters it, Left collapses it or goes to its parent. A row that expands shows a chevron button after its label while the pointer is over it or while it is the keyboard's row; it expands and collapses without selecting. The More button shows on the selected row only (never on hover); the badge is a count in tertiary ink. Archive is disabled: it cannot be selected and the keys pass over it.</Note>
+      <Note>Measured on macOS (AppKit's source list and Finder): rows 24, 32 or 40 pt by sidebar size; 13 pt more indent per level; the selection inset 10 pt from both sides and as tall as the row; the selection gray while the list is not focused (white 17% in dark, black 8% in light), fainter in an inactive window. Ours: the 28 pt row with a 22 pt icon column, 3 pt inside the selection and the 13 pt label, as the reference app's; the selection fill-3 with primary ink (fill-2 in an inactive window); rows at rest in secondary ink; the 8 pt continuous corner; headers 13 pt semibold in tertiary ink at the bottom of a full row; the icons start where the headers' text does (16 pt in), with no column kept for disclosure (the owner); the focus ring (keyboard only) on the selected row, inside its shape, never around the list (the owner).</Note>
     </view>
   </view>
 ), { group: "Components/Sidebar", size: [640, 600] });
@@ -73,7 +73,7 @@ export const SidebarStates = entry("Sidebar: states", () => (
       ))}
     </view>
   </Preview>
-), { group: "Components/Sidebar", size: [960, 460] });
+), { group: "Components/Sidebar", size: [960, 500] });
 
 export const SidebarRowHeights = entry("Sidebar: row height (compare)", () => (
   <view className="flex flex-col gap-3">
@@ -108,6 +108,22 @@ export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
     </view>
   </Preview>
 ), { group: "Components/Sidebar", size: [740, 470] });
+
+export const SidebarChevrons = entry("Sidebar: where the chevron shows (compare)", () => (
+  <Preview>
+    <view className="flex flex-col gap-3">
+      <Note className="w-[700px]">For the owner to choose. A row that expands shows its chevron button only while the pointer is over it or while it is the keyboard's row (the owner's hover exception), pointing to the end when collapsed and down when expanded. At the end (the default): after the label, before the count and the actions so their columns line up on every row (at the row's end when it has neither), in a 22 pt button as the actions'; it keeps its place while hidden, so nothing moves when it shows (a long label truncates before it). In the icon's place: the chevron takes the icon's column while shown, and the icon comes back when the pointer leaves. Shown at rest, then with every chevron shown (as with the pointer over each row).</Note>
+      <view className="flex flex-row gap-4">
+        {(["end", "icon"] as const).map((at) => [false, true].map((shown) => (
+          <view key={`${at}-${shown}`} className="flex flex-col gap-2">
+            <Caption>{`${at === "end" ? "At the End" : "In the Icon's Place"}, ${shown ? "Shown" : "At Rest"}`}</Caption>
+            <Pane className="h-[300px]"><Sidebar label={at} {...base} defaultExpanded={["documents"]} chevron={at} revealChevrons={shown} testID={`sb-chev-${at}-${shown ? "shown" : "rest"}`} /></Pane>
+          </view>
+        )))}
+      </view>
+    </view>
+  </Preview>
+), { group: "Components/Sidebar", size: [960, 500] });
 
 // A long sidebar: 2,000 rows scroll with no JavaScript work, the scroll bar on.
 const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({

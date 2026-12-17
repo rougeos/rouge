@@ -75,7 +75,8 @@ Neither GPU path is faster than the CPU painter in this VM for the canvas's cont
 Measured at 1280×800, scale 1 (before the Retina mode):
 
 - An entry animated by the renderer (Design/Motion/Loops, a spinner) runs at 60 frames per second.
-- The other Design/Motion entries (durations and curves, springs, a popup in and out, layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- The other Design/Motion entries (durations and curves, springs, a popup in and out, a panel's size under Layout) play by themselves: a timer in the entry changes its state, and the classes decide what moves, as in an app (`docs/protocol.md`, "Motion"). Replay (or Space) starts again from rest; Pause holds still. A reload of an entry file lands at once and does not replay entrances.
+- Lists are not animated for now: rows added, removed or moved land in one frame (the owner, 2026-12-16). The rows that Layout showed entering, leaving and moving return with the design of list motion (T045).
 - From a save on the Mac to the change in the canvas, for an edit to an entry file: 60 to 150 ms. This was read from the canvas's tree in the guest; the two clocks agree within about 20 ms.
 - The copy to the guest takes 20 to 80 ms of that.
 
@@ -205,6 +206,7 @@ Tests:
 
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
+- `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 
 ## On the Mac, natively (pure renderer mode)
 
@@ -253,11 +255,12 @@ Snapshots on the Mac use the renderer's own offscreen host (no window appears). 
 
 ### Scrolling: compare
 
-The entry "Scrolling: compare" shows three lists side by side, and the window switches as the pointer moves over each:
+The entry "Scrolling: compare" shows four lists side by side, and the window switches as the pointer moves over each:
 
 - "A: all ours": our physics, the glide after the fingers lift included, computed from the finger deltas.
 - "B: macOS glide, our bounce": the system's momentum moves the list after the fingers lift (on macOS), and where it reaches an end it turns into our stretch and return.
 - "C: all macOS": the system's momentum, stopping dead at the ends.
+- "D: as a Mac list": ours, with the glide, stretch and return of a native Mac list (a candidate; kit/docs/scrolling.md, "As a native Mac list").
 
 To record what your hands do, open the canvas with a recording file, scroll in each list, then stop it and analyse the file:
 
@@ -266,7 +269,7 @@ KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the three lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of the four lists in every drawn frame. The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;

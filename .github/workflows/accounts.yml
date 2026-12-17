@@ -7,7 +7,9 @@
 #
 # After every build (from base.yml) the stress test runs in its short form
 # (50 rounds, 20 interruptions, 14 interrupted password changes of each
-# kind; spec 04 section 14.1, "What passing shows"). By hand with
+# kind; spec 04 section 14.1, "What passing shows"), its parts spread over
+# three jobs (short-1 to short-3, below) that run side by side; the verdict
+# job fails if any part of the short test has no result. By hand with
 # mode=full it runs at full counts, one job per part (Part P's power cuts
 # in three jobs of 100),
 # and a last job merges the parts into one results file. Any fail
@@ -62,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short"]') }}
+        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short-1","short-2","short-3"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Harness rules
@@ -116,7 +118,12 @@ jobs:
     - name: Accounts tests
       run: |
         case "${{ matrix.part }}" in
-          short) args=(--parts A,B-power,B-restart,B-frontend,CDE,F,P-power,P-kill --short) ;;
+          # The short test's parts, in three jobs of about 15 minutes each
+          # (measured 2026-12-17). Every part must be in one of them: the
+          # verdict job checks each against its own list.
+          short-1) args=(--parts P-power,A --short) ;;
+          short-2) args=(--parts B-power,F,B-frontend --short) ;;
+          short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \

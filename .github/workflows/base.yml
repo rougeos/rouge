@@ -75,19 +75,19 @@ env:
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
 
 jobs:
-  image:
+  # One job per architecture, so that the x86_64 tests start as soon as the
+  # x86_64 image is built; a failed aarch64 image still fails the run. The
+  # steps are written once (the anchor image-steps) and shared by both.
+  image-x86_64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
     strategy:
-      fail-fast: false
       matrix:
         include:
         - arch: x86_64
           runner: ubuntu-24.04
-        - arch: aarch64
-          runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
-    steps:
+    steps: &image-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
       run: |
@@ -176,13 +176,19 @@ jobs:
           awk '{ print "ref", $2 }' /tmp/built-refs >> "$f"
           sudo chown -R "$(id -u)" fdsdk-cache
         fi
+    # Also after a failed build, so that what did build (a rebuilt kernel,
+    # an hour of work) is kept; only cached elements are exported.
     - name: Save our elements to GitHub's cache
-      if: env.OWN_CACHE_SAVE == 'true'
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true'
       run: |
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
              test/sleep-evidence.bst rouge/crash-logs.bst)
+        # The lab's Nvidia proof (spec 28) is in the x86_64 TEST image only.
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
+          own+=(nvidia/kernel-modules.bst nvidia/userspace.bst test/nvidia-lab.bst)
+        fi
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
@@ -195,7 +201,7 @@ jobs:
         path: own-cache
         key: ${{ env.OWN_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge' && steps.kernel-cache.outputs.cache-hit != 'true'
       with:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
@@ -230,10 +236,44 @@ jobs:
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
         sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
         # Test-only files (spec 22) must not reach the product image.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/bootc/kargs.d/70-rouge-test-panic.toml /usr/libexec/rouge/crash-logs 2>/dev/null' | grep .; then
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
           echo "the product image carries test-only files" >&2; exit 1
         fi
+        # Nvidia's files (spec 28): in the x86_64 TEST image with our kernel,
+        # always beside Nvidia's licence (D156); never in the product image
+        # (the Nvidia image of D142 is not built yet).
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
+          sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-lab-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
+          sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "Nvidia's files without its licence" >&2; exit 1; }
+        fi
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
+          echo "the product image carries Nvidia's files" >&2; exit 1
+        fi
+        # layerkeep's cut (spec 29): layers, components with a layer of their
+        # own, and large components that had to share a bin for lack of
+        # budget (big_but_shared), with every own layer listed for the record.
+        for v in rouge rouge-test; do
+          tar -xOf out/$v-${{ matrix.arch }}.oci.tar ./layerkeep/report.json > out/layerkeep-$v.json
+          jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
+            "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
+            out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
+          jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
+          rm out/layerkeep-$v.json
+        done
+        # What the product does after a kernel stop (D157) must be in it: the
+        # restart after a panic, the crash-log collector and its pstore settings.
+        if ! sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
+          echo "the product image lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
+        fi
+        # What each image enables (spec 24 section 12): every enable link that
+        # preset-all left under /etc/systemd, as unit and link. Integrity test
+        # S1 checks the booted TEST image against our preset files.
+        for v in rouge rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c \
+            'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
+          echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
+        done
         for v in rouge rouge-test; do
           zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
           echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
@@ -272,8 +312,19 @@ jobs:
           out/bst-logs-*.tar.gz
         retention-days: 14
 
+  image-aarch64:
+    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    strategy:
+      matrix:
+        include:
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    steps: *image-steps
+
   integrity:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.integrity
     permissions:
       contents: read
@@ -286,7 +337,7 @@ jobs:
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
   updates:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.integrity
     permissions:
       contents: read
@@ -299,7 +350,7 @@ jobs:
   # with the lab's long-lived test key (D133), on every push to main and to
   # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
-    needs: image
+    needs: image-x86_64
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
@@ -313,7 +364,7 @@ jobs:
       run-id: ${{ github.run_id }}
 
   accounts:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.accounts
     permissions:
       contents: read

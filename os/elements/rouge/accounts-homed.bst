@@ -33,3 +33,6 @@ config:
   - install -Dm644 homed/50-rouge-homed-cards.conf "%{install-root}%{unitdir}/rouge-machine-area.service.d/50-rouge-homed-cards.conf"
   # The empty skeleton the account service gives homed for new folders.
   - install -d "%{install-root}%{indep-libdir}/rouge/skel"
+  # homed's units are enabled by this preset only: rouge/presets.bst ends with
+  # `disable *` (spec 24 section 12).
+  - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/system-preset" homed/05-rouge-accounts-homed.preset

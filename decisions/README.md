@@ -149,6 +149,9 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D153](D153-payment-services-for-apps.md) | Payment services for apps, without a 30% cut | decided | 2026-12-15 |
 | [D154](D154-localization.md) | Localization across many languages | decided | 2026-12-15 |
 | [D155](D155-folders-sized-to-set-aside-space.md) | A user's folder is never larger than the disk space set aside for it | decided | 2026-12-16 |
+| [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
+| [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
+| [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
 
 ### Agents and safety
 
@@ -213,3 +216,11 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
 | [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |
 | [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) | The app's JavaScript may run on a worker, as long as an update reaches the interface in one pass | decided | 2026-12-16 |
+| [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
+| [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |
+| [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
+| [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
+| [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
+| [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
+| [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan (60 jobs at once), with a 50 GB build cache | decided | 2026-12-17 |
+| [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and open bug reports | decided | 2026-12-17 |

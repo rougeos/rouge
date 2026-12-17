@@ -143,6 +143,14 @@ pub trait Inspector: Send + Sync {
     fn scroll(&self, _id: &str, _y: f32, _glide_ms: Option<f32>) -> Result<(), String> {
         Err("this backend cannot scroll by id".into())
     }
+    /// Every element drawn in the last frame that is not at rest: entering or leaving, or with
+    /// any change still playing (place, size, opacity, colour, transform); one that draws
+    /// nothing is left out. Each with its `id` (or the backend's key), `path`, `opacity` as drawn (its
+    /// own times its layer's), `bounds`, and `target` when it differs. The first-frame checks
+    /// read it (tests/lib/frames.py).
+    fn unsettled(&self) -> Result<Value, String> {
+        Err("this backend cannot report what is moving".into())
+    }
 }
 
 /// Answers one request line.
@@ -221,6 +229,7 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.scroll(&id, y, v.get("glide").and_then(Value::as_f64).map(|g| g as f32))?;
                 Ok(json!(true))
             }
+            "unsettled" => ins.unsettled(),
             o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }
     })();

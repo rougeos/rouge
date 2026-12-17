@@ -1,8 +1,0 @@
-# TEST IMAGE ONLY (spec 22, "Evidence for a stuck suspend or resume"):
-# restart 10 s after a kernel panic instead of stopping for ever. A device
-# stuck in suspend or resume makes the suspend watchdog panic; with this the
-# machine then starts again by itself, and the panic's log, saved by pstore,
-# is kept in the machine area at the next boot (rouge-crash-logs.service).
-# The product image keeps the kernel's default, no restart, until the owner
-# decides (spec 22).
-kargs = ["panic=10"]

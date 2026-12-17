@@ -69,3 +69,63 @@ export const Controls = entry("Window controls", () => (
     <WindowFrame title="A long title runs past the center to the edge before it is cut" width={320} height={90} />
   </view>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
+
+// The window's corner (T014): today's frame, at 12, beside the frame at the window radius (18:
+// macOS 27's corner, measured; tokens.md, "Corners"), with and without a toolbar; and the two
+// corners alone, black on white, for the check on drawn pixels (test/window-corner.mjs).
+const OldShadow = tiwi.view`rounded-xl corner-continuous shadow-dialog`;
+const OldFrame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-xl corner-continuous bg-surface-1 ring-[0.5px] ring-line-2`;
+const OldBar = tiwi.view`flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 px-3 pt-px gap-3 ${{ toolbar: { no: "h-[38px]", yes: "h-[52px]" } }}`;
+const OldLight = tiwi.view`size-3 rounded-full bg-accent`;
+const OldDim = tiwi.view`absolute inset-0 rounded-full ${{ step: { one: "bg-black/18", two: "bg-black/34" } }}`;
+
+function SampleToolbar({ title }: { title: string }) {
+  return (
+    <Toolbar label={title}>
+      <ToolbarTitle title={title} />
+      <ToolbarSpace />
+      <ToolbarGroup label="View"><IconButton icon={plus} label="New" /><IconButton icon={share} label="Share" /></ToolbarGroup>
+    </Toolbar>
+  );
+}
+
+function Before({ toolbar, title }: { toolbar?: boolean; title: string }) {
+  return (
+    <OldShadow style={{ w: 380, h: 200 }}>
+      <OldFrame>
+        <OldBar $toolbar={toolbar ? "yes" : "no"}>
+          <view className="flex flex-row gap-2"><OldLight /><OldLight><OldDim $step="one" /></OldLight><OldLight><OldDim $step="two" /></OldLight></view>
+          {toolbar ? <SampleToolbar title={title} /> : <view className="flex-1 flex flex-row justify-center"><Text $weight="semibold">{title}</Text></view>}
+        </OldBar>
+        <Body lines={5} />
+      </OldFrame>
+    </OldShadow>
+  );
+}
+
+function After({ toolbar, title }: { toolbar?: boolean; title: string }) {
+  return (
+    <WindowFrame title={title} width={380} height={200} toolbar={toolbar ? <SampleToolbar title={title} /> : undefined} testID={toolbar ? "corner-after-toolbar" : "corner-after-title"}>
+      <Body lines={5} />
+    </WindowFrame>
+  );
+}
+
+const Corner = tiwi.view`size-16 bg-black corner-continuous ${{ r: { today: "rounded-xl", window: "rounded-window" } }}`;
+
+export const Corners = entry("Window corners: compare", () => (
+  <view className="flex flex-col gap-8 p-8">
+    <view className="flex flex-row gap-10">
+      <view className="flex flex-col gap-3"><Text $tone="secondary">Today: 12, controls 12 from the left</Text><Before title="Title bar" /></view>
+      <view className="flex flex-col gap-3"><Text $tone="secondary">Window radius 18: macOS 27's corner; controls on its diagonal</Text><After title="Title bar" /></view>
+    </view>
+    <view className="flex flex-row gap-10">
+      <Before toolbar title="With a toolbar" />
+      <After toolbar title="With a toolbar" />
+    </view>
+    <view className="flex flex-row gap-6 p-4 bg-white self-start">
+      <Corner $r="today" testID="corner-today" />
+      <Corner $r="window" testID="corner-window" />
+    </view>
+  </view>
+), { group: "Components/Window frame", size: "content", background: "sunken" });

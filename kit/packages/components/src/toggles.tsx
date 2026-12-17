@@ -21,7 +21,7 @@ import { check } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
 /** A value that is either controlled (`value` + `onChange`) or kept inside (`defaultValue`). */
@@ -42,16 +42,18 @@ interface ToggleProps extends Omit<PressableProps, "onPress" | "popup" | "open" 
 // Turning on or off, the track's colour fades between the off fill and the accent over the
 // thumb's 250 ms (--motion-toggle), with no bounce: the thumb may overshoot, a colour must not
 // pass the accent (owner, 2026-12-16: "the accent color of the switch should fade"),
-// whether by pointer or keyboard. A press darkens the track one rung (off fill-4 to fill-5, on
-// the accent to accent-active) at once, as every pressed control; during a fade it darkens the
-// colour the fade has reached (the backend draws it as a shade that moves with the fill).
+// whether by pointer or keyboard. A press shows on the thumb only, at once: it turns
+// knob-pressed while the switch (its track, or the row with its label) is pressed; the track's
+// colour does not change (owner, 2026-12-16; macOS measured in the test VM: only the knob
+// changes). The track and the labelled row are groups (`group`), the thumb follows their press
+// (`group-active:`, group_press in the core).
 const SwitchTrack = tiwi.view`
-  w-[38px] h-5 shrink-0 rounded-full corner-continuous bg-fill-4 active:bg-fill-5 transition duration-250 ease-out
-  checked:bg-accent checked:active:bg-accent-active
+  group w-[38px] h-5 shrink-0 rounded-full corner-continuous bg-fill-4 transition duration-250 ease-out
+  checked:bg-accent
   focus-visible:ring-2 ring-focus-ring disabled:opacity-disabled
 `;
 const SwitchThumb = tiwi.view`
-  absolute top-0.5 inset-s-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob shadow-sm spring-toggle
+  absolute top-0.5 inset-s-0.5 w-[22px] h-4 rounded-full corner-continuous bg-knob group-active:bg-knob-pressed shadow-sm spring-toggle
   ${{ on: "inset-s-3.5" }}
 `;
 
@@ -80,7 +82,7 @@ export function Switch({ checked, defaultChecked = false, onChange, label, child
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={on}>
       <text className="truncate flex-1" style={labelStyle(m)}>{children}</text>
-      <SwitchTrack aria-checked={on} role="none" forceState={forced.forceState}>
+      <SwitchTrack aria-checked={on} role="none" forceState={forced.forceState} testID={p.testID && `${p.testID}-track`}>
         <SwitchThumb $on={on} testID={p.testID && `${p.testID}-thumb`} />
       </SwitchTrack>
     </CheckRow>
@@ -90,12 +92,15 @@ export function Switch({ checked, defaultChecked = false, onChange, label, child
 // ---------------------------------------------------------------- Checkbox
 
 // The row takes the control scale's height, text and gap; the box its box size (scale.ts).
-const CheckRow = tiwi.view`flex flex-row items-center min-w-0 disabled:opacity-disabled text-primary`;
+// The row is the pressable (its label is part of the target), so it is a group and the box, the
+// circle or the switch's thumb inside it shows the row's press (`group-active:`, at once; a press
+// on the label shows on the box as a press on the box does).
+const CheckRow = tiwi.view`group flex flex-row items-center min-w-0 disabled:opacity-disabled text-primary`;
 const CheckBox = tiwi.view`
   flex items-center justify-center shrink-0 rounded-box corner-continuous
   bg-surface-1 dark:bg-fill-3 border border-line-2 text-on-accent
-  active:bg-fill-3 dark:active:bg-fill-4 checked:bg-accent checked:border-accent checked:active:bg-accent-active checked:active:border-accent-active
-  dark:checked:bg-accent dark:checked:active:bg-accent-active
+  group-active:bg-fill-3 dark:group-active:bg-fill-4 checked:bg-accent checked:border-accent checked:group-active:bg-accent-active checked:group-active:border-accent-active
+  dark:checked:bg-accent dark:checked:group-active:bg-accent-active
   focus-visible:ring-2 ring-focus-ring
 `;
 
@@ -128,7 +133,7 @@ export function Checkbox({ checked, defaultChecked = false, onChange, children, 
   const host = pressable({ ...p, label: label ?? children, role: "checkbox", onPress: () => set(mixed ? true : !on) }, forced);
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={mixed ? "mixed" : on}>
-      <CheckBox style={{ w: m.box, h: m.box }} aria-checked={filled} role="none" forceState={forced.forceState}>
+      <CheckBox style={{ w: m.box, h: m.box }} aria-checked={filled} role="none" forceState={forced.forceState} testID={p.testID && `${p.testID}-box`}>
         {mixed ? <MixedDash glyph={m.box - 2} /> : on ? <Icon icon={check} size={m.box - 2} stroke={3} /> : null}
       </CheckBox>
       {children ? <text className="truncate" style={labelStyle(m)}>{children}</text> : null}
@@ -141,8 +146,8 @@ export function Checkbox({ checked, defaultChecked = false, onChange, children, 
 const RadioCircle = tiwi.view`
   flex items-center justify-center shrink-0 rounded-full
   bg-surface-1 dark:bg-fill-3 border border-line-2
-  active:bg-fill-3 dark:active:bg-fill-4 checked:bg-accent checked:border-accent checked:active:bg-accent-active checked:active:border-accent-active
-  dark:checked:bg-accent dark:checked:active:bg-accent-active
+  group-active:bg-fill-3 dark:group-active:bg-fill-4 checked:bg-accent checked:border-accent checked:group-active:bg-accent-active checked:group-active:border-accent-active
+  dark:checked:bg-accent dark:checked:group-active:bg-accent-active
   focus-visible:ring-2 ring-focus-ring
 `;
 // The dot scales with the circle: 3/7 of it, to the half point (6 in 14, as before).
@@ -186,7 +191,7 @@ function RadioRow<V extends string>({ option, on, disabled, size, force, testID,
   const m = useMetrics(size);
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...pressable({ label: option.label, role: "radio", disabled, onPress: onPick, testID }, forced)} forceState={undefined} aria-checked={on}>
-      <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={on} role="none" forceState={forced.forceState}>
+      <RadioCircle style={{ w: m.box, h: m.box }} aria-checked={on} role="none" forceState={forced.forceState} testID={testID && `${testID}-circle`}>
         {on ? <RadioDot style={{ w: dotOf(m.box), h: dotOf(m.box) }} /> : null}
       </RadioCircle>
       <text className="truncate" style={labelStyle(m)}>{option.label}</text>
@@ -236,8 +241,9 @@ export interface SegmentedControlProps<V extends string> {
   testID?: string;
 }
 
-export function SegmentedControl<V extends string>({ options, value, defaultValue, onChange, label, disabled, equal, size = "regular", forceOptionState, testID }: SegmentedControlProps<V>) {
+export function SegmentedControl<V extends string>({ options, value, defaultValue, onChange, label, disabled, equal, size: sizeGiven, forceOptionState, testID }: SegmentedControlProps<V>) {
   const [v, set] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
+  const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   return (
     <SegBox>

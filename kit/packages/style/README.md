@@ -52,12 +52,38 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
   `disabled:` (and their `aria-*` forms). Interaction states: `hover:`, `active:`, `focus:`,
   `focus-visible:`, `group-hover:`. The design gives controls no hover colour (D62); the classes
-  exist for other surfaces.
+  exist for other surfaces. `group-active:` sets an element's background or border while an
+  ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
+  pressed, a checkbox's box while its row is pressed); other properties under it are errors.
+  `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
+  focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `truncate` is one line, clipped, with an ellipsis.
-- `transition` and `transition-all` animate every change; property-scoped transitions are errors.
-  `spring-*`, `enter-*`, `exit-*` and `loop-*` are ours (`utilities.css`).
+- A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
+  `scroll-bar-inset-t-*` and `scroll-bar-inset-b-*` leave room at the vertical bar's top and
+  bottom, `scroll-bar-inset-s-*` and `scroll-bar-inset-e-*` at the
+  horizontal bar's start and end, `scroll-bar-inset-y-*` and `-x-*` at both ends of one bar,
+  `scroll-bar-inset-*` at all four; `scroll-bar-edge-*` moves the bars further in from the edges
+  they run along. Spacing values or `[7.5px]`. The room is beyond the bar's own gap (3 points):
+  the thumb runs, is sized and shrinks past an end between the insets, and a click on the track
+  still pages by the list's height. A scrolling element with rounded corners clears them
+  without being told (at an end, the larger of its inset and the corner's clearance,
+  `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
+  written count. Corners drawn by a frame around it are not its own: set the inset for those.
+- `bounce-always-y`, `bounce-always-x` and `bounce-always` (ours): a scrolling element whose
+  content fits still stretches under a trackpad or touch drag and springs back, with the curve of
+  an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
+  scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
+  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a `bounce`
+  prop for it). Off by default.
+- Motion is opt-in. An element without a motion class appears whole in the frame it is added,
+  is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
+  transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
+  "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
+  every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
+  `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
+  `utilities.css`). Property-scoped transitions are errors.
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme
   both resolvers read.
 

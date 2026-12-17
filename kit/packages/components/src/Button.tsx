@@ -11,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
 /** What every pressable control takes. */
@@ -92,9 +92,9 @@ export interface ButtonProps extends PressableProps {
   bare?: boolean;
 }
 
-export function Button({ children, variant, size = "regular", pill, icon, iconFilled, label, bare, ...p }: ButtonProps) {
+export function Button({ children, variant, size, pill, icon, iconFilled, label, bare, ...p }: ButtonProps) {
   const forced = useForced(p.forceState);
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(size));
   return (
     <ButtonFrame $variant={variant ?? (p.isDefault ? "primary" : undefined)} $fill={variant === "light" ? (bare ? "bare" : "yes") : "none"} style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
@@ -147,9 +147,9 @@ export interface IconButtonProps extends PressableProps {
   bare?: boolean;
 }
 
-export function IconButton({ icon, iconFilled, label, variant, size = "regular", checked, round, bare, ...p }: IconButtonProps) {
+export function IconButton({ icon, iconFilled, label, variant, size, checked, round, bare, ...p }: IconButtonProps) {
   const forced = useForced(p.forceState);
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(size));
   const fill = variant === "primary" || variant === "danger" ? "none" : bare ? "bare" : "yes";
   const dim = useInToolbar() && fill !== "none";
   return (

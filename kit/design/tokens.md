@@ -23,6 +23,7 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
 | `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
+| `chrome` | `#ececec` | `#262626` | The unified window's toolbar and sidebar, round its content card (surface-1); stands in for the translucent gray material the reference app has there |
 | `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
 | `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
 
@@ -149,9 +150,22 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 | `rounded-2xl` | 14 | Floating panels (outside the core) |
 | `rounded-3xl` | 16 | (defined; unused by the core) |
 | `rounded-4xl` | 20 | Dialogs |
+| `rounded-window` | 18 | A window's corners (the window frame) |
+| `rounded-window-card` | 10 | The unified window layout's content card: the window radius less its 8 inset |
 | `rounded-full` | pill | Switch, rounded buttons and icon buttons |
 
 Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughly.
+
+**The window's corner** (T014, measured 2026-12-16 in the macOS 27.0.1 test VM at scale 1). AppKit gives every window a 16 pt corner: titled, with a unified toolbar (with and without a sidebar), full-size content, a compact toolbar, active or not; top and bottom corners are the same. Its outline, read from the window's own mask (the outermost pixel row left out: it is lighter, a hairline), is a continuous corner: our superellipse (exponent 2√2, 1.25 r long) fits it best at r = 17.8, within 0.2 pt everywhere, so the token is 18. At r = 16 ours would be 1.3 pt off, and a circle fits no better than 0.43 pt (at 16.8). What sits in the corner, measured on the same windows:
+
+| | macOS 27 | Ours |
+|---|---|---|
+| Title bar, no toolbar | 32 pt; the close button's centre 16 from the top and 16 from the left | 38 pt; the close light's centre 19 and 19 |
+| With a toolbar | 52 pt; the close button's centre 26 and 26 | 52 pt; 26 and 26 |
+| The last toolbar item | 8 pt from the window's right edge and from its top | 8 pt from the right edge, centred in the bar |
+| A list's scroll bar at the bottom corner | the knob stops 10.5 pt above the bottom | `max(3, r − 5.5)`, 12.5 pt at 18 (`docs/scrolling.md`, "The corner's clearance") |
+
+The window's controls sit on the corner's diagonal, as far from the side as from the top, centred in the bar; that follows the bar's height, not the radius, on macOS as here.
 
 **Continuous corners.** Where the engine supports it, every radius above is drawn as a superellipse (exponent 1.5) and enlarged by 1.25 so it reads the same size; pills use a gentler superellipse (1.1). On engines without it, plain arcs at the listed values. This is a large part of the look's softness (gaps.md).
 

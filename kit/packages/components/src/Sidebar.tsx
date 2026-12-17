@@ -2,6 +2,14 @@
 // truncates, an optional count, trailing actions, and disclosure for nested rows. One row is
 // selected; the keyboard moves the selection as AppKit's outline view does.
 //
+// The icons start where the section titles do, with no column kept for disclosure (the owner,
+// 2026-12-16). A row that expands has a chevron button, shown while the pointer is over the row
+// or while the row is the keyboard's (the row reveals it, `reveal`; a hover exception the owner
+// made the same day): after the label by default (before the count and the actions, which keep
+// their columns), or in the icon's place (`chevron="icon"`, put
+// to the owner in a compare entry). It points to the end when collapsed and down when expanded,
+// at once (no motion), and toggles the row without selecting it.
+//
 // Measured on macOS 27 in the test VM (AppKit's source list and Finder): rows of 24, 32 and 40 pt
 // for the small, medium and large sidebar sizes; nested rows indented 13 pt per level; the
 // selection inset 10 pt from both edges of the sidebar and as tall as the row; the selection a
@@ -79,12 +87,20 @@ export interface SidebarProps {
   look?: "fill" | "accent";
   /** The list's accessible name. */
   label: string;
+  /** When its rows fit, a drag still stretches the sidebar and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a sidebar with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
   /** Previews only: `focus` draws the list as keyboard-focused. */
   forceState?: readonly ForcedState[];
-  /** The disclosure button's names (strings.ts). */
+  /** The disclosure button's names (strings.ts; `{name}` is the row's label). */
   strings?: { expand: string; collapse: string };
+  /** Where a row that expands shows its chevron, when the row is hovered or the keyboard's: at
+   *  the row's end (the default), or in the icon's place. */
+  chevron?: "end" | "icon";
+  /** Previews only: draw the chevrons as shown (as with the pointer over every row). */
+  revealChevrons?: boolean;
 }
 
 /** The theme's --sidebar-row-height. */
@@ -105,8 +121,9 @@ interface Rec {
   badge: string;
   hasBadge: boolean;
   depth: Depth;
-  gutter: boolean;
   expandable: boolean;
+  /** Has an icon and does not expand: its icon stays put (`chevron="icon"`). */
+  leafIcon: boolean;
   /** Null for a row that does not expand (a leaf). */
   expanded: boolean | null;
   chevron: IconData;
@@ -126,20 +143,21 @@ interface Rec {
 // The row is the list's full width; the selection is inset 10 pt from each edge (measured).
 const Outer = tiwi.view`flex flex-row px-2.5 w-full h-full`;
 const Pill = tiwi.view`
-  flex flex-row items-center grow min-w-0 h-full px-0.75 rounded-md corner-continuous text-xs
+  group flex flex-row items-center grow min-w-0 h-full px-0.75 rounded-md corner-continuous text-xs
   ${{
     tone: {
       rest: "text-secondary",
-      selected: "text-primary bg-fill-3 inactive:bg-fill-2",
-      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2",
+      // The selected row is the keyboard's: it draws the sidebar's ring (focus.ts, ROW_FOCUS_RING).
+      selected: "text-primary bg-fill-3 inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
+      focused: "text-on-accent bg-accent inactive:text-primary inactive:bg-fill-2 group-focus-visible:ring-2 ring-focus-ring ring-inset",
       disabled: "text-tertiary",
     },
   }}
 `;
 // Nested rows step in 13 pt per level (INDENT).
 const Indent = tiwi.view`h-full shrink-0 ${{ depth: { d0: "w-0", d1: "w-[13px]", d2: "w-[26px]", d3: "w-[39px]", d4: "w-[52px]" } }}`;
-// The disclosure gutter, present when any row of the sidebar expands.
-const Disclosure = tiwi.view`w-[13px] h-full shrink-0 items-center justify-center`;
+// The chevron in the icon's place (`chevron="icon"`): over the icon's column.
+const OverIcon = tiwi.view`absolute inset-0 items-center justify-center`;
 const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`;
 const Label = tiwi.text`grow min-w-0 truncate ms-0.75`;
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -152,7 +170,9 @@ const Action = tiwi.view`
 const Header = tiwi.view`flex flex-row items-end w-full h-full px-2.5 pb-1`;
 const HeaderText = tiwi.text`grow min-w-0 truncate px-[6px] text-xs font-semibold text-tertiary`;
 
-const List = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+// The sidebar takes the focus as a whole; its ring is drawn on the selected row, the one the
+// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar.
+const List = tiwi.view`group flex flex-col min-h-0 grow rounded-lg corner-continuous`;
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
@@ -178,7 +198,7 @@ function flatten(sections: SidebarSection[], open: ReadonlySet<string>): Flat[] 
 export function Sidebar({
   sections, selected: selectedProp, defaultSelected = null, onSelect, expanded: expandedProp, defaultExpanded = [],
   onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look = "fill",
-  label, className, testID = "sidebar", forceState, strings: strs = defaultStrings,
+  label, bounce = false, className, testID = "sidebar", forceState, strings: strs = defaultStrings, chevron: chevronAt = "end", revealChevrons = false,
 }: SidebarProps) {
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -189,10 +209,6 @@ export function Sidebar({
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
   const flat = useMemo(() => flatten(sections, open), [sections, open]);
-  const gutter = useMemo(() => {
-    const any = (items: SidebarItem[]): boolean => items.some((i) => !!i.children?.length);
-    return sections.some((s) => any(s.items));
-  }, [sections]);
 
   const records = useMemo<Rec[]>(() => flat.map((f) => {
     const it = f.item;
@@ -201,14 +217,15 @@ export function Sidebar({
     return {
       key: f.key, header: !it, item: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
-      depth: DEPTHS[Math.min(f.depth, 4)]!, gutter, expandable: !!it?.children?.length, expanded: it?.children?.length ? open.has(it.id) : null,
+      depth: DEPTHS[Math.min(f.depth, 4)]!, expandable: !!it?.children?.length, leafIcon: !it?.children?.length,
+      expanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: it && open.has(it.id) ? strs.collapse : strs.expand, selected: isSel,
+      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", it?.label ?? ""), selected: isSel,
       tone: it?.disabled ? "disabled" : isSel ? (look === "accent" && focused ? "focused" : "selected") : "rest",
       onAccent: !!it && isSel && look === "accent" && focused,
       a0: !!acts[0], a1: !!acts[1], a2: !!acts[2], a3: !!acts[3],
     };
-  }), [flat, sel, open, gutter, actions, actionsShown, look, focused, strs]);
+  }), [flat, sel, open, actions, actionsShown, look, focused, strs]);
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -301,9 +318,19 @@ export function Sidebar({
         keyField="key"
         rowHeight={rowHeight}
         listRef={listRef}
-        className="grow min-h-0 w-full"
+        // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
+        className={bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"}
         testID={`${testID}-list`}
-        row={(r) => (
+        row={(r) => {
+          // The chevron button: toggles the row without selecting it; shown with the row
+          // hovered or the keyboard's (`reveal`), or always in a preview.
+          const disclosure = () => (
+            <Action $on={r.onAccent} role="button" aria-label={r.disclose} focusable={false} reveal={revealChevrons ? undefined : "hover"}
+              testID={`${testID}-${r.key}-disclosure`} onPress={() => live.current.toggle(String(r.key))}>
+              <icon glyph={r.chevron} stroke={2} style={SMALL} />
+            </Action>
+          );
+          return (
           <view role="none" className="w-full" style={{ h: rowHeight }}>
             {when(r.header, (
               <Header role="none">
@@ -323,18 +350,19 @@ export function Sidebar({
                   onPress={() => live.current.select(String(r.key))}
                 >
                   <Indent role="none" $depth={r.depth.is(...DEPTHS)} />
-                  {when(r.gutter, (
-                    <Disclosure role="none">
-                      {when(r.expandable, (
-                        <view role="button" aria-label={r.disclose} focusable={false} className="w-[13px] h-full items-center justify-center"
-                          onPress={() => live.current.toggle(String(r.key))} testID={`${testID}-${r.key}-disclosure`}>
-                          <icon glyph={r.chevron} stroke={2} style={SMALL} />
-                        </view>
-                      ))}
-                    </Disclosure>
-                  ))}
-                  <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
+                  {chevronAt === "icon" ? (
+                    <IconCell role="none" className="relative">
+                      {when(r.leafIcon, <icon glyph={r.glyph} stroke={1.75} style={ICON} />)}
+                      {revealChevrons ? null : when(r.expandable, <icon glyph={r.glyph} stroke={1.75} style={ICON} reveal="rest" />)}
+                      {when(r.expandable, <OverIcon role="none">{disclosure()}</OverIcon>)}
+                    </IconCell>
+                  ) : (
+                    <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
+                  )}
                   <Label>{r.label}</Label>
+                  {/* After the label, before the count and the actions, so their columns line up on
+                      every row; at the row's end when it has neither. */}
+                  {chevronAt === "end" ? when(r.expandable, disclosure()) : null}
                   {when(r.hasBadge, <Badge $on={r.onAccent}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`a${i}`], (
                     <Action key={a.id} $on={r.onAccent} role="button" aria-label={a.label} focusable={false} testID={`${testID}-${r.key}-${a.id}`}
@@ -346,7 +374,8 @@ export function Sidebar({
               </Outer>
             ))}
           </view>
-        )}
+          );
+        }}
       />
     </List>
   );

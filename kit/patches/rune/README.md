@@ -9,12 +9,19 @@ This folder is the record of what each patch is for: one note per patch.
 
 ## Moving to a newer upstream
 
-1. In a clone of the fork: fetch upstream, rebase `patched` onto the chosen upstream commit,
-   fix any patch that no longer applies, and push the branch (a rebase needs a forced push of
-   that branch; keep the old tip under a dated tag first, so older pins of ours still resolve).
+At least once a week (D67, refined 2026-12-16), as a task on the board, so that we do not fall
+behind upstream.
+
+1. In a clone of the fork: fetch upstream, make a new branch `patched-YYYY-MM-DD` from the
+   current patches, rebase it onto upstream's head, fix any patch that no longer applies, and
+   push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
+   reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
+   its note below.
 2. In `kit/Cargo.toml`: put the new tip's revision on the seven lines that name the renderer,
    and run `cargo update -p rune`.
-3. Build, and run the unit tests and the conformance suite.
+3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
+   the canvas on macOS, before the pin lands on `main`.
+4. Update "Upstream base today" below.
 
 Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
@@ -123,6 +130,14 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   (`track_page`); and a knob length floored to a whole point (`whole_points`). Six tests in
   `scroll_bar/overlay_tests.rs`. The runtime hook is covered only by the framework's picture
   checks: the renderer's runtime tests do not compile within the memory our build machines allow.
+- **Past an end and insets** (2026-12-16, `fd7c19454` and `848439235`, opt-in as well):
+  `shrink_past_ends()` (a list stretched past an end shrinks its thumb by the share of the
+  viewport the stretch leaves empty, held against that end, as measured on AppKit) and
+  `track_ends(start, end)` (more room at the track's start and at its end, each its own, as a
+  scroll indicator inset gives; the thumb runs, is sized and shrinks on the track between them).
+  Presets unchanged. The crate's scroll bar tests on Linux: 106 pass, 1 fails, the same one as
+  above. Used by `kit/crates/backend-rune/src/scroll_bar.rs` for the framework's
+  `scroll-bar-inset-*` utilities and the automatic clearance of rounded corners.
 
 ### Surfaces: premultiplied BGRA frames
 
@@ -186,3 +201,82 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   framework (`kit/packages/components/test/behaviour.py`, the `caret.*` checks).
 - **Who uses it**: `kit-backend-rune`, for every text input, from the theme's `--caret-*` tokens.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Motion: presence is opt-in
+
+- **What**: `App::presence_opt_in(bool)`, off by default. When on, an element that sets no
+  transition appears whole in the frame it is mounted and is gone in the frame it is removed, in
+  every commit, where the renderer otherwise gives it a 0.3 s fade. It covers the elements the
+  renderer builds for an app as well as the app's own (a scroll bar's wrapper and its viewport, a
+  virtual list's rows), which a per-element setting from the backend cannot reach. An element
+  that sets a transition keeps it.
+- **Why**: the owner decided that motion is opt-in ("Can we disable the 'default fade' behavior
+  across the board? It should be opt-in, not opt-out."). Measured before the patch: 25 of 75
+  canvas entries faded in when shown, because every scrolling element's viewport was left on the
+  default fade once its transition moved to the scroll bar's wrapper.
+- **Defaults**: unchanged.
+- **Tests**: a unit test comes with the patch and has never been compiled: building the
+  renderer's test binary passes the memory limit of our build machines. The behaviour is checked
+  on drawn frames in the framework (`first-frame.entries` in the conformance suite, `settled.*`
+  in the behaviour suites).
+- **Who uses it**: `kit-backend-rune` turns it on for every app.
+- **In the pin since** 2026-12-16 (`a95c6675c`).
+- **Rows**: a second commit (`5ebad690c`, in the pin since 2026-12-16) covers lists: under this
+  setting a removed row whose exit has no effect and takes no time gives its space back in the
+  same frame, where the renderer held it for 0.15 s and then closed it on a spring, which slid the
+  rows after it. A row or list that asks for an exit keeps its closing motion.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: a viewport whose content fits can still bounce
+
+- **What**: `El::always_bounce_x(bool)` and `El::always_bounce_y(bool)`, off by default. A scroll
+  viewport that opts in takes a precise trackpad pan or a touch drag on that axis although its
+  content fits, stretches with the curve of an end, both ways, and springs back; it takes the
+  drag ahead of a viewport around it. A wheel notch never bounces and no scroll bar shows.
+- **Why**: the owner asked for it ("scrollers should have an option to bounce scroll even when
+  not overflowing"). The renderer skipped any viewport with nothing to scroll and had no option
+  for this.
+- **Defaults**: unchanged.
+- **Tests**: three unit tests come with the patch; they type-check and have never been run
+  (building the renderer's test binary passes the memory limit of our build machines). The
+  behaviour is checked on drawn frames in the framework (`bounce.always`, `bounce.always.lists`).
+- **Who uses it**: `kit-backend-rune`, for `bounce-always-*` on `<scroll>` and the lists.
+- **In the pin since** 2026-12-16 (`97a83b246`).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: the glide through helpers, and a preset for a native macOS list
+
+- **What:** two commits. The first (`c10f12dca`) changes no behavior: the glide after a fling, written out as an exponential at seven places, goes through four helpers (`glide_step`, `glide_distance`, `glide_time_to`, `glide_speed_after`) and a `ScrollPhysics::glide` field whose only variant is the exponential. The second (`6e3aa6d15`) adds what a native macOS list needs, all opt-in: a cubic glide (`Glide::Cubic`), the speed at lift taken from an average of the finger's movements (`Release::Average`, trackpad only), a settable top speed (`max_glide_speed`, 8000 as before by default), a stretch past an end that tends to the viewport's own length (`RubberLength::Viewport`), and the preset `ScrollPhysics::APPKIT_NATIVE`.
+- **Why:** our glide was fitted to synthetic momentum; a native list was then measured and read (kit/docs/macos-scrolling-values.md, kit/docs/scrolling.md "As a native Mac list"). The existing presets do not change: 96 replay traces are byte-identical before and after both commits.
+- **Used by:** the backend's mapping of the core's `MacList` physics, list D of the canvas's "Scrolling: compare".
+- **Not run:** the renderer's own tests (type-checked only).
+- **In the pin since** 2026-12-16 (`6e3aa6d15`).
+
+### Scrolling: a gain on the release speed
+
+- **What:** one commit (`6b3104277`). `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this, up to `max_glide_speed`. It is 1.0 in every preset, so nothing changes unless a physics sets it.
+- **Why:** macOS starts its own glide at about 1.75 times what its finger events show (measured on 842 flicks of a real trackpad, kit/docs/scrolling.md "The glide after a flick"); without a gain our glide started at a third to a half of that speed.
+- **Used by:** the backend's classic scrolling (`classic_scrolling` in `platform.rs`).
+- **Not run:** the renderer's own tests (type-checked only, through the framework's build).
+- **In the pin since** 2026-12-17 (`6b3104277`).
+
+### Keyboard: Space held reports a press
+
+- **What**: Space on a focused control that has an `on_pressing_change` handler reports `true`
+  when the key goes down and `false` when it comes up, or when the window loses the keyboard, as a
+  pointer press does from button down to button up. It is a second press observer beside the
+  pointer's, so a key press and a pointer press each end on their own release. Return reports no
+  press (it goes to the default button or presses a row at once). Activation is unchanged: Space
+  still presses on key down. About forty lines in `runtime/input/` (`capture.rs`,
+  `focus/keys.rs`, `physical.rs`, `pointer/press.rs`).
+- **Why**: a control shows a press from the keyboard as it shows one from the pointer, as on
+  macOS: the switch's thumb, the checkbox's box and the radio's circle follow their group's press
+  through `on_pressing_change` (`crates/backend-rune/src/group_press.rs`).
+- **Defaults**: an app with no `on_pressing_change` handler sees no change.
+- **Tests**: none in the renderer (its test binary is not built on our machines). Checked on
+  drawn frames in the framework: `*.space-held-shows-press` in the components' behaviour suite
+  (`packages/components/test/spacepress.py`).
+- **Not covered**: an element's own pressed look (`active:`, the renderer's press fill), which the
+  renderer paints from the pointer's press only.
+- **Upstream**: a candidate to offer upstream.
+- **In the pin since** 2026-12-17 (`247f801a5`).

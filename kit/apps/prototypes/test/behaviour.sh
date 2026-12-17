@@ -13,4 +13,8 @@ if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
-timeout 300 python3 apps/prototypes/test/behaviour.py
+failed=0
+timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?))
+# No frame between an action and its settled picture (D70).
+timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?))
+exit "$failed"

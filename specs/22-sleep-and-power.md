@@ -402,7 +402,7 @@ In order. Items 1 to 4 need no hardware.
 
 ## 11. Evidence for a stuck suspend or resume
 
-Built on 2026-12-16 on the work branch `base/sleep-evidence`, after the lab desktop hung once in 43 sleep cycles and left nothing to read (Q140). Everything below is in the TEST image only, except the kernel configuration, which both images share. The behaviour of the PRODUCT image after such a hang is the owner's decision (11.9).
+Built on 2026-12-16 on the work branch `base/sleep-evidence`, after the lab desktop hung once in 43 sleep cycles and left nothing to read (Q140). Built for the TEST image first, except the kernel configuration, which both images share. **Since D157 (owner, 2026-12-16) the product image does the same after a kernel stop:** on the branch `base/startup-2`, the restart 10 s after a panic, the crash-log collector and its pstore settings moved into the product image (`rouge/crash-logs.bst`, listed by `rouge/system.bst`). What stays in the TEST image only: the journal on disk (11.5; where the product's logs live is not decided, spec 04 section 4.3) and the hang test module (11.7).
 
 ### 11.1 What happened before
 
@@ -428,12 +428,12 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
   - Nothing is needed for a panic during suspend to reach pstore with the consoles already suspended: the dump reads the kernel's log buffer directly (`kmsg_dump`), not the consoles. The panic does not appear on the screen or a serial console, which are suspended; `no_console_suspend` would show it, but can itself hang real hardware, so it is not set.
   - `CONFIG_PM_TRACE_RTC` was already on (11.5).
 
-### 11.3 After the panic, in the TEST image
+### 11.3 After the panic (both images since D157)
 
 1. A device's suspend or resume callback has not returned for 10 s: the kernel logs a warning with the stuck task's stack.
 2. At 60 s: the kernel logs "**** DPM device timeout ****" for that device with its stack, and panics naming it.
 3. pstore writes the end of the kernel log to UEFI variables.
-4. `panic=10` (the TEST image's command line, `kargs.d/70-rouge-test-panic.toml`): 10 s later the machine restarts by itself. Nothing is needed from outside. On the lab desktop this is not tested yet: the restart should bring back the screen, network and USB with the new boot.
+4. `panic=10` (on the signed command line of both images, `kargs.d/70-rouge-panic.toml` from `rouge/crash-logs.bst`; until D157 the TEST image's only, as `70-rouge-test-panic.toml`): 10 s later the machine restarts by itself. Nothing is needed from outside. On the lab desktop this is not tested yet: the restart should bring back the screen, network and USB with the new boot.
 5. At the next boot the records appear under `/sys/fs/pstore`. `systemd-pstore`, if enabled, only copies them into the journal (`pstore.conf.d/50-rouge.conf`: `Storage=journal`, `Unlink=no`).
 6. Once the machine area is open, `rouge-crash-logs.service` copies them into the machine area (11.4), writes them to disk, and only then deletes them from pstore, which deletes the UEFI variables.
 
@@ -441,7 +441,7 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
 
 ### 11.4 Where crash logs live
 
-**Built for the TEST image; proposed for the product image** (spec 04 decides; edits proposed to the orchestrator):
+**Built for both images** (TEST first; the product image since D157, branch `base/startup-2`):
 
 - **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image and kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
 - **Why there:** it is on disk and survives restarts; it is encrypted, and kernel logs can hold network names, addresses, device serial numbers and file names; it opens at boot without anyone signing in. The users' folders are wrong for it: the machine's crash belongs to no user.
@@ -495,6 +495,8 @@ Seen on the lab desktop: on every resume, `spd5118_resume` returns -6 (`-ENXIO`)
 
 ### 11.9 For the owner
 
+*Items 1 and 3 were answered by D157 (owner, 2026-12-16): (a), restart with the crash log kept in the machine area; telling the user at the next start is still to build.*
+
 1. **The product image after a stuck suspend or resume.** (a) Restart 10 s after a panic, as the TEST image does, losing the session; (b) stay stopped on the panic, as today, until the power is pulled. In both, the crash log is kept. *Recommendation: (a), with the crash log kept in the machine area, and the next boot telling the user plainly that the computer restarted because a device did not wake, as macOS and Windows do. A dead machine that needs its power pulled is the worse failure for P10, and the session is lost in both cases.* The cost of (a): any panic restarts the machine, not only the watchdog's.
 2. **The watchdog in the product kernel.** Built on, 60 s. Alternative: on, but only warning. *Recommendation: on, as built.*
 3. **Crash logs in the machine area for the product image (11.4),** and the state-model edits that go with it.
@@ -538,6 +540,22 @@ With the watchdog kernel of section 11 installed (`main`'s lab image, `25a40156`
 - **The record survived and names the device.** The kernel wrote 16 records to the firmware's variable store; at the next boot they were copied to the machine area (364 lines of kernel log), the summary names the panic and the device that timed out, and the firmware's store was emptied. The previous boot's journal was readable up to the sleep request. This settles the "not verified on hardware" items of section 11 for this machine: the firmware accepts the writes made during a panic, and the restart works.
 - **Twelve normal sleeps after it: 12 of 12 came back,** 7.5 to 7.8 W asleep, with only the known `spd5118` error. Running total: 90 real sleeps, 2 unexplained hangs, both before this kernel.
 - **What this does not show:** the two real hangs were not reproduced, so it is not shown that the watchdog would have caught them. In kernel 7.3 it covers each device's main suspend and resume step, not the late and early ones.
+
+### 12.4a With Nvidia's own driver (2026-12-17)
+
+All the sleeps above ran on the open-source `nouveau` driver, the main suspect for the two hangs. On 2026-12-17 the machine was switched for a few minutes to the lab image that loads Nvidia's driver (open kernel modules 620.85.02 built against our kernel, [28](28-hardware-profiles.md) section 10; an image from before the suspend watchdog) and `lab/sleep-soak.sh` was run once.
+
+| | Result |
+| --- | --- |
+| Cycles | 12 of 12 came back (s2idle, 20 s each, ended by the clock alarm); `suspend_stats` 12 successes, 0 failures |
+| Asleep | 7.3 to 7.8 W at the plug, the same as with `nouveau`; the platform's low-power counter gained the full 20 s each cycle |
+| Awake, idle | 37.5 W at the plug, the card in its lowest state (P8, 14 W by `nvidia-smi`); about 40 W with `nouveau` |
+| After each wake | About 78 W at the plug for several seconds before returning to idle. Not explained, and not compared with `nouveau`'s wake (the earlier runs did not sample it) |
+| Kernel log | No Nvidia error and no Xid. The known `spd5118` resume error each cycle, and one Nvidia warning per wake about the HDMI monitor's pixel clock |
+
+**What it shows and what it does not.** Sleep and resume work with Nvidia's driver on this machine. Twelve clean cycles do not show that the hangs are gone: at the rate seen with `nouveau` (2 in 90), twelve clean cycles would happen three times in four by chance. The comparison needs the Nvidia image with the watchdog kernel (after `base/nvidia` is merged) and many more cycles, taken a few minutes at a time.
+
+**Going back.** The Nvidia image's older bootc refused to switch to the image the machine had just left ("same fs-verity digest as the existing rollback deployment"). `bootc rollback` and a restart from the OS brought the previous image back in under a minute.
 
 ### 12.5 Next
 

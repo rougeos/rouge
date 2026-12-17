@@ -10,11 +10,17 @@ cd "$kit/packages/components/test/app"
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry main.tsx --css app.css --out dist/app.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry desktop.tsx --css app.css --out dist/desktop.mjs
 timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
+timeout 120 node "$kit/packages/react/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 failed=0
 timeout 300 python3 packages/components/test/behaviour.py || failed=$((failed + $?))
-timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?))
+[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,prototypes,* ]] && { timeout 300 python3 apps/prototypes/test/behaviour.py || failed=$((failed + $?)); }
+# No frame between an action and its settled picture (D70): the popups, then the prototypes.
+[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 packages/components/test/settled.py || failed=$((failed + $?)); }
+[ -z "${KIT_ONLY:-}" ] && { timeout 300 python3 apps/prototypes/test/settled.py || failed=$((failed + $?)); }
+# Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
+[ -z "${KIT_ONLY:-}" ] || [[ ",$KIT_ONLY," == *,lists,* ]] && { timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); }
 exit "$failed"

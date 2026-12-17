@@ -285,7 +285,7 @@ Not needed on Linux. FairPlay is Safari's and Apple platforms' system; Google's 
 
 ## 12. Open questions for the owner
 
-Each with a recommendation. None is decided.
+Each with a recommendation. **Points 1 to 5 were decided on 2026-12-17 as recommended ([D159](../decisions/D159-drm-launch-bar-and-first-steps.md)); the company that point 2 waits for exists. Points 6 and 7 are open.**
 
 1. **What does "full" mean at launch?** Recommendation: define D145's first bar as "every major service plays in a browser at the best level any Linux browser gets", which path (a) meets today on x86_64 and, with Chrome, on aarch64; state openly that 4K and HDR on Netflix are not available on Linux.
 2. **Apply for Google's Widevine browser agreement, and when?** It needs a company; lead time is months; our browser also targets Windows and macOS, where VMP is enforced. Recommendation: apply as soon as a company exists and the browser has a public build; plan VMP certification through a 3PL for Windows and macOS. Have a fallback ready in case of refusal: our browser without Widevine, pointing users to Chrome or Firefox for streaming.

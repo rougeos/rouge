@@ -5,7 +5,9 @@ headless, checked through our inspect interface only, with compositor input and 
     tests/conformance/run.sh            # starts the headless session, builds the bundle, runs this
     tests/conformance/run.py [--only a,b] [--out FILE]   # inside a session already started
 
-Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. A
+timing check that the machine is too loaded to judge prints UNJUDGED instead (counted apart in
+the last line, never as a pass; canvas.switch).
 Screenshots go to tests/results/. The checks are the proof's functional checks (its
 dev/checks.py and dev/shots.py), with pass conditions written down.
 """
@@ -16,6 +18,7 @@ from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer,
 
 results = {}
 failures = []
+unjudged = []
 
 
 def check(name, ok, seen):
@@ -23,6 +26,15 @@ def check(name, ok, seen):
     print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def not_judged(name, why, seen):
+    """A check whose numbers were measured but cannot be judged here (a timing check on a machine
+    too loaded to time anything): its own kind of line, `UNJUDGED`, neither a pass nor a failure,
+    counted apart in the summary so that a loaded run is seen and not read as a pass."""
+    results[name] = {"pass": None, "not_judged": why, "seen": seen}
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
+    unjudged.append(name)
 
 
 def shot(a, name):
@@ -344,14 +356,42 @@ def t_canvas_control():
 
 SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
 SWITCH_MEDIAN_FRAMES = 2    # the median switch
+# Above it, the times are reported and not judged (T073). The variable is for testing that path.
+SWITCH_MAX_LOAD_PER_CORE = float(os.environ.get("KIT_SWITCH_MAX_LOAD_PER_CORE", "1.0"))
+
+
+def load1():
+    """The one-minute load average, or None where there is none."""
+    try:
+        return round(os.getloadavg()[0], 2)
+    except OSError:
+        return None
+
+
+def first_visits(lines):
+    """Each entry's first visit, slowest first: frames, ms, and the JavaScript render beside it."""
+    out = [{"entry": l["entry"].split(":", 1)[-1], "frames": l["toPresentedFrames"], "ms": l.get("toPresentedMs"),
+            "renderMs": (l.get("js") or {}).get("renderMs"), "ops": l.get("ops")}
+           for l in lines if l.get("event") == "switch" and l.get("round") == 0 and "toPresentedFrames" in l]
+    return sorted(out, key=lambda v: -v["frames"])
 
 
 def t_switch():
     """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
     mode as the owner uses it: every switch, first visit and repeat, from the press reaching
     JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
-    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py)."""
+    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
+
+    The times are wall times, so they hold only on a machine with cores to spare. Measured on the
+    build machine (T073, 6 interleaved runs of two trees): at a load of 5 to 8 on 9 cores every
+    run passed, at 10 to 13 both trees failed alike, the heavy entries' first visits waiting for a
+    core in React's render. So when the one-minute load at the start or at the end of the run,
+    the higher of the two, is above SWITCH_MAX_LOAD_PER_CORE per core, the check is reported as
+    not judged (an UNJUDGED line, counted apart), never as a pass. A run that loses switches or
+    has too few still fails, whatever the load. The first visits are printed, slowest first, with
+    their render time, judged or not."""
     import shutil, signal
+    load_start = load1()
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     run = os.path.join(RUN, "switch")
     shutil.rmtree(run, ignore_errors=True)
@@ -371,9 +411,21 @@ def t_switch():
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
         s = next((l for l in lines if l.get("event") == "summary"), {})
         json.dump(lines, open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
-        check("canvas.switch", b.returncode == 0 and s.get("switches", 0) >= 20 and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES,
-              {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
-               "late": s.get("late"), "missing": s.get("missing"), "load": s.get("load"), "stderr": b.stderr[-300:]})
+        firsts = first_visits(lines)
+        print("first visits, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
+        for v in firsts:
+            print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}  {v['entry']}", flush=True)
+        cores = os.cpu_count() or 1
+        loads = [x for x in (load_start, load1()) if x is not None]
+        load = max(loads) if loads else None
+        seen = {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+                "late": s.get("late"), "missing": s.get("missing"), "load": load, "cores": cores,
+                "slowest_first_visits": firsts[:5], "stderr": b.stderr[-300:]}
+        whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")
+        if whole and load is not None and load > SWITCH_MAX_LOAD_PER_CORE * cores:
+            not_judged("canvas.switch", f"load {load} on {cores} cores, above {SWITCH_MAX_LOAD_PER_CORE} per core", seen)
+        else:
+            check("canvas.switch", b.returncode == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
     finally:
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(10)
@@ -926,9 +978,10 @@ def t_one_pass():
 def t_scroll_record():
     """The scroll recorder in the canvas, started as the owner starts it (dev mode on kit/ with
     KIT_SCROLL_RECORD) with "Scrolling: compare" opened from the sidebar: a fling over each of its
-    three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
+    first three lists must leave scroll events (`ev`), drawn frames with the offsets of all three
     (`fr`), the three scrolling modes the window switched to over them (`mode`: own,
-    system-glide, platform) and every frame the window ended (`enc`) in the recording
+    system-glide, platform; the fourth, mac-list, may appear too, when the pointer starts over
+    list D) and every frame the window ended (`enc`) in the recording
     (crates/backend-rune/src/scroll_record.rs). The display's refresh rate and present times
     (`enc`'s `hz`, `pr`) are reported, not required: a headless session has neither; macOS
     gives both."""
@@ -989,7 +1042,7 @@ def t_scroll_record():
         moved = {k: max((abs(l["y"][k]) for l in both), default=0) for k in KEYS}
         modes = sorted({l.get("mode") for l in lines if l["k"] == "mode"} - {None})
         hz = [l["hz"] for l in lines if l["k"] == "enc" and l.get("hz")]
-        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and modes == ["own", "platform", "system-glide"]
+        ok = (kinds.get("ev", 0) > 0 and len(both) > 0 and {"own", "platform", "system-glide"} <= set(modes)
               and all(v > 0 for v in moved.values()) and kinds.get("enc", 0) > 0)
         check("canvas.scroll-record", ok, {"kinds": kinds, "fr_with_all": len(both), "moved": moved, "modes": modes, "hz": hz[-1] if hz else None,
                                            "keys": [l["found"] for l in lines if l["k"] == "keys"][-1:]})
@@ -1385,6 +1438,9 @@ def t_scroll_replay():
 
     for path in sorted(glob.glob(os.path.join(kit, "tests", "data", "scroll", "*.json"))):
         fx = json.load(open(path))
+        if "flicks" in fx:
+            scroll_flicks(tool, fx)
+            continue
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": fx["name"], "start": fx["start"], "events": fx["events"]}, f)
         mode = fx.get("mode", "own")
@@ -1434,6 +1490,41 @@ def t_scroll_replay():
             "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
             "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
             "aligned_ms": round(best[2] * 1000)})
+
+
+def scroll_flicks(tool, fx):
+    """Flicks of a real trackpad (tests/bench/scroll_flicks.py; the owner's recording of
+    2026-12-16): each flick's finger events go through our physics headless, and our glide is
+    compared with the momentum macOS drew for the same gesture: its start speed (the fastest
+    over the first 50 ms after the lift), distance, time until slower than 2 points a frame, and
+    speed a quarter of a second after the lift. Finger events at 60 a second do not carry
+    everything macOS knows, so single flicks spread by about a quarter either way: the check
+    holds the medians (start 0.85 to 1.25 of macOS's, distance 0.8 to 1.25, time 0.85 to 1.3,
+    speed at 0.25 s 0.7 to 1.2) and that no flick starts under 0.6 of macOS's speed in more than
+    a tenth of them. Before the release fix the start was at a median of 0.53."""
+    import tempfile, statistics
+    lead, fps = 0.1, 240
+    step = fps // 60
+    ratios = {"start": [], "distance": [], "slow": [], "mid": []}
+    for fl in fx["flicks"]:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
+        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE="own"))
+        os.unlink(f.name)
+        s = json.loads(r.stdout)["samples"]
+        after = [(t - lead - fl["lift"], y) for t, y in s if t - lead - fl["lift"] >= 0]
+        sp = [(after[i][0], abs(after[i + step][1] - after[i][1]) * 60) for i in range(len(after) - step)]
+        ours = {"start": max([v for t, v in sp if t <= 0.05] or [0]), "distance": abs(after[-1][1] - after[0][1]),
+                "slow": next((t for t, v in sp if t > 0.02 and v < 120), sp[-1][0]),
+                "mid": next((v for t, v in sp if t >= 0.25), 0)}
+        for k in ratios:
+            ratios[k].append(ours[k] / max(fl["macos"][k], 1e-3))
+    med = {k: round(statistics.median(v), 2) for k, v in ratios.items()}
+    low = sum(1 for v in ratios["start"] if v < 0.6)
+    ok = (0.85 <= med["start"] <= 1.25 and 0.8 <= med["distance"] <= 1.25 and 0.85 <= med["slow"] <= 1.3
+          and 0.7 <= med["mid"] <= 1.2 and low <= len(fx["flicks"]) // 10)
+    check(f"scroll.replay.{fx['name']}", ok, {"flicks": len(fx["flicks"]), "ours/macos medians": med, "starts under 0.6": low})
 
 
 def frame_work(path):
@@ -1593,11 +1684,30 @@ def t_scroll_bar():
     scroll_bar.run(check)
 
 
-TESTS = {"fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+def t_first_frame():
+    """The first frame is the settled frame (D70): every canvas entry of the components and the
+    prototypes, switched to by a press in the sidebar, draws no frame that fades, slides or grows
+    on the way to its settled picture (tests/lib/first_frame.py; docs/backend.md, "Motion")."""
+    import first_frame
+    first_frame.run(check)
+
+
+def t_mac_list():
+    """Our scrolling with a native Mac list's physics (the scrolling mode mac-list): headless
+    against the formulas it is made from, and drawn in the canvas's "Scrolling: compare" list D
+    (tests/lib/mac_list.py; kit/docs/scrolling.md, "As a native Mac list")."""
+    import mac_list
+    kit = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    tool = os.environ.get("KIT_SCROLL_TRACE") or os.path.join(kit, "target", "release", "examples", "scroll_trace")
+    mac_list.run(check, tool, kit)
+    mac_list.drawn(check)
+
+
+TESTS = {"mac-list": t_mac_list, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,list-place,scroll-record,redraw,sidebar,scroll-replay,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()
@@ -1607,5 +1717,6 @@ if __name__ == "__main__":
         except Exception as e:  # a crashed group fails, the others still run
             check(name, False, repr(e)[:600])
     json.dump(results, open(args.out, "w"), indent=1, ensure_ascii=False)
-    print(f"{len(failures)} failed" + (f": {', '.join(failures)}" if failures else ""))
+    print(f"{len(failures)} failed" + (f": {', '.join(failures)}" if failures else "")
+          + (f"; {len(unjudged)} not judged: {', '.join(unjudged)}" if unjudged else ""))
     sys.exit(len(failures))

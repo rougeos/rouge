@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Opens the Tasks app natively on this Mac, over a folder of task files, and returns: the app
+# runs on until stop-mac. It can be open at the same time as the canvas: it has its own pid file,
+# log and inspect socket, and reuses the canvas's toolchain, packages and native module.
+#
+#   kit/apps/tasks/dev/open-mac [--dir PATH] [--background] [--size WxH]
+#   kit/apps/tasks/dev/stop-mac
+#
+# The folder defaults to the tasks/ folder of the main checkout (the first entry of
+# `git worktree list`, as tools/task finds it). --background opens the window without taking
+# focus. Builds what is stale first with the canvas's dev/build-mac (npm, the fonts, the native
+# module); that build installs packages again when the lock file changed, which it refuses to do
+# under a running canvas. Everything it writes is under the main checkout's build/kit-mac/
+# (apps/canvas/dev/mac-env.sh): tasks.pid and the inspect socket in run/, the log tasks.log, the
+# bundle in tasks/.
+set -euo pipefail
+source "$(dirname "$0")/../../canvas/dev/mac-env.sh"
+APP=$KIT/apps/tasks
+
+dir=""
+size=1100x720
+background=false
+while (( $# )); do
+  case $1 in
+    --dir) dir=$2; shift 2 ;;
+    --size) size=$2; shift 2 ;;
+    --background) background=true; shift ;;
+    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    *) mdie "unknown option $1" ;;
+  esac
+done
+if [[ -z $dir ]]; then
+  main=$(git -C "$KIT" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+  dir=$main/tasks
+fi
+mkdir -p "$dir"
+dir=$(cd "$dir" && pwd)
+
+pidfile=$MAC_RUN/tasks.pid
+if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+  mdie "the Tasks app is already open (kit/apps/tasks/dev/stop-mac first)"
+fi
+
+# build-mac runs `npm ci` when the lock file changed, which replaces the packages a running
+# canvas has loaded: not under a running canvas.
+stamp=$KIT/node_modules/.lock-hash-darwin
+want=$(shasum -a 256 "$KIT/package-lock.json" | cut -c1-64)
+canvas_pid=$MAC_RUN/canvas.pid
+if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]] && [[ -f $canvas_pid ]] && kill -0 "$(cat "$canvas_pid")" 2>/dev/null; then
+  mdie "the packages must be installed again (the lock file changed) and the canvas is open: close it (kit/apps/canvas/dev/stop-mac), run kit/apps/canvas/dev/build-mac, then open both again"
+fi
+"$CANVAS_DEV/build-mac"
+
+out=$KIT_MAC_BUILD/tasks$MAC_KEY
+mkdir -p "$out"
+cd "$KIT"
+node packages/react/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$out/app.mjs" >&2
+
+export RUNE_CPU_FIRST=off
+$background && export RUNE_OPEN_INACTIVE=1
+# The renderer keeps its Metal pipeline cache under $HOME/Library/Caches/rune; the canvas's home
+# inside build/ keeps it there.
+export HOME=$KIT_MAC_BUILD/home
+export TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$MAC_RUN/tasks-inspect.sock
+(( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
+rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
+log=$KIT_MAC_BUILD/tasks$MAC_KEY.log
+nohup node packages/react/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" > "$log" 2>&1 < /dev/null &
+echo $! > "$pidfile"
+for _ in $(seq 150); do
+  grep -q '\[tasks\] showing' "$log" 2>/dev/null && [[ -S $KIT_INSPECT ]] && break
+  kill -0 "$(cat "$pidfile")" 2>/dev/null || { tail -30 "$log" >&2; mdie "the Tasks app exited; log above ($log)"; }
+  sleep 0.1
+done
+mlog "Tasks open, showing $dir"
+mlog "log: $log; inspect: $KIT_INSPECT; close with kit/apps/tasks/dev/stop-mac"

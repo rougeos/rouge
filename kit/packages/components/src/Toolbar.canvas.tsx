@@ -11,6 +11,7 @@ import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SECTIONS } from "./Sidebar.canvas.tsx";
 import { Preview } from "./preview.tsx";
+import type { ControlSize } from "./scale.ts";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const Caption = tiwi.text`text-xs text-secondary`;
@@ -22,29 +23,29 @@ const VIEWS = [
 ];
 
 /** A file browser's toolbar: navigation, the title, then the view, actions and search at the end. */
-export function FilesToolbar({ bare, search }: { bare?: boolean; search?: string }) {
+export function FilesToolbar({ bare, search, size }: { bare?: boolean; search?: string; size?: ControlSize }) {
   return (
     <Toolbar label="Documents">
       <ToolbarGroup label="Navigation">
-        <IconButton icon={panelLeft} label="Sidebar" bare={bare} />
-        <IconButton icon={chevronLeft} label="Back" bare={bare} />
-        <IconButton icon={chevronRight} label="Forward" bare={bare} disabled />
+        <IconButton icon={panelLeft} label="Sidebar" bare={bare} size={size} />
+        <IconButton icon={chevronLeft} label="Back" bare={bare} size={size} />
+        <IconButton icon={chevronRight} label="Forward" bare={bare} size={size} disabled />
       </ToolbarGroup>
       <ToolbarTitle title="Documents" subtitle="12 Items" />
       <ToolbarSpace />
-      <SegmentedControl label="View" options={VIEWS} defaultValue="list" />
+      <SegmentedControl label="View" options={VIEWS} defaultValue="list" size={size} />
       <ToolbarGroup label="Actions">
-        <IconButton icon={folderPlus} label="New Folder" bare={bare} />
-        <IconButton icon={share} label="Share" bare={bare} />
+        <IconButton icon={folderPlus} label="New Folder" bare={bare} size={size} />
+        <IconButton icon={share} label="Share" bare={bare} size={size} />
       </ToolbarGroup>
-      <view className="w-[180px] shrink"><SearchField variant="light" defaultValue={search} /></view>
+      <view className="w-[180px] shrink"><SearchField variant="light" defaultValue={search} size={size} /></view>
     </Toolbar>
   );
 }
 
-function Window({ title, active = true, bare, search }: { title: string; active?: boolean; bare?: boolean; search?: string }) {
+function Window({ title, active = true, bare, search, size }: { title: string; active?: boolean; bare?: boolean; search?: string; size?: ControlSize }) {
   return (
-    <WindowFrame title={title} active={active} width={860} height={300} toolbar={<FilesToolbar bare={bare} search={search} />}>
+    <WindowFrame title={title} active={active} width={860} height={300} toolbar={<FilesToolbar bare={bare} search={search} size={size} />}>
       <view className="flex flex-row h-full">
         <view className="flex flex-col w-[200px] h-full bg-surface-2 border-r border-line-0">
           <Sidebar label="Places" sections={SECTIONS.slice(0, 1)} defaultSelected="documents" defaultExpanded={["documents"]} />
@@ -70,6 +71,16 @@ export const ToolbarFills = entry("Toolbar: icon buttons, filled and bare (compa
     <Window title="Filled" />
     <Caption>Bare</Caption>
     <Window title="Bare" bare />
+  </view>
+), { group: "Components/Toolbar", size: "content", background: "sunken" });
+
+export const ToolbarSizes = entry("Toolbar: control size (compare)", () => (
+  <view className="flex flex-col gap-4 p-6">
+    <Note className="w-[860px]">For the owner to compare. Large (the default now, owner 2026-12-16): controls in a toolbar that are given no size are 28 pt, the sidebar rows' height (icon buttons 28 pt square with 16 pt icons, the segmented control and the search field 28 pt with 14 pt text). Regular: 24 pt, as before. A control given a size keeps it.</Note>
+    <Caption>Large (default)</Caption>
+    <Window title="Large" />
+    <Caption>Regular</Caption>
+    <Window title="Regular" size="regular" />
   </view>
 ), { group: "Components/Toolbar", size: "content", background: "sunken" });
 

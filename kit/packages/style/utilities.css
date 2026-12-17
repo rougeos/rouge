@@ -44,6 +44,29 @@
 @utility corner-continuous { --ui-corner: continuous; }
 @utility corner-circular { --ui-corner: circular; }
 
+/* A scrolling element's scroll bar: room its track leaves at each end beyond the bar's own gap
+   (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much
+   further in from its edge it runs. t/b are the vertical bar's top and bottom, s/e the
+   horizontal bar's start and end, y and x both of one bar's ends, the bare form all four.
+   Spacing values (4 is 16 points) or [12px]. An element with rounded corners keeps its bar clear
+   of them by itself; scroll-bar-corners-none turns that off. */
+@utility scroll-bar-inset-* { --ui-bar-top: calc(var(--spacing) * --value(number)); --ui-bar-top: --value([length]); --ui-bar-bottom: calc(var(--spacing) * --value(number)); --ui-bar-bottom: --value([length]); --ui-bar-start: calc(var(--spacing) * --value(number)); --ui-bar-start: --value([length]); --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }
+@utility scroll-bar-inset-y-* { --ui-bar-top: calc(var(--spacing) * --value(number)); --ui-bar-top: --value([length]); --ui-bar-bottom: calc(var(--spacing) * --value(number)); --ui-bar-bottom: --value([length]); }
+@utility scroll-bar-inset-x-* { --ui-bar-start: calc(var(--spacing) * --value(number)); --ui-bar-start: --value([length]); --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }
+@utility scroll-bar-inset-t-* { --ui-bar-top: calc(var(--spacing) * --value(number)); --ui-bar-top: --value([length]); }
+@utility scroll-bar-inset-b-* { --ui-bar-bottom: calc(var(--spacing) * --value(number)); --ui-bar-bottom: --value([length]); }
+@utility scroll-bar-inset-s-* { --ui-bar-start: calc(var(--spacing) * --value(number)); --ui-bar-start: --value([length]); }
+@utility scroll-bar-inset-e-* { --ui-bar-end: calc(var(--spacing) * --value(number)); --ui-bar-end: --value([length]); }
+@utility scroll-bar-corners-none { --ui-bar-corners: none; }
+@utility scroll-bar-edge-* { --ui-bar-edge: calc(var(--spacing) * --value(number)); --ui-bar-edge: --value([length]); }
+
+/* A scrolling element whose content fits still stretches under a drag and springs back, as at
+   the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on
+   the vertical axis, the horizontal, or both. Off by default. */
+@utility bounce-always-y { --ui-bounce: y; }
+@utility bounce-always-x { --ui-bounce: x; }
+@utility bounce-always { --ui-bounce: both; }
+
 /* Component states Tailwind has no variant for. open:, checked:, invalid: and disabled: are
    Tailwind's own; all of them follow the component's state here, not a CSS selector. */
 @custom-variant selected (&[aria-selected="true"]);

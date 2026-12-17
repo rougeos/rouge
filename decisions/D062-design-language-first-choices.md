@@ -110,3 +110,53 @@ No reason was given beyond the wish to try them and the likeness to the referenc
 - **Larger window corners,** "to match macOS 27. With curvature continuity of course." The radius is to be measured on macOS 27 in the test VM and set as one token; what sits in a window's corner (the window buttons, the content card of the unified layout, a scroll bar's inset) follows from it.
 - **Motion is opt-in in the framework itself:** "Can we disable the 'default fade' behavior across the board? It should be opt-in, not opt-out." The renderer's defaults (a fade on appearing, a spring on moving) are turned off at the root; an element moves only when its style asks (spec 13).
 
+## Refinement, 2026-12-16: a menu row is 28 pt
+
+Shown rows of 28 pt (as the large controls and the sidebar's rows; the default until then) beside rows of 24 pt in the canvas, the owner chose 28 pt, in the task board's app (T021). No reason was given beyond the choice.
+
+## Refinement, 2026-12-16: the control scale of 20 / 24 / 28 is kept
+
+The scale was chosen earlier the same day as provisional ("I'm still 40% on the fence"). Asked again in the task board's app with the three candidates side by side in the canvas (T035), the owner kept 20 / 24 / 28. It is no longer provisional. The comparison entry and the two other candidates can be removed from the code when the components are next touched.
+
+## Refinement, 2026-12-16: lists do not animate for now; when they do, by React key
+
+The owner found the animations of lists buggy and gave two acceptable outcomes: "Either we do no animations at all for now, or we need to properly fade in/out the new/old items, and properly move the items, even when scroll moves at the same time." Following the earlier rule that animation comes after a consistent, frame-perfect interface, the orchestrator took the first for now: an added, removed or moved item is at its final place in the first frame that shows the change (T044).
+
+The second is the bar for list animation when it is built (T045, opt-in), with the owner's rule for identity: "we should respect react keys to know when to keep or not. If the parent list is a different key/gets remounted, there should be no animations at all." The same key is the same item (kept, and moved if its place changed); a new key is a new item; a list that is mounted, remounted or given a different key shows its items at once, with no animation.
+
+## Refinement, 2026-12-16: a sidebar row is 28 pt
+
+Asked in the task board's app with the three heights side by side in the canvas (T026), the owner chose 28 pt: the same height as the large controls, the menu rows and the toolbar's controls now being tried. It was already the default; it is no longer provisional.
+
+## Refinement, 2026-12-16: our message bubbles are a tint of the accent
+
+Asked to choose between the full accent with white text and a monochrome bubble (T022), the owner chose neither: "Check what is done in [the reference app]. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality."
+
+What the reference app does, read from its source: the sender's own message sits on the accent at 30% strength in the light appearance and 60% in the dark one, with the ordinary primary text color on it, not white. Ours follow that (T046). It also removes the contrast problem that the full accent with white text had (about 1.9:1 on the light accent).
+
+The second sentence is not a decision: an accent chosen per app is recorded as an open question (Q95). The accent was already to be configurable (first choices, above).
+
+## Refinement, 2026-12-16: the selection in sidebars and tables stays a neutral fill, for now
+
+Asked to choose between a neutral fill whether or not the list has the keyboard focus, and the macOS way (the accent while the list has the focus, a gray otherwise) (T027), the owner: "Let's do neutral for now. But we'll do work on colors later anyway, so that might change then." The neutral fill was already the default. The macOS variant stays in the code, switchable, until the color work.
+
+## Refinement, 2026-12-16: toolbar icon buttons are filled
+
+Asked to choose between a fill like a standard button and a bare button with no fill until pressed (T028), the owner: "Filled. But we might also want to support button groups, where the fills merge and a small separator is added." Filled was already the default. The bare variant stays in the library as a variant; the owner said earlier that both styles may be needed once apps are built.
+
+The button group is a "might", not a decision: it is queued as a component to build and show in the canvas (T047), as the segmented groups of toolbar buttons in classic macOS (D63).
+
+## Refinement, 2026-12-16: table rows are 24 pt, with no alternating background
+
+Asked in the task board's app (T029), the owner kept the defaults: rows of 24 pt, as measured on AppKit's table view, and no alternating row background. The alternating variant stays as a prop of the table.
+
+## Refinement, 2026-12-16: the text caret is drawn in the accent, at the height macOS draws it
+
+Asked about the caret's color and whether it fades in when a field takes the focus (T030), the owner chose the accent color and wrote: "Let's match macos for the behavior, and let's also match macOS for height. Or caret might be a little too tall right now." The caret was drawn in the text color over the whole line box.
+
+Decided by this: the accent color, and the height macOS gives the caret for the same text (to be measured again against the text itself, not our line box; T048). Not yet clear, and asked again in the inbox (T030): the option chosen says the caret appears at once when a field takes the focus, while the note says to match macOS, which fades it in over 250 ms.
+
+## Refinement, 2026-12-16: the caret appears at once when a field takes the focus
+
+Asked the one point left open (T030), the owner: "Appear at once; Are you sure macOS fades the first appear on focus? That's not what it looks like to me." So the caret appears at once. Our note that macOS fades it in over 250 ms on focus came from one measurement in the macOS test VM and is doubted by the owner; it is measured again with the caret's height (T048) and the note corrected if it was wrong. The decision does not depend on the result.
+

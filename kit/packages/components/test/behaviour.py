@@ -14,11 +14,19 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
+import rings  # noqa: E402
+import chevron  # noqa: E402
+import spacepress  # noqa: E402
 
 failures = []
 
 
+# A prefix for the checks of a second run (the menus at 24 pt rows).
+PREFIX = ""
+
+
 def check(name, ok, seen):
+    name = PREFIX + name
     print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
     if not ok:
         failures.append(name)
@@ -46,6 +54,17 @@ def click(a, id):
     pointer("move", int(x), int(y))
     pointer("click")
     time.sleep(0.25)
+
+
+def wait_for(pred, tries=12):
+    """`pred()` once it holds, trying for about two seconds (the app's state arrives in a later
+    frame than the input that changed it); its last value otherwise."""
+    for _ in range(tries):
+        v = pred()
+        if v:
+            return v
+        time.sleep(0.15)
+    return pred()
 
 
 def node(a, id):
@@ -547,6 +566,7 @@ def toolbar_checks(a):
     check("search.no-clear-when-empty", not find(a.tree(), "find-clear"), bool(find(a.tree(), "find-clear")))
     click(a, "find")
     typed("report")
+    wait_for(lambda: out(a, "q") == "report" and find(a.tree(), "find-clear"))
     check("search.typing", out(a, "q") == "report" and bool(find(a.tree(), "find-clear")), [out(a, "q"), bool(find(a.tree(), "find-clear"))])
     key("Return")
     check("search.return-submits", out(a, "found") == "report", out(a, "found"))
@@ -688,20 +708,121 @@ def table_checks(a):
 
 def tables():
     """The list and the table (test/app/tables.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x420", env={"KIT_WATCH_NODES": "out-long", "KIT_WATCH_DRAWN": "t"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
         table_checks(a)
+        shown = rings.shown_rows(a, "t")
+        rings.no_ring_on_press(a, check, shown[1:2] + ["l-b", "t-h-name"])
+        # The header's press sorted the rows again: the rows in view now.
+        rings.keyboard_after_click(a, check, rings.shown_rows(a, "t")[0], "Down", "t")
+        rings.ring_on_row(a, check, "t", "table")
+        rings.keyboard_after_click(a, check, "l-b", "Down", "l")
+        rings.ring_on_row(a, check, "l", "list")
     finally:
+        a.stop()
+
+
+def press_shows_inside(a):
+    """A press on a checkbox's or a radio's label shows on its box or circle, on every frame drawn
+    while the pointer is down, and not after (the row is the pressable, the box draws the press)."""
+    o = window_rect(a.p.pid)
+    for target, box in (("checkbox", "checkbox-box"), ("radios-b", "radios-b-circle")):
+        b = bounds(a, target)
+        x, y = o["x"] + b[0] + b[2] - 10, o["y"] + b[1] + b[3] / 2  # on the label's text
+        pointer("move", int(x), int(y))
+        time.sleep(0.3)
+        rest = None
+        a.inspect.call("lists", record=True)
+        time.sleep(0.15)
+        interrupted.send("down"); time.sleep(0.2); interrupted.send("up")
+        time.sleep(0.4)
+        r = a.inspect.call("lists", record=False)
+        buttons = r.get("buttons") or []
+        seen = []
+        for f in r.get("drawn") or []:
+            n = f["nodes"].get(box)
+            if not n:
+                continue
+            downs = [x for x in buttons if x["at"] <= f["at"]]
+            seen.append((bool(downs) and downs[-1]["down"], n.get("shown") or n["fill"], f["at"]))
+        # Unchecked before the press: pressed it is fill-3 (black at 10% in light), and after the
+        # release it is the checked look (the accent), not the pressed one.
+        pressed = [c for p, c, _ in seen if p]
+        after = [c for p, c, t in seen if not p and buttons and t > buttons[-1]["at"]]
+        check(f"press.{target}-label-shows-on-box", pressed and all(c == "#0000001a" for c in pressed) and after and after[-1] != "#0000001a",
+              {"pressed": pressed[:4], "after": after[-2:], "frames": len(seen)})
+        # Put it back: the press toggled it.
+        interrupted.send("down"); time.sleep(0.05); interrupted.send("up")
+        time.sleep(0.4)
+
+
+def menu_rows_checks(a, h):
+    """The menus' placement, keys, type-select and choosing, with rows of `h` points."""
+    click(a, "menu")
+    tb, mb, rb = bounds(a, "menu"), bounds(a, "menu-menu"), bounds(a, "menu-menu-new")
+    check("menu.below-trigger", tb and mb and abs(mb[1] - (tb[1] + tb[3] + 2)) < 0.6 and abs(mb[0] - tb[0]) < 0.6, [tb, mb])
+    check("menu.row-height", rb and abs(rb[3] - h) < 0.1, rb)
+    key("Down")
+    key("Down")
+    key("Return")
+    check("menu.arrows-skip-disabled-and-return", out(a, "menu") == "rename" and not find(a.tree(), "menu-menu"), out(a, "menu"))
+    click(a, "menu")
+    typed("du")
+    key("Return")
+    check("menu.type-ahead", out(a, "menu") == "duplicate", out(a, "menu"))
+    click(a, "menu")
+    x, y = centre(a, "menu-menu-delete")
+    pointer("move", int(x), int(y))
+    time.sleep(0.25)
+    key("Return")
+    check("menu.pointer-highlights", out(a, "menu") == "delete", out(a, "menu"))
+    click(a, "sel")
+    tb, lb, rb = bounds(a, "sel"), bounds(a, "sel-list"), bounds(a, "sel-list-small")
+    check("select.opens-below", tb and lb and abs(lb[1] - (tb[1] + tb[3] + 2)) < 0.6 and lb[2] >= tb[2] - 0.5 and rb and abs(rb[3] - h) < 0.1, [tb, lb, rb])
+    click(a, "sel-list-large")
+    check("select.click-chooses", out(a, "sel") == "large" and not find(a.tree(), "sel-list"), out(a, "sel"))
+    a.action("sel", "focus")
+    key("space")
+    key("Up")
+    key("Return")
+    check("select.keyboard", out(a, "sel") == "medium", out(a, "sel"))
+    a.action("sel", "focus")
+    key("space")
+    typed("l")
+    key("Return")
+    check("select.type-select", out(a, "sel") == "large", out(a, "sel"))
+    click(a, "selo")
+    tb, rb = bounds(a, "selo"), bounds(a, "selo-list-medium")
+    check("select.over-centres-chosen", tb and rb and abs((rb[1] + rb[3] / 2) - (tb[1] + tb[3] / 2)) < 0.6, [tb, rb])
+    key("Down")
+    key("Return")
+    check("select.over-chooses", out(a, "selo") == "large", out(a, "selo"))
+
+
+def menus_at_24():
+    """The menu, select and submenu checks again with rows of 24 pt (the regular row size)."""
+    global PREFIX
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_MENU_ROW": "regular"})
+    PREFIX = "rows24."
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        menu_rows_checks(a, 24)
+        submenu_checks(a)
+    finally:
+        PREFIX = ""
         a.stop()
 
 
 def desktop():
     """The desktop pieces (test/app/desktop.tsx), in their own window."""
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": "sb"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -709,13 +830,26 @@ def desktop():
         time.sleep(0.5)
         sidebar_checks(a)
         toolbar_checks(a)
+        rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar"])
+        rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
+        rings.ring_on_row(a, check, "sb", "sidebar")
+        chevron.chevron_checks(a, check, out)
     finally:
         a.stop()
 
 
 def main():
+    only = [x for x in os.environ.get("KIT_ONLY", "").split(",") if x]
+    if only:
+        # A filtered run (KIT_ONLY=main,menus24,desktop,tables): only the parts named.
+        for name, run in (("menus24", menus_at_24), ("desktop", desktop), ("tables", tables)):
+            if name in only:
+                run()
+        if "main" not in only:
+            print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+            sys.exit(len(failures))
     # The switch's frames are recorded for interrupted.py (KIT_WATCH_DRAWN).
-    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960", env={"KIT_WATCH_DRAWN": "switch,switch-thumb,switch-l-track,switch-l-thumb,checkbox-box,radios-b-circle"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -905,9 +1039,23 @@ def main():
         caret_checks(a)
         slider_checks(a)
         interrupted.switch_checks(a, check)
+        interrupted.switch_checks(a, check, labelled=True)
+        press_shows_inside(a)
+        # Space held shows the press as the pointer's does (spacepress.py).
+        spacepress.space_checks(a, check)
         submenu_checks(a)
+        # Focus rings come from the keyboard only (rings.py).
+        rings.no_ring_on_press(a, check, ["btn", "btn-default", "icon-btn", "switch", "switch-l", "checkbox", "radios-a",
+                                          "segments-one", "slider-knob", "tip-btn"])
+        rings.no_ring_on_press(a, check, ["menu", "sel"], then=lambda _id: key("Escape"))
+        rings.drag_off(a, check, "btn")
+        rings.dialog_modality(a, check, "dlg-open", "dlg")
     finally:
         a.stop()
+    if only:
+        print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
+        sys.exit(len(failures))
+    menus_at_24()
     desktop()
     tables()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))

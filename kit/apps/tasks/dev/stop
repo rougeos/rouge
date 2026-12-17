@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Closes the Tasks app that dev/open started (Linux).
+#   kit/apps/tasks/dev/stop
+set -euo pipefail
+kit=$(cd "$(dirname "$0")/../../.." && pwd)
+state=${TASKS_STATE:-$(dirname "$kit")/build/tasks-app}
+pidfile=$state/tasks.pid
+if [[ -f $pidfile ]] && pid=$(cat "$pidfile") && kill -0 "$pid" 2>/dev/null; then
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+  printf '[tasks] closed the app\n' >&2
+else
+  printf '[tasks] the app is not open\n' >&2
+fi
+rm -f "$pidfile" "$state/inspect.sock" "$state/inspect.sock.renderer"

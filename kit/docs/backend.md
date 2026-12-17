@@ -78,6 +78,7 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
+| `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an
 interface precisely (the canvas's control API, [canvas-control.md](canvas-control.md)). The core
@@ -180,16 +181,38 @@ In an animated commit Rune moves every element unless told otherwise:
 - **Virtual rows**: rows `virtual_rows` mounts while scrolling never replay their transition.
 
 So turning on `tx.animated()` alone would move everything on the default spring and fade in
-every new element. The backend instead sets, on every element it builds (`src/motion.rs`, from
+every new element. Our rule is the opposite: **motion is opt-in** (the owner, 2026-12-16: "It
+should be opt-in, not opt-out"; D70). An element appears, leaves, moves, resizes and changes
+colour at once unless its own style asks for motion. Two settings make that the default for
+every element in the window, the ones Rune builds for us included:
+
+- **Presence**: the app is started with `App::presence_opt_in(true)` (`src/lib.rs`), a setting
+  of our fork (`crates/rune/src/runtime/motion/tracks.rs`, `default_transition`): an element
+  that sets no transition takes `Transition::none()` instead of `Transition::opacity()`.
+- **Changes**: the window's root sets `motion(Spring::NONE)` (`src/view.rs`), which every
+  element inherits unless it sets a spring.
+
+Setting `Transition::none()` on each element we build was not enough, and was how the default
+was kept before: Rune builds elements of its own around ours, and those took its default fade.
+The one that showed is the scroll bar's wrapper (`ScrollBar::scroll_bar_styled`,
+`El::wrap_scroll_area`): it moves the scrolling element's transition onto the wrapper it builds
+and leaves the scrolling element with none, so every scroll area, list and table (and the
+canvas's stage, itself a scroll area) faded in over about 0.3 s whenever it was mounted in an
+animated batch: in the canvas, the Files and Messages entries' contents on every switch to
+them, and the thread or table of a screen built anew.
+
+On every element it builds, the backend still sets (`src/motion.rs`, from
 `kit_core::motion::plan`):
 
 - `motion(spring)` from the element's own curve, else `Spring::NONE`; an ease curve is drawn
-  as a spring of the same duration, because `El::motion` takes a spring only.
+  as a spring of the same duration, because `El::motion` takes a spring only. `Spring::NONE` is
+  still said on each element, not left to the root: Rune passes a spring down the tree, so the
+  children of an element that moves would move on its spring.
 - `frame_motion(curve)` for an element without a curve that sits inside a moving box or beside
   a sibling that moves (`kit_core::motion::flow`): Rune moves each element's frame on its own
   spring, so a child or sibling on `Spring::NONE` would jump to its final place while the box
   that pushes it is still moving.
-- `transition(Transition::none())` unless the element has an `enter` or `exit` style; then
+- No transition unless the element has an `enter` or `exit` style (presence is opt-in); then
   `Transition::asymmetric(enter or identity, exit or identity)` with
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
@@ -210,7 +233,25 @@ every new element. The backend instead sets, on every element it builds (`src/mo
   once on press and release (`switch.interrupted.*` in the components' behaviour tests).
 - `matched_motion` on a default spring for a shared-element morph without a curve of its own
   (a `Spring::NONE` motion would otherwise stop the flight).
-- The window root and empty virtual-list slots on `Spring::NONE` and no transition.
+- The window root, the rows' containers of the lists and empty virtual-list slots on
+  `Spring::NONE`.
+
+What moves, then, moves because it asks: the switch's thumb and track (`transition`,
+`spring-*`), `enter-*` and `exit-*` classes, matched and layout motion; and what the renderer
+runs as its own behaviour, not as a change: the caret's blink, the scroll bar's fade out and
+widening, scrolling's physics, loops (the busy indicator's ring). The checks are
+`first-frame.entries` (tests/lib/first_frame.py: every entry of the components and the
+prototypes, switched to in the canvas, draws no frame between the old entry and its settled
+picture) and the `settled.*` behaviour checks (packages/components/test/settled.py,
+apps/prototypes/test/settled.py), on `unsettled` and pictures sampled in wall time
+(tests/lib/frames.py). Lists have their own, frame by frame: `lists.*`
+(packages/components/test/lists.py) adds, removes and moves rows in every kind of list (keyed
+children of a scrolling view, the virtual list, the template list, List, Table, Sidebar),
+remounts them and changes their key, at rest and while a flick glides, and requires every
+drawn frame to show the list before or after the change, each row opaque, in its place and
+with its own content. A control list that asks for motion (`layout`, `enter-fade exit-fade`)
+must fail it. Lists do not animate for now (the owner, 2026-12-16); their motion is designed
+later (T045).
 
 And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
@@ -272,7 +313,10 @@ kit/README.md for what a macOS build needs.
 The framework's own touch and trackpad scrolling is the same on every platform and follows
 classic macOS (D63). That covers the stretch past an end, the return to it, and the momentum
 after the fingers lift. The core names it `ScrollPhysics::Classic`, the default.
-`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison. The
+`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison, and
+`KIT_SCROLL_PHYSICS=mac-list` (`ScrollPhysics::MacList`) a candidate: how a native macOS list
+draws a trackpad flick, a pull past an end and its return (docs/scrolling.md, "As a native Mac
+list"; also the scrolling mode `mac-list`, list D of the canvas's "Scrolling: compare"). The
 backend maps the setting onto the renderer's `ScrollPhysics`, a patch we carry
 (`patches/rune/README.md`).
 

@@ -61,12 +61,12 @@ export const twins = {
     steps: [fill('M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'), cut('M15 5l4 4')],
   },
   copy: {
-    lucide: 'copy', note: 'The front sheet is filled; the sheet behind stays a stroke, kept clear of the front by a gap so its ends do not run into it.',
-    steps: [stroke('M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'), knock(fill(rect(8, 8, 14, 14, 2)))],
+    lucide: 'copy', note: 'Redrawn (2026-12-16, the owner\'s choice): both sheets are filled, the one behind as an L around the front sheet with the knock gap (1.5) between them. The first version kept the sheet behind as a 2-unit stroke, 1.17 px at 14 px, which scale 1 draws grey.',
+    steps: [solid('M4 1H14A3 3 0 0 1 17 4V5.5H10A4.5 4.5 0 0 0 5.5 10V17H4A3 3 0 0 1 1 14V4A3 3 0 0 1 4 1Z'), solid(rect(7, 7, 16, 16, 3))],
   },
   share: {
-    lucide: 'share', note: 'The tray is filled and the arrow knocked out of it.',
-    steps: [fill('M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8Z'), knock(stroke('M12 2v13')), stroke('m16 6l-4-4l-4 4')],
+    lucide: 'share', note: 'The tray is filled and the arrow stands in a slot cut into it. Redrawn (2026-12-16, the owner\'s choice): the slot is 6 units wide, so the gap each side of the shaft is 2 units (1.17 px at 14 px); the first version knocked the arrow out with a 1.5 gap (0.88 px, a grey smear at scale 1).',
+    steps: [solid('M4 11H9V15A3 3 0 0 0 15 15V11H20A1 1 0 0 1 21 12V20A3 3 0 0 1 18 23H6A3 3 0 0 1 3 20V12A1 1 0 0 1 4 11Z'), stroke('M12 2v13'), stroke('m16 6l-4-4l-4 4')],
   },
   star: { lucide: 'star', steps: [fill('M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z')] },
   heart: { lucide: 'heart', steps: [fill('M2 9.5a5.5 5.5 0 0 1 9.591-3.676a.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5')] },
@@ -91,8 +91,8 @@ export const twins = {
     steps: [fill('M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'), cut('M12 15v9', 4)],
   },
   calendar: {
-    lucide: 'calendar', note: 'The header line becomes a gap; the rings merge into the filled header and show only as bumps above it (knocking them out left the header too thin).',
-    steps: [fill(rect(3, 3, 18, 18, 2)), cut('M3 9h18'), stroke('M8 2v3m8-3v3')],
+    lucide: 'calendar', note: 'The header line becomes a gap. Redrawn (2026-12-16, the owner\'s choice): the box starts at 4 instead of 2 (18 tall, 20 wide), so the rings stand 3 units clear above it (1.75 px at 14 px); in the first version they showed only as 1-unit bumps (0.58 px, invisible at scale 1).',
+    steps: [solid('M5 4H19A3 3 0 0 1 22 7V8.5H2V7A3 3 0 0 1 5 4Z M2 10.5H22V19A3 3 0 0 1 19 22H5A3 3 0 0 1 2 19Z'), solid('M8 1A1 1 0 0 1 9 2V5H7V2A1 1 0 0 1 8 1Z M16 1A1 1 0 0 1 17 2V5H15V2A1 1 0 0 1 16 1Z')],
   },
   clock: { lucide: 'clock', steps: [fill(circle(12, 12, 10)), cut('M12 6v6l4 2')] },
   play: { lucide: 'play', steps: [fill('M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z')] },
@@ -300,7 +300,7 @@ function batch2() {
     },
     'square-plus': { lucide: 'square-plus', steps: [fill(SQUARE), cut('M8 12h8M12 8v8')] },
     'square-stack': {
-      lucide: 'square-stack', note: 'As copy: the front square is filled and the two behind stay strokes, kept clear of it by a gap.',
+      lucide: 'square-stack', note: 'As the first version of copy: the front square is filled and the two behind stay strokes, kept clear of it by a gap.',
       steps: [stroke('M4 10c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2M10 16c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2'), knock(fill(rect(14, 14, 8, 8, 2)))],
     },
     'sticky-note-plus': {

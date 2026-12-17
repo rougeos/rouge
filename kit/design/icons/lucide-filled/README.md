@@ -17,11 +17,11 @@ Status: the source of the filled twins in `kit/packages/icons` (D68). The first 
 
 - **Same grid and footprint.** A twin is drawn on Lucide's 24 grid, and its silhouette's outer edge is the outline's outer edge: the area inside a shape plus the 2 px stroke around it, with round caps and joins. Swapping outline and twin on selection moves nothing. Measured at 16 px, the first 36 twins' ink boxes are within 0.2 px of their outlines' on every edge (`../measure/`). Lucide draws at a 2 px stroke; the framework's controls use 1.75, which makes the outline 0.08 px smaller on each side at 16 px than the twin.
 - **Interior details become cuts.** A line inside a shape (the lines on a file, the hands of a clock, the fold of a page, a keyhole) is cut through the fill at a width of 2 on the 24 grid (1.33 px at 16 px), the same weight as Lucide's strokes, so it reads as the detail inverted.
-- **Parts inside the fill are knocked out** with a gap of 1.5 (1 px at 16 px) around them, then drawn solid (the open folder's flap, the share arrow).
+- **Parts inside the fill are knocked out** with a gap of 1.5 (1 px at 16 px) around them, then drawn solid (the open folder's flap). Where the gap would be under a device pixel at 14 px, the part gets a wider slot instead (the share arrow, below).
 - **Lines that stand outside a shape stay strokes:** rays, sound waves, a lens handle, a microphone stand, a lid and handle.
 - **Details that would clog are dropped:** the charge bars of a full battery, the inner faces of the three stacked cubes.
 - **Interior lines that run to the edge stop at a rim** (second batch): a cut ends 2 units inside the edge's centre line, so a rim as wide as a stroke keeps the silhouette whole (the box's faces, the briefcase's straps, the card's stripe). Lines that are the icon's point (a crosshair's ticks, a ruler's marks) are cut through the edge instead.
-- **The frontmost of a stack is filled; those behind stay strokes,** kept clear of it by the knock gap (copy, square-stack, layers).
+- **The frontmost of a stack is filled; those behind stay strokes,** kept clear of it by the knock gap (square-stack, layers). Copy is the exception: both its sheets are filled (below).
 - **Framed icons are filled whole** with their dividers as cuts (the panel icons, app-window), so the twin weighs as much as the others; the side a panel is on still shows.
 - **Real geometry.** Every twin is one plain path with fill only, non-zero winding, no masks or strokes, so the framework can draw it as is. Curves come out as quadratic segments from Skia (a circle is eight of them; the error is well under 0.01 of the grid).
 
@@ -33,7 +33,7 @@ The reference app uses 102 Lucide icons (its imports from Lucide, read from its 
 
 arrow-down, arrow-down-to-line, arrow-left, arrow-right, arrow-up, audio-lines, chart-column, check, chevron-down, chevron-left, chevron-right, code-xml, download, ellipsis, external-link, list, loader-circle, log-out, minus, paperclip, plus, rotate-ccw, rotate-cw, sliders-horizontal, split, square-dashed, x.
 
-Five weaker twins of the first batch were in the list. Four were redrawn: users (the person behind is a whole figure with the front one knocked out of it), panel-left (filled whole, with the divider as a cut), folder-open (a wider gap at the flap) and app-window (dividers at full gap width, stopped short of the top edge). copy now knocks the front sheet out of the back one, but its back sheet already ended clear of the front, so its drawing did not change. image, share and calendar are not among the reference app's icons and were left as they were.
+Five weaker twins of the first batch were in the list. Four were redrawn: users (the person behind is a whole figure with the front one knocked out of it), panel-left (filled whole, with the divider as a cut), folder-open (a wider gap at the flap) and app-window (dividers at full gap width, stopped short of the top edge). copy now knocks the front sheet out of the back one, but its back sheet already ended clear of the front, so its drawing did not change. image, share and calendar are not among the reference app's icons and were left as they were. Copy, share and calendar were redrawn later (see "The three redrawn for small sizes").
 
 Every pair is on the canvas, in the entry "Icon twins" (Components/Foundations), at 14, 16, 20 and 24 px. Judged there at scale 2 in light and dark, of the 61 drawn or redrawn in this batch:
 
@@ -50,6 +50,16 @@ Three optical corrections, applied to the outline and its twin, everything else 
 - **plus:** arms lengthened, so the plus spans 75% of the box instead of 66%.
 - **close:** arms lengthened, so the cross spans 67% of the box instead of 59%.
 - **chat:** the bubble moved up 0.75 on the grid (0.5 px at 16 px), because its tail made it sit low.
+
+## The three redrawn for small sizes
+
+Copy, share and calendar were judged the weakest twins at 14 px and scale 1, and redrawn on 2026-12-16; the owner chose all three redraws over the first versions (D68, refinement of 2026-12-16), and the redraws are what ships. The first versions are in the history of `twins.mjs`.
+
+- **share:** the arrow stands in a slot 6 units wide cut into the tray, so the gap each side of the shaft is 2 units (1.17 px at 14 px); the first version knocked the arrow out with the 1.5 gap (0.88 px, a grey smear at scale 1).
+- **calendar:** the box starts at 4 instead of 2 (18 tall, 20 wide), so the rings stand 3 units clear above it (1.75 px at 14 px); the first version merged them into the header, where they showed as 1-unit bumps (0.58 px, invisible at scale 1). The header gap stays 2 units.
+- **copy:** the sheet behind is filled too, as an L around the front sheet with the 1.5 knock gap; the first version kept it as a 2-unit stroke (1.17 px at 14 px), which scale 1 draws grey.
+
+They are on the canvas in "Icon twins in a toolbar" (Components/Icon button), beside folder and star.
 
 ## Regenerating
 

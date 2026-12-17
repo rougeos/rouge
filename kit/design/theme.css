@@ -19,6 +19,10 @@
   --color-surface-1: light-dark(#ffffff, #121212);
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
+  /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
+     (surface-1). In light, near the gray of macOS's sidebars and unified toolbars, so the white
+     card reads against it; in dark, surface-2's value. */
+  --color-chrome: light-dark(#ececec, #262626);
 
   /* Translucent planes laid over blurred content: 1 for bars that content scrolls under,
      2 for popups. Equal in light; in dark, popups lift onto surface-2. */
@@ -66,6 +70,7 @@
   --color-accent-active: light-dark(#956c00, #805100);
   --color-on-accent: #ffffff;
   --color-knob: #ffffff;  /* the switch thumb, on and off */
+  --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 
   /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
      an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The
@@ -176,6 +181,13 @@
   --radius-2xl: 14px;
   --radius-3xl: 16px;
   --radius-4xl: 20px;
+  /* A window's corners (rounded-window). macOS 27 draws every window with AppKit's 16 pt
+     continuous corner; ours, a superellipse 1.25 r long, matches that outline at 18 to within
+     0.2 pt (measured at scale 1; tokens.md, "Corners"). */
+  --radius-window: 18px;
+  /* The unified layout's content card (rounded-window-card): inset 8 from the window's right and
+     bottom edges, so concentric with its corner, the window radius less the inset (never under 8). */
+  --radius-window-card: 10px;
 
 
   /* ------------------------------------------------------------------ borders */

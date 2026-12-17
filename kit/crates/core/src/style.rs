@@ -465,6 +465,20 @@ pub struct Style {
     /// Clip children to the element's rounded rectangle.
     pub clip: Option<bool>,
     pub ring: Option<Ring>,
+    // The scroll bar of a scrolling element
+    /// Room the vertical bar's track leaves at its top and bottom, and the horizontal bar's at
+    /// its start and end, beyond the bar's own gap: a bar laid over the list, or a corner.
+    pub bar_top: Option<f32>,
+    pub bar_bottom: Option<f32>,
+    pub bar_start: Option<f32>,
+    pub bar_end: Option<f32>,
+    /// How much further in from the edge it runs along the bar sits than its own gap.
+    pub bar_edge: Option<f32>,
+    /// `false`: the bar does not keep clear of the element's rounded corners by itself.
+    pub bar_corners: Option<bool>,
+    /// A drag stretches the content and springs it back on that axis even when it fits.
+    pub bounce_x: Option<bool>,
+    pub bounce_y: Option<bool>,
     // Text (inherited by descendants, as CSS does)
     pub size: Option<f32>,
     pub weight: Option<f32>,
@@ -510,6 +524,13 @@ pub struct Style {
     // Conditional parts
     pub hover: Option<Box<Style>>,
     pub press: Option<Box<Style>>,
+    /// While an ancestor marked `group` is pressed (`group-active:`): a switch's thumb while its
+    /// track is pressed. The fill and the border only.
+    pub group_press: Option<Box<Style>>,
+    /// While an ancestor marked `group` has focus that shows, from the keyboard
+    /// (`group-focus-visible:`): the row a list's keyboard is on draws the list's ring. The ring
+    /// only.
+    pub group_focus_visible: Option<Box<Style>>,
     pub focus: Option<Box<Style>>,
     /// Focus that is shown: reached from the keyboard, not by a click.
     pub focus_visible: Option<Box<Style>>,
@@ -557,9 +578,9 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur rot scale off clip ring size weight lh lhr tracking color italic mono liga tabular align truncate
+            blur bblur rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
-        merge_boxes!(self, o; hover press focus focus_visible open checked selected highlighted invalid disabled
+        merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
 

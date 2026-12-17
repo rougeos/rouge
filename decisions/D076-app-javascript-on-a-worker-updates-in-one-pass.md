@@ -53,3 +53,17 @@ Supersedes [D71](D071-app-javascript-on-the-interface-thread-for-now.md). Applie
 ## Where the detail lives
 
 [specs/13-app-framework.md](../specs/13-app-framework.md) section 4; `kit/docs/threads.md` for the measurements of both models.
+
+## Refinement, 2026-12-16: typed keys are drawn at once by default; a field can ask for the app to answer first
+
+The question left open by this decision (Q87): a typed key is drawn one frame before the app's own state has it, and during a long handler the field runs ahead of the app by the handler's length. The options put to the owner were to leave it, to wait for the app up to a few milliseconds, or to wait with no limit.
+
+The owner chose none of the three as one rule for every field (T032): "Could text inputs have a controlled and non-controlled mode to choose that behavior depending on the situation? There are cases where we might want app logic to run sync so that it prevents some characters, but in the default case like a large textbox for a messaging app, we want to be as responsive as possible."
+
+So, as the direction:
+
+- **By default a text field is as responsive as possible**: a key is drawn at once, as today, and the app hears of it after. This is the one accepted exception to "what the app changes arrives in one pass": the text in a field belongs to the field.
+- **A field can opt into the app answering first**: for that field an edit is not drawn until the app's handler has accepted, changed or refused it, with no limit, so that a refused character never appears. Typing in that field waits when the app is busy; that is the price the developer chooses.
+
+How the two are spelled for a developer (the names, whether it follows React's `value` and `defaultValue`, and a third, cheaper way proposed by the orchestrator: rules the field applies itself with no trip to the app, such as digits only or a maximum length) is a design note to write before building (T049). Not decided by the owner beyond the two modes.
+

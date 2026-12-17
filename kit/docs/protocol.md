@@ -23,6 +23,7 @@ The native module (`crates/node-host`) exposes these to JavaScript (`packages/re
 | `apply(batchJson) -> opCount` | JS | One commit. Decoded on the JavaScript thread, applied on the drawing thread before its next frame. |
 | `request(json) -> json` | any | Synchronous reads and test controls, below. |
 | `quit()` | any | Closes the window. |
+| `pong(seq)` | JS | Worker model: the app has reached the `ping` event numbered `seq`, so it has handled every event sent before it (docs/threads.md, "Busy state"). |
 
 `backendArgs` pass through to the backend unchanged; they are for diagnostics and are not part
 of the interface. The environment variable `KIT_INSPECT=<path>` asks for the inspect interface on
@@ -226,6 +227,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
+| `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
 
 ## Requests

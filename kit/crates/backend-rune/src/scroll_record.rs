@@ -12,7 +12,7 @@
 //! - `{"k":"fr", "t", "y": {key: offset}, "x": {key: offset}}`: a drawn frame, with the vertical
 //!   (and, once one is not zero, horizontal) offset of each scroll area named in
 //!   `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; default
-//!   `scroll-own,scroll-system-glide,scroll-platform`), only when one of them moved. A key is the area's testID; when no element has it as its key
+//!   `scroll-own,scroll-system-glide,scroll-platform,scroll-mac-list`), only when one of them moved. A key is the area's testID; when no element has it as its key
 //!   (a stage that prefixes the ids of what it shows), the element whose key ends with it is used.
 //! - `{"k":"keys", "t", "found": {key: element key or null}}`: which recorded areas are on
 //!   screen, whenever that changes, so a recording without offsets says why.
@@ -77,7 +77,7 @@ fn rec() -> Option<&'static Rec> {
             })
             .ok()?;
         let keys = std::env::var("KIT_SCROLL_RECORD_KEYS")
-            .unwrap_or_else(|_| "scroll-own,scroll-system-glide,scroll-platform".into())
+            .unwrap_or_else(|_| "scroll-own,scroll-system-glide,scroll-platform,scroll-mac-list".into())
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())

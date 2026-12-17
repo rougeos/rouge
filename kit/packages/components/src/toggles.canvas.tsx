@@ -20,7 +20,7 @@ export const Switches = entry("Switch", () => (
       (on, s) => <Switch label="Wi-Fi" checked={on} {...s} />,
       { columnWidth: 80 },
     )}
-    <text className="text-xs text-tertiary whitespace-normal mt-4">Pressed: the track one rung darker (fill-5, or accent-active when on), on the press curve. Turned on or off, the thumb moves on the toggle spring (0.25 s, bounce 0.3) and the track fades between the off fill and the accent over the same 0.25 s, without bounce.</text>
+    <text className="text-xs text-tertiary whitespace-normal mt-4 w-[640px]">Pressed: the thumb only, at once, knob-pressed (ours: #e6e6e6 in light, as the slider's knob, #d1d1d1 in dark); the track's colour does not change (macOS, measured: only the knob changes). A press from Space does not show on the thumb yet: the renderer reports pointer presses only. Turned on or off, the thumb moves on the toggle spring (0.25 s, bounce 0.3) and the track fades between the off fill and the accent over the same 0.25 s, without bounce.</text>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
 
@@ -61,20 +61,29 @@ export const Segmented = entry("Segmented control", () => (
   </Preview>
 ), { group: "Components/Segmented control", size: "content" });
 
-export const Settings = entry("In a settings list", () => (
-  <Preview>
+function SettingsList({ pressed }: { pressed?: boolean }) {
+  return (
     <view className="flex flex-col w-[360px]">
       {/* Settings that take effect at once are switches, each with its visible label as part
           of its target; a checkbox belongs to a form that is applied with a button. */}
       {[["Wi-Fi", true], ["Bluetooth", false], ["Do Not Disturb", false], ["Show in Menu Bar", true]].map(([name, on]) => (
         <view key={name as string} className="flex flex-col justify-center min-h-9 pt-1.5 pb-1.25 border-b border-line-0">
-          <Switch defaultChecked={on as boolean}>{name as string}</Switch>
+          <Switch defaultChecked={on as boolean} forceState={pressed ? ["press"] : undefined}>{name as string}</Switch>
         </view>
       ))}
       <view className="flex flex-row items-center justify-between min-h-9 pt-1.5 pb-1.25">
         <Text>Appearance</Text>
         <SegmentedControl label="Appearance" defaultValue="auto" options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "auto", label: "Auto" }]} />
       </view>
+    </view>
+  );
+}
+
+export const Settings = entry("In a settings list", () => (
+  <Preview>
+    <view className="flex flex-row gap-10">
+      <view className="flex flex-col gap-2"><Text $tone="secondary">Rest</Text><SettingsList /></view>
+      <view className="flex flex-col gap-2"><Text $tone="secondary">Pressed (a press on a label shows on its thumb)</Text><SettingsList pressed /></view>
     </view>
   </Preview>
 ), { group: "Components/Switch", size: "content" });
