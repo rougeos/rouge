@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:41Z
+updated: 2026-12-17T06:01Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 - 2026-12-17T05:23Z Run 49980954643 (3): cold build green on both arches. arm64 build job 11m39s (addon 6m16s, scroll_trace 3m35s because cargo rebuilds the renderer's crates under the example's features, vinput 9 s); x86_64 14m12s. Renderer compile on the runner: largest process 5.5 GB, runner peak 7.0 GB, no swap used (not the 14 GB measured locally). Renderer artifact 1.1 GB. unit passed on both. behaviour, pictures, conformance failed at once: Node needs libatomic (pulled in by gcc only in the build container). Fixed and pushed.
 - 2026-12-17T05:41Z Run 49983226263 (4, warm): all ten jobs green on both architectures. arm64: build 5m56s (renderer artifact 1.1 GB, download 75 s, unpack 6 s; our crates only, 2m45s), unit 1m33s, pictures 3m08s, behaviour 7m01s, conformance 8m55s; wall time about 15 minutes. Counts arm64: components 248 PASS 3 KNOWN, tasks 90 PASS, conformance 157 PASS, snapshots 0 failed (67+8+8 entries per scale), restart 8, switches 8. Now the three runs of one commit.
 - 2026-12-17T05:41Z checked: A workflow file for kit that runs on pushes to kit work branches and to main (kit paths), without starting or cancelling any of the OS workflows.
+- 2026-12-17T06:01Z Noted the relaxed cache rule (D162: 50 GB, 60 jobs). Not used for now: the renderer travels as a 1.1 GB artifact per architecture (download 75 s, unpack 6 s), nothing else needs caching (npm ci 4 s, the unit job's cargo 25 s). A kit- cache could save at most the download's difference, under a minute per build; to measure as a second step if wanted.
