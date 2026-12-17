@@ -66,10 +66,10 @@ put() { # put FILE: writes stdin to FILE through a new file, so a script being r
   cat >"$1.new.$$" && chmod +x "$1.new.$$" && mv -f "$1.new.$$" "$1"
 }
 
-# Inside the container, as the user ci: takes a free slot (the one that last ran this branch if
-# it is free), makes /src that slot's worktree, checks out the run's commit (which gives changed
-# files new times, so cargo rebuilds what differs from the slot's last run), runs the command at
-# low priority, and writes the status.
+# Inside the container: as root, takes a free slot (the one that last ran this branch if it is
+# free) and makes /src that slot's worktree; then as the user ci, checks out the run's commit
+# (which gives changed files new times, so cargo rebuilds what differs from the slot's last run),
+# runs the command at low priority, and writes the status.
 put "$R/bin/job.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
@@ -91,7 +91,18 @@ while [ -z "$got" ]; do
   fi
 done
 echo "$KR_BRANCH" >"/kr/locks/slot$got.branch"
-sudo rm -rf /src 2>/dev/null; sudo ln -sfn "/slots/$got" /src
+rm -rf /src; ln -sfn "/slots/$got" /src
+export KR_GOT=$got
+exec runuser -u ci -- bash /kr/bin/job-ci.sh
+EOF
+
+put "$R/bin/job-ci.sh" <<'EOF'
+#!/bin/bash
+set -uo pipefail
+run=/kr/runs/$KR_ID
+finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
+trap 'echo "kit-remote: stopped"; finish 143' TERM INT
+got=$KR_GOT
 echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
 git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
 rm -rf /src/kit/target/target.kr-new
@@ -208,7 +219,7 @@ start)
   date -u +%FT%TZ >"$d/created"; : >"$d/log"
   gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
   docker run -d --rm --name "kr-$id" --label kit-remote=1 \
-    --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -u ci -w / \
+    --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -w / \
     "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
     -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
     -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
