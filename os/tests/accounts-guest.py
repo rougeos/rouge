@@ -1743,6 +1743,59 @@ def cmd_diskuse(user):
     return res
 
 
+def _churn_free(user, mib=128):
+    """Write then delete `mib` MiB in the folder, so its sign-out has free
+    space to shrink and trim."""
+    path = f"/home/{user}/user/ag-churn"
+    with open(path, "wb") as f:
+        for _ in range(mib):
+            f.write(os.urandom(1 << 20))
+        f.flush()
+        os.fsync(f.fileno())
+    os.unlink(path)
+    os.sync()
+
+
+def cmd_signoutfail(user):
+    """Review 2 of D155, finding 2: a sign-out that fails once the folder was
+    forgotten, shrunk and trimmed must not leave it open, unwatched and with
+    holes. (a) The close fails (test hook "signout-space 1"): the folder
+    stays open, watched, wholly allocated (rule_gap 0). (b) The close fails
+    and so does that re-adoption (step 2): the folder is left unwatched; the
+    next sign-in finds it open, gives it its space again and watches it."""
+    res = {}
+    cmd_prep(user, "in")
+    if not is_open(user):
+        event("harness-signoutfail-signin-failed", user=user)
+        return res
+    try:
+        _churn_free(user)
+        with open(PAUSE, "w") as f:
+            f.write(f"fail signout-space {user} 1\n")
+        ok, reply, _ = signout(user)
+        res["a_signout"] = {"ok": ok, "error": reply.get("error"), "shrink": reply.get("shrink")}
+        res["a_open"] = is_open(user)
+        res["a_space"] = (svc_space().get("open") or {}).get(user)
+        _churn_free(user)
+        with open(PAUSE, "w") as f:
+            f.write(f"fail signout-space {user} 1\nfail signout-space {user} 2\n")
+        ok, reply, _ = signout(user)
+        res["b_signout"] = {"ok": ok, "error": reply.get("error")}
+        res["b_open"] = is_open(user)
+        res["b_space_before"] = (svc_space().get("open") or {}).get(user)
+    finally:
+        if os.path.exists(PAUSE):
+            os.unlink(PAUSE)
+    ok, which, reply = signin(user, passwords_of(user))
+    res["b_signin"] = {"ok": ok, "already": reply.get("already"), "adopted_bytes": reply.get("adopted_bytes"),
+                       "error": reply.get("error")}
+    res["b_space_after"] = (svc_space().get("open") or {}).get(user)
+    ok, reply, _ = signout(user)
+    res["final_signout"] = {"ok": ok, "error": reply.get("error"), "data_may_be_lost": reply.get("data_may_be_lost")}
+    res["final_open"] = is_open(user)
+    return res
+
+
 def cmd_imagesize():
     """What one OS image takes on the partition (to size the system reserve,
     spec 26 section 10): the users' partition's use, and the stores that
@@ -2918,6 +2971,8 @@ def main():
         res = cmd_needsrepair()
     elif cmd == "imagesize":
         res = cmd_imagesize()
+    elif cmd == "signoutfail":
+        res = cmd_signoutfail(args[0])
     elif cmd == "diskuse":
         res = cmd_diskuse(args[0])
     elif cmd == "homed-ran":

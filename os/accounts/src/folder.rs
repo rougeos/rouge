@@ -394,6 +394,18 @@ pub fn close_within(user: &str, spent: Duration) -> Res<Closed> {
     Ok(out)
 }
 
+/// Run `f`, work on the open folder of `user`, in a thread of its own, and
+/// give it up as a flush is given up: once nothing has moved under the
+/// folder's mapping for `STALL_LIMIT`, or at `deadline` (spec 26 section
+/// 6.6: the sign-out's shrink). A thread given up on runs to its end and
+/// counts against `LEFT_MAX` until then. An error when given up, or when no
+/// thread could be had.
+pub fn bounded<T: Send + 'static>(user: &str, deadline: Instant, f: impl FnOnce() -> T + Send + 'static) -> Res<T> {
+    let minor = crate::dm::state(&dm_name(user)?)?.map(|st| st.minor);
+    let job = worker(f, |_| ()).ok_or("no thread for it")?;
+    job.wait(|| minor.and_then(activity), STALL_LIMIT, deadline)
+}
+
 /// Where a held file system is mounted for its shutdown: under the stage,
 /// whose own mount is private (`private_stage`), so this never propagates
 /// into another namespace.
@@ -442,7 +454,7 @@ pub fn private_stage() -> Res<()> {
 const STALL_LIMIT: Duration = Duration::from_secs(20);
 /// ... or, as a backstop that keeps the key's removal bounded, once the
 /// mount and the flush together have taken this long.
-const FLUSH_CEILING: Duration = Duration::from_secs(120);
+pub const FLUSH_CEILING: Duration = Duration::from_secs(120);
 /// Threads whose caller gave up on them (a flush or a mount still blocked),
 /// at most (review N5, L-1): past this, a held close skips its flush.
 const LEFT_MAX: usize = 8;
@@ -1060,7 +1072,11 @@ impl Images for Disk {
         // pieces (D155): the file system is made at that size, so every
         // block it can use is set aside.
         let mut fs = initial_fs(size);
-        let given = crate::space::make_room(HEADER_BYTES as u64 + fs);
+        // One hold of the space lock across the room made, the measure and
+        // the allocation, so the space manager cannot hand the same free
+        // space to an open folder in between (review 2, finding 5).
+        let _space = crate::space::lock();
+        let given = crate::space::make_room_locked(HEADER_BYTES as u64 + fs);
         if !given.is_empty() {
             eprintln!("{user}: room made for a new folder: {given:?}");
         }
