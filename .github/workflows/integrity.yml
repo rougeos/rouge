@@ -87,8 +87,10 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        # Cleanup beside the next steps; task T084 measures each group's peak.
-        CLEANUP=background MIN_FREE_GB=50 os/tools/ci-prepare
+        # No cleanup: measured in base run 50170158209 (task T084), a test
+        # job uses at most about 41 GB more than at its start, so it peaks
+        # near 105 of the disk's 155 GB without one.
+        CLEANUP=skip MIN_FREE_GB=50 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         sudo apt-get update -q
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
