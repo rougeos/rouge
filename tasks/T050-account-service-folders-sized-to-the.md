@@ -1,0 +1,26 @@
+---
+id: T050
+title: Account service: folders sized to the space set aside for them
+status: in-progress
+owner: accounts agent
+area: os
+created: 2026-12-17
+updated: 2026-12-17T02:16Z
+---
+
+## Goal
+
+Change the account service so that a user's folder is never larger than the disk space set aside for it (D155, specs/31-folders-and-free-space.md). A full disk then gives an ordinary 'disk full' error at the moment an app writes, and nothing is accepted and then lost. Branch base/accounts-space, in stages; the first stage alone removes the data loss.
+
+## Done when
+
+- [ ] Stage 1: folders made and opened at a bounded size; a full disk gives 'disk full' at the write, nothing lost (new Part C)
+- [ ] System reserve, and the free-space numbers the desktop will show
+- [ ] Space divided between signed-in users; given back at sign-out within a time limit
+- [ ] Old sparse folders open and are brought under the rule
+- [ ] No account can reach another account's folder (D158), tested
+- [ ] Full stress run passes; reviewed and merged to main; checked on the lab desktop
+
+## Log
+
+- 2026-12-17T02:16Z Stage 1 built and pushed: folders are made at a bounded size, given space only after it is set aside on disk, and mounted without discard. First CI run: with the disk full, a large write got 'disk full' at the write, the sign-out was clean, nothing was lost, three metadata-full rounds passed, no kernel errors; updates and integrity tests passed. The account tests failed on mistakes in the tests themselves (a name clash, a two-user case that freed nothing) and a reserve too large for the small test disk. Fixed, the reserve now capped at an eighth of the disk and sized from a measurement of the OS image (about 4 GB on disk); a test that one account cannot reach another's folder (D158) added. Second CI run in progress.

@@ -5,7 +5,7 @@ status: in-progress
 owner: start-up agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T00:48Z
+updated: 2026-12-17T02:14Z
 ---
 
 ## Goal
@@ -14,11 +14,16 @@ Stage three of the start-up work (D140) on base/startup-2: pcrlock services and 
 
 ## Done when
 
-- [ ] pcrlock services and bootc-fetch-apply-updates.timer off, with reasons in the preset
-- [ ] systemd-boot-update: what it would copy established; kept or off with the reason
-- [ ] nsresourced trigger confirmed and stopped if safe
-- [ ] S1 records NV index count and several boots; CI green on the branch
+- [x] pcrlock services and bootc-fetch-apply-updates.timer off, with reasons in the preset
+- [x] systemd-boot-update: what it would copy established; kept or off with the reason
+- [x] nsresourced trigger confirmed and stopped if safe
+- [x] S1 records NV index count and several boots; CI green on the branch
 
 ## Log
 
 - 2026-12-17T00:48Z Pushed a3c7929 to base/startup-2 (pcrlock and bootc timer off, signed-only boot loader update, nsresourced out of userdb); base run 49944737192 started
+- 2026-12-17T02:14Z Base run 49944737192 green on a3c7929: S1 passes; nsresourced inactive after 4 boots; 4 TPM NV indices at each boot; userspace 4.41/4.09/4.09/4.13 s; spec 24 section 12.7 written (c01f2a0)
+- 2026-12-17T02:14Z checked: pcrlock services and bootc-fetch-apply-updates.timer off, with reasons in the preset
+- 2026-12-17T02:14Z checked: systemd-boot-update: what it would copy established; kept or off with the reason
+- 2026-12-17T02:14Z checked: nsresourced trigger confirmed and stopped if safe
+- 2026-12-17T02:14Z checked: S1 records NV index count and several boots; CI green on the branch

@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:40Z
+updated: 2026-12-17T02:11Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The owner (2026-12-16): "the list animations (new items/removed items/moved item
 - 2026-12-17T01:34Z the owner added: identity follows React keys, and a list that is remounted or has a different key never animates (recorded for T045; here it means the check also covers a remounted list and a list whose key changes)
 - 2026-12-17T01:35Z started
 - 2026-12-17T01:40Z Branch t044-lists from the coordinator's land6 (renderer pin 5ebad690c). Writing one check for every kind of list: a test app with plain keyed children, the virtual list, the template list, List, Table and Sidebar, changed by buttons pressed through inspect (add top/middle/end, remove, keyed move, move between groups, remount, new key), at rest and during a glide; the backend's drawn-frame record gains opacity, scale, leaving and name so the check sees fades and wrong rows.
+- 2026-12-17T02:11Z Check written (packages/components/test/lists.py, app test/app/lists.tsx): 6 kinds x 8 changes (add top/middle/end, remove 3, keyed move, move between groups, remount, new key), at rest and during a flick's glide, plus a control list with layout and fade that must be caught. On the land6 tree (renderer 5ebad690c): 96 of 96 pass, the control's 3 caught. Nothing in the reconciler, core or backend matched rows by position: virtual rows are keyed by the row's node (React key), template rows by record key.
