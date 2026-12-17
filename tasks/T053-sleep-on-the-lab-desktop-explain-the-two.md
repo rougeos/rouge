@@ -1,13 +1,11 @@
 ---
 id: T053
 title: Sleep on the lab desktop: explain the two hangs
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T08:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-17T22:07Z
 ---
 
 ## Goal
@@ -24,6 +22,10 @@ Three sleep rules proposed from what the lab desktop showed (spec 22, section 12
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T22:04Z option 1: Yes, all three
+
 ## Done when
 
 - [x] Sleep tests with Nvidia's driver and the watchdog kernel, enough cycles to compare with the open-source driver
@@ -39,3 +41,6 @@ Lean: 1
 - 2026-12-17T08:30Z checked: Sleep tests with Nvidia's driver and the watchdog kernel, enough cycles to compare with the open-source driver
 - 2026-12-17T08:31Z asked: Three sleep rules proposed from what the lab desktop showed (spec 22, section 12.3). (1) Only a short list of devices may wake the machine: keyboard, power button, lid, and the network card only where the user asked for it. Everything else loses the right. Why: a USB device woke the lab machine 14 minutes into a sleep with no key pressed. (2) A wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running. Why: after that stray wake the machine sat awake at 39 W. (3) The OS writes a small 'going to sleep' mark to disk before each sleep and clears it after waking, so that a machine that never came back is counted at the next start-up and can be reported (D138). Cost: one small write per sleep. Adopt them as the design? (1: Yes, all three; 2: Yes to 1 and 3; decide 2 with the agent work; 3: Not yet; discuss first)
 - 2026-12-17T08:31Z checked: The three sleep proposals of spec 22 section 12.3 put to the owner
+- 2026-12-17T22:04Z answered: option 1 (Yes, all three)
+- 2026-12-17T22:07Z The owner adopted all three sleep rules (D166, 2026-12-17). Building them is T090. The one item left here, a record naming the device if a hang happens again, cannot be made to happen: the watchdog kernel is in place and 132 of 132 sleeps on Nvidia's driver came back, so there has been nothing to record. Closed with that item open; a hang seen later reopens the question under Q140
+- 2026-12-17T22:07Z done

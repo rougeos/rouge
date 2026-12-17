@@ -7,7 +7,13 @@ headless, checked through our inspect interface only, with compositor input and 
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. A
 timing check that the machine is too loaded to judge prints UNJUDGED instead (counted apart in
-the last line, never as a pass; canvas.switch).
+the last line, never as a pass; canvas.switch). A measurement kept for comparison and judged by
+nobody prints REPORT (the first visits with an assistive client reading, `assistive`).
+
+The session runs with no assistive client reading (tests/lib/session.sh: the AT-SPI bus there,
+IsEnabled false), as a desktop without a screen reader does, and timings are judged on that.
+The `assistive` group turns it on for its own windows: the accessibility checks, the canvas's
+health saying so, and the switch timings again as REPORT lines with an `.assistive` suffix.
 Screenshots go to tests/results/. The checks are the proof's functional checks (its
 dev/checks.py and dev/shots.py), with pass conditions written down.
 """
@@ -35,6 +41,28 @@ def not_judged(name, why, seen):
     results[name] = {"pass": None, "not_judged": why, "seen": seen}
     print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
     unjudged.append(name)
+
+
+def report(name, seen):
+    """A measurement printed for comparison, judged by nobody: neither a pass nor a failure."""
+    results[name] = {"pass": None, "report": True, "seen": seen}
+    print(f"REPORT {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
+
+
+SESSION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "session.sh")
+
+
+def assistive_now():
+    """Whether the session says an assistive client reads (tests/lib/session.sh), for windows
+    started now."""
+    try:
+        return open(os.path.join(os.environ["SESS_STATE"], "assistive")).read().strip() == "on"
+    except (KeyError, OSError):
+        return False
+
+
+def set_assistive(on):
+    subprocess.run([SESSION, "assistive", "on" if on else "off"], check=True, timeout=20)
 
 
 def shot(a, name):
@@ -376,7 +404,16 @@ def first_visits(lines):
     return sorted(out, key=lambda v: -v["frames"])
 
 
+# The six heavy entries whose first visits T075 follows (the two 10,000-row screens are bound by
+# reading every row from SQLite and are not held to two frames; they are printed all the same).
+HEAVY = ("BounceLists", "BigListScreen", "BigListTemplateScreen", "BarInsets", "Bar", "Compare")
+
+
 def t_switch():
+    switch_run()
+
+
+def switch_run(suffix=""):
     """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
     mode as the owner uses it: every switch, first visit and repeat, from the press reaching
     JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
@@ -389,15 +426,21 @@ def t_switch():
     the higher of the two, is above SWITCH_MAX_LOAD_PER_CORE per core, the check is reported as
     not judged (an UNJUDGED line, counted apart), never as a pass. A run that loses switches or
     has too few still fails, whatever the load. The first visits are printed, slowest first, with
-    their render time, judged or not."""
+    their render time, judged or not.
+
+    With `suffix` (`.assistive`), the same measurement is printed as REPORT lines named with it,
+    not judged, and the canvas's `health` is read for whether it saw an assistive client.
+    Either way each of the HEAVY entries' first visit is a REPORT line of its own."""
     import shutil, signal
+    from kitapp import line_call
     load_start = load1()
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     run = os.path.join(RUN, "switch")
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(run)
+    control = os.path.join(run, "control.sock")
     env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
-               XDG_STATE_HOME=os.path.join(run, "state"))
+               XDG_STATE_HOME=os.path.join(run, "state"), KIT_CANVAS_CONTROL=control)
     log = open(os.path.join(run, "canvas.log"), "w")
     p = subprocess.Popen([NODE, os.path.join(kit, "packages", "canvas", "node", "cli.mjs"), "dev", os.path.join(kit, "apps", "canvas")],
                          cwd=kit, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -410,9 +453,9 @@ def t_switch():
                             "--check", str(SWITCH_BUDGET_FRAMES)], capture_output=True, text=True, timeout=600)
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
         s = next((l for l in lines if l.get("event") == "summary"), {})
-        json.dump(lines, open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
+        json.dump(lines, open(os.path.join(RESULTS, f"switch{suffix}.json"), "w"), indent=1)
         firsts = first_visits(lines)
-        print("first visits, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
+        print(f"first visits{suffix and ' (' + suffix[1:] + ')'}, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
         for v in firsts:
             print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}  {v['entry']}", flush=True)
         cores = os.cpu_count() or 1
@@ -422,13 +465,37 @@ def t_switch():
                 "late": s.get("late"), "missing": s.get("missing"), "load": load, "cores": cores,
                 "slowest_first_visits": firsts[:5], "stderr": b.stderr[-300:]}
         whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")
-        if whole and load is not None and load > SWITCH_MAX_LOAD_PER_CORE * cores:
+        for name in HEAVY:
+            v = next((v for v in firsts if v["entry"].endswith("#" + name)), None)
+            report(f"canvas.first-visit.{name}{suffix}", v and {k: v[k] for k in ("frames", "ms", "renderMs", "ops")})
+        if suffix:
+            try:
+                h = line_call(control, {"op": "health"}, 10).get("ok") or {}
+            except Exception as e:
+                h = {"error": repr(e)[:200]}
+            check(f"canvas.health-assistive{suffix}", h.get("assistive") is True, {"assistive": h.get("assistive"), "error": h.get("error")})
+            report(f"canvas.switch{suffix}", seen)
+        elif whole and load is not None and load > SWITCH_MAX_LOAD_PER_CORE * cores:
             not_judged("canvas.switch", f"load {load} on {cores} cores, above {SWITCH_MAX_LOAD_PER_CORE} per core", seen)
         else:
             check("canvas.switch", b.returncode == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
     finally:
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(10)
+
+
+def t_assistive():
+    """With an assistive client reading (tests/lib/session.sh assistive on), for the windows of
+    this group only: the renderer's accessibility path runs in every run. The accessibility
+    checks; then the canvas's switches measured again, as REPORT lines named `.assistive` (not
+    judged: what an assistive client's reading costs a first visit is followed in T075), with the
+    canvas's `health` saying an assistive client reads."""
+    set_assistive(True)
+    try:
+        t_accessibility()
+        switch_run(".assistive")
+    finally:
+        set_assistive(False)
 
 
 def t_motion():
@@ -1738,11 +1805,11 @@ def t_mac_list():
     mac_list.drawn(check)
 
 
-TESTS = {"mac-list": t_mac_list, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
+TESTS = {"mac-list": t_mac_list, "first-frame": t_first_frame, "fixture-switch": t_fixture_switch, "list-place": t_list_place, "scroll-bar": t_scroll_bar, "sidebar": t_sidebar, "scroll-replay": t_scroll_replay, "no-async-load": t_no_async_load, "one-pass": t_one_pass, "busy": t_busy, "motion": t_motion, "lists": t_lists, "canvas": t_canvas, "switch": t_switch, "scroll-record": t_scroll_record, "redraw": t_redraw, "canvas-control": t_canvas_control, "assistive": t_assistive, "clean-install": t_clean_install, "inspect": t_inspect, "accessibility": t_accessibility, "functional": t_functional, "screens": t_screens, "single": t_single}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,accessibility,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()

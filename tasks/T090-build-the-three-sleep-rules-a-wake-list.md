@@ -1,0 +1,20 @@
+---
+id: T090
+title: Build the three sleep rules: a wake list, back to sleep after an idle wake, a mark before each sleep (D166)
+status: queued
+owner: os coordinator
+area: os
+created: 2026-12-17
+updated: 2026-12-17T22:06Z
+---
+
+## Goal
+
+The owner adopted three sleep rules on 2026-12-17 (D166; spec 22 section 12.3): (1) only a short list of devices may wake the machine (keyboard, power button, lid, and the network card only where the user asked for it), every other device loses the right; (2) a wake that nobody follows up goes back to sleep after a short time, except while an agent that may keep the machine awake is running; (3) the OS writes a mark to disk before each sleep and clears it after waking, so that a start-up that finds the mark counts a sleep that never came back. Build them. Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about input and about agents, so its first form may cover only the case with no session.
+
+## Done when
+
+- [ ] Rule 3: the mark is written and cleared, and a start-up after a failed sleep records it; tested in a VM in every build
+- [ ] Rule 1: after start-up only the listed devices hold the right to wake, per machine profile; checked on the lab desktop with the remote keyboard that woke it
+- [ ] Rule 2: a wake with no input returns to sleep after the chosen time; the time and the exceptions written in spec 22
+- [ ] Spec 22 says what was built

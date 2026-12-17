@@ -14,9 +14,9 @@ depends:
     depends:
       (>):
       - test/accounts-test-hook.bst
-# The lab's Nvidia proof (spec 28): x86_64, our kernel only (the modules are
-# built for it and signed with its key).
+# Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
+# section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":
     depends:
       (>):
-      - test/nvidia-lab.bst
+      - nvidia/stack.bst

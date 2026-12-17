@@ -27,14 +27,14 @@ import sys
 # Run order within a group matters: B0 records the baseline that E1 and T10
 # compare with, so B0 comes first in its group, before them.
 GROUPS = {
-    "boot": ["B0", "S1", "E1", "T10", "P0", "SL3", "U1"],   # about 730 s, plus product and image B disks
+    "boot": ["B0", "S1", "E1", "T10", "P0", "PN", "U1"],    # plus product, rouge-nvidia and image B disks
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # about 1000 s
-    "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2"],      # about 940 s, plus the sealing determinism check
+    "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2", "SL3"],  # plus the sealing determinism check
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "U1": "imageb"}
+NEEDS = {"P0": "product", "PN": "nvidia", "U1": "imageb"}
 
 # The group whose job also does the once-per-run checks (sealing twice for
 # determinism, lint of the sealed image, the disk layout); if it is not asked

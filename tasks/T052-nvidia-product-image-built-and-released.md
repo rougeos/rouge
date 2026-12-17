@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T12:40Z
+updated: 2026-12-17T21:35Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 
 ## Done when
 
-- [ ] Plan reviewed by the coordinator
+- [x] Plan reviewed by the coordinator
 - [x] Both images built, sealed and tested in one run
-- [ ] Merged to main
+- [x] Merged to main
 
 ## Log
 
@@ -37,3 +37,6 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T08:18Z Main changed under the branch: the tests now run in parallel groups. Merged main locally and adapted. Test PN joins the boot group and is only run where the Nvidia image is prepared (SL3 moved to another group to even them out). rouge-nvidia's download, sealing and install happen only in the group that needs them. The group plan checks locally. To be pushed once graphics run 50006762274 has finished; I am waiting on that run.
 - 2026-12-17T08:18Z Pushed the merge with main (commit ba679d9), on the coordinator's word. It includes the graphics user-space. Run 50008734820 replaces run 50006762274, which was cancelled while still in its image jobs.
 - 2026-12-17T12:40Z Run 50008734820 (merge with main plus the graphics user-space) is green: both images, the three integrity groups with PN in boot, updates, accounts. Every Nvidia graphics library resolves inside rouge-nvidia and the TEST image; the vendor files are in place for glvnd EGL, GBM and Vulkan. rouge-nvidia is 5,255 MB uncompressed and 2,055 MB compressed, with 99 layers and none sharing a bin; rouge is unchanged. Modules signed: 2175 for rouge, 2179 for rouge-nvidia, all four Nvidia modules carry a signature. The boot group took 2,377 s against 1,957 s on main. Found while measuring: a failed run had saved an empty kernel cache entry (202 bytes) for this branch, so the branch's runs rebuilt the kernel, about an hour each. A known cost of the cache-save rule, not of rouge-nvidia; main is not affected. Spec 28 updated with the files, where they went and the figures (spec-only commit, no run). Ready for review.
+- 2026-12-17T21:35Z checked: Plan reviewed by the coordinator
+- 2026-12-17T21:35Z checked: Merged to main
+- 2026-12-17T21:35Z Merged to main as defdfe5 by the coordinator, after reading the diff and the branch's green run on the new test layout (run 50008734820): rouge 2,175 and rouge-nvidia 2,179 signed modules, PN boots to a login prompt under Secure Boot with no line from Nvidia's modules, every Nvidia graphics library finds what it needs in both images. Found while reading that run: its x86_64 image job took 105 minutes because it built the kernel again (62 minutes) although nothing of the kernel had changed. Cause: an earlier cancelled run on the branch had saved an empty kernel cache entry (202 bytes) under the right key, and a branch's own entry is restored before main's. The entry is deleted, and the build no longer saves an empty entry (same merge)

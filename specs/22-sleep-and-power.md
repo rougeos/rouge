@@ -14,7 +14,7 @@ Status: **Partly decided.** Decided on 2026-12-14 (D135): the promises P1 to P10
 
 **Conflicts with decisions already made** (section 5), with recommendations:
 
-1. **Hibernation** stays off in v1. Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
+1. **Hibernation** stays off in v1. (**Since D165, 2026-12-17:** the owner has decided that hibernation and swap on disk are needed; the obstacle described here stands, and which way to take and by when is open, Q115 and task T086.) Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
 2. **The folder key stays in memory during ordinary sleep,** as macOS, Windows and ChromeOS all do. Locking the folder at sleep would rule out instant wake and fingerprint unlock under D120.
 3. **Lid closed means asleep,** also while agents run, unless the machine is on mains power and the user has explicitly asked to keep agents running. Unplugging then sleeps it within 5 seconds.
 4. **Snapshots and backups never wake a sleeping machine,** do nothing when nothing changed, and keep their expensive parts (thinning, cloud uploads on low battery) for mains power or a busy, awake machine.
@@ -524,7 +524,9 @@ Both looked the same: the machine sat at 35 to 38 W with no video and no network
 - **The orchestrator's inference, not shown:** 35 to 38 W is between the 7.5 W of sleep and the 40 W of idle, so the stop is inside a device's suspend or resume with the graphics card still powered. That points at nouveau. Desk research agrees at roughly even odds: kernel 7.3.8 is the first 7.3 release carrying a backported nouveau memory-mapping change, and three fixes to that area reached mainline on 2026-12-16 and are in no 7.3 release yet.
 - **Two hangs in 78 is far from P10.** This machine does not pass the gate of section 6.4 as it stands.
 
-### 12.3 What it means for the design (proposed)
+### 12.3 What it means for the design
+
+**Rules 1 to 3 are decided (D166, owner, 2026-12-17: "Yes, all three"); building them is board task T090.** The text below is as proposed; where it says "proposed", read "decided" for rules 1 to 3. Rule 2's time limit and exceptions, and how a user changes rule 1's list, are still to be chosen.
 
 1. **Which devices may wake the machine is a policy, not a default.** A one-hour sleep ended after 14 minutes because the KVM's USB device woke the machine with no key sent. A device with the right to wake can use it at any time. Proposed: the OS decides the list per machine profile (keyboard, power button, lid, and the network card only where the user asked for it), and switches every other wake right off, as section 2.4 says.
 2. **A wake that nobody follows up goes back to sleep.** After that wake the machine stayed awake at about 39 W, since nothing put it back to sleep. Proposed: a wake with no input within a short time returns to sleep. This is P5's other half. macOS goes back to sleep after a wake for the network or for maintenance ("dark wake") **(recalled, unverified)**. The time and the exceptions (a running agent, section 5.3) are to be chosen.

@@ -4,8 +4,16 @@
 # tests/tools/vinput, driven through a FIFO) and a held virtual keyboard (wtype).
 # From the earlier desktop proofs, unchanged in what it does.
 #
-#   tests/lib/session.sh start [SCALE] [RENDERER]   # prints the environment to eval; RENDERER pixman|vulkan
+#   tests/lib/session.sh start [SCALE] [RENDERER] [assistive]   # prints the environment to eval; RENDERER pixman|vulkan
+#   tests/lib/session.sh assistive on|off   # for apps started from now on
 #   tests/lib/session.sh stop
+#
+# Accessibility: the AT-SPI bus is always there, and by default it says no assistive client is
+# reading (IsEnabled false), as on a desktop without a screen reader: the renderer then keeps no
+# accessibility tree, and timings are judged on that. `assistive` (or `assistive on` later) marks
+# it enabled, as a screen reader does: windows started after that keep the tree and send it on
+# every frame (T075). The inspect interface's tree is the same either way. The state is in
+# $SESS_STATE/assistive (on or off).
 #
 # SESS_STATE (default: a `sess` folder beside the workspace) holds its state; KIT_VINPUT names the vinput binary (default:
 # the workspace's target/release/vinput).
@@ -17,7 +25,11 @@ state=${SESS_STATE:-$(dirname "$root")/sess}
 vinput=${KIT_VINPUT:-$root/target/release/vinput}
 case "${1:-}" in
 start)
-  scale=${2:-1.5}; renderer=${3:-pixman}
+  shift
+  # SCALE and RENDERER by position; `assistive` anywhere after them.
+  args=(); assistive=off
+  for a in "$@"; do if [ "$a" = assistive ]; then assistive=on; else args+=("$a"); fi; done
+  scale=${args[0]:-1.5}; renderer=${args[1]:-pixman}
   # The output size in pixels (SESS_RES, default 1920x1080), for large windows at scale 2.
   res=${SESS_RES:-1920x1080}; resw=${res%x*}; resh=${res#*x}
   "$0" stop >/dev/null 2>&1 || true
@@ -42,12 +54,11 @@ EOF
     sleep 0.1
   done
   [ -n "$sock" ] || { echo "sway did not start" >&2; cat "$state/sway.log" >&2; exit 1; }
-  # The AT-SPI bus, with accessibility marked enabled.
+  # The AT-SPI bus, with accessibility marked enabled or not (see the top of this file).
   DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" setsid /usr/libexec/at-spi-bus-launcher --launch-immediately >"$state/atspi.log" 2>&1 </dev/null &
   echo $! >"$state/atspi.pid"
   sleep 0.5
-  DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
-    --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' >/dev/null 2>&1 || true
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" "$0" assistive "$assistive" >&2 || exit 1
   # A persistent virtual pointer (vinput) and a held virtual keyboard, so the
   # seat keeps both capabilities: the headless backend has no input devices of its own.
   export WAYLAND_DISPLAY=$sock
@@ -105,6 +116,23 @@ stop)
     exit 1
   fi
   ;;
+assistive)
+  # Says whether an assistive client reads (the bus's IsEnabled), for windows started from now
+  # on; one already running keeps what it found at its start.
+  case "${2:-}" in on) v=true ;; off) v=false ;; *) echo "usage: $0 assistive on|off" >&2; exit 2 ;; esac
+  ok=""
+  for _ in $(seq 20); do
+    if DBUS_SESSION_BUS_ADDRESS="unix:path=$state/bus" gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+      --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<$v>" >/dev/null 2>&1; then ok=1; break; fi
+    sleep 0.1
+  done
+  # Off is also what a bus that never answers means to a window; on must have been heard.
+  if [ -z "$ok" ]; then
+    echo "session: the accessibility bus did not answer (asked: $2)" >&2
+    [ "$2" = off ] || exit 1
+  fi
+  echo "$2" >"$state/assistive"
+  ;;
 blur)
   # The seat's keyboard goes, so every window loses focus while the pointer stays where it is
   # (as when another window takes the keys). `focus` brings it back. Between the two, the seat
@@ -119,5 +147,5 @@ focus)
   rm -f "$state/blurred"
   sleep 0.3
   ;;
-*) echo "usage: $0 start [SCALE] [RENDERER] | stop | blur | focus" >&2; exit 2 ;;
+*) echo "usage: $0 start [SCALE] [RENDERER] [assistive] | assistive on|off | stop | blur | focus" >&2; exit 2 ;;
 esac

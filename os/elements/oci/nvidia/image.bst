@@ -1,0 +1,28 @@
+# rouge-nvidia: the product image plus Nvidia's driver (D142, spec 28
+# section 8), a bootc OCI layout cut into layers by file owner (spec 29).
+# No login of any kind, like the product image. x86_64 with our kernel
+# only. Sealed and signed on its own (os/tools/seal-image), released only
+# together with the product image of the same run.
+kind: script
+
+(@):
+- include/oci-image.yml
+
+build-depends:
+- freedesktop-sdk.bst:components/fakecap.bst
+- freedesktop-sdk.bst:components/oci-builder.bst
+- freedesktop-sdk.bst:vm/prepare-image.bst
+- rouge/oci-tools.bst
+- rouge/layerkeep.bst
+- filename: oci/nvidia/owners.bst
+  config:
+    location: /owners
+- oci/nvidia/init-scripts.bst
+- filename: oci/nvidia/filesystem.bst
+  config:
+    location: /layer
+
+variables:
+  variant-id: nvidia
+  variant-name: development, Nvidia
+  console-kargs: '"console=%{serial-console},115200n8", "console=tty0"'
