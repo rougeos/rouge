@@ -39,6 +39,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Emoji.** A system-wide emoji picker that works in every text field (D147).
 - **Screenshots and screen capture.** A built-in tool with the flexibility of the one in macOS; a capture of a window includes its shadow, in a PNG (D161).
 - **Quick Look and Preview.** Equivalents of both: a selected file is shown at once, without opening an app, wherever files are shown; and a built-in viewer for images and PDFs (D168). What each covers is Q163.
+- **Shared storage (SMB).** Great SMB support built in, bulletproof, so that professionals can work directly on shared storage: editing video from a NAS is the example. What Linux offers today is not good enough (D169). How it works and what it is measured by is Q164.
 - **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
 - **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
 - **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
