@@ -112,6 +112,50 @@ def group_at(d, row):
     return max(above)[1] if above else None
 
 
+NAMES = {"broken": "Needs Attention", "waiting": "Waiting on You", "in-progress": "In Progress", "queued": "Queued", "done": "Done"}
+
+
+def expected_counts(folder):
+    """The groups' counts from the files themselves (the fields only, as the app groups them)."""
+    n = {}
+    for f in os.listdir(folder):
+        if not f.endswith(".md"):
+            continue
+        fields = dict(re.findall(r"^(\w+): (.*)$", open(os.path.join(folder, f)).read().split("\n---", 1)[0], re.M))
+        st = fields.get("status")
+        if st not in ("queued", "in-progress", "done"):
+            g = "broken"
+        elif st != "done" and fields.get("blocked") and fields.get("owner") == "the owner":
+            g = "waiting"
+        else:
+            g = st
+        n[g] = n.get(g, 0) + 1
+    return n
+
+
+def header_tree(a):
+    """Each group header in the tree: (group, its label, the texts inside it)."""
+    out = []
+    for h in walk(a.tree()):
+        if (h.get("id") or "").startswith("tasks-list-group:"):
+            out.append((h["id"].split(":", 1)[1], h.get("label"), [k.get("label") for k in walk(h) if k is not h and k.get("label")]))
+    return out
+
+
+def check_headers(a, folder, name):
+    """The headers' labels and texts in the tree (what a screen reader or an agent reads) match
+    the folder: the name and count of each group that has tasks, and nothing for the others."""
+    want = expected_counts(folder)
+    got = header_tree(a)
+    bad = []
+    for g, label, texts in got:
+        n = want.get(g, 0)
+        if label != f"{NAMES[g]}, {n} {'task' if n == 1 else 'tasks'}" or texts != [NAMES[g], str(n)]:
+            bad.append((g, label, texts, n))
+    missing = [g for g in want if g not in {x[0] for x in got}]
+    check(f"watch.{name}.header-labels", not bad and not missing, {"bad": bad, "missing": missing})
+
+
 def fixture_checks(folder):
     a = open_app(folder, 0)
     try:
@@ -214,6 +258,7 @@ def watch_checks(folder):
         check("watch.new-no-broken-frame", not any(isinstance(d, dict) and d.get("tasks-list-group:broken") for _, d in s.samples), s.frames())
         click(a, row)
         check("watch.select-new", details_title(a) == "Watched task", details_title(a))
+        check_headers(a, folder, "new")
 
         ids = [row, "tasks-details-blocked"] + [f"tasks-list-group:{g}" for g in GROUPS] + [f"tasks-details-body-{i}" for i in range(12)]
 
@@ -244,6 +289,7 @@ def watch_checks(folder):
             ok = not bad and last and blocks(last) == want_blocks and (want_group == "same" or group_at(last, row) == want_group) \
                 and bool(last.get("tasks-details-blocked")) == want_blocked and blocks(last) != n0
             check(f"watch.{name}", bool(ok), {"frames": s.frames(), "samples": len(samples), "bad": bad[:5], "last_group": group_at(last, row), "blocks": [n0, blocks(last)]})
+            check_headers(a, folder, name)
 
         # The body is Goal (heading, paragraph), Done when (heading, item), then Log (heading and
         # one item per line): each step adds one line.
@@ -277,6 +323,7 @@ def watch_checks(folder):
         check("watch.two-halves-never-broken", shown_broken == 0 and gone == 0 and title, {"samples": len(samples), "frames": s.frames(), "broken": shown_broken, "gone": gone})
         t = node(a, orow).get("label") or ""
         check("watch.two-halves-shown", t.startswith("Sound settings, written in halves"), t)
+        check_headers(a, folder, "two-halves")
 
         # A delete: the row goes, the counts follow, the details say nothing is selected.
         with Sampler(a, [row, "tasks-list-group:broken"]) as s:
@@ -286,6 +333,7 @@ def watch_checks(folder):
         none = node(a, "tasks-none")
         check("watch.delete", not node(a, row) and hs.get("done") == "Done, 4 tasks" and none.get("role") == "status"
               and not any(d.get("tasks-list-group:broken") for _, d in s.samples if isinstance(d, dict)), [hs.get("done"), none.get("label")])
+        check_headers(a, folder, "delete")
         # A rename keeps the task selected.
         click(a, orow)
         renamed = other.replace("sound-settings-panel", "sound-settings")
@@ -293,6 +341,15 @@ def watch_checks(folder):
         time.sleep(0.8)
         check("watch.rename-keeps-selection", details_title(a) == "Sound settings, written in halves"
               and [r[0] for r in rows(a) if r[2]] == [renamed], [details_title(a), [r for r in rows(a) if r[2]]])
+        check_headers(a, folder, "rename")
+        # A burst: three tasks done one after the other (as on the owner's Mac, where the tree's
+        # In Progress header kept its old count); the headers are read at once and again later.
+        for tid in ["T016", "T004", "T006"]:
+            tool(folder, "done", tid, "--by", "orchestrator")
+        time.sleep(0.8)
+        check_headers(a, folder, "burst")
+        time.sleep(2.5)
+        check_headers(a, folder, "burst-later")
     finally:
         a.stop()
 
