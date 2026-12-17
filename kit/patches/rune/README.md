@@ -362,3 +362,61 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   beside text.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 - **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.
+
+### Accessibility: the library's filter finds hidden ancestors in one walk
+
+- **What**: two commits. The first vendors AccessKit's consumer crate, `accesskit_consumer`
+  0.39.3 (the version the lock file pinned; its checksum matches), exactly as published, under
+  `vendor/accesskit_consumer`, and patches it in by name from the root manifest
+  (`[patch.crates-io]`), as wgpu and winit are, so all four AccessKit adapters use it; the lock
+  file loses only that crate's registry source. The second
+  changes `common_filter` in `src/filters.rs`: it walks to the root once, keeps the depth of the
+  farthest node with the hidden flag, and reads each ancestor's inherited hidden state from that
+  (a node at depth d on the path is hidden exactly when d is at most that depth), in its
+  recursion and in the search for the filtered parent at each level. The focus exception, the
+  graft and role exclusions and the clip check are unchanged. About sixty lines, plus the test,
+  `vendor/accesskit_consumer.patch`, `scripts/vendor-accesskit-consumer.sh`, a line in the
+  renderer's `AGENTS.md` and a changelog entry.
+- **Why**: with an assistive client reading a window, a first visit to a heavy screen spent
+  about 12 ms on the drawing thread in the accessibility update, 70% of it in this filter
+  (T075's profile). `common_filter` asked `is_hidden` (a walk to the root) for the node, then
+  recursed into its parent, which walked to the root again, and the filtered-parent search at
+  each level walked again for each ancestor it visited: quadratic in depth, and the adapters call
+  the filter several times for each node they add. Our trees are 13 to 17 deep (every keyed box
+  is a group). The owner chose this fix (T088, option 1): same thread, same tree.
+- **Why not the shorter change**: testing only the node's own hidden flag and leaving ancestors
+  to the recursion is not the same filter. A text run or generic container under a hidden
+  ancestor would be excluded alone instead of with its subtree, and a focused ancestor stops the
+  recursion where `is_hidden` does not stop; the test fails on it. A cache per node would still
+  leave the filter's own walk up its ancestors, so it could at best halve what remains, at the
+  cost of state kept in the tree.
+- **Tests**: `filters::same_as_reference` in the vendored crate keeps the published filter as the
+  reference and compares the two on every node of 1,500 generated trees (about 160,000 nodes):
+  chains, wide trees and random deep trees; hidden nowhere, at the root, in the middle, at a leaf
+  or anywhere; focus with and without an active descendant; clipping parents with bounds and
+  transforms; graft nodes and a grafted subtree. The crate's 218 tests pass (Linux arm64); an
+  off-by-one in the new code fails the test. The renderer's own tests are not run (type-checked
+  by building kit). In the framework: the a11y checks pass with an assistive client reading, and
+  the tree it reads (dumped over the session's AT-SPI bus on Bar, BarInsets, Compare and
+  BounceLists) is byte-identical before and after.
+- **Measured**: the filter alone, on a tree shaped like the heavy screens (660 nodes, 10 to 15
+  deep, three calls a node, release build): 2.5 ms published, 0.8 ms patched. What is left is the
+  filter's own walk up the ancestors, linear in depth, so about two thirds of the filter's share
+  of the update goes, not all of it. First visits with an assistive client reading, press to
+  frame, on hosted runners: RESULTS_HOSTED. On the build machine (arm64, dev canvas, medians of
+  four interleaved rounds) the medians moved by 0 to 7 ms with a spread of 2x within each side,
+  which does not settle it.
+- **Other walks of the same shape, not changed**: `transform()` (and so `bounding_box()`) walks
+  to the root, and the clip check asks it at each level whose filtered parent clips; the
+  sibling searches in the clip check and the AT-SPI adapter's `index_in_parent` and `cache_node`
+  run the filter on each preceding sibling (quadratic in the number of siblings, when a list's
+  rows are added); the inherited text attributes (`text.rs`) walk to the root per query. None
+  showed in the profile.
+- **Not measured**: macOS. The macOS adapter uses the same `common_filter`, so it should gain
+  the same way; it was not measured (not on the owner's Mac; the macOS test VM was not used).
+- **Licence**: MIT OR Apache-2.0 (the crate's manifest and source headers). The published crate
+  ships no licence files, as the fork's other vendored accessibility crates do not; the next
+  rebase can add the texts for all of them at once.
+- **Upstream**: a fix with no change of behaviour; a candidate to offer upstream (to AccessKit).
+- **In the pin since** 2026-12-17: on the fork it is `bb1be3717` (tag `pin-2026-12-17f`), two
+  commits on `fe37b7e24`, the pinned commit.
