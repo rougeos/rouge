@@ -5,7 +5,7 @@ status: in-progress
 owner: cursors agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:56Z
+updated: 2026-12-17T23:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -42,3 +42,6 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 - 2026-12-17T22:54Z CI run 50173576416 on kit/t093 (d917f55) passed on arm64 and x86_64. Work finished; waiting on the coordinator to publish the page and put the choice to the owner.
 - 2026-12-17T22:55Z asked: The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor. Which set do we take as the desktop's cursors? (1: Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy; 2: Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0; 3: Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT); 4: None of these: comments first, or draw our own later)
 - 2026-12-17T22:56Z The note, the fetch script and the page template are on main (kit/design/cursors.md, kit/design/cursors/; run 50173576416 green on its branch). Reviewed by the coordinator: no cursor files or images in the commit, the macOS script uses AppKit's public calls only. The page, built with the macOS row, was read file by file and given to the owner as a private page; the choice of set is in the owner's inbox. The framework gap the review found (no cursor on a view) is T100.
+- 2026-12-17T23:14Z Owner, in conversation (2026-12-17), after looking at the page: "Not a fan of the open [cursor] sets so far. They all look quite outdated compared to the Apple one. Could we draw a new one in svg that we would then render? Maybe inspired by the more rounded nature of Apple's, and with the accent color for the spinners." and "Unless you found others to add to the compare?" So: none of the six is taken. Next: the surveyed sets that were not on the page are added to it, and a first draft of a set of our own is drawn (T101).
+- 2026-12-17T23:14Z started
+- 2026-12-17T23:14Z Second round: adding the remaining current-looking surveyed sets to the page (branch kit/t101).
