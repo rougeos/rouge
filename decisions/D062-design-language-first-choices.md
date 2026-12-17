@@ -146,3 +146,13 @@ Asked to choose between a fill like a standard button and a bare button with no 
 
 The button group is a "might", not a decision: it is queued as a component to build and show in the canvas (T047), as the segmented groups of toolbar buttons in classic macOS (D63).
 
+## Refinement, 2026-12-16: table rows are 24 pt, with no alternating background
+
+Asked in the task board's app (T029), the owner kept the defaults: rows of 24 pt, as measured on AppKit's table view, and no alternating row background. The alternating variant stays as a prop of the table.
+
+## Refinement, 2026-12-16: the text caret is drawn in the accent, at the height macOS draws it
+
+Asked about the caret's color and whether it fades in when a field takes the focus (T030), the owner chose the accent color and wrote: "Let's match macos for the behavior, and let's also match macOS for height. Or caret might be a little too tall right now." The caret was drawn in the text color over the whole line box.
+
+Decided by this: the accent color, and the height macOS gives the caret for the same text (to be measured again against the text itself, not our line box; T048). Not yet clear, and asked again in the inbox (T030): the option chosen says the caret appears at once when a field takes the focus, while the note says to match macOS, which fades it in over 250 ms.
+
