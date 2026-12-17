@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:11Z
+updated: 2026-12-17T05:15Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T05:08Z Plan, CI. The image job builds rouge-nvidia beside the two images it already builds, checks it like the product image (lint, no test-only files, the D157 checks) plus Nvidia's files with the licence beside them, and ships it in the same artifact. The integrity job seals it with the product's throwaway keys (the digest check is part of sealing), checks that the Nvidia modules are signed, installs it on a disk and boots it under Secure Boot in the emulator, which has no Nvidia card: it must reach a login prompt with nothing of Nvidia loaded. Either image failing fails the run, so the two are only ever good together. Not in this step: a switch test between the two images, and publishing to a registry, which the base image does not have yet either.
 - 2026-12-17T05:08Z Plan, cost. Nothing new is built twice: the Nvidia elements are already built and cached for the lab image. New per run: one more image assembly and layer cut (a few minutes), its export and checks, then a sealing, an install and one boot in the integrity job. My estimate is 15 to 20 minutes more on the x86_64 path, to be measured. Actions cache: only the tiny settings element is added to the existing own-element entry; images are not cached. The run's workflow artifact grows by the compressed image, about 2.4 GB, kept 5 days; that is artifact storage, not the Actions cache.
 - 2026-12-17T05:11Z Pushed the first version on branch base/nvidia-image. It adds the elements of the image rouge-nvidia, builds it in the image job beside the base, and in the integrity job seals it on its own, checks that its Nvidia modules are signed, and boots it under Secure Boot in the emulator. The lab's test image now takes the same Nvidia stack and settings file as rouge-nvidia. CI run 49981585506 is building.
+- 2026-12-17T05:15Z Following the coordinator's notes: a hand rerun of the integrity tests against an older build without the Nvidia image now records 'no Nvidia image in this base run' instead of failing. A run started by the build itself still requires the image. Per D160, the settings file says that older Nvidia cards run the base image with nouveau. Committed, not pushed yet: pushing now would cancel the run in progress. I am also keeping my integrity changes small and self-contained, because another task is reworking the same files.
