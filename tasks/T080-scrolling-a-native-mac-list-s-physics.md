@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:33Z
+updated: 2026-12-17T21:42Z
 parent: T020
 ---
 
@@ -23,3 +23,5 @@ The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with 
 ## Log
 
 - 2026-12-17T21:33Z started
+- 2026-12-17T21:42Z Item 1 committed: MacList is the core's default on every platform, the macOS wheel line (10 pt, at once) carried over; scroll_trace follows the default. Baseline scroll-replay with classic passes (9/9) on the build machine.
+- 2026-12-17T21:42Z Launch, from the native list's own recordings (4 sessions, 22 flicks whose glide it drew; the cubic fits every one within 0.13 to 0.68 pt rms, one 1.48): its launch is 0.51 (p10 0.42, p90 0.55) of the documented average with the newest movement weighted 0.8, i.e. our list D launched about twice as fast as the native list. With the newest weighted 0.2 instead (0.8 to the old value), native/average is 1.00 (p10 0.99, p90 1.04, min 0.96, max 1.16; sd of log 0.037 against 0.18). Control: the same fit on our list D's glides in the owner's canvas recordings gives 1.0 to 1.1 of the 0.8 average, as built. The reading of the code had the weight reversed.
