@@ -7,8 +7,9 @@
 //
 // The radii are given as a style value (`bblur`, `blur`): the same as the classes compile to, a
 // Gaussian standard deviation in points (CSS `blur()`).
-import type { ReactNode } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 export const RADII = [0, 4, 8, 20, 30] as const;
@@ -118,11 +119,17 @@ export const OverDetail = entry("Blur test: over detail, and of the element", ()
 
 const SCROLL_ROWS = Array.from({ length: 4 }, (_, i) => i);
 
-export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting", () => (
+// `scroll`: where the scroller is (points from its top; -1 its end), moved by the knob in the
+// frame that draws the change: test/blur-scroll.mjs checks that the bar shows it in that frame.
+export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting", () => {
+  const k = useKnobs({ scroll: knob<number>(-1, [-1, 0, 20, 40, 300, 600]) });
+  const scroller = useRef<HostNode>(null);
+  useLayoutEffect(() => { if (scroller.current && k.scroll >= 0) native.scrollTo(scroller.current, 0, k.scroll); }, [k.scroll]);
+  return (
   <view className="relative" style={{ w: 1280, h: 640 }}>
     <Label at={[LEFT, 4]}>bar over a scroller (at its end)</Label>
     <view testID="case-scroll" style={{ abs: [LEFT, 24], w: CELL, h: 280 }}>
-      <scroll testID="case-scroller" initialScroll="end" scrollBar={false} style={{ abs: [0, 0], w: CELL, h: 280 }}>
+      <scroll ref={scroller} testID="case-scroller" initialScroll="end" scrollBar={false} style={{ abs: [0, 0], w: CELL, h: 280 }}>
         <view className="flex flex-col" style={{ w: CELL }}>
           {SCROLL_ROWS.map((i) => <view key={i} className="relative" style={{ w: CELL, h: 200 }}><Detail /></view>)}
           {/* The scroller's end: a red band then a black and white edge, under the bar when scrolled to the end. */}
@@ -174,4 +181,5 @@ export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting
       <view testID="case-layer-blur" className="bg-white/10" style={{ abs: [20, 20], w: 200, h: 120, bblur: 8 }} />
     </view>
   </view>
-), { group: "Materials/Blur test", size: [1280, 640] });
+  );
+}, { group: "Materials/Blur test", size: [1280, 640] });
