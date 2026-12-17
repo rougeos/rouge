@@ -45,6 +45,15 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 
+The test sessions run with no assistive client reading (`tests/lib/session.sh`: the AT-SPI bus
+is there, IsEnabled false), as a desktop without a screen reader does, and timings are judged on
+that. The conformance group `assistive` turns it on for its own windows: the accessibility checks,
+`canvas.health-assistive.assistive`, and the canvas's switches measured again, printed as REPORT
+lines named `.assistive` (`canvas.switch.assistive`, `canvas.first-visit.<entry>.assistive`; the
+same first visits without the suffix come from `canvas.switch`). A REPORT line is a measurement
+kept for comparison and judged by nobody; the job's summary lists them. What the difference is
+made of: [accessibility-cost.md](accessibility-cost.md).
+
 The four test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
 the run until it is proven.
