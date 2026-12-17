@@ -75,19 +75,19 @@ env:
   OWN_CACHE_SAVE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.own-cache) }}
 
 jobs:
-  image:
+  # One job per architecture, so that the x86_64 tests start as soon as the
+  # x86_64 image is built; a failed aarch64 image still fails the run. The
+  # steps are written once (the anchor image-steps) and shared by both.
+  image-x86_64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
     strategy:
-      fail-fast: false
       matrix:
         include:
         - arch: x86_64
           runner: ubuntu-24.04
-        - arch: aarch64
-          runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
-    steps:
+    steps: &image-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
       run: |
@@ -312,8 +312,19 @@ jobs:
           out/bst-logs-*.tar.gz
         retention-days: 14
 
+  image-aarch64:
+    name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    strategy:
+      matrix:
+        include:
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    steps: *image-steps
+
   integrity:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.integrity
     permissions:
       contents: read
@@ -326,7 +337,7 @@ jobs:
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
   updates:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.integrity
     permissions:
       contents: read
@@ -339,7 +350,7 @@ jobs:
   # with the lab's long-lived test key (D133), on every push to main and to
   # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
-    needs: image
+    needs: image-x86_64
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read
@@ -353,7 +364,7 @@ jobs:
       run-id: ${{ github.run_id }}
 
   accounts:
-    needs: image
+    needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.accounts
     permissions:
       contents: read
