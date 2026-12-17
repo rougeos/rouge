@@ -222,3 +222,20 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Who uses it**: `kit-backend-rune` turns it on for every app.
 - **In the pin since** 2026-12-16 (`a95c6675c`).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: a viewport whose content fits can still bounce
+
+- **What**: `El::always_bounce_x(bool)` and `El::always_bounce_y(bool)`, off by default. A scroll
+  viewport that opts in takes a precise trackpad pan or a touch drag on that axis although its
+  content fits, stretches with the curve of an end, both ways, and springs back; it takes the
+  drag ahead of a viewport around it. A wheel notch never bounces and no scroll bar shows.
+- **Why**: the owner asked for it ("scrollers should have an option to bounce scroll even when
+  not overflowing"). The renderer skipped any viewport with nothing to scroll and had no option
+  for this.
+- **Defaults**: unchanged.
+- **Tests**: three unit tests come with the patch; they type-check and have never been run
+  (building the renderer's test binary passes the memory limit of our build machines). The
+  behaviour is checked on drawn frames in the framework (`bounce.always`, `bounce.always.lists`).
+- **Who uses it**: `kit-backend-rune`, for `bounce-always-*` on `<scroll>` and the lists.
+- **In the pin since** 2026-12-16 (`97a83b246`).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
