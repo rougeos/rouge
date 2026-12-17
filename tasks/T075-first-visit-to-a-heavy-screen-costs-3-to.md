@@ -5,7 +5,7 @@ status: in-progress
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T12:08Z
+updated: 2026-12-17T21:28Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ Found in T073: the first visit to a screen with many elements takes 40 to 80 ms 
 - 2026-12-17T10:13Z Run 50011080994 on kit/t075: unit, pictures and conformance green on both architectures; behaviour red only in lists.tmpl.*.glide, the session keyboard fault fixed on main in 3349056, which the branch predated. The three commits are now on today's origin/main as kit/t075b (55679f2, 1de97b6, e3bcf38), pushed; reading that run. The local A/B is unreliable while the Mac is on battery (it sleeps between short wakes); it moves to a hosted runner.
 - 2026-12-17T12:07Z Run 50029001108 on kit/t075b green, all ten jobs, no UNJUDGED. Accessibility A/B on hosted runners (run 50037807567, throwaway branch kit/t075-ab, never merged; production bundle, 5 interleaved rounds, runners idle): with accessibility enabled, first visits to the bar screens cost 10-15 ms more press to frame (arm64 Bar 33.0 on vs 19.9 off; x86_64 42.6 vs 27.1), the list screens 4-6 ms more; the bus present but not enabled is the same as no bus; the inspect tree has the same node count in all three. With it off, every entry except the two 10,000-row screens is within about 1.3 frames on both architectures. Load measure: /proc/loadavg in the shared OrbStack kernel read 4.19 while /proc/stat showed 0.03-0.08 busy CPUs (checked against a one-core burner: 0.94), so busy CPUs from /proc/stat are used from now on; proposed the same for the UNJUDGED rule in run.py.
 - 2026-12-17T12:08Z Coordinator decisions: test sessions default to accessibility off (session.sh start takes it as an argument), one conformance group with it on that reprints canvas.switch and the six first visits as .assistive lines, not judged; the UNJUDGED rule moves to busy CPUs from /proc/stat less the app's own, calibrated on runners and the build machine; both as separate commits on a branch from main after land19. Renderer accessibility proposal after (c), no code until read. (c) is running on a hosted runner (kit/t075-ab: production, dev, dev without source positions; accessibility off).
+- 2026-12-17T21:28Z Taken over by a second agent after the first was interrupted; remaining: session accessibility argument (kit/t075-session), UNJUDGED rule on busy CPUs (kit/t075-load), dev mode numbers and proposal, renderer accessibility proposal.
+- 2026-12-17T21:28Z coordinator: the first three commits are on main (landing head 44ec988; run 50049242223 green). Read on the owner's canvas after the restart: health says assistive: false, so no assistive client reads its window and the accessibility update is not part of what the owner feels on the Mac today. A new agent continues the four remaining steps (session default, the load measure, dev mode's cost, the renderer proposal).

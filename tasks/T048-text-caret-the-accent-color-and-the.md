@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T08:32Z
+updated: 2026-12-17T21:27Z
 parent: T030
 ---
 
@@ -28,3 +28,4 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - 2026-12-17T05:30Z First run of test/caret_height.py (scale 1 and 2, light and dark): caret heights are as intended (14.6, 15.8, 17.1 pt for 12, 13, 14 pt text), but the check's own baseline reading is not yet trustworthy (the H's cap height reads 8.8 pt where Inter's is 9.45 at 13 pt), so the top/bottom against AppKit (now 0.5 to 1 pt off) cannot be judged yet. Next when resumed: fix the baseline reading, then judge. The behaviour suite's caret checks pass with the accent and the new height (7 of 7).
 - 2026-12-17T08:30Z Resumed after T071. The caret commit is alone on main (branch t048-caret2). Fixing the picture check's baseline reading: a full stem row is now the median of the H's inner rows, not a quantile of rows above half the crossbar's ink (which counted the crossbar as full, read edge rows short and the cap height 0.6 pt low).
 - 2026-12-17T08:32Z Picture check fixed: the H's cap height now reads within 0.07 pt of Inter's (8.73/9.46/10.18 against 8.72/9.45/10.18). Result against AppKit (top above / bottom below the baseline; AppKit 12/3, 13/3, 14/3): scale 1: 11.82/2.82, 12.91/2.91, 13.57/3.57 (text area as regular); scale 2: 11.26/3.26, 12.38/3.38, 13.49/3.49. Our heights are right within 0.3 (14.65/15.81/17.14 against 15/16/17), but the caret sits 0.1 to 0.6 pt low and its offset from the baseline changes with the scale: the renderer centres it in the line box (caret_vertical_span), the baseline is snapped to the device pixel and the caret is not. AppKit puts its top round(ascender) above the baseline and its bottom 3 below, whole points at both scales. Matching within half a point needs the caret anchored to the drawn baseline (a renderer change); reported to the coordinator before building it.
+- 2026-12-17T21:27Z started
