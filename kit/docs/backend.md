@@ -244,7 +244,14 @@ widening, scrolling's physics, loops (the busy indicator's ring). The checks are
 prototypes, switched to in the canvas, draws no frame between the old entry and its settled
 picture) and the `settled.*` behaviour checks (packages/components/test/settled.py,
 apps/prototypes/test/settled.py), on `unsettled` and pictures sampled in wall time
-(tests/lib/frames.py).
+(tests/lib/frames.py). Lists have their own, frame by frame: `lists.*`
+(packages/components/test/lists.py) adds, removes and moves rows in every kind of list (keyed
+children of a scrolling view, the virtual list, the template list, List, Table, Sidebar),
+remounts them and changes their key, at rest and while a flick glides, and requires every
+drawn frame to show the list before or after the change, each row opaque, in its place and
+with its own content. A control list that asks for motion (`layout`, `enter-fade exit-fade`)
+must fail it. Lists do not animate for now (the owner, 2026-12-16); their motion is designed
+later (T045).
 
 And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
@@ -306,7 +313,10 @@ kit/README.md for what a macOS build needs.
 The framework's own touch and trackpad scrolling is the same on every platform and follows
 classic macOS (D63). That covers the stretch past an end, the return to it, and the momentum
 after the fingers lift. The core names it `ScrollPhysics::Classic`, the default.
-`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison. The
+`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser defaults for comparison, and
+`KIT_SCROLL_PHYSICS=mac-list` (`ScrollPhysics::MacList`) a candidate: how a native macOS list
+draws a trackpad flick, a pull past an end and its return (docs/scrolling.md, "As a native Mac
+list"; also the scrolling mode `mac-list`, list D of the canvas's "Scrolling: compare"). The
 backend maps the setting onto the renderer's `ScrollPhysics`, a patch we carry
 (`patches/rune/README.md`).
 

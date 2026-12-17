@@ -1,11 +1,11 @@
 ---
 id: T048
 title: Text caret: the accent color, and the height macOS draws
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:49Z
+updated: 2026-12-17T05:30Z
 parent: T030
 ---
 
@@ -22,3 +22,7 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 ## Log
 
 - 2026-12-17T01:49Z the owner's second answer on T030: the caret appears at once on focus ("Are you sure macOS fades the first appear on focus? That's not what it looks like to me."). Measure the first appearance on focus again on recorded frames in the test VM and correct kit/docs/caret.md if the 250 ms fade was wrong; if ours fades in on focus today, remove that
+- 2026-12-17T05:11Z started
+- 2026-12-17T05:20Z Measured in the macOS test VM (macOS 27.0.1, tests/bench/appkit/caret.swift): AppKit's caret is a 2 pt bar as tall as the text's own line, not a taller line box. NSTextField with Inter at 12, 13 and 14 pt: 15, 16 and 17 pt tall, from 12/13/14 pt above the baseline to 3 pt below (round(ascender) above, round(descender) below); system font the same. NSTextView at the natural line height: 13 above, 3 below; only when the paragraph sets an 18 pt line height does it span all 18 (15 above, 3 below). Its layers drawn at 1x and 2x give the same geometry in whole points. Ours spans the whole line box (18 pt for 13 pt text): the 2 pt too tall the owner saw. Plan: the caret token becomes the font's ascender to descender (1.21em for Inter), centred on the line box, ink the accent; a picture check per field size and the text area at scale 1 and 2.
+- 2026-12-17T05:29Z Parked for T066 (owner's priority). Branch t048-caret, commit 6948fb8: caret token 1.21em (font ascender to descender, centred on the line box), accent ink, core test updated (passes), backend sizes the caret per field, AppKit probe and test/caret_height.py (per field size and text area, light and dark; run at scale 1 and 2). Not yet: the picture check's first real result (a rerun was in flight), docs/caret.md Height section, tokens.md line.
+- 2026-12-17T05:30Z First run of test/caret_height.py (scale 1 and 2, light and dark): caret heights are as intended (14.6, 15.8, 17.1 pt for 12, 13, 14 pt text), but the check's own baseline reading is not yet trustworthy (the H's cap height reads 8.8 pt where Inter's is 9.45 at 13 pt), so the top/bottom against AppKit (now 0.5 to 1 pt off) cannot be judged yet. Next when resumed: fix the baseline reading, then judge. The behaviour suite's caret checks pass with the accent and the new height (7 of 7).

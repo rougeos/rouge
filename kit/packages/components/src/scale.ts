@@ -8,6 +8,7 @@
 // test/checks.mjs measures every control's drawn height at every size against these tables, and
 // test/style-rules.test.mjs fails on a component that sets a control height of its own.
 import { createContext, useContext } from "react";
+import { InToolbar } from "./toolbar-context.ts";
 
 export type ControlSize = "small" | "regular" | "large";
 export const CONTROL_SIZES: readonly ControlSize[] = ["small", "regular", "large"];
@@ -91,6 +92,18 @@ export const SCALE: Scale = CANDIDATES.B;
 
 /** Which scale the controls below use (the canvas's comparison only; apps use `SCALE`). */
 export const ScaleContext = createContext<Scale>(SCALE);
+
+/** The size of a control placed in a window's toolbar when it is given none: large, the sidebar
+ *  rows' height (the owner, 2026-12-16, T013: "one size up for the controls in the toolbar, so
+ *  that they're the same size as the sidebar rows"). */
+export const TOOLBAR_SIZE: ControlSize = "large";
+
+/** A control's size: the one given, or the default for where it is (TOOLBAR_SIZE in a toolbar,
+ *  DEFAULT_SIZE elsewhere). */
+export function useControlSize(size?: ControlSize): ControlSize {
+  const inToolbar = useContext(InToolbar);
+  return size ?? (inToolbar ? TOOLBAR_SIZE : DEFAULT_SIZE);
+}
 
 /** The metrics of a control of `size` under the scale in effect. */
 export function useMetrics(size: ControlSize = DEFAULT_SIZE): ControlMetrics {

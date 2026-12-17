@@ -81,12 +81,17 @@ pub enum ScrollPhysics {
     Classic,
     /// The renderer's own defaults (an iOS-like, looser feel), for comparison.
     Renderer,
+    /// As a native macOS list draws a trackpad flick, a pull past an end and its return: a
+    /// cubic glide launched from an average of the finger's speed, a stretch that tends to the
+    /// view's own length, and AppKit's return (kit/docs/scrolling.md, "As a native Mac list").
+    /// A candidate, for comparison.
+    MacList,
 }
 
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_SCROLLING`, `KIT_PLATFORM_TEXT` and
     /// `KIT_PLATFORM_MENUS`, each `own` (the default) or `platform`, and `KIT_SCROLL_PHYSICS`,
-    /// `classic` (the default) or `renderer`.
+    /// `classic` (the default), `renderer` or `mac-list`.
     pub fn from_env() -> PlatformBehavior {
         let get = |k: &str| match std::env::var(k) {
             Ok(v) => Behavior::parse(&v).unwrap_or_else(|| {
@@ -98,8 +103,9 @@ impl PlatformBehavior {
         let scroll_physics = match std::env::var("KIT_SCROLL_PHYSICS").as_deref() {
             Err(_) | Ok("classic") => ScrollPhysics::Classic,
             Ok("renderer") => ScrollPhysics::Renderer,
+            Ok("mac-list") => ScrollPhysics::MacList,
             Ok(v) => {
-                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `classic` or `renderer`; using `classic`");
+                eprintln!("kit: KIT_SCROLL_PHYSICS={v}: expected `classic`, `renderer` or `mac-list`; using `classic`");
                 ScrollPhysics::Classic
             }
         };
@@ -156,6 +162,16 @@ pub trait Backend: Sync {
 
     /// Closes the window.
     fn quit(&self);
+
+    /// The app's JavaScript thread has ended while the window is open (a worker that exited,
+    /// whatever the reason): nothing will answer events again. The window says so in the log and
+    /// is drawn busy from now on, rather than drawing normally and ignoring input
+    /// (docs/threads.md, "Busy state"). `why` is for the log.
+    fn app_gone(&self, _why: &str) {}
+
+    /// The app has handled every event the backend sent before its `ping` numbered `seq`
+    /// ([`crate::protocol::Event::Ping`]).
+    fn pong(&self, _seq: u64) {}
 
     /// The host for surface elements whose `source` is `name` ([`crate::surface`]), made on
     /// first use. A backend without surfaces says so.

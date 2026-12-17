@@ -26,6 +26,7 @@
 
 use kit_core::backend::{Behavior, PlatformBehavior, ScrollPhysics};
 use kit_core::protocol::ScrollingMode;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
@@ -37,10 +38,13 @@ use crate::scroll_record;
 use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
-    rune::set_scroll_physics(match p.scroll_physics {
+    let physics = match p.scroll_physics {
         ScrollPhysics::Classic => classic_scrolling(),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
-    });
+        ScrollPhysics::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+    };
+    *WINDOW_PHYSICS.lock().unwrap_or_else(|e| e.into_inner()) = Some(physics);
+    rune::set_scroll_physics(physics);
     let own = p.scrolling == Behavior::Own;
     let mode = if own { ScrollingMode::Own } else { ScrollingMode::Platform };
     SCROLLING.store(mode as u8, Ordering::Relaxed);
@@ -88,12 +92,21 @@ fn dismiss_menu(_: &mut Host, _: PopupMenuRequest, tx: &mut Tx) {
 /// `PlatformBehavior::scrolling`, and at run time by `Request::Scrolling` (measurements).
 static SCROLLING: AtomicU8 = AtomicU8::new(ScrollingMode::Own as u8);
 
+/// The physics the window started with (`PlatformBehavior::scroll_physics`), which every mode
+/// but `MacList` scrolls with.
+static WINDOW_PHYSICS: Mutex<Option<rune::ScrollPhysics>> = Mutex::new(None);
+
 /// Switches the window's trackpad scrolling. The platform's glide with our ends is the
 /// renderer's own scrolling told to follow the system's momentum after a lift
-/// (`ScrollPhysics::system_momentum`, a process-wide setting, as the physics are).
+/// (`ScrollPhysics::system_momentum`, a process-wide setting, as the physics are); a native
+/// Mac list's is ours with the renderer's preset for it.
 pub(crate) fn set_scrolling(mode: ScrollingMode, tx: &mut Tx) {
     SCROLLING.store(mode as u8, Ordering::Relaxed);
-    let mut physics = rune::scroll_physics();
+    let window = *WINDOW_PHYSICS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut physics = match mode {
+        ScrollingMode::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+        _ => window.unwrap_or_else(rune::scroll_physics),
+    };
     physics.system_momentum = mode == ScrollingMode::SystemGlide;
     rune::set_scroll_physics(physics);
     tx.set_trackpad_momentum(mode != ScrollingMode::Platform);
@@ -104,6 +117,7 @@ pub(crate) fn scrolling() -> ScrollingMode {
     match SCROLLING.load(Ordering::Relaxed) {
         m if m == ScrollingMode::SystemGlide as u8 => ScrollingMode::SystemGlide,
         m if m == ScrollingMode::Platform as u8 => ScrollingMode::Platform,
+        m if m == ScrollingMode::MacList as u8 => ScrollingMode::MacList,
         _ => ScrollingMode::Own,
     }
 }
@@ -116,8 +130,9 @@ fn on_scroll_event(_: &mut Host, ev: &WindowEvent, tx: &mut Tx) -> bool {
     let os_momentum = false;
     scroll_record::event(ev, os_momentum, mode);
     crate::rows::note_button(ev);
-    // Ours drops the system's momentum; the other two hand it to the renderer, which follows it.
-    let drop = os_momentum && mode == ScrollingMode::Own;
+    // Ours (with either physics) drops the system's momentum; the other two hand it to the
+    // renderer, which follows it.
+    let drop = os_momentum && matches!(mode, ScrollingMode::Own | ScrollingMode::MacList);
     if drop {
         tx.live_only();
     }
@@ -239,6 +254,9 @@ pub(crate) fn classic_scrolling() -> rune::ScrollPhysics {
     p.rubber_coeff = CLASSIC_STRETCH;
     p.rubber_dim = CLASSIC_STRETCH_LIMIT;
     p.momentum_decay = CLASSIC_DECAY;
+    p.release = rune::Release::Average { weight: CLASSIC_RELEASE_WEIGHT, min_gap: 0.002, reset: 0.2 };
+    p.release_gain = CLASSIC_RELEASE_GAIN;
+    p.max_glide_speed = CLASSIC_MAX_GLIDE;
     p.rebound_rate = CLASSIC_RETURN_RATE;
     p.rebound_carry = CLASSIC_CARRY;
     p
@@ -266,7 +284,21 @@ const CLASSIC_STRETCH_LIMIT: f64 = 290.0;
 const CLASSIC_RETURN_RATE: f64 = 11.25;
 /// Points one mouse-wheel line scrolls (NSScrollView's line scroll).
 pub(crate) const CLASSIC_WHEEL_LINE: f32 = 10.0;
-/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. Fitted to
-/// synthetic momentum, not yet to the system's own: to be refitted from recordings of a real
-/// trackpad (docs/scrolling.md).
+/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. First fitted to
+/// synthetic momentum; on recordings of a real trackpad (docs/scrolling.md, "The glide after a
+/// flick") it keeps the glide's time to slow within a fifth of macOS's and its distance within a
+/// tenth, once the start is right (below). macOS holds its speed for about 0.1 s and then falls
+/// faster (about 5 per second); an exponential cannot do both, and 4 sits between.
 const CLASSIC_DECAY: f32 = 4.0;
+/// The finger's speed at lift: an average of each movement's speed, the newest weighted 0.8
+/// (an average of the last two or three finger events at a trackpad's 60 per second).
+const CLASSIC_RELEASE_WEIGHT: f32 = 0.8;
+/// The glide starts at that speed times this. macOS's own glide starts at about 1.75 times what
+/// its finger events show (1.6 times the fastest of them), measured on 842 flicks of a real
+/// trackpad; the finger events, 60 a second, do not carry what the system knows (per flick the
+/// ratio spreads by a quarter either way, whatever the average), so the gain is fitted on the
+/// median. 1.9 puts our glide's start at macOS's on the replayed flicks (it loses a little to
+/// the first frames of decay). Without it the glide started at a third to a half of macOS's.
+const CLASSIC_RELEASE_GAIN: f32 = 1.9;
+/// The fastest a glide starts (points per second): macOS's reached 12,900 in the recordings.
+const CLASSIC_MAX_GLIDE: f32 = 20000.0;

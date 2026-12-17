@@ -78,7 +78,14 @@ impl Host {
 
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
-            Effect::Focus(key) => tx.focus(key, true),
+            // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
+            // its ring only when the keyboard was the last input, as focus a key moved does: a
+            // dialog opened by a click shows none, one opened by Return or Space does (the
+            // owner, 2026-12-16: rings come from the keyboard only).
+            Effect::Focus(key) => {
+                let ring = tx.focus_visible();
+                tx.focus(key, ring)
+            }
             Effect::Blur => tx.blur(),
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
@@ -575,6 +582,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             e = crate::group_press::member(e, id, fill, border, p.forced().press);
         }
     }
+    // `group-focus-visible:`: this element's ring while a group around it has keyboard focus
+    // (group_focus.rs).
+    if let Some(r) = st.group_focus_visible.as_ref().and_then(|g| g.ring.as_ref()) {
+        e = crate::group_focus::member(e, r.0, r.1, paint::cv(&r.2, dark));
+    }
+    // Shown only with the row around it hovered or keyboard-focused, or only without.
+    if let Some(r) = p.reveal {
+        e = crate::group_focus::reveal(e, r);
+    }
     let group = st.group == Some(true);
     if group {
         e = crate::group_press::group(e, id);
@@ -583,12 +599,24 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
+            crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
         for &c in &n.children {
             e = child(h, e, c, &inh2, env, flow)
         }
         if group {
             crate::group_press::leave();
+            crate::group_focus::leave();
+        }
+    }
+    // A scrolling element whose content fits can still stretch under a drag (bounce-always-*);
+    // the virtual lists' element is their scroller too.
+    if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+        if st.bounce_x == Some(true) {
+            e = e.always_bounce_x(true)
+        }
+        if st.bounce_y == Some(true) {
+            e = e.always_bounce_y(true)
         }
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper

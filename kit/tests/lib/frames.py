@@ -11,10 +11,6 @@ frames at 60 Hz, so it cannot fall between two samples. The rule each sample mus
 - its picture is the picture before the action or the settled picture, nothing in between,
   outside where the declared elements were drawn.
 
-Known gap (2026-12-16): in the headless session the window's `snapshot` returned the same picture
-before and after a change that moved rows by 56 points, so the picture rule cannot fail there
-today; the `unsettled` rule is what catches a fade or a slide. Fix the snapshot, not this rule.
-
 The renderer's own clock cannot be held in a window (its virtual clock is for headless runs), so
 samples are in wall time; each says which frame it saw.
 
@@ -79,7 +75,9 @@ def difference(a, b, ignore=()):
         dr = ImageDraw.Draw(d)
         for x, y, w, h in ignore:
             dr.rectangle([x, y, x + w - 1, y + h - 1], fill=(0, 0, 0, 0))
-    box = d.getbbox()
+    # Every channel: Pillow's default for an RGBA picture looks at alpha alone, which is the same
+    # (opaque) in both, and so would find no difference at all.
+    box = d.getbbox(alpha_only=False)
     if not box:
         return (0, None, 0)
     hist = d.convert("L").histogram()
@@ -112,6 +110,28 @@ def declared(u, moving):
 
 def grown(b, scale):
     return [int(b[0] * scale) - 2, int(b[1] * scale) - 2, int(b[2] * scale) + 4, int(b[3] * scale) + 4]
+
+
+def landed(a, act, settle=1.0):
+    """Every drawn frame from `act` until the window is idle, of the nodes the app watches
+    (`KIT_WATCH_DRAWN`, set when the app starts): the rule is that from the first frame that
+    shows the change, every watched node is drawn where it ends (D70: nothing slides into place).
+    Returns (ok, details)."""
+    a.inspect.call("lists", record=True)
+    act()
+    a.inspect.call("idle", timeout=5)
+    time.sleep(settle)
+    rec = a.inspect.call("lists", record=False) or {}
+    frames = [{k: tuple(round(x, 2) for x in v["rect"]) for k, v in f["nodes"].items()} for f in rec.get("drawn", [])]
+    if not frames:
+        return False, {"error": "no frames recorded (is KIT_WATCH_DRAWN set?)"}
+    first, last = frames[0], frames[-1]
+    # When no frame was drawn between the start of the recording and the action, the first
+    # recorded frame already shows the change.
+    changed = next((i for i, f in enumerate(frames) if f != first), 0)
+    off = [(i, k, f.get(k), last.get(k)) for i, f in enumerate(frames[changed:], changed)
+           for k in set(f) | set(last) if f.get(k) != last.get(k)]
+    return not off, {"frames": len(frames), "changed_at": changed, "between": len({i for i, *_ in off}), "off": off[:6]}
 
 
 def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0, scrolling=False):

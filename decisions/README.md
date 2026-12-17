@@ -221,3 +221,6 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D79](D079-kit-checks-on-github-actions-asynchronously.md) | The framework's full checks run on GitHub Actions, on standard runners, and nobody waits for them | decided | 2026-12-16 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
+| [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
+| [D162](D162-github-team-plan-and-50-gb-cache.md) | The GitHub organization is on the Team plan (60 jobs at once), with a 50 GB build cache | decided | 2026-12-17 |
+| [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and open bug reports | decided | 2026-12-17 |

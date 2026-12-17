@@ -221,4 +221,62 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   in the behaviour suites).
 - **Who uses it**: `kit-backend-rune` turns it on for every app.
 - **In the pin since** 2026-12-16 (`a95c6675c`).
+- **Rows**: a second commit (`5ebad690c`, in the pin since 2026-12-16) covers lists: under this
+  setting a removed row whose exit has no effect and takes no time gives its space back in the
+  same frame, where the renderer held it for 0.15 s and then closed it on a spring, which slid the
+  rows after it. A row or list that asks for an exit keeps its closing motion.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: a viewport whose content fits can still bounce
+
+- **What**: `El::always_bounce_x(bool)` and `El::always_bounce_y(bool)`, off by default. A scroll
+  viewport that opts in takes a precise trackpad pan or a touch drag on that axis although its
+  content fits, stretches with the curve of an end, both ways, and springs back; it takes the
+  drag ahead of a viewport around it. A wheel notch never bounces and no scroll bar shows.
+- **Why**: the owner asked for it ("scrollers should have an option to bounce scroll even when
+  not overflowing"). The renderer skipped any viewport with nothing to scroll and had no option
+  for this.
+- **Defaults**: unchanged.
+- **Tests**: three unit tests come with the patch; they type-check and have never been run
+  (building the renderer's test binary passes the memory limit of our build machines). The
+  behaviour is checked on drawn frames in the framework (`bounce.always`, `bounce.always.lists`).
+- **Who uses it**: `kit-backend-rune`, for `bounce-always-*` on `<scroll>` and the lists.
+- **In the pin since** 2026-12-16 (`97a83b246`).
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: the glide through helpers, and a preset for a native macOS list
+
+- **What:** two commits. The first (`c10f12dca`) changes no behavior: the glide after a fling, written out as an exponential at seven places, goes through four helpers (`glide_step`, `glide_distance`, `glide_time_to`, `glide_speed_after`) and a `ScrollPhysics::glide` field whose only variant is the exponential. The second (`6e3aa6d15`) adds what a native macOS list needs, all opt-in: a cubic glide (`Glide::Cubic`), the speed at lift taken from an average of the finger's movements (`Release::Average`, trackpad only), a settable top speed (`max_glide_speed`, 8000 as before by default), a stretch past an end that tends to the viewport's own length (`RubberLength::Viewport`), and the preset `ScrollPhysics::APPKIT_NATIVE`.
+- **Why:** our glide was fitted to synthetic momentum; a native list was then measured and read (kit/docs/macos-scrolling-values.md, kit/docs/scrolling.md "As a native Mac list"). The existing presets do not change: 96 replay traces are byte-identical before and after both commits.
+- **Used by:** the backend's mapping of the core's `MacList` physics, list D of the canvas's "Scrolling: compare".
+- **Not run:** the renderer's own tests (type-checked only).
+- **In the pin since** 2026-12-16 (`6e3aa6d15`).
+
+### Scrolling: a gain on the release speed
+
+- **What:** one commit (`6b3104277`). `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this, up to `max_glide_speed`. It is 1.0 in every preset, so nothing changes unless a physics sets it.
+- **Why:** macOS starts its own glide at about 1.75 times what its finger events show (measured on 842 flicks of a real trackpad, kit/docs/scrolling.md "The glide after a flick"); without a gain our glide started at a third to a half of that speed.
+- **Used by:** the backend's classic scrolling (`classic_scrolling` in `platform.rs`).
+- **Not run:** the renderer's own tests (type-checked only, through the framework's build).
+- **In the pin since** 2026-12-17 (`6b3104277`).
+
+### Keyboard: Space held reports a press
+
+- **What**: Space on a focused control that has an `on_pressing_change` handler reports `true`
+  when the key goes down and `false` when it comes up, or when the window loses the keyboard, as a
+  pointer press does from button down to button up. It is a second press observer beside the
+  pointer's, so a key press and a pointer press each end on their own release. Return reports no
+  press (it goes to the default button or presses a row at once). Activation is unchanged: Space
+  still presses on key down. About forty lines in `runtime/input/` (`capture.rs`,
+  `focus/keys.rs`, `physical.rs`, `pointer/press.rs`).
+- **Why**: a control shows a press from the keyboard as it shows one from the pointer, as on
+  macOS: the switch's thumb, the checkbox's box and the radio's circle follow their group's press
+  through `on_pressing_change` (`crates/backend-rune/src/group_press.rs`).
+- **Defaults**: an app with no `on_pressing_change` handler sees no change.
+- **Tests**: none in the renderer (its test binary is not built on our machines). Checked on
+  drawn frames in the framework: `*.space-held-shows-press` in the components' behaviour suite
+  (`packages/components/test/spacepress.py`).
+- **Not covered**: an element's own pressed look (`active:`, the renderer's press fill), which the
+  renderer paints from the pointer's press only.
+- **Upstream**: a candidate to offer upstream.
+- **In the pin since** 2026-12-17 (`247f801a5`).

@@ -651,6 +651,22 @@ Enabled units: 70 in the product image, 71 in the TEST image. Every test of the 
 
 **What the critical chain shows now.** `systemd-boot-update.service` is on it, at about 1.0 s (it was 52 ms in 12.3), as is `systemd-boot-random-seed.service` off the chain at about 0.95 s: both are the first units to touch the ESP, and the pcrlock services no longer come before them. Inferred, not shown: they wait for the ESP's device and mount, not for their own work. The unit is upstream's, ordered `Before=sysinit.target`, which a drop-in cannot remove; if the wait is confirmed, the update could run later in the boot from a unit of ours.
 
+### 12.8 On the lab desktop, stage by stage (2026-12-17)
+
+The same machine (the lab's x86_64 desktop, the lab image built from `main`), measured by the coordinator with `systemd-analyze` after each stage landed. The VM figures above overstate the gain: on real hardware the first two stages changed almost nothing, and the third is the one that shows.
+
+| Image from `main` | Userspace | Whole start, power-on to ready | Services that ran |
+| --- | --- | --- | --- |
+| Before the start-up work (`897f9e8`) | 3.28 to 3.32 s (2 boots) | 15.8 s | not recorded |
+| Stages one and two (`a20ad55`) | 3.23 s (1 boot) | 15.6 s | 86 |
+| Stage three (`69b080b`) | 2.84, 2.85, 2.85 s (3 boots) | 15.3 s | 77 |
+
+- **Where the rest of the time goes.** Of the 15.3 s, the machine's firmware takes 9.5 s before our boot loader runs, the loader 0.6 s, the kernel 0.9 s, the initrd 1.4 s and userspace 2.85 s. The firmware's share is the machine's, not ours, and is not investigated here.
+- **What is left in userspace.** `sysinit.target` is reached at 2.57 s and everything after it takes 0.27 s, so the remaining time is before `sysinit.target`. The slowest units there: `systemd-tpm2-setup.service` 1.25 s, `systemd-boot-update.service` 1.0 s and `systemd-boot-random-seed.service` 1.0 s (the last two were about 0.93 s before stage three, so they were not made slower by it on this machine). Why each takes a second is not established.
+- **`systemd-nsresourced`** is inactive after each of the three boots, as in the VM.
+- **TPM NV indices.** The TPM held 50 after each of the three boots: no new one per boot. The 50 are the earlier leak ([Q131](open-questions.md)), which this stage stops and does not clean up.
+- No failed units at any boot.
+
 ## Sources downloaded
 
 Under the gitignored `build/perf-study/`, read as data, nothing executed: `cachyos/` (shallow copies of CachyOS's repositories, about 11 MB), `levels/` (pixman, Mesa, glibc and fearless_simd source files, about 2 MB), `sched/` (kernel source files and talk slides, about 87 MB).

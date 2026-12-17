@@ -19,6 +19,10 @@
   --color-surface-1: light-dark(#ffffff, #121212);
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
+  /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
+     (surface-1). In light, near the gray of macOS's sidebars and unified toolbars, so the white
+     card reads against it; in dark, surface-2's value. */
+  --color-chrome: light-dark(#ececec, #262626);
 
   /* Translucent planes laid over blurred content: 1 for bars that content scrolls under,
      2 for popups. Equal in light; in dark, popups lift onto surface-2. */
@@ -181,6 +185,9 @@
      continuous corner; ours, a superellipse 1.25 r long, matches that outline at 18 to within
      0.2 pt (measured at scale 1; tokens.md, "Corners"). */
   --radius-window: 18px;
+  /* The unified layout's content card (rounded-window-card): inset 8 from the window's right and
+     bottom edges, so concentric with its corner, the window radius less the inset (never under 8). */
+  --radius-window-card: 10px;
 
 
   /* ------------------------------------------------------------------ borders */

@@ -15,15 +15,12 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, RUN  # noqa: E402
 # Input that returns as soon as it is sent, so the first sample is close to the first frame.
-from frames import Window, watch, key, typed, click  # noqa: E402
+from frames import Window, watch, key, typed, click, landed  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 
 def double_click(a, id):
     click(a, id, count=2)
-
-
-ROW_SLIDES = "rows after a removed row slide into place (the renderer's list growth motion)"
 
 
 def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None):
@@ -48,7 +45,8 @@ def first_folder(a):
 
 
 def files():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600")
+    # The table and its rows, recorded frame by frame for the frame-position checks.
+    a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "files-table-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -68,9 +66,14 @@ def files():
         click(a, "files-search")
         time.sleep(0.3)
         # One character at a time: each filters the table, and each is one change to settle.
-        flow(win, "files.search-typing", lambda: typed("r"), moving=field, known=ROW_SLIDES)
-        flow(win, "files.search-typing-more", lambda: typed("e"), moving=field, known=ROW_SLIDES)
+        flow(win, "files.search-typing", lambda: typed("r"), moving=field)
+        flow(win, "files.search-typing-more", lambda: typed("e"), moving=field)
         flow(win, "files.search-clear", lambda: key("Escape"), moving=field)
+        # Frame by frame: the rows a filter keeps are at their final place in the first frame
+        # that shows it, and so are the rows that clearing it brings back.
+        for name, act in (("filters", lambda: typed("r")), ("clears", lambda: key("Escape"))):
+            ok, d = landed(a, act)
+            check(f"landed.files.search-{name}", ok, d)
         flow(win, "files.new-folder", lambda: click(a, "files-new-folder"), moving=field)
         click(a, "files-sidebar-pictures")
         time.sleep(0.5)

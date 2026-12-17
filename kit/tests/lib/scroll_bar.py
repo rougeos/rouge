@@ -299,6 +299,42 @@ def insets(c, check, inset, hold, fade):
         time.sleep(hold + fade + 0.3)
 
 
+def bounces(c, check, hold, fade, entry="Bounce when it fits", on=("bounce-on",), off=("bounce-off",), long="bounce-long", name="bounce.always"):
+    """`bounce.always`: on the "Bounce when it fits" entry, two fingers drag 80 points (8 moves
+    of 10, 16 ms apart), rest 0.3 s and lift, down and then up, over a 5 row list with
+    bounce-always-y, the same list without, and a 100 row list at its top. The stretch is read
+    from where the rows are drawn. The list that bounces stretches as far as the long list does
+    at its top (within 15%), both ways, and returns to rest with no bar; the other never moves."""
+    c.open(entry, [*on, *off, long])
+    time.sleep(0.5)
+    out = {}
+    for list_id in (long, *on, *off):
+        b = c.node(list_id)["bounds"]
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.15)
+        calib = -(offset(c, list_id, 0) or 0)
+        for way, dy in (("down", -10), ("up", 10)):
+            if list_id == long and way == "up":
+                continue  # the long list scrolls that way
+            start = time.monotonic()
+            pointer("swipe", dy, 8, 16, 300)
+            deepest, bar = 0.0, False
+            while time.monotonic() - start < 0.5:
+                o = offset(c, list_id, calib) or 0.0
+                deepest = max(deepest, abs(o))
+                t0, t1, a, s = c.strip(b)
+                bar = bar or knob(a, s) is not None
+            time.sleep(hold + fade)
+            rest = offset(c, list_id, calib)
+            out[f"{list_id}.{way}"] = {"deepest": round(deepest, 1), "rest": rest, "bar": bar}
+    ref = out[f"{long}.down"]["deepest"]
+    ons = [out[f"{i}.{w}"] for i in on for w in ("down", "up")]
+    offs = [out[f"{i}.{w}"] for i in off for w in ("down", "up")]
+    ok = ref > 10 and all(abs(x["deepest"] - ref) <= 0.15 * ref and abs(x["rest"] or 0) < 0.5 and not x["bar"] for x in ons) \
+        and all(x["deepest"] < 0.5 for x in offs)
+    check(name, ok, out)
+
+
 def run(check):
     k = tokens()
     w, hw, edge, inset, minlen = k["width"], k["width-hover"], k["edge"], k["inset"], k["min-length"]
@@ -532,6 +568,8 @@ def run(check):
         c.call("appearance", dark=False)
         time.sleep(0.4)
         insets(c, check, inset, hold, fade)
+        bounces(c, check, hold, fade)
+        bounces(c, check, hold, fade, "Bounce when it fits: lists", ("bl-on", "bt-on"), ("bl-off", "bt-off"), "bl-long", "bounce.always.lists")
     finally:
         os.killpg(c.p.pid, signal.SIGTERM)
         c.p.wait(10)

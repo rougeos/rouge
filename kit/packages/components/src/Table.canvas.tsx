@@ -195,3 +195,23 @@ export const TableLooks = entry("Table: selection look (compare)", () => (
     </view>
   </Preview>
 ), { group: "Components/List and Table", size: [1520, 360] });
+
+export const FocusRingPlacements = entry("Lists: where the focus ring goes (compare)", () => (
+  <Preview>
+    <view className="flex flex-col gap-3">
+      <Note className="w-[800px]">For the owner to choose for lists and tables; the sidebar is decided (on the row). On the row (the default): while the list or the table has focus from the keyboard, the ring is drawn on the row the keyboard is on (the cursor), inside the row's shape, and the list draws none. Around the list (before): the ring runs inside the list's edge. Either way it shows for keyboard focus only, never after a click. Shown focused from the keyboard, the cursor on the last row selected.</Note>
+      {(["row", "list"] as const).map((at) => (
+        <view key={at} className="flex flex-row gap-4">
+          <view className="flex flex-col gap-2">
+            <Caption>{at === "row" ? "On the Row: Table" : "Around the Table"}</Caption>
+            <Pane className="w-[480px] h-[200px]"><FilesTable data={SOME} focusRing={at} forceState={["focus"]} defaultSelected={["f1", "f2"]} testID={`fr-t-${at}`} /></Pane>
+          </view>
+          <view className="flex flex-col gap-2">
+            <Caption>{at === "row" ? "On the Row: List" : "Around the List"}</Caption>
+            <Pane className="w-[300px] h-[200px]"><List label="Files" items={PLAIN} focusRing={at} className="py-1" forceState={["focus"]} defaultSelected={["photos"]} testID={`fr-l-${at}`} /></Pane>
+          </view>
+        </view>
+      ))}
+    </view>
+  </Preview>
+), { group: "Components/List and Table", size: [860, 560] });

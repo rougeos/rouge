@@ -1,19 +1,21 @@
-// Scrolling: the three ways a window can scroll on a trackpad, under the same hands. Three lists
-// side by side; the window switches while the pointer is over each: ours (our momentum and
+// Scrolling: the ways a window can scroll on a trackpad, under the same hands. Four lists side
+// by side; the window switches while the pointer is over each: ours (our momentum and
 // edges, computed from the finger deltas), the platform's glide with our edges (on macOS the
 // system's momentum moves the list after the fingers lift, and where it reaches an end it turns
 // into our stretch and return), and the platform's as it is (the system's momentum, stopping dead
-// at the ends). Started with KIT_SCROLL_RECORD=FILE, the window records every scroll event and
-// every drawn offset of the three lists, for tests/bench/scroll_analyze.py
+// at the ends), and ours with the glide, stretch and return of a native Mac list (a candidate,
+// kit/docs/scrolling.md, "As a native Mac list"). Started with KIT_SCROLL_RECORD=FILE, the window records every scroll event and
+// every drawn offset of the four lists, for tests/bench/scroll_analyze.py
 // (kit/apps/canvas/README.md, "Scrolling: compare").
 import { entry } from "@rouge-kit/canvas";
-import { request } from "@rouge-kit/react";
+import { List as KitList } from "@rouge-kit/components";
+import { request, TemplateList } from "@rouge-kit/react";
 import { memo, useCallback, useEffect, type ReactNode } from "react";
 
 // Long enough for a flick to glide and reach an end; short enough to open at once.
 const ROWS = Array.from({ length: 60 }, (_, i) => i);
 
-type Mode = "own" | "system-glide" | "platform";
+type Mode = "own" | "system-glide" | "platform" | "mac-list";
 
 const Rows = memo(function Rows() {
   return (
@@ -33,7 +35,7 @@ function List({ title, about, mode }: { title: string; about: string; mode: Mode
     <view className="flex flex-col grow min-w-0 h-full gap-1">
       <view className="flex flex-col w-full px-1 gap-0.5">
         <text className="text-xs font-semibold text-primary truncate">{title}</text>
-        <text className="text-xs text-secondary whitespace-normal w-full h-14">{about}</text>
+        <text className="text-xs text-secondary whitespace-normal w-full h-20">{about}</text>
       </view>
       <view onHoverChange={onHover} className="flex flex-col grow min-h-0 rounded-lg border border-line-0 bg-surface-1">
         <scroll testID={`scroll-${mode}`} className="grow min-h-0">
@@ -139,6 +141,62 @@ export const BarInsets = entry("Scroll bar: insets", () => (
   </view>
 ), { group: "Scrolling" });
 
+// A list whose rows fit: with bounce-always-y a drag still stretches it and springs it back, as
+// the long list does at its top; without, nothing moves. No bar shows on either (nothing to
+// scroll). The lists are a fixed 364 points tall.
+const FEW = Array.from({ length: 5 }, (_, i) => i);
+
+export const Bounce = entry("Bounce when it fits", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <Pane title="5 rows, bounce-always-y">
+      <scroll testID="bounce-on" className={`${LIST} bounce-always-y`}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+    <Pane title="5 rows, without">
+      <scroll testID="bounce-off" className={LIST}>{FEW.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+    <Pane title="100 rows, at its top">
+      <scroll testID="bounce-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+  </view>
+), { group: "Scrolling" });
+
+// The same with the lists: a short List (its `bounce` prop) and a short template list (the class),
+// each with and without.
+const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const FEW_RECORDS = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
+
+function ShortTemplate({ testID, bounce }: { testID: string; bounce: boolean }) {
+  return (
+    <TemplateList items={FEW_RECORDS} keyField="key" rowHeight={28} testID={testID}
+      className={bounce ? "h-[364px] shrink-0 w-full rounded-lg bg-surface bounce-always-y" : "h-[364px] shrink-0 w-full rounded-lg bg-surface"}
+      row={(r) => (
+        <view role="listitem" aria-label={r.name} className="w-full h-7 px-3 justify-center">
+          <text className="text-xs text-primary">{r.name}</text>
+        </view>
+      )} />
+  );
+}
+
+export const BounceLists = entry("Bounce when it fits: lists", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <Pane title="List, bounce">
+      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} bounce testID="bl-on" /></view>
+    </Pane>
+    <Pane title="List">
+      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} testID="bl-off" /></view>
+    </Pane>
+    <Pane title="Template, bounce">
+      <ShortTemplate testID="bt-on" bounce />
+    </Pane>
+    <Pane title="Template">
+      <ShortTemplate testID="bt-off" bounce={false} />
+    </Pane>
+    <Pane title="100 rows">
+      <scroll testID="bl-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+  </view>
+), { group: "Scrolling" });
+
 export const Compare = entry("Scrolling: compare", () => {
   // Back to our own scrolling when the entry goes away.
   useEffect(() => () => { request({ op: "scrolling", mode: "own" }); }, []);
@@ -147,6 +205,7 @@ export const Compare = entry("Scrolling: compare", () => {
       <List title="A: all ours" about="After you lift, our own math glides the list and bounces it at the ends. What Linux will get." mode="own" />
       <List title="B: macOS glide, our bounce" about="After you lift, macOS glides the list, as in any Mac app. Our math only bounces it at the ends." mode="system-glide" />
       <List title="C: all macOS" about="After you lift, macOS glides the list. It stops dead at the ends, with no bounce." mode="platform" />
+      <List title="D: as a Mac list" about="Ours, with the glide, stretch and return of a native Mac list." mode="mac-list" />
     </view>
   );
 }, { group: "Scrolling" });

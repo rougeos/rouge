@@ -3,7 +3,8 @@
 // controlled text field, an element whose width follows the window, and a React list beside a
 // template list, to see what a slow handler holds up; timers that stall the script 300 ms after
 // a press (later-50, later-500), to stall it in the middle of a scroll, and a spinner the
-// renderer turns (shown while `spin` is on: a window with it is never idle).
+// renderer turns (shown while `spin` is on: a window with it is never idle); and a press that
+// throws from a timer (`crash`), which ends the app's thread.
 import { render, TemplateList, VirtualList } from "@rouge-kit/react";
 import { useState } from "react";
 
@@ -46,6 +47,8 @@ function App() {
         <Button id="spin" onPress={() => setSpin((s) => !s)} />
         <Button id="lists" onPress={() => setLists((l) => !l)} />
         <Button id="data" onPress={() => setRenamed((r) => !r)} />
+        {/* An error nothing catches, thrown in a timer: ends the app's thread (apps/canvas/test/worker.py). */}
+        <Button id="crash" onPress={() => setTimeout(() => { throw new Error("thrown from a timer, on purpose"); }, 0)} />
         {spin ? <view testID="spinner" className="size-4 rounded-sm bg-blue-500 animate-spin" /> : null}
         <text testID="count" aria-label={`Count ${count}`} className="text-xs text-gray-900 dark:text-gray-100">{`Count ${count}`}</text>
       </view>

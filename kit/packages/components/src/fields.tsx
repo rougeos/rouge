@@ -10,7 +10,7 @@ import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, controlStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, type ControlSize } from "./scale.ts";
 import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
@@ -90,10 +90,10 @@ function fieldStyle(m: ReturnType<typeof useMetrics>, lead: boolean, trail: bool
   return { ...s, pt: pad + lower, pb: pad - lower, pl: lead ? m.pad + m.icon + m.gap : m.pad, pr: trail ? m.height : m.pad };
 }
 
-export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size = "regular", invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, clearOnCancel, forceState, testID }: TextInputProps) {
+export function TextInput({ label, value, defaultValue, placeholder, onChange, onSubmit, onCancel, variant, size: sizeGiven, invalid, invalidRing = "accent", disabled, secure, autoFocus, leading, trailing, clearable, clearLabel, clearOnCancel, forceState, testID }: TextInputProps) {
   const forced = useForced(forceState);
   const dim = useInToolbar();
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;

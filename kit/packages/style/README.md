@@ -55,6 +55,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   exist for other surfaces. `group-active:` sets an element's background or border while an
   ancestor marked `group` is pressed, at once (a switch's thumb while its row or track is
   pressed, a checkbox's box while its row is pressed); other properties under it are errors.
+  `group-focus-visible:` draws an element's ring while the nearest ancestor marked `group` has
+  focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `truncate` is one line, clipped, with an ellipsis.
@@ -69,6 +71,12 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   without being told (at an end, the larger of its inset and the corner's clearance,
   `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
   written count. Corners drawn by a frame around it are not its own: set the inset for those.
+- `bounce-always-y`, `bounce-always-x` and `bounce-always` (ours): a scrolling element whose
+  content fits still stretches under a trackpad or touch drag and springs back, with the curve of
+  an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
+  scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
+  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a `bounce`
+  prop for it). Off by default.
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,

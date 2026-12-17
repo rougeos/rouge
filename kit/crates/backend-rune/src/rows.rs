@@ -163,6 +163,10 @@ pub fn set_js_here(on: bool) {
     JS_HERE.store(on, std::sync::atomic::Ordering::Release);
 }
 
+pub fn js_here() -> bool {
+    JS_HERE.load(std::sync::atomic::Ordering::Acquire)
+}
+
 fn wait_limit() -> Duration {
     if JS_HERE.load(std::sync::atomic::Ordering::Acquire) {
         return Duration::ZERO;
@@ -444,6 +448,12 @@ static WATCH_DRAWN: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(
     std::env::var("KIT_WATCH_DRAWN").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
 });
 
+/// Whether node `id` is watched: named, or matched by a name ending in `*` (a prefix, such as
+/// `files-table-*` for every row of a table).
+fn watched(id: &str) -> bool {
+    WATCH_DRAWN.iter().any(|w| w.strip_suffix('*').map_or(w == id, |p| id.starts_with(p)))
+}
+
 /// Whether any node's paint is recorded per frame (`KIT_WATCH_DRAWN`).
 pub fn watches_drawn() -> bool {
     !WATCH_DRAWN.is_empty()
@@ -457,13 +467,31 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
         return;
     }
     let mut m = serde_json::Map::new();
+    // The element whose focus the frame shows as keyboard focus (its ring, if it draws one), by
+    // test id or role and name: a frame after a pointer press should have none (the owner's
+    // rule of 2026-12-16), except in a text field, which shows its focus however it came.
+    let mut visible = Vec::new();
     for e in rt.elements() {
-        let Some(id) = e.test_id.as_ref().filter(|t| WATCH_DRAWN.contains(t)) else { continue };
-        m.insert(id.clone(), json!({"fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect}));
+        if e.focus_visible {
+            visible.push(json!({"id": e.test_id, "role": e.role, "label": e.accessible_name.clone().or(e.label.clone())}));
+        }
+        let Some(id) = e.test_id.as_ref().filter(|t| watched(t)) else { continue };
+        // How it is drawn beyond its place: faded, scaled or leaving (a row fading in or out of
+        // a list), and its name, so a check can tell a row drawn with another row's content.
+        m.insert(
+            id.clone(),
+            json!({
+                "fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect,
+                "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
+                // How far its scroll views carry it: `rect` plus this is its place in the content.
+                "scrolled": e.scrolled,
+                "label": e.accessible_name.clone().or(e.label.clone()).or(e.text.clone()),
+            }),
+        );
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
-        p.drawn.push(json!({"at": now_ms(), "nodes": m}));
+        p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
     }
 }
 

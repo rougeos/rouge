@@ -1,11 +1,11 @@
 ---
 id: T009
 title: Motion is opt-in: nothing fades or slides in by default
-status: in-progress
+status: done
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:01Z
+updated: 2026-12-17T05:52Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The owner saw the Files and Messages content fade in ("I said I didn't want thes
 - [x] The default turned off once, for every element, including those the renderer builds itself.
 - [x] A check for every canvas entry: the first frame that shows it is its settled picture.
 - [x] A list of what moved only by default and no longer does.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -44,3 +44,9 @@ The owner saw the Files and Messages content fade in ("I said I didn't want thes
 - 2026-12-17T00:54Z Correction to the last entry: without the renderer change, 3 settled checks fail (sidebar.collapses, files.search-typing, files.search-typing-more), not 4; with the landed ones, 5 of 34 fail.
 - 2026-12-17T00:55Z agent: the stale snapshot was a bug in the new check's picture comparison (fixed, a42d16e); the row slides are fixed by a second renderer commit (a removed row gives its space back at once under opt-in presence), with new frame-position checks (edefb81): settled 29 of 29, landed 4 of 4. Orchestrator: renderer commit reviewed and pushed to the fork as 5ebad690c (tag pin-2026-12-16i); queued behind the always-bounce and focus-ring check. The first part (opt-in presence, the switch) is on main as 5b7ab71..7b86494
 - 2026-12-17T01:01Z first part landed on main (5b7ab71 opt-in presence in the backend, 07b821d first-frame and settled checks; pin a95c6675c); the canvas on the owner's Mac reopened from main. The Mac's GPU painter's first frame is not verified by the orchestrator
+- 2026-12-17T05:52Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T05:52Z done
+
+## Result
+
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). The three row-slide cases marked known in the settled checks now print FIXED; their marks come off in a follow-up by the components agent.

@@ -11,9 +11,12 @@ export DO_NOT_TRACK=1
 node packages/react/node/fonts.mjs check "the conformance suite"
 node packages/react/node/fonts.mjs describe
 (cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
-# Our scrolling physics headless, for the scroll-replay check.
-cargo build --release -q -p kit-backend-rune --example scroll_trace
-export KIT_SCROLL_TRACE=${KIT_SCROLL_TRACE:-${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace}
+# Our scrolling physics headless, for the scroll-replay check. KIT_SCROLL_TRACE names one built
+# elsewhere (CI builds it once and hands it to this job), and then nothing is compiled here.
+if [ -z "${KIT_SCROLL_TRACE:-}" ]; then
+  cargo build --release -q -p kit-backend-rune --example scroll_trace
+  export KIT_SCROLL_TRACE=${CARGO_TARGET_DIR:-$root/target}/release/examples/scroll_trace
+fi
 eval "$(tests/lib/session.sh start 1)"
 trap 'tests/lib/session.sh stop' EXIT
 # The first-frame check alone switches through every entry of the components and prototypes

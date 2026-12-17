@@ -43,3 +43,26 @@ export const Bars = entry("Files: path and status bars (compare)", () => (
     </view>
   </view>
 ), { group: GROUP, size: [1832, 860], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+
+export const Layouts = entry("Files: window layout (compare)", () => (
+  <view className="flex flex-col gap-3">
+    <Note className="w-[1856px]">The window's layout. Unified (the default now, after the reference app): one background, the chrome tone, behind the toolbar and the sidebar, no line under the toolbar, the content on a card inset 8 at the right and the bottom, its corner 10, concentric with the window's 18, with a hairline. Divided: the toolbar over a line, the sidebar on its own background beside a line. The windows are 96 apart so that one's shadow does not fall on the other.</Note>
+    <view className="flex flex-row gap-24">
+      <view className="flex flex-col gap-1.5"><Caption>Unified</Caption><Files width={880} height={520} testID="files-unified" /></view>
+      <view className="flex flex-col gap-1.5"><Caption>Divided</Caption><Files width={880} height={520} layout="divided" testID="files-divided" /></view>
+    </view>
+  </view>
+), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+
+export const Tones = entry("Files: unified tone (compare)", () => (
+  <view className="flex flex-col gap-3">
+    <Note className="w-[1856px]">For the owner to choose: the unified layout's background, behind the toolbar and the sidebar. The reference app has a translucent gray material there; we have none yet, so it is a tone of its own. Chosen (the default): the chrome tone, #ececec in light (#262626 in dark, as before), with a 0.5 pt line-1 hairline round the card. Then the lighter surface-3 (#f5f5f5, dark #2b2b2b) with the hairline, and the chosen tone without the hairline. The windows are 96 apart so that one's shadow does not fall on another.</Note>
+    <view className="flex flex-row gap-24">
+      <view className="flex flex-col gap-1.5"><Caption>Chrome tone, hairline (default)</Caption><Files width={880} height={360} testID="files-tone-chrome" /></view>
+      <view className="flex flex-col gap-1.5"><Caption>Surface-3, hairline</Caption><Files width={880} height={360} chromePreview="surface-3" testID="files-tone-surface3" /></view>
+    </view>
+    <view className="flex flex-row gap-24 pt-16">
+      <view className="flex flex-col gap-1.5"><Caption>Chrome tone, no hairline</Caption><Files width={880} height={360} chromePreview="no-card-line" testID="files-tone-noline" /></view>
+    </view>
+  </view>
+), { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW });

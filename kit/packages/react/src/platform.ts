@@ -14,10 +14,13 @@
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
 import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
+import { isMainThread } from "node:worker_threads";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
 export const isBun = typeof (globalThis as any).Bun !== "undefined";
+/** The app runs in a worker thread (the default model, docs/threads.md). */
+export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
 export interface NativeHost {
@@ -27,6 +30,8 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
+  pong?(seq: number): void;
 }
 
 export function loadHost(): NativeHost {

@@ -31,9 +31,12 @@ import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
+from integrity_groups import GROUPS  # noqa: E402  (which CI job runs which test; also the run order)
 
 A = None  # parsed arguments
 RESULTS = []
+CURRENT = None  # the test running now (a key of TESTS)
+TIMES = []      # one entry per test run: its key, seconds and number of results
 KERNEL_UP = r"Linux version \d"
 LOGIN = r"\(automatic login\)"
 
@@ -184,7 +187,7 @@ def esp_ukis(esp):
 def record(tid, title, criterion, passed, evidence, **extra):
     r = {"id": tid, "title": title, "criterion": criterion,
          "result": "pass" if passed is True else ("fail" if passed is False else str(passed)),
-         "evidence": evidence}
+         "evidence": evidence, "test": CURRENT}
     r.update(extra)
     RESULTS.append(r)
     print(f"== {tid}: {r['result'].upper()} - {title}\n{evidence}\n", flush=True)
@@ -194,6 +197,8 @@ def record(tid, title, criterion, passed, evidence, **extra):
 def write_results():
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=2)
+    with open(os.path.join(A.out, "tests.json"), "w") as f:
+        json.dump(TIMES, f, indent=2)
     with open(os.path.join(A.out, "results.md"), "w") as f:
         f.write("| Test | Result | What | Pass criterion |\n| --- | --- | --- | --- |\n")
         for r in RESULTS:
@@ -1331,7 +1336,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 
 
 def main():
-    global A
+    global A, CURRENT
     ap = argparse.ArgumentParser()
     ap.add_argument("--disk", required=True)
     ap.add_argument("--product-disk")
@@ -1353,15 +1358,18 @@ def main():
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = ["B0", "S1", "V1", "P0", "PN", "E1", "SL1", "SL2", "SL3", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
+    order = [t for ts in GROUPS.values() for t in ts]
     if A.only:
         order = [t for t in order if t in A.only.split(",")]
     for t in order:
         t0 = time.time()
+        CURRENT = t
         try:
             TESTS[t]()
         except Exception:
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
+        TIMES.append({"test": t, "seconds": round(time.time() - t0), "results": sum(r["test"] == t for r in RESULTS)})
+        write_results()
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
     shutil.rmtree(A.work, ignore_errors=True)
     # A tamper test passes when the system refuses to run; that means

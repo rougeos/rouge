@@ -1,11 +1,11 @@
 ---
 id: T011
 title: Focus rings from the keyboard only; a sidebar rings its row
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T00:41Z
+updated: 2026-12-17T05:52Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The owner: "don't have a focus ring on the whole sidebar, only on a row. Also: f
 
 - [x] An audit of every focusable component on drawn frames: no ring from a pointer press.
 - [x] The sidebar's ring is on the keyboard's row.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -26,3 +26,9 @@ The owner: "don't have a focus ring on the whole sidebar, only on a row. Also: f
 - 2026-12-17T00:40Z checked: An audit of every focusable component on drawn frames: no ring from a pointer press.
 - 2026-12-17T00:40Z checked: The sidebar's ring is on the keyboard's row.
 - 2026-12-17T00:41Z agent delivered 2a96d00: rings from the keyboard only (the backend asked for a ring whenever the app moved focus), the sidebar never rings itself and its row does, lists and tables ring the cursor's row by default with a compare entry; merged by the orchestrator onto the queue behind the motion, switch and always-bounce landings
+- 2026-12-17T05:52Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T05:52Z done
+
+## Result
+
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). The Sidebar entry was looked at on the Mac; a ring from the keyboard is drawn on the row, none around the list.

@@ -24,11 +24,13 @@ import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
+import { useInWindowCard } from "./Window.tsx";
 
 export interface TableColumn<T> {
   id: string;
@@ -79,8 +81,13 @@ export interface TableProps<T> {
   label: string;
   /** Shown when there are no rows. */
   emptyText?: string;
+  /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a table with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
+  /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the table. */
+  focusRing?: FocusRingPlacement;
   /** Previews only: `focus` draws the table as keyboard-focused. */
   forceState?: readonly ForcedState[];
   /** The selected rows were opened: a double press on a row (AppKit's double action). */
@@ -112,6 +119,8 @@ interface Rec {
   key: string;
   selected: boolean;
   sel: Sel;
+  /** The cursor's row: it draws the table's focus ring. */
+  cur: boolean;
   band: "even" | "odd";
   /** The first column's icon, and whether the row is on the accent (the icon takes its ink). */
   g0: IconData | null;
@@ -122,7 +131,9 @@ interface Rec {
 // ------------------------------------------------------------------ the frame and header
 
 // The focus ring (keyboard only) runs inside the table's edge.
-const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+// The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
+// list marked `group` for it; or inside the list's edge (`focusRing="list"`).
+const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" } }}`;
 const Header = tiwi.view`flex flex-row shrink-0 w-full px-2.5 border-b border-line-1`;
 const HeaderCell = tiwi.view`flex flex-row items-center h-full min-w-0 ps-2 text-secondary active:bg-fill-2 inactive:text-tertiary`;
 const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
@@ -162,6 +173,9 @@ const Line = tiwi.view`
     },
   }}
 `;
+// The cursor's ring, over the row in the row's shape (a template row's style depends on one field
+// only, so it is its own element): drawn while the list has focus from the keyboard.
+const Cursor = tiwi.view`absolute inset-0 rounded-md corner-continuous ${{ cur: "group-focus-visible:ring-2 ring-focus-ring ring-inset" }}`;
 const Cell = tiwi.view`flex flex-row items-center h-full min-w-0 px-2`;
 // A 16 pt icon in a 22 pt column before the first cell's text, as the list's and the sidebar's.
 const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center me-1 text-secondary ${{ on: "text-on-accent inactive:text-secondary" }}`;
@@ -176,9 +190,12 @@ function widthStyle(c: TableColumn<unknown>) {
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
+  bounce = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
+  // In the unified window's card, the list may reach the card's rounded corners, which are not
+  // its own: its scroll bar keeps clear of them (Window.tsx, useInWindowCard).
+  const inCard = useInWindowCard();
   const m = SCALE.sizes[size];
   const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
@@ -228,12 +245,13 @@ export function Table<T>({
       const on = s.state.selected.has(key);
       const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
-      const sig = `${sel}${band}`;
+      const cur = s.state.cursor === key;
+      const sig = `${sel}${band}${cur ? "c" : ""}`;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
-        key, selected: on, sel, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
+        key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, on: on && accent,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -241,7 +259,7 @@ export function Table<T>({
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, disabled, accent, alternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, accent, alternating, cols]);
 
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
@@ -257,6 +275,7 @@ export function Table<T>({
   return (
     <Rows
       ref={s.wrapRef}
+      $ring={focusRing}
       className={className}
       role="grid"
       aria-label={label}
@@ -306,7 +325,11 @@ export function Table<T>({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            className="grow min-h-0 w-full"
+            className={
+              inCard
+                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]")
+                : (bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full")
+            }
             testID={`${testID}-list`}
             row={(r) => (
               <view role="none" className="w-full" style={{ h: rowHeight }}>
@@ -325,6 +348,7 @@ export function Table<T>({
                         if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) open.current?.([String(r.key)]);
                       }}
                     >
+                      <Cursor role="none" $cur={r.cur} />
                       {cols.map((c, i) => {
                         const T = c.numeric ? CellNumber : CellText;
                         return (

@@ -60,6 +60,13 @@
 @utility scroll-bar-corners-none { --ui-bar-corners: none; }
 @utility scroll-bar-edge-* { --ui-bar-edge: calc(var(--spacing) * --value(number)); --ui-bar-edge: --value([length]); }
 
+/* A scrolling element whose content fits still stretches under a drag and springs back, as at
+   the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on
+   the vertical axis, the horizontal, or both. Off by default. */
+@utility bounce-always-y { --ui-bounce: y; }
+@utility bounce-always-x { --ui-bounce: x; }
+@utility bounce-always { --ui-bounce: both; }
+
 /* Component states Tailwind has no variant for. open:, checked:, invalid: and disabled: are
    Tailwind's own; all of them follow the component's state here, not a CSS selector. */
 @custom-variant selected (&[aria-selected="true"]);

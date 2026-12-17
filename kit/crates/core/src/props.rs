@@ -110,6 +110,18 @@ pub enum ScrollPlace {
     Visible(String),
 }
 
+/// When an element is shown, against the row (the nearest `group`) around it: a control a row
+/// reveals, as a sidebar row's disclosure chevron. `hover`: hidden at rest, shown while the
+/// pointer is over the row, or while the row is the selected one of a list that has focus from
+/// the keyboard. `rest`: the other way round (what the revealed control takes the place of).
+/// It changes only opacity: the element keeps its place and still takes presses.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Reveal {
+    Hover,
+    Rest,
+}
+
 /// The order a column header sorts its table in.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -160,6 +172,8 @@ pub struct Props {
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,
     pub focusable: Option<bool>,
+    /// Shown only with the row around it hovered or keyboard-focused, or only without ([`Reveal`]).
+    pub reveal: Option<Reveal>,
     /// Event listeners present, as [`crate::protocol::listen`] bits.
     pub ev: u32,
     /// A text node's text.

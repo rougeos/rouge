@@ -13,6 +13,7 @@ import type { Icon as IconData } from "@rouge-kit/icons";
 import { native, TemplateList, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
@@ -61,8 +62,13 @@ export interface ListProps {
   /** The list's accessible name. */
   label: string;
   emptyText?: string;
+  /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a list with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
+  /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
+  focusRing?: FocusRingPlacement;
   /** Previews only: `focus` draws the list as keyboard-focused. */
   forceState?: readonly ForcedState[];
 }
@@ -89,12 +95,16 @@ interface Rec {
   badge: string;
   hasBadge: boolean;
   selected: boolean;
+  /** The cursor's row: it draws the list's focus ring. */
+  cur: boolean;
   sel: Sel;
   band: "even" | "odd";
   onAccent: boolean;
 }
 
-const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous focus-visible:ring-2 ring-focus-ring ring-inset`;
+// The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
+// list marked `group` for it; or inside the list's edge (`focusRing="list"`).
+const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" } }}`;
 const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
 const Empty = tiwi.text`text-tertiary`;
 
@@ -117,6 +127,9 @@ const Line = tiwi.view`
     },
   }}
 `;
+// The cursor's ring, over the row in the row's shape (a template row's style depends on one field
+// only, so it is its own element): drawn while the list has focus from the keyboard.
+const Cursor = tiwi.view`absolute inset-0 rounded-md corner-continuous ${{ cur: "group-focus-visible:ring-2 ring-focus-ring ring-inset" }}`;
 const IconCell = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center`;
 // Takes the width left (from zero, so a long title truncates instead of pushing the row wider).
 const Texts = tiwi.view`flex flex-col w-0 grow min-w-0 justify-center`;
@@ -137,8 +150,8 @@ const BadgeText = tiwi.text`text-on-accent font-semibold tabular-nums ${{ on: "t
 
 export function List({
   items, selectionMode = "single", selected, defaultSelected, onSelectionChange, size = DEFAULT_SIZE, rowHeight: rowHeightProp,
-  alternating = false, look = "fill", label, emptyText = defaultStrings.noItems, className, testID = "list", forceState,
-  accessoryPlacement = "center", reveal, contentKey,
+  alternating = false, look = "fill", label, emptyText = defaultStrings.noItems, bounce = false, className, testID = "list", forceState,
+  accessoryPlacement = "center", reveal, contentKey, focusRing = "row",
 }: ListProps) {
   const forced = useForced(forceState);
   const m = SCALE.sizes[size];
@@ -163,21 +176,22 @@ export function List({
       const on = s.state.selected.has(it.id);
       const sel: Sel = it.disabled ? "off" : !on ? "rest" : (`${accent ? "a" : "f"}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
-      const sig = `${sel}${band}`;
+      const cur = s.state.cursor === it.id;
+      const sig = `${sel}${band}${cur ? "c" : ""}`;
       const old = cache.current.get(it.id);
       if (old && old.item === it && old.sig === sig) { next.set(it.id, old); return old.rec; }
       const rec: Rec = {
         key: it.id, title: it.title, name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : it.title, subtitle: it.subtitle ?? "", hasSubtitle: !!it.subtitle, glyph: it.icon ?? null, hasIcon: !!it.icon,
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        selected: on, sel, band, onAccent: on && accent,
+        selected: on, sel, band, cur, onAccent: on && accent,
       };
       next.set(it.id, { item: it, sig, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, accent, alternating]);
+  }, [items, order, s.state.selected, s.state.cursor, accent, alternating]);
 
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
@@ -196,6 +210,7 @@ export function List({
   return (
     <Rows
       ref={s.wrapRef}
+      $ring={focusRing}
       className={className}
       role="listbox"
       aria-label={label}
@@ -218,7 +233,7 @@ export function List({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            className="grow min-h-0 w-full"
+            className={bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full"}
             testID={`${testID}-list`}
             row={(r) => (
               <view role="none" className="w-full" style={{ h: rowHeight }}>
@@ -234,6 +249,7 @@ export function List({
                       onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) =>
                         s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt })}
                     >
+                      <Cursor role="none" $cur={r.cur} />
                       {when(r.hasIcon, <IconCell role="none"><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>)}
                       {when(r.hasAvatar, (
                         <AvatarCell role="none">

@@ -97,15 +97,43 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     it is not possible, because the renderer draws only on its own thread, which is the stuck
     one.
 - **App in a worker.** The interface thread is free, and it draws the busy state itself.
-  Built in `crates/backend-rune/src/busy.rs`. When a list has waited for rows past the limit,
-  the window is drawn from the next frame with a dimmed layer over all of it and a turning ring
-  in the middle. The layer takes every pointer event. It stays until the app's next batch is
-  applied. This replaces the old one-second watchdog that showed the list's slots empty. The
-  frame in which the wait gave up still shows the empty slots, once: that frame is in the middle
-  of its layout and cannot add the layer. Not covered in this model: a stuck script that no list
-  waits for. Hover and press styles and the native text field then keep running ahead of the app,
-  as listed in "Where the interface runs ahead" below. Covering it needs the app to acknowledge
-  events (a count it returns with each batch).
+  Built in `crates/backend-rune/src/busy.rs`. The window is drawn from the next frame with a
+  dimmed layer over all of it and a turning ring in the middle when:
+  - a list has waited for rows past the limit (this replaces the old one-second watchdog that
+    showed the list's slots empty; the frame in which the wait gave up still shows the empty
+    slots, once: that frame is in the middle of its layout and cannot add the layer);
+  - events have waited for the app past the limit. Every event sent to the app is counted;
+    while some are unanswered, the watchdog sends a `ping` event carrying the count, at most
+    every 50 ms, and the app calls `pong(count)` when it reaches it (events arrive in order, so
+    it has then handled all of them). An idle app gets no pings. A stuck script that no list
+    waits for is covered this way: the press that started it is unanswered;
+  - the app's worker has ended (below).
+
+  The layer takes every pointer event. It stays until the app answers: its next batch, or a
+  `pong`.
+
+**When the app's worker ends** (T062). In the worker model the launcher's thread is held in the
+drawing loop, so its JavaScript never runs again: a `worker.on("error")` or `on("exit")` there
+never fires. An ending worker was silent: on the owner's Mac a canvas lost its worker to an
+error thrown from a timer, the window went on drawing (hover styles, scrolling) and ignored every
+click. Now:
+- the app's own thread writes the error and its exit to the log as it ends
+  (`{"event":"app-error","origin":…,"error":…}` and `{"event":"app-exit","code":…}`,
+  `packages/react/src/reconciler.ts`);
+- the native module watches the worker's environment (a Node-API cleanup hook, which runs however
+  the thread ends); when it is torn down while the window is open, the backend logs
+  `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
+  window busy for good;
+- the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
+  with the thread.
+
+In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
+the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
+(`packages/react/node/dev-worker.mjs`). A built app ends on one, and its window shows it.
+
+Not built: starting a new worker in the same window. The backend accepts a new `connect` (it
+clears the ended state), but the main thread cannot start one while it is held drawing; it would
+need the native module to ask the main thread's loop for it.
 
 ### What is built
 
@@ -115,7 +143,8 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
   - the worker model's busy layer;
   - the inspect request `busy`, answered by the inspect interface's own threads. While a script
     holds the interface thread it still answers, with `busy`, `since`, `js_running_ms`, `shown`,
-    `limit_ms`, and `stalls` (each period past the limit, with its start and length).
+    `gone` (the app's worker has ended), `unanswered_events`, `limit_ms`, and `stalls` (each
+    period past the limit, with its start and length).
 - The conformance group `busy` (`tests/conformance/run.py`) uses a press whose handler blocks
   for 3 s (`tests/bench/threads/main.tsx`). It checks that:
   - the busy state is noticed within the limit;
@@ -187,7 +216,7 @@ In short:
   What it costs:
   - a second JavaScript context (about 10 MB);
   - waits for rows, and everything in "Where the interface runs ahead" below;
-  - a stuck script is drawn busy only when a list waits for it.
+  - a stuck script is drawn busy once events or a list have waited for it past the limit.
 
 ## Where the interface runs ahead of the app (worker model)
 
@@ -323,4 +352,5 @@ some of them and another step for the rest fails the check.
   the window looked stuck still lands. The compositor's busy state drops input on our OS. In
   the framework, dropping it needs the renderer to tell when an event was received; it gives
   no timestamps today.
-- **The worker model's busy state** covers only lists that wait for rows (above).
+- **The worker model's busy state** covers lists that wait for rows, events the app has not
+  reached, and a worker that has ended (above); a worker that has ended is not started again.

@@ -23,6 +23,7 @@ Dark mode is not an inversion. Lines and text keep their opacity steps in white;
 | `surface-1` | `#ffffff` | `#121212` (Oklch 18% grey) | Main content; tooltips in light; dialogs in light; the drop target's veil (at 85%) |
 | `surface-2` | `#fafafa` | `#262626` | Text fields; dialogs and tooltips in dark |
 | `surface-3` | `#f5f5f5` | `#2b2b2b` | Wells cut into a surface (code blocks, inset cards) |
+| `chrome` | `#ececec` | `#262626` | The unified window's toolbar and sidebar, round its content card (surface-1); stands in for the translucent gray material the reference app has there |
 | `frosted-1` | white at 80% | `#121212` at 80% | Bars that content scrolls under (toolbars, tab bars, headers) |
 | `frosted-2` | white at 80% | `#262626` at 80% | Popups (menus, selects) |
 
@@ -150,6 +151,7 @@ The spacing unit is 4 px (Tailwind's), used in quarter steps: 1, 2, 3, 4, 5, 6, 
 | `rounded-3xl` | 16 | (defined; unused by the core) |
 | `rounded-4xl` | 20 | Dialogs |
 | `rounded-window` | 18 | A window's corners (the window frame) |
+| `rounded-window-card` | 10 | The unified window layout's content card: the window radius less its 8 inset |
 | `rounded-full` | pill | Switch, rounded buttons and icon buttons |
 
 Nested radii are concentric: a 10 px row inset 4 px inside a 12 px popup, roughly.

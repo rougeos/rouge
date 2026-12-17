@@ -104,8 +104,13 @@ def judge(run, cal, target="switch", thumb="switch-thumb"):
     fr = frames(run, target, thumb)
     span = dist(cal["off"], cal["on"])
     steps, past, jumps = [], [], []
+    # Two frames drawn are at least a frame period apart in the motion they show, even when the
+    # first was recorded late and the next promptly (their records then sit closer than that):
+    # the gap a step is allowed for is at least the run's usual one.
+    gaps = sorted(b[0] - a[0] for a, b in zip(fr, fr[1:]))
+    period = gaps[len(gaps) // 2] if gaps else 0
     for a, b in zip(fr, fr[1:]):
-        gap = b[0] - a[0]
+        gap = max(b[0] - a[0], period)
         fade = 1.5 * cal["fade_per_ms"] * gap + 4
         allowed = fade + (cal["rung"] if a[4] != b[4] else 0)
         step = dist(a[1], b[1])

@@ -12,6 +12,18 @@ import RefreshRuntime from "react-refresh/runtime";
 const out = (o) => writeSync(2, JSON.stringify(o) + "\n");
 for (const k of ["log", "info", "warn", "error", "debug"]) console[k] = (...a) => writeSync(2, a.map((x) => (typeof x === "string" ? x : x instanceof Error ? x.stack : JSON.stringify(x))).join(" ") + "\n");
 
+// Dev mode keeps the app running through an error nothing caught (a throw in a timer, a promise
+// nobody awaited), as a browser page does: the error goes to the log as {"event":"app-error"}
+// and the window goes on answering. Without this, one such error in an entry or a component
+// being edited ends the app's thread while its window stays open (T062). A built app ends on
+// one instead, and its window shows it (docs/threads.md, "Busy state"). Once the renderer is
+// loaded it writes these lines itself (packages/react/src/reconciler.ts).
+const appError = (origin) => (e) => {
+  if (!globalThis.__kitReportsAppErrors || origin === "unhandledRejection") out({ event: "app-error", origin, error: String(e?.stack ?? e) });
+};
+process.on("uncaughtException", appError("uncaughtException"));
+process.on("unhandledRejection", appError("unhandledRejection"));
+
 RefreshRuntime.injectIntoGlobalHook(globalThis);
 globalThis.__RefreshRuntime = RefreshRuntime;
 
@@ -35,6 +47,7 @@ const extraPlugins = workerData.plugins ? await (await import(workerData.plugins
 
 let pendingSave = null;
 const savedFiles = new Set();
+const STALE_SAVE_MS = 60000;
 let timer = null;
 let runner;
 let kit = null; // the renderer module the app runs on (loaded with the app)
@@ -46,6 +59,12 @@ function armSaveTiming() {
   const save = pendingSave;
   if (!save || !kit) return;
   pendingSave = null;
+  // A save this long before any update did not cause it: an update that came of it would have
+  // come within seconds (a stylesheet that recompiles every module takes about 15 s).
+  if (Date.now() - save.t > STALE_SAVE_MS) {
+    savedFiles.clear();
+    return;
+  }
   // A save that changes nothing on screen (an entry the canvas does not show) commits nothing:
   // it is reported as such rather than timed against some later, unrelated commit.
   const commits = kit.stats.commits;
@@ -117,14 +136,22 @@ const server = await createServer({
 });
 for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
 // A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
-const saved = (file) => {
+// Only saves that can update the app are timed: a module the app has loaded, a stylesheet (the
+// style compiler reads them), or a new file the host picks up itself (`bubble`: the canvas's
+// entry files). Any other file under the root (a test, a script, a document) changes nothing on
+// screen; timing it once made the next, unrelated update report it, minutes late (T062).
+const graph = () => server.environments.ssr.moduleGraph;
+const canUpdate = (file, added) =>
+  (graph().getModulesByFile(file)?.size ?? 0) > 0 || file.endsWith(".css") || (added && !!bubble?.test(file));
+const saved = (file, added = false) => {
+  if (!canUpdate(file, added)) return;
   try {
     pendingSave = { file: file.replace(root + "/", ""), mtime: statSync(file).mtimeMs, t: Date.now() };
     savedFiles.add(pendingSave.file);
   } catch {}
 };
-server.watcher.on("change", saved);
-server.watcher.on("add", saved);
+server.watcher.on("change", (f) => saved(f));
+server.watcher.on("add", (f) => saved(f, true));
 runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: false } });
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 // Loaded first: an entry module may not finish loading while the app runs (the canvas's does
