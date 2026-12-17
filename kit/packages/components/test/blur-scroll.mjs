@@ -28,10 +28,10 @@ try {
   const means = [];
   for (const y of [0, 20, 40, 300, 600, -1, 0]) {
     await c.knobs({ scroll: y });
-    const live = await c.shot("case-scroll", { pad: 0, out: join(out, `live-${y}.png`) });
+    const live = await c.shot("#case-scroll", { pad: 0, out: join(out, `live-${y}.png`) });
     await c.stage({ appearance: "dark" });
     await c.stage({ appearance: "light" });
-    const whole = await c.shot("case-scroll", { pad: 0, out: join(out, `whole-${y}.png`) });
+    const whole = await c.shot("#case-scroll", { pad: 0, out: join(out, `whole-${y}.png`) });
     const a = readPng(live.path), b = readPng(whole.path);
     let worst = 0, sum = [0, 0, 0], n = 0;
     for (let py = 0; py < Math.min(a.h, 60); py++) for (let px = 0; px < a.w; px++) {
