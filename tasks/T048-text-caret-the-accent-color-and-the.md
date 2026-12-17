@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:50Z
+updated: 2026-12-17T22:19Z
 parent: T030
 ---
 
@@ -36,3 +36,5 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - 2026-12-17T21:48Z checked: Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
 - 2026-12-17T21:49Z coordinator: the caret patch reviewed (opt-in, the default path unchanged; both callers pass the baseline; a blank line takes the base font's baseline) and pushed to the fork's patched branch as fe37b7e24 (tag pin-2026-12-17e), one commit on the current pin. The agent moves the pin on kit/t048 and reads the run; the coordinator lands it and rebuilds the canvas.
 - 2026-12-17T21:50Z Pin moved on kit/t048 to fe37b7e24 (tag pin-2026-12-17e): Cargo.toml's eight lines and only the revision in Cargo.lock (cargo update -p rune also re-resolved unrelated windows-sys entries, so the lock was edited by revision alone; cargo metadata --locked accepts it). Patch note gains 'In the pin since'. Pushed kit/t048 (head 6678d63); workflow run 50166039982 running.
+- 2026-12-17T22:19Z Workflow run 50166039982 on kit/t048 (6678d63) passed: build, unit, behaviour, pictures, conformance on arm64 and x86_64. In CI's behaviour log every caret-height, caret-rows, caret-width and caret.* check passes (regular field 13.01 above / 3.01 below at scale 1). Behaviour took 15m03s, the same as main's latest run (14m27s): the 7 minutes in docs/ci.md is out of date. Ready for the coordinator to land.
+- 2026-12-17T22:19Z coordinator: the agent's run 50166039982 green on both architectures. Stacked on the text area fix (T077) as kit/land21 for one run on the combined tree (both change the backend's view and paint code; they merged without conflict), to land both with one restart of the canvas.
