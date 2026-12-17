@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:36Z
+updated: 2026-12-17T01:52Z
 parent: T010
 ---
 
@@ -36,3 +36,4 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - 2026-12-17T01:36Z checked: New Task creates a file through the tool; the new task appears from the folder watch, selected.
 - 2026-12-17T01:36Z checked: An open question (no options) is answered in writing from the inbox.
 - 2026-12-17T01:36Z checked: Checks on drawn frames for each; canvas entries.
+- 2026-12-17T01:52Z coordinator: ad1a5b5 and 04ad716 checked on Linux (type check, unit tests, 90 behaviour checks, 8 entries' pictures in light and dark, two looked at) and landed on main (46ec959, 451a41e); the app restarted on the owner's Mac from main, log clean, its own picture looked at (Inbox 2, New Task in the toolbar, area names). Open until the three follow-ups land (no goal for an unassigned task, plain write errors, the store test's hang)
