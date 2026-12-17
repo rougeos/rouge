@@ -5,7 +5,7 @@ status: in-progress
 owner: materials agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:25Z
+updated: 2026-12-17T23:43Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The owner (2026-12-16): "we will need some realtime blurring." Raised by the uni
 - 2026-12-17T23:06Z Renderer gap assessed: the CPU painter already paints a quarter-turned layer through a buffer of its own (raster/turn.rs); a layer's own blur and a backdrop blur's backdrop root use the same path upright, and the buffer is blurred with the backdrop blur's pyramid (backdrop.rs). Patch written, about 100 lines in 4 files, no new dependency, GPU path untouched: kit/patches/rune/proposed/cpu-layer-blur.patch (on bb1be3717, applies to main's pin fe37b7e2 too). Being proved on the remote machine (run 20261217-230649-38f5). Branch merged with main (pin fe37b7e2); blur checks print KNOWN for the two CPU gaps until the patch lands. Remote runs use the remote tool from branch kit/t078 (not on main yet).
 - 2026-12-17T23:21Z Coordinator: Parts 1 and 2 reported. The proposed CPU-painter patch (a layer's own blur, and a backdrop blur inside a layer drawn as one layer) was read and is carried on our fork: commit e969bf634 on patched, tag pin-2026-12-17g. The agent now stacks the branch on the combined landing, moves the pin, removes the KNOWN marks and reads the run and its pictures; then the owner gets the Materials entries and the frost candidates to choose from.
 - 2026-12-17T23:25Z Merged origin/kit/land25; renderer pin moved to e969bf634 (pin-2026-12-17g, the CPU blur patch carried by the coordinator): nine lines in Cargo.toml, lock revisions in place; patch note in kit/patches/rune/README.md; KNOWN marks removed from blur.mjs. Remote run 20261217-232132-fdb8: all blur checks PASS at both scales and appearances (10 entries).
+- 2026-12-17T23:43Z CI run 50182212392 at the new pin: pictures green on both architectures; only the blur-test entries' pictures changed (element blur and the layer case now blurred). conformance failed on first-frame.entries: the frame-cost entry never came to rest (its sliding loop); fixed by a moving knob, off by default, that the bench turns on. Pushed; new run pending.

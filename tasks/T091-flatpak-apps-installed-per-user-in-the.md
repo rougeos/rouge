@@ -1,11 +1,11 @@
 ---
 id: T091
 title: Flatpak apps installed per user, in the user's folder (D167, second piece)
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:06Z
+updated: 2026-12-17T23:42Z
 ---
 
 ## Goal
@@ -19,3 +19,8 @@ Second in the order the owner chose for the OS work (D167). Apps are Flatpaks, i
 - [ ] A signed-in user installs an app from Flathub into their own folder and runs it; nothing is written outside the folder; a second user does not see it; tested in a VM in every build
 - [ ] A graphical app from Flathub draws on the lab desktop under the test compositor
 - [ ] Spec 03 says what was built and what is left
+
+## Log
+
+- 2026-12-17T23:42Z started
+- 2026-12-17T23:42Z Started with the plan only (a read-only agent; no build, no branch yet), while graphics, account storage and the build-time work are still in flight
