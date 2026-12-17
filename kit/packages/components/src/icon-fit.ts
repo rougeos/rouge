@@ -11,12 +11,16 @@
 //           filled shape's edge on a whole pixel), and every other point is moved in proportion
 //           between the two fitted coordinates around it, one axis at a time, as a font's
 //           auto-hinter does. Shapes stretch or shrink by at most half a pixel between stems.
+//   mixed   `fitted` for an outline with a straight stem (a horizontal or vertical run of half a
+//           pixel or more) and for every filled twin; today's drawing for an outline made only of
+//           curves and diagonals (a circle, a star, a check), which the whole-pixel stroke thins
+//           and fitting cannot sharpen (measured on the renderer's pixels: docs/icons-at-1x.md).
 //
 // It also rasterises a drawing the way the renderer does to within a few percent (area coverage,
 // supersampled), so the comparison can show the pixels of a scale-1 drawing on any display.
 import type { Icon as IconData } from "@rouge-kit/icons";
 
-export type FitMode = "today" | "width" | "fitted";
+export type FitMode = "today" | "width" | "fitted" | "mixed";
 
 type Pt = [number, number];
 export interface Subpath { pts: Pt[]; closed: boolean }
@@ -185,6 +189,20 @@ function stems(subs: Subpath[], axis: 0 | 1): number[] {
   return out;
 }
 
+/** Whether a drawing has a horizontal or vertical run of half a pixel or more. */
+function hasStraightStem(subs: Subpath[]): boolean {
+  for (const s of subs) {
+    const n = s.pts.length;
+    for (let k = 0; k + 1 < n || (s.closed && k < n); k++) {
+      const a = s.pts[k], b = s.pts[(k + 1) % n];
+      for (const axis of [0, 1] as const) {
+        if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[1 - axis] - b[1 - axis]) >= 0.5) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** The fitted place of each stem coordinate: a stroke of odd width centred on a half pixel, of
  *  even width on a whole one; a filled edge on a whole pixel. Kept in order, and never merging
  *  two stems that were a pixel or more apart. */
@@ -218,6 +236,10 @@ function warp(keys: [number, number][], v: number): number {
  * outline's width in grid units (the control's: 1.75 in most).
  */
 export function drawing(icon: IconData, px: number, stroke: number, filled: boolean, mode: FitMode): Drawing {
+  if (mode === "mixed") {
+    const fit = (filled && (icon as { f?: string }).f !== undefined) || hasStraightStem(drawing(icon, px, stroke, filled, "today").subpaths);
+    return drawing(icon, px, stroke, filled, fit ? "fitted" : "today");
+  }
   const f = filled ? (icon as { f?: string }).f : undefined;
   const grid = (icon as { v?: number }).v ?? 24;
   const k = px / grid;
