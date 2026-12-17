@@ -2,8 +2,8 @@
 id: T024
 title: Put the localization proposal's choices to the owner
 status: queued
-owner: orchestrator
-area: specs
+owner: kit coordinator
+area: kit
 created: 2026-12-16
 updated: 2026-12-16T22:45Z
 ---

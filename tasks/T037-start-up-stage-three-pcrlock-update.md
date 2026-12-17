@@ -3,7 +3,7 @@ id: T037
 title: Start-up, stage three: pcrlock, update timer, boot loader update, nsresourced
 status: in-progress
 owner: start-up agent
-area: base
+area: os
 created: 2026-12-17
 updated: 2026-12-17T00:48Z
 ---

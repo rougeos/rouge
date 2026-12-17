@@ -2,11 +2,12 @@
 id: T030
 title: Choose: the text caret's color, and whether it fades in
 status: queued
-owner: the owner
-area: design
+owner: kit coordinator
+area: kit
 created: 2026-12-16
 updated: 2026-12-17T01:01Z
 blocked: waiting for the owner's choice
+waiting: the owner
 parent: T023
 ---
 

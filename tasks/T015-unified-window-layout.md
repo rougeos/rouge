@@ -2,10 +2,10 @@
 id: T015
 title: Unified window layout
 status: queued
-owner: components agent
+owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
+updated: 2026-12-17T01:21Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 - [ ] Files and Messages use it; a compare entry beside the divided layout.
 - [ ] The content card's scroll bar clears its corner (needs the insets).
 - [ ] Checked by the orchestrator and on `main`.
+
+## Log
+
+- 2026-12-17T01:21Z assigned: motion agent

@@ -3,7 +3,7 @@ id: T021
 title: Choose: menu row height, 28 or 24 pt
 status: done
 owner: orchestrator
-area: design
+area: kit
 created: 2026-12-16
 updated: 2026-12-17T01:08Z
 ---

@@ -2,11 +2,12 @@
 id: T035
 title: Choose: the control scale, 20 / 24 / 28
 status: queued
-owner: the owner
-area: design
+owner: kit coordinator
+area: kit
 created: 2026-12-16
 updated: 2026-12-17T01:01Z
 blocked: waiting for the owner's choice
+waiting: the owner
 parent: T023
 ---
 

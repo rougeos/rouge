@@ -2,11 +2,12 @@
 id: T020
 title: Choose: which scrolling on macOS (A, B or C)
 status: queued
-owner: the owner
-area: design
+owner: kit coordinator
+area: kit
 created: 2026-12-16
 updated: 2026-12-16T22:45Z
 blocked: waiting for the owner's choice
+waiting: the owner
 ---
 
 ## Goal

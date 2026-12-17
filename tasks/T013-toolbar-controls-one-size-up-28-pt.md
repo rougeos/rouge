@@ -2,10 +2,10 @@
 id: T013
 title: Toolbar controls one size up (28 pt)
 status: queued
-owner: components agent
+owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T22:45Z
+updated: 2026-12-17T01:21Z
 ---
 
 ## Goal
@@ -15,3 +15,7 @@ The owner: "Let's try one size up for the controls in the toolbar, so that they'
 ## Done when
 
 - [ ] Checked by the orchestrator and on `main`.
+
+## Log
+
+- 2026-12-17T01:21Z assigned: motion agent

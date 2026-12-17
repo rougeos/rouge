@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:05Z
+updated: 2026-12-17T01:20Z
 parent: T010
 ---
 
@@ -24,3 +24,5 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 ## Log
 
 - 2026-12-17T01:05Z started
+- 2026-12-17T01:09Z commit 3e0f001: areas.md is not a task; waiting by the tool's rule (waiting field or the old form); checks and fixture follow the new answer; typecheck, 24 unit tests, behaviour suite (0 failures) and snapshots of 4 entries pass. To land with fda27a9
+- 2026-12-17T01:20Z item 1 built: sidebar (Inbox, All Tasks, Areas from areas.md with open counts), inbox oldest question first, waiting mark in the status groups; unit tests 27 pass; running the behaviour checks

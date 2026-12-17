@@ -2,8 +2,8 @@
 id: T023
 title: Other open design choices (Q87 to Q94)
 status: queued
-owner: the owner
-area: design
+owner: kit coordinator
+area: kit
 created: 2026-12-16
 updated: 2026-12-16T23:33Z
 ---

@@ -3,7 +3,7 @@ id: T034
 title: Choose: fit icons to whole pixels on a 1x display
 status: done
 owner: orchestrator
-area: design
+area: kit
 created: 2026-12-16
 updated: 2026-12-17T01:08Z
 parent: T023
