@@ -60,6 +60,8 @@ try {
   await attempt("health", async () => {
     const h = await c.health();
     check("health.ok", h.ok && h.failed.length === 0 && h.entries >= 19 && h.files >= 3, h);
+    // The test session turns accessibility on (tests/lib/session.sh), so the window's tree is read.
+    check("health.assistive", h.assistive === true, { assistive: h.assistive });
     const BAD = join(SCRATCH, "missing.canvas.tsx");
     writeFileSync(BAD, `import { nothing } from "@rouge-kit/no-such-package";\nimport { entry } from "@rouge-kit/canvas";\nexport const Missing = entry("Missing", () => <view>{String(nothing)}</view>, { group: "Control" });\n`);
     let bad;
