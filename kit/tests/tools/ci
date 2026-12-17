@@ -4,7 +4,8 @@
     kit/tests/tools/ci status [BRANCH]          the newest run: queued, running, passed or failed,
                                                 each job's result, and the FAIL lines of failed jobs
     kit/tests/tools/ci wait [BRANCH]            waits for that run to end; exits 1 if it failed
-    kit/tests/tools/ci pictures [BRANCH] DIR    downloads its pictures (arm64) to build/DIR
+    kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
+                                                run to build/DIR
 
 BRANCH defaults to the current branch. Polls no faster than every 30 seconds (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run (kit/docs/ci.md).
@@ -30,8 +31,9 @@ def branch_of(args):
     return subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
 
 
-def newest(branch):
-    runs = json.loads(gh("run", "list", "--workflow", WORKFLOW, "--branch", branch, "--limit", "1",
+def newest(branch, completed=False):
+    extra = ["--status", "completed"] if completed else []
+    runs = json.loads(gh("run", "list", "--workflow", WORKFLOW, "--branch", branch, "--limit", "1", *extra,
                          "--json", "databaseId,status,conclusion,headSha,createdAt,url,event"))
     if not runs:
         sys.exit(f"ci: no {WORKFLOW} run for branch {branch}")
@@ -108,7 +110,7 @@ def main():
         dest = os.path.join(ROOT, "build", d.removeprefix("build/"))
         if not os.path.realpath(dest).startswith(os.path.realpath(os.path.join(ROOT, "build")) + os.sep):
             sys.exit("ci: DIR must be inside the project's build/ folder")
-        run = newest(br)
+        run = newest(br, completed=True)
         os.makedirs(dest, exist_ok=True)
         gh("run", "download", str(run["databaseId"]), "--name", "kit-pictures-ARM64", "--dir", dest)
         print(f"pictures of run {run['databaseId']} ({run['headSha'][:10]}) in {dest}")
