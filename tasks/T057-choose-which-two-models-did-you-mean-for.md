@@ -1,13 +1,11 @@
 ---
 id: T057
 title: Choose: which two models did you mean for dictation?
-status: queued
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T02:16Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-17T02:24Z
 ---
 
 ## Goal
@@ -23,6 +21,16 @@ For dictation, are the two candidate models Cohere's open speech-recognition mod
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T02:20Z option 2: No (say which in a comment or to the coordinator); Let's do Cohere at first.
+
 ## Log
 
 - 2026-12-17T02:16Z asked: For dictation, are the two candidate models Cohere's open speech-recognition model and Nvidia's Parakeet? (1: Yes, those two; 2: No (say which in a comment or to the coordinator))
+- 2026-12-17T02:20Z answered: option 2 (No (say which in a comment or to the coordinator)); Let's do Cohere at first.
+- 2026-12-17T02:24Z done
+
+## Result
+
+Dictation starts with Cohere's model alone ('Let's do Cohere at first'). Recorded as a refinement of decision D146 and in tracker Q145; the exact model and version are named when the evaluation starts.

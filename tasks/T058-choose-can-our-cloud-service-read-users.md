@@ -1,13 +1,11 @@
 ---
 id: T058
 title: Choose: can our cloud service read users' data?
-status: queued
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T02:16Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-17T02:24Z
 ---
 
 ## Goal
@@ -24,6 +22,16 @@ Can our cloud service read the data users sync, or does it hold only data it can
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T02:20Z option 3: Per kind of data: decide when the design is proposed
+
 ## Log
 
 - 2026-12-17T02:16Z asked: Can our cloud service read the data users sync, or does it hold only data it cannot decrypt? (1: Only data it cannot decrypt (keys stay on the user's machines); 2: It can read the data; 3: Per kind of data: decide when the design is proposed)
+- 2026-12-17T02:20Z answered: option 3 (Per kind of data: decide when the design is proposed)
+- 2026-12-17T02:24Z done
+
+## Result
+
+Decided when the design is proposed, per kind of data. Noted in tracker Q148: the cloud proposal lists each kind of data and proposes for each whether the service can read it.

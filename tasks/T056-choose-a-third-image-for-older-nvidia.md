@@ -1,13 +1,11 @@
 ---
 id: T056
 title: Choose: a third image for older Nvidia cards?
-status: queued
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T02:16Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-17T02:24Z
 ---
 
 ## Goal
@@ -23,6 +21,16 @@ Do we build a third PC image for older Nvidia cards (GTX 900 and 1000 series)?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T02:20Z option 1: Not for now; revisit if users ask
+
 ## Log
 
 - 2026-12-17T02:16Z asked: Do we build a third PC image for older Nvidia cards (GTX 900 and 1000 series)? (1: Not for now; revisit if users ask; 2: Yes, plan it with the Nvidia product image)
+- 2026-12-17T02:20Z answered: option 1 (Not for now; revisit if users ask)
+- 2026-12-17T02:24Z done
+
+## Result
+
+No third image for now; older Nvidia cards run on the open-source driver. Recorded as decision D160.
