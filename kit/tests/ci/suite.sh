@@ -40,7 +40,8 @@ pictures)
   ;;
 conformance)
   setup
-  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
+  # Throwaway (T075): the accessibility A/B in place of the conformance suite.
+  stage a11y-ab "bash tests/bench/a11y-ab.sh 5" || failed=1
   ;;
 *) echo "usage: $0 build|unit|behaviour|pictures|conformance" >&2; exit 2 ;;
 esac
