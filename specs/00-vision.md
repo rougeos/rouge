@@ -43,6 +43,7 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
 - **Payments.** Payment services for apps, so that an app can charge without asking the user for payment details, as the App Store does, and without a 30% cut (D153).
 - **Languages.** Localization across many languages (D154).
+- **Continuous testing by agents.** In the longer-term plan: agents that stress-test the desktop environment all the time and open a bug report when something does not behave as expected (D163).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions

@@ -1,11 +1,11 @@
 ---
 id: T019
 title: Fit our glide to real macOS momentum
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:26Z
+updated: 2026-12-17T06:15Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Our glide was fitted to synthetic momentum; the owner made a trackpad recording 
 
 ## Done when
 
-- [ ] The system's curve from the recording, with the tail from the ten runs that reached rest.
-- [ ] The fit as a candidate in the compare entry, with fixtures and a replay check.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] The system's curve from the recording, with the tail from the ten runs that reached rest.
+- [x] The fit as a candidate in the compare entry, with fixtures and a replay check.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -35,3 +35,11 @@ Our glide was fitted to synthetic momentum; the owner made a trackpad recording 
 - 2026-12-17T00:49Z Correction to the previous entry: the Linux copy kept the Mac's file times, so cargo could take an older renderer build as current; the before/after comparison is being rerun with files copied by content and new times.
 - 2026-12-17T01:23Z Rerun with files copied by content: commit 1 (778f6d605) and commit 2 (951431a77) both leave the 96 headless traces of the existing presets byte-identical; scroll-replay and scroll-bar pass with the same end values. Kit 8368db6: MacList, mode mac-list, list D, mac-list check (25 checks pass headless and drawn on Linux), scrolling.md with the launch confidence and the Linux-input open question. Finished; waiting for review.
 - 2026-12-17T01:26Z agent delivered: renderer 778f6d605 (the glide through helpers, neutral: 96 traces byte-identical) and 951431a77 (cubic glide, average launch, viewport-length stretch, preset), kit 8368db6 (core MacList, list D in the compare entry, the mac-list check with 15 of the owner's recorded flicks). Coordinator: both renderer commits read and pushed to the fork on top of the row fix, as c10f12dca and 6e3aa6d15 (tag pin-2026-12-16j); the kit commit is queued behind the tree in check
+- 2026-12-17T06:15Z checked: The system's curve from the recording, with the tail from the ten runs that reached rest.
+- 2026-12-17T06:15Z checked: The fit as a candidate in the compare entry, with fixtures and a replay check.
+- 2026-12-17T06:15Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T06:15Z done
+
+## Result
+
+On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log). Checked by the coordinator on Linux on the landed tree: npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches; conformance still running at the time of writing. The fit is list D of "Scrolling: compare" (as a native Mac list: cubic glide, stretch and return as measured), a candidate and not the default; the choice is the owner's (T020).

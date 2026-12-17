@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Which integrity test runs in which CI job, and the merge of their results.
+
+integrity.yml runs the tests of os/tests/integrity.py as parallel jobs, one
+per group below, then one verdict job. Every test in integrity.TESTS must be
+in exactly one group: a test in no group would never run, so `plan` refuses
+it (and integrity.py runs the groups' tests, in this order, when run alone).
+Adding a test is one entry in GROUPS (and in NEEDS if it needs a disk that
+not every job makes).
+
+    integrity_groups.py plan [--only T1,T2]
+        Print the job matrix (JSON) for the tests asked for (all by default).
+    integrity_groups.py merge --out DIR [--only T1,T2] GROUPDIR...
+        Merge the groups' results into DIR/results.json and DIR/results.md;
+        exit non-zero if a test asked for was run by no group or by two, or
+        if any result is not pass or recorded.
+
+Group times measured on base runs of 2026-12-17 (seconds of tests; each job
+also spends about 10 minutes preparing the runner, sealing and installing).
+Keep the longest group's tests well under 20 minutes.
+"""
+import argparse
+import json
+import os
+import sys
+
+# Run order within a group matters: B0 records the baseline that E1 and T10
+# compare with, so B0 comes first in its group, before them.
+GROUPS = {
+    "boot": ["B0", "S1", "E1", "T10", "P0", "PN", "U1"],    # plus product, rouge-nvidia and image B disks
+    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # about 1000 s
+    "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2", "SL3"],  # plus the sealing determinism check
+    "graphics": ["G1"],                                      # anvil and the test clients on a virtual screen; records G1 and G2
+}
+
+# What a test needs beyond the sealed, installed TEST disk; the job makes it
+# only when a test of its group needs it.
+NEEDS = {"P0": "product", "PN": "nvidia", "U1": "imageb"}
+
+# The group whose job also does the once-per-run checks (sealing twice for
+# determinism, lint of the sealed image, the disk layout); if it is not asked
+# for, the first group that is.
+ONCE = "tamper-2"
+
+
+def order():
+    return [t for ts in GROUPS.values() for t in ts]
+
+
+def check(tests):
+    """Every test in exactly one group, and no group names an unknown test."""
+    seen = order()
+    errors = [f"{t} is in {seen.count(t)} groups" for t in sorted(set(seen)) if seen.count(t) > 1]
+    errors += [f"{t} is in TESTS but in no group, so it would never run" for t in tests if t not in seen]
+    errors += [f"{t} is in a group but not in TESTS" for t in seen if t not in tests]
+    return errors
+
+
+def selected(only):
+    if not only:
+        return order()
+    asked = [t.strip() for t in only.split(",") if t.strip()]
+    unknown = [t for t in asked if t not in order()]
+    if unknown:
+        sys.exit(f"unknown test IDs: {', '.join(unknown)}")
+    return [t for t in order() if t in asked]
+
+
+def plan(only):
+    from integrity import TESTS
+    errors = check(list(TESTS))
+    if errors:
+        sys.exit("integrity groups: " + "; ".join(errors))
+    want = selected(only)
+    if not want:
+        sys.exit("no test selected")
+    include = []
+    for g, ts in GROUPS.items():
+        ts = [t for t in ts if t in want]
+        if ts:
+            include.append({"group": g, "tests": ",".join(ts),
+                            "needs": " ".join(sorted({NEEDS[t] for t in ts if t in NEEDS})), "once": False})
+    once = next((i for i in include if i["group"] == ONCE), include[0])
+    once["once"] = True
+    return {"include": include}
+
+
+def merge(out, only, dirs):
+    want = selected(only)
+    runs = {}      # test -> [(group dir, seconds, number of results)]
+    results = []
+    for d in dirs:
+        rdir = os.path.join(d, "results")
+        tf = os.path.join(rdir, "tests.json")
+        if os.path.exists(tf):
+            for t in json.load(open(tf)):
+                runs.setdefault(t["test"], []).append((os.path.basename(d), t["seconds"], t["results"]))
+        rf = os.path.join(rdir, "results.json")
+        if os.path.exists(rf):
+            results += json.load(open(rf))
+    problems = []
+    for t in want:
+        n = len(runs.get(t, []))
+        if n != 1:
+            problems.append(f"{t} was run by {n} jobs (must be exactly one)")
+    for t in runs:
+        if t not in want:
+            problems.append(f"{t} was run but not asked for")
+    rank = {t: i for i, t in enumerate(order())}
+    results.sort(key=lambda r: rank.get(r.get("test"), len(rank)))  # stable: keeps each test's own order
+    # As integrity.py does within one job: a tamper test passes when the
+    # system refuses to run, which means nothing if the untouched disk (B0)
+    # does not run either. B0 may be in another job than the tamper tests.
+    base = [r for r in results if r["id"] == "B0"]
+    if base and base[0]["result"] != "pass":
+        for r in results:
+            if r["id"].startswith("T") and r["result"] == "pass":
+                r["result"] = "inconclusive"
+                r["evidence"] = "B0 (the untouched disk) did not pass, so a refusal proves nothing.\n" + r["evidence"]
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "results.json"), "w") as f:
+        json.dump(results, f, indent=2)
+    with open(os.path.join(out, "results.md"), "w") as f:
+        f.write("| Test | Result | What | Pass criterion |\n| --- | --- | --- | --- |\n")
+        for r in results:
+            f.write(f"| {r['id']} | **{r['result']}** | {r['title']} | {r['criterion']} |\n")
+        f.write("\n### Time per test\n\n| Test | Job | Seconds | Results |\n| --- | --- | --- | --- |\n")
+        for t in want:
+            for g, s, n in runs.get(t, []) or [("none", "-", "-")]:
+                f.write(f"| {t} | {g} | {s} | {n} |\n")
+        if problems:
+            f.write("\n### Problems\n\n" + "".join(f"- {p}\n" for p in problems))
+        for r in results:
+            f.write(f"\n### {r['id']}: {r['title']} ({r['result']})\n\n```\n{r['evidence']}\n```\n")
+    bad = [r for r in results if r["result"] not in ("pass", "recorded")]
+    for p in problems:
+        print(p)
+    print(f"{len(results)} results from {len(dirs)} jobs, {len(bad)} failed, errored or inconclusive, {len(problems)} problems")
+    return 1 if bad or problems else 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("command", choices=["plan", "merge"])
+    ap.add_argument("--only", default="")
+    ap.add_argument("--out")
+    ap.add_argument("dirs", nargs="*")
+    a = ap.parse_intermixed_args()
+    if a.command == "plan":
+        print(json.dumps(plan(a.only)))
+        return 0
+    if not a.out:
+        sys.exit("merge needs --out")
+    return merge(a.out, a.only, a.dirs)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

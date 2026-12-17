@@ -8,7 +8,7 @@ compares what happens with a pass criterion written before the test.
 
     os/tests/integrity.py --disk A.raw --keys KEYDIR --dump rootfs.dump.zst \
         --uki-cmdline FILE --tools TOOLS_DIR --out OUTDIR [--image-b OCI_DIR]
-        [--only T1,T2] [--product-disk P.raw]
+        [--only T1,T2] [--product-disk P.raw] [--product-nvidia-disk N.raw]
 
 KEYDIR holds the throwaway test keys (os/tools/test-keys): their
 certificates are enrolled in the firmware; a second, attacker key is made
@@ -31,9 +31,12 @@ import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
+from integrity_groups import GROUPS  # noqa: E402  (which CI job runs which test; also the run order)
 
 A = None  # parsed arguments
 RESULTS = []
+CURRENT = None  # the test running now (a key of TESTS)
+TIMES = []      # one entry per test run: its key, seconds and number of results
 KERNEL_UP = r"Linux version \d"
 LOGIN = r"\(automatic login\)"
 
@@ -184,7 +187,7 @@ def esp_ukis(esp):
 def record(tid, title, criterion, passed, evidence, **extra):
     r = {"id": tid, "title": title, "criterion": criterion,
          "result": "pass" if passed is True else ("fail" if passed is False else str(passed)),
-         "evidence": evidence}
+         "evidence": evidence, "test": CURRENT}
     r.update(extra)
     RESULTS.append(r)
     print(f"== {tid}: {r['result'].upper()} - {title}\n{evidence}\n", flush=True)
@@ -194,6 +197,8 @@ def record(tid, title, criterion, passed, evidence, **extra):
 def write_results():
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=2)
+    with open(os.path.join(A.out, "tests.json"), "w") as f:
+        json.dump(TIMES, f, indent=2)
     with open(os.path.join(A.out, "results.md"), "w") as f:
         f.write("| Test | Result | What | Pass criterion |\n| --- | --- | --- | --- |\n")
         for r in RESULTS:
@@ -975,6 +980,33 @@ def t_product():
                    f"kernel or login seen: {p}\n{grep(v, r'(?i)Access Denied|Security Violation|failed to load', 4)}\n{tail(v, 8)}")
 
 
+def t_product_nvidia():
+    """PN: rouge-nvidia (D142, spec 28 section 8.7), sealed with the product's
+    keys, boots like the product image on a machine without an Nvidia card,
+    and nothing of Nvidia's loads. It has no shell; the serial console is
+    the evidence (Nvidia's kernel module logs as NVRM or nvidia)."""
+    if not A.product_nvidia_disk:
+        if A.product_nvidia_absent:
+            record("PN", "rouge-nvidia, sealed, Secure Boot on, no Nvidia card", "-", "recorded", A.product_nvidia_absent)
+        return
+    d = overlay("PN", base=A.product_nvidia_disk)
+    pvars = None
+    if A.product_keys:
+        pvars = os.path.join(A.work, "vars-PN.fd")
+        vmtest.enrolled_vars(A.product_keys, pvars)
+    with vm(d, "PN", vars_file=pvars) as v:
+        p, _ = v.wait([r"login:"], 300)
+        text = v.text().replace("\r", "")
+        auto = bool(re.search(r"automatic login", text))
+        nv = [l for l in text.splitlines() if re.search(r"\bNVRM\b|\bnvidia(_drm|_modeset|_uvm|-drm)?:", l)]
+        pretty = re.search(r"Rouge [^\n]*\(development, Nvidia\)", text)
+        record("PN", "rouge-nvidia, sealed, Secure Boot on, no Nvidia card: boots to a login prompt, nothing of Nvidia loads",
+               "A login prompt appears; no automatic login; no line from Nvidia's modules on the console",
+               p is not None and not auto and not nv,
+               f"login prompt: {p is not None}; automatic login: {auto}; os-release seen: {pretty and pretty.group(0)}\n"
+               f"lines from Nvidia's modules: {len(nv)}\n" + "\n".join(nv[:10]) + f"\n{tail(v, 12)}")
+
+
 def t_update():
     """Item 6: install A, update to B, boot B, fall back to A, sibling untouched."""
     if not A.image_b:
@@ -1547,17 +1579,19 @@ def t_sleep_hang_power_cut():
            f"previous boot, last kernel lines:\n{prevk}\nmarker lines in the previous boot's journal: {mk!r}\npstore records after the cut: {pst!r}")
 
 
-TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
+TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut}
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 
 
 def main():
-    global A
+    global A, CURRENT
     ap = argparse.ArgumentParser()
     ap.add_argument("--disk", required=True)
     ap.add_argument("--product-disk")
+    ap.add_argument("--product-nvidia-disk", dest="product_nvidia_disk", help="rouge-nvidia, sealed with the product's keys (D142)")
+    ap.add_argument("--product-nvidia-absent", dest="product_nvidia_absent", help="why there is no rouge-nvidia to test (recorded as PN)")
     ap.add_argument("--keys", required=True)
     ap.add_argument("--product-keys", dest="product_keys", help="the product image's own keys (D107); default: --keys")
     ap.add_argument("--dump", required=True)
@@ -1574,18 +1608,18 @@ def main():
     A.work = tempfile.mkdtemp(prefix="rouge-it-work-", dir="/var/tmp")
     A.enrolled_vars = vmtest.enrolled_vars(A.keys, os.path.join(A.work, "vars-enrolled.fd"))
     sh("modprobe", "nbd", "max_part=8")
-    order = ["B0", "S1", "V1", "P0", "E1", "SL1", "SL2", "SL3", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T10", "U1"]
+    order = [t for ts in GROUPS.values() for t in ts]
     if A.only:
         order = [t for t in order if t in A.only.split(",")]
-    # G1 (graphics, task T069) runs last.
-    if "G1" not in order and (not A.only or "G1" in A.only.split(",")):
-        order.append("G1")
     for t in order:
         t0 = time.time()
+        CURRENT = t
         try:
             TESTS[t]()
         except Exception:
             record(t, f"{t} (harness error)", "-", "error", traceback.format_exc())
+        TIMES.append({"test": t, "seconds": round(time.time() - t0), "results": sum(r["test"] == t for r in RESULTS)})
+        write_results()
         print(f"-- {t} took {time.time() - t0:.0f} s", flush=True)
     shutil.rmtree(A.work, ignore_errors=True)
     # A tamper test passes when the system refuses to run; that means

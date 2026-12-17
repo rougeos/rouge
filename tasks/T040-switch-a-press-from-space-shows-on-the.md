@@ -1,11 +1,11 @@
 ---
 id: T040
 title: Switch: a press from Space shows on the thumb
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:50Z
+updated: 2026-12-17T06:15Z
 parent: T006
 ---
 
@@ -16,7 +16,7 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 ## Done when
 
 - [x] Space held shows the pressed thumb, checked on drawn frames.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -28,3 +28,9 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 - 2026-12-17T05:34Z Third run: the press still did not end. The test's virtual keyboard gives Space a code of its own, so a release matched on the Space code never ended it. Renderer fix: the press ends on the release of the key whose press began it (the held activation key's code) as well as Space's. Commit amended to e99ec3f38; rerunning.
 - 2026-12-17T05:50Z Done on my side. Renderer commit e99ec3f38 on 6e3aa6d15 (unpushed, a clone in the build machine; patch file under build/ in my worktree), type-checked through the addon build; its unit tests not compiled (standing rule). Kit commit 4846079 on bbb080e. Full components behaviour suite against the renderer commit: 297 PASS, 0 FAIL, including switch, checkbox and radios-b space-held-shows-press (Space held draws the pointer's pressed colour, rest after). The same suite reports FIXED for the three T009 known settled cases on this renderer.
 - 2026-12-17T05:50Z checked: Space held shows the pressed thumb, checked on drawn frames.
+- 2026-12-17T06:15Z checked: Checked by the coordinator and on main.
+- 2026-12-17T06:15Z done
+
+## Result
+
+On main since 2026-12-17 (c52d592), in the canvas on the Mac after a rebuild (118 entries, no errors in its log). Checked by the coordinator on Linux on the landed tree: npm ci, addon, type check, cargo tests, npm test, the lock file unchanged, components behaviour 409 PASS and 3 FAIL (the template list's glide cases found the list not gliding, T071), tasks behaviour 90 PASS, every picture, restart, switches; conformance still running at the time of writing. switch, checkbox and radio space-held-shows-press pass: the key's pressed color equals the pointer's, and rest after. Renderer commit 247f801a5 on the fork.

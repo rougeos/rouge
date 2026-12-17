@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:08Z
+updated: 2026-12-17T06:41Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-17T02:28Z Second CI run: all account checks of Part O pass, including the new test that one account cannot list, open, create, rename or write anything in another's folder even after its owner sets every permission open and names the other account in an access list (D158). Disk use check passes: a folder holds its whole space while open and gives back about 900 MB when its user signs out. Stress tests still running.
 - 2026-12-17T02:28Z checked: No account can reach another account's folder (D158), tested
 - 2026-12-17T05:08Z Second CI run (base 49951895643): every check passed except one case of the disk-full stress test. With the disk full, writes again got 'disk full' at the write, sign-outs were clean, nothing was lost, three metadata-full rounds passed, no kernel errors, and the recovery key opened every folder. The failing case (two users, one signs out, the other should get its space) failed because the test filled the disk past the system reserve, so the service rightly took space back from both folders and had nothing to hand on. The test is fixed to fill only down to the reserve; third run started.
+- 2026-12-17T06:41Z Third CI run (base 49981222720): every job passed except the account stress test's disk-full part, which ended in a test error, not a product failure. In it, all checks held: 'disk full' at the write, clean sign-outs, nothing lost, the second user got 256 MB back after the first signed out, three metadata-full rounds clean, recovery key opened every folder. The error: the test fills the disk, and the service, seeing the disk below its reserve, gave back about 1.1 GB from the open folders' unused space, so the test's own 'is the disk really full' check failed. The test now keeps filling until the disk stays full. Fourth run started.

@@ -3,7 +3,14 @@
 # keys enrolled, and run the integrity tests (os/tests/integrity.py, spec 21
 # section 9.1) and the update test. x86_64 only, under KVM.
 #
-# The private keys exist only in this job's temporary directory and are
+# The tests run as parallel jobs, one per group of os/tests/integrity_groups.py
+# (the one table that says which test runs where; a test in no group fails
+# the plan job). Each job seals and installs what its tests need, with keys
+# of its own. A last job, verdict, merges the groups' results into one
+# report, report-integrity-x86_64, and fails if any test did not pass, was
+# run by no job or by two, or if any job failed.
+#
+# The private keys exist only in each job's temporary directory and are
 # deleted at the end; nothing signed with them is trusted anywhere else.
 name: integrity
 
@@ -15,6 +22,8 @@ on:
       run-id: {type: string, required: true}
       kernel: {type: string, required: false, default: fdsdk}
       only: {type: string, required: false, default: ''}
+      # The base run built rouge-nvidia (D142): its artifact must be there.
+      nvidia-image: {type: boolean, required: false, default: false}
   workflow_dispatch:
     inputs:
       run-id:
@@ -44,10 +53,32 @@ defaults:
     shell: bash
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Groups
+      id: plan
+      run: |
+        m=$(python3 os/tests/integrity_groups.py plan --only "$ONLY")
+        echo "$m" | python3 -m json.tool
+        echo "matrix=$m" >> "$GITHUB_OUTPUT"
+
   integrity:
-    name: integrity (x86_64)
+    needs: plan
+    name: integrity ${{ matrix.group }} (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TESTS: ${{ matrix.tests }}
+      NEEDS: ${{ matrix.needs }}
+      ONCE: ${{ matrix.once }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -69,9 +100,21 @@ jobs:
         "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
         echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
         mkdir -p out
+        echo "group=${{ matrix.group }} tests=$TESTS needs=${NEEDS:-none} once=$ONCE" | tee out/group.txt
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: image-x86_64
+        path: in
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ github.token }}
+    # rouge-nvidia (D142), for the group whose tests need it (PN): built with
+    # our kernel only. Required when base.yml says its run built it; an
+    # earlier base run, rerun by hand, may have none.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.kernel == 'rouge' && contains(format(' {0} ', matrix.needs), ' nvidia ')
+      continue-on-error: ${{ !inputs.nvidia-image }}
+      with:
+        name: image-nvidia-x86_64
         path: in
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
@@ -80,60 +123,109 @@ jobs:
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
         # The product image gets its own keys (decision D107: a debug or test
         # build's key is never trusted by product machines), throwaway too.
-        { echo "product image:"; os/tools/test-keys "$RUNNER_TEMP/keys-product"; } | tee -a out/test-key-fingerprints.txt
-        mkdir -p out/product-certs && cp "$RUNNER_TEMP"/keys-product/*.crt out/product-certs/
+        if [[ " $NEEDS " == *" product "* || " $NEEDS " == *" nvidia "* ]]; then
+          { echo "product image:"; os/tools/test-keys "$RUNNER_TEMP/keys-product"; } | tee -a out/test-key-fingerprints.txt
+          mkdir -p out/product-certs && cp "$RUNNER_TEMP"/keys-product/*.crt out/product-certs/
+        fi
         cp "$RUNNER_TEMP"/keys/*.crt out/
     - name: Load images and tools
       run: |
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        for v in rouge rouge-test; do
+        images=(rouge-test); [[ " $NEEDS " == *" product "* ]] && images+=(rouge)
+        for v in "${images[@]}"; do
           zstd -d --rm in/$v-x86_64.oci.tar.zst
           id=$(sudo podman load -i in/$v-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
           sudo podman tag "$id" localhost/$v:unsigned
           rm in/$v-x86_64.oci.tar
         done
+        if [[ " $NEEDS " == *" nvidia "* ]] && [ -f in/rouge-nvidia-x86_64.oci.tar.zst ]; then
+          echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"
+          zstd -d --rm in/rouge-nvidia-x86_64.oci.tar.zst
+          id=$(sudo podman load -i in/rouge-nvidia-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
+          sudo podman tag "$id" localhost/rouge-nvidia:unsigned
+          rm in/rouge-nvidia-x86_64.oci.tar
+        fi
+        rm -f in/*.zst
     - name: Seal (sign) the images
       run: |
         t0=$(date +%s)
         sudo SEAL_OUT=out/seal-test os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test.log
         echo "seal_seconds=$(( $(date +%s) - t0 ))" | tee out/timing.txt
-        sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys-product" 2>&1 | tee out/seal-product.log
-        # The same image sealed again with the same keys must give the same
-        # digest and the same signed files (spec 21 section 6.4).
-        sudo SEAL_OUT=out/seal-test-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-again "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test-again.log
-        sudo podman rmi localhost/rouge-test:sealed-again >/dev/null
-        if diff out/seal-test/seal-summary.txt out/seal-test-again/seal-summary.txt; then
-          echo "sealing is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
-        else
-          echo "sealing twice with the same keys gave DIFFERENT results" | tee out/seal-determinism.txt
+        if [[ " $NEEDS " == *" product "* ]]; then
+          sudo SEAL_OUT=out/seal-product os/tools/seal-image /var/tmp/seal-tools localhost/rouge:unsigned localhost/rouge:sealed "$RUNNER_TEMP/keys-product" 2>&1 | tee out/seal-product.log
         fi
-        # Checked by the last step, so the tests still run and the evidence is kept.
-        sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
+        # rouge-nvidia, sealed on its own with the product's keys (D142, spec
+        # 28 section 8.3); the digest check is part of sealing. Nvidia's four
+        # modules signed, and with the product sealed too, its count plus 4.
+        if [ -n "${NVIDIA_IMAGE:-}" ]; then
+          sudo SEAL_OUT=out/seal-nvidia os/tools/seal-image /var/tmp/seal-tools localhost/rouge-nvidia:unsigned localhost/rouge-nvidia:sealed "$RUNNER_TEMP/keys-product" 2>&1 | tee out/seal-nvidia.log
+          nn=$(grep -o '^signed [0-9]* modules' out/seal-nvidia.log | cut -d' ' -f2)
+          if [ -f out/seal-product.log ]; then
+            np=$(grep -o '^signed [0-9]* modules' out/seal-product.log | cut -d' ' -f2)
+            echo "modules signed: rouge ${np}, rouge-nvidia ${nn}" | tee out/seal-nvidia-check.txt
+            [ "${nn}" = "$((np + 4))" ] || { echo "rouge-nvidia: expected $((np + 4)) signed modules" | tee -a out/seal-nvidia-check.txt; exit 1; }
+          fi
+          sudo podman run --rm localhost/rouge-nvidia:sealed sh -c 'n=0; for m in /usr/lib/modules/*/extra/nvidia*.ko; do tail -c 28 "$m" | grep -q "Module signature appended" || { echo "$m not signed"; exit 1; }; echo "$m signed"; n=$((n+1)); done; [ $n = 4 ]' | tee -a out/seal-nvidia-check.txt
+          sudo podman run --rm localhost/rouge-nvidia:sealed bootc container lint 2>&1 | tee out/lint-sealed-nvidia.txt
+        fi
+        if [ "$ONCE" = true ]; then
+          # The same image sealed again with the same keys must give the same
+          # digest and the same signed files (spec 21 section 6.4).
+          sudo SEAL_OUT=out/seal-test-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-again "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-test-again.log
+          sudo podman rmi localhost/rouge-test:sealed-again >/dev/null
+          if diff out/seal-test/seal-summary.txt out/seal-test-again/seal-summary.txt; then
+            echo "sealing is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
+          else
+            echo "sealing twice with the same keys gave DIFFERENT results" | tee out/seal-determinism.txt
+          fi
+          # Checked by the last step, so the tests still run and the evidence is kept.
+          sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
+        fi
+        if [[ " $NEEDS " == *" imageb "* ]]; then
+          sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
+        fi
         sudo chown -R "$(id -u)" out
-        sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)
         sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:sealed out/test.raw 12G 1G 2>&1 | tee out/install-test.log
         echo "install_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
-        sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge:sealed out/product.raw 12G 1G 2>&1 | tee out/install-product.log
-        sudo os/tools/inspect-disk out/test.raw | tee out/layout-test.txt
-        # Image B as an OCI directory on a disk of its own, for the update test.
-        sudo rm -rf /var/tmp/imageb && sudo mkdir -p /var/tmp/imageb
-        sudo skopeo copy -q containers-storage:localhost/rouge-test:sealed-b oci:/var/tmp/imageb/layout:latest
-        sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
-        sudo rm -rf /var/tmp/imageb
+        if [[ " $NEEDS " == *" product "* ]]; then
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge:sealed out/product.raw 12G 1G 2>&1 | tee out/install-product.log
+        fi
+        if [ -n "${NVIDIA_IMAGE:-}" ]; then
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-nvidia:sealed out/product-nvidia.raw 12G 1G 2>&1 | tee out/install-product-nvidia.log
+          sudo podman rmi localhost/rouge-nvidia:sealed localhost/rouge-nvidia:unsigned >/dev/null
+        fi
+        if [ "$ONCE" = true ]; then
+          sudo os/tools/inspect-disk out/test.raw | tee out/layout-test.txt
+        fi
+        if [[ " $NEEDS " == *" imageb "* ]]; then
+          # Image B as an OCI directory on a disk of its own, for the update test.
+          sudo rm -rf /var/tmp/imageb && sudo mkdir -p /var/tmp/imageb
+          sudo skopeo copy -q containers-storage:localhost/rouge-test:sealed-b oci:/var/tmp/imageb/layout:latest
+          sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
+          sudo rm -rf /var/tmp/imageb
+        fi
         sudo chown "$(id -u)" out/*.raw
     - name: Integrity and update tests
       run: |
+        extra=()
+        [[ " $NEEDS " == *" product "* ]] && extra+=(--product-disk out/product.raw --product-keys "$RUNNER_TEMP/keys-product")
+        [[ " $NEEDS " == *" imageb "* ]] && extra+=(--image-b-disk out/imageb.raw)
+        if [[ " $NEEDS " == *" nvidia "* ]]; then
+          extra+=(--product-keys "$RUNNER_TEMP/keys-product")
+          if [ -n "${NVIDIA_IMAGE:-}" ]; then extra+=(--product-nvidia-disk out/product-nvidia.raw)
+          else extra+=(--product-nvidia-absent "no Nvidia image in this base run"); fi
+        fi
         t0=$(date +%s)
-        sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw --product-disk out/product.raw \
-          --keys "$RUNNER_TEMP/keys" --product-keys "$RUNNER_TEMP/keys-product" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
-          --tools /var/tmp/seal-tools --image-b-disk out/imageb.raw --kernel "$KERNEL" \
-          --out out/results ${ONLY:+--only $ONLY} 2>&1 | tee out/integrity.log && rc=0 || rc=$?
+        sudo env PATH="$PATH" python3 os/tests/integrity.py --disk out/test.raw "${extra[@]}" \
+          --keys "$RUNNER_TEMP/keys" --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt \
+          --tools /var/tmp/seal-tools --kernel "$KERNEL" \
+          --out out/results --only "$TESTS" 2>&1 | tee out/integrity.log && rc=0 || rc=$?
         echo "tests_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
-        cat out/seal-determinism.txt out/results/results.md >> "$GITHUB_STEP_SUMMARY"
+        cat out/seal-determinism.txt out/results/results.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
         # integrity.py exits non-zero on any fail, error or inconclusive result.
         exit "$rc"
     - name: Delete the keys
@@ -145,14 +237,57 @@ jobs:
         echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out || true
         rm -f out/*.raw
+    # This group's part; the verdict job puts all of them in one report.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-integrity-x86_64
+        name: report-integrity-x86_64-${{ matrix.group }}
         path: |
           out/
           !out/**/*.efi
         retention-days: 14
     - name: Sealing must be deterministic
-      if: always()
+      if: always() && matrix.once
       run: grep -q '^sealing is deterministic' out/seal-determinism.txt
+
+  # One report for all the groups (the layout of the earlier single job, see
+  # below), and one verdict: fails if a test did not pass or was not run by
+  # exactly one job, if sealing was not deterministic, or if any job failed.
+  verdict:
+    needs: [plan, integrity]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: report-integrity-x86_64-*
+        path: groups
+    - name: Merge
+      run: |
+        mkdir -p out/results out/groups
+        # results/: the merged results.json and results.md and every test's
+        # serial log, as before; groups/<group>/: everything else each job
+        # wrote (its keys' certificates, sealing and install logs, timing).
+        python3 os/tests/integrity_groups.py merge --only "$ONLY" --out out/results groups/report-integrity-x86_64-* 2>&1 | tee out/merge.txt && rc=0 || rc=$?
+        for d in groups/report-integrity-x86_64-*; do
+          g=${d#groups/report-integrity-x86_64-}
+          cp "$d"/results/serial-*.log out/results/ 2>/dev/null || true
+          mkdir -p out/groups/$g && cp -r "$d"/. out/groups/$g/ && rm -rf out/groups/$g/results/serial-*.log
+          cp "$d"/seal-determinism.txt out/ 2>/dev/null || true
+          sed "s/^/$g /" "$d"/timing.txt >> out/timing.txt 2>/dev/null || true
+        done
+        { cat out/seal-determinism.txt 2>/dev/null || echo "no sealing determinism result"; echo; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY"
+        echo "jobs: plan ${{ needs.plan.result }}, integrity ${{ needs.integrity.result }}" | tee -a out/merge.txt
+        exit "$rc"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-integrity-x86_64
+        path: out/
+        retention-days: 14
+    - name: Every job passed and sealing was deterministic
+      run: |
+        [ "${{ needs.plan.result }}" = success ] && [ "${{ needs.integrity.result }}" = success ]
+        grep -q '^sealing is deterministic' out/seal-determinism.txt
