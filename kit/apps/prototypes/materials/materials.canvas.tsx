@@ -239,3 +239,44 @@ export const FrostCompare = entry("Materials: frost, today and candidates", () =
     </view>
   </view>
 ), { group: GROUP, size: [1240, 840] });
+
+// ---------------------------------------------------------------- frame cost
+
+/** What a blur costs a frame (T061; `tests/bench/blur_frames.mjs`): the whole stage is content
+ *  sliding up and down by itself (a renderer loop, no work from the interface per frame), under a
+ *  bar across the top or a popup, each a translucent fill over a backdrop blur of the knob's
+ *  radius; radius 0 is the same screen without the blur. `bar in a layer`: the content and the bar
+ *  inside a parent at 95% opacity (the bar's backdrop is that layer's own drawing); `self`: a
+ *  panel of the sliding content that blurs itself. The bench sets the stage's size. */
+export const FrameCost = entry("Blur test: frame cost", () => {
+  const k = useKnobs({
+    radius: knob<number>(30, [0, 8, 20, 30, 60]),
+    over: knob<string>("bar", ["bar", "popup", "bar in a layer", "self"]),
+  });
+  const paint = { fill: { l: "#ffffffcc", d: "#262626cc" }, ...(k.radius > 0 ? { bblur: k.radius } : {}) };
+  const content = (
+    <view testID="cost-content" style={{ abs: [0, 0], w: 1600, h: 2400, loop: { k: "slide", p: 2, to: [0, -0.5] } }}>
+      <Poster w={1600} h={2400} label="Frame cost" />
+    </view>
+  );
+  const bar = <view testID="cost-bar" className="w-full h-13" style={{ abs: [0, 0], ...paint }} />;
+  return (
+    <view testID="cost-root" className="relative w-full h-full overflow-hidden bg-surface-1">
+      {k.over === "bar in a layer" ? (
+        <view testID="cost-layer" className="w-full h-full opacity-95" style={{ abs: [0, 0] }}>{content}{bar}</view>
+      ) : k.over === "self" ? (
+        <>
+          {content}
+          <view testID="cost-self" className="overflow-hidden rounded-xl" style={{ abs: [120, 80], w: 400, h: 300, ...(k.radius > 0 ? { blur: k.radius } : {}) }}>
+            <view style={{ abs: [0, 0], w: 400, h: 2400, loop: { k: "slide", p: 2, to: [0, -0.5] } }}><Poster w={400} h={2400} seed={3} label="Self" /></view>
+          </view>
+        </>
+      ) : (
+        <>
+          {content}
+          {k.over === "bar" ? bar : <view testID="cost-popup" className="rounded-xl" style={{ abs: [120, 80], w: 220, h: 300, ...paint }} />}
+        </>
+      )}
+    </view>
+  );
+}, { group: `${GROUP}/Blur test` });
