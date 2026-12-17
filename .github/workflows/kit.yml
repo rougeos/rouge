@@ -283,7 +283,7 @@ jobs:
     - name: The toolchain of kit/rust-toolchain.toml
       working-directory: kit
       run: |
-        sw_vers; xcodebuild -version | head -1; sysctl -n hw.ncpu hw.memsize
+        sw_vers; xcodebuild -version | sed -n 1p; sysctl -n hw.ncpu hw.memsize
         rustup toolchain install || rustup show
         rustc --version
     - name: Build the native module for macOS
