@@ -265,8 +265,15 @@ export function textPart(pic, box, trailing = false) {
   while (x < x1 && inkAt(x)) x++;
   const gapStart = x;
   while (x < x1 && !inkAt(x)) x++;
-  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap.
-  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return trimmed;
+  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap. It ends
+  // within 26 points of the edge (further in, a first word followed by a space looks the same),
+  // unless its ink is 18 points tall or more, which no letter is (an app's tile in a taskbar).
+  const tall = () => {
+    let top = Infinity, bottom = -Infinity;
+    for (let cx = first; cx < gapStart; cx++) for (let y = y0; y < y1; y++) if (dist(at(pic, cx, y), fill) > 40) { top = Math.min(top, y); bottom = Math.max(bottom, y + 1); }
+    return bottom - top >= 18 * s;
+  };
+  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || (gapStart - x0 > 26 * s && !tall())) return trimmed;
   const from = (gapStart + x) / 2 / s;
   return [from, box[1], end - from, box[3]];
 }
