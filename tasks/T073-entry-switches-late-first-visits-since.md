@@ -1,11 +1,11 @@
 ---
 id: T073
 title: Entry switches: late first visits since the glide landing
-status: in-progress
+status: done
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T07:06Z
+updated: 2026-12-17T07:37Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ The conformance check canvas.switch (58 switches between canvas entries, the tim
 
 - [x] Before and after, interleaved runs, with the numbers.
 - [x] If real: the cause and a fix; if not: what makes the check unsteady, and the check made steady.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -27,3 +27,10 @@ The conformance check canvas.switch (58 switches between canvas entries, the tim
 - 2026-12-17T07:04Z Finding (not work), first visits from the A/B traces, medians over 12 runs at loads 4.5-13. Ops in the first batch (about two per element created: a create and an append), then JS handler/render/commit/apply ms, then press to presented ms: BounceLists 469 ops, render 52.5, commit 3.1, apply 1.1, 77 ms (4.6 frames); BigListScreen 977 ops, render 35.9, 4.3, 1.2, 59 ms; BigListTemplateScreen 11 ops but 428 KB of records, render 22.7, commit 11.7, apply 7.6, 51 ms; BarInsets 1243 ops, render 12.9, 4.0, 1.8, 47 ms; Bar 1163 ops, 12.5, 3.0, 1.3, 41 ms; Compare 894 ops, 8.7, 4.0, 1.3, 40 ms; Messages 7 ops, 402 KB, 3.7, 8.7, 6.2, 33 ms; TasksScreen 89 ops, render 16.4, 29 ms. Light entries (30-110 ops) take 3-5 ms render, 10-20 ms in all. So the time goes to React's render where an entry renders many elements or heavy components (BounceLists and BigListScreen above all), to encoding and applying the records of template lists, and to the remainder after apply (the renderer's layout and paint of the new tree plus the wait for the frame: 20-28 ms on Bar, BarInsets, Compare and BounceLists). Not profiled further.
 - 2026-12-17T07:06Z Commit 4499648 on kit/t073-switch-load (from main e5893f5, not pushed): canvas.switch above 1.0 load per core (higher of start and end, os.cpu_count) prints 'UNJUDGED canvas.switch: not judged (load N on C cores, above 1.0 per core) {...}', counted apart in the last line ('0 failed; 1 not judged: canvas.switch'), exit status unchanged; at or below it the limits are as before; lost or too few switches still FAIL at any load; first visits listed slowest first with render ms and ops. Tried both paths in rouge-de-ts with KIT_SWITCH_MAX_LOAD_PER_CORE (test only): 0.01 gave the UNJUDGED line and exit 0, 100 gave PASS (median 0.93, worst 3.3, load 6.7). T060's kit/tests/ci/summary.py is not on main yet; it needs UNJUDGED in its LINE pattern, a column and the lines verbatim; to be done once T060 lands.
 - 2026-12-17T07:06Z checked: If real: the cause and a fix; if not: what makes the check unsteady, and the check made steady.
+- 2026-12-17T07:37Z checked: If real: the cause and a fix; if not: what makes the check unsteady, and the check made steady.
+- 2026-12-17T07:37Z checked: Checked by the coordinator and on main.
+- 2026-12-17T07:37Z done
+
+## Result
+
+The landing did not slow entry switches: six interleaved runs of the trees before and after gave medians of 1.25 and 1.28 frames over 348 switches each; the check fails only at a load of 10 to 13 on 9 cores, both trees alike. The check now reports UNJUDGED above a load of one per core (never a pass, counted apart, shown in the CI job summary) and always lists first visits, slowest first. On main since 2026-12-17 with the workflow; on GitHub's runners it was judged and passed four times (medians 0.83 to 1.09 frames, worst 3.4 to 4.5, loads under 1). The first-visit cost of heavy entries is its own task.
