@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: apps
 created: 2026-12-17
-updated: 2026-12-17T01:45Z
+updated: 2026-12-17T05:11Z
 parent: T022
 ---
 
@@ -23,3 +23,4 @@ The owner (T022, 2026-12-16): "Check what is done in [the reference app]. We use
 
 - 2026-12-17T01:45Z started
 - 2026-12-17T01:45Z Started; will land as its own commit after T015's, on the same branch (both touch Messages.tsx).
+- 2026-12-17T05:11Z Ready for review: commit fef1446 on branch t015-unified-layout (on top of T015's 5ecd353, as both touch Messages.tsx). Bubble mine: bg-accent/30 dark:bg-accent/60, text-primary; the ours prop, the ink variant and 'Messages: our bubbles (compare)' removed. dark: with an opacity resolves (drawn dark fill 132,88,7, light 250,231,178). Text contrast on the bubble, measured on drawn pixels: 14.6:1 light, 5.4:1 dark (in the entry's note). Checks: tsc clean; checks.mjs passes on the 4 Messages entries at scales 1 and 2. Not run: the prototypes' behaviour suite.

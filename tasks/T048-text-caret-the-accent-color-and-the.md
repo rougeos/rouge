@@ -1,11 +1,11 @@
 ---
 id: T048
 title: Text caret: the accent color, and the height macOS draws
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:49Z
+updated: 2026-12-17T05:11Z
 parent: T030
 ---
 
@@ -22,3 +22,4 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 ## Log
 
 - 2026-12-17T01:49Z the owner's second answer on T030: the caret appears at once on focus ("Are you sure macOS fades the first appear on focus? That's not what it looks like to me."). Measure the first appearance on focus again on recorded frames in the test VM and correct kit/docs/caret.md if the 250 ms fade was wrong; if ours fades in on focus today, remove that
+- 2026-12-17T05:11Z started

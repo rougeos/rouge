@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:07Z
+updated: 2026-12-17T05:11Z
 ---
 
 ## Goal
@@ -15,7 +15,7 @@ Bring base/nvidia up to date with main and merge it, so that the lab image built
 ## Done when
 
 - [x] CI green on the branch's final commit; reproducibility check read
-- [ ] Reviewed and merged to main by the coordinator
+- [x] Reviewed and merged to main by the coordinator
 - [ ] Lab desktop on main's image with Nvidia's driver; short sleep tests recorded
 
 ## Log
@@ -26,3 +26,6 @@ Bring base/nvidia up to date with main and merge it, so that the lab image built
 - 2026-12-17T05:07Z Reproducibility check read: two builds from scratch on two runners came out identical, the Nvidia modules, Nvidia's files and the test image with them included, as were the sealed results. Run 49923719939. CI on the branch's final commit was green: run 49950381186, with images, integrity, updates and accounts.
 - 2026-12-17T05:07Z checked: CI green on the branch's final commit; reproducibility check read
 - 2026-12-17T05:07Z Stage 1 finished from my side; the coordinator merged it to main.
+- 2026-12-17T05:11Z Coordinator: both runs on the branch were green; reviewed and merged to main as 9c8c4aa. Main's build 49980993476 and the reproducibility run 49980993622 are running on the combined tree
+- 2026-12-17T05:11Z checked: CI green on the branch's final commit; reproducibility check read
+- 2026-12-17T05:11Z checked: Reviewed and merged to main by the coordinator

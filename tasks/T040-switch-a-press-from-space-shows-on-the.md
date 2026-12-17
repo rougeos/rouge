@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:06Z
+updated: 2026-12-17T05:13Z
 parent: T006
 ---
 
@@ -23,3 +23,4 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 - 2026-12-17T01:26Z started
 - 2026-12-17T02:20Z Renderer change written on the fork's head 6e3aa6d15 (a clone in the build machine): Space held on a focused control reports on_pressing_change true on key down and false on key up or when the window loses the keyboard, beside the pointer's press observer; activation stays on key down. Kit side: test/spacepress.py compares, on drawn frames, the switch thumb, checkbox box and radio circle held by Space against a pointer press of the same state. Renderer unit tests are not compiled (standing rule); type check running.
 - 2026-12-17T05:06Z Interrupted: the Mac was offline for about two and a half hours; the first full run against the renderer commit 5dffac10a stopped at the start of the behaviour suite (the font files were missing in its separate source copy). Renderer type check passed (cargo check -p rune). Rerunning the full components behaviour suite.
+- 2026-12-17T05:13Z First full run against renderer 5dffac10a: 294 pass, 3 fail, all three the new Space checks. Two causes: the check read colours only from frames drawn inside the hold (a press held still draws none), and the backend lost the press on a rebuild: Space turns the switch on at key down, the app redraws it while the key is held, and group_press built the new thumb at rest. Fixed both (group_press remembers which groups are pressed; the check reads the colour on screen). Rerunning the full suite.

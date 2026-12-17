@@ -5,7 +5,7 @@ status: in-progress
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:08Z
+updated: 2026-12-17T05:12Z
 ---
 
 ## Goal
@@ -21,3 +21,5 @@ The owner (2026-12-16, evening): "In the canvas app, I can't click on sidebar it
 ## Log
 
 - 2026-12-17T05:08Z started
+- 2026-12-17T05:12Z Evidence read. The app's worker had exited: no worker thread in the sample, and the control record and socket are removed by the worker's own process 'exit' handler (control/server.mjs). The main thread is held inside host.run, so the launcher's worker.on('error') can never run: any worker death is silent. The switch recorder (build/kit-mac/switches.jsonl) shows the last working click at 18:32:49 local, two switches between Files entries, 5 min after the only stylesheet hot update of the session (design/theme.css, 18:27). Suspect: Stage.tsx's fixture database closed twice (Fast Refresh re-runs the effect cleanup, closing the live db; the next switch closes it again in a timer, node:sqlite throws, uncaught in the worker). Reproducing next.
+- 2026-12-17T05:12Z rouge-de-web has no Rust toolchain; using rouge-de-ts instead, in a folder of my own (~/t062).
