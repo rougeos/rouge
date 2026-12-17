@@ -82,16 +82,18 @@
 
   /* ------------------------------------------------------------------ text caret
      The insertion point of every text field, as macOS AppKit draws it (measured; see
-     kit/docs/caret.md): a 2 px bar with fully rounded ends from the font's ascender to its
-     descender (not the whole line box: AppKit's caret is as tall as the text's own line); solid while
+     kit/docs/caret.md): a 2 px bar with fully rounded ends from the font's ascender above the
+     baseline to its descender below it, each rounded to a whole point (not the whole line box:
+     AppKit's caret is as tall as the text's own line, and hangs from its baseline); solid while
      typing and for fade-in + on (650 ms) after any key, click or caret move; then fading out in
      four held steps, hidden, fading in, solid, once a second. Plain properties the core reads
      (theme::caret), not classes; a field changes only its colour (`caret-*`). The ink is the
      accent, as macOS draws it (the owner's choice). */
   --caret-width: 2px;
   --caret-radius: 1px;
-  --caret-extent: 1.21em;     /* the font's ascender to descender (Inter 0.969 + 0.241), as AppKit
-                                 draws it; a plain number is a share of the line box */
+  --caret-extent: font;       /* the font's ascender to descender, from the baseline, as AppKit
+                                 draws it; 1.21em or a plain number (a share of the line box)
+                                 centre it on the line box instead */
   --caret-on: 500ms;          /* solid */
   --caret-fade-out: 150ms;
   --caret-off: 200ms;         /* hidden */

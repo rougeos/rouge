@@ -53,8 +53,8 @@ win.contentView = root
 
 struct Case { let name: String; let make: () -> (NSView, NSFont) }
 var cases: [Case] = []
-for fam in ["Inter", "system"] {
-  for size: CGFloat in [12, 13, 14] {
+for fam in ["Inter", "system", "Menlo-Regular"] {
+  for size: CGFloat in [11, 12, 13, 14, 18, 24, 36] {
     cases.append(Case(name: "field \(fam) \(Int(size))") {
       let f = NSTextField(string: "Hxgy")
       f.font = font(fam, size)

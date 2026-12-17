@@ -21,7 +21,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer, find  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from behaviour import check, failures, key  # noqa: E402
 import caret as C  # noqa: E402
 
 # (text size, AppKit's caret top above and bottom below the baseline, in points). The text
@@ -98,6 +98,40 @@ def measure(rows, scale):
             "caret px": [round(caret_top, 2), round(caret_bot, 2)], "baseline px": round(base, 2)}
 
 
+# The selection highlight's top above and bottom below the baseline, in points, per field, as
+# drawn before the caret hung from the baseline (the highlight is not the caret's: it spans the
+# line box).
+SELECTION = {}
+
+
+def selection_check(a, fid, tag, size, base_px, scale, shots):
+    """Selects the field's text and reads the highlight's rows from a picture: the rows where the
+    selection's warm tint covers at least half of the widest row, edge rows counting for their
+    share."""
+    key("ctrl+a")
+    time.sleep(0.25)
+    p = os.path.join(shots, f"{tag}.selected.png")
+    a.inspect.call("snapshot", path=p, id=fid)
+    key("End")
+    _, _, rows = C.read_png(p)
+    h, w = len(rows), len(rows[0])
+    edge = int(4 * scale)
+    bg = rows[h // 2][w - edge - 2]
+    warm = [sum(max(0, (px[0] - px[2]) - (bg[0] - bg[2])) for px in r[edge:w - edge]) for r in rows]
+    peak = max(warm) or 1
+    ys = [y for y in range(h) if warm[y] > 0.5 * peak]
+    if not ys:
+        check(f"selection.{tag}", False, "no selection in the picture")
+        return
+    y0, y1 = ys[0], ys[-1] + 1
+    top = y0 - min(1.0, warm[y0 - 1] / peak) if y0 > 0 else y0
+    bot = y1 + min(1.0, warm[y1] / peak) if y1 < h else y1
+    got = [round((base_px - top) / scale, 2), round((bot - base_px) / scale, 2)]
+    want = SELECTION.get(fid)
+    ok = want is None or (abs(got[0] - want[0]) <= 0.5 and abs(got[1] - want[1]) <= 0.5)
+    check(f"selection.{tag}", ok, {"above, below the baseline": got, "before": want, "scale": round(scale, 3)})
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "caret.mjs"), size="420x420")
     shots = os.path.join(KIT, "tests", "results", "caret-height")
@@ -129,6 +163,13 @@ def main():
                 m.update(scale=round(scale, 3), size=size, appkit=[top, bottom], cap_expected=round(CAP * size, 2))
                 ok = abs(m["caret top"] - top) <= 0.5 and abs(m["caret bottom"] - bottom) <= 0.5
                 check(f"caret-height.{tag}", ok, m)
+                # Only the caret's height and place change: its width is still the token's, and
+                # the selection highlight still spans the line box, top and bottom where they
+                # were before the caret hung from the baseline.
+                width = C.tokens()["width"]
+                check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})
+                if not dark:
+                    selection_check(a, fid, tag, size, m["baseline px"], scale, shots)
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

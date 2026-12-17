@@ -26,7 +26,7 @@ caret three ways:
 | What | Measured | How, and its error |
 |---|---|---|
 | Width | 2 pt, centred on the insertion point (x − 1 to x + 1) | layer bounds; exact. Screen: a 2 px column |
-| Height | the whole line box: 16 pt for 13 pt system text at its default line height, 18 pt when the paragraph's line height is 18 | layer bounds in both cases; exact |
+| Height | from the font's ascender above the baseline to its descender below it, each rounded to a whole point; a paragraph line height taller than the font's grows it upwards (see "Height" below) | layer bounds against the line's baseline; exact |
 | Ends | fully round: corner radius 1.1 pt, circular curve (not continuous) | layer properties; exact. The 16 × drawing shows coverage reaching the full width about 1.1 pt from each end; on screen the end pixels are lighter (antialiased) |
 | Colour | the system's text insertion point colour, which is the accent colour at full opacity, in light and in dark (blue on the VM: sRGB 0, 0.478, 1.0) | layer background colour resolved in each appearance; screen pixels agree |
 | Cycle | 1.000 s, repeating while nothing happens | the animation group's duration; exact |
@@ -46,6 +46,44 @@ caret three ways:
 a caret that does not blink exists on this macOS (off here), and the indicator observes it.
 Nothing on the indicator refers to reduced motion, so reduced motion is inferred not to change
 the caret; this was not tried, since settings were not to be changed.
+
+## Height
+
+Measured on 2026-12-17 in the macOS test VM with `tests/bench/appkit/caret.swift` (a focused
+`NSTextField` per font and size, and `NSTextView`s; the insertion indicator's frame against the
+first line's baseline, in points):
+
+| Font | Size | Ascender, descender (pt) | Caret top above, bottom below the baseline |
+|---|---|---|---|
+| Inter | 11 | 10.66, 2.65 | 11, 3 |
+| Inter | 12 | 11.62, 2.89 | 12, 3 |
+| Inter | 13 | 12.59, 3.14 | 13, 3 |
+| Inter | 14 | 13.56, 3.38 | 14, 3 |
+| Inter | 18 | 17.44, 4.34 | 17, 4 |
+| Inter | 24 | 23.25, 5.79 | 23, 6 |
+| Inter | 36 | 34.88, 8.68 | 35, 9 |
+| Menlo | 11 | 10.21, 2.59 | 10, 3 |
+| Menlo | 24 | 22.28, 5.66 | 22, 6 |
+| Menlo | 36 | 33.42, 8.49 | 33, 8 |
+| system | 12 to 36 | | the same rule |
+| system | 11 | 10.63, 2.32 | 11, 3 (the one exception seen) |
+
+So AppKit's caret reaches round(ascender) above the baseline and round(descender) below it, in
+whole points at every scale. In a text view whose paragraph line height is 18 (13 pt text) it is
+15 above and 3 below: the extra height goes above. Our text area is compared with a text view at
+the font's own line height (13 above, 3 below).
+
+Kit draws it the same way (`--caret-extent: font`): the core holds the rule
+(`CaretExtent::around_baseline`), the backend gives it the ascender and descender of the font the
+renderer draws the field's text with (any size, Inter or Fira Code), and the renderer hangs the
+caret from the baseline its glyphs are drawn on (a change in our fork of it), each end
+rounded to a whole device pixel, so the gap between caret and text is the same at every display
+scale.
+
+Before (2026-12-17, `--caret-extent: 1.21em`, centred on the line box): the right height within
+0.35 pt, but 0.1 to 0.6 pt low, and by a different amount at scale 1 and scale 2, since the
+renderer snaps the text's baseline to the pixel and did not snap the caret. If the font's metrics
+cannot be read, the backend falls back to that centred caret, 1.21 em tall.
 
 ## Why the renderer needed a change
 
@@ -81,14 +119,14 @@ top and bottom).
 Every text field (`input`: `TextInput`, `TextArea`, the canvas's filter field, the Rust
 interface's `input`) draws the caret the tokens describe; nothing in an app sets it.
 
-- 2 pt wide, 1 pt radius (fully round ends; macOS's 1.1 on a 2 pt bar rounds the same), the whole
-  line box tall.
+- 2 pt wide, 1 pt radius (fully round ends; macOS's 1.1 on a 2 pt bar rounds the same), from
+  the font's ascender above the baseline to its descender below it, each rounded to a whole point
+  (13 pt Inter: 13 above, 3 below), as AppKit draws it ("Height" above).
 - Solid while typing and for 650 ms after any key, click or caret move; then fade out in four
   held steps over 150 ms, hidden 200 ms, fade in the same way, solid 500 ms, once a second.
 - Hidden while text is selected and while the window is not focused (the renderer already did).
-- Ink: the field's text colour, as before. A field's own `caret-*` class (an invalid field's
-  danger caret) still wins. macOS draws it in the accent: which one we use is the owner's to
-  decide (`--caret-ink` takes a colour token).
+- Ink: the accent, as macOS draws it (the owner's choice; `--caret-ink: var(--color-accent)`).
+  A field's own `caret-*` class (an invalid field's danger caret) still wins.
 - A system that asks for a caret that does not blink, or for reduced motion, gets a solid caret.
 - In the canvas (Components / Text input / "Text caret", and the same field magnified eight
   times), click the field to see the caret: a field takes focus there only from a click.
@@ -106,12 +144,15 @@ tokens); the renderer backend maps it to the renderer. The same caret is drawn o
 - `packages/components/test/behaviour.sh` (`caret.*`): types into a real field in the headless
   session and takes pictures of the field through the inspect interface (`snapshot`), about one
   every 2 to 5 ms for three seconds after the last key. It checks that the caret is solid in every
-  picture taken while typing; that it is 2 pt wide (summed coverage 2.0), 18 pt tall in an 18 pt
-  line box, with end rows lighter than the middle (round ends); that every picture's opacity is one
+  picture taken while typing; that it is 2 pt wide (summed coverage 2.0), as tall as the extent says, with end rows lighter than the middle (round ends); that every picture's opacity is one
   the cycle takes in the window the picture was taken in (widened by 0.1 s, so a slow machine
   loosens the check and never fails it); that some pictures show in-between levels; and that it
-  hides. On Linux it drew, after the last key: 0.75, 0.5, 0.25 at 37.5 ms steps, hidden for
+  hides. Its height there is 16 pt (13 + 3, see "Height"). On Linux it drew, after the last key: 0.75, 0.5, 0.25 at 37.5 ms steps, hidden for
   236 ms, the same steps back, solid for 537 ms, a period of 1.000 s, as measured on macOS.
+- `packages/components/test/caret_height.py`: in a field of each size (12, 13, 14 pt) and the
+  text area, at the session's scale (run at 1 and 2), reads from a picture the caret's top and
+  bottom against the foot of an H, and fails where either is more than half a point from AppKit's;
+  it also checks the caret's width and that the selection highlight still spans the line box.
 - The renderer's own unit tests for the cycle (in our fork) were type-checked; they were not run
   (the test build needs more memory than the build machine has to spare).
 

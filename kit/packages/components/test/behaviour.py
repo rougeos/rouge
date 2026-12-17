@@ -253,8 +253,13 @@ def caret_checks(a):
         return t0, time.monotonic()
 
     slack, line = 0.1, 18  # seconds allowed around each picture; the field's line box at scale 1
-    # The caret's height: a share of the line box, or (`1.21em`) of the 13 pt text, never more.
-    tall = min(line, 13 * k["extent-em"]) if "extent-em" in k else line * k["extent"]
+    # The caret's height: (`font`) Inter's ascender and descender at 13 pt, each rounded to a
+    # whole point (13 + 3; its place against the baseline is caret_height.py's); else a share of
+    # the line box, or (`1.21em`) of the 13 pt text, never more.
+    if k["extent"] == "font":
+        tall = round(0.96875 * 13) + round(0.2412 * 13)
+    else:
+        tall = min(line, 13 * k["extent-em"]) if "extent-em" in k else line * k["extent"]
     click(a, "field")
     key("End")
     # Typing: solid in every picture taken less than fade-in + on after a key. The last key is a

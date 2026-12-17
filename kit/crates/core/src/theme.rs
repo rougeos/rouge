@@ -57,7 +57,7 @@ pub struct Caret {
     pub width: f32,
     /// Radius of its ends, in points (half the width: fully round).
     pub radius: f32,
-    /// How tall it is, centred on the line box.
+    /// How tall it is, and where.
     pub extent: CaretExtent,
     /// The ink; `None` is the field's text colour. A field's `caret-*` class wins.
     pub ink: Option<ColorValue>,
@@ -65,22 +65,47 @@ pub struct Caret {
     pub blink: CaretBlink,
 }
 
-/// How tall the caret is. It is centred on the line box, which centres the font's ascender and
-/// descender, so `Em` of the font's ascender plus descender spans exactly those.
+/// How tall the caret is, and where it stands against the text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CaretExtent {
-    /// A share of the line box (1: the whole line box).
+    /// From the font's ascender above the baseline to its descender below it, each rounded to a
+    /// whole point, as AppKit draws it (`--caret-extent: font`; measured, kit/docs/caret.md). It
+    /// hangs from the baseline the text is drawn on, so it keeps its place against the text at
+    /// every display scale.
+    Font,
+    /// A share of the line box, centred on it (1: the whole line box).
     Line(f32),
-    /// This many times the text size, never more than the line box (`--caret-extent: 1.21em`).
+    /// This many times the text size, centred on the line box and never taller than it
+    /// (`--caret-extent: 1.21em`).
     Em(f32),
 }
 
+/// [`CaretExtent::Font`]'s height when the font's metrics are not known: Inter's ascender plus
+/// descender (0.969 + 0.241 em).
+const FONT_EM_FALLBACK: f32 = 1.21;
+
 impl CaretExtent {
-    /// The caret's height in points, for text of `size` points in a line box `line` points tall.
+    /// The caret's height in points, for text of `size` points in a line box `line` points tall,
+    /// when it is centred on the line box ([`CaretExtent::Font`] without the font's metrics).
     pub fn height(self, size: f32, line: f32) -> f32 {
         match self {
             CaretExtent::Line(share) => share * line,
             CaretExtent::Em(em) => (em * size).min(line),
+            CaretExtent::Font => (FONT_EM_FALLBACK * size).min(line),
+        }
+    }
+
+    /// For [`CaretExtent::Font`]: how far the caret reaches above the baseline and below it, in
+    /// points, for text of `size` points whose font's ascender and descender are `ascent` and
+    /// `descent` em (both positive). Each is rounded to a whole point, as AppKit does (measured
+    /// from 11 to 36 points in Inter, Menlo and the system font). `None` for the other extents,
+    /// which are centred on the line box.
+    pub fn around_baseline(self, size: f32, ascent: f32, descent: f32) -> Option<(f32, f32)> {
+        match self {
+            CaretExtent::Font if ascent.is_finite() && descent.is_finite() => {
+                Some(((ascent.max(0.0) * size).round(), (descent.max(0.0) * size).round()))
+            }
+            _ => None,
         }
     }
 }
@@ -173,12 +198,28 @@ pub fn caret_from(css: &str) -> Caret {
     Caret {
         width: num("caret-width", "px", 2.0),
         radius: num("caret-radius", "px", 1.0),
-        extent: match var("caret-extent").and_then(|v| v.strip_suffix("em")) {
-            Some(em) => CaretExtent::Em(em.trim().parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0).unwrap_or_else(|| {
-                eprintln!("kit: the theme's --caret-extent does not read; using 1.21em");
-                1.21
-            })),
-            None => CaretExtent::Line(num("caret-extent", "", 1.0).clamp(0.05, 1.0)),
+        extent: match var("caret-extent") {
+            Some("font") => CaretExtent::Font,
+            Some(v) if v.ends_with("em") => {
+                match v.strip_suffix("em").and_then(|em| em.trim().parse::<f32>().ok()).filter(|v| v.is_finite() && *v > 0.0) {
+                    Some(em) => CaretExtent::Em(em),
+                    None => {
+                        eprintln!("kit: the theme's --caret-extent does not read; using font");
+                        CaretExtent::Font
+                    }
+                }
+            }
+            Some(v) => match v.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0) {
+                Some(share) => CaretExtent::Line(share.clamp(0.05, 1.0)),
+                None => {
+                    eprintln!("kit: the theme's --caret-extent does not read; using font");
+                    CaretExtent::Font
+                }
+            },
+            None => {
+                eprintln!("kit: the theme's --caret-extent does not read; using font");
+                CaretExtent::Font
+            }
         },
         ink,
         blink: CaretBlink {
