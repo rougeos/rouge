@@ -1,21 +1,28 @@
 # Scrolling: ours against AppKit
 
-The framework's own trackpad scrolling follows classic macOS (D63): the model and its values
-are in docs/backend.md, "Scrolling physics". This page says how close it is to AppKit's
-`NSScrollView`, gesture by gesture, how that is measured, and what is not measured yet.
+Every scrolling element scrolls the same way on every platform: our own scrolling, with the
+glide, the stretch under the fingers and the return of a native Mac list (the owner's choice in
+the canvas, T020; D62 as refined on 2026-12-17). Its model and values are in "As a native Mac
+list" below. This page says how close it is to AppKit's `NSScrollView`, gesture by gesture, how
+that is measured, and what is not measured yet.
 
 ## Recording and comparing
 
 A native list to feel beside ours, on a Mac: `kit/apps/canvas/dev/open-appkit-ref` opens a plain
 AppKit `NSScrollView` (overlay scroller, 60 rows of 28 points) in a small floating window, the
-size of one list of "Scrolling: compare" when that entry is open, and records its events and
-frames to `build/scroll/appkit-ref-*.jsonl` (`--stop` closes it).
+size of the long list of "Scrolling / Glide and stretch" when that entry is open, and records
+every scroll event (with its own timestamp) and every drawn frame's offset to
+`build/scroll/appkit-ref-*.jsonl` (`--stop` closes it).
+`python3 kit/tests/bench/scroll_native_flicks.py --launch FILE...` fits the native list's glide
+to each flick it drew and sets its launch against the finger's average speed;
+`scroll_native_flicks.py NAME FILE... > tests/data/scroll/NAME.json` makes a replay fixture of
+those flicks (numbers only).
 
 On a Mac, under real fingers (the owner's recordings):
 
-1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Scrolling: compare", keep the window visible, scroll each list.
+1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Glide and stretch", keep the window visible, scroll each list.
 2. `python3 kit/tests/bench/scroll_analyze.py build/scroll/rec.jsonl` per gesture: latency, glide, stretch, return, frames presented against due at the display's rate.
-3. Add `--replay target/release/examples/scroll_trace` to run the same finger events through our physics headless, for a gesture made in the platform's list.
+3. Add `--replay target/release/examples/scroll_trace` to run the same finger events through our physics headless.
 
 The recorder's lines are described in `crates/backend-rune/src/scroll_record.rs`. A window
 covered whole draws nothing, so records nothing; its `vis` lines say when.
@@ -43,15 +50,36 @@ What the check allows for, all measured in the virtual machine:
   aligned within a frame of that lag before comparing.
 - Posted point deltas are whole points, so the gestures are written in whole points.
 
+Under today's default (a native Mac list's physics), on the Linux build machine:
+
 | Fixture | Resting place, ours / AppKit | Deepest stretch, ours / AppKit | Worst frame after lift, ours / AppKit |
 |---|---|---|---|
 | slow-drag | 300 / 300 | none | none (no glide) |
 | fast-drag | 600 / 600 | none | none |
 | tiny (sub-point and start-threshold moves) | 208 / 208 | none | none |
-| drag-past-top (240 pt pull, held, released) | 0 / 0 | -17.8 / -17 | -14.59 / -15 |
-| regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -9.18 / -9 | -6.65 / -7 |
+| drag-past-top (240 pt pull, held, released) | 0 / 0 | -17.48 / -17 | -15.3 / -15 |
+| regrab-bounce (pull, release, grab again during the return) | 0 / 0 | -8.87 / -9 | **-6.12 / -7: fails** by 0.38 pt beyond the half point, the first frame after the second release (below) |
 | wheel-5 (five mouse-wheel notches, no smooth scrolling) | 250 / 250 | none | every frame within half a point (10 pt a notch, at once; the renderer's default, 40 pt eased over 200 ms, reached 383) |
-| glide-into-top (the platform's glide with our edges: momentum reaching the top at about 1000 pt/s) | 0 / 0 | -8.8 / -8 | -3.45 / -2 (the first frame past the top), every frame from the crossing within half a point |
+| glide-into-top (a glide reaching the top at AppKit's speed there, 924 pt/s) | 0 / 0 | -8.56 / -8 | -3.38 / -2 (the first frame past the top), every frame from the crossing within half a point |
+| glide-to-top (ours started where its glide comes to rest at the top) | 0 (expected 0) | none (expected none) | |
+| native-flicks (22 real flicks on a native list, below) | | | our glide's path within a median 0.48% of the native list's (rms), one flick over 5% (8.6%) |
+
+**regrab-bounce.** AppKit's stretch grows after each lift in this fixture: 8 whole points held,
+9 on the first frame after the lift (0.11 s after the last finger movement); 6 held, 7 after
+the second (0.22 s after it). Ours starts its return at once: the renderer takes the speed at a
+lift to be zero after 0.1 s without movement, and the native return's speed term
+(`0.31 u t`) is then zero. The first release passes on the tolerance, the second does not, and
+because AppKit's stretch at the regrab is deeper than ours by the first kick, the second pull is
+deeper too. What AppKit uses for `u` after a pause (the stretch's own speed, by its size, and
+not reset by the pause) is not established: the fixture's offsets are whole points and only two
+releases show it. Matching it is a renderer change (the speed a return starts with after a
+pause), not made here; the classic physics passed this fixture with a deeper stretch.
+
+glide-into-top was recorded in the virtual machine with scripted events, whose launch is not a
+real trackpad's (below): ours is started where its own glide reaches the top at the speed
+AppKit's did there (carried from its last three frames to the crossing: 924 pt/s), and the
+frames are compared from each side's crossing. The fixture held the platform's glide with our
+edges until 2026-12-17.
 
 The wheel row holds on macOS only. There each scroll event carries the system's line count
 (`scrollingDeltaY`), already scaled by its wheel acceleration, and AppKit scrolls 10 points a
@@ -68,6 +96,10 @@ under a mostly horizontal trackpad gesture). The fixture joins the check when th
 pinned.
 
 ## Acceptance run: whole gestures, live
+
+Measured on 2026-12-16 with the first default, the classic physics (list A of the comparison;
+retired, below). The drags, edges, wheel and axes are the same under today's default; the glides
+are not ("As a native Mac list").
 
 The same gestures posted through the system to AppKit's `NSScrollView` and to our window
 (`tests/bench/scrollref`, 300 rows of 28 pt, the renderer with the diagonal change), in the
@@ -121,76 +153,23 @@ What the table says:
 - **Overlay scroll bar:** this run had none in ours; every scrolling element now draws one,
   built to AppKit's numbers (below).
 
-## The platform's glide with our edges
-
-A third trackpad mode, for comparison and not the default: `request({op: "scrolling", mode:
-"system-glide"})` (the others are `"own"` and `"platform"`), the middle list of the canvas entry
-"Scrolling: compare". The fingers drag and stretch as in ours. Once they lift in bounds, the
-system's momentum events move the list point for point (on macOS; elsewhere none arrive, so
-nothing glides). Where that glide would cross an end it stops there and leaves at the
-momentum's own speed (over its last two events), so the stretch and return are ours; the rest
-of that momentum is ignored. Momentum after fingers lift past an end is ignored too: our return
-runs from there. In the renderer this is `ScrollPhysics::system_momentum` with its own trackpad
-scrolling on.
-
-The stretch where a glide crosses an end is `carry v t e^(-rate t)`; AppKit's glide reaching its
-top at about 1000 pt/s stretches 8 whole points, which fits a carry of 0.26 to 0.29 at our
-return rate (we use 0.27; WebKit's published 0.31 stretched 10). It applies to our own glide too.
-Replay fixtures: `glide-into-top` (AppKit's events, the top placed where their momentum arrives at
-AppKit's arrival speed, compared from each side's crossing) and `glide-to-top` (the same events
-started where their momentum ends exactly at the top: no stretch, at rest there).
-
-The same gestures live, in the macOS test virtual machine (60 Hz, scale 1, load 1.7 to 3.4),
-against an `NSScrollView` fed the same events:
-
-| Gesture | Resting place, ours / AppKit | Glide after lift, ours / AppKit | Stretch, ours / AppKit | Latency, ours / AppKit | Frames drawn / due while moving |
-|---|---|---|---|---|---|
-| slow drag | 300 / 300 | none | none | 4 / 22 ms | 119 / 121 |
-| fast drag | 600 / 600 | none | none | 12 / 21 ms | 25 / 25 |
-| tiny moves | 208 / 208 | none | none | 13 / 32 ms | 5 / 5 |
-| drag past top, release | 0 / 0 | 16 / 15 pt, 0.47 / 0.29 s | -17.8 / -17 | 3 / 86 ms | 90 / 107 (held still for 0.3 s) |
-| release during bounce-back, grab again | 0 / 0 | 5.9 / 5.2 pt | -9.2 / -8 | 10 / 87 ms | 76 / 95 (held) |
-| flick and glide | 813 / 1154 | 690 pt in 1.38 s / 1051 pt in 0.88 s | none | 12 / 32 ms | 80 / 88 |
-| fast flick | 1114 / 1341 | 995 pt in 1.52 s / 1293 pt in 0.93 s | none | 4 / 20 ms | 93 / 94 |
-| the same flick with room to glide | 1962 / 1435 | 850 pt in 1.46 s / 1398 pt in 0.95 s | none | 4 / 32 ms | 77 / 94 |
-| flick into the top (from 1500) | 462 / 24 | 811 / 1307 pt | none / none (AppKit stopped 24 pt short this time; in the run above it reached the top with 8) | 8 / 30 ms | 91 / 94 |
-| the same flick from 900: its momentum reaches the top | 0 / 0 | 685 / 747 pt | -4.4 / -52 (ours arrives at the end of the sent momentum, AppKit at full glide); ours at rest 0.6 s after the crossing and still while the system's momentum went on to 0.9 s after it | 8 / 22 ms | 75 / 77 |
-| second flick during a glide | 1343 / 1686 | 652 / 996 pt | none | 3 / 28 ms | 109 / 114 |
-| touch that stops a glide | 530 / 863 | 370 pt, stopped by the touch / 759 pt, stopped | none | 5 / 32 ms | 22 / 23 |
-| diagonal over a vertical list | 200 / 200 (neither moves; a later run, with the diagonal change in the renderer) | none | none | | |
-| horizontal list | 400 / 400 | none | none | 4 / 36 ms | 31 / 31 |
-| nested: inner horizontal list | 200 / 200 | none | none | 4 / 19 ms | 21 / 21 |
-| nested: vertical drag over the inner list | 300 / 0 | none | none | 7 ms / no movement | 31 / 31 |
-| wheel, one and five notches | 210 / 210, 250 / 250 | at once / at once | none | 4 / 29 ms | |
-
-- **Glides are the system's**, the momentum it sends, to the point: so in the virtual machine,
-  where momentum is scripted, they are as short as the platform mode's, and AppKit glides 1.5
-  times farther than the momentum it is sent. Which of the three matches AppKit under a real
-  trackpad is for the owner's recordings and hands.
-- **Ends:** the glide stops at an end and turns into our stretch and return; no momentum is
-  replayed after the return (the replay fixtures above, and the scroll-record check flings each
-  of the three lists).
-- **Everything else is ours:** drags, the stretch under the fingers, the return, wheel and axes
-  match as in the run above.
-
 ## As a native Mac list
 
-A candidate, not the default: `request({op: "scrolling", mode: "mac-list"})`, list D of the
-canvas entry "Scrolling: compare" ("Ours, with the glide, stretch and return of a native Mac
-list"), or `KIT_SCROLL_PHYSICS=mac-list` for a whole window. It is our own scrolling (the
-system's momentum events are dropped, as in A) with the physics an `NSScrollView` draws by
-itself, from kit/docs/macos-scrolling-values.md: the renderer's `ScrollPhysics::APPKIT_NATIVE`,
-core `ScrollPhysics::MacList`.
+The default, for every scrolling element on every platform (core `ScrollPhysics::MacList`, the
+renderer's preset `ScrollPhysics::APPKIT_NATIVE` with the launch below). It is our own
+scrolling: the system's momentum events are dropped, and the glide is computed from the finger
+deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-scrolling-values.md.
+`KIT_SCROLL_PHYSICS=renderer` gives the renderer's own, looser physics for comparison.
 
 - **Glide:** a cubic ease-out, `v(t) = v0 (1 - t/T)^3` with `T = 0.063 v0^(1/3)` seconds,
   covering `v0 T / 4`: 0.63 s and 158 pt at 1000 pt/s, 0.91 s and 682 pt at 3000. A step needs
   only the current speed (the cube root of the speed falls by 1/0.063 per second), so it is
-  exact at any frame rate, and a snap point's projection uses the same curve. Our default glide
-  is an exponential (classic: 4.0 per second).
+  exact at any frame rate, and a snap point's projection uses the same curve.
 - **Launch:** an exponential average of the finger's speed over its movements, each movement's
-  distance over the time since the one before, the newest weighted 0.8; movements under 2 ms
-  apart are counted with the next, a pause over 0.2 s starts over; at most 20,000 pt/s (ours:
-  the least-squares slope of the last 60 ms, at most 8,000 pt/s).
+  distance over the time since the one before, the newest weighted 0.2 (0.8 to the average so
+  far); movements under 2 ms apart are counted with the next, a pause over 0.2 s starts over; at
+  most 20,000 pt/s. Set in the backend (`NATIVE_RELEASE_WEIGHT`, `platform.rs`); the renderer's
+  preset weights the newest 0.8, as the system's code was first read.
 - **Stretch under the fingers:** `c x / (1 + c x / H)` with c 0.075 and H the list's own visible
   length on that axis, so a short list stretches less (600 pt: 17 for 240 pt of pull, 33 for
   480, 89 for 1400; 300 pt: 77; 900 pt: 94 for 1400). AppKit floors what it draws to whole
@@ -198,97 +177,86 @@ core `ScrollPhysics::MacList`.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`, as AppKit's; from a still hold, `s0 e^(-12.5 t)`. A
   glide that reaches an end starts that return from the edge with its speed there: deepest
   `0.31 u / (12.5 e) = 0.00912 u`.
+- **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
+  accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
+  eased) until the wheel is designed with our compositor.
 
-**Confidence.** The glide's shape, the stretch and the return were read from AppKit and checked
-live (the values document). The launch is the weakest number, medium-low confidence: it is the
-documented average, but AppKit's own timestamps could not be observed, and recomputing that
-average from scripted events gave 0.6 to 1.0 times the launch AppKit drew (median 0.87). On the
-owner's 163 recorded flicks this mode glides 0.28 to 0.77 times as far as the system's glide
-events carry lists B and C (farther apart for slow flicks), which is what a native list does
-too, since it ignores those events' length. What would settle it: one session on a Mac with a
-real trackpad, recording, for the same flicks, the finger events with their timestamps and the
-offsets an `NSScrollView` draws (the recorder, `KIT_SCROLL_RECORD`, with a native list beside
-ours), then fitting the launch factor on those pairs.
+**The launch, against a native list under a real trackpad.** The AppKit reference's recordings
+of the owner's hands on a native list (four sessions, 2026-12-16 and 17) hold every finger event
+with its own timestamp and the offset the list drew every frame. For each flick whose glide the
+list drew (22; cut where the list reaches an end, the next touch, or the end of the system's
+momentum, which stops a native list at once), the cubic was fitted to the drawn offsets: every
+one fits within 0.13 to 0.68 pt rms (one 1.48), so the shape is confirmed, and its launch is
+well determined. Against the average of the same finger events:
 
-**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace with
-`SCROLL_PHYSICS=mac-list` at 1000 frames a second, against the formulas: 15 flicks from that
-recording (300 to 11,000 pt/s) and one past the speed limit, every frame within half a point
-of the cubic from the launch the average gives for the same events, and at rest within half a
-point of `v0 T / 4`; held pulls at 300, 600 and 900 pt within 0.05 pt of the stretch and flooring
-to AppKit's values; returns from 17.5 and 34 pt within half a point; a glide into the top whose
-stretch peaks at `0.00912 u`. Drawn, on Linux (`scroll.mac-list.drawn`): list D under compositor
-input, its pull against list A's for the same swipe (within 10%), and a flick's drawn path
-against the cubic (within 3% rms of its distance; the path is read through the inspect tree
-every 50 to 100 ms).
+| Newest movement weighted | Native launch / average: median | p10 to p90 | min, max | sd of the log |
+|---|---|---|---|---|
+| 0.8 (the first reading) | 0.51 | 0.42 to 0.55 | 0.34, 0.80 | 0.18 |
+| 0.5 | 0.62 | 0.53 to 0.69 | 0.50, 0.88 | 0.13 |
+| 0.3 | 0.80 | 0.74 to 0.87 | 0.73, 0.95 | 0.07 |
+| **0.2 (now)** | **1.00** | **0.99 to 1.04** | **0.96, 1.16** | **0.037** |
+| 0.1 | 1.43 | 1.23 to 1.64 | 1.03, 1.73 | 0.14 |
 
-Results (Linux build machine, renderer commit with `APPKIT_NATIVE`): all 16 flicks within
-0.02 pt at every frame and at rest; the pulls equal the formula (17.48, 33.96, 89.36, 77.78,
-94.03, flooring to AppKit's 17, 33, 89, 77, 94); the returns within 0.08 pt; the glide into the
-top at 3000 pt/s arriving at 2455 pt/s, stretched 22.39 pt against 22.39; drawn, list D pulled
-63.9 to 64.2 pt where the formula gives the same for list A's 60.1, and glides of 90 to 383 pt
-fitting the cubic within 0.6 to 2.7 pt rms (six runs; the fitted start may fall after the
-lift, which still tests the shape, as any later part of this glide is the same curve from a
-lower speed; one earlier run read no glide at all, before the check retried a flick that ran
-into the end, and was not explained).
+With 0.8, list D launched about twice as fast as the native list and glided about 2.5 times as
+far. A control: the same fit on our list D's own glides in the owner's canvas recordings of the
+same days gives 1.0 to 1.1 of the 0.8 average, as it was built. Replayed through our physics,
+our glide now follows the native list's drawn path within a median 0.48% of its length (rms;
+36% with 0.8). The confidence is now medium-high: 22 flicks of one person on one trackpad, at
+2000 to 19,000 pt/s of finger speed.
 
-**Open: the finger deltas on Linux.** On macOS the deltas we receive already carry the system's
-scroll acceleration, and the launch above is fitted to such deltas; on Linux libinput passes
-touchpad scrolling without acceleration, so the same hand would launch shorter glides. Three
-ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our compositor
-an acceleration curve for touchpad scrolling (a starting point is the open-source macOS HID
-event system's scroll acceleration tables); or add a gain to the launch in the physics. This is
-the owner's to decide; nothing here implements any of them.
+One measurement disagrees: in the virtual machine, AppKit launched scripted flicks (a ramp of
+posted events) faster than even the 0.8 average (0.6 to 1.0 of its launch); with 0.2 our glide
+from glide-into-top's scripted events is about a third of AppKit's there. The scripted events
+are not a trackpad's (their timing jitters by 2 to 14 ms, and the view does not see most of
+them), so the real trackpad is taken as the reference.
 
-## The glide after a flick
+A native list stops its glide when the system's momentum events end, which in all 22 flicks came
+before its own curve's end (at 0.6 to 0.9 of T); ours runs to T. What that leaves is the curve's
+tail, under a thousandth of the distance.
+
+**Checks.** `--only mac-list` (tests/lib/mac_list.py): headless, through scroll_trace at 1000
+frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
+of launch) and one past the speed limit, every frame within half a point of the cubic from the
+launch the average gives for the same events, and at rest within half a point of `v0 T / 4`;
+held pulls at 300, 600 and 900 pt within 0.05 pt of the stretch and flooring to AppKit's
+values; returns from 17.5 and 34 pt within half a point; a glide into the top whose stretch
+peaks at `0.00912 u`. Drawn, on Linux (`scroll.mac-list.drawn`, in "Glide and stretch"): the same
+swipe past the top of the long list and of the short one (196 points tall), the short list's
+stretch the formula for its height and the travel the long list's stretch gives (within 10%),
+and a flick's drawn path against the cubic (within 3% rms of its distance; the path is read
+through the inspect tree every 50 to 100 ms). `scroll.replay.native-flicks` replays the 22 native
+flicks (above).
+
+**Open: the finger deltas on Linux (Q97).** On macOS the deltas we receive already carry the
+system's scroll acceleration, and the launch above is fitted to such deltas; on Linux libinput
+passes touchpad scrolling without acceleration, so the same hand would launch shorter glides.
+Three ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our
+compositor an acceleration curve for touchpad scrolling (a starting point is the open-source
+macOS HID event system's scroll acceleration tables); or add a gain to the launch in the
+physics. This is the owner's to decide; nothing here implements any of them.
+
+**History.** Until the owner's choice (T020, 2026-12-17) this was list D of a canvas comparison
+of four, beside the classic physics (A: a stretch fitted to AppKit's drawn pulls, `c x / (1 +
+c x / 290)` with c 0.079, a return at 11.25 per second, and an exponential glide at 4 per second
+launched from 1.9 times the 0.8 average), the platform's glide with our ends (B: the system's
+momentum events moved the list after the lift, and our stretch and return took over at an end;
+the renderer's `ScrollPhysics::system_momentum`) and the platform's own (C: the system's
+momentum, stopping dead at the ends). The inspect request that switched them
+(`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
+choice (T080). The measurements made with them stay above and below, marked.
+
+## The system's glide events (history)
 
 Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six
-recordings, 48 in the evening one whose momentum macOS ran to its end). For each flick, the
-speed macOS's momentum starts at (the largest of its first three events, over their interval)
-against the finger events of the same gesture:
-
-- **macOS starts its glide well above what the finger events show:** about 1.6 times the
-  fastest finger event (1.47 to 1.91 in most flicks), about 1.75 times an average of the last
-  two or three. The fingers are still speeding up when they lift, but macOS does not extrapolate
-  that (a fit with the last change of speed gives it a negative weight): it is a gain. The
-  finger events come 60 a second; the system sees the touches more often, and no average of the
-  events predicts its start better than a quarter either way per flick (least squares over 18 to
-  60 ms, or a weighted average with weights 0.5 to 1: p10 to p90 always about 0.7 to 1.3 of
-  macOS's). So the start can be right on the median, not flick by flick.
-- **Ours started at a third to a half of it.** The release was the least-squares slope of the
-  finger's travel over its last 60 ms: on a finger that speeds up through a quick flick (four to
-  seven events), that is about its mean speed over the window, roughly half the last event's,
-  with no gain on top; and it was capped at 8,000 points per second where macOS reached 12,900.
-  Replayed through our physics, the evening's flicks started at a median 0.53 of macOS's
-  speed and glided 0.48 of its distance (read from the live list's drawn frames, a median of
-  0.33). Nothing between the estimate and the glide lost speed: the drawn glide ran at
-  about 0.9 of the estimate, as the first frames of decay take.
-- **The fix:** the release is an average of each movement's speed, the newest weighted 0.8,
-  times 1.9, up to 20,000 points per second (`platform.rs`, `CLASSIC_RELEASE_*`; the renderer's
-  `ScrollPhysics::release_gain`). Replayed, the evening's flicks start at a median 1.06 of
-  macOS's speed (p10 0.73, p90 1.49), glide 0.95 of its distance (0.69 to 1.61), slow under 2
-  points a frame at 1.16 of its time (1.01 to 1.37), and run at 0.82 of its speed a quarter of
-  a second in. The earlier recordings give starts of 1.09 to 1.29 and distances of 0.94 to 1.21.
-- **The shape that remains:** macOS holds its speed for about 0.1 s, then slows at about 5 per
-  second; ours slows at 4 per second from the start (the renderer's glide is a function of the
-  speed alone, so it cannot hold). Ours is therefore a little slower in the first quarter of a
-  second and a little longer at the end. A glide that holds would need the renderer to keep the
-  time since the lift in every place it steps a glide (the scroll, the painted pose, snapping).
-- **On a Mac, the system's first momentum event** could seed our glide exactly (the decay and
-  the bounce staying ours): that is the third list's mode with our decay instead of the
-  system's. Not built: the fitted release brings the median to macOS's, and on our own OS the
-  input is libinput's, where the estimate is the only source.
-
-The `scroll.replay.owner-flicks` check (tests/data/scroll/owner-flicks.json, made with
-tests/bench/scroll_flicks.py from the recording: numbers only) replays those 48 flicks and holds
-the medians: start 0.85 to 1.25 of macOS's, distance 0.8 to 1.25, time 0.85 to 1.3, speed at
-0.25 s 0.7 to 1.2, and no more than a tenth of the flicks starting under 0.6. With the old
-release it fails (start 0.53, 33 flicks under 0.6); with the new one it passes (start 1.06, 2
-under 0.6).
-
-One flick in the evening's list we manage (about 267 s into the recording) did not move at all:
-no list moved during its finger events either (198 points of travel), and the window switched
-to the next list's mode 0.35 s later. The pointer was not over a list when it was made; replayed,
-it glides as the others.
+recordings), for the classic physics, which followed the system's glide rather than a native
+list's. The momentum events macOS sends after a flick start well above what the finger events
+show: about 1.6 times the fastest finger event, about 1.75 times an average of the last two or
+three; no average of the finger events predicts that start better than a quarter either way per
+flick. The classic physics launched at 1.9 times the 0.8 average to match it, and its check
+(`scroll.replay.owner-flicks`, 48 flicks) held our glide's start, distance, time and speed at
+0.25 s against those events' medians. A native list does not draw those events: it only starts
+its own glide on the first of them, and stops when they end ("As a native Mac list"). The check
+was replaced by `scroll.replay.native-flicks`, against what a native list drew.
 
 ## The overlay scroll bar
 
@@ -302,7 +270,7 @@ whatever the system's preference, the pointer anywhere over the strip holding an
 bar, the widening's speed, the track painted as a pill under the thumb, the three holds (after a
 scroll, counted from the fingers lifting; after a glide; after the pointer leaves), AppKit's page
 the thumb in whole points and its shrinking past an end are opt-in settings of the renderer that were added for this. The canvas entry
-"Scrolling / Scroll bar" shows it, and the three lists of "Scrolling: compare" have it. The
+"Scrolling / Scroll bar" shows it, and the lists of "Scrolling / Glide and stretch" have it. The
 conformance check `scroll-bar` (`tests/lib/scroll_bar.py`) reads it from pictures.
 
 AppKit's overlay scroller (`NSScrollView`, overlay style, 400 by 600 point list, macOS 27 test
@@ -428,8 +396,6 @@ ends is all of it). Details:
 - Nested: the inner element that bounces takes the drag, so a short list inside a long page
   stretches itself rather than scrolling the page. UIKit does the same (the innermost view whose
   pan recognizer begins wins); AppKit has no such option and was not compared.
-- With the platform's glide (compare mode B) the finger part is ours anyway, so it bounces the
-  same; mode C ("all macOS") has no stretch at all.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
   List, Table and Sidebar take a `bounce` prop that puts it on their rows (off by default).
@@ -459,9 +425,8 @@ is written only on the GPU path.
 ## What the virtual machine cannot measure
 
 - **Real momentum.** macOS makes momentum only from a real trackpad, so every glide in the
-  fixtures is scripted. AppKit follows scripted momentum and then adds a glide of its own; the
-  deceleration (4.0 per second) is fitted to that, not to the system's own. It waits for the
-  owner's recordings.
+  virtual machine's fixtures is scripted, and so is AppKit's launch there. The launch is fitted
+  on the owner's recordings of a native list instead ("As a native Mac list").
 - **120 Hz.** The virtual machine's display runs at 60 Hz, and it reports no present times
   (Metal's `presentedTime` is always 0). The recorder logs the display's rate (`enc` lines) and
   each frame's present time (`pr`) so the owner's recordings answer it.
