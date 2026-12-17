@@ -54,9 +54,9 @@ cd "$root" || { echo "KR-ERROR no checkout at the configured path"; exit 2; }
 R=$root/build/kit-remote
 mkdir -p "$R/cargo" "$R/npm" "$R/locks" "$R/runs" "$R/bin"
 # Limits; build/kit-remote/limits.env on the machine overrides them.
-KR_SLOTS=3          # kit jobs at once; each has its own worktree and target folder
+KR_SLOTS=2          # kit jobs at once; each has its own worktree and target folder (kit/docs/remote.md)
 KR_JOBS=6           # cargo's parallel jobs per kit job
-KR_MEM=12g          # memory one job's container may use
+KR_MEM=6656m        # memory one job's container may use: the slots' sum is what the host has free
 KR_MIN_FREE_GB=15   # no run starts with less free disk
 KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
 [ -f "$R/limits.env" ] && . "$R/limits.env"
