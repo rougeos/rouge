@@ -6,7 +6,7 @@ date: 2026-12-14
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D165]
 specs:
   - specs/22-sleep-and-power.md
 ---
@@ -15,7 +15,7 @@ specs:
 
 Five of the choices in the sleep and power plan are settled. The ten promises are accepted as targets. A user's folder key stays in memory during ordinary sleep. A closed lid always sleeps. Our kernel may carry small power fixes that are on their way upstream. A list of machines certified for sleep will be published, as part of a wider certification programme ([D136](D136-certified-for-rouge.md)).
 
-**Status:** decided on 2026-12-14 by the owner, answering questions 1, 3, 4, 7, 8 and 9 of [22-sleep-and-power.md](../specs/22-sleep-and-power.md) section 9. Question 2 (hibernation) is still open.
+**Status:** decided on 2026-12-14 by the owner, answering questions 1, 3, 4, 7, 8 and 9 of [22-sleep-and-power.md](../specs/22-sleep-and-power.md) section 9. Question 2 (hibernation) was still open at that date; on 2026-12-17 the owner decided that hibernation and swap on disk are needed ([D165](D165-disk-swap-and-hibernation.md)), how and when being open.
 
 ## Context
 

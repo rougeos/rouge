@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:54Z
+updated: 2026-12-17T21:58Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 - [ ] Size, compressor and kernel settings chosen, with the measurements behind them
 - [ ] Under memory pressure in a VM the machine stays responsive and the heaviest group is ended, not the session
 - [ ] Spec 04 and spec 24 say what was built
+
+## Log
+
+- 2026-12-17T21:58Z The owner decided on 2026-12-17 that swap on disk and hibernation are also needed (D165, task T086). This task is unchanged and goes first: compressed memory, with swap on disk to sit behind it later

@@ -14,7 +14,7 @@ Status: **Partly decided.** Decided on 2026-12-14 (D135): the promises P1 to P10
 
 **Conflicts with decisions already made** (section 5), with recommendations:
 
-1. **Hibernation** stays off in v1. Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
+1. **Hibernation** stays off in v1. (**Since D165, 2026-12-17:** the owner has decided that hibernation and swap on disk are needed; the obstacle described here stands, and which way to take and by when is open, Q115 and task T086.) Mainline Linux still refuses to hibernate under kernel lockdown, whatever the swap encryption (read in the kernel source today). Two series that would lift that are under review upstream. Until one merges, the protection against a flat battery is ChromeOS's: wake shortly before the battery is critical, save, and power off cleanly.
 2. **The folder key stays in memory during ordinary sleep,** as macOS, Windows and ChromeOS all do. Locking the folder at sleep would rule out instant wake and fingerprint unlock under D120.
 3. **Lid closed means asleep,** also while agents run, unless the machine is on mains power and the user has explicitly asked to keep agents running. Unplugging then sleeps it within 5 seconds.
 4. **Snapshots and backups never wake a sleeping machine,** do nothing when nothing changed, and keep their expensive parts (thinning, cloud uploads on low battery) for mains power or a busy, awake machine.
