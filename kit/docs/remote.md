@@ -74,7 +74,7 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
 - `build/kit-remote/`: cargo's home (the downloaded crates and the renderer's git checkout), npm's
   cache, the locks, the runs (`runs/<id>/`: log, exit status, times) and the scripts the command
   sends with every call (it installs nothing on the machine).
-- `build/worktrees/kit-remote-1` to `-3`: one worktree per slot, each with its own `kit/target`.
+- `build/worktrees/kit-remote-<n>`: one worktree per slot, each with its own `kit/target`.
   A run takes a free slot (the one that last ran its branch, if free) and checks its commit out
   there, so cargo rebuilds only what differs from that slot's last run. A slot's first target
   folder is a copy-on-write clone of another slot's, so the renderer is compiled once.
@@ -87,13 +87,20 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
 - The machine is for kit only for now, by the owner, 2026-12-17 (the base-OS work does not build
   there). If that changes, these limits are revisited.
 - An Apple Silicon Mac: 18 cores, 36 GB of memory. The macOS test VM runs on the same host
-  (about 16 GB, and it stays up): the two share the host, so a heavy job in one slows the other. Its Linux VM (where the containers run) is capped at 32 GB since
-  2026-12-17, but that cap is a ceiling, not memory the machine has to spare: kit's containers
-  get explicit limits that sum to what the host has free with the other VM up.
-- Three slots (`KR_SLOTS`), each container limited in memory (`KR_MEM`); cargo runs 6 jobs per
-  run (`KR_JOBS`); one compile of the renderer's main crate at a time (it took 5.9 GB there, and
-  up to 14 GB on the laptop's build machine). The values are at the top of the script's machine
-  side, and `build/kit-remote/limits.env` on the machine overrides them.
+  (about 16 GB, and it stays up): the two share the host, so a heavy job in one slows the other.
+  The Mac's Linux VM, where the containers run, is capped at 32 GB since 2026-12-17 (it was
+  16 GB); that cap is a ceiling, not memory the host has to spare, so kit's containers get
+  explicit limits that sum to what the host has free with the macOS test VM up.
+- Two slots (`KR_SLOTS`): two kit runs at once, a third waits. Each run's container is limited
+  to 6.5 GB (`KR_MEM`), so the two sum to the 13 GB the host had free with the macOS test VM up,
+  less 4 GB kept for the host (measured 2026-12-17: 48% of its memory free when idle, never
+  under 34% with three runs at once, one of them compiling the renderer). Cargo runs 6 jobs per
+  run (`KR_JOBS`); one compile of the renderer's main crate at a time (5.9 GB there, and it
+  passes within the 6.5 GB limit). Were the macOS test VM stopped, three slots of 7 GB would fit.
+  The values are at the top of the script's machine side; `build/kit-remote/limits.env` on the
+  machine overrides them.
+- The suites are bound by waiting, not by the processors: the components behaviour suite took
+  the same 11 minutes alone and with two other runs beside it.
 - Disk: kit keeps within 30 GB there (image about 3.4 GB, cargo's home about 1 GB, each slot's
   target folder emptied before a run when it passes 8 GB, worktrees about 1 GB each with their
   `node_modules`). No run starts with less than 15 GB free on the machine.
