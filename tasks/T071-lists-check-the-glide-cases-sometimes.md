@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T07:46Z
+updated: 2026-12-17T08:18Z
 ---
 
 ## Goal
@@ -30,3 +30,5 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - 2026-12-17T07:44Z macOS, by reading the code (not tested on the owner's Mac): the same path runs there. The macOS host delivers Focused(false) on Cmd-Tab away into the same RuntimeCore::window_focus, whose cancel_pointer clears the pointer's position. AppKit still sends scrollWheel to an inactive window under the pointer, and winit forwards it, but the host's wheel path finds no pointer position (rt.pointer() is None) and drops every delta. Focus regained by Cmd-Tab with the pointer at rest does not restore it either (hover_dirty is set but the position stays empty), and a two-finger scroll moves no pointer. So after switching apps, a scroll over our window does nothing until the pointer moves: likely what the owner has felt as scrolling sometimes doing nothing.
 - 2026-12-17T07:44Z Checks for the fault itself: blur.py (behaviour suite, last), with session.sh blur/focus (the seat's keyboard taken away and given back) and kitapp.blurred(). On the current pin: scroll over the blurred window FAIL (no frame moved the list), scroll after refocus without moving FAIL, release after blur activates nothing PASS. lists.py's pointer move before each flick is back, marked temporary until the pin has the fix.
 - 2026-12-17T07:46Z Renderer fix: commit 4a46dd486 on the fork's patched head 8816a847e (renderer branch t071-blur), builds against kit (type-check only). Blur keeps the pointer's resting place apart from its position (PointerState::blurred_at); the host's wheel, pinch, rotation and magnify paths use it; refocus puts it back; a real move or leave clears it. Presses, drags and the key-held press are still cancelled, and hover still goes. blur.py with the fix: 4 of 4 pass; on the current pin the two scroll checks fail. Checks on kit branch t071-blur-checks (3a2d7b8), waiting for the pin.
+- 2026-12-17T08:11Z coordinator: the session fix is on main (its own run 50003192573: all ten jobs pass on both architectures, behaviour included). The renderer fix is on the fork as e9b387047; it and the blur checks land with the next pin move (branch kit/land17 and its follow-up).
+- 2026-12-17T08:18Z coordinator: combined run 50003851623 (pin e9b387047 + blur checks + T016 + T017): behaviour green on arm64 and x86_64, 438 components checks each, the four blur checks pass on both; pictures red only for T016 and T017's own failures. The pin move and the blur checks go through their own run on kit/land18 and land first.
