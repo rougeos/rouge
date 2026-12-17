@@ -244,6 +244,64 @@ def loadavg():
     return open("/proc/loadavg").read().split()[:3]
 
 
+class Others:
+    """How many cores everything else on the machine used while a measurement ran: the machine's
+    busy CPU time (/proc/stat: user, nice, system, irq, softirq and steal; steal is the host
+    taking the core away) over the window, less our own (the process groups named, from
+    /proc/<pid>/stat, and this process with its waited-for children), divided by the window's
+    wall time. Unlike the load average, it counts what ran, not what waited: in the OrbStack
+    machines the load average read 4.19 while the CPUs were idle (T075). The OrbStack machines
+    share one kernel, so another machine's build is counted, as it should be: it takes the same
+    cores.
+
+        o = Others(app_pgid); ...timed work...; o.stop()   # o.cores, o.cpus, o.own_cores, o.waited_ms
+
+    `waited_ms` is beside it, for comparison: how long the threads of the groups named waited
+    for a core while ready to run (/proc/<pid>/task/<tid>/schedstat), in all over the window.
+    Busy cores count work of a lower priority than ours, which takes little from us, and miss
+    the Mac taking cores from an OrbStack machine (no steal time is reported there); the wait is
+    what contention cost us, whatever its source (T075).
+    """
+
+    def __init__(self, *pgids):
+        self.pgids = pgids
+        self.cpus = os.cpu_count() or 1
+        self.a = self._sample()
+        self.cores = self.own_cores = self.waited_ms = None
+
+    def _sample(self):
+        f = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
+        busy, total = sum(f) - f[3] - f[4], sum(f)
+        own = waited = 0
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                st = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+                if int(st[2]) in self.pgids:
+                    own += int(st[11]) + int(st[12])  # utime, stime: every thread of the process
+                    for tid in os.listdir(f"/proc/{pid}/task"):
+                        try:
+                            waited += int(open(f"/proc/{pid}/task/{tid}/schedstat").read().split()[1])
+                        except (OSError, ValueError, IndexError):
+                            pass
+            except (OSError, ValueError, IndexError):
+                continue
+        me = os.times()  # this process and its children waited for (a bench script it ran)
+        own += round((me.user + me.system + me.children_user + me.children_system) * CLK)
+        return busy, total, own, waited
+
+    def stop(self):
+        b = self._sample()
+        wall = (b[1] - self.a[1]) / self.cpus  # jiffies of one CPU over the window
+        if wall <= 0:
+            return self
+        self.own_cores = round((b[2] - self.a[2]) / wall, 2)
+        self.cores = round(max(0, (b[0] - self.a[0]) - (b[2] - self.a[2])) / wall, 2)
+        self.waited_ms = round((b[3] - self.a[3]) / 1e6, 1)
+        return self
+
+
 # ---------------------------------------------------------------------------------------------
 # The headless session (tests/lib/session.sh): the window's place, the pointer, screenshots
 
