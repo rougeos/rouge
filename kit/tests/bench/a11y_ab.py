@@ -49,8 +49,10 @@ def one(variant, out):
     build, variant = variant.split("-") if "-" in variant else ("prod", variant)
     env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(out, "inspect.sock"),
                XDG_STATE_HOME=os.path.join(out, "state"), KIT_CANVAS_MODE="")
-    if build == "devnosrc":
+    if build in ("devnosrc", "devreactnosrc"):
         env["KIT_NO_SRC"] = "1"
+    if build in ("devreact", "devreactnosrc"):
+        env["KIT_REACT_PROD"] = "1"
     if variant == "none":
         env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(out, "no-such-bus")
         env.pop("AT_SPI_BUS_ADDRESS", None)
@@ -68,6 +70,8 @@ def one(variant, out):
                 break
             time.sleep(0.1)
         time.sleep(1)
+        if round_no[0] == 0:
+            print(variant if build == "prod" else build, "react build:", [l.strip()[:200] for l in open(c.log) if "react-build" in l][:1], flush=True)
         ids = c.entries(None)
         c.press(next(i for i in ids if i.endswith("#Radii")))
         time.sleep(2)
@@ -100,7 +104,9 @@ def load():
 
 
 res = {v: [] for v in VARIANTS}
+round_no = [0]
 for r in range(rounds):
+    round_no[0] = r
     for v in VARIANTS:
         s0 = load()
         rows = one(v, os.path.join(root, f"{v}-{r}"))

@@ -24,6 +24,19 @@ const appError = (origin) => (e) => {
 process.on("uncaughtException", appError("uncaughtException"));
 process.on("unhandledRejection", appError("unhandledRejection"));
 
+// Throwaway (T075 (c), kit/t075-dev): React's production build in dev mode. React and the
+// reconciler are loaded once here with NODE_ENV=production, so the app's later imports of them
+// get these copies from Node's module cache; NODE_ENV is set back, so our own packages and the
+// style compiler stay in development.
+if (process.env.KIT_REACT_PROD) {
+  const { createRequire } = await import("node:module");
+  const req = createRequire(import.meta.url);
+  const prev = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  for (const m of ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-reconciler", "react-reconciler/constants", "scheduler"]) req(m);
+  if (prev === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prev;
+  out({ event: "react-build", production: Object.keys(req.cache).filter((k) => /react(-reconciler)?\.(production|development)\.js$/.test(k)).map((k) => k.split("/").slice(-1)[0]) });
+}
 RefreshRuntime.injectIntoGlobalHook(globalThis);
 globalThis.__RefreshRuntime = RefreshRuntime;
 

@@ -41,7 +41,7 @@ pictures)
 conformance)
   setup
   # Throwaway (T075): the accessibility A/B in place of the conformance suite.
-  stage dev-ab "AB_VARIANTS=prod-idle,dev-idle,devnosrc-idle bash tests/bench/a11y-ab.sh 5" || failed=1
+  stage dev-ab "AB_VARIANTS=prod-idle,dev-idle,devnosrc-idle,devreact-idle,devreactnosrc-idle bash tests/bench/a11y-ab.sh 4" || failed=1
   ;;
 *) echo "usage: $0 build|unit|behaviour|pictures|conformance" >&2; exit 2 ;;
 esac

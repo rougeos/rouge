@@ -4,7 +4,10 @@
 // (kit/apps/canvas/AGENTS.md). For a component, the position of its use is passed down as
 // `__kitUse`, which reaches the element it renders when it forwards its props (styled
 // components do). Production builds use jsx-runtime.ts and carry none of this.
-import { jsxDEV as reactJsxDEV, Fragment } from "react/jsx-dev-runtime";
+import { jsxDEV as reactJsxDEVBuild, Fragment } from "react/jsx-dev-runtime";
+import { jsx as reactJsxProd } from "react/jsx-runtime";
+// Throwaway (T075 (c)): with React's production build (KIT_REACT_PROD) there is no jsxDEV.
+const reactJsxDEV: any = reactJsxDEVBuild ?? ((type: any, props: any, key: any) => (reactJsxProd as any)(type, props, key));
 
 export { Fragment };
 export type { JSX } from "./jsx-runtime.ts";
