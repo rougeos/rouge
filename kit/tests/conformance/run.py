@@ -14,7 +14,7 @@ dev/checks.py and dev/shots.py), with pass conditions written down.
 import argparse, json, os, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
-from kitapp import App, NODE, RESULTS, RUN, find, ids, loadavg, centre, pointer, screenshot, window_rect  # noqa: E402
+from kitapp import App, NODE, RESULTS, RUN, Others, find, ids, loadavg, centre, pointer, screenshot, window_rect  # noqa: E402
 
 results = {}
 failures = []
@@ -356,16 +356,9 @@ def t_canvas_control():
 
 SWITCH_BUDGET_FRAMES = 6    # any one switch, press to the frame that shows the entry (100 ms at 60 Hz)
 SWITCH_MEDIAN_FRAMES = 2    # the median switch
-# Above it, the times are reported and not judged (T073). The variable is for testing that path.
-SWITCH_MAX_LOAD_PER_CORE = float(os.environ.get("KIT_SWITCH_MAX_LOAD_PER_CORE", "1.0"))
-
-
-def load1():
-    """The one-minute load average, or None where there is none."""
-    try:
-        return round(os.getloadavg()[0], 2)
-    except OSError:
-        return None
+# Judged only when the cores everything else used while the switches were timed leave this many
+# free (T075, calibration in canvas.switch's docstring). The variable is for testing that path.
+SWITCH_MIN_FREE_CORES = float(os.environ.get("KIT_SWITCH_MIN_FREE_CORES", "2"))
 
 
 def first_visits(lines):
@@ -376,24 +369,13 @@ def first_visits(lines):
     return sorted(out, key=lambda v: -v["frames"])
 
 
-def t_switch():
-    """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
-    mode as the owner uses it: every switch, first visit and repeat, from the press reaching
-    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
-    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
-
-    The times are wall times, so they hold only on a machine with cores to spare. Measured on the
-    build machine (T073, 6 interleaved runs of two trees): at a load of 5 to 8 on 9 cores every
-    run passed, at 10 to 13 both trees failed alike, the heavy entries' first visits waiting for a
-    core in React's render. So when the one-minute load at the start or at the end of the run,
-    the higher of the two, is above SWITCH_MAX_LOAD_PER_CORE per core, the check is reported as
-    not judged (an UNJUDGED line, counted apart), never as a pass. A run that loses switches or
-    has too few still fails, whatever the load. The first visits are printed, slowest first, with
-    their render time, judged or not."""
+def switch_measure(rounds=2, name="switch"):
+    """The canvas in dev mode on its own entries, every entry switched to `rounds` times
+    (tests/bench/switch.py), with what everything else on the machine used meanwhile (Others):
+    {"lines", "summary", "firsts", "others", "code", "stderr"}."""
     import shutil, signal
-    load_start = load1()
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    run = os.path.join(RUN, "switch")
+    run = os.path.join(RUN, name)
     shutil.rmtree(run, ignore_errors=True)
     os.makedirs(run)
     env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(run, "inspect.sock"),
@@ -406,29 +388,50 @@ def t_switch():
             if '"first-frame"' in open(os.path.join(run, "canvas.log")).read():
                 break
             time.sleep(0.1)
-        b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", "2",
+        others = Others(p.pid)
+        b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", str(rounds),
                             "--check", str(SWITCH_BUDGET_FRAMES)], capture_output=True, text=True, timeout=600)
+        others.stop()
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
-        s = next((l for l in lines if l.get("event") == "summary"), {})
-        json.dump(lines, open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
-        firsts = first_visits(lines)
-        print("first visits, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
-        for v in firsts:
-            print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}  {v['entry']}", flush=True)
-        cores = os.cpu_count() or 1
-        loads = [x for x in (load_start, load1()) if x is not None]
-        load = max(loads) if loads else None
-        seen = {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
-                "late": s.get("late"), "missing": s.get("missing"), "load": load, "cores": cores,
-                "slowest_first_visits": firsts[:5], "stderr": b.stderr[-300:]}
-        whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")
-        if whole and load is not None and load > SWITCH_MAX_LOAD_PER_CORE * cores:
-            not_judged("canvas.switch", f"load {load} on {cores} cores, above {SWITCH_MAX_LOAD_PER_CORE} per core", seen)
-        else:
-            check("canvas.switch", b.returncode == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
+        return {"lines": lines, "summary": next((l for l in lines if l.get("event") == "summary"), {}), "firsts": first_visits(lines),
+                "others": others, "code": b.returncode, "stderr": b.stderr}
     finally:
         os.killpg(p.pid, signal.SIGTERM)
         p.wait(10)
+
+
+def t_switch():
+    """Switching entries in the canvas (apps/canvas, its own entries: the standard set), in dev
+    mode as the owner uses it: every switch, first visit and repeat, from the press reaching
+    JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz,
+    and the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
+
+    The times are wall times, so they hold only on a machine with cores to spare. What decides is
+    how many cores everything else used while the switches were timed (kitapp.Others: busy CPU
+    from /proc/stat over the window, less the canvas's own and this script's), not the load
+    average, which in the OrbStack machines reads high while the CPUs are idle (T075). When fewer
+    than SWITCH_MIN_FREE_CORES were left free, the check is reported as not judged (an UNJUDGED
+    line, counted apart), never as a pass. A run that loses switches or has too few still fails,
+    whatever the load. The first visits are printed, slowest first, with their render time,
+    judged or not.
+
+    Calibration (T075; tests/bench/switch_load.py, busy loops at the app's priority):
+@CAL@"""
+    m = switch_measure()
+    s, firsts, o = m["summary"], m["firsts"], m["others"]
+    json.dump(m["lines"], open(os.path.join(RESULTS, "switch.json"), "w"), indent=1)
+    print("first visits, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch):", flush=True)
+    for v in firsts:
+        print(f"  {v['frames']:6.2f}  {v['ms'] or 0:7.1f} ms  render {v['renderMs'] if v['renderMs'] is not None else '?':>6}  ops {v['ops'] or 0:>5}  {v['entry']}", flush=True)
+    free = None if o.cores is None else round(o.cpus - o.cores, 2)
+    seen = {"switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
+            "late": s.get("late"), "missing": s.get("missing"), "others_cores": o.cores, "own_cores": o.own_cores, "own_waited_ms": o.waited_ms, "cores": o.cpus,
+            "load": loadavg(), "slowest_first_visits": firsts[:5], "stderr": m["stderr"][-300:]}
+    whole = bool(s) and s.get("switches", 0) >= 20 and not s.get("missing")
+    if whole and free is not None and free < SWITCH_MIN_FREE_CORES:
+        not_judged("canvas.switch", f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}", seen)
+    else:
+        check("canvas.switch", m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES, seen)
 
 
 def t_motion():
