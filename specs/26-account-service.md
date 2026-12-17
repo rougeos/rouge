@@ -334,7 +334,7 @@ Measurements: section 13.
 
 All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys.
 
-**D155, stage 1 (branch `base/accounts-space`, base run 49994145169 on d08d644; short mode).** Every part and every judged test passed; the only non-pass line is O27, a record. The `verdict` job of that run failed on that record alone (its check accepted only `pass`; fixed in the next commit, as O22's was before).
+**D155, stage 1 (branch `base/accounts-space`, base run 49994145169 on d08d644; short mode).** Every part and every judged test passed; the only non-pass line is O27, a record. The `verdict` job of that run failed on that record alone (its check accepted only `pass`; fixed in the next commit, as O22's was before). **Confirmed on the branch merged with `main`** (base run 50008574330 on 2a3d9f9, short mode in three jobs): every job and every verdict passed; Part C as above, except that this time the sign-in while the partition was full was refused (`NoDiskSpace`, 13 MiB free on the partition), then worked once space was freed; median sign-in 1.36 s, sign-out 0.15 s.
 
 | Part | Result |
 | --- | --- |
