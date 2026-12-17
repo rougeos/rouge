@@ -319,7 +319,7 @@ export function Sidebar({
         rowHeight={rowHeight}
         listRef={listRef}
         // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
-        className={`grow min-h-0 w-full scroll-bar-inset-y-[1.5px]${bounce ? " bounce-always-y" : ""}`}
+        className={bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"}
         testID={`${testID}-list`}
         row={(r) => {
           // The chevron button: toggles the row without selecting it; shown with the row

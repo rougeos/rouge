@@ -168,7 +168,7 @@ const FEW_RECORDS = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
 function ShortTemplate({ testID, bounce }: { testID: string; bounce: boolean }) {
   return (
     <TemplateList items={FEW_RECORDS} keyField="key" rowHeight={28} testID={testID}
-      className={`h-[364px] shrink-0 w-full rounded-lg bg-surface${bounce ? " bounce-always-y" : ""}`}
+      className={bounce ? "h-[364px] shrink-0 w-full rounded-lg bg-surface bounce-always-y" : "h-[364px] shrink-0 w-full rounded-lg bg-surface"}
       row={(r) => (
         <view role="listitem" aria-label={r.name} className="w-full h-7 px-3 justify-center">
           <text className="text-xs text-primary">{r.name}</text>
