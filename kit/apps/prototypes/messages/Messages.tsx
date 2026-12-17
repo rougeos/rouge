@@ -33,8 +33,6 @@ export interface MessagesProps {
   initialDraft?: string;
   /** How long the other side takes to answer, in milliseconds. */
   replyAfterMs?: number;
-  /** Our bubbles: in the accent (default) or on the inverse ink (monochrome). */
-  ours?: "accent" | "ink";
   /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
   layout?: WindowLayout;
   testID?: string;
@@ -51,17 +49,17 @@ interface Conversation {
 
 // ------------------------------------------------------------------ the thread
 
-// Bubbles: ours in the accent, theirs on a fill; 18 pt corners, continuous; 2 pt between the
+// Bubbles: ours on a variant of the accent, theirs on a fill; 18 pt corners, continuous; 2 pt between the
 // messages of one run, 8 pt where the side changes, and a time over a message after a gap of an
 // hour. A bubble is at most 420 pt wide and its text wraps. All ours.
 const Item = tiwi.view`flex flex-col w-full px-4 ${{ gap: { turn: "pt-2", same: "pt-0.5" } }}`;
 const Rest = tiwi.view`flex flex-col w-full ${{ last: "pb-3" }}`;
 const Stamp = tiwi.text`self-center text-tertiary pt-2 pb-1`;
-const Line = tiwi.view`flex flex-row w-full ${{ mine: { yes: "justify-end", no: "justify-start", ink: "justify-end" } }}`;
-// Ours in the accent with white text, or (the owner's choice, "Messages: our bubbles (compare)")
-// monochrome on the inverse ink, as the primary text button is.
-const Bubble = tiwi.view`max-w-[420px] px-3 py-1.5 rounded-[18px] corner-continuous ${{ mine: { yes: "bg-accent", no: "bg-fill-2", ink: "bg-inverse" } }}`;
-const BubbleText = tiwi.text`whitespace-normal ${{ mine: { yes: "text-on-accent", no: "text-primary", ink: "text-on-inverse" } }}`;
+const Line = tiwi.view`flex flex-row w-full ${{ mine: { yes: "justify-end", no: "justify-start" } }}`;
+// Ours on a variant of the accent, as the reference app draws them (the owner, D062, 2026-12-16):
+// the accent at 30% in light and 60% in dark, with the primary text color.
+const Bubble = tiwi.view`max-w-[420px] px-3 py-1.5 rounded-[18px] corner-continuous ${{ mine: { yes: "bg-accent/30 dark:bg-accent/60", no: "bg-fill-2" } }}`;
+const BubbleText = tiwi.text`whitespace-normal text-primary`;
 
 const STAMP_TEXT = { size: 11, lh: 14 } as const;
 
@@ -86,7 +84,7 @@ const CONVERSATIONS_SQL = `
     OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation = c.id AND m.body LIKE ? ESCAPE '\\')
   ORDER BY at DESC, c.id`;
 
-export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, ours = "accent", layout = "unified", testID = "messages" }: MessagesProps) {
+export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified", testID = "messages" }: MessagesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [open, setOpen] = useState<number | null>(start);
@@ -109,10 +107,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
     id: String(c.id), title: c.name, subtitle: c.last, accessory: listTime(c.at, now), avatar: c.initials, badge: c.unread,
     badgeLabel: strings.unread(c.unread),
   })), [conversations, now]);
-  const records = useMemo(() => {
-    const rs = threadRecords(thread, now, person, strings.you);
-    return ours === "ink" ? rs.map((r) => (r.mine === "yes" ? { ...r, mine: "ink" as const } : r)) : rs;
-  }, [thread, now, person, ours]);
+  const records = useMemo(() => threadRecords(thread, now, person, strings.you), [thread, now, person]);
 
   // The fake clock: the entry's "now" plus the time since the window opened, never before the
   // last message.
@@ -211,9 +206,9 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
                 <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
                   <Rest role="none" $last={m.last}>
                     {when(m.hasStamp, <Stamp style={STAMP_TEXT}>{m.stamp}</Stamp>)}
-                    <Line role="none" $mine={m.mine.is("yes", "no", "ink")}>
-                      <Bubble role="none" $mine={m.mine.is("yes", "no", "ink")}>
-                        <BubbleText $mine={m.mine.is("yes", "no", "ink")}>{m.body}</BubbleText>
+                    <Line role="none" $mine={m.mine.is("yes", "no")}>
+                      <Bubble role="none" $mine={m.mine.is("yes", "no")}>
+                        <BubbleText>{m.body}</BubbleText>
                       </Bubble>
                     </Line>
                   </Rest>

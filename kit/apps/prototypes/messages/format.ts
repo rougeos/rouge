@@ -52,7 +52,7 @@ export interface ThreadMessage {
 
 export interface ThreadRecord {
   id: string;
-  mine: "yes" | "no" | "ink";
+  mine: "yes" | "no";
   body: string;
   stamp: string;
   hasStamp: boolean;
