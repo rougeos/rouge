@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:08Z
+updated: 2026-12-17T22:12Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-17T21:59Z Sometimes-slow: both image jobs of 50008435163 got 'Cache reservation failed: configured budget reached, cache read only', so main's cache was not saved; aarch64 restored an older entry and built 11 elements instead of 7. Proposed cuts and estimates in the report to the coordinator (analysis only, nothing changed).
 - 2026-12-17T22:00Z Second agent started on the cuts: work branch base/ci-fast from origin/main 7713e67
 - 2026-12-17T22:08Z Batch 1 pushed on base/ci-fast (0b0de32): lint and measurements in their own jobs (both arches) beside the tests, lab waits for lint; P0/PN in integrity group 'product' without TEST disk; streaming loads (os/tools/load-image); cleanup in background with disk sampling in test jobs; parallel read-back in make-disk-subvol; layerkeep cached. Cut 10 not done: the build summary does not give coverage's numbers (it counts only what the session pulled: 437 pulled vs 672 available remotely).
+- 2026-12-17T22:12Z Cache housekeeping added to batch 1 (os/tools/gh-cache, coordinator's addition): each save checked against the cache list with a warning when refused; older entries of each family pruned per ref (newest 2 and under-2h kept); housekeeping job sweeps merged/deleted branches (main only, dry run elsewhere); usage recorded. Pushed 7ad, run 50170158209 replaces 50169319091 (cancelled at 5 min).

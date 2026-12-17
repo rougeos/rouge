@@ -5,7 +5,7 @@ status: in-progress
 owner: first-visit agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:03Z
+updated: 2026-12-17T22:11Z
 parent: T075
 ---
 
@@ -24,3 +24,4 @@ Measured under T075 (run 50163353157, hosted runners, accessibility off): React'
 ## Log
 
 - 2026-12-17T22:03Z started
+- 2026-12-17T22:11Z Built (uncommitted, branch kit/t087): KIT_REACT_BUILD=production loads React's production build in dev mode (dev-worker preloads react, the reconciler and scheduler with NODE_ENV=production, then sets it back, so our packages keep source positions); health.react says which build Node loaded; a save in that mode re-runs the saved module and its importers and the canvas loads its entries again (the shown entry remounts; entry chosen, knobs and stage kept); an entry that throws shows the component stack React hands the boundary. open-mac/open take --react production. kit-canvas dev passes args after -- to the backend, so the Mac can run it off screen. Build machine: the new conformance group react-production passes (3 checks: build loaded, component save 57 ms and entry save 61 ms to the tree with stage kept, error components listed). A save of Button.tsx under packages/components remounts 21 modules in 0.14 s, same as Fast Refresh (0.13 s).

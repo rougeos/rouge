@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:04Z
+updated: 2026-12-17T22:12Z
 parent: T016
 ---
 
@@ -28,3 +28,4 @@ Found while fixing T016: in the entry Text area: growing, the area at its most l
 - 2026-12-17T21:49Z checked: No ink below the box at max lines plus one, held by a check on drawn frames at both scales.
 - 2026-12-17T21:49Z checked: The caret's line is inside the box while typing past the last line, held by a check.
 - 2026-12-17T22:04Z Workflow run 50164461033 on kit/t016-clip (ce245cb) passed: build, unit, behaviour, pictures and conformance all success on arm64 and x86_64. Ready for the coordinator.
+- 2026-12-17T22:12Z coordinator: the agent's run 50164461033 read (all ten jobs green; behaviour arm64: components 439, messages.caret-in-view-past-fifth-line 13 frames, none with the caret outside the box; field-grows [24, 42, 24]). Rebased on main as kit/land20 for a run on the combined tree before landing; it changes the native module, so it lands with a restart of the canvas.
