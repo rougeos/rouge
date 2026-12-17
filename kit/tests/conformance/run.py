@@ -17,7 +17,7 @@ health saying so, and the switch timings again as REPORT lines with an `.assisti
 Screenshots go to tests/results/. The checks are the proof's functional checks (its
 dev/checks.py and dev/shots.py), with pass conditions written down.
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 from kitapp import App, NODE, RESULTS, RUN, Others, find, ids, loadavg, centre, pointer, screenshot, window_rect  # noqa: E402
@@ -1721,7 +1721,7 @@ def t_sidebar():
                 tree = call("tree").get("ok")
                 if tree and re.search(r"\d+ of \d+ entries", json.dumps(tree)):
                     break
-            except Exception:
+            except (OSError, ValueError):  # the canvas not answering yet, or half an answer
                 pass
             time.sleep(0.1)
         list_node = find(tree, "canvas-list")
