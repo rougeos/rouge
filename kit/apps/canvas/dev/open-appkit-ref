@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# A real AppKit list (a plain NSScrollView with the overlay scroller) in a small window of its
+# own, to feel beside the lists of the canvas's "Scrolling: compare": the same rows (60 rows of
+# 28 points, 12 point text) and, when that entry is open in the canvas, the same size as one of
+# its lists. The window floats above the others and can be moved and closed.
+#
+#   kit/apps/canvas/dev/open-appkit-ref          open it (closing an earlier one)
+#   kit/apps/canvas/dev/open-appkit-ref --stop   close it
+#
+# It records every scroll event and every frame's offset to build/scroll/appkit-ref-*.jsonl (the
+# format is at the top of kit/tests/bench/appkit/akref.swift), so a session of real fingers on
+# a native list can be compared with a recording of ours.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
+OUT=$ROOT/build/kit-mac
+PID=$OUT/run/appkit-ref.pid
+mkdir -p "$OUT/run" "$ROOT/build/scroll"
+if [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; then kill "$(cat "$PID")" 2>/dev/null || true; fi
+rm -f "$PID"
+[ "${1:-}" = "--stop" ] && { echo "[appkit-ref] closed"; exit 0; }
+BIN=$OUT/akref
+SRC=$ROOT/kit/tests/bench/appkit/akref.swift
+if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
+  swiftc -O -module-cache-path "$OUT/swift-module-cache" -o "$BIN" "$SRC"
+fi
+# The size of one list of "Scrolling: compare", if the canvas has it open.
+SIZE=$(python3 -I - "$OUT/run/inspect.sock" <<'PY' 2>/dev/null || true
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1])
+s.sendall(b'{"op":"tree"}\n'); buf = b""
+while not buf.endswith(b"\n"):
+    c = s.recv(1 << 20)
+    if not c: break
+    buf += c
+d = json.loads(buf); d = d.get("tree", d)
+def find(n):
+    if n.get("id") == "scroll-own": return n
+    for c in n.get("children") or []:
+        r = find(c)
+        if r: return r
+n = find(d)
+if n: print(int(n["bounds"][2]), int(n["bounds"][3]))
+PY
+)
+W=${SIZE% *}; H=${SIZE#* }
+[ -n "$SIZE" ] || { W=300; H=480; }
+REC=$ROOT/build/scroll/appkit-ref-$(date +%Y%m%d-%H%M%S).jsonl
+nohup "$BIN" "$REC" --rows 60 --w "$W" --h "$H" --x 60 --y 140 --seconds 86400 --font 12 --title "AppKit list" --beside >"$OUT/appkit-ref.log" 2>&1 &
+echo $! >"$PID"
+echo "[appkit-ref] open, ${W}x${H} points; recording to ${REC#$ROOT/}; close its window or run $0 --stop"

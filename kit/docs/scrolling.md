@@ -6,6 +6,11 @@ are in docs/backend.md, "Scrolling physics". This page says how close it is to A
 
 ## Recording and comparing
 
+A native list to feel beside ours, on a Mac: `kit/apps/canvas/dev/open-appkit-ref` opens a plain
+AppKit `NSScrollView` (overlay scroller, 60 rows of 28 points) in a small floating window, the
+size of one list of "Scrolling: compare" when that entry is open, and records its events and
+frames to `build/scroll/appkit-ref-*.jsonl` (`--stop` closes it).
+
 On a Mac, under real fingers (the owner's recordings):
 
 1. `KIT_SCROLL_RECORD=build/scroll/rec.jsonl kit/apps/canvas/dev/open-mac`, open "Scrolling: compare", keep the window visible, scroll each list.
