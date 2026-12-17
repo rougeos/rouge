@@ -243,3 +243,20 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Who uses it**: `kit-backend-rune`, for `bounce-always-*` on `<scroll>` and the lists.
 - **In the pin since** 2026-12-16 (`97a83b246`).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Scrolling: the glide through helpers, and a preset for a native macOS list
+
+- **What:** two commits. The first (`c10f12dca`) changes no behavior: the glide after a fling, written out as an exponential at seven places, goes through four helpers (`glide_step`, `glide_distance`, `glide_time_to`, `glide_speed_after`) and a `ScrollPhysics::glide` field whose only variant is the exponential. The second (`6e3aa6d15`) adds what a native macOS list needs, all opt-in: a cubic glide (`Glide::Cubic`), the speed at lift taken from an average of the finger's movements (`Release::Average`, trackpad only), a settable top speed (`max_glide_speed`, 8000 as before by default), a stretch past an end that tends to the viewport's own length (`RubberLength::Viewport`), and the preset `ScrollPhysics::APPKIT_NATIVE`.
+- **Why:** our glide was fitted to synthetic momentum; a native list was then measured and read (kit/docs/macos-scrolling-values.md, kit/docs/scrolling.md "As a native Mac list"). The existing presets do not change: 96 replay traces are byte-identical before and after both commits.
+- **Used by:** the backend's mapping of the core's `MacList` physics, list D of the canvas's "Scrolling: compare".
+- **Not run:** the renderer's own tests (type-checked only).
+- **In the pin since** 2026-12-16 (`6e3aa6d15`).
+
+### Scrolling: a gain on the release speed
+
+- **What:** one commit (`6b3104277`). `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this, up to `max_glide_speed`. It is 1.0 in every preset, so nothing changes unless a physics sets it.
+- **Why:** macOS starts its own glide at about 1.75 times what its finger events show (measured on 842 flicks of a real trackpad, kit/docs/scrolling.md "The glide after a flick"); without a gain our glide started at a third to a half of that speed.
+- **Used by:** the backend's classic scrolling (`classic_scrolling` in `platform.rs`).
+- **Not run:** the renderer's own tests (type-checked only, through the framework's build).
+- **In the pin since** 2026-12-17 (`6b3104277`).
+
