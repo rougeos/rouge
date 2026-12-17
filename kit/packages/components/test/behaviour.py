@@ -16,6 +16,7 @@ from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import chevron  # noqa: E402
+import spacepress  # noqa: E402
 
 failures = []
 
@@ -1040,6 +1041,8 @@ def main():
         interrupted.switch_checks(a, check)
         interrupted.switch_checks(a, check, labelled=True)
         press_shows_inside(a)
+        # Space held shows the press as the pointer's does (spacepress.py).
+        spacepress.space_checks(a, check)
         submenu_checks(a)
         # Focus rings come from the keyboard only (rings.py).
         rings.no_ring_on_press(a, check, ["btn", "btn-default", "icon-btn", "switch", "switch-l", "checkbox", "radios-a",

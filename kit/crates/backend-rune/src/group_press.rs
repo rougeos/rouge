@@ -7,8 +7,10 @@
 //! view run and no spring. The members of a group are its descendants, at any depth: a member
 //! follows every group around it. This is the press family only: nothing here follows hover.
 //!
-//! Not covered: Space, which Rune turns into a press on key down with no held state to show
-//! (true of every control's own pressed look too).
+//! Space held on a focused group reports a press too, from the key going down to its coming up
+//! (the renderer's keyboard press, patches/rune/README.md), so a switch, a checkbox or a radio
+//! shows a press from the keyboard as from the pointer. Not covered: an element's own pressed
+//! look (`active:`, painted by the renderer from the pointer only).
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,11 +38,19 @@ thread_local! {
     /// Each group's members by node. A member rebuilt replaces its entry; one built from a cache
     /// keeps the entry it registered then (its element holds the same live values).
     static GROUPS: RefCell<HashMap<NodeId, HashMap<NodeId, Rc<Member>>>> = RefCell::new(HashMap::new());
+    /// The groups pressed now. A member built while its group is pressed starts pressed: Space
+    /// presses a control on key down, so the app redraws it (a switch turned on) while the key is
+    /// still held, and the rebuilt thumb must keep showing the press.
+    static PRESSED: RefCell<std::collections::HashSet<NodeId>> = RefCell::new(std::collections::HashSet::new());
 }
 
 /// Group `id` reports its pointer press to its members.
 pub fn group(e: El, id: NodeId) -> El {
     e.on_pressing_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
+        PRESSED.with(|p| {
+            let mut p = p.borrow_mut();
+            if on { p.insert(id); } else { p.remove(&id); }
+        });
         GROUPS.with(|g| {
             if let Some(m) = g.borrow().get(&id) {
                 for x in m.values() {
@@ -73,13 +83,14 @@ pub fn member(mut e: El, id: NodeId, fill: Option<(Color, Color)>, border: Optio
         return e;
     }
     let forced = forced || groups.iter().any(|g| g.1);
+    let held = PRESSED.with(|p| { let p = p.borrow(); groups.iter().any(|g| p.contains(&g.0)) });
     let paint = |(rest, pressed): (Color, Color)| {
-        let now = if forced { pressed } else { rest };
-        Paint { live: Live::new(now), rest: now, pressed }
+        let rest = if forced { pressed } else { rest };
+        Paint { live: Live::new(if held { pressed } else { rest }), rest, pressed }
     };
     let m = Member { fill: fill.map(paint), border: border.map(paint) };
     if let Some(p) = &m.fill {
-        e = e.fill(p.rest).live_fill(&p.live);
+        e = e.fill(if held { p.pressed } else { p.rest }).live_fill(&p.live);
     }
     if let Some(p) = &m.border {
         e = e.live_border(&p.live);

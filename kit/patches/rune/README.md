@@ -260,3 +260,23 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Not run:** the renderer's own tests (type-checked only, through the framework's build).
 - **In the pin since** 2026-12-17 (`6b3104277`).
 
+### Keyboard: Space held reports a press
+
+- **What**: Space on a focused control that has an `on_pressing_change` handler reports `true`
+  when the key goes down and `false` when it comes up, or when the window loses the keyboard, as a
+  pointer press does from button down to button up. It is a second press observer beside the
+  pointer's, so a key press and a pointer press each end on their own release. Return reports no
+  press (it goes to the default button or presses a row at once). Activation is unchanged: Space
+  still presses on key down. About forty lines in `runtime/input/` (`capture.rs`,
+  `focus/keys.rs`, `physical.rs`, `pointer/press.rs`).
+- **Why**: a control shows a press from the keyboard as it shows one from the pointer, as on
+  macOS: the switch's thumb, the checkbox's box and the radio's circle follow their group's press
+  through `on_pressing_change` (`crates/backend-rune/src/group_press.rs`).
+- **Defaults**: an app with no `on_pressing_change` handler sees no change.
+- **Tests**: none in the renderer (its test binary is not built on our machines). Checked on
+  drawn frames in the framework: `*.space-held-shows-press` in the components' behaviour suite
+  (`packages/components/test/spacepress.py`).
+- **Not covered**: an element's own pressed look (`active:`, the renderer's press fill), which the
+  renderer paints from the pointer's press only.
+- **Upstream**: a candidate to offer upstream.
+- **In the pin since** 2026-12-17 (`247f801a5`).
