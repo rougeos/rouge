@@ -390,6 +390,10 @@ NEEDS_UPDATE_CMD = ("for u in " + " ".join(NEEDS_UPDATE) + "; do "
                     "echo \"catalog $(journalctl --list-catalog --no-pager 2>/dev/null | grep -c .)\"")
 
 
+# Restarts after the first boot in S1, for the spread of start-up times.
+STARTUP_REBOOTS = 3
+
+
 def check_enabled(presets_out, links_out):
     """Compare the enable links with our preset files' rules.
 
@@ -492,6 +496,16 @@ def t_startup():
                         "journalctl -b -o cat --no-pager -u 'systemd-pcrlock*' 2>&1 | tail -25; "
                         "for d in $(lsblk -rno PATH,FSTYPE | awk '$2==\"crypto_LUKS\"{print $1}') $(losetup -nO BACK-FILE,NAME 2>/dev/null | awk '{print $2}'); do "
                         "cryptsetup isLuks \"$d\" 2>/dev/null && echo \"luks $d tokens: $(cryptsetup luksDump \"$d\" 2>/dev/null | sed -n '/^Tokens:/,/^Digests:/p' | tr -s ' \\n' ' ')\"; done"),
+            # How many NV indices the TPM holds after the boot: with pcrlock off
+            # (spec 24 section 12.7) a new one per boot would show here as a leak.
+            ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
+                               "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
+            # Who starts systemd-nsresourced: its socket, its userdb link, and
+            # when it and userdbd became active (spec 24 section 12.7).
+            ("nsresourced", "ls -l /run/systemd/userdb/ 2>&1; "
+                            "for u in systemd-nsresourced.socket systemd-nsresourced.service systemd-userdbd.service rouge-accounts.service; do "
+                            "echo \"$u $(systemctl show -P ActiveState $u) active-at $(systemctl show -P ActiveEnterTimestampMonotonic $u)\"; done; "
+                            "journalctl -b -o short-monotonic --no-pager -u systemd-nsresourced.service 2>&1 | head -5"),
             ("counts", "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
                        "echo \"units active $(systemctl list-units --state=active --no-legend --plain | wc -l)\"; "
                        "echo \"enable links $(find /etc/systemd/system /etc/systemd/user -type l | wc -l)\""),
@@ -500,6 +514,26 @@ def t_startup():
                 _, out[name] = v.run(cmd, timeout=120)
             except vmtest.Timeout as e:
                 out[name] = f"timeout: {e}"
+        # More boots of the same disk, recorded only: single boots in a VM on a
+        # shared runner vary by seconds, and the first boot also creates the
+        # machine area. Restarts, not new disks.
+        again = []
+        for i in range(STARTUP_REBOOTS):
+            mark = v.mark()
+            v.send("\nsystemctl reboot\n")
+            if not relogin(v, mark):
+                again.append(f"boot {i + 2}: no login after the restart")
+                break
+            try:
+                _, o = v.run("systemctl is-system-running --wait >/dev/null; systemd-analyze 2>&1 | head -1; "
+                             "systemd-analyze blame --no-pager 2>&1 | grep -v '\\.device$' | head -8; "
+                             "echo \"services started $(systemd-analyze blame --no-pager 2>/dev/null | grep -c '\\.service$')\"; "
+                             "echo \"nsresourced $(systemctl show -P ActiveState systemd-nsresourced.service)\"; "
+                             "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"", timeout=300)
+            except vmtest.Timeout as e:
+                o = f"timeout: {e}"
+            again.append(f"boot {i + 2}:\n{o}")
+        out["more boots"] = "\n".join(again)
         v.poweroff()
     started, later = [], []
     seen, finish = 0, 0
@@ -542,7 +576,7 @@ def t_startup():
            blame_top15_without_devices=out["blame without devices (top 15)"],
            critical_chain=out["critical-chain"], network_waits_started=started,
            network_waits_started_later=later, enabled_units=enabled_table,
-           enabled_problems=problems, needs_update_ran=ran, counts=out["counts"])
+           enabled_problems=problems, needs_update_ran=ran, counts=out["counts"], more_boots=out["more boots"])
 
 
 # Written by E1 and expected to survive a reboot: the users' folders and the

@@ -85,15 +85,6 @@ enable polkit-agent-helper.socket
 # then erases them from the firmware's store (D157, spec 22 section 11).
 enable systemd-pstore.service
 enable rouge-crash-logs.service
-# Unsure: the seven pcrlock services build a TPM policy at every boot; they
-# belong to the boot-integrity design (spec 21, Q131), which decides them.
-enable systemd-pcrlock-file-system.service
-enable systemd-pcrlock-firmware-code.service
-enable systemd-pcrlock-firmware-config.service
-enable systemd-pcrlock-machine-id.service
-enable systemd-pcrlock-make-policy.service
-enable systemd-pcrlock-secureboot-authority.service
-enable systemd-pcrlock-secureboot-policy.service
 # Unsure: PCR measurements on request (systemd-pcrextend), with spec 21.
 enable systemd-pcrextend.socket
 # Unsure: clears the TPM on a factory reset; must fit the machine area's
@@ -119,24 +110,24 @@ enable systemd-userdbd.socket
 # --- Updates and boot loader --------------------------------------------------
 # Firmware metadata from LVFS (unsure about contacting LVFS unasked, D138).
 enable fwupd-refresh.timer
-# Unsure: copies a newer systemd-boot to the ESP; it must never replace the
-# signed one.
+# Copies a newer systemd-boot from /usr to the ESP at the first boot of an
+# OS update that brings one; nothing else updates the loader (bootc writes it
+# only at install). bootctl copies the .efi.signed file our sealing step
+# signs, and a drop-in of rouge/presets.bst keeps the unit from running in an
+# image without one (spec 24 section 12.7).
 enable systemd-boot-update.service
 # Clears a failed-boot marker; skipped unless one was recorded.
 enable systemd-boot-clear-sysfail.service
-# Unsure: fetches, applies and reboots every 8 h; skipped on our composefs
-# boot today (its condition /run/ostree-booted is false). The update policy
-# is not decided.
-enable bootc-fetch-apply-updates.timer
 # Unsure: initramfs unpacked at shutdown so the root can be unmounted cleanly.
 enable dracut-shutdown.service
 
 # --- systemd's services on demand (sockets) -----------------------------------
 # Unsure, all: started only when something asks. Whether we use system and
 # configuration extensions, systemd-report or the storage providers is not
-# decided; nsresourced and mountfsd serve unprivileged namespaces and mounts
-# (nsresourced is started during the boot by a user lookup, spec 24 section
-# 12.3).
+# decided; nsresourced and mountfsd serve unprivileged namespaces and mounts.
+# A drop-in of rouge/presets.bst takes nsresourced's socket out of the user
+# database directory, so ordinary user lookups no longer start it at every
+# boot; programs that ask for it still reach it (spec 24 section 12.7).
 enable systemd-sysext.service
 enable systemd-confext.service
 enable systemd-sysext.socket
@@ -169,6 +160,15 @@ enable netavark-dhcp-proxy.socket
 #   and machines targets: no network storage and no nspawn machines.
 # - systemd-udev-load-credentials, systemd-userdb-load-credentials: we pass
 #   no credentials for udev rules or user records.
+# - The seven systemd-pcrlock-* services (orchestrator, 2026-12-16): nothing
+#   reads the TPM policy they build at every boot; they cost about 1.9 s in
+#   the VM; and with /var in memory, a disk without their credential gets a
+#   new TPM NV index at every boot, which filled the lab machine's index
+#   space (Q131). Spec 21's design brings them back with their state kept
+#   on disk. systemd-pcrextend.socket stays on.
+# - bootc-fetch-apply-updates.timer (orchestrator, 2026-12-16): it fetches,
+#   applies and reboots without asking; the update policy is not decided, and
+#   such a timer must not be one condition away from running.
 # - systemd-homed and its units: our own account service replaced it
 #   (D134); the homed build option enables them in its own file.
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
