@@ -254,6 +254,9 @@ pub(crate) fn classic_scrolling() -> rune::ScrollPhysics {
     p.rubber_coeff = CLASSIC_STRETCH;
     p.rubber_dim = CLASSIC_STRETCH_LIMIT;
     p.momentum_decay = CLASSIC_DECAY;
+    p.release = rune::Release::Average { weight: CLASSIC_RELEASE_WEIGHT, min_gap: 0.002, reset: 0.2 };
+    p.release_gain = CLASSIC_RELEASE_GAIN;
+    p.max_glide_speed = CLASSIC_MAX_GLIDE;
     p.rebound_rate = CLASSIC_RETURN_RATE;
     p.rebound_carry = CLASSIC_CARRY;
     p
@@ -281,7 +284,21 @@ const CLASSIC_STRETCH_LIMIT: f64 = 290.0;
 const CLASSIC_RETURN_RATE: f64 = 11.25;
 /// Points one mouse-wheel line scrolls (NSScrollView's line scroll).
 pub(crate) const CLASSIC_WHEEL_LINE: f32 = 10.0;
-/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. Fitted to
-/// synthetic momentum, not yet to the system's own: to be refitted from recordings of a real
-/// trackpad (docs/scrolling.md).
+/// Momentum deceleration (1/s): speed falls by e^(-rate t) once the fingers lift. First fitted to
+/// synthetic momentum; on recordings of a real trackpad (docs/scrolling.md, "The glide after a
+/// flick") it keeps the glide's time to slow within a fifth of macOS's and its distance within a
+/// tenth, once the start is right (below). macOS holds its speed for about 0.1 s and then falls
+/// faster (about 5 per second); an exponential cannot do both, and 4 sits between.
 const CLASSIC_DECAY: f32 = 4.0;
+/// The finger's speed at lift: an average of each movement's speed, the newest weighted 0.8
+/// (an average of the last two or three finger events at a trackpad's 60 per second).
+const CLASSIC_RELEASE_WEIGHT: f32 = 0.8;
+/// The glide starts at that speed times this. macOS's own glide starts at about 1.75 times what
+/// its finger events show (1.6 times the fastest of them), measured on 842 flicks of a real
+/// trackpad; the finger events, 60 a second, do not carry what the system knows (per flick the
+/// ratio spreads by a quarter either way, whatever the average), so the gain is fitted on the
+/// median. 1.9 puts our glide's start at macOS's on the replayed flicks (it loses a little to
+/// the first frames of decay). Without it the glide started at a third to a half of macOS's.
+const CLASSIC_RELEASE_GAIN: f32 = 1.9;
+/// The fastest a glide starts (points per second): macOS's reached 12,900 in the recordings.
+const CLASSIC_MAX_GLIDE: f32 = 20000.0;

@@ -52,6 +52,13 @@ fn main() {
     if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
     if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
     if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
+    if let Some(v) = num("RELEASE_GAIN") { p.release_gain = v as f32; }
+    if let Some(v) = num("MAX_GLIDE_SPEED") { p.max_glide_speed = v as f32; }
+    // RELEASE_AVERAGE=weight: the release as a weighted average of each movement's speed;
+    // RELEASE_AVERAGE=0: least squares over the last 60 ms.
+    if let Some(w) = num("RELEASE_AVERAGE") {
+        p.release = if w > 0.0 { rune::Release::Average { weight: w as f32, min_gap: 0.002, reset: 0.2 } } else { rune::Release::LeastSquares };
+    }
     // SCROLL_MODE=own (the default: the system's momentum dropped) or system-glide (the
     // system's momentum followed, with our stretch and return where it reaches an end).
     let system_glide = std::env::var("SCROLL_MODE").as_deref() == Ok("system-glide");

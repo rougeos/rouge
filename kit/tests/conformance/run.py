@@ -1386,6 +1386,9 @@ def t_scroll_replay():
 
     for path in sorted(glob.glob(os.path.join(kit, "tests", "data", "scroll", "*.json"))):
         fx = json.load(open(path))
+        if "flicks" in fx:
+            scroll_flicks(tool, fx)
+            continue
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": fx["name"], "start": fx["start"], "events": fx["events"]}, f)
         mode = fx.get("mode", "own")
@@ -1435,6 +1438,41 @@ def t_scroll_replay():
             "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
             "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
             "aligned_ms": round(best[2] * 1000)})
+
+
+def scroll_flicks(tool, fx):
+    """Flicks of a real trackpad (tests/bench/scroll_flicks.py; the owner's recording of
+    2026-12-16): each flick's finger events go through our physics headless, and our glide is
+    compared with the momentum macOS drew for the same gesture: its start speed (the fastest
+    over the first 50 ms after the lift), distance, time until slower than 2 points a frame, and
+    speed a quarter of a second after the lift. Finger events at 60 a second do not carry
+    everything macOS knows, so single flicks spread by about a quarter either way: the check
+    holds the medians (start 0.85 to 1.25 of macOS's, distance 0.8 to 1.25, time 0.85 to 1.3,
+    speed at 0.25 s 0.7 to 1.2) and that no flick starts under 0.6 of macOS's speed in more than
+    a tenth of them. Before the release fix the start was at a median of 0.53."""
+    import tempfile, statistics
+    lead, fps = 0.1, 240
+    step = fps // 60
+    ratios = {"start": [], "distance": [], "slow": [], "mid": []}
+    for fl in fx["flicks"]:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
+        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE="own"))
+        os.unlink(f.name)
+        s = json.loads(r.stdout)["samples"]
+        after = [(t - lead - fl["lift"], y) for t, y in s if t - lead - fl["lift"] >= 0]
+        sp = [(after[i][0], abs(after[i + step][1] - after[i][1]) * 60) for i in range(len(after) - step)]
+        ours = {"start": max([v for t, v in sp if t <= 0.05] or [0]), "distance": abs(after[-1][1] - after[0][1]),
+                "slow": next((t for t, v in sp if t > 0.02 and v < 120), sp[-1][0]),
+                "mid": next((v for t, v in sp if t >= 0.25), 0)}
+        for k in ratios:
+            ratios[k].append(ours[k] / max(fl["macos"][k], 1e-3))
+    med = {k: round(statistics.median(v), 2) for k, v in ratios.items()}
+    low = sum(1 for v in ratios["start"] if v < 0.6)
+    ok = (0.85 <= med["start"] <= 1.25 and 0.8 <= med["distance"] <= 1.25 and 0.85 <= med["slow"] <= 1.3
+          and 0.7 <= med["mid"] <= 1.2 and low <= len(fx["flicks"]) // 10)
+    check(f"scroll.replay.{fx['name']}", ok, {"flicks": len(fx["flicks"]), "ours/macos medians": med, "starts under 0.6": low})
 
 
 def frame_work(path):

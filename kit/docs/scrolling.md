@@ -239,6 +239,57 @@ an acceleration curve for touchpad scrolling (a starting point is the open-sourc
 event system's scroll acceleration tables); or add a gain to the launch in the physics. This is
 the owner's to decide; nothing here implements any of them.
 
+## The glide after a flick
+
+Measured on the owner's recordings of a real trackpad (2026-12-16; 842 flicks across six
+recordings, 48 in the evening one whose momentum macOS ran to its end). For each flick, the
+speed macOS's momentum starts at (the largest of its first three events, over their interval)
+against the finger events of the same gesture:
+
+- **macOS starts its glide well above what the finger events show:** about 1.6 times the
+  fastest finger event (1.47 to 1.91 in most flicks), about 1.75 times an average of the last
+  two or three. The fingers are still speeding up when they lift, but macOS does not extrapolate
+  that (a fit with the last change of speed gives it a negative weight): it is a gain. The
+  finger events come 60 a second; the system sees the touches more often, and no average of the
+  events predicts its start better than a quarter either way per flick (least squares over 18 to
+  60 ms, or a weighted average with weights 0.5 to 1: p10 to p90 always about 0.7 to 1.3 of
+  macOS's). So the start can be right on the median, not flick by flick.
+- **Ours started at a third to a half of it.** The release was the least-squares slope of the
+  finger's travel over its last 60 ms: on a finger that speeds up through a quick flick (four to
+  seven events), that is about its mean speed over the window, roughly half the last event's,
+  with no gain on top; and it was capped at 8,000 points per second where macOS reached 12,900.
+  Replayed through our physics, the evening's flicks started at a median 0.53 of macOS's
+  speed and glided 0.48 of its distance (read from the live list's drawn frames, a median of
+  0.33). Nothing between the estimate and the glide lost speed: the drawn glide ran at
+  about 0.9 of the estimate, as the first frames of decay take.
+- **The fix:** the release is an average of each movement's speed, the newest weighted 0.8,
+  times 1.9, up to 20,000 points per second (`platform.rs`, `CLASSIC_RELEASE_*`; the renderer's
+  `ScrollPhysics::release_gain`). Replayed, the evening's flicks start at a median 1.06 of
+  macOS's speed (p10 0.73, p90 1.49), glide 0.95 of its distance (0.69 to 1.61), slow under 2
+  points a frame at 1.16 of its time (1.01 to 1.37), and run at 0.82 of its speed a quarter of
+  a second in. The earlier recordings give starts of 1.09 to 1.29 and distances of 0.94 to 1.21.
+- **The shape that remains:** macOS holds its speed for about 0.1 s, then slows at about 5 per
+  second; ours slows at 4 per second from the start (the renderer's glide is a function of the
+  speed alone, so it cannot hold). Ours is therefore a little slower in the first quarter of a
+  second and a little longer at the end. A glide that holds would need the renderer to keep the
+  time since the lift in every place it steps a glide (the scroll, the painted pose, snapping).
+- **On a Mac, the system's first momentum event** could seed our glide exactly (the decay and
+  the bounce staying ours): that is the third list's mode with our decay instead of the
+  system's. Not built: the fitted release brings the median to macOS's, and on our own OS the
+  input is libinput's, where the estimate is the only source.
+
+The `scroll.replay.owner-flicks` check (tests/data/scroll/owner-flicks.json, made with
+tests/bench/scroll_flicks.py from the recording: numbers only) replays those 48 flicks and holds
+the medians: start 0.85 to 1.25 of macOS's, distance 0.8 to 1.25, time 0.85 to 1.3, speed at
+0.25 s 0.7 to 1.2, and no more than a tenth of the flicks starting under 0.6. With the old
+release it fails (start 0.53, 33 flicks under 0.6); with the new one it passes (start 1.06, 2
+under 0.6).
+
+One flick in the evening's list we manage (about 267 s into the recording) did not move at all:
+no list moved during its finger events either (198 points of travel), and the window switched
+to the next list's mode 0.35 s later. The pointer was not over a list when it was made; replayed,
+it glides as the others.
+
 ## The overlay scroll bar
 
 Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual
