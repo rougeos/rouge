@@ -25,14 +25,14 @@ with its next piece of work, and reads the result when it is ready. The workflow
    limit is shared by every agent, so do not loop on `status` yourself, use `wait`.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
-   (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-ARM64 --dir build/...`.
+   (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
 
 A red result is fixed forward on the branch, or the change is taken back. The coordinator lands a
 branch when its run is green.
 
 ## What the jobs run
 
-Five jobs per architecture, all in a Fedora 44 container (`registry.fedoraproject.org/fedora:44`)
+Eight jobs per architecture, all but one in a Fedora 44 container (`registry.fedoraproject.org/fedora:44`)
 set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway 1.11, the software GL
 and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node 26.15.0, the Rust
 toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
@@ -41,25 +41,58 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, Cargo.lock unchanged |
-| behaviour | `packages/components/test/behaviour.sh` (with the prototypes' behaviour and the settled checks), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
+| behaviour | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 
-The test sessions run with no assistive client reading (`tests/lib/session.sh`: the AT-SPI bus
-is there, IsEnabled false), as a desktop without a screen reader does, and timings are judged on
-that. The conformance group `assistive` turns it on for its own windows: the accessibility checks,
-`canvas.health-assistive.assistive`, and the canvas's switches measured again, printed as REPORT
-lines named `.assistive` (`canvas.switch.assistive`, `canvas.first-visit.<entry>.assistive`; the
-same first visits without the suffix come from `canvas.switch`). A REPORT line is a measurement
-kept for comparison and judged by nobody; the job's summary lists them. What the difference is
-made of: [accessibility-cost.md](accessibility-cost.md).
-
-The four test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
+The six test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
 the run until it is proven.
 
 The renderer's own test suite is never compiled or run here (nor anywhere: it is a 14 GB
 compile). The renderer is only built as a dependency.
+
+## The behaviour shards
+
+The behaviour checks are limited by waiting (settles, sleeps, timeouts), not by processors: the
+components suite took the same time alone or beside two other jobs on a faster machine (675 s
+against 671 s). So they are split in shards that run in parallel, each its own job with its own
+container and session, rather than run faster in one job. The table is
+`tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
+`packages/components/test/behaviour.sh --list` (`main`, `menus24`, `desktop`, `tables`,
+`prototypes`, `settled`, `prototypes-settled`, `lists`, `blur`) plus `tasks` and `worker`; each
+belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
+in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
+Locally, any parts run alone with `behaviour.sh --only lists,blur` (or `KIT_ONLY=lists,blur`),
+in the same order as a full run; with no `--only`, every part runs in one session as before.
+
+A check added to an existing part needs nothing more. A new part is added to `behaviour.sh`'s
+list and to one line of the table, and a new shard needs a line in the table and an entry in
+the behaviour matrix of `kit.yml`.
+
+Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the split, and run
+50174410524 after):
+
+| Part | Time in one job | Shard |
+| --- | --- | --- |
+| `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
+| `menus24`, `desktop` | about 33 s and 35 s | 1 |
+| `tables` | about 30 s | 3 |
+| `prototypes` | 92 to 96 s | 3 |
+| `settled`, `prototypes-settled` | 33 s and 40 s | 3 |
+| `lists` (54 of its 111 checks glide, about 4.3 s each) | 259 to 290 s | 2 |
+| `blur` | 24 to 28 s | 2 |
+| `tasks`, `worker` | 57 s and 42 s | 3 |
+
+Each of those times held 10 s per app started, the whole timeout of a wait for a socket that
+only the demo app opens (`tests/lib/kitapp.py`, `wait_sockets`): 140 s of the components suite.
+That wait now ends as soon as the app's own sockets are there. After the split, the shards'
+suites take 3m02s, 4m25s (lists alone is most of it) and 3m33s, and their jobs 3m49s to 5m12s
+with the container's setup; the guard 5 s.
+
+Splitting further does not shorten a run today: the conformance job (9m16s to 10m16s) is the
+longest one. The run is bounded by the build plus conformance.
 
 ## The renderer's compile on a 16 GB runner
 
@@ -77,9 +110,9 @@ instead of failing, and frees disk only if a runner image ever comes with less t
 | build, warm | 5m33s to 5m56s: artifact download 75 s, unpack 6 s, container 70 s, our own crates 2m45s |
 | unit | 1m33s to 2m48s |
 | pictures | 2m29s to 3m08s |
-| behaviour | 6m52s to 7m04s |
-| conformance | 8m55s to 9m06s |
-| whole run, push to the last arm64 result | about 15 minutes warm, 21 cold |
+| behaviour shards (before the split: one job, 14m20s to 16m07s) | 3m49s to 5m12s |
+| conformance | 9m16s to 10m16s |
+| whole run, push to the last arm64 result, warm | 14m49s (before the split: 19m12s to 22m56s, median 20m38s) |
 
 Only the build differs between a cold and a warm run; the test jobs do the same work either way.
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
@@ -115,8 +148,8 @@ time under the example's features; the same happens locally.
   as another user; it is harmless.
 - `npm ci` warns that esbuild's install script is not allowed; the suites pass without it, as
   they do locally.
-- Counts on `main` at the time of writing (arm64 and x86_64 alike): components behaviour 248
-  PASS and 3 KNOWN, Tasks behaviour 90 PASS, conformance 157 PASS, canvas restart and switches 8
+- Counts on `main` at the time of writing (arm64 and x86_64 alike): components behaviour 438
+  PASS (192, 115 and 131 in the three shards), Tasks behaviour 90 PASS, worker 11 PASS, conformance 157 PASS, canvas restart and switches 8
   PASS each, snapshots 0 failed (67 component entries and 8 each for the prototypes and Tasks, at
   scales 1 and 2).
 - Steadiness: three runs of one commit gave the same result for every check on both
