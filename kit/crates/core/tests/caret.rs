@@ -1,13 +1,17 @@
 //! The text caret the core reads from the design tokens (kit/docs/caret.md).
 
 use kit_core::style::{Color, ColorValue};
-use kit_core::theme::{caret, caret_from};
+use kit_core::theme::{CaretExtent, caret, caret_from};
 
 #[test]
 fn the_theme_gives_the_measured_caret() {
     let c = caret();
-    assert_eq!((c.width, c.radius, c.extent), (2.0, 1.0, 1.0));
-    assert_eq!(c.ink, None, "the field's text colour until the owner picks the accent");
+    assert_eq!((c.width, c.radius, c.extent), (2.0, 1.0, CaretExtent::Em(1.21)));
+    // As tall as AppKit draws it for text at its natural line height: Inter's ascender (0.969 em)
+    // plus descender (0.241 em), not the field's taller line box.
+    assert!((c.extent.height(13.0, 18.0) - 15.73).abs() < 1e-3);
+    assert_eq!(c.extent.height(13.0, 14.0), 14.0, "never taller than the line box");
+    assert_eq!(c.ink, Some(ColorValue::LightDark { l: Color::rgb(0xf0b100), d: Color::rgb(0xd08700) }), "the accent, as macOS draws it (the owner's choice)");
     let b = c.blink;
     assert_eq!((b.on, b.fade_out, b.off, b.fade_in, b.steps), (0.5, 0.15, 0.2, 0.15, 4));
     assert!((b.period() - 1.0).abs() < 1e-6);
