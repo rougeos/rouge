@@ -8,7 +8,7 @@ A folder of task files, one per piece of work, that every agent keeps current, a
 - **Three statuses:** `queued`, `in-progress`, `done` (the owner's three). A task that cannot move says why in `blocked`; that is a field, not a fourth status.
 - **Agents keep the files current** (the rule is in `AGENTS.md`): whoever hands out work creates the task, whoever does the work updates it as they go, and the orchestrator marks it done once the work is checked and on `main`.
 - **The board that everyone sees is the one in the main checkout.** An agent working in its own git worktree has a copy of `tasks/` that nobody watches, so updates go through `tools/task`, which always writes to the main checkout's folder. The orchestrator commits the folder to `main` at natural points (a task created, a task done); between commits the files in the main checkout are simply ahead of git.
-- **The app** is `kit/apps/tasks`, built with our framework: a list of tasks grouped by status and the selected task's details beside it. The list has four groups: first the tasks waiting on the owner (blocked, with `owner: the owner`), then in progress, queued and done. The first group is a way of showing the files, not a fourth status (owner, 2026-12-16: "Yes, 4 groups is fine."). It watches the folder and shows a change as soon as the file is written. It only reads; tasks are changed by agents through `tools/task` or by editing the file.
+- **The app** is `kit/apps/tasks`, built with our framework: a list of tasks grouped by status and the selected task's details beside it. The list has four groups: first the tasks waiting on the owner (blocked, with `owner: the owner`), then in progress, queued and done. The first group is a way of showing the files, not a fourth status (owner, 2026-12-16: "Yes, 4 groups is fine."). It watches the folder and shows a change as soon as the file is written. It changes one thing itself: the owner's answer to a choice (below), which it writes by running `tools/task answer`, so there is one writer with one set of rules, and it draws nothing of the answer before the file has it (owner, 2026-12-16, on answering from the app: "Yes that will be the next step for the app, but let's get it running first."). Everything else is changed by agents through `tools/task` or by editing the file.
 - The usual limits for a public repository apply to task files: no secrets, personal details or local machine paths. People are named by role ("the owner", "the components agent").
 
 ## The file
@@ -64,6 +64,27 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 
 The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated line per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
 
+A task that waits on the owner's choice has two more sections, after `Goal`:
+
+```markdown
+## Choice
+
+How tall is a sidebar row?
+
+1. 24 pt
+2. 28 pt
+3. 32 pt
+
+Lean: 2
+
+## Answer
+
+- 2026-12-17T09:12Z option 2: 28 pt
+- 2026-12-17T09:20Z wrote: 28 pt, and check it against the toolbar at 2x
+```
+
+`Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the orchestrator leans to. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+
 ## The tool
 
 `tools/task`, run from anywhere in the repository or one of its worktrees:
@@ -76,6 +97,10 @@ tools/task block T012 "waiting for the owner"    # sets blocked, a log line
 tools/task unblock T012
 tools/task check T012 2                          # ticks the second item of "Done when"
 tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result
+tools/task choose T026 "How tall is a sidebar row?" --option "24 pt" --option "28 pt" [--lean 2]
+                                                 # writes Choice; owner: the owner, blocked on the choice
+tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
+                                                 # appends to Answer; removes blocked, owner: orchestrator
 tools/task list [--status in-progress]
 tools/task show T012                             # the file as it is
 tools/task path [T012]                           # the folder it writes to, or a task's file
@@ -84,9 +109,11 @@ tools/task validate                              # every file in the folder agai
 
 `new` takes the goal from `--goal` or standard input and `--done-when "item"` any number of times; `start` and `unblock` take `--note`; `done` is refused without `--by orchestrator` (a guard against habit, since only the orchestrator marks a task done). `--dir PATH` or `TASKS_DIR` points it at another folder, for tests and fixtures. Its tests: `python3 tools/task_test.py`.
 
+`answer` leaves the status as it is, so the task leaves the group of tasks waiting on the owner at once and shows in its status group, with its answer in the details; it is refused on a done task and on a task with no valid choice. `validate` checks `Choice` and `Answer` too.
+
 It finds the main checkout (the first entry of `git worktree list`), writes there, gives out the next number without two agents ever getting the same one, and replaces a file in one step so that a watcher never reads half of it.
 
 ## Open
 
 - Whether the board should later hold more than this repository's work (the agent manager of the vision is the long-term home for watching agents; this board is a first, small step toward it and a real app to exercise the framework).
-- Changing a task from the app (dragging between statuses, editing): not built; the app only reads.
+- Changing a task from the app beyond answering a choice (dragging between statuses, editing): not built.
