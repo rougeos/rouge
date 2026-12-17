@@ -41,7 +41,7 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | --- | --- |
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, Cargo.lock unchanged |
-| behaviour | `packages/components/test/behaviour.sh` (with the prototypes' behaviour and the settled checks), `apps/tasks/test/behaviour.sh` |
+| behaviour | `packages/components/test/behaviour.sh` (with the prototypes' behaviour and the settled checks), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 

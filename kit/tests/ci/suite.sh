@@ -29,6 +29,7 @@ behaviour)
   setup
   stage components "bash packages/components/test/behaviour.sh" || failed=1
   stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 pictures)
   setup
