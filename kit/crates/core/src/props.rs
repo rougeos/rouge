@@ -256,9 +256,11 @@ pub struct RangeValue {
 }
 
 impl Props {
-    /// Decodes props; props that cannot be decoded become the defaults, with a message.
+    /// Decodes props; props that cannot be decoded become the defaults, with a message. Read
+    /// from the map in place: copying it first was a whole copy of every node's props per
+    /// create and patch (T075).
     pub fn decode(raw: &serde_json::Map<String, serde_json::Value>) -> Result<Props, String> {
-        serde_json::from_value::<Props>(serde_json::Value::Object(raw.clone())).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
+        Props::deserialize(raw).map_err(|e| format!("bad props {e}: {}", serde_json::Value::Object(raw.clone())))
     }
 
     pub fn listens(&self, bit: u32) -> bool {
