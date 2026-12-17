@@ -9,6 +9,7 @@ The look of our framework's component library, written for someone who will neve
 | [components.md](components.md) | Each component: anatomy, variants, states, behaviour, accessibility; the build order |
 | [inventory.md](inventory.md) | Everything the library needs, first set and later, with the core primitives each needs |
 | [gaps.md](gaps.md) | What our styling vocabulary can draw today, measured class by class, and what to add |
+| [cursors.md](cursors.md) | Open pointer cursor sets reviewed beside macOS's, with a shortlist; the comparison page is built by `cursors/fetch.mjs` |
 
 ## The character of the look
 
