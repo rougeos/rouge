@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { LIST_SQL, listParams, loadFiles, applyChanges, GROUPS } from "../src/store.ts";
 import { FolderWatch } from "../src/folder.ts";
-import { containsPattern, ago, fullTime } from "../src/format.ts";
+import { containsPattern, ago, fullTime, logTime } from "../src/format.ts";
 import { FIXTURE_FILES } from "../src/fixture-files.ts";
 import { moduleText } from "./fixture-module.mjs";
 
@@ -97,6 +97,13 @@ test("times in the list and the details", () => {
   assert.equal(ago(s("2026-12-15T23:00:00Z"), now, 120), "1:00 AM");
   assert.equal(fullTime(s("2026-12-16T14:05:00Z"), now), "Today at 2:05 PM");
   assert.equal(fullTime(s("2026-12-04T16:20:00Z"), now), "Dec 4, 2026 at 4:20 PM");
+  // A log line's time: always with the clock, in the reader's zone.
+  assert.equal(logTime(s("2026-12-16T15:41:00Z"), now), "Today 3:41 PM");
+  assert.equal(logTime(s("2026-12-15T09:03:00Z"), now), "Yesterday 9:03 AM");
+  assert.equal(logTime(s("2026-12-11T16:30:00Z"), now), "Dec 11 4:30 PM");
+  assert.equal(logTime(s("2025-12-11T16:30:00Z"), now), "Dec 11, 2025 4:30 PM");
+  assert.equal(logTime(s("2026-12-15T23:30:00Z"), now, 120), "Today 1:30 AM");
+  assert.equal(logTime(s("2026-12-16T15:41:00Z"), now, -300), "Today 10:41 AM");
 });
 
 // ------------------------------------------------------------------ the watch

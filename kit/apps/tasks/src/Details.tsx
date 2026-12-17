@@ -6,8 +6,9 @@ import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
 import { circle, circleCheck, circleDot, circlePause, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLiveQuery } from "@rouge-kit/live-query";
+import { useCallback } from "react";
 import { dateSeconds } from "./parse.ts";
-import { fullDate, fullTime } from "./format.ts";
+import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./Markdown.tsx";
 import { BY_ID_SQL, DETAIL_SQL, type DetailRow } from "./store.ts";
 import { strings } from "./strings.ts";
@@ -49,6 +50,8 @@ export function Details({ folder, file, now, offset, onSelect, testID }: Details
   // keeps a row's object by the first table named and its id).
   const t = useLiveQuery<DetailRow>(DETAIL_SQL, [folder, file], ["task-detail", "tasks"])[0];
   const parent = useLiveQuery<{ id: number; file: string; title: string }>(BY_ID_SQL, [folder, t?.parent ?? ""], ["task-parent", "tasks"])[0];
+  // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
+  const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
   if (!t) return null;
 
   if (t.error != null) {
@@ -103,7 +106,7 @@ export function Details({ folder, file, now, offset, onSelect, testID }: Details
         ) : null}
       </Fields>
       <Separator role="none" />
-      <Markdown source={t.body ?? ""} testID={`${testID}-body`} />
+      <Markdown source={t.body ?? ""} logTime={time} testID={`${testID}-body`} />
     </Pane>
   );
 }

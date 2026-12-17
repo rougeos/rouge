@@ -9,7 +9,7 @@ a half-updated task.
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 TASK_TOOL names tools/task (default: beside kit/).
 """
-import os, shutil, subprocess, sys, tempfile, threading, time
+import os, re, shutil, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -123,8 +123,18 @@ def fixture_checks(folder):
         order = [f.split("-")[0] for f, _, _ in rs]
         check("tasks.order-newest-first", order == ["T015", "T010", "T009", "T016", "T004", "T006", "T008", "T005", "T013", "T012", "T011", "T007",
                                                    "T014", "T002", "T003", "T001"], order)
-        check("tasks.starts-on-first-in-progress", details_title(a) == "Task board app" and [f for f, _, s in rs if s] == [file_of(folder, "T016")],
-              [details_title(a), [f for f, _, s in rs if s]])
+        # The start: the first task as drawn, below the file that needs attention (the first task
+        # waiting on the owner), with the list open at its top.
+        top = a.inspect.call("drawn", ids=["tasks-list-group:broken"]).get("tasks-list-group:broken")
+        check("tasks.starts-on-first-task-at-top", details_title(a) == "Choose: the default text size" and [f for f, _, s in rs if s] == [file_of(folder, "T010")]
+              and bool(top), [details_title(a), [f for f, _, s in rs if s], top])
+        # A log line starts with its time as the rows write it (a clock word, "4:30 "), never
+        # with the file's stamp.
+        click(a, f"tasks-list-{file_of(folder, 'T016')}")
+        words = [n.get("label") or "" for n in walk(a.tree())]
+        stamps = [w for w in words if re.search(r"\d{4}-\d\d-\d\dT\d\d:\d\dZ", w)]
+        clocks = [w for w in words if re.fullmatch(r"\d{1,2}:\d\d ", w)]
+        check("tasks.log-times", not stamps and len(clocks) >= 2, [stamps[:3], clocks[:5]])
         toolbar = [n.get("label") for n in walk(node(a, "tasks-title")) if n.get("label")]
         check("tasks.toolbar-count", "16 tasks" in toolbar, toolbar)
 

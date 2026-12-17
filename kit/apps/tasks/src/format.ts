@@ -47,6 +47,18 @@ export function fullTime(seconds: number, now: Date, offset = 0): string {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()} at ${clock(d)}`;
 }
 
+/** A time in a task's log, as a list row writes it but always with the clock: Today 3:41 PM,
+ *  Yesterday 9:03 AM, Dec 11 4:30 PM, or Dec 11, 2025 4:30 PM in another year. */
+export function logTime(seconds: number, now: Date, offset = 0): string {
+  const d = wall(seconds, offset);
+  const n = wall(Math.floor(now.getTime() / 1000), offset);
+  const days = Math.floor((now.getTime() / 1000 + offset * 60) / DAY_S) - Math.floor((seconds + offset * 60) / DAY_S);
+  if (days === 0) return `${strings.today} ${clock(d)}`;
+  if (days === 1) return `${strings.yesterday} ${clock(d)}`;
+  const year = d.getUTCFullYear() === n.getUTCFullYear() ? "" : `, ${d.getUTCFullYear()}`;
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}${year} ${clock(d)}`;
+}
+
 /** A date with no time (the `created` field): Dec 3, 2026. */
 export function fullDate(seconds: number): string {
   const d = new Date(seconds * 1000);

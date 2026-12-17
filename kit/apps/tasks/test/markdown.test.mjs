@@ -1,7 +1,26 @@
 // The Markdown subset of a task's body (src/markdown.ts): the blocks and the inline runs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMarkdown, parseInline, plainText } from "../src/markdown.ts";
+import { parseMarkdown, parseInline, plainText, withLogTimes } from "../src/markdown.ts";
+
+test("log lines: the stamp becomes a time of its own, only in the Log section", () => {
+  const src = "## Goal\n\n- 2026-12-16T15:41Z not a log\n\n## Log\n\n- 2026-12-16T15:41Z started\n- 2026-12-16T16:02Z **bold** note\n"
+    + "- 2026-13-40T99:99Z bad stamp\n- no stamp\n- 2026-12-16T16:05Z\n\n## Result\n\n- 2026-12-16T15:41Z not a log\n";
+  const out = withLogTimes(parseMarkdown(src), (s) => `T${s}`);
+  const items = out.filter((b) => b.kind === "item").map((b) => b.runs);
+  const at = Date.parse("2026-12-16T15:41:00Z") / 1000;
+  assert.deepEqual(items, [
+    [{ text: "2026-12-16T15:41Z not a log" }],
+    [{ text: `T${at} `, muted: true }, { text: "started" }],
+    [{ text: `T${at + 21 * 60} `, muted: true }, { text: "bold", bold: true }, { text: " note" }],
+    [{ text: "2026-13-40T99:99Z bad stamp" }],
+    [{ text: "no stamp" }],
+    [{ text: "2026-12-16T16:05Z" }],
+    [{ text: "2026-12-16T15:41Z not a log" }],
+  ]);
+  // The source blocks are not changed.
+  assert.equal(parseMarkdown(src).length, out.length);
+});
 
 test("headings, paragraphs joined across lines, a rule", () => {
   assert.deepEqual(parseMarkdown("## Goal\n\nOne line\nand the next.\n\n---\n\n# Big ##\n"), [

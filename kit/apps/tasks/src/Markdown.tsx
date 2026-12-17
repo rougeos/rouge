@@ -7,14 +7,14 @@ import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
 import { useMemo } from "react";
-import { parseMarkdown, type Block, type Run } from "./markdown.ts";
+import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
 import { strings } from "./strings.ts";
 
 const Blocks = tiwi.view`flex flex-col w-full gap-2`;
 const H = tiwi.text`w-full whitespace-normal font-semibold text-primary ${{ level: { one: "text-base pt-2", two: "text-sm pt-2", three: "text-xs pt-1" } }}`;
 const P = tiwi.text`w-full whitespace-normal text-xs text-primary`;
 const Words = tiwi.view`flex flex-row flex-wrap items-baseline w-full`;
-const Word = tiwi.text`text-xs text-primary ${{ bold: "font-semibold", italic: "italic", code: "font-mono text-code-xs" }}`;
+const Word = tiwi.text`text-xs text-primary ${{ bold: "font-semibold", italic: "italic", code: "font-mono text-code-xs", muted: "text-secondary" }}`;
 const Item = tiwi.view`flex flex-row items-start w-full gap-2 ${{ depth: { "0": "", "1": "ps-5", "2": "ps-10", "3": "ps-15", "4": "ps-20" } }}`;
 const Marker = tiwi.text`shrink-0 text-xs text-secondary tabular-nums min-w-3 text-end`;
 const ItemBody = tiwi.view`flex flex-col grow w-0 min-w-0`;
@@ -36,12 +36,12 @@ function words(runs: readonly Run[]): { text: string; run: Run }[] {
 }
 
 function Inline({ runs, as: Text = P }: { runs: readonly Run[]; as?: typeof P }) {
-  const plain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code;
+  const plain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code && !runs[0]?.muted;
   if (plain) return <Text>{runs[0]?.text ?? ""}</Text>;
   return (
     <Words role="none">
       {words(runs).map((w, i) => (
-        <Word key={i} $bold={!!w.run.bold} $italic={!!w.run.italic} $code={!!w.run.code}>{w.text}</Word>
+        <Word key={i} $bold={!!w.run.bold} $italic={!!w.run.italic} $code={!!w.run.code} $muted={!!w.run.muted}>{w.text}</Word>
       ))}
     </Words>
   );
@@ -69,8 +69,9 @@ function BlockView({ b, id }: { b: Block; id?: string }) {
   }
 }
 
-export function Markdown({ source, testID }: { source: string; testID?: string }) {
-  const blocks = useMemo(() => parseMarkdown(source), [source]);
+/** `logTime`, when given, writes the time of each line of the Log section in place of its stamp. */
+export function Markdown({ source, logTime, testID }: { source: string; logTime?: (seconds: number) => string; testID?: string }) {
+  const blocks = useMemo(() => (logTime ? withLogTimes(parseMarkdown(source), logTime) : parseMarkdown(source)), [source, logTime]);
   return (
     <Blocks role="none" testID={testID}>
       {blocks.map((b, i) => <BlockView key={i} b={b} id={testID && `${testID}-${i}`} />)}

@@ -177,9 +177,6 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
   const pressRef = useRef(press);
   pressRef.current = press;
 
-  // The list opens at its start (the files that need attention and the tasks waiting on the
-  // owner are first), moved only as far as it takes to show the selected row.
-  const initial = selected != null && order.includes(selected) ? { visible: selected } : undefined;
 
   return (
     <Rows
@@ -202,7 +199,6 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
             keyField="key"
             rowHeight={ROW_HEIGHT}
             listRef={listRef}
-            initialScroll={initial}
             className="grow min-h-0 w-full"
             testID={`${testID}-list`}
             row={(r) => (

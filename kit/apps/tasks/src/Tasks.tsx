@@ -12,7 +12,7 @@ import { SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, Win
 import { useMemo, useRef, useState } from "react";
 import { Details } from "./Details.tsx";
 import { containsPattern } from "./format.ts";
-import { LIST_SQL, listParams, GROUPS, type Filter, type ListRow } from "./store.ts";
+import { LIST_SQL, listParams, type Filter, type ListRow } from "./store.ts";
 import { strings } from "./strings.ts";
 import { TaskList } from "./TaskList.tsx";
 
@@ -22,7 +22,7 @@ export interface TasksProps {
   now: Date;
   /** The zone times are shown in, minutes east of UTC. */
   offset?: number;
-  /** The file selected first; default: the first task in progress, else the first task. */
+  /** The file selected first; default: the first task as drawn, below the files that need attention. */
   start?: string | null;
   initialSearch?: string;
   initialFilter?: Filter;
@@ -50,10 +50,11 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "done", label: strings.done },
 ];
 
-/** The file first selected among rows: the first task in progress, else the first row. */
+/** The file first selected among rows (already in the list's order): the first task as drawn,
+ *  below the files that need attention (on a real board, the first task waiting on the owner);
+ *  the first row if every file needs attention. */
 export function firstSelection(rows: readonly ListRow[]): string | null {
-  const inProgress = GROUPS.indexOf("in-progress");
-  return (rows.find((r) => r.grp === inProgress) ?? rows.find((r) => r.error == null) ?? rows[0])?.file ?? null;
+  return (rows.find((r) => r.error == null) ?? rows[0])?.file ?? null;
 }
 
 function toolbarOf(count: number, filter: Filter, setFilter: (f: Filter) => void, search: string, setSearch: (s: string) => void, testID: string) {

@@ -3,6 +3,7 @@
 // which are shown as plain text with their address. Anything else is shown as the text it is.
 // The result is a flat list of blocks for the details pane (Markdown.tsx) to draw. No JSX: runs
 // under plain Node for the unit tests.
+import { stampSeconds } from "./parse.ts";
 
 /** A run of text in one style. A link's text is followed by its address in parentheses. */
 export interface Run {
@@ -10,6 +11,32 @@ export interface Run {
   bold?: boolean;
   italic?: boolean;
   code?: boolean;
+  /** Secondary text: the time at the start of a log line (withLogTimes). */
+  muted?: boolean;
+}
+
+const LOG_STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)\s+/;
+
+/** The blocks with each line of the Log section starting with its time as `time` writes it, in a
+ *  run of its own, in place of the stamp (`- 2026-12-16T15:41Z started`). The file is not
+ *  changed; a line whose stamp is not a real time is left as it is. */
+export function withLogTimes(blocks: readonly Block[], time: (seconds: number) => string): Block[] {
+  let inLog = false;
+  return blocks.map((b) => {
+    if (b.kind === "heading") {
+      inLog = b.level === 2 && b.runs.map((r) => r.text).join("").trim().toLowerCase() === "log";
+      return b;
+    }
+    if (!inLog || b.kind !== "item" || b.depth !== 0) return b;
+    const first = b.runs[0];
+    const m = first && !first.code ? LOG_STAMP.exec(first.text) : null;
+    const at = m ? stampSeconds(m[1]!) : null;
+    if (!first || !m || at == null) return b;
+    const rest = first.text.slice(m[0].length);
+    const runs: Run[] = [{ text: `${time(at)} `, muted: true }];
+    if (rest) runs.push({ ...first, text: rest });
+    return { ...b, runs: runs.concat(b.runs.slice(1)) };
+  });
 }
 
 export type Block =
