@@ -1,6 +1,6 @@
 # 28 — Hardware differences: which need their own image, and the first Nvidia proof
 
-**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Nvidia's files may be published, unmodified and with Nvidia's licence ([D156](../decisions/D156-nvidia-files-in-published-images.md), 2026-12-16), so the lab's TEST image built from `main` carries Nvidia's driver (section 10.6). Open: an image for older cards on the closed 580 driver (Q135). The product's Nvidia image itself is not built yet.
+**Status: decided, 2026-12-15 ([D142](../decisions/D142-base-and-nvidia-images.md)).** The owner took the design of section 8: a base image and an Nvidia image, built from the same commit and released together, with small hardware differences in every image, switched on by detection. Sections 2 to 9 are the evidence it rests on; section 10 is the first proof on hardware. Nvidia's files may be published, unmodified and with Nvidia's licence ([D156](../decisions/D156-nvidia-files-in-published-images.md), 2026-12-16), so the lab's TEST image built from `main` carries Nvidia's driver (section 10.6). No image for older cards on the closed 580 driver ([D160](../decisions/D160-no-third-image-for-older-nvidia-cards.md)): they run the base image. The product's Nvidia image, `rouge-nvidia`, is built and tested beside the base from branch `base/nvidia-image` on (section 8.10); it is not published to a registry yet.
 
 D137 set the direction: one image, with a profile per machine. The owner has since said three things (2026-12-15):
 
@@ -203,8 +203,8 @@ The installer reads the PCI bus. A display controller from vendor `10de` that th
 
 - **An Nvidia card added to a base machine** runs on `nouveau`, slower but working. The system notices the card at boot and offers to switch: one `bootc switch` to `rouge-nvidia` and one restart, atomic, with the old image kept as the rollback.
 - **The card removed from an Nvidia machine:** the modules no longer load and the system runs on the other GPU. The system offers to switch back, to save space and keep proprietary files off the machine.
-- **A card that only the closed driver supports** (Maxwell to Volta) runs on `nouveau` unless the 580 image exists.
-- **Choosing between `nvidia` and `nouveau`:** in `rouge-nvidia`, `nouveau` is turned off for the cards the open driver supports, by a modprobe rule generated from the driver's own device list. In `rouge`, nothing changes.
+- **A card that only the closed driver supports** (GTX 900 and 1000 series and older) runs `rouge`, on `nouveau`: there is no image on the closed 580 driver ([D160](../decisions/D160-no-third-image-for-older-nvidia-cards.md)). Which image a machine gets is the hardware profile's choice (section 8.4), not the Nvidia image's.
+- **Choosing between `nvidia` and `nouveau`:** in `rouge-nvidia`, `nouveau` is turned off. As built (section 8.10) that is for every Nvidia card, by one `blacklist nouveau`, so an older card put on `rouge-nvidia` by mistake stays on the firmware's framebuffer; a rule limited to the cards the open driver supports, generated from the driver's own device list, is not built, and with D160 it matters only for a machine on the wrong image. In `rouge`, nothing changes.
 
 ### 8.6 Small differences: in every image, by detection
 
@@ -249,6 +249,27 @@ The owner asked whether adding Nvidia changes anything beyond the added files: g
 | Kernel command line, users and groups, the base's units | Unchanged | |
 | The composefs digest and the UKI | Differ by definition | Sealed separately (section 8.3) |
 | Other elements of the build | None depends on the Nvidia elements, so nothing else is rebuilt | |
+
+### 8.10 `rouge-nvidia` as built (T052)
+
+Branch `base/nvidia-image`; first green image job in base run 49982847813 (x86_64, our kernel).
+
+- **Elements.** `nvidia/stack.bst` holds Nvidia's driver as one unit: `nvidia/kernel-modules.bst`, `nvidia/userspace.bst`, and `nvidia/settings.bst`, which installs `/usr/lib/modprobe.d/50-rouge-nvidia.conf` (the stage 2 settings of section 10.4, unchanged: `nouveau` off, `nvidia_drm` and `nvidia_uvm` with `nvidia`, `modeset=1 fbdev=1`). `oci/nvidia/` composes the product image's stack plus `nvidia/stack.bst`, with the product image's exclusions, and builds the image with the same include as the other two: `VARIANT_ID=nvidia`, `PRETTY_NAME="Rouge 0.1 (development, Nvidia)"`, no login of any kind. The lab's TEST image takes the same `nvidia/stack.bst`, so the lab and the product cannot drift apart; `test/nvidia-lab.bst` and its `50-rouge-lab-nvidia.conf` are gone.
+- **What is built once and what twice.** The image job builds `oci/image.bst`, `oci/test/image.bst` and `oci/nvidia/image.bst` in one BuildStream invocation. Everything below the three images is built once; the Nvidia elements were already built for the TEST image. Per image: the compose with its integration commands, the OCI export and the cut into layers.
+- **Checks in the image job.** `rouge-nvidia` gets every check the product image gets (lint, no test-only files, the D157 checks, its enabled units), plus: Nvidia's files present with the licence beside them (also in the TEST image), and `rouge` with none of Nvidia's files.
+- **Sealing and tests (integrity job).** `rouge-nvidia` is sealed on its own with the product's throwaway keys; the digest check is part of sealing. The job checks that it signs the product's module count plus Nvidia's four, and that each Nvidia module carries a signature. It lints the sealed image, installs it on a disk, and test PN boots it under Secure Boot in the emulator, which has no Nvidia card: a login prompt, no automatic login, no line from Nvidia's modules on the console. Either image failing fails the run, so a run is only ever good for both. A hand rerun of the integrity job against an earlier base run without `rouge-nvidia` records PN as "no Nvidia image in this base run"; in a run called by `base.yml` with our kernel the image is required.
+- **Measured** (run 49982847813, x86_64):
+
+| | `rouge` | `rouge-nvidia` |
+| --- | --- | --- |
+| Uncompressed | 4,860 MB | 5,004 MB |
+| Layers (layerkeep) | 94 | 96 |
+| Components with a layer of their own | 37 | 39 (plus `nvidia/kernel-modules.bst` and `nvidia/userspace.bst`); none shares a bin for lack of budget |
+| Compressed archive (zstd) | 1,895 MB | 1,971 MB |
+| Enabled units | 82 | the same 82 |
+
+- **Cost.** GitHub's Actions cache: nothing measurable. The cache of our elements stayed at 386 MB, the same as `main`'s, since the Nvidia elements were already in it and the images are not cached; only `nvidia/settings.bst` and `nvidia/stack.bst`, a few kilobytes, were added. The x86_64 image job took 4,660 s against 4,433 s for `main`'s run of the same day (both rebuilt the kernel), within the spread between runs. The run's workflow artifacts grow by `rouge-nvidia`'s archive, 1.97 GB kept 5 days, uploaded apart (`image-nvidia-x86_64`) so that only the integrity job downloads it. Peak disk use of the image job: 82 GB against 77 GB.
+- **Not built:** publishing to a registry (the base image has none yet either; section 8.7's "published under the same version tag" waits for it), the cross-image update test of section 8.7, and the choice of image at install (section 8.4).
 
 ## 9. Nvidia's licence terms
 
@@ -366,7 +387,7 @@ With D156, the branch was merged into `main` with the proof as it ended, stage 2
 | GSP firmware | `/usr/lib/firmware/nvidia/620.85.02/` (`gsp_ga10x.bin`, `gsp_tu10x.bin`, `ucodes_ga10x.bin`, `ucodes_tu10x.bin`) | `nvidia/userspace.bst`, unmodified |
 | `nvidia-smi` and the library it needs | `/usr/bin/nvidia-smi`, `/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.620.85.02` (and `.so.1`) | the same, unmodified |
 | Nvidia's licence | `/usr/share/licenses/nvidia-driver/LICENSE` | the same |
-| The stage 2 modprobe settings | `/usr/lib/modprobe.d/50-rouge-lab-nvidia.conf`, also copied into the initramfs by dracut | `test/nvidia-lab.bst` |
+| The stage 2 modprobe settings | `/usr/lib/modprobe.d/50-rouge-lab-nvidia.conf`, also copied into the initramfs by dracut. From `base/nvidia-image` on, the same settings as `50-rouge-nvidia.conf`, from `nvidia/settings.bst` (section 8.10) | `test/nvidia-lab.bst`, then `nvidia/stack.bst` |
 
 Nothing else of Nvidia's: no GL, EGL, Vulkan or GBM libraries, no udev rules, no suspend units (section 10.5). The product image `rouge` carries none of it; the image job fails if it does. aarch64 images and images built with freedesktop-sdk's kernel carry none of it either.
 
@@ -378,4 +399,4 @@ Nothing else of Nvidia's: no GL, EGL, Vulkan or GBM libraries, no udev rules, no
 
 That goes through `lab/update.sh`'s one-shot trial and its way back. If the machine came from that image by `lab/update.sh`, it is also bootc's rollback entry, and `lab/ssh.sh 'bootc rollback && systemctl reboot'` returns to it. To come back to Nvidia: `lab/update.sh` (the `lab` tag). Unloading the modules on the running machine and loading `nouveau` by hand is not tested (section 10.5) and is not the way back.
 
-**Not built yet:** the product's Nvidia image of D142 (`rouge-nvidia`): its own elements with the desktop's libraries, its own seal, publication beside the base under one version, and the tests of section 8.7. Until then, Nvidia's driver exists only in the TEST image.
+**The product's Nvidia image** of D142, `rouge-nvidia`, is built from branch `base/nvidia-image` on (section 8.10).
