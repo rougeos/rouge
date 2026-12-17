@@ -17,12 +17,15 @@ This file holds the working rules for every agent in this repo. It grows as the 
 
 ## Tasks
 
-Every piece of work has a task file in `tasks/`, and the board in the main checkout is what the owner watches (D77; format, fields and tool in [specs/14-task-board.md](specs/14-task-board.md)).
+Every piece of work has a task file in `tasks/`, and the board in the main checkout is what the owner watches (D77, D78; format, fields and tool in [specs/14-task-board.md](specs/14-task-board.md)).
+
+- Every task has an area from `tasks/areas.md` (`os`, `kit`, `apps`), and each area has a coordinator: the orchestrating session for that part of the project (`os`: the base system's; `kit` and `apps`: the desktop's). Where these rules say "the orchestrator" about a task, they mean its area's coordinator. A coordinator's session keeps `tools/task watch --area <its area>` running: it prints a task the owner has just created (owner `unassigned`) or just answered.
+- A task that is blocked on the owner goes to the owner's inbox in the app: `tools/task ask ID "question" [--option ... --option ...]`. The owner's answer comes back in the task file and through the coordinator's watch.
 
 - Whoever hands out work creates the task first (`tools/task new`), or names the existing one, and puts its id in the brief. If you are given work with no task id, ask for one or create it.
 - While you work on a task, keep its file current with `tools/task`: `start` when you begin, `log` at each real step (a finding, a commit, a result of a check, a change of plan), `block` the moment you are waiting on someone, `check` as its "Done when" items become true. Do it as you go, not at the end: the point is that the board is true while the work is happening.
 - Always go through `tools/task`. It writes to the main checkout's `tasks/` folder; the copy of `tasks/` in your own worktree is not the board, so do not edit it.
-- Only the orchestrator marks a task `done`, after checking the work and landing it on `main`. A delegated agent that has finished logs its result and says so in its report.
+- Only the area's coordinator marks a task `done` (`--by coordinator`), after checking the work and landing it on `main`. A delegated agent that has finished logs its result and says so in its report.
 - Task files are public like the rest of the repository: no secrets, personal details or local machine paths; name people by role.
 - The orchestrator commits `tasks/` to `main` when a task is created or done.
 
