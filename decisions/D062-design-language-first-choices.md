@@ -124,3 +124,15 @@ The owner found the animations of lists buggy and gave two acceptable outcomes: 
 
 The second is the bar for list animation when it is built (T045, opt-in), with the owner's rule for identity: "we should respect react keys to know when to keep or not. If the parent list is a different key/gets remounted, there should be no animations at all." The same key is the same item (kept, and moved if its place changed); a new key is a new item; a list that is mounted, remounted or given a different key shows its items at once, with no animation.
 
+## Refinement, 2026-12-16: a sidebar row is 28 pt
+
+Asked in the task board's app with the three heights side by side in the canvas (T026), the owner chose 28 pt: the same height as the large controls, the menu rows and the toolbar's controls now being tried. It was already the default; it is no longer provisional.
+
+## Refinement, 2026-12-16: our message bubbles are a tint of the accent
+
+Asked to choose between the full accent with white text and a monochrome bubble (T022), the owner chose neither: "Check what is done in [the reference app]. We use a variant of the accent. But also, we might change the accent per app, like Apple does, so that they have more personality."
+
+What the reference app does, read from its source: the sender's own message sits on the accent at 30% strength in the light appearance and 60% in the dark one, with the ordinary primary text color on it, not white. Ours follow that (T046). It also removes the contrast problem that the full accent with white text had (about 1.9:1 on the light accent).
+
+The second sentence is not a decision: an accent chosen per app is recorded as an open question (Q95). The accent was already to be configurable (first choices, above).
+
