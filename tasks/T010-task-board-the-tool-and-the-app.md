@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:09Z
+updated: 2026-12-16T23:48Z
 ---
 
 ## Goal
@@ -30,3 +30,5 @@ The owner: "I want to build a mini software factory type dashboard": a `tasks/` 
 - 2026-12-16T22:47Z the owner agreed to four groups in the app's list: waiting on the owner, in progress, queued, done (spec 14 updated)
 - 2026-12-16T22:47Z plan: groups Needs Attention (broken files), Waiting on You, In Progress, Queued, Done; data in in-memory SQLite through live queries
 - 2026-12-16T23:09Z data layer committed (0930149): parser, Markdown blocks, SQLite store, folder watch; 20 unit tests pass in the build machine; typecheck clean
+- 2026-12-16T23:39Z next after the app runs: answering a choice from the app (T036); not part of this task
+- 2026-12-16T23:48Z app built (7756e4d, 6524f80): behaviour checks 33/33 pass in a headless session, the watch included (start, log, block, done, delete, rename, a file in two halves: no broken or half-updated frame); canvas snapshots light/dark at 1x and 2x pass their checks; tried on a copy of the real board
