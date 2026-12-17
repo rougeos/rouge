@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T06:30Z
+updated: 2026-12-17T07:16Z
 blocked: Waiting on the coordinator: keeping the thread's end in view in the frame the field grows needs the renderer (the field grows inside the renderer before any app commit; a layout callback lands a frame late at best). The renderer's stick_bottom broke opening a conversation (drifts over 4 frames) and two send checks, so it was reverted. Proposed: a small fork change, a scroll view at its end keeps its end when its height changes, for follow_end lists only. Asked which route.
 ---
 
@@ -15,7 +15,7 @@ The compose field is single-line, so a long draft scrolls sideways. Return sends
 
 ## Done when
 
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -25,3 +25,6 @@ The compose field is single-line, so a long draft scrolls sideways. Return sends
 - 2026-12-17T06:29Z blocked: Waiting on the coordinator: keeping the thread's end in view in the frame the field grows needs the renderer (the field grows inside the renderer before any app commit; a layout callback lands a frame late at best). The renderer's stick_bottom broke opening a conversation (drifts over 4 frames) and two send checks, so it was reverted. Proposed: a small fork change, a scroll view at its end keeps its end when its height changes, for follow_end lists only. Asked which route.
 - 2026-12-17T06:29Z For option (a), from reading the renderer: a scroll view's state follows its end through a layout change only in the Pinned mode (runtime/scroll/offset.rs, target_y and the pinned branch near line 586), which only stick_bottom viewports enter (commit/apply/scan.rs:452). The smallest change is a ScrollSpec field that puts a viewport in Pinned while it is at its end, without stick_bottom's slack and growth following (scan.rs:481-499, virtual keeps and resize_proportion). Not built; waiting for the coordinator's choice.
 - 2026-12-17T06:30Z Coordinator chose (a): an opt-in ScrollSpec field set only for follow_end lists, the end kept in the same layout pass. Starting it on the fork's patched head.
+- 2026-12-17T06:42Z Renderer commit 06ed9043a on the fork's patched head (247f801a5): El::keep_end_in_view, opt-in, a flag in ScrollEdges and a few lines in the frame's scroll step; not a ScrollSpec field, because that struct is built by name in over a thousand places across the renderer's crates. Type-checked only (cargo check -p rune). Kit sets it on follow_end lists in template.rs and drops the WIP's layout handler. New checks on drawn frames: field grows and shrinks at the end (the gap from the last row to the field 11.0 pt in every frame, first included), scrolled up (27 rows, none moved), the window 40 pt shorter and back (gap 11.0 in all 33 frames, through a test-only control in the test app that changes the frame's height). Prototypes suite 53 PASS, 0 FAIL, including open-at-end-first-frame, send-adds-and-reorders and return-sends-lines. Full behaviour suite running.
+- 2026-12-17T07:16Z Kit commit 95042f3 on branch t016, rebased on main e5893f5; renderer commit 06ed9043a on the fork's patched 247f801a5, patch file under the worktree's build/comp/rune-t016/. Results with the patched renderer: the whole behaviour suite gave 410 PASS and 9 FAIL under load (8 lists glide-timing cases and settled.files.new-folder, none on a following list); rerun alone, the lists suite gave 111 PASS and 0 FAIL, both settled scripts 33 PASS and 0 FAIL, and the prototypes suite on the rebased tree 53 PASS and 0 FAIL. Baseline at main's pin with keep_end_in_view switched off: field-grows fails (gap -7 against 11), window-resizes fails (gap -29), lists.virt.rekey.glide fails there too, everything else passes. Not run: conformance, style conformance, cargo tests, snapshots. The renderer's tests were not run (type-checked only).
+- 2026-12-17T07:16Z checked: Checked by the orchestrator and on `main`.

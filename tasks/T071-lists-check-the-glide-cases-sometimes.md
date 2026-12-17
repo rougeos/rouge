@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:17Z
+updated: 2026-12-17T07:15Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 
 - 2026-12-17T06:15Z started
 - 2026-12-17T06:17Z Reproducing on main (415cb88) in the build machine: lists.py glide cases, three runs, with the window's scroll events and offsets recorded.
+- 2026-12-17T07:06Z Not reproduced on main in the build machine: lists.py alone passed 3 runs (glide cases only), 2 full runs, and 3 full runs beside a compile looping from scratch. Found on the way: each event of the check's flick is 360 pt (6 events, 2160 pt in 50 ms), so the list reaches its end during the fingers in every case, with or without T066. Now running the suite as the coordinator does (behaviour.sh, one session for every part, lists.py last), with diagnostics.
+- 2026-12-17T07:15Z coordinator: the first run of the checks on GitHub Actions on today's main (run 49995057481) shows it on a quiet machine: behaviour on x86_64, 404 PASS and 8 FAIL, all lists.tmpl.*.glide from add-mid on (scroll [0, 0], not gliding at the change); behaviour on arm64 in the same run, 412 PASS, with lists.tmpl.rekey.glide gliding to [360, 916]. So it is not load. The x86_64 behaviour log is the artifact kit-logs-behaviour-X64 of that run.

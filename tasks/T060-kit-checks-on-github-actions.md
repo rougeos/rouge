@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:31Z
+updated: 2026-12-17T07:15Z
 ---
 
 ## Goal
@@ -37,3 +37,6 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 - 2026-12-17T06:31Z checked: The full suites pass on a standard runner (arm64 first; x86_64 as a second job), with the renderer's compile fitting (freed disk, swap, cache); timings written down.
 - 2026-12-17T06:31Z checked: Three runs of the same commit: every check that differs between runs is listed with its cause.
 - 2026-12-17T06:31Z checked: kit/docs/ci.md: how an agent pushes a branch, reads a run's result and its pictures, and what stays local.
+- 2026-12-17T06:46Z Head 9ace81c, run 49992642742: all ten jobs green (checked with kit/tests/tools/ci wait, exit 0). Finished on the agent's side; ready for the coordinator's check. Not done: a kit- compile cache (not needed so far), the cause of the 5.5 GB vs about 14 GB difference in the renderer compile's memory.
+- 2026-12-17T06:48Z coordinator: read the workflow and its scripts (read-only permissions, actions pinned by commit, its own concurrency group, no use of the Actions cache, a branch's renderer artifact never reaches main's runs). The branch was 80 commits behind main, so its seven commits are stacked on today's main as branch kit/ci-on-main (b3be7f4), with the canvas's worker check added to the behaviour job; that run is the coordinator's check (new renderer pin, so a cold build). It lands on main when that run is read, after telling the OS coordinator.
+- 2026-12-17T07:15Z coordinator: first run on today's main (b3be7f4, run 49995057481): arm64 all five jobs pass (behaviour 412+90+11 PASS, conformance 186 PASS, canvas.switch median 0.96 at a load of 0.48). x86_64: pictures failed on window-layout.mjs not ending within 60 s, a real fault in the script (process.exit() now and then never returns; reproduced 4 in 40 on the build machine; fixed in three picture checks, 60 runs each clean); behaviour failed on 8 template-list glide cases (T071, also seen locally). Second run pushed with the fix, the canvas.switch load rule (T073) and the summary's UNJUDGED column.
