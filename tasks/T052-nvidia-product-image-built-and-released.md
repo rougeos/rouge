@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:15Z
+updated: 2026-12-17T05:20Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T05:08Z Plan, cost. Nothing new is built twice: the Nvidia elements are already built and cached for the lab image. New per run: one more image assembly and layer cut (a few minutes), its export and checks, then a sealing, an install and one boot in the integrity job. My estimate is 15 to 20 minutes more on the x86_64 path, to be measured. Actions cache: only the tiny settings element is added to the existing own-element entry; images are not cached. The run's workflow artifact grows by the compressed image, about 2.4 GB, kept 5 days; that is artifact storage, not the Actions cache.
 - 2026-12-17T05:11Z Pushed the first version on branch base/nvidia-image. It adds the elements of the image rouge-nvidia, builds it in the image job beside the base, and in the integrity job seals it on its own, checks that its Nvidia modules are signed, and boots it under Secure Boot in the emulator. The lab's test image now takes the same Nvidia stack and settings file as rouge-nvidia. CI run 49981585506 is building.
 - 2026-12-17T05:15Z Following the coordinator's notes: a hand rerun of the integrity tests against an older build without the Nvidia image now records 'no Nvidia image in this base run' instead of failing. A run started by the build itself still requires the image. Per D160, the settings file says that older Nvidia cards run the base image with nouveau. Committed, not pushed yet: pushing now would cancel the run in progress. I am also keeping my integrity changes small and self-contained, because another task is reworking the same files.
+- 2026-12-17T05:20Z First run failed in a few minutes: the new settings element lacked one line, a setting that the lab's element had. Fixed and pushed together with the earlier commit (hand reruns, D160 comment). New CI run started.
+- 2026-12-17T05:20Z Plan change from the coordinator: the branch keeps its own name in the build triggers, and the coordinator takes it out at the merge. I report as soon as a run is green on the code; spec-only commits after that need no new run.

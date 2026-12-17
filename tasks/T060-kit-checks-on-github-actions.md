@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:06Z
+updated: 2026-12-17T05:23Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 - 2026-12-17T02:33Z Run 49960092360: container setup (dnf, Node, Rust) took 42 s on arm64; the cold renderer build is running.
 - 2026-12-17T02:46Z Actions cache before kit runs: 9.58 GB in 34 entries, none starting with kit-. Run 1 failed at container start: Fedora's sway has the cap_sys_nice file capability, so the container needs --cap-add SYS_NICE (fixed). Run 49960408446 building.
 - 2026-12-17T05:06Z The Mac was offline for about 2.5 hours; resumed. Run 49960408446 (2 of the branch): container up (dnf 211 s this time against 38 s before, mirror speed; Rust toolchain 5 s), then failed because suite.sh was committed without its executable bit. Fixed; added kit/tests/tools/ci (status, wait, pictures).
+- 2026-12-17T05:23Z Run 49980954643 (3): cold build green on both arches. arm64 build job 11m39s (addon 6m16s, scroll_trace 3m35s because cargo rebuilds the renderer's crates under the example's features, vinput 9 s); x86_64 14m12s. Renderer compile on the runner: largest process 5.5 GB, runner peak 7.0 GB, no swap used (not the 14 GB measured locally). Renderer artifact 1.1 GB. unit passed on both. behaviour, pictures, conformance failed at once: Node needs libatomic (pulled in by gcc only in the build container). Fixed and pushed.
