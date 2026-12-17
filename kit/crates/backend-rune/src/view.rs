@@ -563,16 +563,38 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
+    // `group-active:`: this element's fill and border while a group around it is pressed
+    // (group_press.rs).
+    if let Some(g) = st.group_press.as_ref() {
+        let pair = |rest: Option<&kit_core::style::ColorValue>, pressed: Option<&kit_core::style::ColorValue>| {
+            pressed.map(|c| (rest.map(|r| paint::cv(r, dark)).unwrap_or(rune::Color::TRANSPARENT), paint::cv(c, dark)))
+        };
+        let fill = pair(st.fill.as_ref(), g.fill.as_ref());
+        let border = pair(st.bc.as_ref(), g.bc.as_ref());
+        if fill.is_some() || border.is_some() {
+            e = crate::group_press::member(e, id, fill, border, p.forced().press);
+        }
+    }
+    let group = st.group == Some(true);
+    if group {
+        e = crate::group_press::group(e, id);
+    }
     if matches!(n.kind, Kind::View | Kind::Scroll) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+        if group {
+            crate::group_press::enter(id, p.forced().press);
+        }
         for &c in &n.children {
             e = child(h, e, c, &inh2, env, flow)
+        }
+        if group {
+            crate::group_press::leave();
         }
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.
     if crate::scroll_bar::wraps(n) {
-        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal)
+        e = crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
     }
     e
 }

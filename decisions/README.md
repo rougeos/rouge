@@ -216,3 +216,5 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D74](D074-our-own-look-on-every-platform-for-now.md) | An app built with the framework keeps our look on every platform, for now | decided | 2026-12-15 |
 | [D75](D075-localization-is-a-design-goal-of-the-app-framework.md) | Localization is a design goal of the app framework | decided | 2026-12-15 |
 | [D76](D076-app-javascript-on-a-worker-updates-in-one-pass.md) | The app's JavaScript may run on a worker, as long as an update reaches the interface in one pass | decided | 2026-12-16 |
+| [D77](D077-a-task-board.md) | A task board, one Markdown file per task that agents keep current, and an app built with our framework to watch them | decided | 2026-12-16 |
+| [D78](D078-the-task-board-routes-work.md) | The task board routes work, by area to a coordinator, and to the owner's inbox when a task waits on them | decided | 2026-12-16 |

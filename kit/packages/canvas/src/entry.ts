@@ -45,6 +45,10 @@ export interface EntrySettings {
   /** The fixed time the entry sees through `useNow()` (ISO text, a Date or milliseconds).
    *  Default: 2026-01-15T09:30:00Z. */
   now?: string | number | Date;
+  /** What moves on purpose while the entry is otherwise still: the ids of elements that do (a
+   *  caret, a spinner), or `true` when the entry plays by itself. The check that an entry's
+   *  first frame is its settled frame (D70) leaves these out. Default: nothing moves. */
+  moving?: true | readonly string[];
 }
 
 export interface Entry extends EntrySettings {

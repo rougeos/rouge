@@ -1,0 +1,122 @@
+// Reading a task file (specs/14-task-board.md, "The file"): the block of fields at the top, kept
+// strict so it needs no YAML library, and the body's sections. The same rules as tools/task. A file
+// whose fields cannot be read is a broken task, shown with what is wrong, never hidden. No JSX:
+// runs under plain Node for the unit tests.
+
+export type Status = "queued" | "in-progress" | "done";
+export const STATUSES: readonly Status[] = ["queued", "in-progress", "done"];
+
+export interface Task {
+  /** `T012`. */
+  id: string;
+  /** 12. */
+  num: number;
+  title: string;
+  status: Status;
+  owner: string;
+  area: string;
+  /** `YYYY-MM-DD`. */
+  created: string;
+  /** `YYYY-MM-DDTHH:MMZ`. */
+  updated: string;
+  /** Seconds since the epoch of `updated`. */
+  updatedAt: number;
+  blocked: string | null;
+  /** `the owner` while the task waits for the owner's answer (D78); null otherwise. */
+  waiting: string | null;
+  parent: string | null;
+  /** When the task was marked done: its last `done` log line, else `updated` (seconds). */
+  doneAt: number | null;
+  /** Everything after the block of fields. */
+  body: string;
+}
+
+export type Parsed = { ok: true; task: Task } | { ok: false; error: string };
+
+/** A task file's name: `T<number>-<slug>.md` (the slug may be left out). */
+export const NAME_RE = /^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$/;
+const KEY_RE = /^([a-z][a-z-]*):(?: (.*))?$/;
+const ID_RE = /^T\d+$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})Z$/;
+const REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"] as const;
+
+/** The folder's list of areas (D78), read by itself, not a task. */
+export const AREAS_FILE = "areas.md";
+
+/** Whether a folder entry is shown as a task: Markdown files other than the folder's README and
+ *  its list of areas, and no hidden or temporary files (tools/task writes `.task-*.tmp` and
+ *  renames it into place). */
+export function isTaskFileName(name: string): boolean {
+  return name.endsWith(".md") && !name.startsWith(".") && name !== "README.md" && name !== AREAS_FILE;
+}
+
+/** Seconds since the epoch for `YYYY-MM-DD`, or null if it is not a real date. */
+export function dateSeconds(s: string): number | null {
+  const m = DATE_RE.exec(s);
+  if (!m) return null;
+  const t = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!);
+  const d = new Date(t);
+  if (d.getUTCFullYear() !== +m[1]! || d.getUTCMonth() !== +m[2]! - 1 || d.getUTCDate() !== +m[3]!) return null;
+  return t / 1000;
+}
+
+/** Seconds since the epoch for `YYYY-MM-DDTHH:MMZ`, or null if it is not a real time. */
+export function stampSeconds(s: string): number | null {
+  const m = STAMP_RE.exec(s);
+  if (!m) return null;
+  const day = dateSeconds(`${m[1]}-${m[2]}-${m[3]}`);
+  const h = +m[4]!, min = +m[5]!;
+  if (day == null || h > 23 || min > 59) return null;
+  return day + h * 3600 + min * 60;
+}
+
+export function parseTask(name: string, text: string): Parsed {
+  const fail = (error: string): Parsed => ({ ok: false, error });
+  const nameMatch = NAME_RE.exec(name);
+  if (!nameMatch) return fail("The name is not T<number>-<short-name>.md.");
+  const lines = text.split(/\r?\n/);
+  if (lines[0] !== "---") return fail("The file does not start with a “---” line.");
+  const close = lines.indexOf("---", 1);
+  if (close < 0) return fail("The block of fields has no closing “---” line.");
+  const fields = new Map<string, string>();
+  for (let i = 1; i < close; i++) {
+    const m = KEY_RE.exec(lines[i]!);
+    if (!m) return fail(`Line ${i + 1} is not “key: value”.`);
+    if (fields.has(m[1]!)) return fail(`The field “${m[1]}” appears twice.`);
+    fields.set(m[1]!, (m[2] ?? "").trim());
+  }
+  for (const k of REQUIRED) {
+    if (!fields.has(k)) return fail(`The field “${k}” is missing.`);
+    if (!fields.get(k)) return fail(`The field “${k}” is empty.`);
+  }
+  const id = fields.get("id")!;
+  if (!ID_RE.test(id)) return fail(`The id “${id}” is not T and a number.`);
+  if (id !== name.replace(/\.md$/, "").split("-")[0]) return fail(`The id ${id} does not match the file’s name.`);
+  const status = fields.get("status")!;
+  if (!(STATUSES as readonly string[]).includes(status)) return fail(`The status “${status}” is not queued, in-progress or done.`);
+  const created = fields.get("created")!;
+  if (dateSeconds(created) == null) return fail(`“created: ${created}” is not a date (YYYY-MM-DD).`);
+  const updated = fields.get("updated")!;
+  const updatedAt = stampSeconds(updated);
+  if (updatedAt == null) return fail(`“updated: ${updated}” is not a time (YYYY-MM-DDTHH:MMZ).`);
+  const parent = fields.get("parent") || null;
+  if (parent != null && !ID_RE.test(parent)) return fail(`The parent “${parent}” is not a task id.`);
+  const body = lines.slice(close + 1).join("\n");
+  const s = status as Status;
+  return {
+    ok: true,
+    task: {
+      id, num: Number(id.slice(1)), title: fields.get("title")!, status: s, owner: fields.get("owner")!,
+      area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, waiting: fields.get("waiting") || null, parent,
+      doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null, body,
+    },
+  };
+}
+
+/** The time of the last `- <time> done` line of the body's log, in seconds. */
+function lastDoneLine(body: string): number | null {
+  let at: number | null = null;
+  for (const m of body.matchAll(/^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) done\b/gm)) at = stampSeconds(m[1]!) ?? at;
+  return at;
+}

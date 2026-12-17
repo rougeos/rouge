@@ -46,12 +46,16 @@ function List({ title, about, mode }: { title: string; about: string; mode: Mode
 
 // The overlay scroll bar every scrolling element draws (kit/docs/scrolling.md, "The overlay
 // scroll bar"): a long list, one that barely overflows, a horizontal strip, and a list without a
-// bar (scrollBar={false}). The lists are a fixed 364 points (13 rows) tall, so each is what its
+// bar (scrollBar={false}), then the horizontal strip, then a short list whose bar is long. The first row's lists are a fixed 364 points (13 rows) tall, so each is what its
 // title says at any window size: "Just over" is one row longer than it shows. The stage's
 // appearance gives the light and the dark bar (`kit-canvas stage dark`; snapshots take both).
 const LONG = Array.from({ length: 100 }, (_, i) => i);
 const SHORT = Array.from({ length: 14 }, (_, i) => i);
 const LIST = "h-[364px] shrink-0";
+// A short list, its bar long: pulled past an end, the bar shrinks by what the stretch leaves
+// empty, held to that end.
+const TWENTY = Array.from({ length: 20 }, (_, i) => i);
+const LOW = "h-[252px] shrink-0";
 const WIDE = Array.from({ length: 40 }, (_, i) => i);
 
 function Row({ i }: { i: number }) {
@@ -92,6 +96,45 @@ export const Bar = entry("Scroll bar", () => (
           </view>
         ))}
       </scroll>
+    </view>
+    <view className="flex flex-row shrink-0 gap-4">
+      <Pane title="Short (20 rows in 9): pull past an end, the bar shrinks">
+        <scroll testID="bar-twenty" className={LOW}>{TWENTY.map((i) => <Row key={i} i={i} />)}</scroll>
+      </Pane>
+    </view>
+  </view>
+), { group: "Scrolling" });
+
+// The bar's insets (kit/docs/scrolling.md, "Insets"): a list with rounded corners of its own
+// keeps its bar clear of them; one rounded by a frame around it has corners that are not its own,
+// so its bar runs into them unless it is told (scroll-bar-inset-y-*); a list under a bar laid
+// over it starts its bar below the bar (scroll-bar-inset-t-11, 44 points). The lists are a
+// fixed 364 points tall.
+export const BarInsets = entry("Scroll bar: insets", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded itself (20 pt)</text>
+      <scroll testID="bar-round" className={`${LIST} rounded-4xl corner-continuous bg-surface-2`}>
+        {LONG.map((i) => <Row key={i} i={i} />)}
+      </scroll>
+    </view>
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded by its frame</text>
+      <view className="flex flex-col rounded-4xl corner-continuous overflow-hidden border border-line-0 bg-surface-1">
+        <scroll testID="bar-round-frame" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+      </view>
+    </view>
+    <view className="flex flex-col grow min-w-0 gap-1">
+      <text className="text-xs font-medium text-secondary px-1 truncate">Under a bar (44 pt)</text>
+      <view className="relative flex flex-col h-[364px] shrink-0 rounded-lg border border-line-0 bg-surface-1 overflow-hidden">
+        <scroll testID="bar-under" className="grow min-h-0 scroll-bar-inset-t-11">
+          <view className="h-11 shrink-0" />
+          {LONG.map((i) => <Row key={i} i={i} />)}
+        </scroll>
+        <view className="absolute top-0 left-0 right-0 h-11 flex flex-row items-center px-3 bg-surface-2/80 border-b border-line-0">
+          <text className="text-xs font-medium text-primary">A bar over the list</text>
+        </view>
+      </view>
     </view>
   </view>
 ), { group: "Scrolling" });

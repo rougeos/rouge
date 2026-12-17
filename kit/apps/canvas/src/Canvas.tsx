@@ -302,7 +302,8 @@ export function Canvas({ files }: { files: EntryFile[] }) {
           // stays inside it, off the sidebar and the toolbar.
           <view ref={stageBox} measure className="flex flex-col grow min-h-0" style={{ clip: true }} onZoom={onZoom}>
             {size ? (
-              <scroll ref={zoom.outer} testID="canvas-stage" className="grow min-h-0 bg-surface-3" onScroll={zoom.onScrollY}>
+              // Its bar ends clear of the window's rounded bottom corner (16 points: kit/docs/scrolling.md).
+              <scroll ref={zoom.outer} testID="canvas-stage" className="grow min-h-0 bg-surface-3 scroll-bar-inset-b-[7.5px]" onScroll={zoom.onScrollY}>
                 <scroll ref={zoom.inner} horizontal className="w-full" onScroll={zoom.onScrollX}>
                   <view className={sized ? "flex flex-row p-8" : "flex flex-row"}>
                     <Frame item={current} settings={settings} version={version} size={freeZoom ? freeSize : null} />

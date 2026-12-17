@@ -15,6 +15,20 @@ This file holds the working rules for every agent in this repo. It grows as the 
 - The repository is public. Never write secrets, personal details, or local machine paths into tracked files.
 - Commits carry no agent attribution. Do not add `Co-Authored-By` trailers, "Generated with" lines, or any other mention of the agent or model that wrote the change, in commit messages or pull request descriptions. This holds for every agent, whatever its own defaults say.
 
+## Tasks
+
+Every piece of work has a task file in `tasks/`, and the board in the main checkout is what the owner watches (D77, D78; format, fields and tool in [specs/14-task-board.md](specs/14-task-board.md)).
+
+- Every task has an area from `tasks/areas.md` (`os`, `kit`, `apps`), and each area has a coordinator: the orchestrating session for that part of the project (`os`: the base system's; `kit` and `apps`: the desktop's). Where these rules say "the orchestrator" about a task, they mean its area's coordinator. A coordinator's session keeps `tools/task watch --area <its area>` running: it prints a task the owner has just created (owner `unassigned`) or just answered.
+- A task that is blocked on the owner goes to the owner's inbox in the app: `tools/task ask ID "question" [--option ... --option ...]`. The owner's answer comes back in the task file and through the coordinator's watch.
+
+- Whoever hands out work creates the task first (`tools/task new`), or names the existing one, and puts its id in the brief. If you are given work with no task id, ask for one or create it.
+- While you work on a task, keep its file current with `tools/task`: `start` when you begin, `log` at each real step (a finding, a commit, a result of a check, a change of plan), `block` the moment you are waiting on someone, `check` as its "Done when" items become true. Do it as you go, not at the end: the point is that the board is true while the work is happening.
+- Always go through `tools/task`. It writes to the main checkout's `tasks/` folder; the copy of `tasks/` in your own worktree is not the board, so do not edit it.
+- Only the area's coordinator marks a task `done` (`--by coordinator`), after checking the work and landing it on `main`. A delegated agent that has finished logs its result and says so in its report.
+- Task files are public like the rest of the repository: no secrets, personal details or local machine paths; name people by role.
+- The orchestrator commits `tasks/` to `main` when a task is created or done.
+
 ## Specs
 
 - `specs/` holds one Markdown file per area, indexed in [specs/README.md](specs/README.md).
@@ -64,6 +78,8 @@ Every core decision is recorded clearly enough to be published. The project will
 - More disk space on GitHub's hosted runners: first check whether GitHub now offers a better way (larger standard runners, leaner runner images). Otherwise the workflows in the Universal Blue org's repos (`ublue-os`) and the DaVinci Resolve Flatpak repo in the `flatsoftware` org free a lot of space; reuse what fits and credit the source.
 
 - CI concurrency: a push to a branch whose `base` run is still in progress cancels that run, tests included. Wait for the run to finish before pushing changes under `os/`, or mark a commit that needs no build `[skip ci]`.
+
+- Builds on the owner's Mac share its processors and memory with the owner. Every build and test suite that an agent runs in an OrbStack machine goes through the shared lock, `build/locks/heavy <command>` (three slots across all agents; a job is stopped after 40 minutes), at low priority. The lock also routes Rust compiles through a shared compile cache (sccache; the binary under `build/tools/`, the cache under `build/sccache/`), so the renderer at the pinned commit is compiled once for everyone (owner, 2026-12-16, asked for both after builds queued for hours). An agent runs the checks its change touches and reports which; the orchestrator runs the full suites once, on the combined tree, before landing. The lock and the cache are local files under the gitignored `build/`: if they are missing on a fresh checkout, the orchestrator recreates them.
 
 - macOS tests: the owner has a macOS virtual machine, reached with their `rex` command, that may be used for macOS testing of the app framework (offered on 2026-12-15: "It's not doing anything else"). Keep everything there under one folder, leave the sessions already on it alone, and do not unlock or work around its screen lock. Windows, synthetic input and VoiceOver are fine there; they are not fine on the owner's own Mac.
 

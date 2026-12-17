@@ -69,6 +69,8 @@ depends:
 - freedesktop-sdk.bst:vm/mesa-default.bst
 - rouge/bootc.bst
 - rouge/bootc-config.bst
+# After a kernel stop: restart after 10 s, keep the crash log (D157).
+- rouge/crash-logs.bst
 - rouge/machine-area.bst
 - rouge/presets.bst
 

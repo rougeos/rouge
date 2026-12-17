@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Closes the Tasks app that open-mac started. Leaves the canvas alone.
+#   kit/apps/tasks/dev/stop-mac
+set -euo pipefail
+source "$(dirname "$0")/../../canvas/dev/mac-env.sh"
+pidfile=$MAC_RUN/tasks.pid
+if [[ -f $pidfile ]] && pid=$(cat "$pidfile") && kill -0 "$pid" 2>/dev/null; then
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+  mlog "closed the Tasks app"
+else
+  mlog "the Tasks app is not open"
+fi
+rm -f "$pidfile" "$MAC_RUN/tasks-inspect.sock" "$MAC_RUN/tasks-inspect.sock.renderer"

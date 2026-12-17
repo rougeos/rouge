@@ -179,7 +179,7 @@ backend draws it with the renderer's scroll bar component set to those tokens
 whatever the system's preference, the pointer anywhere over the strip holding and widening the
 bar, the widening's speed, the track painted as a pill under the thumb, the three holds (after a
 scroll, counted from the fingers lifting; after a glide; after the pointer leaves), AppKit's page
-and the thumb in whole points are opt-in settings of the renderer that were added for this. The canvas entry
+the thumb in whole points and its shrinking past an end are opt-in settings of the renderer that were added for this. The canvas entry
 "Scrolling / Scroll bar" shows it, and the three lists of "Scrolling: compare" have it. The
 conformance check `scroll-bar` (`tests/lib/scroll_bar.py`) reads it from pictures.
 
@@ -191,7 +191,7 @@ knob's rectangle and the scroller's own knob and track alpha) and read from scre
 |---|---|
 | Knob | a pill 6 points wide, 3 points in from the right edge, its track 3 points in from the top and bottom |
 | Knob length | the visible share of the track, floored to a whole point, its place rounded to one; 26 at the shortest (600 of 140,000). Measured on 3 list heights by 4 lengths, at rest at three offsets, and on a list set 40 points in from the window's edges: every length is `floor(track × visible / content)`. A list that reaches the window's bottom edge keeps its knob 10.5 points clear of the window's rounded corner instead of 3 (the track 7.5 points shorter, so 41 rather than 42 for 600 of 8,400, and the knob 11 points from the bottom at the end); one set in from the edges is 3 from both ends |
-| Past an end | it hardly shrinks: 41 to 40 points at 17 points of stretch |
+| Past an end | it shrinks by the share of the list the stretch leaves empty, held against the end it is stretched past, while pulled and while it springs back: its length is `max(26, floor(track × (visible − stretch) / content))`, its top on the track's top (stretched at the top) or its bottom on the track's bottom (at the bottom). Fitted on 1,075 frames of 50 pulls (contents 1.2, 1.5, 2, 4 and 20 times the list, pulls of 10 to 900 points at both ends, during the pull and the return): 1,070 exactly, the other 5 within a rounding (141.995 floored to 142). A 900 point pull stretches only about 60 points at the top and 84 at the bottom, so a long knob loses a lot (483 to 435 for 728 of content) and a short one stops at 26 |
 | Colour | light appearance: black at 0.50; dark appearance: white at about 0.55, whatever the content under it |
 | Showing | on the first scroll event's frame, at full opacity, with no fade in; a wheel notch shows it on the frame that moves the list |
 | Hiding | after a drag: full until 0.55 s after the last event (the fingers lifting, however long they rested), then a fade of about 0.22 s, slow at both ends (gone 0.77 s after the lift); after a wheel notch: the fade starts about 0.65 s after the event; after an edge springs back: 0.53 s after it settles; after a flick: the fade starts 0.70 s after the content stops moving (two captures), which is 0.05 to 0.18 s after the momentum's last event (those last events carry deltas under a point, about half a second of them) |
@@ -220,12 +220,14 @@ AppKit's numbers above:
 | Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
 | Click on the track | a page of the list's height less 10 points (354 of 364), gliding on a 0.24 s spring (66% of the way 0.05 s in, on Linux); held, it pages on from where the last page lands until the knob reaches the pointer | a page of the height less 10 (590 of 600), an ease over about 0.17 s (49% at 0.08 s, 78% at 0.11 s); held, it pages on, faster and faster |
 | Dragging the knob | the list follows the knob (travel ratio), exactly (624.6 for 80 points) | the same |
+| Past an end | the same rule, on every drawn frame (`scroll-bar.shrinks-past-an-end`: the long and the short list, both ends, pulled, held and released): on Linux, 46 to 37 points for the long list and 332 to 269 for the one that barely overflows at 69 points of stretch, as the rule gives, held at the end and back to its length at rest | the rule above |
 
 What could not be matched, and why:
 
 - **The window corner.** AppKit keeps a list's knob clear of the window's rounded bottom corner
-  when the list reaches the window's bottom edge. Ours knows nothing of the window's corners; our
-  window frame is still to be designed, and the rule belongs with it.
+  when the list reaches the window's bottom edge, by itself. Ours knows its own element's corners
+  only (see "Insets" below): a list that reaches a window's corner is told with an inset (the
+  canvas's stage does), until our window frame is designed and can say so itself.
 - **The page's curve.** AppKit eases each page over a fixed 0.17 s; ours is a spring, fitted
   (0.24 s) to be within about a tenth of the page of AppKit's at every frame, a little ahead early
   and behind at the end.
@@ -238,6 +240,56 @@ What could not be matched, and why:
   could not be read from the captures (a white knob over white columns).
 - **Fingers that rest longer than the hold** (0.55 s) let a shown bar fade while they rest; the
   lift then leaves it to fade. AppKit's in that case is not measured.
+
+### Insets
+
+A scrolling element can leave room at each end of its bar's track, as a scroll indicator inset
+does: `scroll-bar-inset-t-*` and `-b-*` (the vertical bar's top and bottom), `-s-*` and `-e-*`
+(the horizontal bar's start and end), `-y-*`, `-x-*` and the bare form for both ends of one bar
+or all four, and `scroll-bar-edge-*` to move the bars further in from their edges
+(`packages/style/README.md`). The room is beyond the bar's own 3 points. The knob runs, is sized
+(the floor rule, on the shorter track) and shrinks past an end between the insets; the track and
+the hover pill are inset with it; a click on the track still pages by the list's height (the
+content still scrolls under a bar laid over it). The renderer's opt-in `track_ends` carries it.
+
+AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
+with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
+corner radius is 16 points in all of them):
+
+| Case | Where the knob's track runs |
+|---|---|
+| A list that reaches the window's bottom edge | from 3 below its top to 10.5 above the bottom: the scroller ends 7.5 points up, clear of the window's corner, plus the knob's own 3 |
+| A list set 40 points in from the window's edges | 3 from both ends: no corner to clear |
+| Under a toolbar, full-size content (`automaticallyAdjustsContentInsets`) | from 3 below the toolbar (the content inset, 48 or 66 points, is also the scroller's) |
+| A bar 30 points tall laid over the bottom (`contentInsets.bottom = 30`) | to 33 above the bottom: the content inset, not added to the corner's 7.5 |
+
+`scrollerInsets` stays zero in every case: AppKit moves the scroller by the content insets.
+Ours: an end's room is the larger of its inset and the corner's clearance, as AppKit's bar over
+the bottom shows.
+
+**The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
+clear of them without being told, at the ends on the bar's side (top right and bottom right for
+the vertical bar, bottom left and bottom right for the horizontal one): `max(0, r − 5.5 − 3)`
+points of room for a corner of radius `r`, so the knob's tip is `max(3, r − 5.5)` from the end.
+The derivation: AppKit's knob (6 points wide, 3 from the side) stops 10.5 points from the end at
+the window's 16 point continuous corner, which leaves 2.6 points between the knob's cap and the
+curve, measured along the curve's normal. Keeping that gap for other radii (the renderer's
+continuous corner, a superellipse 1.25 r long of exponent 2√2, and a circular one) gives tips of
+5.1, 6.8, 10.5, 14.3 and 18.3 points for continuous corners of 10, 12, 16, 20 and 24, and
+5.3, 6.9, 10.3, 13.8 and 17.4 for circular ones: `r − 5.5` is within half a point of both from
+10 to 24 points, a little generous for circular ones, and 0 under 8.5. Only the one radius of
+AppKit's could be measured (every window has 16), so the gap is a choice fitted to that sample.
+Corners drawn by a frame around the element are not its own: set the inset for those (the
+canvas's stage sets `scroll-bar-inset-b-[7.5px]` for the window's corner, the sidebar
+`scroll-bar-inset-y-[1.5px]` for its 10 point list). To turn the automatic clearance off, an app
+writes `scroll-bar-corners-none` on the scrolling element: then only the insets it writes count
+(`scroll-bar-corners-none scroll-bar-inset-y-0` puts the knob 3 points from both ends of a
+rounded list).
+
+The check `scroll-bar.inset.*` (entry "Scrolling / Scroll bar: insets"): on a list with 20 point
+continuous corners and one under a 44 point bar, the knob stays between the insets near the top,
+at the end, dragged up past the top, and stretched past either end, where it is held against the
+inset end.
 
 ## Frames on Linux: the sidebar check
 

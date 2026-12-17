@@ -1,0 +1,6 @@
+# Restart 10 s after a kernel panic instead of stopping for ever (D157,
+# spec 22 section 11). A device stuck in suspend or resume makes the suspend
+# watchdog panic (kernel/linux.bst); with this the machine then starts again
+# by itself, and the panic's log, saved by pstore, is kept in the machine
+# area at the next boot (rouge-crash-logs.service).
+kargs = ["panic=10"]

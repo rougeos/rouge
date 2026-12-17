@@ -402,7 +402,7 @@ In order. Items 1 to 4 need no hardware.
 
 ## 11. Evidence for a stuck suspend or resume
 
-Built on 2026-12-16 on the work branch `base/sleep-evidence`, after the lab desktop hung once in 43 sleep cycles and left nothing to read (Q140). Everything below is in the TEST image only, except the kernel configuration, which both images share. The behaviour of the PRODUCT image after such a hang is the owner's decision (11.9).
+Built on 2026-12-16 on the work branch `base/sleep-evidence`, after the lab desktop hung once in 43 sleep cycles and left nothing to read (Q140). Built for the TEST image first, except the kernel configuration, which both images share. **Since D157 (owner, 2026-12-16) the product image does the same after a kernel stop:** on the branch `base/startup-2`, the restart 10 s after a panic, the crash-log collector and its pstore settings moved into the product image (`rouge/crash-logs.bst`, listed by `rouge/system.bst`). What stays in the TEST image only: the journal on disk (11.5; where the product's logs live is not decided, spec 04 section 4.3) and the hang test module (11.7).
 
 ### 11.1 What happened before
 
@@ -428,12 +428,12 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
   - Nothing is needed for a panic during suspend to reach pstore with the consoles already suspended: the dump reads the kernel's log buffer directly (`kmsg_dump`), not the consoles. The panic does not appear on the screen or a serial console, which are suspended; `no_console_suspend` would show it, but can itself hang real hardware, so it is not set.
   - `CONFIG_PM_TRACE_RTC` was already on (11.5).
 
-### 11.3 After the panic, in the TEST image
+### 11.3 After the panic (both images since D157)
 
 1. A device's suspend or resume callback has not returned for 10 s: the kernel logs a warning with the stuck task's stack.
 2. At 60 s: the kernel logs "**** DPM device timeout ****" for that device with its stack, and panics naming it.
 3. pstore writes the end of the kernel log to UEFI variables.
-4. `panic=10` (the TEST image's command line, `kargs.d/70-rouge-test-panic.toml`): 10 s later the machine restarts by itself. Nothing is needed from outside. On the lab desktop this is not tested yet: the restart should bring back the screen, network and USB with the new boot.
+4. `panic=10` (on the signed command line of both images, `kargs.d/70-rouge-panic.toml` from `rouge/crash-logs.bst`; until D157 the TEST image's only, as `70-rouge-test-panic.toml`): 10 s later the machine restarts by itself. Nothing is needed from outside. On the lab desktop this is not tested yet: the restart should bring back the screen, network and USB with the new boot.
 5. At the next boot the records appear under `/sys/fs/pstore`. `systemd-pstore`, if enabled, only copies them into the journal (`pstore.conf.d/50-rouge.conf`: `Storage=journal`, `Unlink=no`).
 6. Once the machine area is open, `rouge-crash-logs.service` copies them into the machine area (11.4), writes them to disk, and only then deletes them from pstore, which deletes the UEFI variables.
 
@@ -441,7 +441,7 @@ Read in Linux 7.3.8 (`drivers/base/power/main.c`, `kernel/power/Kconfig`, `fs/ps
 
 ### 11.4 Where crash logs live
 
-**Built for the TEST image; proposed for the product image** (spec 04 decides; edits proposed to the orchestrator):
+**Built for both images** (TEST first; the product image since D157, branch `base/startup-2`):
 
 - **Place:** the machine area (spec 04 section 3.6, D110), directory `crash/`, at `/var/lib/rouge/area/crash/<UTC time>-<boot id>/`, one directory per boot that found records: the raw records, `log.txt` (the parts joined, oldest first) and `meta` (when, by which image and kernel, the panic or oops line, and the suspend watchdog's line, which names the device).
 - **Why there:** it is on disk and survives restarts; it is encrypted, and kernel logs can hold network names, addresses, device serial numbers and file names; it opens at boot without anyone signing in. The users' folders are wrong for it: the machine's crash belongs to no user.
@@ -494,6 +494,8 @@ Seen on the lab desktop: on every resume, `spd5118_resume` returns -6 (`-ENXIO`)
 **Proposals (nothing built):** (a) carry the small i801 patch (call `i2c_register_spd_write_disable()` when the bit is set: a few lines, as in the 2025 patch) until upstream merges a fix: the sensors disappear on such machines, which is what upstream intends; (b) block the `spd5118` module in the image: loses the memory temperature everywhere, including machines where it works; (c) leave it: a harmless error each resume, and a stale sensor. *Recommendation: (a), once the soak confirms the bit is set; otherwise (c) until it is understood.* `CONFIG_SENSORS_SPD5118_DETECT` is already off; the sensors come from i801's own SPD registration, so no one-line configuration change fixes it without losing the driver.
 
 ### 11.9 For the owner
+
+*Items 1 and 3 were answered by D157 (owner, 2026-12-16): (a), restart with the crash log kept in the machine area; telling the user at the next start is still to build.*
 
 1. **The product image after a stuck suspend or resume.** (a) Restart 10 s after a panic, as the TEST image does, losing the session; (b) stay stopped on the panic, as today, until the power is pulled. In both, the crash log is kept. *Recommendation: (a), with the crash log kept in the machine area, and the next boot telling the user plainly that the computer restarted because a device did not wake, as macOS and Windows do. A dead machine that needs its power pulled is the worse failure for P10, and the session is lost in both cases.* The cost of (a): any panic restarts the machine, not only the watchdog's.
 2. **The watchdog in the product kernel.** Built on, 60 s. Alternative: on, but only warning. *Recommendation: on, as built.*

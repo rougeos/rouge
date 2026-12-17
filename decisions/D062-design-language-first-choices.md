@@ -110,3 +110,7 @@ No reason was given beyond the wish to try them and the likeness to the referenc
 - **Larger window corners,** "to match macOS 27. With curvature continuity of course." The radius is to be measured on macOS 27 in the test VM and set as one token; what sits in a window's corner (the window buttons, the content card of the unified layout, a scroll bar's inset) follows from it.
 - **Motion is opt-in in the framework itself:** "Can we disable the 'default fade' behavior across the board? It should be opt-in, not opt-out." The renderer's defaults (a fade on appearing, a spring on moving) are turned off at the root; an element moves only when its style asks (spec 13).
 
+## Refinement, 2026-12-16: a menu row is 28 pt
+
+Shown rows of 28 pt (as the large controls and the sidebar's rows; the default until then) beside rows of 24 pt in the canvas, the owner chose 28 pt, in the task board's app (T021). No reason was given beyond the choice.
+

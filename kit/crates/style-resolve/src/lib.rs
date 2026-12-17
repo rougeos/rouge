@@ -60,7 +60,7 @@ const VARIANTS: &[(&str, &str)] = &[
     ("disabled", "disabled"), ("aria-disabled", "disabled"), ("open", "open"), ("aria-expanded", "open"),
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
-    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("focus", "focus"), ("focus-visible", "focus_visible"),
+    ("hover", "hover"), ("group-hover", "hover"), ("active", "press"), ("group-active", "group_press"), ("focus", "focus"), ("focus-visible", "focus_visible"),
     ("placeholder", "placeholder"), ("selection", "selection"),
 ];
 /// Nesting order, outermost first (as in resolve.mjs).
@@ -85,6 +85,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
     match s {
         "hover" => Some(&["fill", "bc", "scale"]),
         "press" => Some(&["fill", "bc", "scale", "color", "off"]),
+        "group_press" => Some(&["fill", "bc"]),
         "focus" => Some(&["fill", "bc", "ring"]),
         "focus_visible" => Some(&["ring"]),
         _ => None,
@@ -93,7 +94,7 @@ fn state_props(s: &str) -> Option<&'static [&'static str]> {
 fn variant_error(v: &str) -> &'static str {
     if v == "focus-within" { "a descendant's focus is not available; style the focused element itself" }
     else if v.starts_with("peer") { "peer-* variants need sibling state, which is not available" }
-    else if v.starts_with("group-") { "only group-hover is mapped" }
+    else if v.starts_with("group-") { "only group-hover and group-active are mapped" }
     else if ["first", "last", "odd", "even", "only"].contains(&v) { "structural variants (first:, odd: ...) are not mapped; use the index in code" }
     else if ["before", "after", "marker", "file"].contains(&v) { "pseudo-elements" }
     else if ["motion-safe", "motion-reduce"].contains(&v) { "reduced motion is applied by the platform" }
@@ -381,6 +382,7 @@ impl Resolver {
                     })),
                     "--ui-group" => out.push(Set("group", json!(true))),
                     "--ui-corner" => out.push(Set("curve", json!(v))),
+                    "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -491,6 +493,18 @@ impl Resolver {
         if after("order-").is_some() { return no("order (reorder the children instead)") }
         if after("gap-x-").is_some() || after("gap-y-").is_some() { return no("separate column and row gaps (use gap-*)") }
         if let Some(v) = after("gap-") { return self.spacing(v).map(|p| vec![Set("gap", n(p))]).ok_or_else(bad); }
+        // The scroll bar's insets (utilities.css): the vertical bar's ends (top and bottom),
+        // the horizontal bar's (start and end), all four, and its edge.
+        for (p, keys) in [
+            ("scroll-bar-inset-t-", &["bar_top"][..]), ("scroll-bar-inset-b-", &["bar_bottom"]), ("scroll-bar-inset-y-", &["bar_top", "bar_bottom"]),
+            ("scroll-bar-inset-s-", &["bar_start"]), ("scroll-bar-inset-e-", &["bar_end"]), ("scroll-bar-inset-x-", &["bar_start", "bar_end"]),
+            ("scroll-bar-inset-", &["bar_top", "bar_bottom", "bar_start", "bar_end"]), ("scroll-bar-edge-", &["bar_edge"]),
+        ] {
+            if let Some(v) = after(p) {
+                let px = self.spacing(v).ok_or_else(bad)?;
+                return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
+            }
+        }
         for (p, keys) in [
             ("px-", &["pl", "pr"][..]), ("py-", &["pt", "pb"]), ("pt-", &["pt"]), ("pr-", &["pr"]), ("pb-", &["pb"]), ("pl-", &["pl"]),
             ("ps-", &["pl"]), ("pe-", &["pr"]), ("pbs-", &["pt"]), ("pbe-", &["pb"]), ("p-", &["pt", "pr", "pb", "pl"]),
@@ -1080,7 +1094,7 @@ fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
 }
 
-const NESTED: &[&str] = &["hover", "press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
+const NESTED: &[&str] = &["hover", "press", "group_press", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
 
 /// `pickInContext`: what `both` sets that the part sets itself or that differs from the context.
 pub fn pick(both: &Value, own: &Value, base: &Value) -> Value {

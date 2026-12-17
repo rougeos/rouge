@@ -14,6 +14,7 @@
 #![recursion_limit = "256"]
 
 mod busy;
+mod group_press;
 mod icons;
 mod inspect;
 mod live;
@@ -186,7 +187,10 @@ fn run_loop(w: WindowSpec) {
     }
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
-    let app = platform::apply(App::new(spec), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+    // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
+    // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
+    let app = App::new(spec).presence_opt_in(true);
+    let app = platform::apply(app, w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
     });

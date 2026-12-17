@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The components' snapshot check (Linux, inside the build machine): renders every entry of the
-# component library, and of the prototypes built from it (apps/prototypes), in light and dark at
+# component library, and of the prototypes and apps built from it (apps/prototypes, apps/tasks), in light and dark at
 # scale 1 (an external display) and at scale 2 (a Retina screen), fails if an entry fails to
 # render, then runs the alignment and ring checks (test/checks.mjs) and, when a resvg binary is
 # given, the icon comparison against resvg, on each.
 #   packages/components/test/snapshots.sh [out folder] [resvg binary]
 # The pictures go to <out folder>/scale-1 and <out folder>/scale-2, the prototypes' to
-# <out folder>/prototypes/scale-1 and scale-2.
+# <out folder>/prototypes/scale-1 and scale-2, the Tasks app's to <out folder>/tasks/scale-1 and scale-2.
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${1:-$kit/tests/results/components}
@@ -26,4 +26,6 @@ for scale in 1 2; do
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"
+  limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
+  limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
 done

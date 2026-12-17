@@ -6,9 +6,6 @@ depends:
 - oci/stack.bst
 - test/autologin.bst
 - test/sleep-evidence.bst
-# Crash logs in the machine area (spec 22), in the TEST image until the
-# owner decides for the product image.
-- rouge/crash-logs.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

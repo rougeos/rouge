@@ -199,6 +199,37 @@ impl Inspector for RuneInspector {
             .collect())
     }
 
+    fn unsettled(&self) -> Result<Value, String> {
+        // From Rune's element dump: an element whose entrance, exit or any change is playing is
+        // marked moving (or exiting). Where it is drawn against its target is not a sign: the
+        // content of a scrolled area is drawn at its scroll offset, and a hidden scroll bar keeps
+        // a target of nothing. One that draws nothing (invisible, or of no size) is left out; an
+        // entrance that starts invisible is seen in the frames after.
+        let r = self.call("tree", json!({}), Duration::from_secs(20))?;
+        let els = r.get("tree").and_then(|t| t.get("elements")).and_then(Value::as_array).ok_or("no element list")?;
+        Ok(Value::Array(
+            els.iter()
+                .filter_map(|e| {
+                    let d = drawn_of(e);
+                    let moving = e.get("moving").and_then(Value::as_bool).unwrap_or(false);
+                    let empty = d.bounds[2] <= 0.0 || d.bounds[3] <= 0.0;
+                    if d.opacity <= 0.001 || empty || !(moving || d.exiting) {
+                        return None;
+                    }
+                    let id = e.get("testId").or_else(|| e.get("key")).and_then(Value::as_str).unwrap_or("");
+                    let mut v = json!({"id": id, "path": e.get("path"), "opacity": d.opacity, "bounds": d.bounds});
+                    if d.target != d.bounds {
+                        v["target"] = json!(d.target);
+                    }
+                    if d.exiting {
+                        v["exiting"] = json!(true);
+                    }
+                    Some(v)
+                })
+                .collect(),
+        ))
+    }
+
     fn frames(&self) -> Result<u64, String> {
         let r = self.call("hello", Value::Null, Duration::from_secs(3))?;
         r.get("frame").and_then(Value::as_u64).ok_or_else(|| "no frame counter".into())

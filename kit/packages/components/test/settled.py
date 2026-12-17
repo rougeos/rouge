@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Popups open and close with no frame between the action and the settled picture (D70; the
+owner, 2026-12-16: no entrance or exit animation on menus, selects, popovers, tooltips and
+dialogs for now): no element enters, leaves or moves on its way, and every sampled picture is
+the one before or the one after (tests/lib/frames.py, `watch`). Real pointer and keyboard input
+on the components' test app (test/app/main.tsx), in the headless session.
+
+    packages/components/test/behaviour.sh     # builds the apps, starts a session, runs this too
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, HERE)
+from kitapp import App, RUN, centre, pointer  # noqa: E402
+# Input that returns as soon as it is sent, so the first sample is close to the first frame.
+from frames import Window, watch, key, click  # noqa: E402
+from behaviour import check, failures  # noqa: E402
+
+
+def flow(win, name, act, moving=(), least=0.0, known=None):
+    r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5))
+    if known and not r["ok"]:
+        # A defect that is known and being fixed (T009): reported, not counted, and a pass is
+        # reported loudly so the mark is removed when the fix lands.
+        print(f"KNOWN settled.{name}: {known}", flush=True)
+        return
+    if known:
+        print(f"FIXED settled.{name}: passes; remove its known mark", flush=True)
+    check(f"settled.{name}", r["ok"], r)
+
+
+def main():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "app.mjs"), size="720x960")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "components"))
+        flow(win, "menu.opens", lambda: click(a, "menu"))
+        flow(win, "menu.closes", lambda: key("Escape"))
+        flow(win, "select.opens", lambda: click(a, "sel"))
+        flow(win, "select.closes", lambda: key("Escape"))
+
+        def rclick():
+            x, y = centre(a, "ctx")
+            pointer("move", int(x), int(y))
+            pointer("rclick")
+        flow(win, "context-menu.opens", rclick)
+        flow(win, "context-menu.closes", lambda: key("Escape"))
+
+        # The tooltip shows after the pointer rests on its button, and leaves with it.
+        def rest():
+            x, y = centre(a, "tip-btn")
+            pointer("move", int(x), int(y))
+        flow(win, "tooltip.shows", rest, least=1.5)
+        flow(win, "tooltip.leaves", lambda: pointer("move", 10, 10))
+        # The dialog's field takes focus, and its caret blinks.
+        flow(win, "dialog.opens", lambda: click(a, "dlg-open"), moving=("dlg-field",))
+        flow(win, "dialog.closes", lambda: key("Escape"), moving=("dlg-field",))
+    finally:
+        a.stop()
+    # A sidebar group expands and collapses: its rows appear and leave, the rows below move.
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        win = Window(a.inspect.path, os.path.join(RUN, "settled", "desktop"))
+        flow(win, "sidebar.expands", lambda: click(a, "sb-docs-disclosure"))
+        flow(win, "sidebar.collapses", lambda: click(a, "sb-docs-disclosure"), known="rows after a removed row slide into place (the renderer's list growth motion)")
+    finally:
+        a.stop()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

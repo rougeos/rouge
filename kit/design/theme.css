@@ -66,6 +66,7 @@
   --color-accent-active: light-dark(#956c00, #805100);
   --color-on-accent: #ffffff;
   --color-knob: #ffffff;  /* the switch thumb, on and off */
+  --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 
   /* Focus ring: the accent at half strength, 2 px, no offset. The owner's choice (2026-12-16):
      an opaque, darker ring (#b47a00, tried for a 3:1 contrast) was "way too strong". The

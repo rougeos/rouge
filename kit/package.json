@@ -13,7 +13,8 @@
     "packages/components",
     "packages/canvas",
     "apps/canvas",
-    "apps/prototypes"
+    "apps/prototypes",
+    "apps/tasks"
   ],
   "scripts": {
     "typecheck": "tsc -p .",

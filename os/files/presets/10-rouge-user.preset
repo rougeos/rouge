@@ -1,0 +1,39 @@
+# Rouge's systemd user presets: the list of user units enabled for every
+# user's session (`systemctl --global preset-all` when the image is
+# composed; spec 08 section 2.2, spec 24 section 12). Installed as
+# /usr/lib/systemd/user-preset/10-rouge.preset; like the system file, it
+# sorts first and ends with `disable *`, so a user unit is on only if it is
+# enabled here. The integrity test S1 checks the booted image against it.
+
+# Per-user temporary files.
+enable systemd-tmpfiles-setup.service
+enable systemd-tmpfiles-clean.timer
+# Sound: PipeWire, its PulseAudio server and its session manager.
+enable pipewire.service
+enable pipewire.socket
+enable pipewire-pulse.service
+enable pipewire-pulse.socket
+enable wireplumber.service
+# Media keys from Bluetooth headsets.
+enable mpris-proxy.service
+# Unsure: Bluetooth file transfer, on demand over D-Bus.
+enable obex.service
+# Fixes Flatpak launchers when a session starts.
+enable xdg-desktop-portal-rewrite-launchers.service
+# Unsure: PipeWire's filter-chain daemon; no filter is configured.
+enable filter-chain.service
+# Unsure: GameMode; overlaps with our own tuning (Q119).
+enable gamemoded.service
+# Unsure: rootless podman's API on demand (dev environments).
+enable podman.socket
+# Unsure: systemd's storage provider, on demand.
+enable systemd-storage-fs.socket
+
+# Turned off by this line, with the reason (spec 24 section 12.3):
+# - podman.service, podman-restart, podman-auto-update (and its timer),
+#   podman-clean-transient: the socket starts the API; nothing restarts or
+#   updates containers when a session starts.
+# - xdg-user-dirs.service: it creates Desktop, Documents and the like, against
+#   the home layout (exactly apps, config and user; D25).
+# - machines.target: no nspawn machines.
+disable *

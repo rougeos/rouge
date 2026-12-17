@@ -1,10 +1,14 @@
 //! The core's motion plan (kit_core::motion) as Rune element settings.
 //!
 //! Rune's own defaults are the opposite of ours: in a commit it animates, every element moves
-//! its layout and paint on a 0.3 s spring and fades in and out, unless told otherwise. So every
-//! element we build says what it does: its own spring or `Spring::NONE` (land at once), and a
-//! presence transition whose missing half is instant. docs/backend.md, "Motion", gives the
-//! whole mapping and the renderer behaviour it relies on.
+//! its layout and paint on a 0.3 s spring and fades in and out, unless told otherwise. The app
+//! turns presence opt-in (lib.rs: an element with no transition appears and leaves at once), and
+//! the window's root lands its changes at once (`Spring::NONE`, inherited by every element that
+//! sets no spring, the renderer's own included). Every element we build still says its own
+//! spring, or `Spring::NONE`, because Rune passes a spring down the tree: a child of an element
+//! with motion would move on it otherwise. A presence transition is set only where a style asks,
+//! with its missing half instant. docs/backend.md, "Motion", gives the whole mapping and the
+//! renderer behaviour it relies on.
 
 use kit_core::motion::{Curve, Plan};
 use kit_core::theme;
@@ -46,18 +50,17 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
         let (d, b) = theme::MATCHED_SPRING;
         e = e.matched_motion(Spring::new(d, b));
     }
-    // Presence. Rune's default is a fade in both directions; ours is none.
-    let effect = |t| paint::transition(t).unwrap_or_else(Transition::identity);
-    match (plan.enter, plan.exit) {
-        (None, None) => e = e.transition(Transition::none()),
-        (enter, exit) => {
-            let insertion = enter.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
-            let removal = exit.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
-            e = e.transition(Transition::asymmetric(insertion, removal)).transition_motion(
-                enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
-                exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
-            );
-        }
+    // Presence. None unless the element asks: the app runs with presence opt-in (lib.rs), so an
+    // element that sets no transition appears and leaves at once.
+    let (enter, exit) = (plan.enter, plan.exit);
+    if enter.is_some() || exit.is_some() {
+        let effect = |t| paint::transition(t).unwrap_or_else(Transition::identity);
+        let insertion = enter.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
+        let removal = exit.map(|p| effect(p.effect)).unwrap_or_else(Transition::identity);
+        e = e.transition(Transition::asymmetric(insertion, removal)).transition_motion(
+            enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
+            exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
+        );
     }
     e
 }

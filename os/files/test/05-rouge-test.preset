@@ -1,0 +1,8 @@
+# TEST IMAGE ONLY: the units the TEST image adds to the product's list
+# (10-rouge.preset, which sorts after this file and ends with `disable *`).
+# test/sleep-evidence.bst also ships a static link, so the unit runs either
+# way; naming it here keeps every enabled unit on a list of ours (integrity
+# test S1).
+# The journal kept on disk, on the machine's subvolume (spec 22): the
+# product's choice of where logs live is not decided (spec 04 section 4.3).
+enable rouge-test-journal.service

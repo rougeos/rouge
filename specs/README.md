@@ -32,6 +32,7 @@ One file per area. Each spec separates decisions from open questions.
 | [11-ui-framework-survey.md](11-ui-framework-survey.md) | Survey of UI frameworks missed by the earlier search, against the widened goals (D49 to D51) | Desk research, 2026-12-14; nothing built or decided |
 | [12-text-input-on-other-platforms.md](12-text-input-on-other-platforms.md) | What macOS (and Windows) need from a text field, and how each candidate framework handles text there (D53) | Desk research, 2026-12-14; nothing run on a Mac, nothing decided |
 | [13-app-framework.md](13-app-framework.md) | The app framework: our own developer interface (a React renderer, a Rust interface, a component library, Tiwi-style styling) over Rune as a replaceable renderer | Direction decided 2026-12-15 (D57 to D67); design proposed; open: Q76, Q77, Q79, Q82, Q83, Q84, Q85 |
+| [14-task-board.md](14-task-board.md) | The task board: one Markdown file per task in `tasks/` that agents keep current, `tools/task`, and the app that watches them (D77) | Decided 2026-12-16; tool and app in progress |
 
 Planned, not yet written:
 

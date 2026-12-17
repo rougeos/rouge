@@ -123,6 +123,14 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   (`track_page`); and a knob length floored to a whole point (`whole_points`). Six tests in
   `scroll_bar/overlay_tests.rs`. The runtime hook is covered only by the framework's picture
   checks: the renderer's runtime tests do not compile within the memory our build machines allow.
+- **Past an end and insets** (2026-12-16, `fd7c19454` and `848439235`, opt-in as well):
+  `shrink_past_ends()` (a list stretched past an end shrinks its thumb by the share of the
+  viewport the stretch leaves empty, held against that end, as measured on AppKit) and
+  `track_ends(start, end)` (more room at the track's start and at its end, each its own, as a
+  scroll indicator inset gives; the thumb runs, is sized and shrinks on the track between them).
+  Presets unchanged. The crate's scroll bar tests on Linux: 106 pass, 1 fails, the same one as
+  above. Used by `kit/crates/backend-rune/src/scroll_bar.rs` for the framework's
+  `scroll-bar-inset-*` utilities and the automatic clearance of rounded corners.
 
 ### Surfaces: premultiplied BGRA frames
 
@@ -185,4 +193,25 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   binary runs out of memory on our build machines. The behaviour is checked from pictures in the
   framework (`kit/packages/components/test/behaviour.py`, the `caret.*` checks).
 - **Who uses it**: `kit-backend-rune`, for every text input, from the theme's `--caret-*` tokens.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+
+### Motion: presence is opt-in
+
+- **What**: `App::presence_opt_in(bool)`, off by default. When on, an element that sets no
+  transition appears whole in the frame it is mounted and is gone in the frame it is removed, in
+  every commit, where the renderer otherwise gives it a 0.3 s fade. It covers the elements the
+  renderer builds for an app as well as the app's own (a scroll bar's wrapper and its viewport, a
+  virtual list's rows), which a per-element setting from the backend cannot reach. An element
+  that sets a transition keeps it.
+- **Why**: the owner decided that motion is opt-in ("Can we disable the 'default fade' behavior
+  across the board? It should be opt-in, not opt-out."). Measured before the patch: 25 of 75
+  canvas entries faded in when shown, because every scrolling element's viewport was left on the
+  default fade once its transition moved to the scroll bar's wrapper.
+- **Defaults**: unchanged.
+- **Tests**: a unit test comes with the patch and has never been compiled: building the
+  renderer's test binary passes the memory limit of our build machines. The behaviour is checked
+  on drawn frames in the framework (`first-frame.entries` in the conformance suite, `settled.*`
+  in the behaviour suites).
+- **Who uses it**: `kit-backend-rune` turns it on for every app.
+- **In the pin since** 2026-12-16 (`a95c6675c`).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.

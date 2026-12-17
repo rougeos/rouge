@@ -46,7 +46,7 @@ export function useControl(b: Bridge) {
           loaded: c.version > 0,
           version: c.version,
           files: c.files.map((f) => ({ file: f.file, rel: f.rel })),
-          items: c.loaded.items.map((i) => ({ id: i.id, title: i.title, group: i.group, file: i.rel, size: i.entry.size ?? "free", background: i.entry.background ?? "window" })),
+          items: c.loaded.items.map((i) => ({ id: i.id, title: i.title, group: i.group, file: i.rel, size: i.entry.size ?? "free", background: i.entry.background ?? "window", moving: i.entry.moving ?? [] })),
           errors: c.loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
           settings: c.settings,
           current: c.current?.id ?? null,

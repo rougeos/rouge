@@ -1,0 +1,191 @@
+// The folder the app shows: read once, synchronously, before the first frame (D70: no loading
+// state), then watched with the runtime's own file events (Node's fs.watch) and a periodic re-scan
+// as a safety net. Events come in bursts (a rename into place is several), so changes are gathered
+// for a moment and applied in one transaction. A file that does not parse is read again shortly
+// after before it is shown as broken: an editor may write a file in more than one step, and a
+// half-written file must never show as broken for a frame. No JSX: runs under plain Node.
+import { readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import type { LiveDb } from "@rouge-kit/live-query";
+import { isTaskFileName, parseTask } from "./parse.ts";
+import { applyChanges, createSchema, filesOf, type FileChange } from "./store.ts";
+
+export interface WatchOptions {
+  /** How long changes are gathered before they are applied, in ms. */
+  gatherMs?: number;
+  /** How long after a file fails to parse it is read again, in ms. */
+  retryMs?: number;
+  /** How often the folder is listed again, in ms (the safety net). */
+  rescanMs?: number;
+  /** Called after each batch is applied (tests and the log). */
+  onApplied?: (changes: readonly FileChange[]) => void;
+}
+
+/** The folder to show: `TASKS_DIR`, else the `tasks/` folder of the main checkout of the
+ *  repository the app runs from (the first entry of `git worktree list`, as tools/task finds it). */
+export function defaultFolder(cwd = process.cwd()): string {
+  if (process.env.TASKS_DIR) return resolve(process.env.TASKS_DIR);
+  try {
+    const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const first = out.split("\n").find((l) => l.startsWith("worktree "));
+    if (first) return join(first.slice("worktree ".length), "tasks");
+  } catch {}
+  return resolve(cwd, "tasks");
+}
+
+/** tools/task: `TASK_TOOL`, else the one in the main checkout of the repository the app runs from. */
+export function taskTool(cwd = process.cwd()): string {
+  if (process.env.TASK_TOOL) return resolve(process.env.TASK_TOOL);
+  try {
+    const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const first = out.split("\n").find((l) => l.startsWith("worktree "));
+    if (first) return join(first.slice("worktree ".length), "tools", "task");
+  } catch {}
+  return resolve(cwd, "tools", "task");
+}
+
+/** Writes the owner's answer through tools/task answer, in the background (the window does not
+ *  wait); the change shows when the watch reads the file. Rejects with the tool's one-line error. */
+export function answerWith(dir: string, tool = taskTool()) {
+  return (tid: string, answer: { option?: number; text?: string }): Promise<void> => {
+    const args = [tool, "--dir", dir, "answer", tid];
+    if (answer.option != null) args.push("--option", String(answer.option));
+    if (answer.text != null) args.push("--text", answer.text);
+    return new Promise((done, fail) => {
+      execFile("python3", args, { timeout: 20_000 }, (err, _out, errText) => {
+        if (!err) return done();
+        const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
+        fail(new Error(line || err.message));
+      });
+    });
+  };
+}
+
+function read(dir: string, file: string): string | null {
+  try {
+    return readFileSync(join(dir, file), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function list(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter(isTaskFileName);
+  } catch {
+    return [];
+  }
+}
+
+function signature(dir: string, file: string): string | null {
+  try {
+    const s = statSync(join(dir, file));
+    return `${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+
+export class FolderWatch {
+  private known = new Map<string, string | null>();
+  private pending = new Set<string>();
+  private retried = new Set<string>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private rescanTimer: ReturnType<typeof setInterval> | null = null;
+  private watcher: FSWatcher | null = null;
+  private stopped = false;
+  readonly opts: Required<Omit<WatchOptions, "onApplied">> & Pick<WatchOptions, "onApplied">;
+
+  readonly db: LiveDb;
+  readonly dir: string;
+
+  constructor(db: LiveDb, dir: string, opts: WatchOptions = {}) {
+    this.db = db;
+    this.dir = dir;
+    this.opts = { gatherMs: 25, retryMs: 150, rescanMs: 2000, ...opts };
+  }
+
+  /** Reads every file now, in the caller's pass (before the first frame). */
+  loadSync() {
+    createSchema(this.db);
+    const files = list(this.dir);
+    const changes: FileChange[] = files.map((file) => ({ file, text: read(this.dir, file) }));
+    for (const f of files) this.known.set(f, signature(this.dir, f));
+    for (const gone of filesOf(this.db, this.dir)) if (!this.known.has(gone)) changes.push({ file: gone, text: null });
+    applyChanges(this.db, this.dir, changes);
+    return this;
+  }
+
+  start() {
+    this.attach();
+    this.rescanTimer = setInterval(() => this.rescan(), this.opts.rescanMs);
+    return this;
+  }
+
+  stop() {
+    this.stopped = true;
+    this.watcher?.close();
+    this.watcher = null;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.rescanTimer) clearInterval(this.rescanTimer);
+  }
+
+  private attach() {
+    if (this.watcher || this.stopped) return;
+    try {
+      this.watcher = watch(this.dir, (_ev, name) => {
+        const f = name == null ? "" : String(name);
+        if (!f) this.rescan();
+        else if (isTaskFileName(f)) this.note(f);
+      });
+      // The folder removed or unreadable: the re-scan attaches again when it is back.
+      this.watcher.on("error", () => { this.watcher?.close(); this.watcher = null; });
+    } catch {
+      this.watcher = null;
+    }
+  }
+
+  private note(file: string) {
+    this.pending.add(file);
+    if (!this.timer) this.timer = setTimeout(() => this.flush(), this.opts.gatherMs);
+  }
+
+  /** Lists the folder and notes every file that appeared, went or changed since it was read. */
+  rescan() {
+    if (this.stopped) return;
+    this.attach();
+    const now = new Set(list(this.dir));
+    for (const f of now) if (this.known.get(f) !== signature(this.dir, f) || !this.known.has(f)) this.note(f);
+    for (const f of this.known.keys()) if (!now.has(f)) this.note(f);
+  }
+
+  private flush() {
+    this.timer = null;
+    if (this.stopped) return;
+    const files = [...this.pending];
+    this.pending.clear();
+    const changes: FileChange[] = [];
+    for (const file of files) {
+      const sig = signature(this.dir, file);
+      const text = sig == null ? null : read(this.dir, file);
+      if (text == null) {
+        if (this.known.has(file)) changes.push({ file, text: null });
+        this.known.delete(file);
+        this.retried.delete(file);
+        continue;
+      }
+      if (!parseTask(file, text).ok && !this.retried.has(file)) {
+        // Perhaps caught halfway through a write: keep what is shown and read it again shortly.
+        this.retried.add(file);
+        setTimeout(() => this.note(file), this.opts.retryMs);
+        continue;
+      }
+      this.retried.delete(file);
+      this.known.set(file, sig);
+      changes.push({ file, text });
+    }
+    applyChanges(this.db, this.dir, changes);
+    if (changes.length) this.opts.onApplied?.(changes);
+  }
+}

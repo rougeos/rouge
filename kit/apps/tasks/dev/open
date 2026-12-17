@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Opens the Tasks app on this Linux machine's desktop session (its Wayland display), over a folder
+# of task files, and returns: the app runs on until dev/stop.
+#
+#   kit/apps/tasks/dev/open [--dir PATH] [--size WxH]
+#   kit/apps/tasks/dev/stop
+#
+# The folder defaults to the tasks/ folder of the main checkout of the repository this is run from
+# (the first entry of `git worktree list`, as tools/task finds it). Builds the app's bundle first;
+# the native module must be built (crates/node-host/build-addon.sh) and `npm ci` run in kit/.
+# Its pid file and log are in TASKS_STATE (default: build/tasks-app beside kit/).
+set -euo pipefail
+app=$(cd "$(dirname "$0")/.." && pwd)
+kit=$(cd "$app/../.." && pwd)
+state=${TASKS_STATE:-$(dirname "$kit")/build/tasks-app}
+log() { printf '[tasks] %s\n' "$*" >&2; }
+die() { log "$*"; exit 1; }
+
+dir=""
+size=1100x720
+while (( $# )); do
+  case $1 in
+    --dir) dir=$2; shift 2 ;;
+    --size) size=$2; shift 2 ;;
+    -h|--help) sed -n 2,12p "$0"; exit 0 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+if [[ -z $dir ]]; then
+  main=$(git -C "$kit" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' | head -1) || true
+  [[ -n $main ]] || die "not in a git checkout: give --dir PATH"
+  dir=$main/tasks
+fi
+mkdir -p "$dir"
+dir=$(cd "$dir" && pwd)
+[[ -n ${WAYLAND_DISPLAY:-} ]] || die "no Wayland session (WAYLAND_DISPLAY is not set)"
+
+mkdir -p "$state"
+pidfile=$state/tasks.pid
+if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+  die "the app is already open (kit/apps/tasks/dev/stop first)"
+fi
+
+cd "$kit"
+node packages/react/node/cli.mjs build --entry apps/tasks/src/main.tsx --css apps/tasks/src/app.css --out "$state/app.mjs" >&2
+rm -f "$state/inspect.sock"
+TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$state/inspect.sock \
+  nohup node packages/react/node/cli.mjs start --bundle "$state/app.mjs" --size "$size" > "$state/tasks.log" 2>&1 < /dev/null &
+echo $! > "$pidfile"
+for _ in $(seq 100); do
+  grep -q '\[tasks\] showing' "$state/tasks.log" 2>/dev/null && [[ -S $state/inspect.sock ]] && break
+  kill -0 "$(cat "$pidfile")" 2>/dev/null || { tail -30 "$state/tasks.log" >&2; die "the app exited; log above"; }
+  sleep 0.1
+done
+log "open, showing $dir"
+log "log: $state/tasks.log; inspect: $state/inspect.sock; close with kit/apps/tasks/dev/stop"
