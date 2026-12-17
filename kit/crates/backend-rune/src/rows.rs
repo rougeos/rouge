@@ -444,6 +444,12 @@ static WATCH_DRAWN: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(
     std::env::var("KIT_WATCH_DRAWN").map(|v| v.split(',').filter(|s| !s.is_empty()).map(String::from).collect()).unwrap_or_default()
 });
 
+/// Whether node `id` is watched: named, or matched by a name ending in `*` (a prefix, such as
+/// `files-table-*` for every row of a table).
+fn watched(id: &str) -> bool {
+    WATCH_DRAWN.iter().any(|w| w.strip_suffix('*').map_or(w == id, |p| id.starts_with(p)))
+}
+
 /// Whether any node's paint is recorded per frame (`KIT_WATCH_DRAWN`).
 pub fn watches_drawn() -> bool {
     !WATCH_DRAWN.is_empty()
@@ -465,7 +471,7 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
         if e.focus_visible {
             visible.push(json!({"id": e.test_id, "role": e.role, "label": e.accessible_name.clone().or(e.label.clone())}));
         }
-        let Some(id) = e.test_id.as_ref().filter(|t| WATCH_DRAWN.contains(t)) else { continue };
+        let Some(id) = e.test_id.as_ref().filter(|t| watched(t)) else { continue };
         m.insert(id.clone(), json!({"fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect}));
     }
     let mut p = PROBE.lock().unwrap();

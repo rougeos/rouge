@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, RUN, centre, pointer  # noqa: E402
 # Input that returns as soon as it is sent, so the first sample is close to the first frame.
-from frames import Window, watch, key, click  # noqa: E402
+from frames import Window, watch, key, click, landed  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 
 
@@ -64,7 +64,8 @@ def main():
     finally:
         a.stop()
     # A sidebar group expands and collapses: its rows appear and leave, the rows below move.
-    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560")
+    rows = ["sb-home", "sb-docs", "sb-reports", "sb-letters", "sb-inbox", "sb-archive", "sb-starred", "sb-trash"]
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="900x560", env={"KIT_WATCH_DRAWN": ",".join(rows)})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -72,7 +73,12 @@ def main():
         time.sleep(0.5)
         win = Window(a.inspect.path, os.path.join(RUN, "settled", "desktop"))
         flow(win, "sidebar.expands", lambda: click(a, "sb-docs-disclosure"))
-        flow(win, "sidebar.collapses", lambda: click(a, "sb-docs-disclosure"), known="rows after a removed row slide into place (the renderer's list growth motion)")
+        flow(win, "sidebar.collapses", lambda: click(a, "sb-docs-disclosure"))
+        # Frame by frame: the rows after the group are at their final place in the first frame
+        # that shows the change, both ways.
+        for name in ("expands", "collapses"):
+            ok, d = landed(a, lambda: click(a, "sb-docs-disclosure"))
+            check(f"landed.sidebar.{name}", ok, d)
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

@@ -112,6 +112,28 @@ def grown(b, scale):
     return [int(b[0] * scale) - 2, int(b[1] * scale) - 2, int(b[2] * scale) + 4, int(b[3] * scale) + 4]
 
 
+def landed(a, act, settle=1.0):
+    """Every drawn frame from `act` until the window is idle, of the nodes the app watches
+    (`KIT_WATCH_DRAWN`, set when the app starts): the rule is that from the first frame that
+    shows the change, every watched node is drawn where it ends (D70: nothing slides into place).
+    Returns (ok, details)."""
+    a.inspect.call("lists", record=True)
+    act()
+    a.inspect.call("idle", timeout=5)
+    time.sleep(settle)
+    rec = a.inspect.call("lists", record=False) or {}
+    frames = [{k: tuple(round(x, 2) for x in v["rect"]) for k, v in f["nodes"].items()} for f in rec.get("drawn", [])]
+    if not frames:
+        return False, {"error": "no frames recorded (is KIT_WATCH_DRAWN set?)"}
+    first, last = frames[0], frames[-1]
+    # When no frame was drawn between the start of the recording and the action, the first
+    # recorded frame already shows the change.
+    changed = next((i for i, f in enumerate(frames) if f != first), 0)
+    off = [(i, k, f.get(k), last.get(k)) for i, f in enumerate(frames[changed:], changed)
+           for k in set(f) | set(last) if f.get(k) != last.get(k)]
+    return not off, {"frames": len(frames), "changed_at": changed, "between": len({i for i, *_ in off}), "off": off[:6]}
+
+
 def watch(win, act, name, moving=(), scale=1.0, most=3.0, still=0.25, least=0.0, scrolling=False):
     """Runs `act` and samples the window until it has been idle and settled for `still` s (at
     least `least` s, for a change that comes later on its own, at most `most` s). Returns a
