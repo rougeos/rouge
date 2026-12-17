@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:31Z
+updated: 2026-12-17T01:36Z
 parent: T010
 ---
 
@@ -16,9 +16,9 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 ## Done when
 
 - [x] Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.
-- [ ] New Task creates a file through the tool; the new task appears from the folder watch, selected.
-- [ ] An open question (no options) is answered in writing from the inbox.
-- [ ] Checks on drawn frames for each; canvas entries.
+- [x] New Task creates a file through the tool; the new task appears from the folder watch, selected.
+- [x] An open question (no options) is answered in writing from the inbox.
+- [x] Checks on drawn frames for each; canvas entries.
 - [ ] Checked by the coordinator, opened on the owner's Mac, and on main.
 
 ## Log
@@ -31,3 +31,8 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - 2026-12-17T01:28Z a9fb22e (the sidebar: Inbox, All Tasks, areas) checked by the coordinator (75 behaviour checks, 5 entries' pictures) and on main; the app restarted on the owner's Mac and shows Inbox 11, OS 1, Kit 29, Apps. Still to come: the unassigned notice, open questions, New Task
 - 2026-12-17T01:28Z checked: Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.
 - 2026-12-17T01:31Z commit ad1a5b5: items 3 and 4 (open questions with Send Reply, a note with a choice, the unassigned notice) and area names in rows and details; 28 unit tests, 84 behaviour checks, 7 snapshot entries pass
+- 2026-12-17T01:36Z commit 04ad716: item 2, New Task (dialog, tools/task new --owner unassigned, closes when the watch has the file); 28 unit tests, 91 behaviour checks, 8 snapshot entries pass
+- 2026-12-17T01:36Z correction: the behaviour run had 90 checks, all passing (not 91)
+- 2026-12-17T01:36Z checked: New Task creates a file through the tool; the new task appears from the folder watch, selected.
+- 2026-12-17T01:36Z checked: An open question (no options) is answered in writing from the inbox.
+- 2026-12-17T01:36Z checked: Checks on drawn frames for each; canvas entries.
