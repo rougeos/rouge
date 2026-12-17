@@ -37,6 +37,16 @@ The owner's words: "Only patches for now. We can fork the repo and have our own 
 - Our needs are not put in front of Rune's maintainers, so nothing we fix is fixed upstream.
 - The fork is public, under our organisation.
 
+## Refinement, 2026-12-16: rebased on upstream at least once a week
+
+The owner: "Let's make a note to rebase on upstream UI framework at least once a week so that we don't fall behind." "From time to time" becomes a rhythm: at least once a week, the fork's patches are moved onto upstream's current head and the framework's pin follows, after the full suites pass on the new pin.
+
+The state on the day of the note: the patches sat on an upstream commit of 2026-12-15, upstream had moved 1066 commits past it, and the fork carried 19 commits of ours.
+
+Chosen by the orchestrator, not the owner: each rebase is published as a new dated branch of the fork (`patched-YYYY-MM-DD`) and the framework pins a commit of it; no branch of the fork is ever force-pushed, and commits that older pins name stay reachable under their `pin-` tags. The steps are in `kit/patches/rune/README.md`; each rebase is a task on the board.
+
+Accepted with it: a weekly cost that grows with the number and size of our patches (already listed above), now paid on a schedule rather than when a need forces it.
+
 ## Supersedes and superseded by
 
 Builds on D58. Replaces the patch-files arrangement first written into the framework spec.

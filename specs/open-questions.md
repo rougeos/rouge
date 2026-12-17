@@ -168,7 +168,7 @@ Questions that were answered by a finding, not by a choice.
 | D64 | The framework's Rust interface is React-like (components that re-run, local state), for now. | 2026-12-15 | Owner |
 | D65 | TypeScript styling uses Tiwi itself with a patch we carry until it can go upstream; the Rust side gets a `tiwi` macro. | 2026-12-15 | Owner |
 | D66 | The desktop shell is written in Rust eventually and may be prototyped in TypeScript. | 2026-12-15 | Owner |
-| D67 | Changes to Rune are carried as patches on a branch of our own fork, rebased on upstream from time to time; no requests to its maintainers for now. | 2026-12-15 | Owner |
+| D67 | Changes to Rune are carried as patches on a branch of our own fork, rebased on upstream from time to time; no requests to its maintainers for now. Refined 2026-12-16: rebased on upstream at least once a week. | 2026-12-15 | Owner |
 | D68 | The icon set is Lucide, with filled twins we draw ourselves and our own drawings overriding individual icons; for now. Answers Q81. | 2026-12-15 | Owner |
 | D69 | The app framework ships a Chromium-based web view, and we build a browser on it, in the manner of Arc, for our OS, macOS and Windows. A long-term direction; how Chromium is embedded is Q84. | 2026-12-15 | Owner |
 | D70 | In the app framework, a frame that is late is preferred to a frame that does not match the app's state: "I prefer a synchronous design that sometimes slowdows, than an async design where the UI is responsive but can be inconsistent." First applied to lists (no blank rows). | 2026-12-15 | Owner |

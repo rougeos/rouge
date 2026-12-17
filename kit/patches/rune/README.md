@@ -9,12 +9,19 @@ This folder is the record of what each patch is for: one note per patch.
 
 ## Moving to a newer upstream
 
-1. In a clone of the fork: fetch upstream, rebase `patched` onto the chosen upstream commit,
-   fix any patch that no longer applies, and push the branch (a rebase needs a forced push of
-   that branch; keep the old tip under a dated tag first, so older pins of ours still resolve).
+At least once a week (D67, refined 2026-12-16), as a task on the board, so that we do not fall
+behind upstream.
+
+1. In a clone of the fork: fetch upstream, make a new branch `patched-YYYY-MM-DD` from the
+   current patches, rebase it onto upstream's head, fix any patch that no longer applies, and
+   push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
+   reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
+   its note below.
 2. In `kit/Cargo.toml`: put the new tip's revision on the seven lines that name the renderer,
    and run `cargo update -p rune`.
-3. Build, and run the unit tests and the conformance suite.
+3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
+   the canvas on macOS, before the pin lands on `main`.
+4. Update "Upstream base today" below.
 
 Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
