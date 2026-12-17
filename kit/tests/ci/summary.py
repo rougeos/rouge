@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A CI job's summary from its logs (kit/tests/ci/stage.sh writes them): each stage's exit
-status and time, its counts of PASS, FAIL, KNOWN and FIXED lines, and every FAIL line verbatim.
+status and time, its counts of PASS, FAIL, KNOWN and FIXED lines, the snapshot runs' totals, and
+every FAIL line verbatim.
 Appends Markdown to $GITHUB_STEP_SUMMARY when set, else prints it.
 
     kit/tests/ci/summary.py LOG_FOLDER TITLE
@@ -8,6 +9,8 @@ Appends Markdown to $GITHUB_STEP_SUMMARY when set, else prints it.
 import os, re, sys
 
 LINE = re.compile(r"^(PASS|FAIL|KNOWN|FIXED)\b")
+# The snapshot runs' own totals ("[snapshot] 64 entries, 0 failed, ...").
+TOTAL = re.compile(r"^\[snapshot\] \d+ entries, \d+ failed")
 
 
 def main():
@@ -19,12 +22,14 @@ def main():
             name, code, secs = row.rstrip("\n").split("\t")
             stages.append((name, int(code), int(secs)))
     out = [f"### {title}", "", "| stage | result | time | PASS | FAIL | KNOWN | FIXED |", "| --- | --- | --- | --- | --- | --- | --- |"]
-    fails = []
+    fails, totals = [], []
     for name, code, secs in stages:
         counts = dict.fromkeys(("PASS", "FAIL", "KNOWN", "FIXED"), 0)
         path = os.path.join(folder, f"{name}.log")
         if os.path.exists(path):
             for line in open(path, encoding="utf-8", errors="replace"):
+                if TOTAL.match(line):
+                    totals.append((name, line.rstrip("\n")))
                 m = LINE.match(line)
                 if m:
                     counts[m.group(1)] += 1
@@ -32,6 +37,8 @@ def main():
                         fails.append((name, line.rstrip("\n")))
         result = "passed" if code == 0 else f"failed (exit {code})"
         out.append(f"| {name} | {result} | {secs // 60}m{secs % 60:02d}s | {counts['PASS']} | {counts['FAIL']} | {counts['KNOWN']} | {counts['FIXED']} |")
+    if totals:
+        out += ["", "Snapshot runs:", "", "```"] + [f"[{n}] {l}" for n, l in totals] + ["```"]
     if fails:
         out += ["", "FAIL lines:", "", "```"] + [f"[{n}] {l}" for n, l in fails] + ["```"]
     text = "\n".join(out) + "\n"

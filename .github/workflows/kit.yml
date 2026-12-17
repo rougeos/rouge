@@ -61,7 +61,7 @@ jobs:
         key=$(kit/tests/ci/renderer.sh key)
         run=; [ "$FRESH" = true ] || run=$(kit/tests/ci/renderer.sh find "$key" || true)
         echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
-        echo "renderer artifact $key: ${run:+from run $run}${run:-none, a cold build}"
+        if [ -n "$run" ]; then echo "renderer artifact $key: from run $run"; else echo "renderer artifact $key: none, a cold build"; fi
     - name: Download it
       if: steps.renderer.outputs.run != ''
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
