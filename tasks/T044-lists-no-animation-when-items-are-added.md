@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T02:11Z
+updated: 2026-12-17T05:06Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner (2026-12-16): "the list animations (new items/removed items/moved item
 - 2026-12-17T01:35Z started
 - 2026-12-17T01:40Z Branch t044-lists from the coordinator's land6 (renderer pin 5ebad690c). Writing one check for every kind of list: a test app with plain keyed children, the virtual list, the template list, List, Table and Sidebar, changed by buttons pressed through inspect (add top/middle/end, remove, keyed move, move between groups, remount, new key), at rest and during a glide; the backend's drawn-frame record gains opacity, scale, leaving and name so the check sees fades and wrong rows.
 - 2026-12-17T02:11Z Check written (packages/components/test/lists.py, app test/app/lists.tsx): 6 kinds x 8 changes (add top/middle/end, remove 3, keyed move, move between groups, remount, new key), at rest and during a flick's glide, plus a control list with layout and fade that must be caught. On the land6 tree (renderer 5ebad690c): 96 of 96 pass, the control's 3 caught. Nothing in the reconciler, core or backend matched rows by position: virtual rows are keyed by the row's node (React key), template rows by record key.
+- 2026-12-17T05:06Z The first version of the check judged rows by their drawn place with a free offset, so rows sliding together looked like scrolling, and it passed on the renderer before the fix too. Now rows are judged in the content (the renderer's own scroll offset per element added back) and the content's origin must not move: against the renderer just before 5ebad690c it fails 15 cases (rows after a removed row hold the gap and slide in every growth-stack list: virtual, template, List, Table, Sidebar; plain children do not). Waited about 2.5 h for that build in the shared lock (behind the one-at-a-time compile of the renderer's main crate).

@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T02:27Z
+updated: 2026-12-17T05:06Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 
 ## Done when
 
-- [ ] Files and Messages use it; a compare entry beside the divided layout.
-- [ ] The content card's scroll bar clears its corner (needs the insets).
+- [x] Files and Messages use it; a compare entry beside the divided layout.
+- [x] The content card's scroll bar clears its corner (needs the insets).
 - [ ] Checked by the orchestrator and on `main`.
 
 ## Log
@@ -23,3 +23,7 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 - 2026-12-17T01:21Z assigned: motion agent
 - 2026-12-17T01:31Z started
 - 2026-12-17T02:27Z Waited about 4 minutes for a slot on the shared lock (a 1 s check script, scale 2).
+- 2026-12-17T05:06Z Interrupted about 2.5 hours (the Mac was offline); the snapshot run in flight had finished. Before that: about 4 minutes waiting for a lock slot.
+- 2026-12-17T05:06Z checked: Files and Messages use it; a compare entry beside the divided layout.
+- 2026-12-17T05:06Z checked: The content card's scroll bar clears its corner (needs the insets).
+- 2026-12-17T05:06Z Ready for review: commit 5ecd353 on branch t015-unified-layout (on main 7dae758). WindowFrame layout="unified" (prop name: layout, values divided | unified; WindowContent for the card; useWindowLayout/useInWindowCard). New token color-chrome: #ececec light, #262626 dark; card edge contrast 1.19:1 light, 1.24:1 dark, plus a 0.5 pt line-1 hairline. Card inset 8, radius 10 (rounded-window-card). Entries: Files and Messages 'window layout (compare)', 'Files: unified tone (compare)' (chrome+hairline, surface-3, no hairline). Checks: window-layout.mjs 28/28 at scale 1 and 2; checks.mjs passes on all 11 prototype entries at both scales; tsc clean. Not run: the prototypes' behaviour suite.
