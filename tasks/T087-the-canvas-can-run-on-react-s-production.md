@@ -5,7 +5,7 @@ status: in-progress
 owner: first-visit agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:11Z
+updated: 2026-12-17T22:21Z
 parent: T075
 ---
 
@@ -25,3 +25,4 @@ Measured under T075 (run 50163353157, hosted runners, accessibility off): React'
 
 - 2026-12-17T22:03Z started
 - 2026-12-17T22:11Z Built (uncommitted, branch kit/t087): KIT_REACT_BUILD=production loads React's production build in dev mode (dev-worker preloads react, the reconciler and scheduler with NODE_ENV=production, then sets it back, so our packages keep source positions); health.react says which build Node loaded; a save in that mode re-runs the saved module and its importers and the canvas loads its entries again (the shown entry remounts; entry chosen, knobs and stage kept); an entry that throws shows the component stack React hands the boundary. open-mac/open take --react production. kit-canvas dev passes args after -- to the backend, so the Mac can run it off screen. Build machine: the new conformance group react-production passes (3 checks: build loaded, component save 57 ms and entry save 61 ms to the tree with stage kept, error components listed). A save of Button.tsx under packages/components remounts 21 modules in 0.14 s, same as Fast Refresh (0.13 s).
+- 2026-12-17T22:21Z Pushed kit/t087 (on top of kit/t075-load), run 50171691619. Mac off screen (tests/bench/react_build_mac.sh, 3 runs): first visits dev -> prod median ms BigListScreen 55.6 -> 16.6, BigListTemplateScreen 44.8 -> 21.6, BarInsets 30.3 -> 15.5, Compare 25.4 -> 13.5, BounceLists 24.3 -> 18.4, Bar 21.7 -> 19.7. Reloading a failed entry on the development build not done (one React build per process: a thread restart under a live window); the stage shows React's component stack instead. Seen on the build machine, not from this change: canvas-control.health.assistive read true once in three runs (and health.recovers once), with the session off: something turns the window's accessibility on mid-run there; passes on the runners.

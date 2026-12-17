@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:00Z
+updated: 2026-12-17T22:26Z
 parent: T020
 ---
 
@@ -16,8 +16,8 @@ The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with 
 ## Done when
 
 - [ ] Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
-- [ ] The launch fitted or confirmed against the native-list recordings, with the numbers.
-- [ ] The compare entry retired or reduced, the notes updated.
+- [x] The launch fitted or confirmed against the native-list recordings, with the numbers.
+- [x] The compare entry retired or reduced, the notes updated.
 - [ ] Checked by the coordinator and on main; the owner confirms the feel in the canvas.
 
 ## Log
@@ -28,3 +28,7 @@ The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with 
 - 2026-12-17T21:45Z Item 2 committed: modes system-glide and platform (lists B, C), the scrolling request, KIT_PLATFORM_SCROLLING, the recorder's mode lines, SCROLL_MODE and the classic physics (list A) removed; canvas entry reduced to 'Glide and stretch' (long and short list). kit-core tests pass, scroll_trace builds, typecheck passes.
 - 2026-12-17T21:49Z Item 4 committed: the launch weight 0.2 (newest movement) in place of 0.8; native/average 1.00 (p10 0.99, p90 1.04) against 0.51; replayed, our glide follows the native list's drawn path within a median 0.5% of its travel (36% before). mac_list flick formula check passes (16/16, 0.02 pt). Caveat to report: the VM's scripted ramps (glide-into-top) launched AppKit faster than even the 0.8 average, so the two data sets disagree; the real trackpad is taken as the reference.
 - 2026-12-17T22:00Z Items 3 and 5 committed and kit/t080 pushed. Local (build machine): scroll-replay 8/9 (native-flicks: median rms 0.48% of the native path; glide-into-top re-based to our glide reaching the top at AppKit's 924 pt/s: stretch 8.56 vs 8), mac-list headless 24/24. regrab-bounce FAILS by 0.38 pt beyond tolerance after the second release (AppKit's stretch grows after a lift following a pause; ours returns at once): a renderer-level difference, left failing, not loosened. The canvas checks could not run locally (the session's input tools exited); waiting on CI for them.
+- 2026-12-17T22:22Z checked: The launch fitted or confirmed against the native-list recordings, with the numbers.
+- 2026-12-17T22:22Z checked: The compare entry retired or reduced, the notes updated.
+- 2026-12-17T22:22Z CI run 50167903728 (kit/t080 at 4dd4d41): build, unit, behaviour, pictures pass on arm64 and x86_64; conformance 185 PASS and 1 FAIL on each: scroll.replay.regrab-bounce (ours -6.12 where AppKit drew -7 after the second release; 0.38 pt beyond the half point). All other scrolling checks pass, including canvas.scroll-record, scroll.mac-list.drawn (short list's stretch 52.7 vs formula 52.6 for its 196 pt height), native-flicks, glide-into-top, scroll-bar.*, bounce.always*. Item 1 of Done when stays open on regrab-bounce: it needs a renderer change (the speed a return starts with after a pause) or the coordinator's call. Delegated work finished; reporting.
+- 2026-12-17T22:26Z coordinator: the agent's report read (run 50167903728: all green but scroll.replay.regrab-bounce on both architectures). Two things sent back. The launch: fitted on the owner's 22 native flicks, the newest-movement weight 0.2 gives native/ours 1.00 (0.99 to 1.04), where 0.8, the value in the list D the owner chose, launched about twice as fast and glided about 2.5 times as far; because that changes what the owner felt, the default stays as chosen and the fitted launch becomes a switch in the canvas for the owner to try, then a choice in the inbox. regrab-bounce: marked as a known difference with its numbers, the measurement as T098, not loosened. The macOS branch of the change was never compiled: the coordinator type-checks it on the Mac before landing, and a macOS compile job for CI is T099.

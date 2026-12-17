@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:19Z
+updated: 2026-12-17T22:21Z
 ---
 
 ## Goal
@@ -18,3 +18,8 @@ From the first weekly performance review (T092; its evidence and scripts are und
 - [ ] The cuts made on a branch; image and update sizes before and after from a run, on x86_64 and aarch64
 - [ ] A check in every build that no built driver names a firmware file the image lacks
 - [ ] The lab desktop starts, shows a picture and uses its network on the cut image
+
+## Log
+
+- 2026-12-17T22:21Z started
+- 2026-12-17T22:21Z Started: worktree on branch base/image-diet from origin/main. Reading the build (system.bst lists fdsdk's linux-firmware directly; locales come from fdsdk locales.bst, localedef --no-archive) and pulling freedesktop-sdk's kernel artifacts for both architectures to measure what the modules declare.
