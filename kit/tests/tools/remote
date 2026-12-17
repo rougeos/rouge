@@ -306,6 +306,7 @@ def call(cfg, *args, tries=4):
                            capture_output=True, text=True)
         if window:
             subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], window], capture_output=True)
+        sweep(cfg)
         if c.returncode == 0:
             out = c.stdout
             m = re.search(r"^KR-ERROR (.*)$", out, re.M)
@@ -316,6 +317,29 @@ def call(cfg, *args, tries=4):
     print("remote: the machine cannot be reached. Use the workflow instead (kit/docs/ci.md); "
           "a run already started goes on there and can be read later.", file=sys.stderr)
     sys.exit(UNREACHABLE)
+
+
+def sweep(cfg):
+    """Closes this tool's windows left behind by a caller that was killed: a window labelled
+    kit-remote older than 15 minutes (no call lasts more than a few). The age is in the window's
+    id, a UUIDv7, whose first 48 bits are its creation time in milliseconds."""
+    rex = ["rex", "-S", cfg["KIT_REMOTE_HOST"]]
+    p = subprocess.run(rex + ["window", "ls", "-s", cfg["KIT_REMOTE_SESSION"], "--json"], capture_output=True, text=True)
+    try:
+        windows = json.loads(p.stdout)["windows"]
+    except (ValueError, KeyError):
+        return
+    now = time.time() * 1000
+    for w in windows:
+        blocks = [b for layer in w.get("layers", []) for b in layer.get("blocks", [])]
+        if not blocks or any(b.get("label") != "kit-remote" for b in blocks):
+            continue
+        try:
+            made = int(w["window_id"].split(":", 1)[1].replace("-", "")[:12], 16)
+        except (KeyError, ValueError, IndexError):
+            continue
+        if now - made > 15 * 60 * 1000:
+            subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], w["window_id"]], capture_output=True)
 
 
 def split_end(out):
@@ -399,7 +423,7 @@ def main():
         out, _ = call(cfg, cmd, rid)
         text, (n, st, code) = split_end(out)
         if text:
-            print(text)
+            print(text, flush=True)
         if cmd == "log":
             print(f"remote: run {rid} {st}" + (f" (exit {code})" if code not in ("-", "0") else ""), file=sys.stderr)
             return 0
