@@ -1,6 +1,6 @@
 // Icons at scale 1, compared (T041): today's drawing beside each way of fitting it to whole
-// pixels (src/icon-fit.ts), at the sizes the controls use, for a dozen icons and the filled
-// twins. Nothing here is the default; the controls draw today's icons.
+// pixels (src/icon-fit.ts: a whole-pixel stroke, fitted stems, and fitted stems only where an
+// icon has them), at the sizes the controls use, for a dozen icons and the filled twins. Nothing here is the default; the controls draw today's icons.
 //
 // Each picture is the icon's pixels at scale 1, magnified (one square a device pixel), so the
 // comparison reads the same on any display. They come from icon-fit's rasteriser, which follows
@@ -17,6 +17,7 @@ const MODES: { mode: FitMode; name: string }[] = [
   { mode: "today", name: "Today" },
   { mode: "width", name: "Whole-pixel stroke" },
   { mode: "fitted", name: "Fitted stems" },
+  { mode: "mixed", name: "Fitted where there are stems; curves as today" },
 ];
 /** Points a device pixel takes in the magnified pictures. */
 const MAG = 5;
@@ -24,6 +25,7 @@ const MAG = 5;
 const LEVELS = 16;
 
 const Paper = tiwi.view`relative bg-white`;
+const Caption = tiwi.text`text-xs text-secondary whitespace-normal w-[960px]`;
 
 type Any = icons.Icon & { f?: string };
 const ICONS = COMPARED.map((n) => (icons as unknown as Record<string, Any>)[n]);
@@ -66,9 +68,9 @@ function Compare({ px, stroke }: { px: number; stroke: number }) {
   const cases = ICONS.flatMap((i) => [{ i, filled: false }, ...(i.f ? [{ i, filled: true }] : [])]);
   return (
     <Column $gap="4">
-      <Text $size="xs" $tone="secondary">
-        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today). Under each picture: the share of touched pixels that are fully opaque.`}
-      </Text>
+      <Caption>
+        {`${px} px at scale 1, outline stroke ${stroke} units (${Math.round(stroke * px / 24 * 100) / 100} px today). Each picture is the icon's pixels at scale 1, magnified; under it, the share of touched pixels that are fully opaque. Both come from a model of the drawing: the renderer draws stroke ends and round corners a little lighter, so on its own pixels a fitted outline with stems reads 0.1 to 0.2 lower (docs/icons-at-1x.md).`}
+      </Caption>
       {MODES.map(({ mode, name }) => (
         <Column key={mode} $gap="1.5">
           <Text $size="xs" $weight="semibold">{name}</Text>
@@ -87,8 +89,8 @@ function Compare({ px, stroke }: { px: number; stroke: number }) {
         </Column>
       ))}
       <Column $gap="1.5">
-        <Text $size="xs" $weight="semibold">As drawn, at this display's scale: today, whole-pixel stroke, fitted</Text>
-        <Row $gap="2" className="bg-white p-2 self-start">
+        <Text $size="xs" $weight="semibold">As drawn by the renderer, at this display's scale: one row a way, in the order above</Text>
+        <Column $gap="2" className="bg-white p-2 self-start">
           {MODES.map(({ mode }) => (
             <Row key={mode} $gap="1.5">
               {cases.map(({ i, filled }) => (
@@ -96,7 +98,7 @@ function Compare({ px, stroke }: { px: number; stroke: number }) {
               ))}
             </Row>
           ))}
-        </Row>
+        </Column>
       </Column>
     </Column>
   );
