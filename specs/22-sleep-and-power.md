@@ -555,6 +555,16 @@ All the sleeps above ran on the open-source `nouveau` driver, the main suspect f
 
 **What it shows and what it does not.** Sleep and resume work with Nvidia's driver on this machine. Twelve clean cycles do not show that the hangs are gone: at the rate seen with `nouveau` (2 in 90), twelve clean cycles would happen three times in four by chance. The comparison needs the Nvidia image with the watchdog kernel (after `base/nvidia` is merged) and many more cycles, taken a few minutes at a time.
 
+**With the watchdog kernel, later the same day.** After `base/nvidia` was merged, the machine ran `main`'s lab image (commit 9c8c4aa): Nvidia's driver and the suspend watchdog kernel of section 11 together. `lab/sleep-soak.sh` was run ten times, five minutes each, while nobody else needed the machine.
+
+| | Result |
+| --- | --- |
+| Cycles | 120 of 120 came back in one boot; `suspend_stats` 120 successes, 0 failures. With the 12 above: **132 of 132 on Nvidia's driver** |
+| Asleep | 7.4 to 7.8 W at the plug in every batch |
+| Evidence | No Nvidia error, no Xid, no watchdog warning, nothing in the crash store. The known `spd5118` resume error each cycle |
+
+**What 132 clean sleeps show.** If hangs came at the rate seen with `nouveau` (2 in 90), 132 sleeps without one would happen about one time in twenty. So the hangs very probably belong to `nouveau` on this card, or are much rarer with Nvidia's driver. It is not proof that there are none: the rate of 2 in 90 is itself a rough figure, and a rate a few times lower would still pass this test more often than not. The conditions are also narrow: 20-second sleeps ended by the clock alarm, a text console, no desktop session and no app using the card.
+
 **Going back.** The Nvidia image's older bootc refused to switch to the image the machine had just left ("same fs-verity digest as the existing rollback deployment"). `bootc rollback` and a restart from the OS brought the previous image back in under a minute.
 
 ### 12.5 Next
