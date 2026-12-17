@@ -56,10 +56,12 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
 // the ring only, and `autoFocus` applies in a dialog only, so the entry asks for a click; then the
-// caret blinks as it does in an app. The second entry draws the same field magnified eight times,
-// where the round ends and the full-line height can be seen; the canvas's light and dark switch
-// shows both appearances.
+// caret blinks as it does in an app. The first entry has a field of each size and a text area, so
+// the caret's height against each text size can be compared; the second draws a field magnified
+// eight times, where the round ends and the caret's reach above and below the text can be seen;
+// the canvas's light and dark switch shows both appearances.
 const CaretStage = tiwi.view`flex flex-col items-start gap-3 p-6`;
+const CaretFields = tiwi.view`flex flex-row items-end gap-4`;
 const CaretField = tiwi.view`w-[180px]`;
 // The field is magnified about its centre; the box is the magnified size (88 × 8 by 24 × 8, plus
 // room), so the field starts at the box's leading edge and fits a 1200 pt window beside the
@@ -69,8 +71,13 @@ const Magnifier = tiwi.view`w-[88px] scale-800`;
 
 export const TextCaret = entry("Text caret", () => (
   <CaretStage>
-    <Text $tone="secondary">Click the field: 2 pt wide, round ends, the full line; solid while typing, then fading out and in once a second</Text>
-    <CaretField><TextInput label="Title" defaultValue="Quarterly report" /></CaretField>
+    <Text $tone="secondary">Click a field: 2 pt wide, round ends, in the accent; from the font's ascender above the baseline to its descender below it, as AppKit draws it (13 pt text: 13 above, 3 below); solid while typing, then fading out and in once a second</Text>
+    <CaretFields>
+      <CaretField><TextInput label="Title" size="small" defaultValue="Small, 12 pt" /></CaretField>
+      <CaretField><TextInput label="Title" defaultValue="Regular, 13 pt" /></CaretField>
+      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 14 pt" /></CaretField>
+      <CaretField><TextArea label="Notes" defaultValue={"A text area,\nand a line below"} /></CaretField>
+    </CaretFields>
   </CaretStage>
 ), { group: "Components/Text input", size: "content" });
 

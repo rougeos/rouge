@@ -326,3 +326,35 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   with it; the held press is cancelled either way.
 - **Upstream**: a candidate to offer upstream.
 - **In the pin since** 2026-12-17: on the fork it is `e9b387047` (applied from the patch file, so its hash differs from the one above), the pinned commit.
+
+### Text caret: hung from the drawn baseline
+
+- **What**: `CaretStyle::baseline(above, below)`, an opt-in span for the caret given in points
+  above and below the baseline of its line, in place of a share of the line box centred on it.
+  The baseline is rounded to the device pixel the way the glyphs' baseline is
+  (`(origin + baseline × scale).round()`, as in `glyph_emit`), then each end of the caret is
+  rounded to a whole device pixel from it. `TextFlow::line_baseline` (and the same on the custom
+  measured layout) gives the baseline of the line holding a caret position; on a blank line (an
+  empty field, an empty line of a text area) it is the base font's baseline (`blank_box`, as
+  `first_baseline` takes it), so the caret there stands where it does beside text. Both callers
+  of `caret_pixel_rect` pass it: a field's caret and its secondary carets. About seventy lines
+  in `el/selection_style.rs`, `runtime/paint/helpers.rs`, `runtime/paint/content/text/field.rs`
+  and, in `rune-text`, `layout/cursor.rs`, `measurer/layout.rs` and `paragraphs/flow.rs`.
+- **Why**: the owner asked for the caret to match macOS's height (T048). AppKit draws it from
+  round(ascender) above the baseline to round(descender) below, whole points at every scale
+  (kit/docs/caret.md, "Height"). Centred on the line box, ours had the right height but sat 0.1
+  to 0.6 pt low, by a different amount at scale 1 and scale 2: the glyphs' baseline is snapped
+  to the pixel and the centred caret was not.
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text input, when the theme's
+  `--caret-extent` is `font` (the default): the core's rule (`CaretExtent::around_baseline`) on
+  the ascender and descender of the font the field's text is drawn in.
+- **Defaults**: `baseline: None`, the centred caret, unchanged. A field the app lays out
+  (`El::text_geometry`) and positioned text keep the centred caret; kit uses neither.
+- **Tests**: none in the renderer (type-checked by building; its test binary is not built on our
+  machines; its test literals use `..CaretStyle::DEFAULT`, so the new field breaks none).
+  Checked on drawn pixels in the framework: `packages/components/test/caret_height.py` (the
+  `caret` group of the behaviour suite) at scale 1 and 2, light and dark: 12.0/3.0, 13.0/3.0 and
+  14.0/3.0 pt above and below the baseline at 12, 13 and 14 pt, in a text area on its first and
+  second line, within 0.02 pt; an empty field and a caret on a blank line on the same rows as
+  beside text.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
