@@ -5,7 +5,7 @@ status: in-progress
 owner: accessibility agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:25Z
+updated: 2026-12-17T22:33Z
 parent: T088
 ---
 
@@ -28,3 +28,4 @@ The owner chose option 1 of T088 (2026-12-17). With an assistive client reading 
 - 2026-12-17T22:10Z Correction to the entry above: the test compares about 160,000 nodes (60 seeds x 5 shapes x 5 hidden placements = 1,500 trees, plus their grafted subtrees), not 37,000; it asserts more than 100,000.
 - 2026-12-17T22:11Z Building kit locally against fe37b7e24 unchanged (the 'before'), through the shared lock in rouge-de-ts; then the same with a local path override to the patched fork (the 'after'). Tree dump over the session's bus: a small AT-SPI client (Python, gi Atspi, which the build machine has) that opens canvas entries through the control socket and writes each object's role, name, states, attributes, interfaces, extents, text, value and actions, depth-first.
 - 2026-12-17T22:25Z Tree an assistive client reads, before (fe37b7e24 as pinned) and after (the patched fork, local path override, not committed), dumped over the test session's AT-SPI bus on the canvas entries Bar, BarInsets, Compare and BounceLists (226, 175, 280 and 183 objects: role, name, description, states, attributes, interfaces, extents, text, value, actions): byte-identical on all four, twice (the second run confirmed from /proc that the canvas had loaded the patched module). Local note: the session's sockets must live on a short path (SESS_STATE in /tmp inside the machine); under a worktree's long path sway segfaults at start.
+- 2026-12-17T22:33Z coordinator: a second lever measured under T075 (kit/docs/accessibility-cost.md on kit/t075-load): about half the nodes of the heavy screens are empty groups (322 of 660 on the toolbar screen) and the median node has 11 to 12 empty ancestors; leaving them out of the reported tree would shrink the summed depth about sixfold. It needs a key that does not imply a role, a small renderer change. Not part of this task: weighed after the walk's fix is measured.

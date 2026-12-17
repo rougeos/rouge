@@ -5,7 +5,7 @@ status: in-progress
 owner: infrastructure agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:03Z
+updated: 2026-12-17T22:28Z
 ---
 
 ## Goal
@@ -14,10 +14,10 @@ The owner has provided a second machine, reached with their remote tool, for rem
 
 ## Done when
 
-- [ ] A Linux environment on the remote machine that matches the workflow's container, with the toolchain inside it and nothing installed on the machine itself.
-- [ ] One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
+- [x] A Linux environment on the remote machine that matches the workflow's container, with the toolchain inside it and nothing installed on the machine itself.
+- [x] One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
 - [ ] Measured: a cold and a warm build and one suite, against the laptop's build machine.
-- [ ] Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
+- [x] Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -30,3 +30,9 @@ The owner has provided a second machine, reached with their remote tool, for rem
 - 2026-12-17T21:49Z coordinator: read on the machine after the owner raised the Linux VM's memory cap (2026-12-17): 32 GB, 18 CPUs, 71 GB of disk free, host memory 48% free. The owner confirms the other virtual machine there is the macOS test VM, so it stays up and the two share the host: kit's containers are sized for the host with that VM running.
 - 2026-12-17T21:52Z Laptop's build machine (rouge-de-ts, through build/locks/heavy, HEAVY_NO_CACHE=1, 3 cargo jobs, nice, a fresh target folder, crates already downloaded): native module cold 5m14s, largest process 5.35 GB. Remote: 2m23s cold with downloads, 6 jobs.
 - 2026-12-17T22:03Z Remote behaviour suite (remote suite kit/t078 behaviour, run 20261217-214913-e724): passed, 539 PASS 0 FAIL; 13m52s from the laptop's side, 829 s in the container: build 55 s (warm), setup 3 s, components 671 s, tasks 58 s, worker 42 s; container memory peak 3.9 GB. Slower than the hosted runner (behaviour job 6m52s to 7m04s): to look into. The same suite on the laptop's build machine failed to start (sway segfaulted in tests/lib/session.sh on rouge-de-ts, 'session.seat' FAIL), so no laptop number for it from this run.
+- 2026-12-17T22:27Z Heaviest case measured (3 runs at once: a cold renderer compile + two behaviour suites, VM cap 32 GB, the macOS test VM up): host memory free never under 34% (48% idle), macOS swap 6.5 -> 7.8 GB, compressor 14 -> 19 GB, free RAM about 150 MB throughout. Compile 136 s, peak 7.45 GB in its container; each behaviour run components 675/676 s, the same as alone (671 s), so the suites are bound by waiting, not CPU; LP_NUM_THREADS=4 made no difference. Settled: 2 slots of 6.5 GB (sum 13 GB = what the host has free idle, 17 GB, less 4), 6 cargo jobs, one compile of the renderer's main crate at a time; cold compile within 6.5 GB passes (110 s, no OOM kill). If the macOS test VM were stopped: 3 slots of 7 GB. Hosted arm64 behaviour job on the same commit: 15m08s (run 50165850703, all green), against 13m49s remote (829 s in the container incl. a warm build).
+- 2026-12-17T22:27Z End to end from the worktree: 'remote suite kit/t078 unit' passed (run 20261217-222547-ace5: build 1 s warm, setup 3, typecheck 0, cargo-test 8, npm-test 2 (29 pass), Cargo.lock unchanged; 14 s in the container, 17 s from the laptop). start/status/wait/log cycle (run 20261217-222611-fda0): a caller of 'wait' killed after 20 s left the run going; a later 'wait' streamed it and exited 7 with its FAIL line; 'status' 4 while running, 1 after. Footprint on the machine: image 3.4 GB (toolchain inside), cargo home 0.76 GB, npm cache 38 MB, runs 0.5 MB, two slot worktrees 3.2 + 2.4 GB (targets 3.0 + 2.3 GB, partly shared as clones; node_modules 174 MB each); about 10 GB in all. Free disk 167 GB after the owner's clean-up. Laptop's sway segfault on rouge-de-ts noted, not pursued.
+- 2026-12-17T22:28Z checked: A Linux environment on the remote machine that matches the workflow's container, with the toolchain inside it and nothing installed on the machine itself.
+- 2026-12-17T22:28Z checked: One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
+- 2026-12-17T22:28Z checked: Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
+- 2026-12-17T22:28Z Laptop's build machine: its sway session does not start now (tests/lib/session.sh: sway segfault, then session.seat FAIL; retried once at 22:30Z, same), so the behaviour suite has no laptop number; the warm build there (native module and vinput, through the lock with its compile cache) took 219 s against 55 s remote. 'Measured' left unticked for the coordinator to judge. Done on my side; report sent.
