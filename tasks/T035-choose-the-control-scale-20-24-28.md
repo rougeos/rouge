@@ -1,7 +1,7 @@
 ---
 id: T035
 title: Choose: the control scale, 20 / 24 / 28
-status: queued
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-16
@@ -34,3 +34,8 @@ Lean: 1
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Keep the control scale of 20 / 24 / 28 pt?
 - 2026-12-17T01:30Z answered: option 1 (Keep 20 / 24 / 28 (in use))
+- 2026-12-17T01:30Z done
+
+## Result
+
+The owner kept 20 / 24 / 28. Recorded in D62 (refinement); the scale is no longer provisional.
