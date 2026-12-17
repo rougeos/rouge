@@ -2103,7 +2103,9 @@ def fill(path_dir, user=None, reserve_mib=0):
     """Fill a file system until it refuses: preallocated files, halving the
     size each time one is refused, down to 1 MiB; then 64 KiB files, then
     1-byte files, until ENOSPC (or EDQUOT)."""
-    def f():
+    top = path_dir
+
+    def f(path_dir=top):
         os.makedirs(path_dir, exist_ok=True)
         st = os.statvfs(path_dir)
         res = {"free_before": st.f_bavail * st.f_frsize, "preallocated": 0, "files": 0, "small": 0, "tiny": 0}
@@ -2152,6 +2154,19 @@ def fill(path_dir, user=None, reserve_mib=0):
         res = r.get("res", r)
     else:
         res = f()
+        # With folders open, the service answers a partition below its
+        # reserve by taking back the folders' unused space (D155): filled
+        # again, after its next tick, until the partition stays full.
+        passes = 1
+        while not reserve_mib and isinstance(res, dict) and res.get("free_after", 0) > 64 * 1024 * 1024 and passes < 6:
+            time.sleep(7)
+            more = f(f"{top}/pass-{passes}")
+            passes += 1
+            for k in ("preallocated", "files", "small", "tiny"):
+                res[k] = res.get(k, 0) + more.get(k, 0)
+            res["free_after"] = more.get("free_after")
+            res["small_stop"] = more.get("small_stop", res.get("small_stop"))
+        res["passes"] = passes
     # The part means nothing if the file system was not in fact full.
     if reserve_mib:
         pass
