@@ -240,7 +240,6 @@ jobs:
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
           echo "the product image carries test-only files" >&2; exit 1
         fi
-<<<<<<< HEAD
         # Nvidia's files (spec 28): in the x86_64 TEST image with our kernel,
         # always beside Nvidia's licence (D156); never in the product image
         # (the Nvidia image of D142 is not built yet).
@@ -261,7 +260,7 @@ jobs:
             out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
           jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
           rm out/layerkeep-$v.json
-=======
+        done
         # What the product does after a kernel stop (D157) must be in it: the
         # restart after a panic, the crash-log collector and its pstore settings.
         if ! sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
@@ -274,7 +273,6 @@ jobs:
           sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c \
             'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
           echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
->>>>>>> origin/main
         done
         for v in rouge rouge-test; do
           zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
