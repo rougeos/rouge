@@ -16,7 +16,7 @@ import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp } from "@rouge-kit/icons";
 import { IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage } from "./format.ts";
@@ -35,6 +35,10 @@ export interface MessagesProps {
   replyAfterMs?: number;
   /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
   layout?: WindowLayout;
+  /** Where the window controls sit (WindowFrame). */
+  controls?: "start" | "end";
+  /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
+  menuBar?: ReactNode;
   testID?: string;
 }
 
@@ -84,7 +88,7 @@ const CONVERSATIONS_SQL = `
     OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation = c.id AND m.body LIKE ? ESCAPE '\\')
   ORDER BY at DESC, c.id`;
 
-export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified", testID = "messages" }: MessagesProps) {
+export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified", controls, menuBar, testID = "messages" }: MessagesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [open, setOpen] = useState<number | null>(start);
@@ -174,7 +178,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   );
 
   return (
-    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} testID={testID}>
+    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>

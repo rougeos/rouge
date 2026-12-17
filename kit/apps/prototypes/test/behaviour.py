@@ -434,9 +434,155 @@ def files():
         a.stop()
 
 
+def desktop_checks(a):
+    """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
+    exists = lambda id: bool(node(a, id))
+    D = "desktop"
+
+    def head(app):
+        t = node(a, f"{D}-{app}-title")
+        hs = [n.get("label") for n in walk(t) if n.get("role") == "heading"] if t else []
+        return hs[0] if hs else None
+
+    def app_name():
+        n = node(a, f"{D}-app-name")
+        return n.get("label") if n else None
+
+    def covers():
+        return [app for app in ("files", "messages") if exists(f"{D}-{app}-cover")]
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    # Layout A: the global menu bar and the dock. Messages focused and in front.
+    check("desktop.bar.opens", app_name() == "Messages" and covers() == ["files"] and exists(f"{D}-bar-messages-conversation")
+          and not exists(f"{D}-bar-files-go") and not exists(f"{D}-taskbar"), [app_name(), covers()])
+    check("desktop.bar.a11y", node(a, f"{D}-menubar").get("role") == "group" and node(a, f"{D}-menubar").get("label") == "Menu Bar"
+          and node(a, f"{D}-dock").get("role") == "toolbar" and node(a, f"{D}-dock-files").get("role") == "button"
+          and node(a, f"{D}-dock-files").get("label") == "Files" and node(a, f"{D}-files-cover").get("label") == "Activate Files"
+          and node(a, f"{D}-bar-messages-file").get("role") == "button",
+          [node(a, f"{D}-menubar").get("role"), node(a, f"{D}-dock-files").get("label"), node(a, f"{D}-files-cover").get("label")])
+    # A press on the unfocused window focuses it and does nothing else: the row under it is not
+    # selected (the first press goes to the cover).
+    files_head = head("files")
+    click(a, f"{D}-files-cover")
+    settle()
+    check("desktop.bar.press-focuses-window", app_name() == "Files" and covers() == ["messages"] and exists(f"{D}-bar-files-go")
+          and not exists(f"{D}-bar-messages-conversation") and head("files") == files_head,
+          [app_name(), covers(), head("files"), files_head])
+    # A press on the background focuses none: no app name or menus in the bar, both windows inactive.
+    x, y = bounds(a, f"{D}-dock")[:2]
+    pointer("move", int(x) - 200, int(y) - 40)
+    pointer("click")
+    settle()
+    check("desktop.bar.background-focuses-none", app_name() is None and covers() == ["files", "messages"] and not exists(f"{D}-bar-files-file"),
+          [app_name(), covers()])
+    # The dock focuses an app.
+    click(a, f"{D}-dock-messages")
+    settle()
+    check("desktop.bar.dock-focuses", app_name() == "Messages" and covers() == ["files"], [app_name(), covers()])
+    click(a, f"{D}-dock-files")
+    settle()
+    # The global menus act on the focused app: Go > Downloads, then File > New Folder.
+    click(a, f"{D}-bar-files-go")
+    settle()
+    opened = exists(f"{D}-bar-files-go-menu")
+    open_states = node(a, f"{D}-bar-files-go").get("states") or []
+    click(a, f"{D}-bar-files-go-menu-place:downloads")
+    settle()
+    check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
+          [opened, open_states, head("files")])
+    before = node(a, f"{D}-files-title")
+    n_before = [n.get("label") for n in walk(before) if n.get("label")]
+    click(a, f"{D}-bar-files-file")
+    settle()
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-new-window").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-new-folder")
+    settle()
+    n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
+    check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
+          for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
+    key("Escape")
+    settle()
+
+    def no_hover_change(name, ids):
+        # Each piece is painted the same in every frame while the pointer crosses them.
+        a.inspect.call("lists", record=True)
+        for id in ids:
+            x, y = centre(a, id)
+            pointer("move", int(x), int(y))
+            time.sleep(0.15)
+        pointer("move", 5, 450)
+        settle()
+        drawn = a.inspect.call("lists", record=False).get("drawn") or []
+        changed = {}
+        for id in ids:
+            # `shown`: the fill with a pressed or hovered replacement applied, as the frame paints it.
+            fills = {str(((f.get("nodes") or {}).get(id, {}).get("fill"), (f.get("nodes") or {}).get(id, {}).get("shown")))
+                     for f in drawn if id in (f.get("nodes") or {})}
+            if len(fills) > 1:
+                changed[id] = sorted(fills)
+        check(name, len(drawn) > 0 and not changed, [len(drawn), changed])
+
+    # Nothing changes on hover in the dock or the menu bar.
+    no_hover_change("desktop.bar.no-hover-change", [f"{D}-dock-files", f"{D}-dock-messages", f"{D}-bar-files-view", f"{D}-bar-files-help"])
+
+    # Layout B: the menus in each window, the taskbar.
+    a.action("test-layout")
+    settle()
+    time.sleep(0.5)
+    check("desktop.task.opens", not exists(f"{D}-menubar") and exists(f"{D}-taskbar") and exists(f"{D}-window-files-go")
+          and exists(f"{D}-window-messages-conversation") and covers() == ["files"]
+          and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or [])
+          and "selected" not in (node(a, f"{D}-taskbar-files").get("states") or []),
+          [covers(), node(a, f"{D}-taskbar-messages").get("states"), node(a, f"{D}-taskbar-files").get("states")])
+    # The window controls at the end, close outermost.
+    xs = {k: bounds(a, f"{D}-files-{k}")[0] for k in ("close", "minimize", "zoom")}
+    fx = bounds(a, f"{D}-files")
+    check("desktop.task.controls-at-end", xs["zoom"] < xs["minimize"] < xs["close"] and xs["close"] > fx[0] + fx[2] - 40, [xs, fx])
+    # A press on an inactive window's menu title only focuses the window (the cover takes it).
+    click(a, f"{D}-window-files-go")
+    settle()
+    check("desktop.task.first-press-focuses-only", covers() == ["messages"] and not exists(f"{D}-window-files-go-menu")
+          and "selected" in (node(a, f"{D}-taskbar-files").get("states") or []), [covers(), exists(f"{D}-window-files-go-menu")])
+    click(a, f"{D}-window-files-go")
+    settle()
+    opened = exists(f"{D}-window-files-go-menu")
+    click(a, f"{D}-window-files-go-menu-place:pictures")
+    settle()
+    check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
+    # Nothing changes on hover in the taskbar or the window's menu row.
+    no_hover_change("desktop.task.no-hover-change", [f"{D}-taskbar-files", f"{D}-taskbar-messages", f"{D}-window-files-view", f"{D}-window-files-help"])
+    # The taskbar focuses an app; the background focuses none.
+    click(a, f"{D}-taskbar-messages")
+    settle()
+    check("desktop.task.taskbar-focuses", covers() == ["files"] and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or []), covers())
+    x, y = bounds(a, f"{D}-taskbar")[:2]
+    pointer("move", int(x) + 700, int(y) - 60)
+    pointer("click")
+    settle()
+    check("desktop.task.background-focuses-none", covers() == ["files", "messages"]
+          and not any("selected" in (node(a, f"{D}-taskbar-{p}").get("states") or []) for p in ("files", "messages")), covers())
+
+
+def desktop():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="1440x900",
+            env={"KIT_WATCH_DRAWN": "desktop-dock-*,desktop-bar-*,desktop-taskbar-*,desktop-window-*"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        desktop_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     messages()
+    desktop()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 
