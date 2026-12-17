@@ -1,0 +1,7 @@
+# Only in images built with accounts=homed (rouge/accounts-homed.bst): the
+# earlier account front end over systemd-homed (spec 23, D114) needs homed
+# running. Sorts before 10-rouge.preset, whose last line disables every unit
+# it does not name. homed's first-boot prompt stays off (D114: accounts are
+# made through our front end).
+enable systemd-homed.service
+enable systemd-homed-activate.service

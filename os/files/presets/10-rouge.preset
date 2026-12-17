@@ -1,11 +1,179 @@
-# Rouge's systemd presets, applied when the image is composed (spec 08
-# section 2.2). The first matching line across all preset files wins, and
-# this file sorts first. Without a line here, a unit with an [Install]
-# section is enabled.
+# Rouge's systemd presets: the list of units enabled in the product image
+# (spec 08 section 2.2, spec 24 section 12). The image is composed with
+# `systemctl preset-all`; the first matching line across all preset files
+# wins, and this file sorts before every other one, so the last line,
+# `disable *`, turns off every unit this file does not name, whatever the
+# components' own preset files say. A unit is on only if it is enabled here.
+#
+# The TEST image adds its own file (05-rouge-test.preset, test elements), and
+# the build option accounts=homed adds 05-rouge-accounts-homed.preset. The
+# integrity test S1 fails if a unit that no `enable` line of ours names is
+# enabled in the booted image, or if a line here names no enabled unit.
+#
+# "Unsure" marks a unit kept on until its feature is decided (spec 24
+# section 12.3); the rest are needed by the product as it stands.
+#
+# Units started through static links that their component ships
+# (/usr/lib/systemd/system/*.wants/: systemd's own sysinit units, dbus,
+# plymouth) are not presets and are not listed here.
 
-# Nothing in the default boot waits for the network (spec 24 section 12).
-# Both units want network-online.target, which starts
-# systemd-networkd-wait-online.service. Nothing restarts or updates
-# containers at boot; dev environments will start their own when needed.
-disable podman-restart.service
-disable podman-auto-update.service
+# --- Login prompts ----------------------------------------------------------
+# A login prompt on the first virtual console (autovt@ is its alias for the
+# others). The TEST image logs root in there; the product image shows a
+# prompt (integrity test P0). Unsure for the product once there is a desktop.
+enable getty@.service
+# Ctrl+Alt+Del restarts the machine at a console (reboot.target's alias
+# ctrl-alt-del.target).
+enable reboot.target
+
+# --- Network ----------------------------------------------------------------
+# Wired network (DHCP on every wired card), and the sockets it listens on.
+enable systemd-networkd.service
+enable systemd-networkd.socket
+enable systemd-networkd-varlink.socket
+enable systemd-networkd-varlink-metrics.socket
+enable systemd-networkd-resolve-hook.socket
+# Waits for the network, only when something asks for network-online.target;
+# nothing in the boot does (spec 24 section 12.1). Enabled so that such a
+# request still waits.
+enable systemd-networkd-wait-online.service
+# Network configuration from ip= and the like on the kernel command line.
+# Not needed (our signed command line carries none), but systemd-networkd's
+# [Install] section enables it with networkd (Also=) whatever a preset says,
+# so it is listed here and kept from running by a drop-in of
+# rouge/presets.bst.
+enable systemd-network-generator.service
+# DNS.
+enable systemd-resolved.service
+enable systemd-resolved-monitor.socket
+enable systemd-resolved-varlink.socket
+# The clock from NTP.
+enable systemd-timesyncd.service
+# Wi-Fi.
+enable wpa_supplicant.service
+# Bluetooth, started when an adapter appears.
+enable bluetooth.service
+# Unsure: mDNS and service discovery (.local names, network printers).
+enable avahi-daemon.service
+enable avahi-daemon.socket
+
+# --- Devices, power, sound ----------------------------------------------------
+# Disks and removable media.
+enable udisks2.service
+# Battery and power.
+enable upower.service
+# Real-time priority for PipeWire.
+enable rtkit-daemon.service
+# Unsure: seat manager for compositors; logind does the same (spec 24
+# section 12.4).
+enable seatd.service
+# Unsure: printing; how it is offered is not decided.
+enable cups.service
+enable cups.socket
+enable cups.path
+# Unsure: smart cards, on demand.
+enable pcscd.socket
+# Unsure: memory-pressure killer; nothing configures it for our slices yet.
+enable systemd-oomd.service
+enable systemd-oomd.socket
+
+# --- Security, TPM, audit -----------------------------------------------------
+# polkit's authentication helper.
+enable polkit-agent-helper.socket
+# Kernel crash records saved from pstore at boot: systemd-pstore copies them
+# into the journal, and rouge-crash-logs keeps them in the machine area and
+# then erases them from the firmware's store (D157, spec 22 section 11).
+enable systemd-pstore.service
+enable rouge-crash-logs.service
+# Unsure: the seven pcrlock services build a TPM policy at every boot; they
+# belong to the boot-integrity design (spec 21, Q131), which decides them.
+enable systemd-pcrlock-file-system.service
+enable systemd-pcrlock-firmware-code.service
+enable systemd-pcrlock-firmware-config.service
+enable systemd-pcrlock-machine-id.service
+enable systemd-pcrlock-make-policy.service
+enable systemd-pcrlock-secureboot-authority.service
+enable systemd-pcrlock-secureboot-policy.service
+# Unsure: PCR measurements on request (systemd-pcrextend), with spec 21.
+enable systemd-pcrextend.socket
+# Unsure: clears the TPM on a factory reset; must fit the machine area's
+# design (D110).
+enable systemd-tpm2-clear.service
+enable systemd-factory-reset.socket
+# Unsure: AppArmor is not active in our kernel, so this is skipped; whether
+# we use AppArmor is not decided.
+enable apparmor.service
+# Unsure: the kernel audit log; nothing reads it yet.
+enable auditd.service
+enable audit-rules.service
+enable systemd-journald-audit.socket
+
+# --- Ours -------------------------------------------------------------------
+# The machine area (D110) and the account service (D114, D134). Their
+# elements also ship static links; enabling them here keeps them on the list.
+enable rouge-machine-area.service
+enable rouge-accounts.service
+# Users through systemd's user database interface (spec 26 section 9).
+enable systemd-userdbd.socket
+
+# --- Updates and boot loader --------------------------------------------------
+# Firmware metadata from LVFS (unsure about contacting LVFS unasked, D138).
+enable fwupd-refresh.timer
+# Unsure: copies a newer systemd-boot to the ESP; it must never replace the
+# signed one.
+enable systemd-boot-update.service
+# Clears a failed-boot marker; skipped unless one was recorded.
+enable systemd-boot-clear-sysfail.service
+# Unsure: fetches, applies and reboots every 8 h; skipped on our composefs
+# boot today (its condition /run/ostree-booted is false). The update policy
+# is not decided.
+enable bootc-fetch-apply-updates.timer
+# Unsure: initramfs unpacked at shutdown so the root can be unmounted cleanly.
+enable dracut-shutdown.service
+
+# --- systemd's services on demand (sockets) -----------------------------------
+# Unsure, all: started only when something asks. Whether we use system and
+# configuration extensions, systemd-report or the storage providers is not
+# decided; nsresourced and mountfsd serve unprivileged namespaces and mounts
+# (nsresourced is started during the boot by a user lookup, spec 24 section
+# 12.3).
+enable systemd-sysext.service
+enable systemd-confext.service
+enable systemd-sysext.socket
+enable systemd-mountfsd.socket
+enable systemd-nsresourced.socket
+enable systemd-report-basic.socket
+enable systemd-report-cgroup.socket
+enable systemd-storage-block.socket
+enable systemd-storage-fs.socket
+# Unsure: cloud instance metadata, for agent desktops in a cloud (D40).
+enable systemd-imdsd.socket
+
+# --- Containers ---------------------------------------------------------------
+# Unsure: the root podman API on demand; depends on whether dev environments
+# use root podman.
+enable podman.socket
+# Unsure: DHCP for containers on macvlan networks, on demand.
+enable netavark-dhcp-proxy.socket
+
+# --- Everything else is off ---------------------------------------------------
+# Turned off by this line, with the reason (spec 24 section 12.3):
+# - podman.service, podman-restart.service, podman-auto-update.service and
+#   .timer, podman-clean-transient.service: the socket starts the API; nothing
+#   restarts or updates containers at boot; /var is new at every boot.
+# - netavark-dhcp-proxy.service (its socket starts it), and
+#   netavark-firewalld-reload, netavark-nftables-reload (we run neither).
+# - avahi-dnsconfd.service: resolved handles DNS.
+# - cups-lpd.socket: a desktop does not serve printers to the network.
+# - remote-fs, remote-cryptsetup, remote-integritysetup, remote-veritysetup
+#   and machines targets: no network storage and no nspawn machines.
+# - systemd-udev-load-credentials, systemd-userdb-load-credentials: we pass
+#   no credentials for udev rules or user records.
+# - systemd-homed and its units: our own account service replaced it
+#   (D134); the homed build option enables them in its own file.
+# - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
+#   an ostree boot), mdadm's RAID check timers (no RAID), sshd.service
+#   (off already; the lab starts it by hand).
+# - The initrd's dracut-* units: dracut wires them inside the initramfs
+#   itself.
+disable *
