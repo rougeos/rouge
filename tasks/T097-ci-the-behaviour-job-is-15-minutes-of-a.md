@@ -1,0 +1,26 @@
+---
+id: T097
+title: CI: the behaviour job is 15 minutes of a 20 minute run; split it
+status: in-progress
+owner: CI agent
+area: kit
+created: 2026-12-17
+updated: 2026-12-17T22:33Z
+---
+
+## Goal
+
+Measured 2026-12-17: a green run of the framework's checks takes a median of 20 minutes, and the behaviour job alone is about 15 (the components suite 12m56s, the Tasks app 0m59s, the worker 0m43s, the rest setup), where kit/docs/ci.md still says about 7. Every landing waits for one such run on the combined tree, so this job sets how fast work lands. Split the components suite into parallel jobs (by group of checks, each with its own session) so that a run is bounded by the build plus the longest shard, and correct the doc.
+
+## Done when
+
+- [ ] The behaviour checks run in parallel shards on both architectures; no check lost (the count of PASS lines is the same as before the split).
+- [ ] A green run's time before and after, measured on at least five runs.
+- [ ] kit/docs/ci.md and the pointer in AGENTS.md state the measured times.
+- [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T22:29Z assigned: CI agent
+- 2026-12-17T22:29Z started
+- 2026-12-17T22:33Z Measured where the components suite's time goes (behaviour job of 5 green runs, arm64, 2026-12-17; steady within a few seconds): behaviour.py 247-251 s, prototypes 92-96 s, settled 33 s, prototypes settled 40 s, lists 259-290 s, blur 24-28 s; Tasks 57 s, worker 42 s; npm, fonts, bundles and session start under 10 s. One fixed wait is 140 s of it: App.wait_sockets (tests/lib/kitapp.py) waits for the demo's probe socket, which only the demo app opens, so each of the 14 app starts of the components suite (and 2 of the worker's, and the conformance suite's non-demo starts) sits out the full 10 s timeout. Next biggest: lists.py's 54 glide checks at about 4.3 s each (reset, flick, idle, a 1.2 s settle), test design, left alone.

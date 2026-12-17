@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:49Z
+updated: 2026-12-17T22:12Z
 parent: T016
 ---
 
@@ -27,3 +27,5 @@ Found while fixing T016: in the entry Text area: growing, the area at its most l
 - 2026-12-17T21:41Z Branch kit/t016-clip pushed (9d20adf fix, f753d40 picture check, ce245cb caret check), on main 5de4764. Local, build machine: components and prototypes behaviour 0 FAIL, including messages.field-grows [24, 42, 24], end-in-view-as-field-grows/-shrinks (gap 11.0 every frame), field-grows-again, return-sends-lines and the new messages.caret-in-view-past-fifth-line (12 frames, all overflowing, none outside); snapshots.sh at scales 1 and 2: 0 failed, all checks pass (pair checks included). Not run: the new caret check on the code from before the fix.
 - 2026-12-17T21:49Z checked: No ink below the box at max lines plus one, held by a check on drawn frames at both scales.
 - 2026-12-17T21:49Z checked: The caret's line is inside the box while typing past the last line, held by a check.
+- 2026-12-17T22:04Z Workflow run 50164461033 on kit/t016-clip (ce245cb) passed: build, unit, behaviour, pictures and conformance all success on arm64 and x86_64. Ready for the coordinator.
+- 2026-12-17T22:12Z coordinator: the agent's run 50164461033 read (all ten jobs green; behaviour arm64: components 439, messages.caret-in-view-past-fifth-line 13 frames, none with the caret outside the box; field-grows [24, 42, 24]). Rebased on main as kit/land20 for a run on the combined tree before landing; it changes the native module, so it lands with a restart of the canvas.

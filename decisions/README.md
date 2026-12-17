@@ -228,3 +228,5 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D163](D163-continuous-improvement-agents.md) | Continuous improvement agents that stress-test the desktop and open bug reports | decided | 2026-12-17 |
 | [D164](D164-chatgpt-and-claude-desktop-apps.md) | The ChatGPT and Claude desktop apps run on Rouge; the project makes a Flatpak where the vendor has none | decided | 2026-12-17 |
 | [D165](D165-disk-swap-and-hibernation.md) | Rouge will have swap on disk and hibernation | decided | 2026-12-17 |
+| [D166](D166-three-sleep-rules.md) | Three sleep rules: a wake list, back to sleep after an idle wake, a mark before each sleep | decided | 2026-12-17 |
+| [D167](D167-order-of-the-next-os-work.md) | The order of the next OS work: graphics, Flatpak apps, snapshots, the installer, hardening alongside | decided | 2026-12-17 |

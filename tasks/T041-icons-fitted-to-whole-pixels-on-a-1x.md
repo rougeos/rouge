@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:56Z
+updated: 2026-12-17T22:20Z
 parent: T034
 ---
 
@@ -34,3 +34,4 @@ The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a
 - 2026-12-17T21:56Z Note and compare entry done on local branch kit/t041 (not pushed). Rendered the 'Icons at 1x' entries at scale 1 and 2 and read the renderer's own pixels for the first time (test/icons-at-1x-drawn.mjs): model and renderer agree pixel by pixel (mean difference 0.014), but the renderer draws stroke ends and round corners lighter, so the model's crisp shares for fitted outlines are 0.1 to 0.2 high; the check's tolerances (written before it ever ran) fail on that, recorded in the note, not changed. Drawn, median crisp today -> fitted: 16 px outline 0.25 -> 0.35, filled 0.73 -> 0.91; 14 px 0.06 -> 0.39, 0.67 -> 0.92; 12 px 0.00 -> 0.36, 0.69 -> 0.93. Stems gain (plus 0.00 -> 0.83, calendar 0.05 -> 0.71 at 16 px), round outlines lose (circle 0.27 -> 0.00, star 0.27 -> 0.00), so a fourth candidate was added: mixed (fitted where an outline has a straight stem, 1872 of 2197, and every filled twin; curves as today). Whole-pixel stroke alone is no crisper. Costs of fitting ahead vs at the renderer's icon atlas in docs/icons-at-1x.md. snapshots.sh both scales: 96 entries, 0 failed. Stopped for the coordinator: the choice between candidates is the owner's.
 - 2026-12-17T21:56Z checked: A note with the measurement of today's icons at 1x and the options, with their costs.
 - 2026-12-17T21:56Z checked: A canvas compare entry: today's drawing beside each fitted candidate, at 1x, at the sizes in use.
+- 2026-12-17T22:20Z coordinator: the agent's branch (the note, a fourth candidate "mixed", the three compare entries; TSX and docs only) pushed as kit/t041 for a run; once read it lands and the choice between the four candidates goes to the owner's inbox.
