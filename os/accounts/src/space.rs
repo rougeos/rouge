@@ -83,7 +83,7 @@ pub const DEFAULT_RESERVE: u64 = 4 << 30;
 /// The reserve on this partition: the setting, but never more than a
 /// quarter of a small partition (the test machines have a few GiB).
 pub fn reserve(partition: u64) -> u64 {
-    settings().reserve.min(partition / 4) & !(PIECE - 1)
+    settings().reserve.min(partition / 8) & !(PIECE - 1)
 }
 
 /// The band within which a folder is not resized (each resize costs a few

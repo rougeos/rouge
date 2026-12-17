@@ -975,6 +975,21 @@ fn initial_fs(size: u64) -> u64 {
     crate::space::INITIAL_FS.min(size.saturating_sub(HEADER_BYTES as u64) & !(crate::space::PIECE - 1))
 }
 
+/// The file system `begin` set aside: the allocated run of the image from
+/// the data segment's start (up to the first hole), whole pieces.
+fn made_fs(f: &std::fs::File) -> Res<u64> {
+    let len = crate::space::file_len(f)?;
+    let start = HEADER_BYTES as u64;
+    // A file system with no FIEMAP (tmpfs, in tests): what `begin` asked for.
+    let Ok(holes) = crate::space::holes(f, start, len) else { return Ok(initial_fs(len)) };
+    let end = holes.first().map(|h| h.0).unwrap_or(len);
+    let fs = end.saturating_sub(start) & !(crate::space::PIECE - 1);
+    if fs < crate::space::MIN_FS.min(initial_fs(len)) {
+        return Err(format!("only {} MiB of the new image is set aside", fs >> 20));
+    }
+    Ok(fs.min(initial_fs(len)))
+}
+
 fn set_nocow(f: &std::fs::File) -> Res<()> {
     let mut flags: libc::c_long = 0;
     // SAFETY: FS_IOC_GETFLAGS/SETFLAGS read and write one long.
@@ -1044,10 +1059,17 @@ impl Images for Disk {
         // The header region and the first file system, allocated in 1 MiB
         // pieces (D155): the file system is made at that size, so every
         // block it can use is set aside.
-        let fs = initial_fs(size);
+        let mut fs = initial_fs(size);
         let given = crate::space::make_room(HEADER_BYTES as u64 + fs);
         if !given.is_empty() {
             eprintln!("{user}: room made for a new folder: {given:?}");
+        }
+        // No more than the free space above the reserve, nor less than the
+        // smallest folder (that much may come out of the reserve, as for a
+        // sign-in; the folder grows at its first sign-in when there is room).
+        if let Ok((psize, pfree)) = crate::space::partition() {
+            let above = pfree.saturating_sub(crate::space::reserve(psize) + HEADER_BYTES as u64);
+            fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
         }
         crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
         d.sync_all().map_err(|e| format!("fsync {}: {e}", self.home.display()))
@@ -1066,7 +1088,7 @@ impl Images for Disk {
             // -K: no trim of the device, which would punch the allocation
             // just made (measured, spec 31 E2); -b: the file system only as
             // large as what is allocated.
-            let size = initial_fs(std::fs::metadata(self.home.join(&n)).map_err(|e| format!("{n}: {e}"))?.len()).to_string();
+            let size = made_fs(&self.open_image(&n)?)?.to_string();
             crate::util::must("mkfs.btrfs", &["-q", "-f", "-K", "-b", &size, "-L", user, &crate::dm::node(&dm)?])?;
             let top = mount_top(user)?;
             layout(&top, rec)

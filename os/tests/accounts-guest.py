@@ -2439,6 +2439,7 @@ def part_c_space(meta_rounds):
         os.unlink("/home/c1/user/c-big")
         signout("c1")
     res["kernel"] = klog_since(t0)
+    res["check"] = check_user("c1", "C-full-check", rk=True)
     if res["kernel"]:
         event("fail-d155-kernel-errors", ctx="C-full", lines=res["kernel"])
     out["partition"] = res
@@ -2465,8 +2466,14 @@ def part_c_space(meta_rounds):
     for u, w in (("c1", w1), ("c2", w2)):
         if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
             event("fail-d155-write-not-refused-cleanly", ctx=f"C-two-{u}", write=w)
+    # c1's write is checked, then deleted: what it held is what c1 gives
+    # back at its sign-out, for c2.
+    res["kept_c1_c-two"] = kept("/home/c1/user/c-two", w1)
+    if res["kept_c1_c-two"] is not True:
+        event("fail2-silent-loss-on-full-partition", user="c1", ctx="C-two", file="c-two", kept=res["kept_c1_c-two"])
+    os.unlink("/home/c1/user/c-two")
     ok, reply, _ = signout("c1")
-    res["signout_c1"] = {k: reply.get(k) for k in ("ok", "outcome", "shrink", "rebalanced", "error")}
+    res["signout_c1"] = {k: reply.get(k) for k in ("ok", "outcome", "shrink", "rebalanced", "image_allocated", "error")}
     if reply.get("outcome") != "closed":
         event("fail2-d155-signout-not-clean", ctx="C-two", reply=res["signout_c1"])
     res["space_after"] = svc_space()
@@ -2484,7 +2491,7 @@ def part_c_space(meta_rounds):
     if reply.get("outcome") != "closed":
         event("fail2-d155-signout-not-clean", ctx="C-two-c2", reply=reply)
     unfill(fillp)
-    for u, path, w in (("c1", "c-two", w1), ("c2", "c-two", w2), ("c2", "c-two-more", w3), ("c2", "c-two-last", w4)):
+    for u, path, w in (("c2", "c-two", w2), ("c2", "c-two-more", w3), ("c2", "c-two-last", w4)):
         if not is_open(u):
             ok, _, reply = signin(u, passwords_of(u))
             if not ok:
@@ -2498,6 +2505,7 @@ def part_c_space(meta_rounds):
     for u in ("c1", "c2"):
         signout(u)
     res["kernel"] = klog_since(t0)
+    res["check"] = check_user("c2", "C-two-check", rk=True)
     if res["kernel"]:
         event("fail-d155-kernel-errors", ctx="C-two", lines=res["kernel"])
     out["two"] = res

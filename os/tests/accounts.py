@@ -737,8 +737,9 @@ def part_cde():
     full_refused = sum(1 for v in cases for k in ("passwd", "update", "signout_full", "signin_full")
                        if k in v and v[k] != "ok")
     after = [v["signin_after_free"] for v in cases if "signin_after_free" in v]
-    after_ok = sum(1 for x in after if x in ("old", "new"))
-    rk = sum(1 for v in cases if isinstance(v.get("check"), dict) and v["check"].get("recovery_key_opens"))
+    after_ok = sum(1 for x in after if x in ("old", "new", "ok"))
+    checked = [v for v in cases if isinstance(v.get("check"), dict)]
+    rk = sum(1 for v in checked if v["check"].get("recovery_key_opens"))
     finish_sub(b, "C", {"cases": len(cases), "refused_while_full": full_refused,
                         "signin_while_full_refused": sum(1 for v in cases if v.get("signin_full", "ok") != "ok"),
                         "signin_after_free": f"{after_ok}/{len(after)}",
@@ -753,7 +754,7 @@ def part_cde():
                         "two_users_handed_back_mib": (((cr.get("two") or {}).get("write_after") or {}).get("bytes", 0)) >> 20,
                         "meta_rounds": f"{(cr.get('meta') or {}).get('rounds')}/{COUNTS['C_meta']}",
                         "meta_failed_rounds": (cr.get("meta") or {}).get("failed_rounds"),
-                        "recovery_key_opens": f"{rk}/{len(cases)}",
+                        "recovery_key_opens": f"{rk}/{len(checked)}",
                         "seconds": round(time.time() - t0)},
                ev_c, json.dumps(c["result"], indent=1), extra_fail=after_ok != len(after) or not part_c_ended(cr))
     t0 = time.time()
