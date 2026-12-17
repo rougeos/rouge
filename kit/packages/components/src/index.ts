@@ -7,7 +7,7 @@ export {
 } from "./Button.tsx";
 export { Switch, Checkbox, RadioGroup, SegmentedControl, type SwitchProps, type CheckboxProps, type RadioGroupProps, type RadioOption, type SegmentedControlProps, type SegmentOption } from "./toggles.tsx";
 export { TextInput, TextArea, type TextInputProps, type TextAreaProps } from "./fields.tsx";
-export { WindowFrame, type WindowFrameProps } from "./Window.tsx";
+export { WindowFrame, WindowContent, useWindowLayout, useInWindowCard, type WindowFrameProps, type WindowLayout, type WindowChromePreview } from "./Window.tsx";
 export { Shortcut, formatShortcut, shortcutKeys, currentPlatform, type ShortcutProps, type Platform } from "./Shortcut.tsx";
 export { SCALE, CANDIDATES, CONTROL_SIZES, DEFAULT_SIZE, ScaleContext, useMetrics, type ControlSize, type ControlMetrics, type Scale } from "./scale.ts";
 export { strings, type Strings } from "./strings.ts";

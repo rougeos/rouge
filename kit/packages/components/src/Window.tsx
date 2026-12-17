@@ -16,7 +16,15 @@
 // around its 12 px light. The controls are not Tab stops (as on macOS); assistive technology
 // reaches them as buttons. Zoom's glyph is the plus, as classic macOS drew zoom (the diagonal
 // arrows are full screen).
-import { useState, type ReactNode } from "react";
+//
+// Two layouts (`layout`): `divided`, a title or tool bar over the content with a line between
+// them, an app's sidebar beside it on its own background; and `unified` (T015, after the
+// reference app), one background behind the bar and the sidebar (the chrome tone, `bg-chrome`),
+// no line under the bar, and the content on a rounded card (`WindowContent`) inset 8 px at the
+// right and the bottom (and at the left without a sidebar), its corner concentric with the
+// window's: the window radius less the inset, 10 (`rounded-window-card`), with a 0.5 px line-1
+// hairline. An app's sidebar asks `useWindowLayout()` whether to draw its own background and edge.
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { x, minus, plus } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
@@ -27,13 +35,69 @@ import { strings } from "./strings.ts";
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
 const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-dialog", inactive: "shadow-lg" }}`;
-const Frame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous bg-surface-1 ring-[0.5px] ring-line-2`;
+// Unified, the frame's background is the chrome tone (`bg-chrome`: darker than the card in
+// light, where the reference app's bar and sidebar sit on a translucent gray material we do not
+// have yet); `surface-3` is a lighter alternative, for the canvas's comparison only.
+const Frame = tiwi.view`
+  flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous ring-[0.5px] ring-line-2
+  ${{ layout: { divided: "bg-surface-1", unified: "bg-chrome", "unified-surface-3": "bg-surface-3" }, $defaultVariants: { layout: "divided" } }}
+`;
 // The first light's centre is the controls' left padding + 6 (the group's -4 margin, then half
 // its 20 px hit area): 13 puts it 19 from the left in the 38 px bar, 20 puts it 26 in the 52.
+// Unified, the bar has no line and no background of its own: the frame's shows through it.
 const Bar = tiwi.view`
-  flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 pt-px gap-3
-  ${{ toolbar: { no: "h-[38px] pl-[13px] pr-3", yes: "h-[52px] pl-5 pr-2" }, $defaultVariants: { toolbar: "no" } }}
+  flex flex-row items-center shrink-0 gap-3
+  ${{
+    toolbar: { no: "h-[38px] pl-[13px] pr-3", yes: "h-[52px] pl-5 pr-2" },
+    layout: { divided: "border-b border-line-0 bg-surface-2 pt-px", unified: "" },
+    $defaultVariants: { toolbar: "no", layout: "divided" },
+  }}
 `;
+// The content: divided, the rest of the window; unified, a card inset from the window's edges,
+// its edge a 0.5 px line-1 hairline (a ring, taking no room) unless a preview leaves it out.
+const Content = tiwi.view`
+  flex flex-col grow min-w-0 min-h-0
+  ${{
+    layout: { divided: "bg-surface-1", unified: "mr-2 mb-2 rounded-window-card corner-continuous bg-surface-1 overflow-hidden" },
+    line: "ring-[0.5px] ring-line-1",
+    alone: "ml-2",
+    $defaultVariants: { layout: "divided" },
+  }}
+`;
+
+/** Previews only, for the canvas's comparison of the unified layout's tone: the window's
+ *  background on `surface-3` instead of the chrome tone, or the card without its hairline. */
+export type WindowChromePreview = "surface-3" | "no-card-line";
+const PreviewContext = createContext<WindowChromePreview | undefined>(undefined);
+
+export type WindowLayout = "divided" | "unified";
+const LayoutContext = createContext<WindowLayout>("divided");
+const CardContext = createContext(false);
+
+/** The layout of the window this is in (`divided` outside any). An app's sidebar draws its own
+ *  background and edge only when divided. */
+export function useWindowLayout(): WindowLayout {
+  return useContext(LayoutContext);
+}
+
+/** Whether this is inside the unified layout's rounded card: a list that may reach the card's
+ *  corners keeps its scroll bar clear of them (`scroll-bar-inset-y-[1.5px]` for the card's 10 px
+ *  corner, docs/scrolling.md, "The corner's clearance"), as Table does. */
+export function useInWindowCard(): boolean {
+  return useContext(CardContext);
+}
+
+/** The window's content area. In the unified layout, the rounded card; `alone` when no sidebar
+ *  is beside it, so it is inset at the left as well. */
+export function WindowContent({ children, alone = false, testID }: { children?: ReactNode; alone?: boolean; testID?: string }) {
+  const layout = useWindowLayout();
+  const preview = useContext(PreviewContext);
+  return (
+    <Content role="none" $layout={layout} $line={layout === "unified" && preview !== "no-card-line"} $alone={alone && layout === "unified"} testID={testID}>
+      <CardContext.Provider value={layout === "unified"}>{children}</CardContext.Provider>
+    </Content>
+  );
+}
 const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;
 // The hit area: a 20 px square, transparent, around the light.
 const Hit = tiwi.view`flex items-center justify-center size-5`;
@@ -57,6 +121,12 @@ export interface WindowFrameProps {
   onZoom?: () => void;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   showGlyphs?: boolean;
+  /** `divided` (the default): a line under the bar, the content on the window's own background.
+   *  `unified`: one background behind the bar and an app's sidebar, no line, the content on a
+   *  rounded card (`WindowContent`). */
+  layout?: WindowLayout;
+  /** Previews only: an alternative tone for the unified layout (WindowChromePreview). */
+  chromePreview?: WindowChromePreview;
   width?: number;
   height?: number;
   testID?: string;
@@ -67,7 +137,7 @@ export interface WindowFrameProps {
   controlsLabel?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, layout = "divided", chromePreview, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const glyphs = over || !!showGlyphs;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
@@ -83,8 +153,8 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
   };
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
-    <Frame role="window" aria-label={title} testID={testID} inactive={!active}>
-      <Bar $toolbar={toolbar ? "yes" : "no"}>
+    <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}>
+      <Bar $toolbar={toolbar ? "yes" : "no"} $layout={layout}>
         {/* The controls' top-left corner is physical, a design choice (D62), not a reading
             direction: when right to left is mapped (Q86), this row must keep them at the left. */}
         <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label={controlsLabel}>
@@ -106,7 +176,11 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
           </>
         )}
       </Bar>
-      <view className="flex-1 min-h-0">{children}</view>
+      <LayoutContext.Provider value={layout}>
+        <PreviewContext.Provider value={chromePreview}>
+          <view className="flex-1 min-h-0">{children}</view>
+        </PreviewContext.Provider>
+      </LayoutContext.Provider>
     </Frame>
     </Shadow>
   );

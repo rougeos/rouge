@@ -27,6 +27,7 @@ for scale in 1 2; do
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"
+  limited 60 node packages/components/test/window-layout.mjs "$out/prototypes/scale-$scale" "$scale"
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
 done

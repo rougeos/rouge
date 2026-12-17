@@ -15,7 +15,7 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp } from "@rouge-kit/icons";
-import { IconButton, List, SearchField, TextInput, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame, type ListItem } from "@rouge-kit/components";
+import { IconButton, List, SearchField, TextInput, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
@@ -35,6 +35,8 @@ export interface MessagesProps {
   replyAfterMs?: number;
   /** Our bubbles: in the accent (default) or on the inverse ink (monochrome). */
   ours?: "accent" | "ink";
+  /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
+  layout?: WindowLayout;
   testID?: string;
 }
 
@@ -66,9 +68,9 @@ const STAMP_TEXT = { size: 11, lh: 14 } as const;
 // ------------------------------------------------------------------ the window
 
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full bg-surface-2 border-r border-line-0`;
+// Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
+const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 const SearchBox = tiwi.view`shrink-0 px-2.5 pt-2.5 pb-2`;
-const Main = tiwi.view`flex flex-col grow min-w-0 h-full bg-surface-1`;
 const Compose = tiwi.view`flex flex-row items-center gap-2 shrink-0 px-3 py-2.5 border-t border-line-0`;
 const Field = tiwi.view`grow min-w-0`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center`;
@@ -84,7 +86,7 @@ const CONVERSATIONS_SQL = `
     OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation = c.id AND m.body LIKE ? ESCAPE '\\')
   ORDER BY at DESC, c.id`;
 
-export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, ours = "accent", testID = "messages" }: MessagesProps) {
+export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, ours = "accent", layout = "unified", testID = "messages" }: MessagesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [open, setOpen] = useState<number | null>(start);
@@ -174,9 +176,9 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   );
 
   return (
-    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} testID={testID}>
+    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} testID={testID}>
       <Body role="none">
-        <SidePane role="none">
+        <SidePane role="none" $layout={layout}>
           <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
           <List
             label={strings.conversations}
@@ -190,7 +192,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
             testID={`${testID}-list`}
           />
         </SidePane>
-        <Main role="none">
+        <WindowContent testID={`${testID}-content`}>
           {open == null ? (
             <Empty role="status" aria-label={strings.noConversation} testID={`${testID}-empty`}><EmptyText>{strings.noConversation}</EmptyText></Empty>
           ) : (
@@ -201,7 +203,9 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
               rowHeight={40}
               followEnd
               listRef={threadRef}
-              className="grow min-h-0 w-full"
+              /* In the unified card, the thread reaches the card's rounded top corner: its scroll
+                 bar keeps clear of it (Window.tsx, useInWindowCard). */
+              className={layout === "unified" ? "grow min-h-0 w-full scroll-bar-inset-t-[1.5px]" : "grow min-h-0 w-full"}
               testID={`${testID}-thread`}
               row={(m) => (
                 <Item role="listitem" aria-label={m.label} testID={`${testID}-m-${m.id}`} $gap={m.gap.is("turn", "same")}>
@@ -225,7 +229,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
             <IconButton icon={arrowUp} label={strings.send} variant="primary" round disabled={!draft.trim() || open == null}
               onPress={() => send(draft)} testID={`${testID}-send`} />
           </Compose>
-        </Main>
+        </WindowContent>
       </Body>
     </WindowFrame>
   );

@@ -38,3 +38,15 @@ export const Search = entry("Messages: a search, and one with no matches", () =>
     <Messages initialSearch="zebra" start={null} height={300} testID="messages-nomatch" />
   </view>
 ), { group: GROUP, size: [1028, 696], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+
+const Caption = tiwi.text`text-xs text-secondary`;
+
+export const Layouts = entry("Messages: window layout (compare)", () => (
+  <view className="flex flex-col gap-3">
+    <Note className="w-[1856px]">The window's layout. Unified (the default now, after the reference app): one background, the chrome tone, behind the toolbar and the conversation list, no line under the toolbar, the thread on a card inset 8 at the right and the bottom, its corner 10, concentric with the window's 18, with a hairline. Divided: the toolbar over a line, the list on its own background beside a line. The windows are 96 apart so that one's shadow does not fall on the other.</Note>
+    <view className="flex flex-row gap-24">
+      <view className="flex flex-col gap-1.5"><Caption>Unified</Caption><Messages start={4} width={880} height={520} testID="messages-unified" /></view>
+      <view className="flex flex-col gap-1.5"><Caption>Divided</Caption><Messages start={4} width={880} height={520} layout="divided" testID="messages-divided" /></view>
+    </view>
+  </view>
+), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken", db: FIXTURE, now: NOW });

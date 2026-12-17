@@ -29,6 +29,7 @@ import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
+import { useInWindowCard } from "./Window.tsx";
 
 export interface TableColumn<T> {
   id: string;
@@ -179,6 +180,9 @@ export function Table<T>({
   className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
 }: TableProps<T>) {
   const forced = useForced(forceState);
+  // In the unified window's card, the list may reach the card's rounded corners, which are not
+  // its own: its scroll bar keeps clear of them (Window.tsx, useInWindowCard).
+  const inCard = useInWindowCard();
   const m = SCALE.sizes[size];
   const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
@@ -306,7 +310,7 @@ export function Table<T>({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            className="grow min-h-0 w-full"
+            className={inCard ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" : "grow min-h-0 w-full"}
             testID={`${testID}-list`}
             row={(r) => (
               <view role="none" className="w-full" style={{ h: rowHeight }}>

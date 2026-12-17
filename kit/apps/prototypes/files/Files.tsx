@@ -21,8 +21,8 @@ import {
   link, mail, messageCircle, monitor, music, share, type Icon as IconData,
 } from "@rouge-kit/icons";
 import {
-  Icon, IconButton, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame,
-  type SidebarSection, type TableColumn, type TableSort,
+  Icon, IconButton, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
+  type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLACES } from "./fixture.ts";
@@ -51,6 +51,10 @@ export interface FilesProps {
   /** The selection when the window opens (row ids). */
   initialSelection?: number[];
   initialSearch?: string;
+  /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
+  layout?: WindowLayout;
+  /** Previews only: an alternative tone for the unified layout (WindowFrame). */
+  chromePreview?: WindowChromePreview;
   testID?: string;
 }
 
@@ -130,8 +134,8 @@ const SMALL_TEXT = { size: 12, lh: 16, pt: 1 } as const;
 // ------------------------------------------------------------------ the window
 
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
-const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 bg-surface-2 border-r border-line-0`;
-const Main = tiwi.view`flex flex-col grow min-w-0 h-full bg-surface-1`;
+// Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
+const SidePane = tiwi.view`flex flex-col w-[200px] shrink-0 h-full pt-1 ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 const TablePane = tiwi.view`flex flex-col grow min-h-0 pt-1`;
 
 interface History {
@@ -141,7 +145,7 @@ interface History {
   kept: (string[] | undefined)[];
 }
 
-export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", testID = "files" }: FilesProps) {
+export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, testID = "files" }: FilesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -282,9 +286,9 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   );
 
   return (
-    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} testID={testID}>
+    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} testID={testID}>
       <Body role="none">
-        <SidePane role="none">
+        <SidePane role="none" $layout={layout}>
           <Sidebar
             label={strings.places}
             sections={SECTIONS}
@@ -293,7 +297,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
             testID={`${testID}-sidebar`}
           />
         </SidePane>
-        <Main role="none">
+        <WindowContent testID={`${testID}-content`}>
           <TablePane role="none">
             <Table
               contentKey={`${folder}:${history.at}`}
@@ -340,7 +344,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
               <StatusText style={SMALL_TEXT}>{`${formatCount(total, shownSelected.length)}, ${FREE[volume] ?? FREE_DEFAULT} ${strings.available}`}</StatusText>
             </Bar>
           ) : null}
-        </Main>
+        </WindowContent>
       </Body>
     </WindowFrame>
   );

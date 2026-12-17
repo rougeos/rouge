@@ -1,0 +1,97 @@
+// The unified window layout on drawn pixels (T015; Window.tsx), from the snapshots of the
+// prototypes' "window layout (compare)" entries (Files and Messages, each unified beside divided):
+//
+//   node test/window-layout.mjs <snapshot folder> [scale]
+//
+// For each window, light and dark:
+// - the content card is inset 8 pt from the window's right and bottom edges (unified), or meets
+//   them (divided);
+// - unified, there is no line under the toolbar (the column over the sidebar is one colour across
+//   the bar's bottom edge) and none beside the sidebar (the strip just left of the card is the
+//   window's background), and the toolbar, the sidebar and the gap round the card are one
+//   background;
+// - unified, the card's corners are rounded: the card's outermost corner pixels show the window's
+//   background, the card's own colour 12 pt in;
+// - divided, the line under the toolbar is there (so the checks can see a line).
+// The exit status is the number of failed checks.
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readPng, devBox, at } from "./picture.mjs";
+
+const [dir, scaleArg = "1"] = process.argv.slice(2);
+const scale = Number(scaleArg);
+let failed = 0;
+const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`); };
+const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+const BAR = 52;     // the toolbar's height (Window.tsx)
+const INSET = 8;    // the card's inset
+const NEAR = 3;     // colour tolerance, per channel
+
+const files = readdirSync(dir).filter((f) => /window-layout-compare\.tree\.json$/.test(f));
+if (files.length < 2) { console.log(`FAIL window-layout.found: ${files.length} of the 2 "window layout (compare)" entries in ${dir}`); process.exit(1); }
+
+for (const file of files) {
+  const slug = file.replace(/\.tree\.json$/, "");
+  const tree = JSON.parse(readFileSync(join(dir, file), "utf8"));
+  const [ox, oy] = tree.bounds;
+  const byId = {};
+  (function walk(n) { if (n.id) byId[n.id] = n; for (const c of n.children ?? []) walk(c); })(tree);
+  const app = /files/.test(slug) ? "files" : "messages";
+  for (const mode of ["light", "dark"]) {
+    const pic = readPng(join(dir, `${slug}.${mode}.png`), scale);
+    // The colour at a point (points, relative to the entry).
+    const px = (x, y) => { const [dx, dy] = devBox(pic, [x - ox, y - oy, 0, 0]); return at(pic, Math.min(dx, pic.w - 1), Math.min(dy, pic.h - 1)).slice(0, 3); };
+    for (const layout of ["unified", "divided"]) {
+      const id = `${app}-${layout}`, name = `window-layout.${id}.${mode}`;
+      // The sidebar (Files) or the conversation list (Messages) is the one thing in the tree that
+      // shows where the content starts; the content's own box has no role, so it is not in the
+      // tree, and its right and bottom edges are found on the pixels.
+      const win = byId[id], side = byId[app === "files" ? `${id}-sidebar` : `${id}-list`];
+      if (!win || !side) { check(`${name}.found`, false, "the window or its sidebar not in the tree"); continue; }
+      const [wx, wy, ww, wh] = win.bounds;
+      const bg = px(wx + ww - 4, wy + BAR / 2);   // the bar, right of its last control: the window's background
+      const step = 1 / scale;
+      // From the second device pixel in (the first holds the frame's hairline ring).
+      const first = 2 * step;
+      const scan = (from, dx, dy) => { let d = first; while (d < 40 && dist(px(from[0] + dx * d, from[1] + dy * d), bg) <= NEAR) d += step; return d; };
+      const midY = wy + BAR + (wh - BAR) / 2;
+      const right = scan([wx + ww, midY], -1, 0);
+      const cx = side.bounds[0] + side.bounds[2], cy = wy + BAR;
+      const bottom = scan([(cx + wx + ww) / 2, wy + wh], 0, -1);
+      const cw = wx + ww - right - cx, ch = wy + wh - bottom - cy;
+      const want = layout === "unified" ? INSET : first;
+      check(`${name}.inset`, Math.abs(right - want) <= step && Math.abs(bottom - want) <= step,
+        `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want} (${first}: the first pixel looked at)`);
+
+      // Under the toolbar, over the sidebar: one colour across the bar's bottom edge, or a line.
+      const sx = wx + Math.min(60, (cx - wx) / 2);
+      const above = px(sx, wy + BAR - 3), edge = [px(sx, wy + BAR - 1), px(sx, wy + BAR), px(sx, wy + BAR + 1)];
+      const line = Math.max(...edge.map((c) => dist(c, above)));
+      if (layout === "divided") { check(`${name}.toolbar-line`, line > NEAR, `the bar's bottom edge differs from the bar by ${line}`); continue; }
+      check(`${name}.no-toolbar-line`, line <= NEAR, `the bar's bottom edge differs from the bar by ${line}`);
+
+      // One background: the bar (right of its controls), the gap right of the card and under it.
+      const gap = px(wx + ww - INSET / 2, cy + ch / 2);
+      const bar = bg, under = px(cx + cw / 2, wy + wh - INSET / 2);
+      check(`${name}.one-background`, dist(bar, gap) <= NEAR && dist(under, gap) <= NEAR, `bar ${bar}, right gap ${gap}, bottom gap ${under}`);
+
+      // For the record: the contrast of the card's edge, the card against the background.
+      const lum = (c) => { const l = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+      const inside = px(cx + cw - 4, cy + ch / 2), [hi, lo] = [lum(inside), lum(gap)].sort((a, b) => b - a);
+      console.log(`INFO ${name}.card-edge: card ${inside} on ${gap}, ${((hi + 0.05) / (lo + 0.05)).toFixed(2)}:1`);
+
+      // Beside the sidebar: the strip just left of the card is the background at most heights.
+      let same = 0, n = 0;
+      for (let y = cy + 12; y < cy + ch - 12; y += 4, n++) if (dist(px(cx - 1.5, y), gap) <= NEAR) same++;
+      check(`${name}.no-sidebar-line`, same >= n * 0.8, `${same} of ${n} points just left of the card are the background`);
+
+      // The card's corners: the background at the outermost pixel, the card 12 in.
+      const d = 0.5 / scale;
+      const corners = [[cx + d, cy + d], [cx + cw - d, cy + d], [cx + d, cy + ch - d], [cx + cw - d, cy + ch - d]];
+      const out = corners.map(([x, y]) => dist(px(x, y), gap));
+      check(`${name}.rounded-card`, out.every((v) => v <= NEAR * 2) && dist(px(cx + cw - 12, cy + ch / 2), gap) > NEAR,
+        `corner pixels differ from the background by ${out.join(", ")}; the card's side 12 in by ${dist(px(cx + cw - 12, cy + ch / 2), gap)}`);
+    }
+  }
+}
+process.exit(failed);
