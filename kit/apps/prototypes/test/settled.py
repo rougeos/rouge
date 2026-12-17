@@ -23,9 +23,6 @@ def double_click(a, id):
     click(a, id, count=2)
 
 
-ROW_SLIDES = "rows after a removed row slide into place (the renderer's list growth motion)"
-
-
 def flow(win, name, act, moving=(), scrolling=False, least=0.0, known=None):
     # A scroll moves content on purpose; then only what fades (rows entering) counts.
     r = watch(win, act, name, moving, least=least, most=max(3.0, least + 1.5), scrolling=scrolling)
