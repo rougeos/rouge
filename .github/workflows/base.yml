@@ -1,6 +1,7 @@
-# The from-source base: cache coverage, the product and TEST images, the
-# sealing tools, lint and measurements on both architectures; then, on
-# x86_64, the integrity tests (integrity.yml). Images pass between jobs as
+# The from-source base: cache coverage, the product and TEST images and the
+# sealing tools on both architectures; then, beside each other, lint and
+# measurements on both architectures and, on x86_64, the integrity tests
+# (integrity.yml). Images pass between jobs as
 # workflow artifacts; nothing is published to a registry.
 #
 # Our own elements' artifacts are kept between runs with GitHub's cache
@@ -12,7 +13,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/ci-fast]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -111,7 +112,10 @@ jobs:
         hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
                  printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
         echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
-        os/tools/ci-prepare
+        # The image job's peak use of disk is above what is free before the
+        # cleanup, so the cleanup is needed; it runs while the caches are
+        # restored and the build starts (task T084).
+        CLEANUP=background os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     # Two entries: our kernel (keyed on what decides its build) and our other
@@ -191,7 +195,7 @@ jobs:
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst)
+             test/sleep-evidence.bst rouge/crash-logs.bst rouge/layerkeep.bst)
         # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
         # with our kernel only. The images themselves are not cached.
         if [ -n "${NVIDIA_IMAGE:-}" ]; then
@@ -221,103 +225,28 @@ jobs:
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}
+    # Each image checked out, then packed and compressed in the background
+    # while the next is checked out (BuildStream itself runs one at a time).
+    # The tests need only the compressed archives; the lint and the
+    # measurements run beside the tests, in the lint job below.
     - name: Export the images and the sealing tools
       run: |
-        sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        TARGET=oci/test/image.bst sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-test-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          TARGET=$NVIDIA_IMAGE sudo -E os/tools/export-image ${{ matrix.arch }} out/rouge-nvidia-${{ matrix.arch }}.oci.tar --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}
-        fi
+        a=${{ matrix.arch }}
+        pids=()
+        for e in "rouge oci/image.bst" "rouge-test oci/test/image.bst" ${NVIDIA_IMAGE:+"rouge-nvidia $NVIDIA_IMAGE"}; do
+          set -- $e
+          sudo rm -rf os/.checkout-$1
+          sudo -E $BST artifact checkout --deps none --directory /src/.checkout-$1 $2
+          { sudo os/tools/pack-oci os/.checkout-$1 out/$1-$a.oci.tar.zst > out/archive-$1.txt && sudo rm -rf os/.checkout-$1; } &
+          pids+=($!)
+        done
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
-        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-${{ matrix.arch }}.tar.zst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
-    - name: Lint and measure
-      run: |
-        products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
-        for v in $products rouge-test; do
-          sudo podman load -i out/$v-${{ matrix.arch }}.oci.tar | tee out/load.txt
-          id=$(awk '/Loaded image/ {print $NF}' out/load.txt)
-          sudo podman tag "$id" localhost/$v:${{ matrix.arch }}
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-$v-${{ matrix.arch }}.txt
-          {
-            echo "variant=$v"
-            echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Size}}')"
-            echo "layers=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
-            echo "oci_archive_bytes=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar)"
-            echo "image_id=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Id}}')"
-            sha256sum out/$v-${{ matrix.arch }}.oci.tar
-          } | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
-        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
-        # Test-only files (spec 22) must not reach a product image.
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
-        for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
-            echo "the product image $v carries test-only files" >&2; exit 1
-          fi
-        done
-        # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
-        # image with our kernel, always beside Nvidia's licence (D156); never
-        # in the product image rouge.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          for v in rouge-nvidia rouge-test; do
-            echo "nvidia_files_$v:" | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "$v: Nvidia's files without its licence" >&2; exit 1; }
-            # Graphics (EGL, GLES, GBM, Vulkan): where the loaders look, and every
-            # library each one needs is in the image.
-            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'cd /usr/lib/x86_64-linux-gnu &&
-              ls -l GL/glvnd/egl_vendor.d/ GL/vulkan/icd.d/ GL/lib/gbm/ /usr/share/egl/egl_external_platform.d/ &&
-              for l in libEGL_nvidia.so.0 libGLESv2_nvidia.so.2 libGLESv1_CM_nvidia.so.1 libGLX_nvidia.so.0 libnvidia-allocator.so.1 \
-                       libnvidia-egl-gbm.so.1 libnvidia-egl-wayland.so.1 libnvidia-egl-wayland2.so.1 libnvidia-eglcore.so.620.85.02 \
-                       libnvidia-glcore.so.620.85.02 libnvidia-glvkspirv.so.620.85.02 libnvidia-rtcore.so.620.85.02; do
-                /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
-                if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
-                echo "$l: all needed libraries found"
-              done' | tee -a out/image-${{ matrix.arch }}.txt
-          done
-        fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
-          echo "the product image carries Nvidia's files" >&2; exit 1
-        fi
-        # layerkeep's cut (spec 29): layers, components with a layer of their
-        # own, and large components that had to share a bin for lack of
-        # budget (big_but_shared), with every own layer listed for the record.
-        for v in $products rouge-test; do
-          tar -xOf out/$v-${{ matrix.arch }}.oci.tar ./layerkeep/report.json > out/layerkeep-$v.json
-          jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
-            "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
-            out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
-          jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
-          rm out/layerkeep-$v.json
-        done
-        # What the product does after a kernel stop (D157) must be in it: the
-        # restart after a panic, the crash-log collector and its pstore settings.
-        for v in $products; do
-          if ! sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
-            echo "the product image $v lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
-          fi
-        done
-        # What each image enables (spec 24 section 12): every enable link that
-        # preset-all left under /etc/systemd, as unit and link. Integrity test
-        # S1 checks the booted TEST image against our preset files.
-        for v in $products rouge-test; do
-          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c \
-            'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
-          echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        # rouge-nvidia differs from rouge only by Nvidia's elements and the
-        # files generated from them (spec 28 section 8.9): listed for review.
-        if [ -n "${NVIDIA_IMAGE:-}" ]; then
-          diff out/enabled-units-rouge-${{ matrix.arch }}.txt out/enabled-units-rouge-nvidia-${{ matrix.arch }}.txt && echo "enabled units: rouge-nvidia = rouge" | tee -a out/image-${{ matrix.arch }}.txt
-        fi
-        for v in $products rouge-test; do
-          sudo podman rmi localhost/$v:${{ matrix.arch }} >/dev/null
-          zstd -T0 -10 --rm -q out/$v-${{ matrix.arch }}.oci.tar
-          echo "oci_archive_zst_bytes_$v=$(stat -c %s out/$v-${{ matrix.arch }}.oci.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
-        done
-        echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-${{ matrix.arch }}.tar.zst)" | tee -a out/image-${{ matrix.arch }}.txt
+        for p in "${pids[@]}"; do wait "$p"; done
+        cat out/archive-*.txt | tee out/archives-$a.txt
+        rm out/archive-*.txt
+        echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-$a.tar.zst)" | tee -a out/archives-$a.txt
     - name: Record time and disk
       if: always()
       run: |
@@ -327,8 +256,9 @@ jobs:
           echo "job_seconds=$(( $(date +%s) - JOB_START ))"
           sudo os/tools/disk-sampler stop /tmp/disk
           echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+          cat /tmp/ci-prepare-cleanup.log 2>/dev/null || true
         } | tee out/metrics-image-${{ matrix.arch }}.txt
-        cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/image-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+        cat out/metrics-image-${{ matrix.arch }}.txt out/cache-${{ matrix.arch }}.txt out/coverage-summary-${{ matrix.arch }}.txt out/archives-${{ matrix.arch }}.txt 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
     - name: Collect logs
       if: always()
       run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
@@ -371,6 +301,175 @@ jobs:
     timeout-minutes: 300
     steps: *image-steps
 
+  # The lint and the measurements of each architecture's images, beside the
+  # tests: every check that the image job ran before (task T084), on the
+  # same images, loaded from the archives the tests use. A failed check
+  # fails the run; the lab disk waits for it, so that nothing that failed a
+  # check is published.
+  lint-x86_64:
+    name: lint (${{ matrix.arch }})
+    needs: image-x86_64
+    strategy:
+      matrix:
+        include:
+        - arch: x86_64
+          runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps: &lint-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        # As in the image job: rouge-nvidia on x86_64 with our kernel.
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
+        CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
+        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-${{ matrix.arch }}
+        path: in
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: env.NVIDIA_IMAGE != ''
+      with:
+        name: image-nvidia-${{ matrix.arch }}
+        path: in
+    # archives-ARCH.txt: each archive's sha256 and size, as the image job
+    # wrote it.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: report-image-${{ matrix.arch }}
+        path: in/report
+    - name: Load the images
+      run: |
+        products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
+        echo "PRODUCTS=$products" >> "$GITHUB_ENV"
+        for v in $products rouge-test; do
+          sudo LAYERKEEP_REPORT=out/layerkeep-$v.json os/tools/load-image in/$v-${{ matrix.arch }}.oci.tar.zst localhost/$v:${{ matrix.arch }}
+        done
+        sudo chown "$(id -u)" out/layerkeep-*.json
+    - name: Lint and measure
+      run: |
+        products="$PRODUCTS"
+        arch=${{ matrix.arch }}
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} bootc container lint 2>&1 | tee out/lint-$v-${{ matrix.arch }}.txt
+          # The archive's size and sha256, of the tar itself, from the image job.
+          read -r _ sum bytes _ < <(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | tr '=' ' ' | awk '{print $1, $3, $5, $7}')
+          {
+            echo "variant=$v"
+            echo "image_bytes_uncompressed=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Size}}')"
+            echo "layers=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{len .RootFS.Layers}}')"
+            echo "oci_archive_bytes=$bytes"
+            echo "image_id=$(sudo podman image inspect localhost/$v:${{ matrix.arch }} --format '{{.Id}}')"
+            echo "$sum  out/$v-$arch.oci.tar"
+          } | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'bootc --version; ls /usr/lib/modules; cat /usr/lib/bootc/kargs.d/*.toml; cat /usr/lib/composefs/setup-root-conf.toml' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'du -xm --max-depth=4 /usr | sort -n | tail -40' | tee out/sizes-${{ matrix.arch }}.txt >/dev/null
+        # Test-only files (spec 22) must not reach a product image.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test/* /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf 2>&1; true' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/rouge-test /usr/lib/systemd/journald.conf.d/99-zz-rouge-test-persistent-journal.conf /usr/lib/systemd/system/rouge-test-journal.service /usr/lib/systemd/system-preset/05-rouge-test.preset 2>/dev/null' | grep .; then
+            echo "the product image $v carries test-only files" >&2; exit 1
+          fi
+        done
+        # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
+        # image with our kernel, always beside Nvidia's licence (D156); never
+        # in the product image rouge.
+        if [ -n "${NVIDIA_IMAGE:-}" ]; then
+          for v in rouge-nvidia rouge-test; do
+            echo "nvidia_files_$v:" | tee -a out/image-${{ matrix.arch }}.txt
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "$v: Nvidia's files without its licence" >&2; exit 1; }
+            # Graphics (EGL, GLES, GBM, Vulkan): where the loaders look, and every
+            # library each one needs is in the image.
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'cd /usr/lib/x86_64-linux-gnu &&
+              ls -l GL/glvnd/egl_vendor.d/ GL/vulkan/icd.d/ GL/lib/gbm/ /usr/share/egl/egl_external_platform.d/ &&
+              for l in libEGL_nvidia.so.0 libGLESv2_nvidia.so.2 libGLESv1_CM_nvidia.so.1 libGLX_nvidia.so.0 libnvidia-allocator.so.1 \
+                       libnvidia-egl-gbm.so.1 libnvidia-egl-wayland.so.1 libnvidia-egl-wayland2.so.1 libnvidia-eglcore.so.620.85.02 \
+                       libnvidia-glcore.so.620.85.02 libnvidia-glvkspirv.so.620.85.02 libnvidia-rtcore.so.620.85.02; do
+                /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+                if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+                echo "$l: all needed libraries found"
+              done' | tee -a out/image-${{ matrix.arch }}.txt
+          done
+        fi
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
+          echo "the product image carries Nvidia's files" >&2; exit 1
+        fi
+        # layerkeep's cut (spec 29): layers, components with a layer of their
+        # own, and large components that had to share a bin for lack of
+        # budget (big_but_shared), with every own layer listed for the record.
+        for v in $products rouge-test; do
+          jq -r --arg v "$v" '[.layers[] | select(.id | startswith("single:"))] as $s |
+            "layerkeep_\($v): layers=\(.layers | length) components=\(.components) own_layer=\($s | length) smallest_own_bytes=\([$s[].bytes] | min) big_but_shared=\(if (.big_but_shared | length) == 0 then "none" else (.big_but_shared | join(",")) end)"' \
+            out/layerkeep-$v.json | tee -a out/image-${{ matrix.arch }}.txt
+          jq -r '.layers[] | select(.id | startswith("single:")) | "\(.bytes) \(.id)"' out/layerkeep-$v.json | sort -n > out/layerkeep-own-$v-${{ matrix.arch }}.txt
+          rm out/layerkeep-$v.json
+        done
+        # What the product does after a kernel stop (D157) must be in it: the
+        # restart after a panic, the crash-log collector and its pstore settings.
+        for v in $products; do
+          if ! sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'grep -q "panic=10" /usr/lib/bootc/kargs.d/70-rouge-panic.toml && test -x /usr/libexec/rouge/crash-logs && test -f /usr/lib/systemd/pstore.conf.d/50-rouge.conf && test -L /etc/systemd/system/multi-user.target.wants/rouge-crash-logs.service'; then
+            echo "the product image $v lacks the restart after a panic or the crash-log collector (D157)" >&2; exit 1
+          fi
+        done
+        # What each image enables (spec 24 section 12): every enable link that
+        # preset-all left under /etc/systemd, as unit and link. Integrity test
+        # S1 checks the booted TEST image against our preset files.
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c \
+            'find /etc/systemd/system /etc/systemd/user -type l -printf "%p -> %l\n" | sort' > out/enabled-units-$v-${{ matrix.arch }}.txt
+          echo "enable_links_$v=$(wc -l < out/enabled-units-$v-${{ matrix.arch }}.txt)" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # rouge-nvidia differs from rouge only by Nvidia's elements and the
+        # files generated from them (spec 28 section 8.9): listed for review.
+        if [ -n "${NVIDIA_IMAGE:-}" ]; then
+          diff out/enabled-units-rouge-${{ matrix.arch }}.txt out/enabled-units-rouge-nvidia-${{ matrix.arch }}.txt && echo "enabled units: rouge-nvidia = rouge" | tee -a out/image-${{ matrix.arch }}.txt
+        fi
+        # Sizes as before, from the image job.
+        for v in $products rouge-test; do
+          echo "oci_archive_zst_bytes_$v=$(grep "^$v-$arch.oci.tar " in/report/archives-$arch.txt | sed 's/.*zst_bytes=//')" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        grep '^seal_tools_zst_bytes=' in/report/archives-$arch.txt | tee -a out/image-${{ matrix.arch }}.txt
+    - name: Record time and disk
+      if: always()
+      run: |
+        {
+          echo "job=lint arch=${{ matrix.arch }} runner=${{ matrix.runner }}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          cat /tmp/ci-prepare-cleanup.log 2>/dev/null || true
+        } | tee out/metrics-lint-${{ matrix.arch }}.txt
+        cat out/image-${{ matrix.arch }}.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-lint-${{ matrix.arch }}
+        path: out/*.txt
+        retention-days: 14
+
+  lint-aarch64:
+    name: lint (${{ matrix.arch }})
+    needs: image-aarch64
+    strategy:
+      matrix:
+        include:
+        - arch: aarch64
+          runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps: *lint-steps
+
   integrity:
     needs: image-x86_64
     if: github.event_name != 'workflow_dispatch' || inputs.integrity
@@ -400,7 +499,7 @@ jobs:
   # with the lab's long-lived test key (D133), on every push to main and to
   # this week's branch, and by hand. Only lab.yml names the lab-signing environment.
   lab:
-    needs: image-x86_64
+    needs: [image-x86_64, lint-x86_64]
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/base/week5' || inputs.lab-disk) && (inputs.kernel || 'rouge') == 'rouge'
     permissions:
       contents: read

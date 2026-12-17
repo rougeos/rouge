@@ -78,7 +78,9 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        MIN_FREE_GB=60 os/tools/ci-prepare
+        # Cleanup beside the next steps; task T084 measures the job's peak.
+        CLEANUP=background MIN_FREE_GB=60 os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
         sudo apt-get update -q
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
@@ -210,6 +212,7 @@ jobs:
       if: always()
       run: |
         echo "job_seconds=$(( $(date +%s) - JOB_START ))" | tee -a out/timing.txt
+        { sudo os/tools/disk-sampler stop /tmp/disk; cat /tmp/ci-prepare-cleanup.log 2>/dev/null; df -B1 / | tail -1; } | tee -a out/timing.txt || true
         sudo chown -R "$(id -u)" out build 2>/dev/null || true
         rm -f out/*.raw
         mkdir -p out/lab-results && cp -r build/lab/results/. out/lab-results/ 2>/dev/null || true

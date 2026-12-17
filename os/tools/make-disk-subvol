@@ -53,14 +53,33 @@ podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
 
 # Read back every object of the composefs store: fs-verity checks each block,
 # so a read error means the object on disk is not what was written. Done once
-# with the install's caches, and once after a cold remount.
+# with the install's caches, and once after a cold remount. One process reads
+# the objects in parallel (one `cat` per object took 2.5 min a disk for 46k
+# objects; task T084); every object is read to its end, and one that cannot
+# be read, or reads shorter than its size, is counted as unreadable.
 verify_objects() {
-  local bad=0 n=0 f
-  while IFS= read -r -d '' f; do
-    n=$((n + 1))
-    cat "$f" >/dev/null 2>&1 || { bad=$((bad + 1)); [ "${bad}" -le 5 ] && echo "  unreadable: ${f#${target}/}"; }
-  done < <(find "${target}/composefs/objects" -type f -print0)
-  echo "objects read back ($1): ${n}, unreadable: ${bad}"
+  python3 - "${target}/composefs/objects" "$1" <<'PY'
+import os, sys, time
+from concurrent.futures import ThreadPoolExecutor
+top, label = sys.argv[1], sys.argv[2]
+t0 = time.time()
+files = [os.path.join(d, f) for d, _, fs in os.walk(top) for f in fs]
+def read(path):
+    try:
+        n = 0
+        with open(path, "rb", buffering=0) as f:
+            while b := f.read(1 << 20):
+                n += len(b)
+        return None if n == os.stat(path).st_size else f"read {n} bytes"
+    except OSError as e:
+        return e.strerror
+with ThreadPoolExecutor(16) as ex:
+    bad = [(p, r) for p, r in zip(files, ex.map(read, files)) if r]
+for p, r in bad[:5]:
+    print(f"  unreadable: {os.path.relpath(p, os.path.dirname(os.path.dirname(top)))} ({r})")
+print(f"objects read back ({label}): {len(files)}, unreadable: {len(bad)}")
+print(f"read-back seconds ({label}): {time.time() - t0:.0f}")
+PY
 }
 verify_objects "warm"
 sync

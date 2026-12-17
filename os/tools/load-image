@@ -1,0 +1,25 @@
+#!/bin/bash
+# Load an OCI archive compressed with zstd (as the image job uploads them)
+# into podman's storage under a name, streaming: the archive is unpacked
+# into an OCI layout as it is decompressed, and skopeo copies the layout
+# into the storage. `podman load` instead needs the whole archive on disk
+# and unpacks it again itself (about 1.7 min per image on a runner, against
+# well under one this way; task T084). The archive is deleted when loaded.
+#
+#   os/tools/load-image ARCHIVE.oci.tar.zst REF
+#
+# Environment: LAYERKEEP_REPORT, a file to copy the archive's
+# layerkeep/report.json to (spec 29); its absence is then an error.
+#
+# Needs root, zstd, tar and skopeo. Prints the image's id.
+set -euo pipefail
+archive="$1"; ref="$2"
+dir=$(mktemp -d /var/tmp/rouge-load.XXXXXX)
+trap 'rm -rf "${dir}"' EXIT
+zstd -q -d -c "${archive}" | tar -C "${dir}" -xf -
+rm -f "${archive}"
+if [ -n "${LAYERKEEP_REPORT:-}" ]; then
+  cp "${dir}/layerkeep/report.json" "${LAYERKEEP_REPORT}"
+fi
+skopeo copy -q "oci:${dir}" "containers-storage:${ref}"
+podman image inspect "${ref}" --format '{{.Id}}'

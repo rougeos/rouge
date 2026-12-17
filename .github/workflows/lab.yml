@@ -43,7 +43,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
       run: |
-        MIN_FREE_GB=40 os/tools/ci-prepare
+        CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
         sudo apt-get update -q
         sudo apt-get install -y -q btrfs-progs dosfstools fsverity skopeo zstd efitools
         mkdir -p out lab-out/disk lab-out/keys
@@ -57,9 +57,7 @@ jobs:
       run: |
         sudo mkdir -p /var/tmp/seal-tools
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
-        zstd -d --rm in/rouge-test-x86_64.oci.tar.zst
-        id=$(sudo podman load -i in/rouge-test-x86_64.oci.tar | awk '/Loaded image/ {print $NF}')
-        sudo podman tag "$id" localhost/rouge-test:unsigned
+        sudo os/tools/load-image in/rouge-test-x86_64.oci.tar.zst localhost/rouge-test:unsigned
         rm -rf in
     - name: Lab key directory
       env:
