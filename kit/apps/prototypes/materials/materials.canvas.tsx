@@ -111,7 +111,7 @@ const MenuRow = tiwi.view`flex flex-row items-center h-7 mx-1 ps-2.5 pe-2.5 roun
 const MenuSeparator = tiwi.view`h-[0.5px] mx-3.5 my-1 bg-line-1`;
 
 /** A menu's surface and rows (as the Menu component draws them), with a given material. */
-export function MenuSurface({ paint, testID }: { paint: object; testID?: string }) {
+export function MenuSurface({ paint, testID }: { paint: Record<string, unknown>; testID?: string }) {
   return (
     <view testID={testID} className="flex flex-col py-1 w-52 rounded-xl corner-continuous border-hairline border-line-1 dark:border-line-2 shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]" style={paint}>
       {MENU.map((m, i) => m === "-" ? <MenuSeparator key={i} /> : (
@@ -181,7 +181,7 @@ export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and do
 // ---------------------------------------------------------------- today and candidates
 
 /** One material as the compare shows it, over a poster: a menu, a toolbar or a sidebar. */
-function Sample({ name, note, paint, kind = "menu" }: { name: string; note: string; paint: object; kind?: "menu" | "bar" | "sidebar" }) {
+function Sample({ name, note, paint, kind = "menu" }: { name: string; note: string; paint: Record<string, unknown>; kind?: "menu" | "bar" | "sidebar" }) {
   return (
     <view className="flex flex-col gap-2" style={{ w: 280 }}>
       <view className="relative rounded-xl overflow-hidden" style={{ w: 280, h: 300 }}>
