@@ -13,12 +13,12 @@ const without = (k) => GOOD.filter((l) => !l.startsWith(`${k}:`));
 const replace = (k, v) => GOOD.map((l) => (l.startsWith(`${k}:`) ? `${k}: ${v}` : l));
 
 test("every field of a good file", () => {
-  const p = parseTask(NAME, file([...GOOD, "blocked: waiting for the owner", "parent: T009"]));
+  const p = parseTask(NAME, file([...GOOD, "blocked: waiting for the owner", "waiting: the owner", "parent: T009"]));
   assert.equal(p.ok, true);
   const t = p.task;
   assert.deepEqual(
-    { id: t.id, num: t.num, title: t.title, status: t.status, owner: t.owner, area: t.area, created: t.created, updated: t.updated, blocked: t.blocked, parent: t.parent, doneAt: t.doneAt },
-    { id: "T012", num: 12, title: "Scroll bar insets", status: "in-progress", owner: "scrolling agent", area: "kit", created: "2026-12-16", updated: "2026-12-16T22:41Z", blocked: "waiting for the owner", parent: "T009", doneAt: null },
+    { id: t.id, num: t.num, title: t.title, status: t.status, owner: t.owner, area: t.area, created: t.created, updated: t.updated, blocked: t.blocked, waiting: t.waiting, parent: t.parent, doneAt: t.doneAt },
+    { id: "T012", num: 12, title: "Scroll bar insets", status: "in-progress", owner: "scrolling agent", area: "kit", created: "2026-12-16", updated: "2026-12-16T22:41Z", blocked: "waiting for the owner", waiting: "the owner", parent: "T009", doneAt: null },
   );
   assert.equal(t.updatedAt, Date.parse("2026-12-16T22:41:00Z") / 1000);
   assert.equal(t.body, "\n## Goal\n\nA goal.\n");
@@ -75,6 +75,7 @@ test("which files a folder shows", () => {
   assert.equal(isTaskFileName("T001-a.md"), true);
   assert.equal(isTaskFileName("notes.md"), true); // shown, as a file that needs attention
   assert.equal(isTaskFileName("README.md"), false);
+  assert.equal(isTaskFileName("areas.md"), false);
   assert.equal(isTaskFileName(".task-abc.tmp"), false);
   assert.equal(isTaskFileName(".T001-a.md.swp"), false);
   assert.equal(isTaskFileName("T001-a.md~"), false);

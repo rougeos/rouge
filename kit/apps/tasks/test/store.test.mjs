@@ -130,6 +130,16 @@ test("the watch follows tools/task, a rename, a delete, and never shows a file w
     task(["block", "T001", "waiting"], dir);
     task(["start", "T001", "--owner", "the owner"], dir);
     assert.ok(await until(() => groups(rows(db, dir)).join() === "waiting:T001"));
+    // The tool's way (D78): a question sets `waiting: the owner` and keeps the owner; the answer
+    // takes the task out of the inbox.
+    task(["unblock", "T001"], dir);
+    task(["start", "T001", "--owner", "tester"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
+    task(["ask", "T001", "Which one?", "--option", "a", "--option", "b"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "waiting:T001"));
+    assert.equal(rows(db, dir)[0].owner, "tester");
+    task(["answer", "T001", "--option", "2"], dir);
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
     task(["done", "T001", "--by", "orchestrator"], dir);
     assert.ok(await until(() => groups(rows(db, dir)).join() === "done:T001"));
     const [file] = readdirSync(dir);

@@ -47,9 +47,16 @@ ON CONFLICT (folder, file) DO UPDATE SET error = excluded.error, raw = excluded.
   updated = excluded.updated, updated_at = excluded.updated_at, done_at = excluded.done_at, blocked = excluded.blocked,
   parent = excluded.parent, body = excluded.body, grp = excluded.grp, sort_at = excluded.sort_at`;
 
-export function groupOf(status: Status, blocked: string | null, owner: string): Group {
-  if (status !== "done" && blocked && owner.trim().toLowerCase() === OWNER) return "waiting";
-  return status;
+/** Whether a task waits on the owner, by tools/task's rule: `waiting: the owner`, or (the form
+ *  used before that field) blocked with `owner: the owner`; never once done. */
+export function isWaiting(status: Status, blocked: string | null, owner: string, waiting: string | null): boolean {
+  if (status === "done") return false;
+  if (waiting?.trim().toLowerCase() === OWNER) return true;
+  return !!blocked && owner.trim().toLowerCase() === OWNER;
+}
+
+export function groupOf(status: Status, blocked: string | null, owner: string, waiting: string | null = null): Group {
+  return isWaiting(status, blocked, owner, waiting) ? "waiting" : status;
 }
 
 /** Applies changes to a folder's files in one transaction: one pass of the interface. */
@@ -68,7 +75,7 @@ export function applyChanges(db: LiveDb, folder: string, changes: readonly FileC
         continue;
       }
       const t = p.task;
-      const grp = groupOf(t.status, t.blocked, t.owner);
+      const grp = groupOf(t.status, t.blocked, t.owner, t.waiting);
       db.run(UPSERT, [folder, c.file, null, null, t.id, t.num, t.title, t.status, t.owner, t.area, t.created, t.updated, t.updatedAt,
         t.doneAt, t.blocked, t.parent, t.body, GROUPS.indexOf(grp), grp === "done" ? t.doneAt! : t.updatedAt], ["tasks"]);
     }

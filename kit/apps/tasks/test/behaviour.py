@@ -125,7 +125,7 @@ def expected_counts(folder):
         st = fields.get("status")
         if st not in ("queued", "in-progress", "done"):
             g = "broken"
-        elif st != "done" and fields.get("blocked") and fields.get("owner") == "the owner":
+        elif st != "done" and (fields.get("waiting") == "the owner" or (fields.get("blocked") and fields.get("owner") == "the owner")):
             g = "waiting"
         else:
             g = st
@@ -395,14 +395,15 @@ def choice_checks(folder):
                 seen = seen or answered
             text = open(os.path.join(folder, f)).read()
             last = re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[-1].split("## Log")[0], re.M)
-            check(f"choice.{name}", not bad and len(text) > before and last and last[-1].startswith(want_option) and "\nowner: orchestrator\n" in text.split("\n---", 1)[0]
-                  and "\nblocked:" not in text.split("\n---", 1)[0], {"frames": s.frames(), "samples": len(samples), "bad": bad[:4], "answers": last})
+            check(f"choice.{name}", not bad and len(text) > before and last and last[-1].startswith(want_option) and "\nowner: design agent\n" in text.split("\n---", 1)[0]
+                  and "\nblocked:" not in text.split("\n---", 1)[0] and "\nwaiting:" not in text.split("\n---", 1)[0]
+                  and re.search(r"\n- \S+ answered: [^\n]+\n$", text), {"frames": s.frames(), "samples": len(samples), "bad": bad[:4], "answers": last})
 
         answer([f"{C}-options-1"], "answer-option", "option 1: 13 pt", True)
         hs = dict(headers(a))
         chosen = [n.get("label") for n in walk(node(a, f"{C}-options")) if (n.get("label") or "").startswith("Chosen")]
         check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and hs.get("waiting") == "Waiting on You, 1 task"
-              and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "orchestrator", [chosen, hs.get("waiting")])
+              and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "design agent", [chosen, hs.get("waiting")])
         check_headers(a, folder, "after-answer")
         # Change Answer: the form again, a written answer this time; the history stays.
         click(a, f"{C}-change")
@@ -420,6 +421,12 @@ def empty_checks(folder):
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", "No Tasks" in e and rows(a) == [], e)
+        # The list of areas is not a task: written into the folder, nothing shows.
+        with open(os.path.join(folder, "areas.md"), "w") as fh:
+            fh.write("- kit: Kit; coordinator: kit coordinator\n- specs: Specs; coordinator: kit coordinator\n")
+        time.sleep(0.8)
+        e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
+        check("empty.areas-file-is-not-a-task", "No Tasks" in e and rows(a) == [] and not node(a, "tasks-list-group:broken"), [e, rows(a)])
         tool(folder, "new", "The first task", "--owner", "orchestrator", "--area", "specs", "--goal", "g")
         time.sleep(0.8)
         rs = rows(a)

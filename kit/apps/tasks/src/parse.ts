@@ -22,6 +22,8 @@ export interface Task {
   /** Seconds since the epoch of `updated`. */
   updatedAt: number;
   blocked: string | null;
+  /** `the owner` while the task waits for the owner's answer (D78); null otherwise. */
+  waiting: string | null;
   parent: string | null;
   /** When the task was marked done: its last `done` log line, else `updated` (seconds). */
   doneAt: number | null;
@@ -39,10 +41,14 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const STAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})Z$/;
 const REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"] as const;
 
-/** Whether a folder entry is shown at all: Markdown files other than the folder's README, and no
- *  hidden or temporary files (tools/task writes `.task-*.tmp` and renames it into place). */
+/** The folder's list of areas (D78), read by itself, not a task. */
+export const AREAS_FILE = "areas.md";
+
+/** Whether a folder entry is shown as a task: Markdown files other than the folder's README and
+ *  its list of areas, and no hidden or temporary files (tools/task writes `.task-*.tmp` and
+ *  renames it into place). */
 export function isTaskFileName(name: string): boolean {
-  return name.endsWith(".md") && !name.startsWith(".") && name !== "README.md";
+  return name.endsWith(".md") && !name.startsWith(".") && name !== "README.md" && name !== AREAS_FILE;
 }
 
 /** Seconds since the epoch for `YYYY-MM-DD`, or null if it is not a real date. */
@@ -102,7 +108,7 @@ export function parseTask(name: string, text: string): Parsed {
     ok: true,
     task: {
       id, num: Number(id.slice(1)), title: fields.get("title")!, status: s, owner: fields.get("owner")!,
-      area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, parent,
+      area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, waiting: fields.get("waiting") || null, parent,
       doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null, body,
     },
   };

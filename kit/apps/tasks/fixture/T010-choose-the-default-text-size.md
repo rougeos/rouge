@@ -2,11 +2,12 @@
 id: T010
 title: Choose: the default text size
 status: queued
-owner: the owner
+owner: design agent
 area: design
 created: 2026-12-16
 updated: 2026-12-16T08:10Z
-blocked: waiting for the owner: 13 or 14 pt
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
