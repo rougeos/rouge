@@ -114,3 +114,7 @@ No reason was given beyond the wish to try them and the likeness to the referenc
 
 Shown rows of 28 pt (as the large controls and the sidebar's rows; the default until then) beside rows of 24 pt in the canvas, the owner chose 28 pt, in the task board's app (T021). No reason was given beyond the choice.
 
+## Refinement, 2026-12-16: the control scale of 20 / 24 / 28 is kept
+
+The scale was chosen earlier the same day as provisional ("I'm still 40% on the fence"). Asked again in the task board's app with the three candidates side by side in the canvas (T035), the owner kept 20 / 24 / 28. It is no longer provisional. The comparison entry and the two other candidates can be removed from the code when the components are next touched.
+
