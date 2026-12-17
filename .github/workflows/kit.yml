@@ -3,8 +3,10 @@
 # like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
 # reads the result later (kit/tests/tools/ci).
 #
-# Five jobs per architecture. arm64 is the reference; x86_64 reports but does not fail the run
-# until it is proven. The compiled renderer is carried between runs as a workflow artifact keyed
+# Eight jobs per architecture: the build, then unit, pictures, conformance and the behaviour
+# checks in three shards (tests/ci/behaviour-shards), then a check that the shards ran every
+# behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
+# fail the run until it is proven. The compiled renderer is carried between runs as a workflow artifact keyed
 # by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
 # Actions cache, which the OS builds need; this workflow saves nothing to that cache.
 name: kit
@@ -140,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, behaviour, pictures, conformance]
+        suite: [conformance, unit, pictures]
     steps: &test-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -185,5 +187,66 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, behaviour, pictures, conformance]
+        suite: [conformance, unit, pictures]
     steps: *test-steps
+
+  # The behaviour checks, split in shards evened by measured time (tests/ci/behaviour-shards; one
+  # entry here per line there, which the check below enforces).
+  behaviour-arm64:
+    name: ${{ matrix.suite }} (arm64)
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [behaviour-1, behaviour-2, behaviour-3]
+    steps: *test-steps
+
+  behaviour-x86_64:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64
+    if: needs.build-x86_64.outputs.built == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [behaviour-1, behaviour-2, behaviour-3]
+    steps: *test-steps
+
+  # Every behaviour part ran in exactly one shard, and every shard passed: the shards' counts
+  # summed in one line, and every FAIL line.
+  behaviour-check-arm64:
+    name: behaviour (arm64)
+    needs: [build-arm64, behaviour-arm64]
+    if: ${{ !cancelled() && needs.build-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SHARD_ARCH: ARM64
+    steps: &check-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Get the shards' logs
+      # A shard that left none is reported by the check, not here.
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: kit-logs-behaviour-*-${{ env.SHARD_ARCH }}
+        path: ${{ runner.temp }}/shards
+    - name: Every part in one shard, every shard passed
+      run: python3 kit/tests/ci/shards.py check "$RUNNER_TEMP/shards" "behaviour ($SHARD_ARCH)"
+
+  behaviour-check-x86_64:
+    name: behaviour (x86_64)
+    needs: [build-x86_64, behaviour-x86_64]
+    if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    env:
+      SHARD_ARCH: X64
+    steps: *check-steps
