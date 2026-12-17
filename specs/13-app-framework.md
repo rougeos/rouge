@@ -156,6 +156,8 @@ A simple host app, built with the framework itself, that displays arbitrary comp
 - Measurements from the proofs (memory, start-up, a one-row change, typing) are kept as tracked benchmarks.
 - A second, partial renderer exists on branch `spike/own-host` (spec 02, section 10.27). It is the fallback's starting point and a check that the protocol does not assume Rune: the React demo ran on it unchanged.
 
+- **Where the suites run (D79, 2026-12-16):** on GitHub Actions, on standard runners, for every work branch and for `main`, asynchronously: "the most important is that we ran the checks async so that we're never blocked on them" (owner). An agent pushes its branch and goes on; the coordinator lands on a green run after a short local check of what the change touches. Checks that need macOS stay local. Being built: T060. A dedicated build machine for the agents' own build-and-test loop is to come from the owner later.
+
 ## 10. Rune as a dependency
 
 - Pinned by commit. Rune has no releases; we move the pin deliberately.
