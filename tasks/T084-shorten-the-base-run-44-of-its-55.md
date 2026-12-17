@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:12Z
+updated: 2026-12-17T22:37Z
 ---
 
 ## Goal
@@ -27,3 +27,5 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-17T22:00Z Second agent started on the cuts: work branch base/ci-fast from origin/main 7713e67
 - 2026-12-17T22:08Z Batch 1 pushed on base/ci-fast (0b0de32): lint and measurements in their own jobs (both arches) beside the tests, lab waits for lint; P0/PN in integrity group 'product' without TEST disk; streaming loads (os/tools/load-image); cleanup in background with disk sampling in test jobs; parallel read-back in make-disk-subvol; layerkeep cached. Cut 10 not done: the build summary does not give coverage's numbers (it counts only what the session pulled: 437 pulled vs 672 available remotely).
 - 2026-12-17T22:12Z Cache housekeeping added to batch 1 (os/tools/gh-cache, coordinator's addition): each save checked against the cache list with a warning when refused; older entries of each family pruned per ref (newest 2 and under-2h kept); housekeeping job sweeps merged/deleted branches (main only, dry run elsewhere); usage recorded. Pushed 7ad, run 50170158209 replaces 50169319091 (cancelled at 5 min).
+- 2026-12-17T22:36Z Found by the coordinator while waiting for main's run: since the Nvidia image was merged, the image job's Build step takes 43 minutes instead of 11, on every branch and both architectures. 71 freedesktop-sdk elements are not in the public cache and are built from source in every run; the workflow's cache entry for such artifacts was saved once per freedesktop-sdk version and never again, so nothing built later was kept. Fixed on main (9513849): the entry is cumulative, named after the run, restored by prefix and saved whenever a run built any; a notice gives the count. Also this evening: saving to the cache works again after the cleanup (three entries saved by main at 22:22 UTC), and the owner raised the Actions budget to 40 dollars; a save above 10 GB is still to be seen
+- 2026-12-17T22:37Z The 71 freedesktop-sdk elements built since this evening (main run 50163240781): not pulled in by the Nvidia elements. All 71 (oci-builder, sign-file, cpio, dictionaries, xfsprogs, the python bootstrap set...) were in the TEST image's closure and pulled from the public cache in run 50008435163 this morning; now the cache still lists them but its log says 'Remote does not have artifact ... cached' (data evicted upstream). No dependency of ours to narrow; the cumulative entry (9513849) is the fix, and caching every pulled artifact (fdsdk-all entry, batch 2) guards against more evictions. Merged origin/main into base/ci-fast (747c422), layers-series.yml restores by prefix.

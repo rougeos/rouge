@@ -15,17 +15,26 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
     color(c.resolve(dark))
 }
 
-/// The core's caret as the renderer's caret style: width, round ends, the share of the line box,
-/// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the
-/// system asks for no blinking or for reduced motion).
-pub fn caret_style(c: &theme::Caret) -> rune::CaretStyle {
+/// The core's caret as the renderer's caret style, for a field whose text is `t`: width, round
+/// ends, where it stands (from the font's ascender to its descender, hung from the baseline the
+/// renderer draws the text on; or a share of the line box, which the renderer centres it on),
+/// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the system
+/// asks for no blinking or for reduced motion).
+pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let secs = std::time::Duration::from_secs_f32;
     let b = c.blink;
-    rune::CaretStyle::new()
+    let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
+    let style = rune::CaretStyle::new()
         .width(c.width)
         .radius(c.radius)
-        .extent(c.extent)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+        .extent(c.extent.height(t.size, line) / line)
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
+    // The font the renderer draws `t` with: its ascender and descender per em.
+    let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
+    match around {
+        Some((above, below)) => style.baseline(above, below),
+        None => style,
+    }
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {
@@ -166,7 +175,14 @@ pub fn press_shade(rest: kit_core::style::Color, pressed: kit_core::style::Color
     Some(kit_core::style::Color { r: sr, g: sg, b: sb, a: (alpha * 255.0).round() as u8 })
 }
 
-pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
+pub fn apply(e: El, s: &Style, dark: bool) -> El {
+    apply_border(e, s, dark, true)
+}
+
+/// [`apply`], with the border taking room in layout or not (`border_room`): a multi-line
+/// field's box draws its border over its edge, so the field inside spans the box (view.rs,
+/// `multiline_box`).
+pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     // Layout
     if let Some(w) = s.w {
         e = width(e, w)
@@ -291,7 +307,7 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
     // A border takes room in layout, as a CSS border does (the core's styles mean what the
     // classes mean on the web): padding and content lie inside it. Rune's border alone draws
     // over the padding, which put a bordered field's text one border width too high.
-    if widest > 0.0 {
+    if widest > 0.0 && border_room {
         e = e.border_layout()
     }
     if s.bstyle == Some(BorderStyle::Dashed) && widest > 0.0 {

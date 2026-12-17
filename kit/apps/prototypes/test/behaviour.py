@@ -409,6 +409,36 @@ def messages_checks(a):
           and (last.get("bounds") or [0, 0, 0, 0])[3] >= 3 * 18,
           [last.get("label"), ok, h3, last.get("bounds")])
 
+    # Past its fifth line the field stops growing and scrolls inside its box: the box stays five
+    # lines tall and clips the text, and the caret's line is inside the box in every frame drawn
+    # while typing, the frame of each key included (the renderer follows the caret in the frame
+    # of the edit). `visible` is the part of the field its box leaves visible.
+    typed("One")
+    for word in ["Two", "Three", "Four", "Five"]:
+        key("shift+Return")
+        typed(word)
+    h5 = bounds(a, "messages-field")[3]
+
+    def past_end():
+        key("shift+Return")
+        typed("Six")
+        key("shift+Return")
+        typed("Seven")
+
+    past = [n["messages-field"] for n in drawn_during(past_end) if (n.get("messages-field") or {}).get("rect")]
+    outside, overflowing = [], 0
+    for f in past:
+        v, c, r = f.get("visible"), f.get("caret"), f["rect"]
+        if not v or not c:
+            continue
+        overflowing += r[3] > v[3] + 0.5
+        # The box: five lines tall, wherever the text inside it has scrolled.
+        if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
+            outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+          {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
+    key("Return")
+
 
 def messages():
     a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages,messages-field,messages-m-*"})
