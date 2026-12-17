@@ -3,7 +3,7 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
-import { loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
+import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
 
 type Props = Record<string, any>;
@@ -27,6 +27,8 @@ type Instance = HostNode | HostText;
 // ------------------------------------------------------------------ batching and stats
 
 let host: NativeHost;
+/** The window closed: this thread is ending because it should. */
+let windowClosed = false;
 let ops: Op[] = [];
 let seq = 0;
 let nextId = 1;
@@ -353,7 +355,9 @@ function dispatch(json: string) {
     presentedWaiters.delete(m.seq);
     return;
   }
-  if (m.t === "closed") process.exit(0);
+  // Every event sent before this one has been handled (docs/threads.md, "Busy state").
+  if (m.t === "ping") return host.pong?.(m.seq);
+  if (m.t === "closed") { windowClosed = true; process.exit(0); }
   if (m.t === "error") return log("[react] host error:", m.message);
   // Every event that reaches the JavaScript thread is in the trace, so a check can hold work
   // that must not reach it (scrolling) to none.
@@ -611,6 +615,7 @@ export function render(element: ReactNode) {
   host = loadHost();
   if (!g.__kitReactRoot) {
     useSyncConsole();
+    reportThreadEnd();
     host.connect(dispatch);
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
@@ -624,6 +629,23 @@ export function render(element: ReactNode) {
       (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
   }
   reconciler.updateContainer(element, g.__kitReactRoot, null, null);
+}
+
+/**
+ * The app's thread ending while the window is open is never silent (docs/threads.md, "Busy
+ * state"). In the worker model the launcher's thread is held drawing, so its `worker.on("error")`
+ * never runs: the error and the exit are written here, from the app's own thread, as it ends.
+ * The window itself is drawn busy by the backend when the thread is gone.
+ */
+function reportThreadEnd() {
+  if (!inWorker) return;
+  (globalThis as any).__kitReportsAppErrors = true; // dev mode's own handler then stays quiet
+  process.on("uncaughtExceptionMonitor", (e, origin) => {
+    log(JSON.stringify({ event: "app-error", origin, error: String((e as Error)?.stack ?? e) }));
+  });
+  process.on("exit", (code) => {
+    if (!windowClosed) log(JSON.stringify({ event: "app-exit", code }));
+  });
 }
 
 export function request<T = unknown>(req: object): T {

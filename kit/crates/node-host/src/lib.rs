@@ -93,7 +93,18 @@ pub fn connect(env: Env, on_event: Function<String, ()>) -> Result<()> {
     backend().set_sink(Arc::new(move |e: Event| {
         tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
     }));
+    // The worker's environment is torn down when its thread ends, however it ends (an uncaught
+    // error, `process.exit`, being terminated): the window must not go on drawing as if the app
+    // were there. The main thread's JavaScript cannot tell it, as it is held in `run`.
+    env.add_env_cleanup_hook((), |_| backend().app_gone("its environment was torn down"))?;
     backend().wait_ready(Duration::from_secs(10)).map_err(Error::from_reason)
+}
+
+/// JavaScript thread: the app has reached the `ping` numbered `seq` (docs/threads.md, "Busy
+/// state").
+#[napi]
+pub fn pong(seq: f64) {
+    backend().pong(seq as u64)
 }
 
 /// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the

@@ -94,6 +94,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
+    assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
 }
 

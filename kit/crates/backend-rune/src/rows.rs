@@ -163,6 +163,10 @@ pub fn set_js_here(on: bool) {
     JS_HERE.store(on, std::sync::atomic::Ordering::Release);
 }
 
+pub fn js_here() -> bool {
+    JS_HERE.load(std::sync::atomic::Ordering::Acquire)
+}
+
 fn wait_limit() -> Duration {
     if JS_HERE.load(std::sync::atomic::Ordering::Acquire) {
         return Duration::ZERO;

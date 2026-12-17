@@ -47,7 +47,11 @@ export function listSessions() {
     try {
       const r = JSON.parse(readFileSync(join(dir, f), "utf8"));
       if (r.pid && alive(r.pid)) out.push(r);
-      else { rmSync(join(dir, f), { force: true }); rmSync(join(dir, f.replace(/\.json$/, ".sock")), { force: true }); }
+      else {
+        rmSync(join(dir, f), { force: true });
+        rmSync(join(dir, f.replace(/\.json$/, ".sock")), { force: true });
+        process.stderr.write(`kit-canvas: removed the record of ${r.name ?? f}: its process (${r.pid}) is gone\n`);
+      }
     } catch {}
   }
   return out;

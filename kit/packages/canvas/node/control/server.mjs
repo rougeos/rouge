@@ -979,7 +979,12 @@ export function startControl({ vite, folders, css }) {
       dir: process.env.KIT_CANVAS_SESSION_DIR ?? null, startedAt: new Date().toISOString(),
     });
   });
-  const bye = () => { try { removeRecord(name); rmSync(sockPath, { force: true }); } catch {} };
+  // The record and the socket go with the canvas's app thread, which is where this server runs:
+  // said in the log, since the window may stay open after it (docs/threads.md, "Busy state").
+  const bye = (code) => {
+    try { removeRecord(name); rmSync(sockPath, { force: true }); } catch {}
+    try { writeSync(2, JSON.stringify({ event: "control-closed", session: name, why: `the canvas's app thread is ending (exit code ${code})` }) + "\n"); } catch {}
+  };
   process.on("exit", bye);
   globalThis.__kitControlServer = srv;
   // In agent mode, the window starts fitted to the first entry.

@@ -338,6 +338,12 @@ pub enum Event {
     Presented { seq: u64, ms: f64 },
     #[serde(rename = "error")]
     Error { message: String },
+    /// Asks the app to call `pong(seq)` as soon as it reaches this event: every event sent
+    /// before it has then been handled. Sent only while events wait for the app, so a stuck or
+    /// stopped app is noticed and the window drawn busy (docs/threads.md, "Busy state"); never
+    /// sent to an app on the interface thread.
+    #[serde(rename = "ping")]
+    Ping { seq: u64 },
     /// A key that no focused element used (a window-level shortcut). `key` is the character
     /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,

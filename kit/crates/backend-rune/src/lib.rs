@@ -66,6 +66,7 @@ pub(crate) fn emit(e: Event) {
     rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
+        busy::sent(&e);
         s(e)
     }
 }
@@ -204,6 +205,7 @@ fn run_loop(w: WindowSpec) {
     busy::start_watchdog();
     set_start(Start::Ready);
     app.run();
+    busy::closing();
     emit(Event::Closed);
 }
 
@@ -249,6 +251,15 @@ impl Backend for RuneBackend {
 
     fn set_sink(&self, sink: EventSink) {
         *SINK.lock().unwrap() = Some(sink);
+        busy::connected();
+    }
+
+    fn app_gone(&self, why: &str) {
+        busy::app_gone(why);
+    }
+
+    fn pong(&self, seq: u64) {
+        busy::pong(seq);
     }
 
     fn wait_ready(&self, timeout: Duration) -> Result<(), String> {

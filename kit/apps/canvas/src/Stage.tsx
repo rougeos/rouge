@@ -59,6 +59,17 @@ function EntryBody({ render }: { render: () => ReactNode }) {
 
 // ------------------------------------------------------------------ fake data
 
+const closed = new WeakSet<LiveDb>();
+function closeOnce(d: LiveDb) {
+  if (closed.has(d)) return;
+  closed.add(d);
+  try {
+    d.raw.close();
+  } catch (e) {
+    console.error("canvas: closing a fixture's database failed:", (e as Error)?.stack ?? e);
+  }
+}
+
 function useFixture(item: Item): { db: LiveDb | null; error: Error | null } {
   const fx = item.entry.db;
   const key = `${item.id}\u0000${fixtureKey(fx)}`;
@@ -67,19 +78,33 @@ function useFixture(item: Item): { db: LiveDb | null; error: Error | null } {
   // a new database the same way; the old one is closed a moment later, once the entry's live
   // queries have let go of it.
   const made = useRef<{ key: string; db: LiveDb | null; error: Error | null } | null>(null);
+  const mounted = useRef(false);
+  // A database is closed once, and only when nothing shows it any more. A hot update re-runs
+  // this component's effects (cleanup, then setup) while it stays mounted with the same
+  // database: closing it then left the entry on a closed database, and the next switch closed it
+  // a second time, which throws ("database is not open") in a timer, where nothing catches it.
+  // That ended the canvas's app thread while its window stayed open (T062).
+  const retire = (d: LiveDb) => setTimeout(() => {
+    if (mounted.current && made.current?.db === d) return;
+    closeOnce(d);
+  }, 2000);
   if (fx && made.current?.key !== key) {
     const old = made.current?.db;
-    if (old) setTimeout(() => old.raw.close(), 2000);
     try {
       made.current = { key, db: fixtureDbSync(fx), error: null };
     } catch (e) {
       console.error(`canvas: the fixture of ${item.id} failed:`, (e as Error)?.stack ?? e);
       made.current = { key, db: null, error: e as Error };
     }
+    if (old) retire(old);
   }
-  useEffect(() => () => {
-    const d = made.current?.db;
-    if (d) setTimeout(() => d.raw.close(), 2000);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const d = made.current?.db;
+      if (d) retire(d);
+    };
   }, []);
   if (!fx) return { db: null, error: null };
   return { db: made.current?.db ?? null, error: made.current?.error ?? null };

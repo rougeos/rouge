@@ -157,6 +157,16 @@ pub trait Backend: Sync {
     /// Closes the window.
     fn quit(&self);
 
+    /// The app's JavaScript thread has ended while the window is open (a worker that exited,
+    /// whatever the reason): nothing will answer events again. The window says so in the log and
+    /// is drawn busy from now on, rather than drawing normally and ignoring input
+    /// (docs/threads.md, "Busy state"). `why` is for the log.
+    fn app_gone(&self, _why: &str) {}
+
+    /// The app has handled every event the backend sent before its `ping` numbered `seq`
+    /// ([`crate::protocol::Event::Ping`]).
+    fn pong(&self, _seq: u64) {}
+
     /// The host for surface elements whose `source` is `name` ([`crate::surface`]), made on
     /// first use. A backend without surfaces says so.
     fn surface(&self, name: &str) -> Result<Arc<dyn SurfaceHost>, String> {
