@@ -15,13 +15,26 @@
 # every frame (T075). The inspect interface's tree is the same either way. The state is in
 # $SESS_STATE/assistive (on or off).
 #
-# SESS_STATE (default: a `sess` folder beside the workspace) holds its state; KIT_VINPUT names the vinput binary (default:
-# the workspace's target/release/vinput).
+# SESS_STATE (default: a `sess` folder beside the workspace, or a short folder of the workspace's
+# own under /tmp when that path is too long) holds its state and sockets; KIT_VINPUT names the
+# vinput binary (default: the workspace's target/release/vinput).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # Beside the workspace by default, so two copies of the workspace on one machine never share a
-# session (each stop would kill the other's).
+# session (each stop would kill the other's). The session's sockets are in that folder, and a Unix
+# socket's path is limited to 107 bytes: the longest, sway's IPC socket
+# (xdg/sway-ipc.<uid>.<pid>.sock), leaves about 50 for the folder. A workspace on a long path (a
+# git worktree's) left too little, and sway crashed at start. Then the folder is /tmp/kit-sess-<a
+# checksum of the workspace's path>, still one per workspace.
+sock_room=40
 state=${SESS_STATE:-$(dirname "$root")/sess}
+if [ -z "${SESS_STATE:-}" ] && [ $(( ${#state} + sock_room )) -gt 107 ]; then
+  state=/tmp/kit-sess-$(printf %s "$root" | cksum | cut -d' ' -f1)
+fi
+if [ $(( ${#state} + sock_room )) -gt 107 ]; then
+  echo "session: SESS_STATE ($state) is too long for the session's sockets: a Unix socket's path is limited to 107 bytes, and the folder may take $(( 107 - sock_room )); name a shorter one" >&2
+  exit 2
+fi
 vinput=${KIT_VINPUT:-$root/target/release/vinput}
 case "${1:-}" in
 start)
