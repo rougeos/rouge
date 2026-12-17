@@ -32,7 +32,7 @@ while not buf.endswith(b"\n"):
     c = s.recv(1 << 20)
     if not c: break
     buf += c
-d = json.loads(buf); d = d.get("tree", d)
+d = json.loads(buf); d = d.get("ok", d)
 def find(n):
     if n.get("id") == "scroll-own": return n
     for c in n.get("children") or []:
