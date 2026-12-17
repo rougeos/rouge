@@ -23,6 +23,7 @@ limited() {
 for scale in 1 2; do
   limited 900 node packages/canvas/node/cli.mjs snapshot packages/components --out "$out/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/scale-$scale"
+  limited 60 node packages/components/test/window-corner.mjs "$out/scale-$scale" "$scale"
   if [ -n "${2:-}" ]; then limited 120 node packages/components/test/icons-vs-resvg.mjs "$out/scale-$scale" "$2" "$scale"; fi
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"

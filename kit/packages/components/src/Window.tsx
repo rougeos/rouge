@@ -5,10 +5,13 @@
 // that joins the title bar; active and inactive states; continuous corners and the window shadow.
 // It draws a frame only: moving, resizing and stacking windows are the window manager's.
 //
-// Values that are ours, to judge in the canvas: controls 12 px, 8 px apart, 12 px from the left
-// edge, centred in a 38 px title bar (52 px with a toolbar); the accent itself, then the accent
+// Values that are ours, to judge in the canvas: controls 12 px, 8 px apart, in a 38 px title bar
+// (52 px with a toolbar), the first one's centre on the corner's diagonal, as far from the left
+// edge as from the top (19 px, or 26 with a toolbar, as macOS 27 places them); the toolbar's
+// last item 8 px from the right edge; the accent itself, then the accent
 // under black at 18% and 34% (derived from the accent token, so a configured accent reaches
-// them); inactive controls fill-4; radius 12 continuous; a 0.5 px line-2 hairline; the dialog
+// them); inactive controls fill-4; the window radius (`rounded-window`, 18: macOS 27's corner,
+// measured; tokens.md, "Corners") continuous; a 0.5 px line-2 hairline; the dialog
 // shadow when active, a softer one when inactive. Each control answers presses in a 20 px square
 // around its 12 px light. The controls are not Tab stops (as on macOS); assistive technology
 // reaches them as buttons. Zoom's glyph is the plus, as classic macOS drew zoom (the diagonal
@@ -23,11 +26,13 @@ import { strings } from "./strings.ts";
 // The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
-const Shadow = tiwi.view`rounded-xl corner-continuous ${{ active: "shadow-dialog", inactive: "shadow-lg" }}`;
-const Frame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-xl corner-continuous bg-surface-1 ring-[0.5px] ring-line-2`;
+const Shadow = tiwi.view`rounded-window corner-continuous ${{ active: "shadow-dialog", inactive: "shadow-lg" }}`;
+const Frame = tiwi.view`flex flex-col w-full h-full overflow-hidden rounded-window corner-continuous bg-surface-1 ring-[0.5px] ring-line-2`;
+// The first light's centre is the controls' left padding + 6 (the group's -4 margin, then half
+// its 20 px hit area): 13 puts it 19 from the left in the 38 px bar, 20 puts it 26 in the 52.
 const Bar = tiwi.view`
-  flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 px-3 pt-px gap-3
-  ${{ toolbar: { no: "h-[38px]", yes: "h-[52px]" }, $defaultVariants: { toolbar: "no" } }}
+  flex flex-row items-center shrink-0 border-b border-line-0 bg-surface-2 pt-px gap-3
+  ${{ toolbar: { no: "h-[38px] pl-[13px] pr-3", yes: "h-[52px] pl-5 pr-2" }, $defaultVariants: { toolbar: "no" } }}
 `;
 const Title = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 shrink ${{ inactive: "text-tertiary" }}`;
 // The hit area: a 20 px square, transparent, around the light.
