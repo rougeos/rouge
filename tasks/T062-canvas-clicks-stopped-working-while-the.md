@@ -5,7 +5,7 @@ status: in-progress
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:27Z
+updated: 2026-12-17T05:45Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner (2026-12-16, evening): "In the canvas app, I can't click on sidebar it
 
 ## Done when
 
-- [ ] The cause, stated with evidence; a check that reproduces it and fails before the fix.
-- [ ] If the app's worker stops or stops answering, the log says so and the window shows it.
+- [x] The cause, stated with evidence; a check that reproduces it and fails before the fix.
+- [x] If the app's worker stops or stops answering, the log says so and the window shows it.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -25,3 +25,7 @@ The owner (2026-12-16, evening): "In the canvas app, I can't click on sidebar it
 - 2026-12-17T05:12Z rouge-de-web has no Rust toolchain; using rouge-de-ts instead, in a folder of my own (~/t062).
 - 2026-12-17T05:21Z Fix written (Stage.tsx closes a fixture database once and only when nothing shows it; dev mode logs uncaught errors instead of ending the worker; the worker's end is logged from its own thread; node-host's cleanup hook on the worker's environment tells the backend, which logs it and draws the window busy for good; a ping/pong draws the window busy when events wait for a stuck worker; only saves that can update the app are timed as hot updates). New check apps/canvas/test/worker.sh. Before-run on the unfixed copy is queued behind the shared lock (all three slots held by other agents' suites since 21:20).
 - 2026-12-17T05:27Z Reproduced in the build machine (rouge-de-ts, headless): the canvas in dev mode, a hot update of apps/canvas/src/Stage.tsx while an entry with a fixture database is shown, then switches: the worker dies, the control record and socket vanish, the log holds nothing, presses change nothing, the window draws on. New check apps/canvas/test/worker.sh: 5 of 10 fail on the unfixed tree, 10 of 10 pass with the fix. Running typecheck, npm test, the core protocol test, the components behaviour suite and the busy and canvas-control conformance groups.
+- 2026-12-17T05:44Z checked: The cause, stated with evidence; a check that reproduces it and fails before the fix.
+- 2026-12-17T05:44Z Commit 75b59fe on branch kit/t062-canvas-worker (not pushed). Cause confirmed: with the old Stage.tsx and the new logging, the log shows 'database is not open' thrown from Stage.tsx's close timer. Checks in rouge-de-ts: worker.sh 10/10 (Node 26), 5 fail on the unfixed tree; typecheck clean; npm test all pass except components style-rules 'start and end' (Window.tsx from main, not this change); kit-core protocol 6/6; components behaviour suite 0 failures (248 PASS, 3 KNOWN as on main); conformance busy and canvas-control all pass. Not verified on macOS. Ready for the coordinator.
+- 2026-12-17T05:44Z checked: If the app's worker stops or stops answering, the log says so and the window shows it.
+- 2026-12-17T05:45Z coordinator: read the agent's commit 75b59fe (cause: a fixture database closed twice from a timer after a hot update of the canvas's stage, which ended the app's thread silently). Stacked on the sidebar batch as replayed onto main; my check is running (build, unit tests, worker.sh three times, both behaviour suites, restart, switches, conformance). Not yet tried on the Mac: the worker-ended hook, the ping, and the busy layer after a sleep.

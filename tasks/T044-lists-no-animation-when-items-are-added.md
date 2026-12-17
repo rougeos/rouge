@@ -1,11 +1,11 @@
 ---
 id: T044
 title: Lists: no animation when items are added, removed or moved
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:12Z
+updated: 2026-12-17T05:52Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The owner (2026-12-16): "the list animations (new items/removed items/moved item
 - [x] A check on drawn frames: add, remove and move, in each kind of list, at rest and during a glide; every row at its final place in the first frame of the change, nothing between.
 - [x] Whatever still moves is fixed at its cause (the removed-row slide is fixed in the renderer by 5ebad690c, landing with the sidebar batch).
 - [x] No app, prototype or component asks for list motion; the canvas's Motion entry that shows it is retired until T045.
-- [ ] Checked by the coordinator, looked at on the owner's Mac, and on main.
+- [x] Checked by the coordinator, looked at on the owner's Mac, and on main.
 
 ## Log
 
@@ -31,3 +31,9 @@ The owner (2026-12-16): "the list animations (new items/removed items/moved item
 - 2026-12-17T05:11Z checked: No app, prototype or component asks for list motion; the canvas's Motion entry that shows it is retired until T045.
 - 2026-12-17T05:11Z checked: Whatever still moves is fixed at its cause (the removed-row slide is fixed in the renderer by 5ebad690c, landing with the sidebar batch).
 - 2026-12-17T05:12Z Correction: the 2.5 h build wait was mostly the Mac asleep on battery (offline about 18:40 to 21:04), not the compile queue.
+- 2026-12-17T05:52Z checked: Checked by the coordinator, looked at on the owner's Mac, and on main.
+- 2026-12-17T05:52Z done
+
+## Result
+
+On main since 2026-12-17 (a1c909e), in the canvas on the Mac after a rebuild (118 entries, every file loaded, no errors in its log). Checked by the coordinator on Linux on the combined tree: components behaviour 409 PASS 0 FAIL, tasks behaviour 90 PASS, every picture, restart, switches; conformance 158 PASS, 1 FAIL (first-frame on two Menu entries, T067). lists.py: every kind of list lands added, removed and moved rows in one frame, at rest and during a glide (Linux, drawn frames). On the Mac the canvas was opened and its pictures looked at; a list change frame by frame was not measured there, the owner's eyes in the canvas are that check.

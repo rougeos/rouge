@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T05:17Z
+updated: 2026-12-17T05:48Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Every OS change waits about 90 minutes for its build to pass: about 25 minutes t
 - 2026-12-17T05:12Z started
 - 2026-12-17T05:15Z Measured three recent base runs (49958575191, 49944737192, 49950381186). Integrity job 59-66 min: setup about 23 min (prepare 2, download 1-2, load both images 4, seal five times 6-8, install three disks 5-7), tests 41-44 min. Per test (s): B0 102-147, S1 36-86, V1 56-76, P0 136-143, E1 47-62, SL1 142-150, SL2 131-155, SL3 133-147, T1 482, T2 40-54, T3 242, T4 363, T5 121, T6 122, T7 141-149, T8 23-31, T10 23-30, U1 86-118. Accounts short: setup about 11 min, parts (s) A 144-156, B-power 352-400, B-restart 142-168, B-frontend 137-149, CDE 235-266, F 295-339, P-power 658-753, P-kill 279-291. Updates job 32-39 min; x86_64 image job 25 min.
 - 2026-12-17T05:17Z Grouping chosen: integrity in three parallel jobs (boot: B0 S1 E1 T10 P0 SL3 U1 with the product and image B disks; tamper-1: T1 T4 T2 T8 V1; tamper-2: T3 T7 T5 T6 SL1 SL2 plus the sealing determinism check), each about 12-17 min of tests plus about 10 min of setup; one table in os/tests/integrity_groups.py checked against the test list by a plan job; a verdict job merges into the one report-integrity-x86_64. Short account test split into three jobs (P-power+A; B-power+F+B-frontend; P-kill+CDE+B-restart). Pushed fa52c46 to base/ci-parallel; waiting for its base run.
+- 2026-12-17T05:48Z Waiting on run 49982495551: both image jobs still building after 35 min (usually 18-28); not my change (no image input changed beyond os/tests), likely a cache miss for main's newer commits. The test-phase timing is what this task measures.
