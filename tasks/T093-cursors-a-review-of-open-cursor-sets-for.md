@@ -5,12 +5,23 @@ status: in-progress
 owner: cursors agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:31Z
+updated: 2026-12-17T22:55Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-17: "We're also going to need to do a choice of cursors at some point. Have an agent run a review of open cursor sets like we did for icons so that I can pick one." and "Let's also include the macOS cursor set so that I can compare." The desktop needs a pointer cursor set (arrow, hand, text, resize, wait and the rest). Open sets are reviewed (licence, upkeep, source format, sizes and high density, coverage, look), and the owner compares them in the canvas, beside the macOS set, and picks.
+
+## Choice
+
+The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor. Which set do we take as the desktop's cursors?
+
+1. Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy
+2. Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0
+3. Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT)
+4. None of these: comments first, or draw our own later
 
 ## Done when
 
@@ -28,3 +39,5 @@ The owner, 2026-12-17: "We're also going to need to do a choice of cursors at so
 - 2026-12-17T22:28Z Survey done (about 23 sets; 8 fetched and measured from their released Xcursor files: Adwaita 51.0, Breeze 6.8.4, Bibata 2.0.7, Phinger 2.2, Hackneyed 0.9.3, apple_cursor 2.0.1, Yaru 27.04.0, Posy 1.6). Shortlist of six; recommendation Adwaita 51.0, runner-up Phinger. Note written: kit/design/cursors.md.
 - 2026-12-17T22:28Z checked: A written review of the open sets in kit/design, with licence, upkeep, formats, sizes, coverage of the cursor kinds we need, and what each lacks.
 - 2026-12-17T22:31Z Page built at build/t093-page (index.html, page.js, data.js, 21 sprites, 1.6 MB); checked in headless Chromium in rouge-de-web: every file 200 by relative path, no console errors, light and dark read. Note, scripts and page template committed on kit/t093 (d917f55); CI run 50173576416.
+- 2026-12-17T22:54Z CI run 50173576416 on kit/t093 (d917f55) passed on arm64 and x86_64. Work finished; waiting on the coordinator to publish the page and put the choice to the owner.
+- 2026-12-17T22:55Z asked: The cursor review is ready as a private page (the link is in the coordinator's message): six open sets beside the macOS set, at 1x and 2x on light and dark, with pads where the pointer becomes each set's cursor. Which set do we take as the desktop's cursors? (1: Adwaita 51.0 (recommended): closest to the classic Mac without copying it; drawn at 24, 36 and 48 px; LGPL-3.0 or CC-BY-SA-3.0; lacks two kinds we would add; frozen upstream, so we keep our own copy; 2: Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0; 3: Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT); 4: None of these: comments first, or draw our own later)
