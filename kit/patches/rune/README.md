@@ -403,7 +403,12 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   deep, three calls a node, release build): 2.5 ms published, 0.8 ms patched. What is left is the
   filter's own walk up the ancestors, linear in depth, so about two thirds of the filter's share
   of the update goes, not all of it. First visits with an assistive client reading, press to
-  frame, on hosted runners: RESULTS_HOSTED. On the build machine (arm64, dev canvas, medians of
+  frame, on hosted runners, one run each side (before: run 50171532904, the pin at fe37b7e24;
+  after: run 50174996905), read as what accessibility adds to the same run's first visit with it
+  off. arm64: Bar 8.6 to 4.9 ms, BarInsets 12.2 to 9.0, Compare 10.6 to 4.3, BounceLists 6.7 to
+  3.5. x86_64: Bar 10.5 to 3.9, BarInsets 15.1 to 7.1, Compare 8.7 to 1.8, BounceLists 6.6 to
+  2.9. So about 3 to 8 ms less a first visit on these screens, about half of what accessibility
+  cost them; single runs, so each number carries a few ms of noise. On the build machine (arm64, dev canvas, medians of
   four interleaved rounds) the medians moved by 0 to 7 ms with a spread of 2x within each side,
   which does not settle it.
 - **Other walks of the same shape, not changed**: `transform()` (and so `bounding_box()`) walks
