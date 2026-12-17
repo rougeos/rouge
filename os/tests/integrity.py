@@ -1331,12 +1331,16 @@ def t_graphics():
         ev.append(f"--- anvil's log (renderer, errors)\n{alog}")
         v.run("rouge-test-graphics stop")
         v.run("(rouge-test-graphics kmscube 1200 > /run/G1-kmscube.log 2>&1 &)")
+        # kmscube writes its frame counts to a pipe, so they reach the log in
+        # blocks, long after the frames: wait for the process, give it time
+        # to draw, and read the screen while it still runs.
         end = time.time() + 60
         while time.time() < end:
-            rc, _ = v.run("grep -q Rendered /run/G1-kmscube.log")
+            rc, _ = v.run("pgrep -x kmscube")
             if rc == 0:
                 break
             time.sleep(1)
+        time.sleep(5)
         krc, _ = v.run("pgrep -x kmscube")
         _, _, px = shot("kmscube")
         distinct = len(set(px[i:i + 3] for i in range(0, len(px), 3 * 7)))
