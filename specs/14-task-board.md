@@ -85,7 +85,7 @@ Lean: 2
 - 2026-12-17T09:20Z wrote: 28 pt, and check it against the toolbar at 2x
 ```
 
-`Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the orchestrator leans to. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+`Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the asker leans to. An open question is the question alone, with no list and no `Lean`. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
 
 ## Areas, coordinators and the inbox
 
@@ -115,19 +115,28 @@ tools/task block T012 "waiting for the owner"    # sets blocked, a log line
 tools/task unblock T012
 tools/task check T012 2                          # ticks the second item of "Done when"
 tools/task done T012 "what was built, where"     # status done, clears blocked, writes Result
-tools/task choose T026 "How tall is a sidebar row?" --option "24 pt" --option "28 pt" [--lean 2]
-                                                 # writes Choice; owner: the owner, blocked on the choice
+tools/task assign T012 --owner "scrolling agent" # gives an unassigned task to an agent, a log line
+tools/task ask T026 "How tall is a sidebar row?" [--option "24 pt" --option "28 pt"] [--lean 2]
+                                                 # writes Choice; waiting: the owner, blocked on the answer
+                                                 # (choose is the same command)
 tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
-                                                 # appends to Answer; removes blocked, owner: orchestrator
-tools/task list [--status in-progress]
+                                                 # appends to Answer; removes waiting and blocked
+tools/task watch --area kit [--once]             # a line per task that needs the area's coordinator
+tools/task list [--status in-progress] [--waiting]
 tools/task show T012                             # the file as it is
 tools/task path [T012]                           # the folder it writes to, or a task's file
 tools/task validate                              # every file in the folder against this spec
 ```
 
-`new` takes the goal from `--goal` or standard input and `--done-when "item"` any number of times; `start` and `unblock` take `--note`; `done` is refused without `--by orchestrator` (a guard against habit, since only the orchestrator marks a task done). `--dir PATH` or `TASKS_DIR` points it at another folder, for tests and fixtures. Its tests: `python3 tools/task_test.py`.
+`new` takes the goal from `--goal` or standard input and `--done-when "item"` any number of times; `start` and `unblock` take `--note`; `done` is refused without `--by coordinator` (`--by orchestrator` is accepted too; a guard against habit, since only an area's coordinator marks a task done). `--dir PATH` or `TASKS_DIR` points it at another folder, for tests and fixtures. Its tests: `python3 tools/task_test.py`.
 
-`answer` leaves the status as it is, so the task leaves the group of tasks waiting on the owner at once and shows in its status group, with its answer in the details; it is refused on a done task and on a task with no valid choice. `validate` checks `Choice` and `Answer` too.
+`ask` leaves `owner` as it is and logs `asked: <question>` with its options; with no options it is an open question, answered only in writing. It is refused on a done task and while the task's question is unanswered. Asked again after an answer, it replaces `Choice` and `Answer` with the new question: the earlier question and its answer stay in the log. `answer` leaves the status and the owner as they are and logs `answered: ...`, so the task leaves the inbox at once with its answer in the details; it is refused on a done task and on a task with no valid question. `validate` checks `Choice` and `Answer` too.
+
+`watch` prints `T040 new <title>` for a task of the area whose owner is `unassigned`, and `T041 answered <title>` for one whose last log line is an `answered:` line. Any later log line (an `assigned`, a `started`, a note) ends that, which is how a coordinator acknowledges an answer. It prints a task once each time it newly needs the coordinator, never a repeat, and prints the current ones when it starts. While nothing changes it costs one stat of the folder a second, plus one for each file that could not be read; it never stops on a file caught half written. `tools/task` replaces a file by renaming, which changes the folder, so its own writes are never missed; an editor that saves a file in place is seen only when the folder next changes.
+
+`list --waiting` is the inbox as text, oldest question first.
+
+Until `tasks/areas.md` exists in a folder, any well-formed area is accepted there (fixtures and tests have none).
 
 It finds the main checkout (the first entry of `git worktree list`), writes there, gives out the next number without two agents ever getting the same one, and replaces a file in one step so that a watcher never reads half of it.
 
