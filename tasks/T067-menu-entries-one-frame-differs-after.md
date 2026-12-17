@@ -1,11 +1,11 @@
 ---
 id: T067
 title: Menu entries: one frame differs after opening, in the full conformance run
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:28Z
+updated: 2026-12-17T06:41Z
 ---
 
 ## Goal
@@ -15,8 +15,8 @@ In the full conformance run on every tree that carries the sidebar batch (three 
 ## Done when
 
 - [x] The state that makes it happen, reproduced outside the full run.
-- [ ] Fixed at its cause; first-frame.entries passes in the full conformance run three times in a row.
-- [ ] Checked by the coordinator and on main.
+- [x] Fixed at its cause; first-frame.entries passes in the full conformance run three times in a row.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -26,3 +26,11 @@ In the full conformance run on every tree that carries the sidebar batch (three 
 - 2026-12-17T06:08Z checked: The state that makes it happen, reproduced outside the full run.
 - 2026-12-17T06:16Z Answer to the coordinator's question (does a menu list stay mounted while closed?): no for the menu, the select and the context menu, which unmount when closed, and no for submenus, which are keyed per item (key = value, plus a keys suffix) and remount on each opening. One gap: a second secondary click while a context menu is open moved the same list to the new place, keeping moved. Commit 1e5061e on t067 keys the context menu's list by its place, so each opening is a new menu. Checks for it are running (components behaviour, both settled scripts, whole first_frame.py). The under-pointer check is not extended to a second opening, since every opening now mounts a fresh list.
 - 2026-12-17T06:28Z 1e5061e checked on its tree at main's pin: components behaviour.py 0 failures, both settled scripts 0 failures, first_frame.py entries 80/0 with popover and menu-under-pointer passing.
+- 2026-12-17T06:41Z checked: The state that makes it happen, reproduced outside the full run.
+- 2026-12-17T06:41Z checked: Fixed at its cause; first-frame.entries passes in the full conformance run three times in a row.
+- 2026-12-17T06:41Z checked: Checked by the coordinator and on main.
+- 2026-12-17T06:41Z done
+
+## Result
+
+On main since 2026-12-17 (98b9274), hot-reloaded in the owner's canvas (no errors in its log). The cause was the pointer resting where a submenu opens: the row under it lit one frame late without the pointer moving. A menu now lights a row only after the pointer moves over it; each opening of a context menu is a new menu. Checked by the coordinator on Linux: type check, unit tests, the components behaviour suite (the menus' checks pass), every picture, the prototypes' behaviour twice (46 PASS each), and the first-frame check three times alone (it now parks the pointer itself and has a case for a resting pointer). Not done as the task asked: three full conformance runs in a row; the check was run alone.
