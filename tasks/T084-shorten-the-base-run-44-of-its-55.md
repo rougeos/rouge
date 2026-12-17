@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:00Z
+updated: 2026-12-17T22:08Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ A run on main takes 55 minutes, and nothing in it waits for a runner (jobs start
 - 2026-12-17T21:59Z Test jobs: integrity boot = prepare 2.0 (95 s of it deleting preinstalled software with 85 GB already free), download 0.9, load 4.4 (zstd -d to a 5 GB file, then podman load re-extracts it: ~1.7 min per image), seal 6.6 (three seals one after another, ~2.2 min each: kernel steps 41 s, ukify digest 36 s, reseal 30 s, digest check 24 s), install 7.7 (per disk: bootc install 45 s, warm read-back 59 s, cold read-back 90 s; the read-back forks one cat per object, 46k objects), tests 10.8. Artifact download of the same 5.75 GB took 51 s to 9.8 min across jobs (short-1 9.8 min, tamper-1 6.4 min): the slowest jobs after boot were slow only because of the download.
 - 2026-12-17T21:59Z Sometimes-slow: both image jobs of 50008435163 got 'Cache reservation failed: configured budget reached, cache read only', so main's cache was not saved; aarch64 restored an older entry and built 11 elements instead of 7. Proposed cuts and estimates in the report to the coordinator (analysis only, nothing changed).
 - 2026-12-17T22:00Z Second agent started on the cuts: work branch base/ci-fast from origin/main 7713e67
+- 2026-12-17T22:08Z Batch 1 pushed on base/ci-fast (0b0de32): lint and measurements in their own jobs (both arches) beside the tests, lab waits for lint; P0/PN in integrity group 'product' without TEST disk; streaming loads (os/tools/load-image); cleanup in background with disk sampling in test jobs; parallel read-back in make-disk-subvol; layerkeep cached. Cut 10 not done: the build summary does not give coverage's numbers (it counts only what the session pulled: 437 pulled vs 672 available remotely).
