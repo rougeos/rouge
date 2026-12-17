@@ -265,12 +265,8 @@ def main():
                 x, y = centre(a, KINDS[k]["viewport"])
 
                 def flick():
-                    # A move the window hears before every flick. TEMPORARY (T071): until the
-                    # renderer's pin keeps the pointer's place when the window loses focus, a
-                    # blurred window takes no scroll until the pointer moves; remove these two
-                    # moves with that pin (blur.py holds the fault itself). A move to where the
-                    # pointer already is sends nothing, so it goes a point aside first.
-                    pointer("move", int(x), int(y) + 1)
+                    # Over the list's viewport (a move to where the pointer already is sends
+                    # nothing; the window keeps the pointer's place even if it lost focus, T071).
                     pointer("move", int(x), int(y))
                     pointer("swipe", 30, 6, 8)
                     time.sleep(0.12)
