@@ -239,6 +239,8 @@ export interface InputProps extends BaseProps {
   placeholder?: string;
   secure?: boolean;
   multiline?: boolean;
+  /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
+  returnSubmits?: boolean;
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;

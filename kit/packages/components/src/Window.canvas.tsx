@@ -70,6 +70,19 @@ export const Controls = entry("Window controls", () => (
   </view>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
 
+// The controls at the top end, as a taskbar layout puts them (the desktop prototype's compare,
+// Q149): mirrored in order too, close outermost; the title still centred on the window.
+export const ControlsAtEnd = entry("Window controls at the end", () => (
+  <view className="flex flex-col gap-6 p-6">
+    <WindowFrame title="Divided, controls at the end" width={360} height={90} controls="end" testID="end-divided" />
+    <WindowFrame title="Pointer over controls" width={360} height={90} controls="end" showGlyphs />
+    <WindowFrame title="Inactive" active={false} width={360} height={90} controls="end" />
+    <WindowFrame title="Unified" width={360} height={90} controls="end" layout="unified" testID="end-unified" />
+    <WindowFrame title="With a toolbar" width={420} height={90} controls="end" toolbar={<SampleToolbar title="With a toolbar" />} testID="end-toolbar" />
+    <WindowFrame title="Unified, with a toolbar" width={420} height={90} controls="end" layout="unified" toolbar={<SampleToolbar title="Unified, with a toolbar" />} />
+  </view>
+), { group: "Components/Window frame", size: "content", background: "sunken" });
+
 // The window's corner (T014): today's frame, at 12, beside the frame at the window radius (18:
 // macOS 27's corner, measured; tokens.md, "Corners"), with and without a toolbar; and the two
 // corners alone, black on white, for the check on drawn pixels (test/window-corner.mjs).

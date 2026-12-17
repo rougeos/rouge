@@ -13,16 +13,59 @@ is not. Two kinds of list meet the rule in different ways:
 
 Measurements and the checks that enforce the rule are at the end of this page.
 
+## Choosing a list
+
+Both lists stay, as equals, and the choice is made case by case (D81; the owner, 2026-12-17:
+"let's keep both. Let's make sure we document the pros/cons so that we can reach for one or the
+other depending on the situation. For example: a simple dropdown should probably use the react
+list, while a list of emails should use the TemplateList."). There are three ways to draw rows,
+not two, because a short list needs no list component at all.
+
+| | Plain React children | `<VirtualList>` (React list) | `<TemplateList>` |
+| --- | --- | --- | --- |
+| Who builds a row | React, every row, when the parent renders | React, for the rows around the view | The core, from a template and the row's record, while drawing |
+| What a row may contain | Anything | Anything: hooks, state of its own, any event, a structure that depends on the data | Text bound to fields, styles chosen by a field, elements shown by a field (`when`), press handlers. Anything else is an error at the first render that names the element |
+| Scrolling while the app's JavaScript is busy | Goes on (every row is already in the core) | Waits for its rows: about 350 ms stalled in a fling during a 500 ms handler, no blank row | Goes on: longest gap 47 ms in the same fling |
+| Scrolling far or fast when the app is idle | Nothing to wait for | A frame may wait for JavaScript: a far jump waits a median of 26 ms, 77 ms at worst; flings do not wait | Never waits |
+| Memory | Every row mounted, whatever is in view | Up to about 0.25 MB a mounted row, at most 200 mounted | The records, and the rows near the view |
+| A change of data | A React render of the list | A React render of the mounted rows | The records that changed, spliced by identity; no row function runs |
+| Row height | Any, from the content | One height for every row (`rowHeight`) | `rowHeight` is the estimate for rows not yet built; a built row takes its content's height, which is what the Messages thread relies on. Not yet checked for long lists of very different rows (see below) |
+| Writing it | Ordinary React | Ordinary React, one `renderRow` | A row function with the rules above; the components `List`, `Table` and `Sidebar` already are template lists |
+
+**Reach for:**
+
+- **Plain children** when the rows are few and bounded: a menu, a dropdown's options, a
+  segmented control, a settings pane. Up to a few dozen rows there is nothing to virtualize, and
+  every row is a full component. Our menus are built this way.
+- **`<TemplateList>`** when the list is long, or its length is the user's data, and its rows are
+  records shown the same way: emails, files, messages, tasks, a sidebar, a table. It is the one
+  that scrolls whatever the app is doing, which is what a person notices most in a list they
+  live in. Start from `List`, `Table` or `Sidebar` where they fit.
+- **`<VirtualList>`** when the list is long and a row needs what a template cannot express: a row
+  with state or hooks of its own, an event other than a press (a drag, a text field in the row),
+  a row whose structure changes with its data; a long dropdown or picker with rich rows is the
+  usual case. Accept that it scrolls only as fast as the app answers, and keep `renderRow` cheap.
+
+A row that fails the template's rules is not a reason to give up a template list for a whole
+screen of plain rows: say which rows are special first, since rendering a few special rows in
+React inside a template list is designed (below, "What a template cannot express").
+
+**What may change.** The template list is the one we expect to grow (the owner, 2026-12-17: "We
+might also improve the template list over time to support variable size rows and such"). Rows
+of different heights already draw correctly once built, but what the list computes for rows it
+has not built (the scroll bar's length, the range it reports, a jump to a far row) uses the one
+estimate, so a long list of very different rows will be approximate until heights are measured
+and a template can name a height per variant. That, sections with sticky headers, and special
+rows in React are under "What is designed but not built". When one of them lands, update the
+table above.
+
 ## Where rows come from
 
 The backend lays out a list of `count` rows of an estimated height and builds the rows it
 mounts, by index, during layout, on the drawing thread: the visible rows and up to two
 viewports either side, filled in over a few frames. Scrolling never runs the app's view.
 
-Choosing between the two lists comes down to one trade. A React list waits for the app's rows,
-so it stalls while the app is busy. In the `no-async-load` check, a fling during a 500 ms
-handler stalled it for about 350 ms (348 to 367 ms), with no blank row. A template list keeps
-scrolling meanwhile: its longest gap between frames in the same fling was 47 ms.
+Which list to use, and why, is in the next section.
 
 ### A React list: rows waited for
 
@@ -166,7 +209,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
 | prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
-| prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. React: `followEnd`. Checked by `lists.follow-end`. |
+| prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `followEnd`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |

@@ -100,6 +100,11 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_apply_us: 0.0,
     last_ops: 0,
 });
+/// Whether an assistive client (a screen reader, an automation or window tool) is reading the
+/// window's accessibility tree, as of the last view: the renderer keeps that tree up to date
+/// only then, and doing so is part of every frame's cost (T075). `assistive` in the `stats`
+/// request's answer.
+pub(crate) static ASSISTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The framework's own scrolling physics (classic macOS), for the scroll replay example and its
 /// check (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay`).
@@ -297,7 +302,8 @@ impl Backend for RuneBackend {
             Request::Stats => {
                 let s = *STATS.lock().unwrap();
                 json!({"batches": s.batches, "ops": s.ops, "applyUs": s.apply_us, "views": s.views, "viewUs": s.view_us,
-                    "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops})
+                    "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops,
+                    "assistive": ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)})
             }
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),

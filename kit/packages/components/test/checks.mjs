@@ -11,7 +11,7 @@ import { readPng, dominant, inkBand, ink, extreme, at, devBox, round } from "./p
 import { CANDIDATES, CONTROL_SIZES, SCALE } from "../src/scale.ts";
 
 /** Tolerances, in points. A quarter point is half a device pixel at scale 2. */
-export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25 };
+export const TOL = { centre: 0.3, sides: 0.5, ring: 0.25, same: 0.05 };
 /**
  * The vertical centring of text read from its ink band, per scale. At scale 1 the band is a
  * whole-pixel reading of hinted glyphs whose ink depends on the letters (a Q's tail, an
@@ -265,10 +265,47 @@ export function textPart(pic, box, trailing = false) {
   while (x < x1 && inkAt(x)) x++;
   const gapStart = x;
   while (x < x1 && !inkAt(x)) x++;
-  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap.
-  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || gapStart - x0 > 26 * s) return trimmed;
+  // An icon is 12 points or more wide (a caret, or the first letter, is not), then a gap. It ends
+  // within 26 points of the edge (further in, a first word followed by a space looks the same),
+  // unless its ink is 18 points tall or more, which no letter is (an app's tile in a taskbar).
+  const tall = () => {
+    let top = Infinity, bottom = -Infinity;
+    for (let cx = first; cx < gapStart; cx++) for (let y = y0; y < y1; y++) if (dist(at(pic, cx, y), fill) > 40) { top = Math.min(top, y); bottom = Math.max(bottom, y + 1); }
+    return bottom - top >= 18 * s;
+  };
+  if (gapStart - first < 10 * s || x - gapStart < 3 * s || x >= x1 || (gapStart - x0 > 26 * s && !tall())) return trimmed;
   const from = (gapStart + x) / 2 / s;
   return [from, box[1], end - from, box[3]];
+}
+
+/**
+ * Fields holding more than one line of text, each with its box: the scroll node around the field
+ * if there is one (a multi-line field scrolls its text inside a box), else the field's own
+ * bounds. With the strip of a line's height just below the box, when no other node lies in it:
+ * a box that does not clip draws its field's next line there.
+ */
+export function multilineFields(tree) {
+  const out = [], all = [];
+  (function walk(n, up) {
+    all.push({ n, up });
+    for (const c of n.children ?? []) walk(c, [...up, n]);
+  })(tree, []);
+  const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  for (const { n: field, up } of all) {
+    if (field.role !== "textbox" || !(field.value ?? "").includes("\n")) continue;
+    const parent = up[up.length - 1];
+    const box = parent?.role === "scroll" ? parent : field;
+    const around = all.find((a) => a.n === box).up;
+    const [x, y, w, h] = box.bounds;
+    // From 2 pt below the box (clear of its edge and of a focus ring) for 14 pt: the cap height
+    // and x-height of a 13 pt line that starts at the box's bottom edge, inside its side padding.
+    const strip = [x + 4, y + h + 2, w - 8, 14];
+    // Another node drawn there (not the box's ancestors, nor the box and what it holds) would
+    // be ink too: the strip is then not measured.
+    const blocked = all.some(({ n: o, up: ou }) => o !== box && !around.includes(o) && !ou.includes(box) && meets(o.bounds, strip));
+    out.push({ box: box.bounds, field, lines: field.value.split("\n").length, strip: blocked ? null : strip });
+  }
+  return out;
 }
 
 export function checkFolder(dir) {
@@ -309,6 +346,21 @@ export function checkFolder(dir) {
     for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
     for (const mode of ["light", "dark"]) {
       const pic = readPng(join(dir, `${slug}.${mode}.png`), scale);
+      // A multi-line field clips its text to its box: nothing is drawn in the line's height just
+      // below the box (the growing text area at its most lines holds one line more than it shows,
+      // T077). The growing area's entry must measure one such field.
+      let pastMost = 0;
+      for (const f of multilineFields(tree)) {
+        if (!f.strip) continue;
+        const strip = [f.strip[0] - ox, f.strip[1] - oy, f.strip[2], f.strip[3]];
+        if (strip[1] + strip[3] > pic.h / scale) continue;
+        if (f.lines > 5) pastMost++;
+        // Against the stage's background, as the ring checks below take it.
+        const i = ink(pic, strip, at(pic, 2, 2).slice(0, 3), 40);
+        rows.push({ what: `${slug.replace(/^(components|prototypes)-/, "")} ${mode} textbox "${f.field.label ?? ""}" ${f.lines} lines, below its box`, below: i ? i.bounds.map(round) : null });
+        if (i) failures.push(`${slug} ${mode}: the field "${f.field.label ?? ""}" with ${f.lines} lines draws below its box (ink at ${i.bounds.map(round).join(",")}, box ${f.box.map(round).join(",")})`);
+      }
+      if (slug === "components-text-area--text-area-growing" && !pastMost) failures.push(`${slug} ${mode}: no growing area past its most lines measured below its box`);
       // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
       // it, taken here as the picture's background.
       const under = at(pic, 2, 2).slice(0, 3);
@@ -337,6 +389,10 @@ export function checkFolder(dir) {
         }
         continue;
       }
+      // Fields that must place their text alike (a one-line growing text area beside a text input
+      // of the same size, both labelled "Pair"): by row and height, the text's offset from the
+      // box's centre is the same, to TOL.same.
+      const pairs = {};
       for (const n of nodes(tree)) {
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
         const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
@@ -378,6 +434,7 @@ export function checkFolder(dir) {
             const want = n.value ? 0 : -0.3;
             if (Math.abs(c.dy - want) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
+          if (n.label === "Pair") (pairs[`${round(box[1])},${round(box[3])}`] ??= []).push({ what, dy: c ? c.dy : null });
         } else if ((n.role === "row" || n.role === "option") && box[3] <= 28 && box[2] > box[3]
           // Rows built ahead of the scroll position (overscan) lie outside the picture.
           && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
@@ -417,6 +474,11 @@ export function checkFolder(dir) {
         }
         rows.push(row);
       }
+      for (const [at, ps] of Object.entries(pairs)) {
+        const dys = ps.map((x) => x.dy);
+        if (ps.length < 2 || dys.includes(null) || Math.max(...dys) - Math.min(...dys) > TOL.same)
+          failures.push(`${slug} ${mode}: the paired fields at ${at} place their text differently (${ps.map((x) => `${x.what.split(" @")[0].split(" ").slice(-1)} @${x.what.split(" @")[1]} dy ${x.dy}`).join(", ")})`);
+      }
     }
   }
   // Measured and printed, not held, each for the reason given (to fix, then remove from here).
@@ -433,10 +495,14 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (r.glyph) parts.push(`icon ${r.glyph.dx},${r.glyph.dy}`);
     if (r.ring) parts.push(`ring ${r.ring.join("/")}`);
     if (r.track) parts.push(`track dy ${r.track.dy} rows ${r.track.rows}`);
+    if ("below" in r) parts.push(r.below ? `ink below its box at ${r.below.join(",")}` : "nothing below its box");
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
   console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
+  // One line per failure that starts with FAIL, as the other suites print, so that summaries
+  // (tests/ci/summary.py, tools/ci status) show them: checks.<entry>: what failed.
+  for (const f of failures) console.log(`FAIL checks.${f.split(/[ :]/)[0]}: ${f}`);
   // Not process.exit(): the script leaves no handle open (process.getActiveResourcesInfo() is
   // empty here), so it ends by itself, through Node's orderly teardown. process.exit() tears
   // down abruptly while V8's worker threads still run, and on the loaded build machine it hung

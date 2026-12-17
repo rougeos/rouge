@@ -29,6 +29,9 @@ def tokens():
             out[name] = float(v[:-2]) / 1000
         elif v.endswith("px"):
             out[name] = float(v[:-2])
+        elif v.endswith("em"):
+            out[name] = v
+            out[name + "-em"] = float(v[:-2])
         else:
             try:
                 out[name] = float(v)

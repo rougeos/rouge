@@ -275,6 +275,8 @@ struct ListState {
     key: String,
     offset: f32,
     viewport: f32,
+    /// The furthest the list scrolls (a template list's; 0 for others).
+    max: f32,
     est: f32,
     count: usize,
     /// Rows last built as empty slots.
@@ -310,8 +312,14 @@ pub fn scrolled(list: NodeId, key: &str, offset: f32, viewport: f32, est: f32, c
     });
 }
 
+/// How far template list `list` scrolls, as laid out for the next frame (with [`scrolled`]).
+pub fn scroll_max(list: NodeId, max: f32) {
+    LISTS.with(|l| l.borrow_mut().entry(list).or_default().max = max);
+}
+
 /// The visible range and its empty slots, per list, as drawn now.
-fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32)> {
+#[allow(clippy::type_complexity)]
+fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32, f32, f32)> {
     LISTS.with(|l| {
         l.borrow()
             .iter()
@@ -319,7 +327,7 @@ fn current() -> Vec<(NodeId, String, usize, usize, Vec<usize>, f32)> {
             .map(|(id, s)| {
                 let (first, last) = visible_rows(s.offset, s.viewport, s.est);
                 let last = last.min(s.count);
-                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset)
+                (*id, s.key.clone(), first, last, s.empty.range(first..last.max(first)).copied().collect(), s.offset, s.viewport, s.max)
             })
             .collect()
     })
@@ -415,7 +423,9 @@ pub fn note_submit(b: &Batch) {
 fn lists_json() -> Vec<Value> {
     current()
         .into_iter()
-        .map(|(id, key, first, last, empty, offset)| json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "empty": empty}))
+        .map(|(id, key, first, last, empty, offset, viewport, max)| {
+            json!({"list": id, "id": key, "first": first, "last": last, "offset": offset, "viewport": viewport, "max": max, "empty": empty})
+        })
         .collect()
 }
 
@@ -485,6 +495,10 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
                 "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
                 // How far its scroll views carry it: `rect` plus this is its place in the content.
                 "scrolled": e.scrolled,
+                // The part of `rect` its ancestors' clips leave visible (a multi-line field's
+                // box), and on the focused field its caret's line, both in window points.
+                "visible": e.visible,
+                "caret": e.caret,
                 "label": e.accessible_name.clone().or(e.label.clone()).or(e.text.clone()),
             }),
         );

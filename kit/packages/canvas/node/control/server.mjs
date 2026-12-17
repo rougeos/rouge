@@ -765,7 +765,7 @@ export function startControl({ vite, folders, css }) {
     if (!info?.loaded) return { ok: false, loading: true, entries: 0, files: info?.files?.length ?? 0, failed: [] };
     logEntryErrors();
     const failed = info.errors ?? [];
-    return { ok: failed.length === 0, loading: false, entries: info.items.length, files: info.files.length, failed };
+    return { ok: failed.length === 0, loading: false, entries: info.items.length, files: info.files.length, failed, assistive: info.assistive ?? false };
   }
 
   function status() {

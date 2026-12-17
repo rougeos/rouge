@@ -38,12 +38,15 @@ Status: draft. The pillars and refinements below are the owner's brief of 2026-1
 - **Dictation.** Built into the OS, with a model that runs on the machine (D146). The model is not chosen; the owner named two candidates (Q145). It may be downloaded at first use.
 - **Emoji.** A system-wide emoji picker that works in every text field (D147).
 - **Screenshots and screen capture.** A built-in tool with the flexibility of the one in macOS; a capture of a window includes its shadow, in a PNG (D161).
+- **Quick Look and Preview.** Equivalents of both: a selected file is shown at once, without opening an app, wherever files are shown; and a built-in viewer for images and PDFs (D168). What each covers is Q163.
+- **Shared storage (SMB).** Great SMB support built in, bulletproof, so that professionals can work directly on shared storage: editing video from a NAS is the example. What Linux offers today is not good enough (D169). How it works and what it is measured by is Q164.
 - **Autofill and passwords.** One-time sign-in codes from the messaging app are offered for autofill; an autofill API for third-party password managers; our own password manager (D148).
 - **Cloud services.** Services for apps to sync their data, in the manner of iCloud sync (D149), and a self-hosted server for people who want those services without going through us (D150).
 - **Terminal.** A built-in multiplexing terminal, in the manner of Rex, to be done with the developer experience and its sandboxes (D152). A story for Tailscale and similar networks is probably needed too, perhaps tied to a sandbox; not decided (Q151).
 - **Payments.** Payment services for apps, so that an app can charge without asking the user for payment details, as the App Store does, and without a 30% cut (D153).
 - **Languages.** Localization across many languages (D154).
 - **Continuous testing by agents.** In the longer-term plan: agents that stress-test the desktop environment all the time and open a bug report when something does not behave as expected (D163).
+- **The ChatGPT and Claude desktop apps.** Both must run on Rouge; where a vendor publishes no Flatpak, the project makes one (D164). Both vendors ship Linux desktop apps as `.deb` or `.rpm` packages and neither ships a Flatpak (checked 2026-12-17); how they are packaged is Q160. Proposed with it and not decided: a fallback for apps without system-level menus, where a declared menu maps each item to a keyboard shortcut that the OS sends on a click (Q161).
 - **Build.** The owner later chose a from-source base built with BuildStream, with no Containerfile. Pillar 2's "Dockerfile-style configuration" is read as: declarative, pinned build definitions in the repository, built in the cloud, producing an OCI image.
 
 ## Open questions and decisions

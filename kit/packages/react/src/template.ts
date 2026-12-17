@@ -188,16 +188,48 @@ function describe(el: any): string {
   return typeof t === "string" ? `<${t}>` : `<${t?.displayName ?? t?.name ?? "component"}>`;
 }
 
-function same(a: unknown, b: unknown) {
-  return JSON.stringify(a) === JSON.stringify(b);
+/** Equal as JSON is (a key whose value is undefined counts as absent), without writing either out:
+ *  a row's variants are compared field by field, many times per template (T075). */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i] ?? null, b[i] ?? null)) return false;
+    return true;
+  }
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  let n = 0;
+  for (const k in x) {
+    if (x[k] === undefined) continue;
+    n++;
+    if (!same(x[k], y[k])) return false;
+  }
+  for (const k in y) if (y[k] !== undefined) n--;
+  return n === 0;
 }
 
+// What the walk makes is never changed afterwards (a change makes a new node), so a part met
+// again is reused: the children a styled component passes through are the same elements for
+// every value of its variant, and are walked once instead of once per value, at every level.
 class Walker {
   handlers: ((...a: unknown[]) => unknown)[] = [];
-  constructor(private toWire: ToWire) {}
+  private walked = new Map<object, TNodeWire | null>();
+  private toWire: ToWire;
+  constructor(toWire: ToWire) {
+    this.toWire = toWire;
+  }
 
   node(el: unknown): TNodeWire | null {
     if (el == null || el === false || el === true) return null;
+    if (typeof el !== "object") return this.walk(el);
+    if (this.walked.has(el)) return this.walked.get(el)!;
+    const n = this.walk(el);
+    this.walked.set(el, n);
+    return n;
+  }
+
+  private walk(el: unknown): TNodeWire | null {
     if (Array.isArray(el)) {
       const xs = el.map((x) => this.node(x)).filter(Boolean) as TNodeWire[];
       if (xs.length !== 1) throw new TemplateError("a row is one element (wrap several in a <view>)");
@@ -209,8 +241,7 @@ class Walker {
     if (t === WHEN) {
       const n = this.node(e.props.el);
       if (!n) return null;
-      n.bind = { ...n.bind, shown: metaOf(e.props.cond)!.expr };
-      return n;
+      return { ...n, bind: { ...n.bind, shown: metaOf(e.props.cond)!.expr } };
     }
     if (t === ESCAPE) throw new TemplateError("escape() marks a whole row, not part of one");
     if (typeof t === "string") return this.host(t, e.props);
@@ -314,11 +345,12 @@ function merge(outs: (TNodeWire | null)[], keys: string[], by: Expr, name: strin
     // Present for some values only: shown when the value is one of those.
     const shownFor = keys.filter((_, i) => outs[i] !== null);
     const n = merge(outs.filter(Boolean), shownFor, by, name)!;
-    n.bind = { ...n.bind, shown: { case: by, cases: Object.fromEntries(shownFor.map((k) => [k, { lit: true }])), else: { lit: false } } };
-    return n;
+    return { ...n, bind: { ...n.bind, shown: { case: by, cases: Object.fromEntries(shownFor.map((k) => [k, { lit: true }])), else: { lit: false } } } };
   }
   const xs = outs as TNodeWire[];
   const first = xs[0]!;
+  // The same part for every value (walked once): nothing in it depends on the field.
+  if (xs.every((x) => x === first)) return first;
   if (!xs.every((x) => x.kind === first.kind && (x.children?.length ?? 0) === (first.children?.length ?? 0) && same(x.bind, first.bind) && same(x.on, first.on))) {
     throw new TemplateError(`${name}: its structure depends on a field; use when() or escape()`);
   }

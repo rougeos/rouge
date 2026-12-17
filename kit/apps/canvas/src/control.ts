@@ -3,7 +3,7 @@
 // this bridge, `globalThis.__kitCanvasApp`. Both the window the owner uses (Canvas.tsx) and the
 // headless agent stage (Agent.tsx) register it.
 import { useEffect, useRef } from "react";
-import { instantly, stats } from "@rouge-kit/react";
+import { instantly, native, stats } from "@rouge-kit/react";
 import { knobStore, setKnobs } from "@rouge-kit/canvas";
 import type { EntryFile, Loaded, Item } from "./entries.ts";
 import type { Settings } from "./state.ts";
@@ -54,6 +54,9 @@ export function useControl(b: Bridge) {
           knobs: { schema: k.schema, values: k.values },
           // The reconciler's counters: batches sent, their size, commit time.
           stats: { ...stats },
+          // An assistive client reads the window's accessibility tree, which the window then
+          // keeps up to date in every frame (`health`, docs/canvas-control.md).
+          assistive: (native.stats() as Record<string, unknown>).assistive === true,
         };
       },
       set(p: Patch) {
