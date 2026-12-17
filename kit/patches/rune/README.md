@@ -221,6 +221,10 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   in the behaviour suites).
 - **Who uses it**: `kit-backend-rune` turns it on for every app.
 - **In the pin since** 2026-12-16 (`a95c6675c`).
+- **Rows**: a second commit (`5ebad690c`, in the pin since 2026-12-16) covers lists: under this
+  setting a removed row whose exit has no effect and takes no time gives its space back in the
+  same frame, where the renderer held it for 0.15 s and then closed it on a spring, which slid the
+  rows after it. A row or list that asks for an exit keeps its closing motion.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scrolling: a viewport whose content fits can still bounce
