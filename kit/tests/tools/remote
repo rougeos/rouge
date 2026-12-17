@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""The framework's builds and checks on the remote build machine (kit/docs/remote.md), from a worktree.
+
+    kit/tests/tools/remote run BRANCH -- COMMAND...    runs COMMAND in kit/ of BRANCH (as pushed to
+                                                       origin), in the workflow's Fedora container on
+                                                       the machine; prints its output as it comes and
+                                                       exits with its status
+    kit/tests/tools/remote start BRANCH -- COMMAND...  the same, but returns at once with a run id
+    kit/tests/tools/remote suite BRANCH JOB            runs what the workflow's job JOB runs (unit,
+                                                       behaviour, pictures, conformance), after its
+                                                       build job; waits like `run`
+    kit/tests/tools/remote suite --start BRANCH JOB    the same, returning a run id
+    kit/tests/tools/remote status ID                   queued, running, passed, failed or lost
+    kit/tests/tools/remote wait ID                     waits for it to end, printing its output;
+                                                       exits with its status
+    kit/tests/tools/remote log ID                      its whole output so far
+    kit/tests/tools/remote list                        the newest runs
+    kit/tests/tools/remote stop ID                     stops a run
+
+A started run lives on the machine: it goes on when this computer sleeps or this command is killed,
+and its output and status stay readable (`wait`, `log`) for 14 days.
+
+The machine is named in the environment or in the gitignored build/remote.env (of this worktree or
+of the main checkout), never in tracked files:
+    KIT_REMOTE_HOST=<the remote tool's label for the machine>
+    KIT_REMOTE_ROOT=<the absolute path of the repository's checkout on it>
+    KIT_REMOTE_SESSION=<the remote tool's session to run in>
+
+Exit status: the run's own status for run, suite, wait; 2 for a usage or configuration error; 3 when
+the machine cannot be reached (use the workflow instead, kit/docs/ci.md); for status, 0 passed,
+1 failed or lost, 4 queued or running.
+"""
+import json, os, re, secrets, shlex, subprocess, sys, time
+
+ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+COMMON = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                        capture_output=True, text=True).stdout.strip()
+SUITES = ("unit", "behaviour", "pictures", "conformance")
+WAIT_CHUNK = 150          # seconds one remote call waits before handing back the output so far
+UNREACHABLE = 3
+END = re.compile(r"^KR-END (\d+) (\S+) (\S+)\s*$")
+
+# The machine's side: a bash script (bash 3.2: the machine is a Mac) sent whole with every call,
+# so the machine needs nothing installed or checked out beyond the repository's checkout. It keeps
+# everything under the checkout's gitignored build/: its own folder build/kit-remote/ (cargo's home,
+# npm's cache, locks, runs, scripts) and a worktree per branch, build/worktrees/kr-<branch>.
+DRIVER = r'''
+set -uo pipefail
+export PATH="$HOME/.orbstack/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+root=$1; shift
+cd "$root" || { echo "KR-ERROR no checkout at the configured path"; exit 2; }
+R=$root/build/kit-remote
+mkdir -p "$R/cargo" "$R/npm" "$R/locks" "$R/runs" "$R/bin"
+# Limits; build/kit-remote/limits.env on the machine overrides them.
+KR_SLOTS=3          # kit jobs at once; each has its own worktree and target folder
+KR_JOBS=6           # cargo's parallel jobs per kit job
+KR_MEM=12g          # memory one job's container may use
+KR_MIN_FREE_GB=15   # no run starts with less free disk
+KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
+[ -f "$R/limits.env" ] && . "$R/limits.env"
+# This script, kept on the machine for the image setup's lock (bash -c gives its own text).
+[ -n "${BASH_EXECUTION_STRING:-}" ] && printf '%s\n' "$BASH_EXECUTION_STRING" >"$R/bin/driver.sh.new.$$" \
+  && mv -f "$R/bin/driver.sh.new.$$" "$R/bin/driver.sh"
+
+put() { # put FILE: writes stdin to FILE through a new file, so a script being run keeps its copy
+  cat >"$1.new.$$" && chmod +x "$1.new.$$" && mv -f "$1.new.$$" "$1"
+}
+
+# Inside the container, as the user ci: takes a free slot (the one that last ran this branch if
+# it is free), makes /src that slot's worktree, checks out the run's commit (which gives changed
+# files new times, so cargo rebuilds what differs from the slot's last run), runs the command at
+# low priority, and writes the status.
+put "$R/bin/job.sh" <<'EOF'
+#!/bin/bash
+set -uo pipefail
+run=/kr/runs/$KR_ID
+exec >>"$run/log" 2>&1
+finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
+trap 'echo "kit-remote: stopped"; finish 143' TERM INT
+order=$( { grep -lx "$KR_BRANCH" /kr/locks/slot*.branch 2>/dev/null | sed 's/.*slot\([0-9]*\).branch/\1/'; seq 1 "$KR_SLOTS"; } | awk '!s[$0]++')
+got=
+while [ -z "$got" ]; do
+  for s in $order; do
+    exec 9>"/kr/locks/slot$s.lock"
+    if flock -n 9; then got=$s; break; fi
+    exec 9>&-
+  done
+  if [ -z "$got" ]; then
+    [ -f "$run/waiting" ] || { echo "kit-remote: waiting for a slot ($KR_SLOTS kit jobs at once)"; touch "$run/waiting"; }
+    sleep 5
+  fi
+done
+echo "$KR_BRANCH" >"/kr/locks/slot$got.branch"
+sudo rm -rf /src 2>/dev/null; sudo ln -sfn "/slots/$got" /src
+echo running >"$run/state"; date -u +%FT%TZ >"$run/started"
+git -C /src checkout -q --detach -f "$KR_SHA" && git -C /src clean -fdq || finish 125
+rm -rf /src/kit/target/target.kr-new
+size=$(du -sk /src/kit/target 2>/dev/null | cut -f1)
+if [ "${size:-0}" -gt $(( KR_TARGET_MAX_GB * 1024 * 1024 )) ]; then
+  echo "kit-remote: the target folder holds $(( size / 1024 / 1024 )) GB, over $KR_TARGET_MAX_GB: emptied (a cold build)"
+  rm -rf /src/kit/target
+fi
+echo "kit-remote: $KR_BRANCH at ${KR_SHA:0:10}, slot $got, $(nproc) CPUs, $CARGO_BUILD_JOBS cargo jobs"
+t=$(date +%s)
+cd /src/kit && nice -n 10 bash -lc "set -o pipefail; cd /src/kit; $KR_CMD" </dev/null
+code=$?
+echo "kit-remote: exit $code after $(( $(date +%s) - t )) s"
+finish "$code"
+EOF
+
+# RUSTC_WRAPPER in the container: one compile of the renderer's main crate at a time on this
+# machine (it has taken up to 14 GB); every other crate goes straight through.
+put "$R/bin/rustc-one-big" <<'EOF'
+#!/bin/sh
+big=0; prev=
+for a in "$@"; do
+  [ "$prev" = "--crate-name" ] && [ "$a" = "rune" ] && big=1
+  prev=$a
+done
+[ $big = 1 ] && exec flock /kr/locks/big.lock "$@"
+exec "$@"
+EOF
+
+state() { # state ID: prints "STATE CODE"
+  local d=$R/runs/$1
+  if [ -f "$d/exit" ]; then
+    local c; c=$(cat "$d/exit")
+    if [ "$c" = 0 ]; then echo "passed 0"; else echo "failed $c"; fi
+  elif docker ps -q --filter "name=^kr-$1\$" | grep -q .; then
+    if [ -f "$d/state" ]; then echo "running -"; else echo "queued -"; fi
+  else
+    echo "lost -"
+  fi
+}
+
+emit() { # emit ID FROM: the log's lines after line FROM, then the end line
+  local d=$R/runs/$1 n
+  n=$(wc -l <"$d/log" | tr -d ' ')
+  if [ "$n" -gt "$2" ]; then head -n "$n" "$d/log" | tail -n +"$(( $2 + 1 ))"; fi
+  echo "KR-END $n $(state "$1")"
+}
+
+check_id() { case "$1" in *[!0-9a-z-]*|'') echo "KR-ERROR bad run id"; exit 2 ;; esac; [ -d "$R/runs/$1" ] || { echo "KR-ERROR no run $1"; exit 2; }; }
+
+free_gb() { df -g "$root" | awk 'NR==2 {print $4}'; }
+
+slot() { echo "$root/build/worktrees/kit-remote-$1"; }
+
+build_image() { # build_image TAG: the workflow's container, set up once by its own script, kept as an image
+  local tag=$1 c=kr-setup-$$
+  docker image inspect "$tag" >/dev/null 2>&1 && return 0
+  echo "kit-remote: setting up the Fedora image $tag (about a minute)"
+  docker pull -q registry.fedoraproject.org/fedora:44 >/dev/null || return 1
+  docker run -d --name "$c" --shm-size=2g --cap-add SYS_NICE -v "$R/setup:/src:ro" -v "$R/cargo:/cargo" -w /src/kit registry.fedoraproject.org/fedora:44 sleep infinity >/dev/null || return 1
+  if docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$c" bash /src/kit/tests/ci/setup-fedora.sh --rust >"$R/setup.log" 2>&1 \
+     && docker exec "$c" dnf clean all -q && docker commit "$c" "$tag" >/dev/null; then
+    docker rm -f "$c" >/dev/null
+  else
+    docker rm -f "$c" >/dev/null; tail -20 "$R/setup.log"; return 1
+  fi
+  # Our older images go, and the base image they were made from.
+  docker images --format '{{.Repository}}:{{.Tag}}' kit-remote-env | grep -vx "$tag" | xargs -n1 docker image rm >/dev/null 2>&1
+  docker image rm registry.fedoraproject.org/fedora:44 >/dev/null 2>&1
+  return 0
+}
+
+cmd=$1; shift
+case "$cmd" in
+start)
+  id=$1 branch=$2 command=$3
+  case "$branch" in *[!A-Za-z0-9._/-]*|'') echo "KR-ERROR bad branch name"; exit 2 ;; esac
+  find "$R/runs" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null
+  f=$(free_gb)
+  [ "$f" -ge "$KR_MIN_FREE_GB" ] || { echo "KR-ERROR only $f GB free on the machine (a run needs $KR_MIN_FREE_GB): use the workflow"; exit 3; }
+  git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" || { echo "KR-ERROR cannot fetch $branch from origin"; exit 2; }
+  sha=$(git rev-parse "refs/remotes/origin/$branch")
+  mounts=()
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(slot "$s")
+    if [ ! -d "$w" ]; then git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }; fi
+    mounts+=(-v "$w:/slots/$s")
+  done
+  # A slot with no compiled renderer gets a copy-on-write clone of another slot's target folder
+  # (no disk is used until cargo rewrites a file; cargo rebuilds what is stale in it).
+  for s in $(seq 1 "$KR_SLOTS"); do
+    w=$(slot "$s"); [ -d "$w/kit/target/release" ] && continue
+    for o in $(seq 1 "$KR_SLOTS"); do
+      src=$(slot "$o")/kit/target
+      [ "$o" != "$s" ] && [ -d "$src/release" ] || continue
+      rm -rf "$w/kit/target.kr-new"
+      cp -cR "$src" "$w/kit/target.kr-new" 2>/dev/null && { [ -e "$w/kit/target" ] || mv "$w/kit/target.kr-new" "$w/kit/target"; }
+      rm -rf "$w/kit/target.kr-new"
+      echo "kit-remote: slot $s's target folder cloned from slot $o"
+      break
+    done
+  done
+  tag=kit-remote-env:$( { git show "$sha:kit/tests/ci/setup-fedora.sh"; git show "$sha:kit/rust-toolchain.toml"; id -u; } | shasum | cut -c1-12)
+  if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    # One image setup at a time (lockf(1) is the Mac's flock), with the run's own setup script
+    # and toolchain file.
+    rm -rf "$R/setup"; mkdir -p "$R/setup/kit/tests/ci"
+    git show "$sha:kit/tests/ci/setup-fedora.sh" >"$R/setup/kit/tests/ci/setup-fedora.sh"
+    git show "$sha:kit/rust-toolchain.toml" >"$R/setup/kit/rust-toolchain.toml"
+    lockf -k "$R/locks/image.lock" bash "$R/bin/driver.sh" "$root" image "$tag" || { echo "KR-ERROR the image setup failed"; exit 1; }
+  fi
+  d=$R/runs/$id; mkdir "$d" || exit 1
+  printf '%s\n' "$branch" >"$d/branch"; printf '%s\n' "$sha" >"$d/sha"; printf '%s\n' "$command" >"$d/command"
+  date -u +%FT%TZ >"$d/created"; : >"$d/log"
+  gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
+  docker run -d --rm --name "kr-$id" --label kit-remote=1 \
+    --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -u ci -w / \
+    "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
+    -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
+    -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
+    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
+    -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+    "$tag" bash /kr/bin/job.sh >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
+  echo "KR-STARTED $id ${sha:0:10}"
+  ;;
+image) build_image "$1" ;;
+wait)
+  id=$1 from=$2 max=$3; check_id "$id"; t=$(date +%s)
+  while [ ! -f "$R/runs/$id/exit" ] && [ $(( $(date +%s) - t )) -lt "$max" ]; do
+    docker ps -q --filter "name=^kr-$id\$" | grep -q . || break
+    sleep 3
+  done
+  emit "$id" "$from"
+  ;;
+log) check_id "$1"; emit "$1" 0 ;;
+status)
+  check_id "$1"; d=$R/runs/$1
+  echo "branch $(cat "$d/branch") at $(cut -c1-10 "$d/sha"), created $(cat "$d/created"), started $(cat "$d/started" 2>/dev/null || echo -), ended $(cat "$d/ended" 2>/dev/null || echo -)"
+  echo "command: $(cat "$d/command")"
+  echo "KR-END $(wc -l <"$d/log" | tr -d ' ') $(state "$1")"
+  ;;
+list)
+  for d in $(ls -1t "$R/runs" 2>/dev/null | head -n 20); do
+    printf '%-26s %-8s %-30s %s\n' "$d" "$(state "$d" | cut -d' ' -f1)" "$(cat "$R/runs/$d/branch")" "$(cut -c1-60 "$R/runs/$d/command")"
+  done
+  echo "free disk: $(free_gb) GB"
+  ;;
+stop) check_id "$1"; docker stop -t 20 "kr-$1" >/dev/null 2>&1; echo "KR-END 0 $(state "$1")" ;;
+*) echo "KR-ERROR unknown command $cmd"; exit 2 ;;
+esac
+'''
+
+
+def config():
+    env = {}
+    for base in dict.fromkeys([ROOT, os.path.dirname(COMMON) if COMMON else ""]):
+        f = os.path.join(base, "build", "remote.env") if base else ""
+        if f and os.path.isfile(f):
+            for line in open(f):
+                m = re.match(r"\s*(KIT_REMOTE_\w+)\s*=\s*(.*?)\s*$", line)
+                if m:
+                    env.setdefault(m.group(1), m.group(2).strip("'\""))
+    out = {k: os.environ.get(k) or env.get(k) for k in ("KIT_REMOTE_HOST", "KIT_REMOTE_ROOT", "KIT_REMOTE_SESSION")}
+    missing = [k for k, v in out.items() if not v]
+    if missing:
+        print("remote: not configured. Set " + ", ".join(missing) + " in the environment or in build/remote.env\n"
+              "(gitignored; in this worktree or the main checkout), for example:\n"
+              "  KIT_REMOTE_HOST=<the remote tool's label for the machine>\n"
+              "  KIT_REMOTE_ROOT=<the absolute path of the repository's checkout on it>\n"
+              "  KIT_REMOTE_SESSION=<the remote tool's session to run in>\n"
+              "See kit/docs/remote.md.", file=sys.stderr)
+        sys.exit(2)
+    return out
+
+
+def call(cfg, *args, tries=4):
+    """Runs the driver on the machine with ARGS; returns (output, exit status). Retries a call the
+    remote tool could not make; exits 3 when the machine stays unreachable."""
+    rex = ["rex", "-S", cfg["KIT_REMOTE_HOST"]]
+    for attempt in range(tries):
+        p = subprocess.run(rex + ["run", "-s", cfg["KIT_REMOTE_SESSION"], "--label", "kit-remote", "--keep-open",
+                                  "--focus=false", "--json", "--wait", "--", "bash", "-c",
+                                  DRIVER,
+                                  "kit-remote", cfg["KIT_REMOTE_ROOT"], *args],
+                           capture_output=True, text=True)
+        try:
+            made = json.loads(p.stdout[: p.stdout.rindex("}") + 1])
+            block, window = made["block_ids"][0], made.get("window_id")
+        except (ValueError, KeyError, IndexError):
+            time.sleep(5 * (attempt + 1))
+            continue
+        c = subprocess.run(rex + ["capture", "-s", cfg["KIT_REMOTE_SESSION"], "-b", block, "--trim", "--unwrap"],
+                           capture_output=True, text=True)
+        if window:
+            subprocess.run(rex + ["window", "close", "-s", cfg["KIT_REMOTE_SESSION"], window], capture_output=True)
+        if c.returncode == 0:
+            out = c.stdout
+            m = re.search(r"^KR-ERROR (.*)$", out, re.M)
+            if m:
+                sys.exit(f"remote: {m.group(1)}")
+            return out, p.returncode
+        time.sleep(5 * (attempt + 1))
+    print("remote: the machine cannot be reached. Use the workflow instead (kit/docs/ci.md); "
+          "a run already started goes on there and can be read later.", file=sys.stderr)
+    sys.exit(UNREACHABLE)
+
+
+def split_end(out):
+    """The output before the end line, and (lines, state, code) from it."""
+    lines = out.rstrip("\n").split("\n")
+    for i in range(len(lines) - 1, -1, -1):
+        m = END.match(lines[i])
+        if m:
+            return "\n".join(lines[:i]), (int(m.group(1)), m.group(2), m.group(3))
+    sys.exit("remote: unexpected answer from the machine:\n" + out[-2000:])
+
+
+def follow(cfg, rid):
+    """Prints a run's output as it comes, until it ends; returns its exit status."""
+    seen = 0
+    while True:
+        out, _ = call(cfg, "wait", rid, str(seen), str(WAIT_CHUNK))
+        text, (n, st, code) = split_end(out)
+        if text:
+            print(text, flush=True)
+        seen = n
+        if st in ("passed", "failed"):
+            print(f"remote: run {rid} {st}" + (f" (exit {code})" if st == "failed" else ""), file=sys.stderr)
+            return int(code)
+        if st == "lost":
+            print(f"remote: run {rid} is lost (its container ended without a status)", file=sys.stderr)
+            return 1
+
+
+def start(cfg, branch, command):
+    rid = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + secrets.token_hex(2)
+    out, _ = call(cfg, "start", rid, branch, command)
+    for line in out.splitlines():
+        if line.startswith("kit-remote:"):
+            print(line, file=sys.stderr)
+    m = re.search(r"^KR-STARTED (\S+) (\S+)", out, re.M)
+    if not m:
+        sys.exit("remote: the run did not start:\n" + out[-2000:])
+    print(f"remote: run {rid} started for {branch} at {m.group(2)}", file=sys.stderr)
+    return rid
+
+
+def suite_command(job):
+    # The workflow's build job, then the test job, as kit/tests/ci/suite.sh runs them; inside the
+    # one container (KIT_IN_BOX), with the logs in the worktree's build/ci-logs.
+    return ("[ -n \"$(grep -s KIT_IN_BOX tests/ci/box.sh)\" ] || { echo 'FAIL this branch predates remote suites: "
+            "merge main into it'; exit 2; }; rm -rf /src/build/ci-logs; "
+            f"bash tests/ci/suite.sh build && bash tests/ci/suite.sh {job}; code=$?; "
+            "echo; echo '== stages (name, exit, seconds)'; cat /src/build/ci-logs/stages.tsv; exit $code")
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__); return 0
+    cmd, rest = a[0], a[1:]
+    if cmd in ("run", "start"):
+        if len(rest) < 3 or rest[1] != "--":
+            print(f"usage: remote {cmd} BRANCH -- COMMAND...", file=sys.stderr); return 2
+        command = " ".join(rest[2:]) if len(rest) > 3 else rest[2]
+        cfg = config()
+        rid = start(cfg, rest[0], command)
+        if cmd == "start":
+            print(rid); return 0
+        return follow(cfg, rid)
+    if cmd == "suite":
+        detach = bool(rest) and rest[0] == "--start"
+        rest = rest[1:] if detach else rest
+        if len(rest) != 2 or rest[1] not in SUITES:
+            print("usage: remote suite [--start] BRANCH " + "|".join(SUITES), file=sys.stderr); return 2
+        cfg = config()
+        rid = start(cfg, rest[0], suite_command(rest[1]))
+        if detach:
+            print(rid); return 0
+        return follow(cfg, rid)
+    if cmd in ("status", "wait", "log", "stop") and len(rest) == 1:
+        cfg = config()
+        rid = rest[0]
+        if cmd == "wait":
+            return follow(cfg, rid)
+        out, _ = call(cfg, cmd, rid)
+        text, (n, st, code) = split_end(out)
+        if text:
+            print(text)
+        if cmd == "log":
+            print(f"remote: run {rid} {st}" + (f" (exit {code})" if code not in ("-", "0") else ""), file=sys.stderr)
+            return 0
+        print(f"{st}" + (f" (exit {code})" if code not in ("-", "0") else ""))
+        return {"passed": 0, "failed": 1, "lost": 1}.get(st, 4)
+    if cmd == "list" and not rest:
+        out, _ = call(config(), "list")
+        print(out.rstrip()); return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
