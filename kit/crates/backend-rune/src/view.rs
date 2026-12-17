@@ -641,6 +641,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     h.built.set(0);
     let (width, height) = cx.window_size();
     let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
+    // Read here, so the view runs again when it changes (rare: a client connects or leaves).
+    crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
