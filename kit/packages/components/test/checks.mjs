@@ -454,6 +454,9 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
   console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
+  // One line per failure that starts with FAIL, as the other suites print, so that summaries
+  // (tests/ci/summary.py, tools/ci status) show them: checks.<entry>: what failed.
+  for (const f of failures) console.log(`FAIL checks.${f.split(/[ :]/)[0]}: ${f}`);
   // Not process.exit(): the script leaves no handle open (process.getActiveResourcesInfo() is
   // empty here), so it ends by itself, through Node's orderly teardown. process.exit() tears
   // down abruptly while V8's worker threads still run, and on the loaded build machine it hung
