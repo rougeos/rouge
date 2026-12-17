@@ -32,7 +32,8 @@ branch when its run is green.
 
 ## What the jobs run
 
-Eight jobs per architecture, all but one in a Fedora 44 container (`registry.fedoraproject.org/fedora:44`)
+Sixteen jobs per run: on each architecture the build and six test jobs, on arm64 the behaviour
+check, and one macOS job (below). All but those two run in a Fedora 44 container (`registry.fedoraproject.org/fedora:44`)
 set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway 1.11, the software GL
 and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node 26.15.0, the Rust
 toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
@@ -42,9 +43,10 @@ toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
 | build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh`, `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; hands the three files to the other jobs |
 | unit | `npm ci`, fonts, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros`, `npm test`, Cargo.lock unchanged |
 | behaviour-1, -2, -3 | the behaviour checks in three shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
-| behaviour | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
+| behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | pictures | in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh` and `apps/canvas/test/switches.sh`; the snapshot folders are uploaded as `kit-pictures-<arch>` |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
+| macos (arm64) | on a hosted macOS runner, from the start of the run: `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 
 The six test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
@@ -94,6 +96,31 @@ with the container's setup; the guard 5 s.
 Splitting further does not shorten a run today: the conformance job (9m16s to 10m16s) is the
 longest one. The run is bounded by the build plus conformance.
 
+## The macOS job
+
+Agents may not build on the owner's Mac, so before this job a change to the macOS branches of
+the backend was first compiled when the coordinator rebuilt the owner's canvas. The job builds
+the native module for macOS on a GitHub-hosted runner (`macos-15`, Apple Silicon: 3 CPUs, 7 GB,
+Xcode 16.4) the way `apps/canvas/dev/build-mac` builds it on a Mac: `crates/node-host/build-addon.sh`,
+a release build with the default features, against the pinned renderer, with the toolchain of
+`kit/rust-toolchain.toml`. It fails the run when the module does not compile or link, and then
+prints the compiler's `error` lines as FAIL lines (`ci status` shows them); otherwise it prints
+one PASS line with the time and the kind of file made (a Mach-O arm64 library).
+
+What it covers: everything of ours that is compiled for macOS into the native module (the
+`#[cfg(target_os = "macos")]` code of the backend and the node host, and the renderer's macOS
+code at the pin), and the link against the system frameworks. What it does not: nothing is run
+or drawn there, no window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
+workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
+it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
+(`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+It needs no other job, so it runs beside the Linux builds and does not delay them. Measured on
+2026-12-17: 9m17s cold (the build 8m24s, the renderer's main crate included; packing the
+renderer 10 s, its upload 21 s) and 3m27s warm (the renderer's download 12 s and unpacking 9 s,
+the toolchain 9 s, our three crates 2m43s), while a run's last arm64 Linux job ends about 14
+minutes after the push. Hosted macOS minutes are not billed for a public repository.
+
 ## The renderer's compile on a 16 GB runner
 
 Measured on 2026-12-17 (runs on branch `kit/t060-ci`), the renderer's compile fits a standard
@@ -129,11 +156,14 @@ time under the example's features; the same happens locally.
   uses the newest one from `main` or from its own branch, and makes a new one only when none
   exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
+  commit>-rust<toolchain>` (737 MB).
 - Nothing goes in the repository's Actions cache: the OS builds need all of it.
 
 ## What stays local
 
-- Anything that needs macOS: the canvas natively, the macOS test VM, the Metal shaders.
+- Anything that runs on macOS: the canvas natively, the macOS test VM, the Metal shaders. Only
+  the native module's compile for macOS is in CI (the macOS job).
 - The agents' own edit, build and test loop (until the dedicated build machine comes).
 - Benchmarks (`kit/tests/bench`): a shared 4-vCPU runner is no place to measure speed.
 
