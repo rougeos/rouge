@@ -32,7 +32,7 @@ def tool(folder, *args):
 
 
 def open_app(folder, n):
-    a = App(bundle=BUNDLE, size="1000x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC"})
+    a = App(bundle=BUNDLE, size="1000x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL)})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -354,6 +354,67 @@ def watch_checks(folder):
         a.stop()
 
 
+def choice_checks(folder):
+    """The owner answers a choice from the details: tools/task answer writes it; nothing is drawn
+    ahead of the file (every frame shows the form with the row waiting, or the answer with the
+    row queued, never one with the other)."""
+    a = open_app(folder, 3)
+    f = file_of(folder, "T010")
+    row = f"tasks-list-{f}"
+    C = "tasks-details-choice"
+    try:
+        click(a, row)
+        opts = [n.get("label") for n in walk(node(a, f"{C}-options")) if n.get("role") == "radio"]
+        send = node(a, f"{C}-send")
+        check("choice.form", opts == ["13 pt, as the canvas has it today (Recommended)", "14 pt, closer to current macOS"]
+              and "disabled" in (send.get("states") or []), [opts, send.get("states")])
+        # The Choice and Answer sections are drawn as the form only, not again as Markdown.
+        texts = [n.get("label") or "" for n in walk(a.tree())]
+        check("choice.not-as-markdown", not any(t.startswith("Lean:") for t in texts) and texts.count("Choice") == 0, [t for t in texts if "Lean" in t or t == "Choice"])
+
+        def answer(clicks, name, want_option, first):
+            for c in clicks:
+                click(a, c)
+            ids = [row, f"{C}-send", f"{C}-when", "tasks-list-group:waiting", "tasks-list-group:queued", "tasks-details-blocked"]
+            before = len(open(os.path.join(folder, f)).read())
+            with Sampler(a, ids) as s:
+                click(a, f"{C}-send")
+                time.sleep(1.2)
+            samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+            bad = []
+            seen = False
+            for d in samples:
+                g = group_at(d, row)
+                answered = bool(d.get(f"{C}-when"))
+                if answered == bool(d.get(f"{C}-send")):
+                    bad.append(f"form and answer: {answered}")
+                elif seen and not answered:
+                    bad.append("the form came back")
+                elif first and (answered != (g == "queued") or answered == bool(d.get("tasks-details-blocked"))):
+                    bad.append(f"half: answered {answered}, group {g}, blocked {bool(d.get('tasks-details-blocked'))}")
+                seen = seen or answered
+            text = open(os.path.join(folder, f)).read()
+            last = re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[-1].split("## Log")[0], re.M)
+            check(f"choice.{name}", not bad and len(text) > before and last and last[-1].startswith(want_option) and "\nowner: orchestrator\n" in text.split("\n---", 1)[0]
+                  and "\nblocked:" not in text.split("\n---", 1)[0], {"frames": s.frames(), "samples": len(samples), "bad": bad[:4], "answers": last})
+
+        answer([f"{C}-options-1"], "answer-option", "option 1: 13 pt", True)
+        hs = dict(headers(a))
+        chosen = [n.get("label") for n in walk(node(a, f"{C}-options")) if (n.get("label") or "").startswith("Chosen")]
+        check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and hs.get("waiting") == "Waiting on You, 1 task"
+              and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "orchestrator", [chosen, hs.get("waiting")])
+        check_headers(a, folder, "after-answer")
+        # Change Answer: the form again, a written answer this time; the history stays.
+        click(a, f"{C}-change")
+        click(a, f"{C}-text")
+        typed("Fourteen after all")
+        answer([], "answer-written", "wrote: Fourteen after all", False)
+        w = node(a, f"{C}-written").get("label")
+        check("choice.written-shown", w == "You wrote: Fourteen after all", w)
+    finally:
+        a.stop()
+
+
 def empty_checks(folder):
     a = open_app(folder, 2)
     try:
@@ -378,6 +439,9 @@ def main():
         # No broken file here, so a frame that draws one is the watch's doing.
         os.unlink(os.path.join(b, "T015-notes-from-the-review.md"))
         watch_checks(b)
+        d = os.path.join(work, "choice")
+        shutil.copytree(FIXTURE, d)
+        choice_checks(d)
         c = os.path.join(work, "empty")
         os.makedirs(c)
         empty_checks(c)

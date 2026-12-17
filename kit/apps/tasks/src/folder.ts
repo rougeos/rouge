@@ -5,7 +5,7 @@
 // after before it is shown as broken: an editor may write a file in more than one step, and a
 // half-written file must never show as broken for a frame. No JSX: runs under plain Node.
 import { readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isTaskFileName, parseTask } from "./parse.ts";
@@ -32,6 +32,34 @@ export function defaultFolder(cwd = process.cwd()): string {
     if (first) return join(first.slice("worktree ".length), "tasks");
   } catch {}
   return resolve(cwd, "tasks");
+}
+
+/** tools/task: `TASK_TOOL`, else the one in the main checkout of the repository the app runs from. */
+export function taskTool(cwd = process.cwd()): string {
+  if (process.env.TASK_TOOL) return resolve(process.env.TASK_TOOL);
+  try {
+    const out = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const first = out.split("\n").find((l) => l.startsWith("worktree "));
+    if (first) return join(first.slice("worktree ".length), "tools", "task");
+  } catch {}
+  return resolve(cwd, "tools", "task");
+}
+
+/** Writes the owner's answer through tools/task answer, in the background (the window does not
+ *  wait); the change shows when the watch reads the file. Rejects with the tool's one-line error. */
+export function answerWith(dir: string, tool = taskTool()) {
+  return (tid: string, answer: { option?: number; text?: string }): Promise<void> => {
+    const args = [tool, "--dir", dir, "answer", tid];
+    if (answer.option != null) args.push("--option", String(answer.option));
+    if (answer.text != null) args.push("--text", answer.text);
+    return new Promise((done, fail) => {
+      execFile("python3", args, { timeout: 20_000 }, (err, _out, errText) => {
+        if (!err) return done();
+        const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
+        fail(new Error(line || err.message));
+      });
+    });
+  };
 }
 
 function read(dir: string, file: string): string | null {

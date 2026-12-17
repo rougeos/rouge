@@ -1,6 +1,7 @@
 // The Tasks app (specs/14-task-board.md): the tasks of a folder in a list grouped by status, and
-// the selected task's details beside it. It only reads: tasks are changed by agents through
-// tools/task, or in an editor, and the window follows the folder (folder.ts) through live queries
+// the selected task's details beside it. Tasks are changed by agents through tools/task, or in an
+// editor; the one change made from the window is the owner's answer to a choice, written by
+// tools/task too (Choice.tsx). The window follows the folder (folder.ts) through live queries
 // on the in-memory database (store.ts), so a change to a file is one pass of the interface: its
 // row moves and the details redraw in the same frame.
 //
@@ -11,6 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame } from "@rouge-kit/components";
 import { useMemo, useRef, useState } from "react";
 import { Details } from "./Details.tsx";
+import type { Answerer } from "./Choice.tsx";
 import { containsPattern } from "./format.ts";
 import { LIST_SQL, listParams, type Filter, type ListRow } from "./store.ts";
 import { strings } from "./strings.ts";
@@ -26,6 +28,8 @@ export interface TasksProps {
   start?: string | null;
   initialSearch?: string;
   initialFilter?: Filter;
+  /** Writes the owner's answer to a choice (tools/task answer); none: the form cannot send. */
+  onAnswer?: Answerer;
   testID?: string;
 }
 
@@ -108,7 +112,7 @@ export function TasksView(props: TasksProps) {
   );
 }
 
-function TasksBody({ s, empty, folder, now, offset, testID }: { s: ReturnType<typeof useTasks>; empty: boolean; folder: string; now: Date; offset: number; testID: string }) {
+function TasksBody({ s, empty, folder, now, offset, onAnswer, testID }: { s: ReturnType<typeof useTasks>; empty: boolean; folder: string; now: Date; offset: number; onAnswer?: Answerer; testID: string }) {
   return (
     <Body role="none">
       <SidePane role="none">
@@ -132,7 +136,7 @@ function TasksBody({ s, empty, folder, now, offset, testID }: { s: ReturnType<ty
           <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
         ) : (
           <scroll key={s.shown} className="grow min-h-0 w-full" testID={`${testID}-details-scroll`}>
-            <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} testID={`${testID}-details`} />
+            <Details folder={folder} file={s.shown} now={now} offset={offset} onSelect={s.select} onAnswer={onAnswer} testID={`${testID}-details`} />
           </scroll>
         )}
       </Main>
@@ -147,7 +151,7 @@ export function TasksWindow({ width = 1000, height = 640, active = true, ...prop
   return (
     <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID}
       toolbar={toolbarOf(s.total, s.filter, s.setFilter, s.search, s.setSearch, testID)}>
-      <TasksBody s={s} empty={s.total === 0} folder={props.folder} now={props.now} offset={props.offset ?? 0} testID={testID} />
+      <TasksBody s={s} empty={s.total === 0} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} testID={testID} />
     </WindowFrame>
   );
 }

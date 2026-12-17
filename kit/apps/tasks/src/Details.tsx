@@ -6,7 +6,9 @@ import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
 import { circle, circleCheck, circleDot, circlePause, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLiveQuery } from "@rouge-kit/live-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { Choice, type Answerer } from "./Choice.tsx";
+import { splitChoice } from "./choice.ts";
 import { dateSeconds } from "./parse.ts";
 import { fullDate, fullTime, logTime } from "./format.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -42,16 +44,19 @@ export interface DetailsProps {
   now: Date;
   offset: number;
   onSelect: (file: string) => void;
+  onAnswer?: Answerer;
   testID: string;
 }
 
-export function Details({ folder, file, now, offset, onSelect, testID }: DetailsProps) {
+export function Details({ folder, file, now, offset, onSelect, onAnswer, testID }: DetailsProps) {
   // Its own identity space for rows ("task-detail"), so the list's rows keep theirs (live-query
   // keeps a row's object by the first table named and its id).
   const t = useLiveQuery<DetailRow>(DETAIL_SQL, [folder, file], ["task-detail", "tasks"])[0];
   const parent = useLiveQuery<{ id: number; file: string; title: string }>(BY_ID_SQL, [folder, t?.parent ?? ""], ["task-parent", "tasks"])[0];
   // Log lines show their time in the reader's zone, as the rows do (the file keeps its UTC stamp).
   const time = useCallback((at: number) => logTime(at, now, offset), [now, offset]);
+  // A choice for the owner is drawn as a form, not as Markdown (Choice.tsx).
+  const split = useMemo(() => splitChoice(t?.body ?? ""), [t?.body]);
   if (!t) return null;
 
   if (t.error != null) {
@@ -89,6 +94,10 @@ export function Details({ folder, file, now, offset, onSelect, testID }: Details
           <NoticeText>{`${strings.blocked}: ${t.blocked}`}</NoticeText>
         </Notice>
       ) : null}
+      {split.choice ? (
+        <Choice choice={split.choice} tid={t.tid ?? ""} raw={t.body ?? ""} done={t.status === "done"} now={now} offset={offset}
+          onAnswer={onAnswer} testID={`${testID}-choice`} />
+      ) : null}
       <Fields role="none">
         <Field role="none"><Label>{strings.owner}</Label><Value testID={`${testID}-owner`}>{t.owner ?? ""}</Value></Field>
         <Field role="none"><Label>{strings.area}</Label><Value>{t.area ?? ""}</Value></Field>
@@ -106,7 +115,7 @@ export function Details({ folder, file, now, offset, onSelect, testID }: Details
         ) : null}
       </Fields>
       <Separator role="none" />
-      <Markdown source={t.body ?? ""} logTime={time} testID={`${testID}-body`} />
+      <Markdown source={split.body} logTime={time} testID={`${testID}-body`} />
     </Pane>
   );
 }
