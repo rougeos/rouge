@@ -10,7 +10,9 @@
                                                        behaviour, pictures, conformance), after its
                                                        build job; waits like `run`
     kit/tests/tools/remote suite --start BRANCH JOB    the same, returning a run id
-    kit/tests/tools/remote status ID                   queued, running, passed, failed or lost
+    kit/tests/tools/remote status ID                   queued, running, passed, failed, lost (its
+                                                       container ended with no status) or unknown
+                                                       (the machine's docker does not answer)
     kit/tests/tools/remote wait ID                     waits for it to end, printing its output;
                                                        exits with its status
     kit/tests/tools/remote log ID                      its whole output so far
@@ -115,7 +117,7 @@ echo "kit-remote: $KR_BRANCH at ${KR_SHA:0:10}, slot $got, $(nproc) CPUs, $CARGO
 t=$(date +%s)
 cd /src/kit && nice -n 10 bash -lc "set -o pipefail; cd /src/kit; $KR_CMD" </dev/null
 code=$?
-echo "kit-remote: exit $code after $(( $(date +%s) - t )) s"
+echo "kit-remote: exit $code after $(( $(date +%s) - t )) s; the container's memory peaked at $(( $(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo 0) / 1048576 )) MB"
 finish "$code"
 EOF
 
@@ -137,10 +139,15 @@ state() { # state ID: prints "STATE CODE"
   if [ -f "$d/exit" ]; then
     local c; c=$(cat "$d/exit")
     if [ "$c" = 0 ]; then echo "passed 0"; else echo "failed $c"; fi
-  elif docker ps -q --filter "name=^kr-$1\$" | grep -q .; then
-    if [ -f "$d/state" ]; then echo "running -"; else echo "queued -"; fi
   else
-    echo "lost -"
+    local up
+    if ! up=$(docker ps -q --filter "name=^kr-$1\$" 2>/dev/null); then
+      echo "unknown -"   # docker itself does not answer (its VM restarting): ask again later
+    elif [ -n "$up" ]; then
+      if [ -f "$d/state" ]; then echo "running -"; else echo "queued -"; fi
+    else
+      echo "lost -"      # the container is gone and left no status (killed, or its VM restarted)
+    fi
   fi
 }
 
@@ -233,7 +240,7 @@ image) build_image "$1" ;;
 wait)
   id=$1 from=$2 max=$3; check_id "$id"; t=$(date +%s)
   while [ ! -f "$R/runs/$id/exit" ] && [ $(( $(date +%s) - t )) -lt "$max" ]; do
-    docker ps -q --filter "name=^kr-$id\$" | grep -q . || break
+    case "$(state "$id")" in lost*) break ;; esac
     sleep 3
   done
   emit "$id" "$from"
@@ -397,7 +404,7 @@ def main():
             print(f"remote: run {rid} {st}" + (f" (exit {code})" if code not in ("-", "0") else ""), file=sys.stderr)
             return 0
         print(f"{st}" + (f" (exit {code})" if code not in ("-", "0") else ""))
-        return {"passed": 0, "failed": 1, "lost": 1}.get(st, 4)
+        return {"passed": 0, "failed": 1, "lost": 1}.get(st, 4)  # queued, running, unknown: 4
     if cmd == "list" and not rest:
         out, _ = call(config(), "list")
         print(out.rstrip()); return 0
