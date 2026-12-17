@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T00:59Z
+updated: 2026-12-17T01:05Z
 parent: T010
 ---
 
@@ -23,3 +23,4 @@ The tool's half of the owner's vision (D78, spec 14 "Areas, coordinators and the
 ## Log
 
 - 2026-12-17T00:59Z started
+- 2026-12-17T01:05Z commit fda27a9: areas.md, assign, waiting field, ask/answer for choices and open questions, watch --area, list --waiting, done --by coordinator; 19 tool tests pass on macOS and the VM; the real board validates

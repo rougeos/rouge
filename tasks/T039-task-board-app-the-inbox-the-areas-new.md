@@ -1,11 +1,11 @@
 ---
 id: T039
 title: Task board app: the inbox, the areas, New Task
-status: queued
+status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T00:58Z
+updated: 2026-12-17T01:05Z
 parent: T010
 ---
 
@@ -20,3 +20,7 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - [ ] An open question (no options) is answered in writing from the inbox.
 - [ ] Checks on drawn frames for each; canvas entries.
 - [ ] Checked by the coordinator, opened on the owner's Mac, and on main.
+
+## Log
+
+- 2026-12-17T01:05Z started
