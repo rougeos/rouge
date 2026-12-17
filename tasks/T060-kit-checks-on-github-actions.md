@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T02:27Z
+updated: 2026-12-17T02:32Z
 ---
 
 ## Goal
@@ -24,3 +24,5 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 
 - 2026-12-17T02:25Z started
 - 2026-12-17T02:27Z Constraint from the OS coordinator (shared Actions cache, 10 GB, OS holds 8.9 GiB): no target/ or sccache in actions/cache; kit- prefix, a few hundred MB at most, saved from main only; carry the compiled renderer as artifacts (within a run, and across runs keyed by pin, toolchain, arch); about five jobs per architecture; check gh cache list before and after.
+- 2026-12-17T02:29Z Read the suites and the coordinator machine's setup (Fedora 44 container, Node 26.15.0, sway 1.11). The DaVinci Resolve Flatpak repository is not visible: the flatsoftware org shows 0 public repositories to gh; using os/tools/ci-prepare's approach (credited to ublue-os) instead. Plan: Fedora 44 container on the runner; build job carries the addon, vinput and scroll_trace to four parallel test jobs as an artifact; the compiled renderer (target/release and cargo's sources) carried across runs as an artifact keyed by pin, toolchain and arch.
+- 2026-12-17T02:32Z Pushed kit/t060-ci (eb27694): first run 49960092360 started; only the kit workflow started (no OS workflow).

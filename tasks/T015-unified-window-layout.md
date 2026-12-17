@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:31Z
+updated: 2026-12-17T02:27Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 
 - 2026-12-17T01:21Z assigned: motion agent
 - 2026-12-17T01:31Z started
+- 2026-12-17T02:27Z Waited about 4 minutes for a slot on the shared lock (a 1 s check script, scale 2).
