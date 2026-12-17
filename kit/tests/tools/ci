@@ -16,6 +16,7 @@ WORKFLOW = "kit.yml"
 POLL = 30
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 LINE = re.compile(r"^(?:\S+Z )?(FAIL\b.*)$")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 def gh(*args, check=True):
@@ -48,9 +49,11 @@ def state(run):
 
 def fail_lines(job_id):
     """The FAIL lines of a job's log (the suites print one line per check)."""
-    log = gh("api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
+    # Without --allow-escape-sequences gh refuses a log with colour codes in it (cargo's, for
+    # one) and prints nothing, so no FAIL line was shown; the codes are taken out here.
+    log = gh("api", "--allow-escape-sequences", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", check=False)
     out = []
-    for line in log.splitlines():
+    for line in ANSI.sub("", log).splitlines():
         m = LINE.match(line)
         if m and not m.group(1).startswith("FAIL lines"):
             out.append(m.group(1))
