@@ -1,0 +1,20 @@
+---
+id: T048
+title: Text caret: the accent color, and the height macOS draws
+status: queued
+owner: scrolling agent
+area: kit
+created: 2026-12-17
+updated: 2026-12-17T01:48Z
+parent: T030
+---
+
+## Goal
+
+The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Let's match macos for the behavior, and let's also match macOS for height. Or caret might be a little too tall right now." Today the caret is the text color over the whole line box (--caret-extent: 1). Measure again on the macOS test VM what height and vertical position AppKit gives the caret for the same font and size as each of our field sizes (against the text's ascent and descent, not a line box), and match it; the caret's ink becomes the accent. Whether it fades in on focus is asked again on T030; build nothing for that until it is answered.
+
+## Done when
+
+- [ ] Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
+- [ ] Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
+- [ ] Checked by the coordinator and on main.
