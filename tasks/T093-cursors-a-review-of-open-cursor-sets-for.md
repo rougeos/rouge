@@ -6,7 +6,6 @@ owner: cursors agent
 area: kit
 created: 2026-12-17
 updated: 2026-12-17T23:14Z
-waiting: the owner
 ---
 
 ## Goal
@@ -21,6 +20,10 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 2. Phinger 2.2: the only set with all 36 kinds, actively released, SVG; modern and flat; CC-BY-SA-4.0
 3. Breeze, Bibata or Hackneyed: say which (GPL-2.0, GPL-3.0, MIT)
 4. None of these: comments first, or draw our own later
+
+## Answer
+
+- 2026-12-17T23:14Z wrote: Recorded by the coordinator from the owner's words in conversation, not picked in the app: "Not a fan of the open [cursor] sets so far. They all look quite outdated compared to the Apple one. Could we draw a new one in svg that we would then render? Maybe inspired by the more rounded nature of Apple's, and with the accent color for the spinners." "Unless you found others to add to the compare?" None of the six is taken; more sets are added to the page and a draft of our own is drawn (T101).
 
 ## Done when
 
@@ -45,3 +48,4 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 - 2026-12-17T23:14Z started
 - 2026-12-17T23:14Z Second round: adding the remaining current-looking surveyed sets to the page (branch kit/t101).
 - 2026-12-17T23:14Z unblocked
+- 2026-12-17T23:14Z answered: Recorded by the coordinator from the owner's words in conversation, not picked in the app: "Not a fan of the open [cursor] sets so far. They all look quite outdated compared to the Apple one. Could we draw a new one in svg that we would then render? Maybe inspired by the more rounded nature of Apple's, and with the accent color for the spinners." "Unless you found others to add to the compare?" None of the six is taken; more sets are added to the page and a draft of our own is drawn (T101).
