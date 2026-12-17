@@ -26,7 +26,7 @@ try {
   await c.open("Materials/Blur test/Blur test: scroller, popup, clip, fractions, nesting");
   await c.stage({ appearance: "light", scale: 1 });
   const means = [];
-  for (const y of [0, 20, 40, 300, 600, -1, 0]) {
+  for (const y of [0, 20, 40, 120, 300, -1, 0]) {
     await c.knobs({ scroll: y });
     const live = await c.shot("#case-scroll", { pad: 0, out: join(out, `live-${y}.png`) });
     await c.stage({ appearance: "dark" });
@@ -44,7 +44,7 @@ try {
     check(`blur-scroll.${y}`, a.w === b.w && a.h === b.h && worst <= 2,
       `scrolled to ${y < 0 ? "the end" : `${y} pt`}: the bar as drawn in the frame of the scroll against a frame drawn whole, largest difference ${worst}/255; the bar's mean rgb(${mean})`);
   }
-  check("blur-scroll.changes", new Set(means).size >= 5, `the bar's mean colour at each place: ${means.join(" | ")}`);
+  check("blur-scroll.changes", new Set(means).size >= 6, `the bar's mean colour at each place: ${means.join(" | ")}`);
 } finally {
   const rec = c.record ?? null;
   c.close();
