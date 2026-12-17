@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T08:18Z
+updated: 2026-12-17T08:29Z
 ---
 
 ## Goal
@@ -15,7 +15,7 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 ## Done when
 
 - [x] The cause, reproduced.
-- [ ] lists.py passes 5 runs in a row on main, alone and with a compile running beside it.
+- [x] lists.py passes 5 runs in a row on main, alone and with a compile running beside it.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -32,3 +32,5 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - 2026-12-17T07:46Z Renderer fix: commit 4a46dd486 on the fork's patched head 8816a847e (renderer branch t071-blur), builds against kit (type-check only). Blur keeps the pointer's resting place apart from its position (PointerState::blurred_at); the host's wheel, pinch, rotation and magnify paths use it; refocus puts it back; a real move or leave clears it. Presses, drags and the key-held press are still cancelled, and hover still goes. blur.py with the fix: 4 of 4 pass; on the current pin the two scroll checks fail. Checks on kit branch t071-blur-checks (3a2d7b8), waiting for the pin.
 - 2026-12-17T08:11Z coordinator: the session fix is on main (its own run 50003192573: all ten jobs pass on both architectures, behaviour included). The renderer fix is on the fork as e9b387047; it and the blur checks land with the next pin move (branch kit/land17 and its follow-up).
 - 2026-12-17T08:18Z coordinator: combined run 50003851623 (pin e9b387047 + blur checks + T016 + T017): behaviour green on arm64 and x86_64, 438 components checks each, the four blur checks pass on both; pictures red only for T016 and T017's own failures. The pin move and the blur checks go through their own run on kit/land18 and land first.
+- 2026-12-17T08:29Z lists.py (with the temporary pointer move) on main's tree, build machine: 5 runs in a row alone, 0 failures each; 5 runs in a row beside a compile looping from scratch (118 builds), 0 failures each. kit/t071 run 50003192573 (session fix alone, no pointer move in lists.py): behaviour green on arm64 and x86_64.
+- 2026-12-17T08:29Z checked: lists.py passes 5 runs in a row on main, alone and with a compile running beside it.

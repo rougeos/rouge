@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T08:18Z
+updated: 2026-12-17T08:19Z
 blocked: Waiting on the coordinator: keeping the thread's end in view in the frame the field grows needs the renderer (the field grows inside the renderer before any app commit; a layout callback lands a frame late at best). The renderer's stick_bottom broke opening a conversation (drifts over 4 frames) and two send checks, so it was reverted. Proposed: a small fork change, a scroll view at its end keeps its end when its height changes, for follow_end lists only. Asked which route.
 ---
 
@@ -31,3 +31,4 @@ The compose field is single-line, so a long draft scrolls sideways. Return sends
 - 2026-12-17T07:17Z coordinator: read the renderer patch (34 lines in four files: an opt-in flag, off by default, applied in the frame's scroll step only to a vertical viewport at rest within a point of its end; a method and not a field on the scroll settings, accepted). Applied on the fork's patched head and pushed: 8816a847e, tag pin-2026-12-17c. The kit commit 95042f3 lands with the pin move once the checks on GitHub Actions are on main, as their first user.
 - 2026-12-17T08:09Z CI pictures failure (Text area: growing, one-line field 0.69 pt off): the growing form padded (height - line) / 2 inside the hairlines where a text input pads (height - 2 - line) / 2, so its content box was 2 pt shorter than its line. Fixed to the text input's insets (lowered where the scale says); the entry gains a text input and a one-line growing area side by side at each size, and checks.mjs holds the pair's text at the same height (0.05 pt). Snapshots running.
 - 2026-12-17T08:18Z coordinator: the workflow's pictures job fails on this change (run 50002336457, and again in the combined run 50003851623): the growing field's one line of text sits 0.69 pt off center in a 24 pt and a 26 pt box, light and dark. Behaviour is green on both architectures. Back with the components agent (branch kit/t016-fix); not landed.
+- 2026-12-17T08:19Z Fix pushed as kit/t016-fix (on kit/land17): f45ccdc the growing area's insets with the pair check; cfe497c the band measure (cap top to baseline, on a material too); d6df13c FAIL lines from checks.mjs. snapshots.sh at both scales passes (components, prototypes, tasks). Found, not fixed here: the growing area at five lines draws its sixth line below the box (it overflowed before this fix too); reported to the coordinator.
