@@ -118,7 +118,7 @@ pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollPhysic
 /// (no easing), for the same example and check.
 #[doc(hidden)]
 pub fn mac_wheel_line() -> f32 {
-    platform::CLASSIC_WHEEL_LINE
+    platform::MAC_WHEEL_LINE
 }
 
 /// The app's JavaScript runs on the drawing thread (node-host's interface-thread model): a list
@@ -324,15 +324,6 @@ impl Backend for RuneBackend {
                         // in the same frame (docs/protocol.md, "Motion").
                         tx.instant();
                         true
-                    })
-                }
-                json!(true)
-            }
-            Request::Scrolling { mode } => {
-                if let Some(h) = HANDLE.get() {
-                    h.update_if(move |_: &mut Host, tx: &mut Tx| {
-                        platform::set_scrolling(mode, tx);
-                        false
                     })
                 }
                 json!(true)
