@@ -2,10 +2,10 @@
 id: T074
 title: Compositor as an image element: what it needs, and a first scene on a real screen
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T07:16Z
+updated: 2026-12-17T08:06Z
 ---
 
 ## Goal
@@ -17,3 +17,7 @@ For the step where the desktop runs on our own image (not started; the lab machi
 - [ ] The list, checked against the image, with each gap as a task for the right area.
 - [ ] One output, a test scene and one client on a real screen, from an element; the software path proven in a VM.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T08:06Z assigned: kit coordinator
