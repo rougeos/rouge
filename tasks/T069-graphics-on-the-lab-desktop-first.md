@@ -5,7 +5,7 @@ status: in-progress
 owner: graphics agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T06:13Z
+updated: 2026-12-17T06:35Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ Nothing graphical has run on our OS on real hardware yet: the image boots to a t
 - 2026-12-17T06:13Z assigned: graphics agent
 - 2026-12-17T06:13Z started
 - 2026-12-17T06:13Z Owner, 2026-12-17: start now, with the stock Smithay demo first: plain, with Nvidia's driver, and with apps drawing through Vulkan on a compositor drawing through OpenGL ES. No longer waits for the Nvidia product image; the Nvidia graphics libraries are added by the Nvidia agent on its branch. Found on the lab desktop: its only visible graphics card is the RTX 5080 (the processor's own graphics do not appear), so 'plain' there means the open-source driver on the same card; the image already carries Mesa's EGL and OpenGL ES, GBM, libdrm, libseat, the Vulkan loader and the Wayland libraries
+- 2026-12-17T06:19Z Plan (graphics agent): Smithay's anvil (udev backend, EGL, OpenGL ES renderer, no XWayland) built as a TEST-only element from a pinned Smithay commit; one small test client of ours with four modes (shared memory, OpenGL ES through EGL, Vulkan, wgpu 30.0.x with WGPU_BACKEND honoured), each filling its window with a known colour and printing its renderer, frame rate and buffer path; kmscube for the display without a compositor; a TEST-only helper in the image that starts anvil on its own virtual terminal through seatd and runs the clients, used both by the VM test and by the lab script; a TEST-only driver switch (a file on the machine subvolume, read before udev loads drivers); one VM test in integrity.py with a QEMU screenshot, at scale 1 and at a fractional scale. Kit's request taken in: wgpu 30.0.x, each backend through WGPU_BACKEND, adapter and backend printed, one fractional-scale case in the lab script and in the VM test
+- 2026-12-17T06:35Z Found in the image: Mesa 26.3.1 from freedesktop-sdk with EGL, OpenGL ES, GBM and Vulkan drivers including lavapipe and nouveau's (NVK), the Vulkan loader, glvnd, Wayland, libinput, libxkbcommon with xkeyboard-config, libseat with seatd running, fonts; the kernel has simpledrm built in and nouveau, virtio-gpu, evdev and uinput as modules. Lacking for the tests: a compositor, test clients, kmscube, and a way to start them from SSH; no cursor theme (anvil falls back to its built-in cursor). Smithay pinned at master 82b88fd (2026-12-16; newer than the kit's 18f064c for a fix to the DRM compositor's cursor buffers on real screens). Test client written (shared memory, OpenGL ES, Vulkan, wgpu 30.0.2) and checked on a headless compositor: all four modes draw their exact colour; wgpu picks Vulkan by default and OpenGL ES with WGPU_BACKEND=gl

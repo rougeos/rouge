@@ -1,11 +1,11 @@
 ---
 id: T071
 title: Lists check: the glide cases sometimes find the list not gliding
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:08Z
+updated: 2026-12-17T06:17Z
 ---
 
 ## Goal
@@ -17,3 +17,8 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - [ ] The cause, reproduced.
 - [ ] lists.py passes 5 runs in a row on main, alone and with a compile running beside it.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T06:15Z started
+- 2026-12-17T06:17Z Reproducing on main (415cb88) in the build machine: lists.py glide cases, three runs, with the window's scroll events and offsets recorded.

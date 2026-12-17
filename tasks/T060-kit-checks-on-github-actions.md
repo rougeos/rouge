@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:01Z
+updated: 2026-12-17T06:31Z
 ---
 
 ## Goal
@@ -15,9 +15,9 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 ## Done when
 
 - [x] A workflow file for kit that runs on pushes to kit work branches and to main (kit paths), without starting or cancelling any of the OS workflows.
-- [ ] The full suites pass on a standard runner (arm64 first; x86_64 as a second job), with the renderer's compile fitting (freed disk, swap, cache); timings written down.
-- [ ] Three runs of the same commit: every check that differs between runs is listed with its cause.
-- [ ] kit/docs/ci.md: how an agent pushes a branch, reads a run's result and its pictures, and what stays local.
+- [x] The full suites pass on a standard runner (arm64 first; x86_64 as a second job), with the renderer's compile fitting (freed disk, swap, cache); timings written down.
+- [x] Three runs of the same commit: every check that differs between runs is listed with its cause.
+- [x] kit/docs/ci.md: how an agent pushes a branch, reads a run's result and its pictures, and what stays local.
 - [ ] Checked by the coordinator and on main; AGENTS.md updated by the coordinator.
 
 ## Log
@@ -33,3 +33,7 @@ The owner (2026-12-16, D79): the framework's full checks run on GitHub Actions o
 - 2026-12-17T05:41Z Run 49983226263 (4, warm): all ten jobs green on both architectures. arm64: build 5m56s (renderer artifact 1.1 GB, download 75 s, unpack 6 s; our crates only, 2m45s), unit 1m33s, pictures 3m08s, behaviour 7m01s, conformance 8m55s; wall time about 15 minutes. Counts arm64: components 248 PASS 3 KNOWN, tasks 90 PASS, conformance 157 PASS, snapshots 0 failed (67+8+8 entries per scale), restart 8, switches 8. Now the three runs of one commit.
 - 2026-12-17T05:41Z checked: A workflow file for kit that runs on pushes to kit work branches and to main (kit paths), without starting or cancelling any of the OS workflows.
 - 2026-12-17T06:01Z Noted the relaxed cache rule (D162: 50 GB, 60 jobs). Not used for now: the renderer travels as a 1.1 GB artifact per architecture (download 75 s, unpack 6 s), nothing else needs caching (npm ci 4 s, the unit job's cargo 25 s). A kit- cache could save at most the download's difference, under a minute per build; to measure as a second step if wanted.
+- 2026-12-17T06:31Z Three runs of commit 29f4568 (49985732338 push, 49988032252 and 49990357184 dispatched): every check gave the same result in all three, on both architectures (behaviour 338 PASS and 3 KNOWN, conformance 157 PASS, restart and switches 16 PASS, snapshots 0 failed, unit green). No unsteady check found. x86_64 is as green as arm64. Actions cache: no kit- entry saved (this workflow uses no actions/cache). Artifacts per warm run about 120 MB; the renderer artifact 1.1 GB per architecture, made once per pin and toolchain. Pushed 9ace81c: kit/docs/ci.md and the ci tool's pictures fix.
+- 2026-12-17T06:31Z checked: The full suites pass on a standard runner (arm64 first; x86_64 as a second job), with the renderer's compile fitting (freed disk, swap, cache); timings written down.
+- 2026-12-17T06:31Z checked: Three runs of the same commit: every check that differs between runs is listed with its cause.
+- 2026-12-17T06:31Z checked: kit/docs/ci.md: how an agent pushes a branch, reads a run's result and its pictures, and what stays local.
