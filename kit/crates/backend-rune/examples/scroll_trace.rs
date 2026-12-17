@@ -36,14 +36,15 @@ fn main() {
     let start = g["start"].as_f64().unwrap_or(0.0);
     let events = g["events"].as_array().expect("events");
 
-    // SCROLL_PHYSICS=classic (ours, the default)|appkit (WebKit's model)|rune|mac-list (a native
-    // macOS list's), then optional overrides of single values.
-    let classic = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune") | Ok("mac-list"));
+    // SCROLL_PHYSICS=mac-list (ours, the default: a native macOS list's)|classic (the first fit)|
+    // appkit (WebKit's model)|rune, then optional overrides of single values.
+    use kit_core::backend::ScrollPhysics;
+    let ours = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune"));
     let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
         Ok("appkit") => rune::ScrollPhysics::APPKIT,
         Ok("rune") => rune::ScrollPhysics::RUNE,
-        Ok("mac-list") => rune::ScrollPhysics::APPKIT_NATIVE,
-        _ => kit_backend_rune::classic_scroll_physics(),
+        Ok("classic") => kit_backend_rune::scroll_physics(ScrollPhysics::Classic),
+        _ => kit_backend_rune::scroll_physics(ScrollPhysics::default()),
     };
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
@@ -67,8 +68,8 @@ fn main() {
 
     let mut rt = Runtime::new((), view, view_size(), Env::new(true, 2.0));
     rt.set_trackpad_momentum(true);
-    if classic {
-        rt.set_wheel_line(Some(kit_backend_rune::classic_wheel_line()));
+    if ours {
+        rt.set_wheel_line(Some(kit_backend_rune::mac_wheel_line()));
         rt.set_wheel_glide(false);
     }
     rt.frame(0.0);

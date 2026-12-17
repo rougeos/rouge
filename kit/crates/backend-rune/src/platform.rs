@@ -38,11 +38,7 @@ use crate::scroll_record;
 use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
-    let physics = match p.scroll_physics {
-        ScrollPhysics::Classic => classic_scrolling(),
-        ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
-        ScrollPhysics::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
-    };
+    let physics = scroll_physics(p.scroll_physics);
     *WINDOW_PHYSICS.lock().unwrap_or_else(|e| e.into_inner()) = Some(physics);
     rune::set_scroll_physics(physics);
     let own = p.scrolling == Behavior::Own;
@@ -51,7 +47,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if own {
         app = app.trackpad_momentum(true);
     }
-    if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::Classic {
+    if cfg!(target_os = "macos") && p.scroll_physics != ScrollPhysics::Renderer {
         // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
         // an NSScrollView fed the same notches: 10 pt per line, no easing); the system has
         // already scaled the line count by its wheel acceleration. Elsewhere a notch arrives
@@ -243,7 +239,16 @@ pub(crate) mod macos {
     }
 }
 
-/// The framework's own scrolling physics, fitted to classic macOS (AppKit's `NSScrollView`):
+/// The renderer's physics for the framework's setting.
+pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
+    match p {
+        ScrollPhysics::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+        ScrollPhysics::Classic => classic_scrolling(),
+        ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
+    }
+}
+
+/// The first fit of the framework's own scrolling physics to classic macOS (AppKit's `NSScrollView`):
 /// the model WebKit published for it (`ScrollAnimatorMac.mm`, 2011: a stretch proportional to the
 /// overscroll, and a return `(x0 + 0.31 v0 t) e^(-12.5 t)` that starts at once and never
 /// overshoots), with the stretch, the return's rate and the momentum deceleration measured
