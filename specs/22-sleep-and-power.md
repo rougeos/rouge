@@ -541,6 +541,22 @@ With the watchdog kernel of section 11 installed (`main`'s lab image, `25a40156`
 - **Twelve normal sleeps after it: 12 of 12 came back,** 7.5 to 7.8 W asleep, with only the known `spd5118` error. Running total: 90 real sleeps, 2 unexplained hangs, both before this kernel.
 - **What this does not show:** the two real hangs were not reproduced, so it is not shown that the watchdog would have caught them. In kernel 7.3 it covers each device's main suspend and resume step, not the late and early ones.
 
+### 12.4a With Nvidia's own driver (2026-12-17)
+
+All the sleeps above ran on the open-source `nouveau` driver, the main suspect for the two hangs. On 2026-12-17 the machine was switched for a few minutes to the lab image that loads Nvidia's driver (open kernel modules 620.85.02 built against our kernel, [28](28-hardware-profiles.md) section 10; an image from before the suspend watchdog) and `lab/sleep-soak.sh` was run once.
+
+| | Result |
+| --- | --- |
+| Cycles | 12 of 12 came back (s2idle, 20 s each, ended by the clock alarm); `suspend_stats` 12 successes, 0 failures |
+| Asleep | 7.3 to 7.8 W at the plug, the same as with `nouveau`; the platform's low-power counter gained the full 20 s each cycle |
+| Awake, idle | 37.5 W at the plug, the card in its lowest state (P8, 14 W by `nvidia-smi`); about 40 W with `nouveau` |
+| After each wake | About 78 W at the plug for several seconds before returning to idle. Not explained, and not compared with `nouveau`'s wake (the earlier runs did not sample it) |
+| Kernel log | No Nvidia error and no Xid. The known `spd5118` resume error each cycle, and one Nvidia warning per wake about the HDMI monitor's pixel clock |
+
+**What it shows and what it does not.** Sleep and resume work with Nvidia's driver on this machine. Twelve clean cycles do not show that the hangs are gone: at the rate seen with `nouveau` (2 in 90), twelve clean cycles would happen three times in four by chance. The comparison needs the Nvidia image with the watchdog kernel (after `base/nvidia` is merged) and many more cycles, taken a few minutes at a time.
+
+**Going back.** The Nvidia image's older bootc refused to switch to the image the machine had just left ("same fs-verity digest as the existing rollback deployment"). `bootc rollback` and a restart from the OS brought the previous image back in under a minute.
+
 ### 12.5 Next
 
 - The watchdog kernel stays on this machine, so that the next hang, if it is within the watchdog's reach, names a device.
