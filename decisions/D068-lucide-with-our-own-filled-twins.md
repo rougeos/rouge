@@ -56,6 +56,12 @@ Consequences accepted with that:
 
 The first pass covers every icon the reference app (D60) uses, not the whole of Lucide: "Let's draw the [filled] versions for all the icons used in [the reference app] as a first pass, but not the full set for now." Icons that are pure strokes with nothing to fill get no twin, by design.
 
+## Refinement, 2026-12-16: icons are fitted to whole pixels on a 1x display
+
+Asked whether icons should be fitted to whole pixels on a 1x display, the owner chose, in the task board's app (T034): "Fit them: crisper than the reference". The other option, and the orchestrator's recommendation, was not to fit them for now and to match macOS, which was measured not to fit its own symbols on a 1x display (10 to 45% of the pixels an outline symbol touches are fully opaque; stems straddle two columns). The owner gave no further reason, and none is added here.
+
+What it means: on a display at scale 1, an icon's stems and edges land on whole pixels, so ours are crisper there than macOS draws its own. How it is done (fitted drawings for the small sizes, or fitting when the icon is drawn) is not decided; it is task T041's first step, with a compare entry in the canvas before anything becomes the default. Displays at scale 2 and above are not changed.
+
 ## Supersedes and superseded by
 
 Answers Q81. Completes the icon item of D62.
