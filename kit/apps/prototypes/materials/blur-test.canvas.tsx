@@ -119,7 +119,7 @@ export const OverDetail = entry("Blur test: over detail, and of the element", ()
 const SCROLL_ROWS = Array.from({ length: 4 }, (_, i) => i);
 
 export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting", () => (
-  <view className="relative" style={{ w: 1280, h: 320 }}>
+  <view className="relative" style={{ w: 1280, h: 640 }}>
     <Label at={[LEFT, 4]}>bar over a scroller (at its end)</Label>
     <view testID="case-scroll" style={{ abs: [LEFT, 24], w: CELL, h: 280 }}>
       <scroll testID="case-scroller" initialScroll="end" scrollBar={false} style={{ abs: [0, 0], w: CELL, h: 280 }}>
@@ -165,5 +165,13 @@ export const Cases = entry("Blur test: scroller, popup, clip, fractions, nesting
       <view testID="case-nest-popup" className="rounded-xl bg-white/10" style={{ w: 160, h: 160, bblur: 30 }}
         overlay={{ anchor: "case-nest-anchor", side: "bottom", align: "start", gap: 0, passive: true }} />
     </view>
+
+    {/* A parent drawn as one layer (opacity below 1): the blur reads what that layer has drawn
+        so far, as CSS's backdrop root; here the detail is inside the same parent. */}
+    <Label at={[LEFT, 324]}>inside a parent at 95% opacity, 8 pt</Label>
+    <view testID="case-layer" className="opacity-95" style={{ abs: [LEFT, 344], w: CELL, h: 280 }}>
+      <Detail h={280} />
+      <view testID="case-layer-blur" className="bg-white/10" style={{ abs: [20, 20], w: 200, h: 120, bblur: 8 }} />
+    </view>
   </view>
-), { group: "Materials/Blur test", size: [1280, 320] });
+), { group: "Materials/Blur test", size: [1280, 640] });

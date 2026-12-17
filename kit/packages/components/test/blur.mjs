@@ -220,6 +220,12 @@ else {
     const below = std(px0 + 16 * scale, by1 + 8 * scale, px1 - 16 * scale, Math.min(py1, by1 + 40 * scale));
     check("blur.cases.nested", overlap <= 0.03 && below <= 0.05, `spread where the popup is over the bar ${f2(overlap)}, under the popup below the bar ${f2(below)}`);
   }
+  // Inside a parent drawn as one layer (opacity 95%): the stripes under the blur are gone.
+  {
+    const [x0, y0, x1] = box("case-layer-blur");
+    const under = rowContrast(pic, Math.round(y0 + 16 * scale), Math.round(x0 + 16 * scale), Math.round(x1 - 16 * scale));
+    check("blur.cases.layer", under <= 0.05, `the stripes' contrast under a blur inside a parent at 95% opacity ${f2(under)}`);
+  }
 }
 
 process.exitCode = failed;
