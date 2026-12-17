@@ -156,3 +156,7 @@ Asked about the caret's color and whether it fades in when a field takes the foc
 
 Decided by this: the accent color, and the height macOS gives the caret for the same text (to be measured again against the text itself, not our line box; T048). Not yet clear, and asked again in the inbox (T030): the option chosen says the caret appears at once when a field takes the focus, while the note says to match macOS, which fades it in over 250 ms.
 
+## Refinement, 2026-12-16: the caret appears at once when a field takes the focus
+
+Asked the one point left open (T030), the owner: "Appear at once; Are you sure macOS fades the first appear on focus? That's not what it looks like to me." So the caret appears at once. Our note that macOS fades it in over 250 ms on focus came from one measurement in the macOS test VM and is doubted by the owner; it is measured again with the caret's height (T048) and the note corrected if it was wrong. The decision does not depend on the result.
+
