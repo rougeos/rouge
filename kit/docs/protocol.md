@@ -153,6 +153,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). |
 | `value`, `placeholder`, `secure`, `multiline`, `autofocus` | An input's initial text and configuration. |
+| `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
 | `matched` | Shared-element id: a node leaving and one arriving with the same id morph into each other. |

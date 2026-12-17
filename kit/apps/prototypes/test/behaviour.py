@@ -242,13 +242,18 @@ def messages_checks(a):
     # Unread counts are announced with the name; opening the conversation reads it, and its
     # thread is at its end from its first frame (no frame elsewhere).
     check("messages.unread-announced", node(a, "messages-list-2").get("label") == "Theo Lindqvist, 2 unread", node(a, "messages-list-2").get("label"))
+    # The thread is rebuilt for each conversation: every frame drawn of the new one is at its end,
+    # at one place.
+    def thread_frames(frames):
+        return [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
     frames = record_frames(lambda: click(a, "messages-list-2"))
-    th = [l for f in frames for l in f.get("lists") or [] if l.get("id") == "messages-thread"]
+    th = thread_frames(frames)
     new = [l for l in th if th and l.get("list") == th[-1].get("list")]
-    places = sorted({(l["first"], l["last"], round(l["offset"])) for l in new})
+    places = sorted({(round(l["offset"]), round(l["max"])) for l in new})
     rows = thread()
     ok, _ = in_view(a, "messages-thread", rows[-1]["id"]) if rows else (False, None)
-    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and new[0]["offset"] > 0, {"frames": len(new), "places": places[:4]})
+    check("messages.open-at-end-first-frame", len(new) > 0 and len(places) == 1 and ok and all(l["offset"] >= l["max"] - 1 for l in new),
+          {"frames": len(new), "places": places[:4]})
     check("messages.open-reads", node(a, "messages-list-2").get("label") == "Theo Lindqvist" and "selected" in states("messages-list-2"),
           node(a, "messages-list-2").get("label"))
     # Sending: the thread and the conversation list follow, and the other side starts typing.
@@ -303,10 +308,140 @@ def messages_checks(a):
     check("messages.search-no-matches", not options() and empty.get("label") == "No Matches", [len(options()), empty.get("label")])
     key("Escape")
     check("messages.search-cleared", len(options()) == 16, len(options()))
+    # The compose field grows a line for each line of text; Shift+Return and Option+Return start a
+    # line, Return sends. The thread's end stays in view in every frame as the field grows.
+    click(a, "messages-list-5")
+    click(a, "messages-field")
+    h0 = bounds(a, "messages-field")[3]
+
+    def drawn_during(act, settle=0.4):
+        # Every frame drawn while `act` runs and settles, with the watched nodes as drawn.
+        a.inspect.call("lists", record=True)
+        act()
+        time.sleep(settle)
+        a.inspect.idle(5)
+        return [f.get("nodes") or {} for f in a.inspect.call("lists", record=False).get("drawn") or []]
+
+    def row_rects(n):
+        return [r["rect"] for k, r in n.items() if k.startswith("messages-m-") and r.get("rect") and (r.get("opacity") or 0) > 0]
+
+    def gaps(frames):
+        # In each frame: the field's top less the bottom of the last row drawn above it.
+        out = []
+        for n in frames:
+            f, rows = n.get("messages-field"), row_rects(n)
+            if f and f.get("rect") and rows:
+                out.append(round(f["rect"][1] - max(r[1] + r[3] for r in rows), 2))
+        return out
+
+    def gap_now():
+        rows = thread()
+        last = rows[-1]["bounds"] if rows else [0, 0, 0, 0]
+        return round(bounds(a, "messages-field")[1] - (last[1] + last[3]), 2)
+
+    def heights(frames):
+        return sorted({round(n["messages-field"]["rect"][3]) for n in frames if (n.get("messages-field") or {}).get("rect")})
+
+    def same(gs, g):
+        return bool(gs) and all(abs(x - g) < 0.5 for x in gs)
+
+    # At the end: the last row keeps its distance from the field in every frame, the first
+    # included, as the field grows a line and shrinks back.
+    typed("Two lines")
+    g0 = gap_now()
+    grow = drawn_during(lambda: key("shift+Return"))
+    h1 = bounds(a, "messages-field")[3]
+    shrink = drawn_during(lambda: key("BackSpace"))
+    # At one line the field is as tall as a text input of its size (the search field, in the same
+    # window), then a line (18 pt) taller.
+    hs = bounds(a, "messages-search")[3]
+    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
+    check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
+          {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
+    check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),
+          {"before": g0, "gaps": gaps(shrink)[:8], "heights": heights(shrink), "frames": len(shrink)})
+
+    # Scrolled up: the rows in view do not move as the field grows or shrinks.
+    a.inspect.call("scroll", id="messages-thread", y=200)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+
+    def tops(frames):
+        # Each row's tops over the frames it is drawn in.
+        seen = {}
+        for n in frames:
+            for k, r in n.items():
+                if k.startswith("messages-m-") and r.get("rect") and (r.get("opacity") or 0) > 0:
+                    seen.setdefault(k, set()).add(round(r["rect"][1], 1))
+        return seen
+
+    up_grow = drawn_during(lambda: key("shift+Return"))
+    up_shrink = drawn_during(lambda: key("BackSpace"))
+    seen = tops(up_grow + up_shrink)
+    moved = {k: sorted(v) for k, v in seen.items() if len(v) > 1}
+    check("messages.scrolled-up-rows-stay-as-field-changes", bool(seen) and not moved and round(h1) in heights(up_grow),
+          {"moved": dict(list(moved.items())[:4]), "rows": len(seen), "frames": [len(up_grow), len(up_shrink)], "heights": heights(up_grow)})
+
+    # Back at the end, a window resize keeps the last row's distance from the field.
+    a.inspect.call("scroll", id="messages-thread", y=10 ** 7)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    g1 = gap_now()
+    shorter = drawn_during(lambda: a.action("test-resize"), settle=0.8)
+    taller = drawn_during(lambda: a.action("test-resize"), settle=0.8)
+    check("messages.end-in-view-as-window-resizes", same(gaps(shorter), g1) and same(gaps(taller), g1) and len(heights(shorter)) > 0,
+          {"before": g1, "shorter": gaps(shorter)[:8], "taller": gaps(taller)[:8], "frames": [len(shorter), len(taller)]})
+    # The field holds "Two lines"; on to two lines of text.
+    key("ctrl+End")
+    key("shift+Return")
+    typed("in one message")
+    h1 = bounds(a, "messages-field")[3]
+    key("shift+Return")
+    typed("and a third")
+    h2 = bounds(a, "messages-field")[3]
+    check("messages.field-grows-again", abs(h2 - h1 - 18) < 0.5, [h1, h2])
+    key("Return")
+    rows = thread()
+    last = rows[-1] if rows else {}
+    ok, _ = in_view(a, "messages-thread", last.get("id")) if rows else (False, None)
+    h3 = bounds(a, "messages-field")[3]
+    check("messages.return-sends-lines", last.get("label") == "You: Two lines\nin one message\nand a third" and ok and abs(h3 - h0) < 0.5
+          and (last.get("bounds") or [0, 0, 0, 0])[3] >= 3 * 18,
+          [last.get("label"), ok, h3, last.get("bounds")])
+
+    # Past its fifth line the field stops growing and scrolls inside its box: the box stays five
+    # lines tall and clips the text, and the caret's line is inside the box in every frame drawn
+    # while typing, the frame of each key included (the renderer follows the caret in the frame
+    # of the edit). `visible` is the part of the field its box leaves visible.
+    typed("One")
+    for word in ["Two", "Three", "Four", "Five"]:
+        key("shift+Return")
+        typed(word)
+    h5 = bounds(a, "messages-field")[3]
+
+    def past_end():
+        key("shift+Return")
+        typed("Six")
+        key("shift+Return")
+        typed("Seven")
+
+    past = [n["messages-field"] for n in drawn_during(past_end) if (n.get("messages-field") or {}).get("rect")]
+    outside, overflowing = [], 0
+    for f in past:
+        v, c, r = f.get("visible"), f.get("caret"), f["rect"]
+        if not v or not c:
+            continue
+        overflowing += r[3] > v[3] + 0.5
+        # The box: five lines tall, wherever the text inside it has scrolled.
+        if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
+            outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+          {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
+    key("Return")
 
 
 def messages():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "messages.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "messages,messages-field,messages-m-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -332,9 +467,155 @@ def files():
         a.stop()
 
 
+def desktop_checks(a):
+    """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
+    exists = lambda id: bool(node(a, id))
+    D = "desktop"
+
+    def head(app):
+        t = node(a, f"{D}-{app}-title")
+        hs = [n.get("label") for n in walk(t) if n.get("role") == "heading"] if t else []
+        return hs[0] if hs else None
+
+    def app_name():
+        n = node(a, f"{D}-app-name")
+        return n.get("label") if n else None
+
+    def covers():
+        return [app for app in ("files", "messages") if exists(f"{D}-{app}-cover")]
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    # Layout A: the global menu bar and the dock. Messages focused and in front.
+    check("desktop.bar.opens", app_name() == "Messages" and covers() == ["files"] and exists(f"{D}-bar-messages-conversation")
+          and not exists(f"{D}-bar-files-go") and not exists(f"{D}-taskbar"), [app_name(), covers()])
+    check("desktop.bar.a11y", node(a, f"{D}-menubar").get("role") == "group" and node(a, f"{D}-menubar").get("label") == "Menu Bar"
+          and node(a, f"{D}-dock").get("role") == "toolbar" and node(a, f"{D}-dock-files").get("role") == "button"
+          and node(a, f"{D}-dock-files").get("label") == "Files" and node(a, f"{D}-files-cover").get("label") == "Activate Files"
+          and node(a, f"{D}-bar-messages-file").get("role") == "button",
+          [node(a, f"{D}-menubar").get("role"), node(a, f"{D}-dock-files").get("label"), node(a, f"{D}-files-cover").get("label")])
+    # A press on the unfocused window focuses it and does nothing else: the row under it is not
+    # selected (the first press goes to the cover).
+    files_head = head("files")
+    click(a, f"{D}-files-cover")
+    settle()
+    check("desktop.bar.press-focuses-window", app_name() == "Files" and covers() == ["messages"] and exists(f"{D}-bar-files-go")
+          and not exists(f"{D}-bar-messages-conversation") and head("files") == files_head,
+          [app_name(), covers(), head("files"), files_head])
+    # A press on the background focuses none: no app name or menus in the bar, both windows inactive.
+    x, y = bounds(a, f"{D}-dock")[:2]
+    pointer("move", int(x) - 200, int(y) - 40)
+    pointer("click")
+    settle()
+    check("desktop.bar.background-focuses-none", app_name() is None and covers() == ["files", "messages"] and not exists(f"{D}-bar-files-file"),
+          [app_name(), covers()])
+    # The dock focuses an app.
+    click(a, f"{D}-dock-messages")
+    settle()
+    check("desktop.bar.dock-focuses", app_name() == "Messages" and covers() == ["files"], [app_name(), covers()])
+    click(a, f"{D}-dock-files")
+    settle()
+    # The global menus act on the focused app: Go > Downloads, then File > New Folder.
+    click(a, f"{D}-bar-files-go")
+    settle()
+    opened = exists(f"{D}-bar-files-go-menu")
+    open_states = node(a, f"{D}-bar-files-go").get("states") or []
+    click(a, f"{D}-bar-files-go-menu-place:downloads")
+    settle()
+    check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
+          [opened, open_states, head("files")])
+    before = node(a, f"{D}-files-title")
+    n_before = [n.get("label") for n in walk(before) if n.get("label")]
+    click(a, f"{D}-bar-files-file")
+    settle()
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-new-window").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-new-folder")
+    settle()
+    n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
+    check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
+          for n in walk(node(a, f"{D}-files-table-list"))), [disabled, n_before, n_after])
+    key("Escape")
+    settle()
+
+    def no_hover_change(name, ids):
+        # Each piece is painted the same in every frame while the pointer crosses them.
+        a.inspect.call("lists", record=True)
+        for id in ids:
+            x, y = centre(a, id)
+            pointer("move", int(x), int(y))
+            time.sleep(0.15)
+        pointer("move", 5, 450)
+        settle()
+        drawn = a.inspect.call("lists", record=False).get("drawn") or []
+        changed = {}
+        for id in ids:
+            # `shown`: the fill with a pressed or hovered replacement applied, as the frame paints it.
+            fills = {str(((f.get("nodes") or {}).get(id, {}).get("fill"), (f.get("nodes") or {}).get(id, {}).get("shown")))
+                     for f in drawn if id in (f.get("nodes") or {})}
+            if len(fills) > 1:
+                changed[id] = sorted(fills)
+        check(name, len(drawn) > 0 and not changed, [len(drawn), changed])
+
+    # Nothing changes on hover in the dock or the menu bar.
+    no_hover_change("desktop.bar.no-hover-change", [f"{D}-dock-files", f"{D}-dock-messages", f"{D}-bar-files-view", f"{D}-bar-files-help"])
+
+    # Layout B: the menus in each window, the taskbar.
+    a.action("test-layout")
+    settle()
+    time.sleep(0.5)
+    check("desktop.task.opens", not exists(f"{D}-menubar") and exists(f"{D}-taskbar") and exists(f"{D}-window-files-go")
+          and exists(f"{D}-window-messages-conversation") and covers() == ["files"]
+          and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or [])
+          and "selected" not in (node(a, f"{D}-taskbar-files").get("states") or []),
+          [covers(), node(a, f"{D}-taskbar-messages").get("states"), node(a, f"{D}-taskbar-files").get("states")])
+    # The window controls at the end, close outermost.
+    xs = {k: bounds(a, f"{D}-files-{k}")[0] for k in ("close", "minimize", "zoom")}
+    fx = bounds(a, f"{D}-files")
+    check("desktop.task.controls-at-end", xs["zoom"] < xs["minimize"] < xs["close"] and xs["close"] > fx[0] + fx[2] - 40, [xs, fx])
+    # A press on an inactive window's menu title only focuses the window (the cover takes it).
+    click(a, f"{D}-window-files-go")
+    settle()
+    check("desktop.task.first-press-focuses-only", covers() == ["messages"] and not exists(f"{D}-window-files-go-menu")
+          and "selected" in (node(a, f"{D}-taskbar-files").get("states") or []), [covers(), exists(f"{D}-window-files-go-menu")])
+    click(a, f"{D}-window-files-go")
+    settle()
+    opened = exists(f"{D}-window-files-go-menu")
+    click(a, f"{D}-window-files-go-menu-place:pictures")
+    settle()
+    check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
+    # Nothing changes on hover in the taskbar or the window's menu row.
+    no_hover_change("desktop.task.no-hover-change", [f"{D}-taskbar-files", f"{D}-taskbar-messages", f"{D}-window-files-view", f"{D}-window-files-help"])
+    # The taskbar focuses an app; the background focuses none.
+    click(a, f"{D}-taskbar-messages")
+    settle()
+    check("desktop.task.taskbar-focuses", covers() == ["files"] and "selected" in (node(a, f"{D}-taskbar-messages").get("states") or []), covers())
+    x, y = bounds(a, f"{D}-taskbar")[:2]
+    pointer("move", int(x) + 700, int(y) - 60)
+    pointer("click")
+    settle()
+    check("desktop.task.background-focuses-none", covers() == ["files", "messages"]
+          and not any("selected" in (node(a, f"{D}-taskbar-{p}").get("states") or []) for p in ("files", "messages")), covers())
+
+
+def desktop():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "desktop.mjs"), size="1440x900",
+            env={"KIT_WATCH_DRAWN": "desktop-dock-*,desktop-bar-*,desktop-taskbar-*,desktop-window-*"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        desktop_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     messages()
+    desktop()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

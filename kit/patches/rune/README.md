@@ -280,3 +280,82 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   renderer paints from the pointer's press only.
 - **Upstream**: a candidate to offer upstream.
 - **In the pin since** 2026-12-17 (`247f801a5`).
+
+### Scrolling: a list keeps its end in view
+
+- **What**: `El::keep_end_in_view`, an opt-in on a vertical scroll viewport, off by default. The
+  rule: a viewport that is at its end when its own height or its content's height changes during
+  layout is still at its end after that pass, in the frame drawn with the change, with no glide
+  and no slack; one that is not at its end keeps its offset, as before. "At its end" means at rest
+  and within a point of the end: a viewport that a hand is moving, that is gliding, coasting or
+  bouncing, or that the app scrolls in the same frame, is left alone. A flag in `ScrollEdges` and
+  a few lines in the frame's scroll step (`runtime/motion/tracks/scrolling.rs`, where the step
+  takes the viewport's new extent from layout). It is not a `ScrollSpec` field because that
+  struct is built by name in more than a thousand places across the renderer's crates.
+- **Why**: a following list (`followEnd`, the Messages thread) keeps its last row in view in the
+  same frame (D70) when the compose field under it grows or shrinks by a line or the window
+  changes height. The field grows inside the renderer on the keystroke's frame, before any app
+  commit, so the app cannot do it itself. `ScrollSpec::stick_bottom` keeps the end too, but holds
+  the room it gains and closes it on a spring, and follows growth by motion: with it, opening a
+  conversation drifted over four frames.
+- **Used by**: the backend's template lists with `follow_end` (`crates/backend-rune/src/template.rs`).
+- **Defaults**: no viewport sets it unless asked, so nothing else changes.
+- **Tests**: none in the renderer (type-checked only). Checked on drawn frames in the prototypes'
+  behaviour suite: `messages.end-in-view-as-field-grows`, `messages.end-in-view-as-field-shrinks`,
+  `messages.scrolled-up-rows-stay-as-field-changes`, `messages.end-in-view-as-window-resizes`.
+- **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016).
+
+### Focus: a window that loses focus keeps the pointer's place
+
+- **What**: one commit (`4a46dd486`, on `8816a847e`). Losing focus still cancels presses, drags
+  and a key-held press, and still ends hover. It no longer clears the pointer's position: the
+  runtime keeps where the pointer rests (`PointerState::blurred_at`). The host's wheel, pinch and
+  rotation paths take that point (`RuntimeCore::gesture_point`), and refocusing with the pointer
+  still puts it back there. A real move or leave ends the rest. About thirty lines in
+  `runtime/frame/wakes.rs`, `runtime/input/capture.rs`, `runtime/input/pointer/cursor.rs` and
+  `input/host_events/wheel.rs`.
+- **Why**: before, a window that lost focus (another window took the keys, or a switch to another
+  app and back) dropped every scroll until the pointer moved, and a two-finger scroll moves no
+  pointer. macOS scrolls an inactive window under the pointer. Found as T071: the test session's
+  keyboard went after 500 s, and the lists check's flicks stopped moving its lists.
+- **Kept**: hover stays off in an inactive window until focus returns or the pointer moves, as
+  before (plain hover follows the position, so the rest is kept apart from it).
+- **Tests**: none in the renderer (its test binary is not built on our machines). Checked on
+  drawn frames in the framework: `blur.*` in the components' behaviour suite
+  (`packages/components/test/blur.py`). The two scroll checks fail without this patch and pass
+  with it; the held press is cancelled either way.
+- **Upstream**: a candidate to offer upstream.
+- **In the pin since** 2026-12-17: on the fork it is `e9b387047` (applied from the patch file, so its hash differs from the one above), the pinned commit.
+
+### Text caret: hung from the drawn baseline
+
+- **What**: `CaretStyle::baseline(above, below)`, an opt-in span for the caret given in points
+  above and below the baseline of its line, in place of a share of the line box centred on it.
+  The baseline is rounded to the device pixel the way the glyphs' baseline is
+  (`(origin + baseline × scale).round()`, as in `glyph_emit`), then each end of the caret is
+  rounded to a whole device pixel from it. `TextFlow::line_baseline` (and the same on the custom
+  measured layout) gives the baseline of the line holding a caret position; on a blank line (an
+  empty field, an empty line of a text area) it is the base font's baseline (`blank_box`, as
+  `first_baseline` takes it), so the caret there stands where it does beside text. Both callers
+  of `caret_pixel_rect` pass it: a field's caret and its secondary carets. About seventy lines
+  in `el/selection_style.rs`, `runtime/paint/helpers.rs`, `runtime/paint/content/text/field.rs`
+  and, in `rune-text`, `layout/cursor.rs`, `measurer/layout.rs` and `paragraphs/flow.rs`.
+- **Why**: the owner asked for the caret to match macOS's height (T048). AppKit draws it from
+  round(ascender) above the baseline to round(descender) below, whole points at every scale
+  (kit/docs/caret.md, "Height"). Centred on the line box, ours had the right height but sat 0.1
+  to 0.6 pt low, by a different amount at scale 1 and scale 2: the glyphs' baseline is snapped
+  to the pixel and the centred caret was not.
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text input, when the theme's
+  `--caret-extent` is `font` (the default): the core's rule (`CaretExtent::around_baseline`) on
+  the ascender and descender of the font the field's text is drawn in.
+- **Defaults**: `baseline: None`, the centred caret, unchanged. A field the app lays out
+  (`El::text_geometry`) and positioned text keep the centred caret; kit uses neither.
+- **Tests**: none in the renderer (type-checked by building; its test binary is not built on our
+  machines; its test literals use `..CaretStyle::DEFAULT`, so the new field breaks none).
+  Checked on drawn pixels in the framework: `packages/components/test/caret_height.py` (the
+  `caret` group of the behaviour suite) at scale 1 and 2, light and dark: 12.0/3.0, 13.0/3.0 and
+  14.0/3.0 pt above and below the baseline at 12, 13 and 14 pt, in a text area on its first and
+  second line, within 0.02 pt; an empty field and a caret on a blank line on the same rows as
+  beside text.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.

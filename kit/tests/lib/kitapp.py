@@ -30,6 +30,8 @@ def check_seat():
     exited: without the keyboard every window is blurred, and what a check sees after that is the
     dead seat, not the app (T071). Run as each app starts and stops."""
     for name in ("wtype", "vinput"):
+        if name == "wtype" and os.path.exists(os.path.join(SESSION, "blurred")):
+            continue  # away on purpose (`blurred`)
         try:
             pid = int(open(os.path.join(SESSION, f"{name}.pid")).read().strip())
         except (OSError, ValueError):
@@ -38,6 +40,19 @@ def check_seat():
             msg = f"the session's {name} ({'the held keyboard' if name == 'wtype' else 'the virtual pointer'}) has exited; checks from here are not to be trusted"
             print(f"FAIL session.seat: {msg}", flush=True)
             raise RuntimeError(msg)
+
+
+class blurred:
+    """`with blurred():` every window of the session loses focus, the pointer staying where it
+    is, and gets it back at the end (tests/lib/session.sh blur, focus)."""
+
+    def __enter__(self):
+        subprocess.run([os.path.join(LIB, "session.sh"), "blur"], check=True, timeout=10)
+        return self
+
+    def __exit__(self, *exc):
+        subprocess.run([os.path.join(LIB, "session.sh"), "focus"], check=True, timeout=10)
+        return False
 
 
 def line_call(path, req, timeout=30):

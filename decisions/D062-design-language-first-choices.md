@@ -160,3 +160,12 @@ Decided by this: the accent color, and the height macOS gives the caret for the 
 
 Asked the one point left open (T030), the owner: "Appear at once; Are you sure macOS fades the first appear on focus? That's not what it looks like to me." So the caret appears at once. Our note that macOS fades it in over 250 ms on focus came from one measurement in the macOS test VM and is doubted by the owner; it is measured again with the caret's height (T048) and the note corrected if it was wrong. The decision does not depend on the result.
 
+## Refinement, 2026-12-17: scrolling is ours, with the physics of a native Mac list
+
+The canvas showed four lists side by side on macOS ("Scrolling: compare"), with a native AppKit list in its own window for reference: A, our own glide and bounce; B, the system's glide with our bounce at the ends; C, the system's glide with no bounce; D, our own scrolling with the glide, the stretch under the fingers and the return to the edge that a native Mac list draws, measured from AppKit (`kit/docs/macos-scrolling-values.md`). Asked which feels right (T020), the owner chose D: "ours, with the glide, stretch and return measured from a native Mac list".
+
+- **What it means.** One scrolling for every scrolling element: our own code (the system's momentum events are not used), with a native Mac list's glide, stretch and return. It is the default; B and C, which lean on macOS's own momentum, are not taken further.
+- **Why this one.** The owner's choice after trying the four against the native list. It also fits what was asked before: match macOS as closely as we can, in code that is ours and so runs the same on Linux.
+- **What it costs.** The weakest number is the launch (the speed a glide starts at from the finger's last movements): it is fitted, not read, and is checked again against recordings of a native list. The glide is shorter than the system's momentum events would carry a list, as a native list's is.
+- **Open.** On Linux the touchpad's scroll deltas arrive without the acceleration macOS applies before we see them, so the same hand would launch shorter glides there. Whether to accept that, give our compositor an acceleration curve, or add a gain is the owner's to decide when the desktop runs on our image (Q97).
+

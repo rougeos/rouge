@@ -56,10 +56,12 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
 // the ring only, and `autoFocus` applies in a dialog only, so the entry asks for a click; then the
-// caret blinks as it does in an app. The second entry draws the same field magnified eight times,
-// where the round ends and the full-line height can be seen; the canvas's light and dark switch
-// shows both appearances.
+// caret blinks as it does in an app. The first entry has a field of each size and a text area, so
+// the caret's height against each text size can be compared; the second draws a field magnified
+// eight times, where the round ends and the caret's reach above and below the text can be seen;
+// the canvas's light and dark switch shows both appearances.
 const CaretStage = tiwi.view`flex flex-col items-start gap-3 p-6`;
+const CaretFields = tiwi.view`flex flex-row items-end gap-4`;
 const CaretField = tiwi.view`w-[180px]`;
 // The field is magnified about its centre; the box is the magnified size (88 × 8 by 24 × 8, plus
 // room), so the field starts at the box's leading edge and fits a 1200 pt window beside the
@@ -69,8 +71,13 @@ const Magnifier = tiwi.view`w-[88px] scale-800`;
 
 export const TextCaret = entry("Text caret", () => (
   <CaretStage>
-    <Text $tone="secondary">Click the field: 2 pt wide, round ends, the full line; solid while typing, then fading out and in once a second</Text>
-    <CaretField><TextInput label="Title" defaultValue="Quarterly report" /></CaretField>
+    <Text $tone="secondary">Click a field: 2 pt wide, round ends, in the accent; from the font's ascender above the baseline to its descender below it, as AppKit draws it (13 pt text: 13 above, 3 below); solid while typing, then fading out and in once a second</Text>
+    <CaretFields>
+      <CaretField><TextInput label="Title" size="small" defaultValue="Small, 12 pt" /></CaretField>
+      <CaretField><TextInput label="Title" defaultValue="Regular, 13 pt" /></CaretField>
+      <CaretField><TextInput label="Title" size="large" defaultValue="Large, 14 pt" /></CaretField>
+      <CaretField><TextArea label="Notes" defaultValue={"A text area,\nand a line below"} /></CaretField>
+    </CaretFields>
   </CaretStage>
 ), { group: "Components/Text input", size: "content" });
 
@@ -89,6 +96,36 @@ export const TextAreas = entry("Text area", () => (
       <view className="w-[200px]"><TextArea label="Notes" placeholder="Notes" disabled /></view>
       <view className="w-[200px]"><TextArea label="Notes" value="Not saved: too long." invalid /></view>
     </view>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
+const GrowNote = tiwi.text`text-xs text-tertiary whitespace-normal w-[1160px]`;
+const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
+const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
+
+export const TextAreaGrowing = entry("Text area: growing", () => (
+  <Preview>
+    <Column className="gap-4">
+    <GrowNote>The growing form, for a compose field. Ours: AppKit has no such control, and the Messages field was not measured. One line at rest, exactly as tall as a text input of the same size; a line taller for each line of text, up to five, then it scrolls inside. Return sends; Shift+Return or Option+Return starts a new line.</GrowNote>
+    <view className="flex flex-row gap-4 items-end">
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Text Input, for Its Height</Text><TextInput label="Message" placeholder="Message" /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">One Line, at Rest</Text><TextArea grow returnSubmits label="Message" placeholder="Message" /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Two Lines, Focused</Text><TextArea grow returnSubmits label="Message" value={GROWN} forceState={["focus"]} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">At Five Lines, Scrolling</Text><TextArea grow returnSubmits label="Message" value={FULL} /></Column>
+      <Column className="w-[220px] gap-2"><Text $tone="secondary">Small</Text><TextArea grow returnSubmits size="small" label="Message" value={GROWN} /></Column>
+    </view>
+    <view className="flex flex-row gap-4 items-end">
+      {(["small", "regular", "large"] as const).map((s) => (
+        <Column key={s} className="w-[220px] gap-2">
+          <Text $tone="secondary">{`Beside a Text Input, ${s[0].toUpperCase()}${s.slice(1)}`}</Text>
+          <view className="flex flex-row gap-2">
+            <TextInput size={s} label="Pair" placeholder="Message" />
+            <TextArea grow size={s} label="Pair" placeholder="Message" />
+          </view>
+        </Column>
+      ))}
+    </view>
+    </Column>
   </Preview>
 ), { group: "Components/Text area", size: "content" });
 

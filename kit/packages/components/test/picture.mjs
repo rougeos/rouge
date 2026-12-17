@@ -125,19 +125,36 @@ export function inkOffset(pic, box, bg, tol) {
  * pixels. Returns [top, bottom] in points, to a device pixel; for a text label, cap top to baseline
  * (with no descender), and its centre is what optical centring compares with the control's.
  */
-export function inkBand(pic, box, bg, fg, share = 0.12) {
+export function inkBand(pic, box, bg, fg, share = 0.12, floor = 0.05) {
   const [x0, y0, x1, y1] = devBox(pic, box), span = dist(fg, bg) || 1, rows = [];
   for (let y = y0; y < y1; y++) {
     let c = 0;
-    for (let x = x0; x < x1; x++) c += Math.min(1, dist(at(pic, x, y), bg) / span);
+    // A pixel within `floor` of the background is not ink: a control on a material (a bar's frosted
+    // fill over a gradient) is not one colour top to bottom, and its faint drift, summed along
+    // every row, otherwise adds up to a band's share and carries a descender's rows over it.
+    for (let x = x0; x < x1; x++) { const v = dist(at(pic, x, y), bg) / span; if (v > floor) c += Math.min(1, v); }
     rows.push(c);
   }
   const max = Math.max(...rows);
   if (!max) return null;
-  const first = rows.findIndex((c) => c >= max * share), last = rows.length - 1 - [...rows].reverse().findIndex((c) => c >= max * share);
+  const first = rows.findIndex((c) => c >= max * share);
+  let last = rows.length - 1 - [...rows].reverse().findIndex((c) => c >= max * share);
+  // A descender is not part of the band (cap top to baseline): below the baseline only a few
+  // letters' tails are drawn, so the band ends in a run of thin rows. A run at least 1.5 pt tall
+  // under half the band's median row is cut off (a round letter's overshoot is a pixel or less).
+  const median = rows.slice(first, last + 1).sort((a, b) => a - b)[Math.floor((last - first + 1) / 2)];
+  let base = last;
+  while (base > first && rows[base] < median / 2) base--;
+  if (last - base >= 1.5 * pic.scale) last = base;
   // Sub-pixel edges: a partly covered edge row counts for its share of the next row in.
   const edge = (i, j) => Math.min(1, rows[i] / Math.max(rows[j], 1e-9));
-  const top = y0 + first + 1 - edge(first, Math.min(first + 1, rows.length - 1));
+  // At scale 1, where a row is a whole point: in mixed-case text only a capital or two reach cap
+  // height, so the cap's rows are thin and its partly covered top row can fall under the share
+  // (the band then starts up to a point low). When the row above the band holds a fifth of the
+  // first row's ink, that row is the partial edge. Not at scale 2, where a row is half a point and
+  // the row above is as likely an ascender's tip (f, l, t rise above the caps).
+  const above = first > 0 && pic.scale === 1 ? rows[first - 1] / Math.max(rows[first], 1e-9) : 0;
+  const top = above >= 0.2 ? y0 + first - Math.min(1, above) : y0 + first + 1 - edge(first, Math.min(first + 1, rows.length - 1));
   const bottom = y0 + last + edge(last, Math.max(last - 1, 0));
   return [round(top / pic.scale), round(bottom / pic.scale)];
 }

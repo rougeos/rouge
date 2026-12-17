@@ -24,7 +24,7 @@ import {
   Icon, IconButton, Menu, SearchField, SegmentedControl, Sidebar, Table, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame,
   type SidebarSection, type TableColumn, type TableSort, type WindowChromePreview, type WindowLayout,
 } from "@rouge-kit/components";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PLACES } from "./fixture.ts";
 import { containsPattern, formatCount, formatDate, formatSize, untitledName } from "./format.ts";
 import { strings } from "./strings.ts";
@@ -55,6 +55,12 @@ export interface FilesProps {
   layout?: WindowLayout;
   /** Previews only: an alternative tone for the unified layout (WindowFrame). */
   chromePreview?: WindowChromePreview;
+  /** Where the window controls sit (WindowFrame). */
+  controls?: "start" | "end";
+  /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
+  menuBar?: ReactNode;
+  /** Set to the window's handler of its menus' actions (the desktop prototype's menus.ts). */
+  menuRef?: { current: ((action: string) => void) | null };
   testID?: string;
 }
 
@@ -145,7 +151,7 @@ interface History {
   kept: (string[] | undefined)[];
 }
 
-export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, testID = "files" }: FilesProps) {
+export function Files({ start = PLACES.documents, bars = "none", width = 980, height = 600, active = true, initialSelection, initialSearch = "", layout = "unified", chromePreview, controls, menuBar, menuRef, testID = "files" }: FilesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [history, setHistory] = useState<History>({ stack: [start], at: 0, kept: [undefined] });
@@ -234,6 +240,21 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   // Window shortcuts, whatever has the focus: back and forward, open, new folder.
   const keys = useRef({ step, open, newFolder, enclosing });
   keys.current = { step, open, newFolder, enclosing };
+  // The menus' actions (the same as the shortcuts and the toolbar's).
+  if (menuRef) {
+    menuRef.current = (action: string) => {
+      const k = keys.current;
+      if (action === "new-folder") k.newFolder();
+      else if (action === "open") k.open(state.current.selected);
+      else if (action === "back") k.step(-1);
+      else if (action === "forward") k.step(1);
+      else if (action === "enclosing") k.enclosing();
+      else if (action.startsWith("place:")) {
+        const to = SIDEBAR_PLACES[action.slice(6) as Place];
+        if (to != null) go(to);
+      }
+    };
+  }
   useEffect(() => addKeyListener((e) => {
     if (!active || !e.cmd) return;
     if (e.key === "[" && !e.shift) keys.current.step(-1);
@@ -286,7 +307,7 @@ export function Files({ start = PLACES.documents, bars = "none", width = 980, he
   );
 
   return (
-    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} testID={testID}>
+    <WindowFrame title={title} active={active} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <Sidebar

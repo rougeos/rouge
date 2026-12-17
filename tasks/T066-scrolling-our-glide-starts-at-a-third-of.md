@@ -1,11 +1,11 @@
 ---
 id: T066
 title: Scrolling: our glide starts at a third of macOS's speed
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T06:15Z
+updated: 2026-12-17T21:32Z
 parent: T019
 ---
 
@@ -29,3 +29,8 @@ The owner (2026-12-16, on "Scrolling: compare"): "the option where we manage eve
 - 2026-12-17T05:48Z checked: The flick that did not glide at all is explained and fixed.
 - 2026-12-17T05:50Z coordinator: read both commits. Renderer 6b3104277 pushed to the fork's patched branch (tag pin-2026-12-17a). The kit change is stacked for the next landing with the pin move, the freeze fix (T062) and the native-Mac-list candidate (T019); my full check of that tree is running.
 - 2026-12-17T06:15Z coordinator: on main (c52d592) and in the owner's canvas since the restart of 2026-12-17; list A of "Scrolling: compare" has it, with a native AppKit list in a window beside it (kit/apps/canvas/dev/open-appkit-ref). Waiting for the owner's word on the feel.
+- 2026-12-17T21:32Z done
+
+## Result
+
+The glide's start for list A was fixed and landed (release average and gain; the replay of the owner's flicks passes on both architectures). The owner then chose list D over A in the canvas (T020), so A's tuning is no longer the default path; D's launch is checked again under T080.

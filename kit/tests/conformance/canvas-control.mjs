@@ -60,6 +60,11 @@ try {
   await attempt("health", async () => {
     const h = await c.health();
     check("health.ok", h.ok && h.failed.length === 0 && h.entries >= 19 && h.files >= 3, h);
+    // Whether an assistive client reads is the test session's to say (tests/lib/session.sh: off
+    // unless started with `assistive`, or turned on since); the window reports what it found.
+    let want = false;
+    try { want = readFileSync(join(process.env.SESS_STATE ?? "", "assistive"), "utf8").trim() === "on"; } catch {}
+    check("health.assistive", h.assistive === want, { assistive: h.assistive, session: want ? "on" : "off" });
     const BAD = join(SCRATCH, "missing.canvas.tsx");
     writeFileSync(BAD, `import { nothing } from "@rouge-kit/no-such-package";\nimport { entry } from "@rouge-kit/canvas";\nexport const Missing = entry("Missing", () => <view>{String(nothing)}</view>, { group: "Control" });\n`);
     let bad;

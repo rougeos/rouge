@@ -1,0 +1,24 @@
+---
+id: T085
+title: Swap: compressed memory (zram) and out-of-memory handling, as the specs intend
+status: queued
+owner: os coordinator
+area: os
+created: 2026-12-17
+updated: 2026-12-17T21:58Z
+---
+
+## Goal
+
+The image has no swap of any kind today (checked on the lab desktop, 2026-12-17: no swap device, no zram device, swappiness 60; zswap is switched on in the kernel but does nothing without a swap device; systemd-oomd runs but no group is set for it to watch). The stated intent is compressed memory only (zram), with no swap on disk and no hibernation in v1 (spec 04, state table; spec 22). Build that: a zram swap device set up at start, its size, compressor and the matching kernel settings chosen from measurements, zswap off when zram is on, and systemd-oomd told what to watch, so that a machine short of memory slows down and then ends the heaviest app, and never freezes. Open points are Q162.
+
+## Done when
+
+- [ ] A zram swap device exists after start on both architectures, checked by a test in every build
+- [ ] Size, compressor and kernel settings chosen, with the measurements behind them
+- [ ] Under memory pressure in a VM the machine stays responsive and the heaviest group is ended, not the session
+- [ ] Spec 04 and spec 24 say what was built
+
+## Log
+
+- 2026-12-17T21:58Z The owner decided on 2026-12-17 that swap on disk and hibernation are also needed (D165, task T086). This task is unchanged and goes first: compressed memory, with swap on disk to sit behind it later

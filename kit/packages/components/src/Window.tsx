@@ -45,12 +45,14 @@ const Frame = tiwi.view`
 // The first light's centre is the controls' left padding + 6 (the group's -4 margin, then half
 // its 20 px hit area): 13 puts it 19 from the left in the 38 px bar, 20 puts it 26 in the 52.
 // Unified, the bar has no line and no background of its own: the frame's shows through it.
+// With the controls at the end (`controls`), the padding mirrors with them.
 const Bar = tiwi.view`
   flex flex-row items-center shrink-0 gap-3
   ${{
-    toolbar: { no: "h-[38px] ps-[13px] pe-3", yes: "h-[52px] ps-5 pe-2" },
+    toolbar: { no: "h-[38px]", yes: "h-[52px]" },
+    pad: { "no-start": "ps-[13px] pe-3", "yes-start": "ps-5 pe-2", "no-end": "ps-3 pe-[13px]", "yes-end": "ps-2 pe-5" },
     layout: { divided: "border-b border-line-0 bg-surface-2 pt-px", unified: "" },
-    $defaultVariants: { toolbar: "no", layout: "divided" },
+    $defaultVariants: { toolbar: "no", pad: "no-start", layout: "divided" },
   }}
 `;
 // The content: divided, the rest of the window; unified, a card inset from the window's edges,
@@ -121,6 +123,13 @@ export interface WindowFrameProps {
   onZoom?: () => void;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   showGlyphs?: boolean;
+  /** Where the window controls sit: at the top start (the default, as on macOS) or at the top
+   *  end, mirrored in order as well (close outermost), as a taskbar layout puts them. The title
+   *  stays centred on the window either way. */
+  controls?: "start" | "end";
+  /** A row of menus under the title bar (a layout with menus in the window rather than in a
+   *  global bar). None by default. */
+  menuBar?: ReactNode;
   /** `divided` (the default): a line under the bar, the content on the window's own background.
    *  `unified`: one background behind the bar and an app's sidebar, no line, the content on a
    *  rounded card (`WindowContent`). */
@@ -137,7 +146,7 @@ export interface WindowFrameProps {
   controlsLabel?: string;
 }
 
-export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, layout = "divided", chromePreview, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
+export function WindowFrame({ title, active = true, toolbar, children, onClose, onMinimize, onZoom, showGlyphs, controls = "start", menuBar, layout = "divided", chromePreview, width = 480, height = 320, testID, closeLabel = strings.close, minimizeLabel = strings.minimize, zoomLabel = strings.zoom, controlsLabel = strings.windowControls }: WindowFrameProps) {
   const [over, setOver] = useState(false);
   const glyphs = over || !!showGlyphs;
   const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
@@ -151,31 +160,38 @@ export function WindowFrame({ title, active = true, toolbar, children, onClose, 
       </Hit>
     );
   };
+  // Close outermost: first at the start, last at the end.
+  const order = [light("close", closeLabel, x, onClose), light("minimize", minimizeLabel, minus, onMinimize), light("zoom", zoomLabel, plus, onZoom)];
+  const lights = (
+    <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label={controlsLabel}>
+      {controls === "end" ? order.reverse() : order}
+    </view>
+  );
   return (
     <Shadow $active={active} $inactive={!active} style={{ w: width, h: height }}>
     <Frame role="window" aria-label={title} testID={testID} inactive={!active} $layout={layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}>
-      <Bar $toolbar={toolbar ? "yes" : "no"} $layout={layout}>
-        {/* The controls' top-left corner is physical, a design choice (D62), not a reading
-            direction: when right to left is mapped (Q86), this row must keep them at the left. */}
-        <view className="flex flex-row items-center shrink-0 -mx-1" onHoverChange={setOver} role="group" aria-label={controlsLabel}>
-          {light("close", closeLabel, x, onClose)}
-          {light("minimize", minimizeLabel, minus, onMinimize)}
-          {light("zoom", zoomLabel, plus, onZoom)}
-        </view>
+      <Bar $toolbar={toolbar ? "yes" : "no"} $pad={`${toolbar ? "yes" : "no"}-${controls}`} $layout={layout}>
+        {/* The controls' corner is physical, a design choice (D62), not a reading direction:
+            when right to left is mapped (Q86), this row must keep them where `controls` says. */}
+        {controls === "start" ? lights : null}
         {toolbar ? (
           <view className="flex flex-row items-center flex-1 min-w-0 h-full">{toolbar}</view>
         ) : (
           <>
-            {/* Centred on the window while it fits: the right spacer starts as wide as the
-                controls (52 + the bar gap), and gives that room up first (shrink-100) when the title
-                is long, so a long title runs to the window's edge before it is cut. */}
+            {/* Centred on the window while it fits: the spacer on the side away from the
+                controls starts as wide as they are (52 + the bar gap), and gives that room up
+                first (shrink-100) when the title is long, so a long title runs to the window's
+                edge before it is cut. */}
             <view className="flex-1 min-w-0" />
+            {controls === "end" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
             <Title $inactive={!active}>{title}</Title>
-            <view className="w-[52px] shrink-100 min-w-0" />
+            {controls === "start" ? <view className="w-[52px] shrink-100 min-w-0" /> : null}
             <view className="flex-1 min-w-0" />
           </>
         )}
+        {controls === "end" ? lights : null}
       </Bar>
+      {menuBar}
       <LayoutContext.Provider value={layout}>
         <PreviewContext.Provider value={chromePreview}>
           <view className="flex-1 min-h-0">{children}</view>

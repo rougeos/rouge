@@ -5,7 +5,7 @@ status: in-progress
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T08:06Z
+updated: 2026-12-17T21:35Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 
 ## Done when
 
-- [ ] Plan reviewed by the coordinator
+- [x] Plan reviewed by the coordinator
 - [x] Both images built, sealed and tested in one run
-- [ ] Merged to main
+- [x] Merged to main
 
 ## Log
 
@@ -34,3 +34,9 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T08:06Z Run 49982847813 is green on commit 8a1c5d7: both images, integrity, updates and accounts. rouge-nvidia was sealed on its own with 2,179 modules signed (the base has 2,175, plus Nvidia's four, each signature checked) and its own digest. It booted under Secure Boot in the emulator to a login prompt, with no automatic login and no line from Nvidia's modules (test PN). Sealing took about 2 minutes, the install about 2.5, the boot test about 2. Spec 28 section 8.10 describes the image as built and measured.
 - 2026-12-17T08:06Z checked: Both images built, sealed and tested in one run
 - 2026-12-17T08:06Z Pushed Nvidia's graphics user-space; run 50006762274. Files added, unmodified, under /usr/lib/x86_64-linux-gnu: libEGL_nvidia, libGLESv2_nvidia and libGLESv1_CM_nvidia, with their soname links; libGLX_nvidia, which holds the Vulkan driver; libnvidia-eglcore, -glcore, -glsi, -gpucomp, -tls, -glvkspirv, -rtcore and -allocator; libnvidia-egl-gbm, -egl-wayland and -egl-wayland2. In the GL/default tree that freedesktop-sdk's loaders reach through its GL links: the EGL vendor file 10_nvidia.json (share/glvnd/egl_vendor.d), the Vulkan ICD nvidia_icd.json (lib/vulkan/icd.d), and the GBM backend nvidia-drm_gbm.so, a link to libnvidia-allocator (lib/gbm). EGL platform files for GBM and Wayland go in /usr/share/egl/egl_external_platform.d, and Nvidia's application profiles in /usr/share/nvidia. Left out: Nvidia's own libEGL, libGLES and libGL, the GLX vendor setup, the X driver, the X11 EGL platforms, CUDA, OpenCL, video, and the Vulkan layers file. nvidia-drm modesetting is unchanged.
+- 2026-12-17T08:18Z Main changed under the branch: the tests now run in parallel groups. Merged main locally and adapted. Test PN joins the boot group and is only run where the Nvidia image is prepared (SL3 moved to another group to even them out). rouge-nvidia's download, sealing and install happen only in the group that needs them. The group plan checks locally. To be pushed once graphics run 50006762274 has finished; I am waiting on that run.
+- 2026-12-17T08:18Z Pushed the merge with main (commit ba679d9), on the coordinator's word. It includes the graphics user-space. Run 50008734820 replaces run 50006762274, which was cancelled while still in its image jobs.
+- 2026-12-17T12:40Z Run 50008734820 (merge with main plus the graphics user-space) is green: both images, the three integrity groups with PN in boot, updates, accounts. Every Nvidia graphics library resolves inside rouge-nvidia and the TEST image; the vendor files are in place for glvnd EGL, GBM and Vulkan. rouge-nvidia is 5,255 MB uncompressed and 2,055 MB compressed, with 99 layers and none sharing a bin; rouge is unchanged. Modules signed: 2175 for rouge, 2179 for rouge-nvidia, all four Nvidia modules carry a signature. The boot group took 2,377 s against 1,957 s on main. Found while measuring: a failed run had saved an empty kernel cache entry (202 bytes) for this branch, so the branch's runs rebuilt the kernel, about an hour each. A known cost of the cache-save rule, not of rouge-nvidia; main is not affected. Spec 28 updated with the files, where they went and the figures (spec-only commit, no run). Ready for review.
+- 2026-12-17T21:35Z checked: Plan reviewed by the coordinator
+- 2026-12-17T21:35Z checked: Merged to main
+- 2026-12-17T21:35Z Merged to main as defdfe5 by the coordinator, after reading the diff and the branch's green run on the new test layout (run 50008734820): rouge 2,175 and rouge-nvidia 2,179 signed modules, PN boots to a login prompt under Secure Boot with no line from Nvidia's modules, every Nvidia graphics library finds what it needs in both images. Found while reading that run: its x86_64 image job took 105 minutes because it built the kernel again (62 minutes) although nothing of the kernel had changed. Cause: an earlier cancelled run on the branch had saved an empty kernel cache entry (202 bytes) under the right key, and a branch's own entry is restored before main's. The entry is deleted, and the build no longer saves an empty entry (same merge)

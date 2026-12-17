@@ -15,8 +15,8 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { arrowUp } from "@rouge-kit/icons";
-import { IconButton, List, SearchField, TextInput, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage } from "./format.ts";
@@ -35,6 +35,10 @@ export interface MessagesProps {
   replyAfterMs?: number;
   /** The window's layout (WindowFrame): `unified` by default, `divided` to compare. */
   layout?: WindowLayout;
+  /** Where the window controls sit (WindowFrame). */
+  controls?: "start" | "end";
+  /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
+  menuBar?: ReactNode;
   testID?: string;
 }
 
@@ -69,7 +73,7 @@ const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
 // Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
 const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
 const SearchBox = tiwi.view`shrink-0 px-2.5 pt-2.5 pb-2`;
-const Compose = tiwi.view`flex flex-row items-center gap-2 shrink-0 px-3 py-2.5 border-t border-line-0`;
+const Compose = tiwi.view`flex flex-row items-end gap-2 shrink-0 px-3 py-2.5 border-t border-line-0`;
 const Field = tiwi.view`grow min-w-0`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center`;
 const EmptyText = tiwi.text`text-tertiary`;
@@ -84,7 +88,7 @@ const CONVERSATIONS_SQL = `
     OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation = c.id AND m.body LIKE ? ESCAPE '\\')
   ORDER BY at DESC, c.id`;
 
-export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified", testID = "messages" }: MessagesProps) {
+export function Messages({ start = LONG, width = 980, height = 640, active = true, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified", controls, menuBar, testID = "messages" }: MessagesProps) {
   const db = useFakeDb();
   const now = useNow();
   const [open, setOpen] = useState<number | null>(start);
@@ -151,16 +155,19 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
     }, () => replies.current.pending.delete(ac));
   };
 
-  // A message sent is shown at the end, in the frame that draws it, even from higher up.
+  // A message sent is shown at the end, in the frame that draws it, even from higher up. The
+  // thread is rebuilt for each conversation (key), which is what puts its first frame at the
+  // end: kept across conversations with show("end"), the new records' rows are measured over
+  // the next frames and the end moves away from the view as they grow (offset 313 while the
+  // end went 314, 323, 339, 362).
   const threadRef = useRef<HostNode>(null);
   const sent = useRef({ open, mine: -1 });
   useLayoutEffect(() => {
     const mine = thread.filter((m) => m.mine).length;
     const was = sent.current;
     sent.current = { open, mine };
-    if (was.open === open && was.mine >= 0 && mine > was.mine && thread[thread.length - 1]?.mine && threadRef.current) {
-      native.show(threadRef.current, "end");
-    }
+    if (!threadRef.current) return;
+    if (was.open === open && was.mine >= 0 && mine > was.mine && thread[thread.length - 1]?.mine) native.show(threadRef.current, "end");
   }, [thread, open]);
 
   const toolbar = (
@@ -171,7 +178,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   );
 
   return (
-    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} testID={testID}>
+    <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
@@ -218,7 +225,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
           )}
           <Compose role="none">
             <Field role="none">
-              <TextInput label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
+              <TextArea grow returnSubmits label={strings.message} placeholder={strings.message} value={draft} onChange={setDraft} onSubmit={send}
                 disabled={open == null} autoFocus testID={`${testID}-field`} />
             </Field>
             <IconButton icon={arrowUp} label={strings.send} variant="primary" round disabled={!draft.trim() || open == null}

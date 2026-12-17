@@ -1,13 +1,11 @@
 ---
 id: T033
 title: Choose: which list an app reaches for by default
-status: queued
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:01Z
-blocked: waiting for the owner's choice
-waiting: the owner
+updated: 2026-12-17T21:41Z
 parent: T023
 ---
 
@@ -31,3 +29,8 @@ Lean: 2
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Which list does an app reach for by default? (Q88)
+- 2026-12-17T21:41Z done
+
+## Result
+
+The owner (2026-12-17): keep both, and document the pros and cons so that an app reaches for one or the other depending on the situation (a simple dropdown: React rows; a list of emails: the template list); the template list may later gain rows of different heights. Recorded as D81; the comparison table and when to reach for which are in kit/docs/lists.md, 'Choosing a list'.
