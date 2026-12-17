@@ -1,0 +1,59 @@
+diff --git a/anvil/Cargo.toml b/anvil/Cargo.toml
+index 05be75c9..14b7e94b 100644
+--- a/anvil/Cargo.toml
++++ b/anvil/Cargo.toml
+@@ -17,7 +17,9 @@ thiserror = "2"
+ xcursor = {version = "0.3.3", optional = true}
+ xkbcommon = "0.9.0"
+ renderdoc = {version = "0.11.0", optional = true}
+-smithay-drm-extras = {path = "../smithay-drm-extras", optional = true}
++# Rouge (T069): without libdisplay-info, whose Rust bindings want a version
++# older than the one freedesktop-sdk provides (0.4).
++smithay-drm-extras = {path = "../smithay-drm-extras", optional = true, default-features = false}
+ puffin_http = { version = "0.13", optional = true }
+ profiling = { version = "1.0" }
+ 
+diff --git a/anvil/src/udev.rs b/anvil/src/udev.rs
+index c815cffc..408ceb17 100644
+--- a/anvil/src/udev.rs
++++ b/anvil/src/udev.rs
+@@ -94,10 +94,7 @@ use smithay::{
+         presentation::Refresh,
+     },
+ };
+-use smithay_drm_extras::{
+-    display_info,
+-    drm_scanner::{DrmScanEvent, DrmScanner},
+-};
++use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
+ use tracing::{debug, error, info, trace, warn};
+ 
+ // we cannot simply pick the first supported format of the intersection of *all* formats, because:
+@@ -928,22 +925,11 @@ impl AnvilState<UdevData> {
+             })
+             .unwrap_or(false);
+ 
+-        let display_info = display_info::for_connector(drm_device, connector.handle());
+-
+-        let make = display_info
+-            .as_ref()
+-            .and_then(|info| info.make())
+-            .unwrap_or_else(|| "Unknown".into());
+-
+-        let model = display_info
+-            .as_ref()
+-            .and_then(|info| info.model())
+-            .unwrap_or_else(|| "Unknown".into());
+-
+-        let serial_number = display_info
+-            .as_ref()
+-            .and_then(|info| info.serial())
+-            .unwrap_or_else(|| "Unknown".into());
++        // Rouge (T069): built without libdisplay-info, so the screen's
++        // make, model and serial number (from its EDID) are not read.
++        let make = String::from("Unknown");
++        let model = String::from("Unknown");
++        let serial_number = String::from("Unknown");
+ 
+         if non_desktop {
+             info!("Connector {} is non-desktop, setting up for leasing", output_name);

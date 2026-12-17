@@ -1,0 +1,88 @@
+#!/bin/sh
+# TEST IMAGE ONLY (task T069): which driver takes an Nvidia card at this
+# boot, chosen from a file on the machine's subvolume so that the lab
+# machine can switch between Nvidia's driver and nouveau from SSH, at the
+# next restart, without another image. The kernel command line is signed
+# and /etc is in memory, so neither can hold the choice.
+#
+#   /var/lib/rouge/machine/rouge-test-gpu-driver
+#     absent or "nvidia": nothing is done; the image's own modprobe
+#                         settings stand (Nvidia's driver, nouveau off)
+#     "nouveau":          Nvidia's modules are kept from loading and
+#                         nouveau may take the card
+#     "none":             neither loads (the firmware's framebuffer,
+#                         simpledrm)
+#
+# How: modprobe reads /run/modprobe.d before /usr/lib/modprobe.d, and a
+# file in /run hides the file of the same name in /usr/lib. Every image
+# file that turns nouveau off ("blacklist nouveau", Nvidia's settings) is
+# hidden by a copy without that line, and 50-rouge-test-gpu-driver.conf
+# turns Nvidia's modules off. Run before udev loads drivers for the
+# devices found at boot (rouge-test-gpu-driver.service); the initramfs
+# carries no graphics driver (os/files/bootc/dracut-rouge.conf), so this
+# is the first place a graphics driver can load.
+#
+# At that point the machine's subvolume is not mounted yet, and it cannot
+# be waited for: its mount waits for the disk's device unit, which udev
+# only announces after the step this must come before (a boot that tried
+# timed out and stopped in emergency mode). So the subvolume is mounted
+# here, read-only, for the time of one read, from the disk the OS is on,
+# found the way rouge-data-mounts finds it.
+set -u
+f=/var/lib/rouge/machine/rouge-test-gpu-driver
+name=rouge-test-gpu-driver
+read_choice() {
+  if grep -q ' /var/lib/rouge/machine ' /proc/self/mountinfo; then
+    cat "$f" 2>/dev/null
+    return
+  fi
+  src=${ROUGE_TEST_GPU_DRIVER_DEVICE:-$(awk '$5 == "/sysroot" { for (i = 7; $i != "-"; i++); if ($(i + 1) == "btrfs") { print $(i + 2); exit } }' /proc/self/mountinfo)}
+  if [ -n "$src" ] && [ ! -b "$src" ]; then
+    # A name udev made in the initramfs may be gone; the kernel's own
+    # name of the filesystem's one device is in sysfs.
+    d=$(ls -d /sys/fs/btrfs/*/devices/* 2>/dev/null)
+    [ "$(echo "$d" | grep -c .)" = 1 ] && src=/dev/$(basename "$d")
+  fi
+  if [ -z "$src" ] || [ ! -b "$src" ]; then
+    echo "$name: the OS's disk was not found ('$src'); the image's own settings stand" >&2
+    return
+  fi
+  m=/run/$name.mnt
+  mkdir -p "$m"
+  if mount -t btrfs -o ro,nodev,nosuid,noexec,subvol=@machine "$src" "$m"; then
+    cat "$m/$name" 2>/dev/null
+    umount "$m"
+  else
+    echo "$name: could not mount the machine's subvolume from $src; the image's own settings stand" >&2
+  fi
+  rmdir "$m" 2>/dev/null
+}
+choice=$(read_choice | tr -d ' \t\n')
+choice=${choice:-nvidia}
+case "$choice" in
+  nvidia) echo "rouge-test-gpu-driver: nvidia (the image's own settings)"; exit 0 ;;
+  nouveau|none) ;;
+  *) echo "rouge-test-gpu-driver: unknown choice '$choice' in $f; the image's own settings stand" >&2; exit 0 ;;
+esac
+mkdir -p /run/modprobe.d
+nb='^[[:space:]]*blacklist[[:space:]]+nouveau[[:space:]]*$'
+for c in /usr/lib/modprobe.d/*.conf; do
+  [ -f "$c" ] || continue
+  grep -qE "$nb" "$c" || continue
+  n=$(basename "$c")
+  [ "$n" = 50-rouge-test-gpu-driver.conf ] && continue
+  { echo "# rouge-test-gpu-driver ($choice): $c without its line 'blacklist nouveau'"; grep -vE "$nb" "$c"; } > "/run/modprobe.d/$n"
+  echo "rouge-test-gpu-driver: $c hidden by /run/modprobe.d/$n, without 'blacklist nouveau'"
+done
+{
+  echo "# rouge-test-gpu-driver: $choice (from $f)"
+  for m in nvidia nvidia_drm nvidia_modeset nvidia_uvm; do
+    echo "blacklist $m"
+    echo "install $m /bin/false"
+  done
+  if [ "$choice" = none ]; then
+    echo "blacklist nouveau"
+    echo "install nouveau /bin/false"
+  fi
+} > /run/modprobe.d/50-rouge-test-gpu-driver.conf
+echo "rouge-test-gpu-driver: $choice; Nvidia's modules off$([ "$choice" = none ] && echo ', nouveau off')"

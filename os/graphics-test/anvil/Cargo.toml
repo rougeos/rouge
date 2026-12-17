@@ -1,0 +1,17 @@
+[package]
+name = "rouge-test-anvil"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Smithay's anvil, udev backend only, for the TEST image (T069)"
+publish = false
+
+[[bin]]
+name = "anvil"
+path = "src/main.rs"
+
+[dependencies]
+# The udev backend (DRM/KMS, GBM, libinput, libseat) with EGL and the
+# OpenGL ES renderer; no winit, no X11, no XWayland.
+anvil = { path = "../smithay/anvil", default-features = false, features = ["egl", "udev"] }
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }

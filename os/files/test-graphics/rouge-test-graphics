@@ -1,0 +1,232 @@
+#!/bin/sh
+# TEST IMAGE ONLY (task T069): drive the graphics test tools on the machine
+# itself, from a root shell with nobody at the screen (the serial console
+# in CI, SSH in the lab). The same commands serve the VM test
+# (os/tests/integrity.py, G1) and the lab script (lab/graphics-test.sh).
+#
+#   rouge-test-graphics info                 what the machine draws with: DRM
+#                                            devices and drivers, the seat,
+#                                            EGL, GBM and Vulkan driver files,
+#                                            kernel messages about graphics
+#   rouge-test-graphics start [--scale S] [--software]
+#                                            start anvil (Smithay's example
+#                                            compositor, udev backend) on its
+#                                            own virtual terminal through seatd
+#   rouge-test-graphics client MODE [ARGS]   run rouge-gfx-client (shm, egl,
+#                                            vulkan or wgpu) on anvil, in the
+#                                            foreground; ARGS go to the client
+#   rouge-test-graphics probe MODE [ARGS]    run it 2 s with the protocol
+#                                            traced, and say whether its
+#                                            buffers went by dmabuf or by
+#                                            shared memory
+#   rouge-test-graphics kmscube [FRAMES]     stop anvil, then draw straight to
+#                                            the screen through GBM and EGL
+#   rouge-test-graphics log                  anvil's log so far
+#   rouge-test-graphics stop                 stop anvil and the clients, back
+#                                            to the text console
+#   rouge-test-graphics driver [nvidia|nouveau|none]
+#                                            show, or set for the next boot,
+#                                            which driver takes an Nvidia card
+#                                            (rouge-test-gpu-driver.service)
+#
+# ROUGE_GFX_ANVIL_ENV="K=V ..." passes more environment to anvil (for
+# example GBM_BACKENDS_PATH or __EGL_VENDOR_LIBRARY_FILENAMES in the lab).
+set -u
+B=/usr/libexec/rouge-test/graphics
+S=/run/rouge-test-graphics
+X=$S/xdg
+UNIT=rouge-test-anvil
+VT=${ROUGE_GFX_VT:-7}
+SWITCH=/var/lib/rouge/machine/rouge-test-gpu-driver
+
+die() { echo "rouge-test-graphics: $*" >&2; exit 1; }
+
+gl_dir() {
+  for d in /usr/lib/*-linux-gnu/GL; do echo "$d"; return; done
+}
+
+wl_env() {
+  export XDG_RUNTIME_DIR=$X
+  sock=$(ls "$X" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
+  [ -n "$sock" ] || die "no compositor running (rouge-test-graphics start)"
+  export WAYLAND_DISPLAY=$sock
+}
+
+# The first card with a connected connector (the screen).
+screen_card() {
+  for k in /sys/class/drm/card[0-9]*-*; do
+    [ "$(cat "$k/status" 2>/dev/null)" = connected ] || continue
+    c=$(basename "$k"); echo "/dev/dri/${c%%-*}"; return
+  done
+}
+
+driver_show() {
+  if [ -f "$SWITCH" ]; then
+    echo "driver switch: '$(cat "$SWITCH")' (from $SWITCH)"
+  else
+    echo "driver switch: not set (default: nvidia)"
+  fi
+  if [ -f /run/modprobe.d/50-rouge-test-gpu-driver.conf ]; then
+    echo "applied at this boot:"; sed 's/^/  /' /run/modprobe.d/50-rouge-test-gpu-driver.conf
+  else
+    echo "applied at this boot: nothing (the image's own settings)"
+  fi
+}
+
+cmd_driver() {
+  case "${1:-}" in
+    "") driver_show ;;
+    nvidia|nouveau|none)
+      [ -d /var/lib/rouge/machine ] || die "the machine area is not mounted"
+      if [ "$1" = nvidia ]; then rm -f "$SWITCH"; else echo "$1" > "$SWITCH"; fi
+      sync
+      echo "next boot: $1"; driver_show ;;
+    *) die "driver: nvidia, nouveau or none" ;;
+  esac
+}
+
+cmd_info() {
+  echo "== kernel"; uname -r
+  echo "== driver switch"; driver_show
+  echo "== display devices"
+  for c in /sys/class/drm/card[0-9]*; do
+    case "$(basename "$c")" in *-*) continue ;; esac
+    drv=$(basename "$(readlink -f "$c/device/driver")" 2>/dev/null)
+    echo "$(basename "$c"): driver ${drv:-?}, pci $(cat "$c/device/vendor" 2>/dev/null):$(cat "$c/device/device" 2>/dev/null)"
+    for k in "$c"-*; do
+      [ -e "$k/status" ] || continue
+      echo "  $(basename "$k"): $(cat "$k/status"), modes: $(head -3 "$k/modes" 2>/dev/null | tr '\n' ' ')"
+    done
+  done
+  ls -l /dev/dri /dev/dri/by-path 2>&1
+  echo "== modules"
+  for m in nvidia nvidia_drm nvidia_modeset nvidia_uvm nouveau virtio_gpu simpledrm bochs i915 xe amdgpu; do
+    grep -q "^$m " /proc/modules && echo "$m: loaded"
+  done
+  [ -r /sys/module/nvidia_drm/parameters/modeset ] && echo "nvidia_drm modeset=$(cat /sys/module/nvidia_drm/parameters/modeset) fbdev=$(cat /sys/module/nvidia_drm/parameters/fbdev 2>/dev/null)"
+  [ -r /proc/driver/nvidia/version ] && head -1 /proc/driver/nvidia/version
+  echo "== seat"
+  echo "seatd: $(systemctl is-active seatd.service), socket: $(ls -l /run/seatd.sock 2>&1)"
+  echo "active virtual terminal: $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+  gl=$(gl_dir)
+  echo "== EGL vendors (glvnd)"; ls -lL "$gl/glvnd/egl_vendor.d/" /usr/share/glvnd/egl_vendor.d/ /etc/glvnd/egl_vendor.d/ 2>/dev/null
+  echo "== EGL external platforms"; ls -lL "$gl/egl/egl_external_platform.d/" /usr/share/egl/egl_external_platform.d/ 2>/dev/null
+  echo "== GBM backends"; ls -lL "$gl/lib/gbm/" 2>/dev/null
+  echo "== Vulkan drivers"; ls -lL "$gl/vulkan/icd.d/" /usr/share/vulkan/icd.d/ /etc/vulkan/icd.d/ 2>/dev/null
+  if command -v nvidia-smi >/dev/null && [ -e /proc/driver/nvidia/version ]; then
+    echo "== nvidia-smi"; nvidia-smi -L 2>&1 | head -4
+  fi
+  echo "== kernel messages about graphics"
+  dmesg 2>/dev/null | grep -iE 'drm|nouveau|nvidia|nvrm|simpledrm|virtio_gpu|virtio-gpu|fbcon|gsp|efifb' | tail -60
+}
+
+cmd_stop() {
+  pkill -x rouge-gfx-client 2>/dev/null
+  pkill -x kmscube 2>/dev/null
+  if systemctl -q is-active "$UNIT" 2>/dev/null || systemctl -q is-failed "$UNIT" 2>/dev/null; then
+    systemctl stop "$UNIT" 2>/dev/null
+    systemctl reset-failed "$UNIT" 2>/dev/null
+  fi
+  sleep 0.5
+  chvt 1 2>/dev/null
+  [ "${1:-}" = quiet ] || echo "stopped; virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+}
+
+anvil_summary() {
+  grep -aE 'primary gpu|EGL platform|EGL Version|GL Version|GL Vendor|GL Renderer|Listening on|ERROR|WARN|panicked' "$S/anvil.log" \
+    | grep -v 'Supported' | head -40
+}
+
+cmd_start() {
+  scale=""; soft=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --scale) scale=$2; shift 2 ;;
+      --software) soft=1; shift ;;
+      *) die "start: unknown option $1" ;;
+    esac
+  done
+  cmd_stop quiet
+  mkdir -p "$S"; mkdir -p -m 700 "$X"; rm -f "$X"/wayland-*
+  : > "$S/anvil.log"
+  # anvil gets the seat from seatd, which hands it the active virtual
+  # terminal: one with no login on it.
+  chvt "$VT" || die "cannot switch to virtual terminal $VT"
+  set -- --setenv=XDG_RUNTIME_DIR="$X" --setenv=LIBSEAT_BACKEND=seatd --setenv=NO_COLOR=1 \
+    --setenv=RUST_LOG="${ANVIL_LOG:-info}"
+  [ -n "$scale" ] && set -- "$@" --setenv=ANVIL_SCALE="$scale"
+  # Stock anvil refuses a software EGL device; our patch lets it (VM test).
+  # A software device has no render node, so anvil renders on the screen's
+  # own (primary) node, which it must then take as its primary GPU.
+  if [ -n "$soft" ]; then
+    card=$(screen_card)
+    set -- "$@" --setenv=ANVIL_ALLOW_SOFTWARE=1 ${card:+--setenv=ANVIL_DRM_DEVICE=$card}
+  fi
+  for kv in ${ROUGE_GFX_ANVIL_ENV:-}; do set -- "$@" --setenv="$kv"; done
+  systemd-run --quiet --unit="$UNIT" --collect \
+    -p StandardOutput=append:"$S/anvil.log" -p StandardError=append:"$S/anvil.log" \
+    "$@" "$B/anvil" --tty-udev || die "systemd-run failed"
+  i=0
+  while [ $i -lt 60 ]; do
+    if ! systemctl -q is-active "$UNIT"; then
+      echo "anvil is not running; its log:"; tail -60 "$S/anvil.log"; return 1
+    fi
+    if ls "$X" 2>/dev/null | grep -qE '^wayland-[0-9]+$' && grep -q 'GL Renderer' "$S/anvil.log"; then
+      break
+    fi
+    sleep 0.5; i=$((i + 1))
+  done
+  sleep 2
+  if ! systemctl -q is-active "$UNIT"; then
+    echo "anvil stopped; its log:"; tail -60 "$S/anvil.log"; return 1
+  fi
+  echo "anvil running on virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)${scale:+, output scale $scale}${soft:+, software rendering}"
+  anvil_summary
+}
+
+cmd_client() {
+  [ $# -ge 1 ] || die "client MODE [ARGS]"
+  mode=$1; shift
+  wl_env
+  mkdir -p "$S"
+  timeout -k 5 "${ROUGE_GFX_TIMEOUT:-120}" "$B/rouge-gfx-client" "$mode" "$@" 2>&1 | tee "$S/client-$mode.log"
+}
+
+cmd_probe() {
+  [ $# -ge 1 ] || die "probe MODE [ARGS]"
+  mode=$1; shift
+  wl_env
+  mkdir -p "$S"
+  WAYLAND_DEBUG=1 timeout -k 5 60 "$B/rouge-gfx-client" "$mode" --seconds 2 "$@" > "$S/probe-$mode.out" 2> "$S/probe-$mode.trace"
+  d=$(grep -cE 'zwp_linux_buffer_params_v1[@#][0-9]+\.create(_immed)?\(' "$S/probe-$mode.trace")
+  w=$(grep -cE 'wl_drm[@#][0-9]+\.create_prime_buffer\(' "$S/probe-$mode.trace")
+  s=$(grep -cE 'wl_shm_pool[@#][0-9]+\.create_buffer\(' "$S/probe-$mode.trace")
+  echo "$mode: buffers made by dmabuf (linux-dmabuf) $d, by wl_drm $w, by shared memory $s"
+  grep -m1 -E 'zwp_linux_buffer_params_v1[@#][0-9]+\.(add|create_immed)\(' "$S/probe-$mode.trace" | sed "s/^/$mode: first: /"
+  grep -m1 -E 'wl_shm_pool[@#][0-9]+\.create_buffer\(' "$S/probe-$mode.trace" | sed "s/^/$mode: first: /"
+}
+
+cmd_kmscube() {
+  frames=${1:-300}
+  cmd_stop quiet
+  card=$(screen_card)
+  [ -n "$card" ] || die "no card with a connected screen"
+  mkdir -p "$S"
+  chvt "$VT"
+  echo "kmscube on $card, $frames frames"
+  timeout -k 5 120 "$B/kmscube" -D "$card" -c "$frames" -N < /dev/null 2>&1 | tee "$S/kmscube.log" \
+    | grep -vE '^  (client |display )?extensions:'
+  chvt 1
+}
+
+case "${1:-}" in
+  info) cmd_info ;;
+  start) shift; cmd_start "$@" ;;
+  client) shift; cmd_client "$@" ;;
+  probe) shift; cmd_probe "$@" ;;
+  kmscube) shift; cmd_kmscube "$@" ;;
+  log) cat "$S/anvil.log" ;;
+  stop) cmd_stop ;;
+  driver) shift; cmd_driver "$@" ;;
+  *) sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
