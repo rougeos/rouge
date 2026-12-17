@@ -33,7 +33,10 @@ function isComponent(t: any): boolean {
   return typeof t === "function" || (!!t && typeof t === "object" && ("render" in t || "type" in t));
 }
 
+const NO_SRC = !!(globalThis as any).process?.env?.KIT_NO_SRC; // throwaway (T075 (c)): measure without positions
+
 export function jsxDEV(type: any, props: any, key: any, isStatic: boolean, source: Source, self: unknown) {
+  if (NO_SRC) return (reactJsxDEV as any)(type, props, key, isStatic, source, self);
   if (props && typeof props === "object" && source) {
     if (typeof type === "string") {
       const p = place(source, null);

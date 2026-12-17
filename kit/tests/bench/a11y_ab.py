@@ -17,7 +17,9 @@ import switch as sw  # noqa: E402
 
 bundle, root, rounds = sys.argv[1], sys.argv[2], int(sys.argv[3])
 ENTRIES = ["BounceLists", "BigListScreen", "BigListTemplateScreen", "BarInsets", "Bar", "Compare"]
-VARIANTS = ["on", "idle", "none"]
+VARIANTS = os.environ.get("AB_VARIANTS", "on,idle,none").split(",")
+# A variant is ACCESSIBILITY or BUILD-ACCESSIBILITY, BUILD being prod (the bundle), dev (dev mode,
+# hot reload, our source positions) or devnosrc (dev mode without them, KIT_NO_SRC).
 
 
 def cpu_ns(pid, tid=None):
@@ -44,16 +46,20 @@ def a11y(enabled):
 
 def one(variant, out):
     os.makedirs(out, exist_ok=True)
+    build, variant = variant.split("-") if "-" in variant else ("prod", variant)
     env = dict(os.environ, KIT_TRACE="1", KIT_CANVAS_DARK="0", KIT_INSPECT=os.path.join(out, "inspect.sock"),
                XDG_STATE_HOME=os.path.join(out, "state"), KIT_CANVAS_MODE="")
+    if build == "devnosrc":
+        env["KIT_NO_SRC"] = "1"
     if variant == "none":
         env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.path.join(out, "no-such-bus")
         env.pop("AT_SPI_BUS_ADDRESS", None)
     else:
         a11y(variant == "on")
     log = open(os.path.join(out, "canvas.log"), "w")
-    p = subprocess.Popen(["node", os.path.join(KIT, "packages", "react", "node", "cli.mjs"), "start", "--bundle", bundle,
-                          "--size", "1280x800"], cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    cmd = (["node", os.path.join(KIT, "packages", "react", "node", "cli.mjs"), "start", "--bundle", bundle, "--size", "1280x800"]
+           if build == "prod" else ["node", os.path.join(KIT, "packages", "canvas", "node", "cli.mjs"), "dev", os.path.join(KIT, "apps", "canvas")])
+    p = subprocess.Popen(cmd, cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     c = sw.Canvas(out)
     rows = []
     try:
@@ -77,7 +83,7 @@ def one(variant, out):
             m1, a1 = cpu_ns(pid, str(pid)), cpu_ns(pid)
             tr = [t for t in c.traces(0) if abs(t["at"] - wall) < 1000]
             tr = min(tr, key=lambda t: abs(t["at"] - wall)) if tr else None
-            rows.append({"entry": name, "toFrame": tr["totalMs"] if tr else None, "mainMs": (m1 - m0) / 1e6,
+            rows.append({"entry": name, "toFrame": tr["totalMs"] if tr else None, "renderMs": tr["renderMs"] if tr else None, "mainMs": (m1 - m0) / 1e6,
                          "allMs": (a1 - a0) / 1e6, "nodes": count(c.call({"op": "tree"}))})
     finally:
         subprocess.run(["swaymsg", "kill"], capture_output=True)
@@ -113,4 +119,7 @@ for name in ENTRIES:
         med = lambda k: statistics.median([x[k] for x in rs if x[k] is not None] or [float("nan")])
         line += f"{med('toFrame'):12.1f}{med('mainMs'):11.1f}{med('allMs'):11.1f}{med('nodes'):11.0f}"
     print(line)
+print("\nReact's render, medians, ms: " + "  ".join(VARIANTS))
+for name in ENTRIES:
+    print(f"{name:24}" + "".join(f"{statistics.median([x['renderMs'] for x in res[v] if x['entry'] == name and x['renderMs'] is not None] or [float('nan')]):12.1f}" for v in VARIANTS))
 json.dump(res, open(os.path.join(root, "a11y-ab.json"), "w"), indent=1)
