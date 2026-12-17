@@ -1,11 +1,11 @@
 ---
 id: T040
 title: Switch: a press from Space shows on the thumb
-status: queued
+status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:01Z
+updated: 2026-12-17T01:26Z
 parent: T006
 ---
 
@@ -17,3 +17,7 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 
 - [ ] Space held shows the pressed thumb, checked on drawn frames.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T01:26Z started

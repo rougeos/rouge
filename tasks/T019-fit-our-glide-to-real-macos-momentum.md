@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T00:49Z
+updated: 2026-12-17T01:26Z
 ---
 
 ## Goal
@@ -33,3 +33,5 @@ Our glide was fitted to synthetic momentum; the owner made a trackpad recording 
 - 2026-12-17T00:33Z unblocked: go-ahead given by the orchestrator
 - 2026-12-17T00:46Z Renderer commit 1 (778f6d605, glide helpers, Glide::Exponential only) is neutral: 96 headless traces (8 replay fixtures x classic/appkit/rune x 120/60 fps x own/system-glide) byte-identical before and after; scroll-replay and scroll-bar checks pass with the same end values both times (only live frame timings differ).
 - 2026-12-17T00:49Z Correction to the previous entry: the Linux copy kept the Mac's file times, so cargo could take an older renderer build as current; the before/after comparison is being rerun with files copied by content and new times.
+- 2026-12-17T01:23Z Rerun with files copied by content: commit 1 (778f6d605) and commit 2 (951431a77) both leave the 96 headless traces of the existing presets byte-identical; scroll-replay and scroll-bar pass with the same end values. Kit 8368db6: MacList, mode mac-list, list D, mac-list check (25 checks pass headless and drawn on Linux), scrolling.md with the launch confidence and the Linux-input open question. Finished; waiting for review.
+- 2026-12-17T01:26Z agent delivered: renderer 778f6d605 (the glide through helpers, neutral: 96 traces byte-identical) and 951431a77 (cubic glide, average launch, viewport-length stretch, preset), kit 8368db6 (core MacList, list D in the compare entry, the mac-list check with 15 of the owner's recorded flicks). Coordinator: both renderer commits read and pushed to the fork on top of the row fix, as c10f12dca and 6e3aa6d15 (tag pin-2026-12-16j); the kit commit is queued behind the tree in check

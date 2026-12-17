@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:20Z
+updated: 2026-12-17T01:28Z
 parent: T010
 ---
 
@@ -15,7 +15,7 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 
 ## Done when
 
-- [ ] Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.
+- [x] Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.
 - [ ] New Task creates a file through the tool; the new task appears from the folder watch, selected.
 - [ ] An open question (no options) is answered in writing from the inbox.
 - [ ] Checks on drawn frames for each; canvas entries.
@@ -26,3 +26,7 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - 2026-12-17T01:05Z started
 - 2026-12-17T01:09Z commit 3e0f001: areas.md is not a task; waiting by the tool's rule (waiting field or the old form); checks and fixture follow the new answer; typecheck, 24 unit tests, behaviour suite (0 failures) and snapshots of 4 entries pass. To land with fda27a9
 - 2026-12-17T01:20Z item 1 built: sidebar (Inbox, All Tasks, Areas from areas.md with open counts), inbox oldest question first, waiting mark in the status groups; unit tests 27 pass; running the behaviour checks
+- 2026-12-17T01:23Z commit a9fb22e: sidebar (Inbox, All Tasks, Areas); typecheck, 27 unit tests, 75 behaviour checks pass (0 failures), snapshots of 5 entries at 1x/2x light/dark with checks passing
+- 2026-12-17T01:26Z gap for the component library: Dialog cannot disable its Cancel button (or Escape) while a request runs; New Task makes Cancel do nothing while tools/task runs
+- 2026-12-17T01:28Z a9fb22e (the sidebar: Inbox, All Tasks, areas) checked by the coordinator (75 behaviour checks, 5 entries' pictures) and on main; the app restarted on the owner's Mac and shows Inbox 11, OS 1, Kit 29, Apps. Still to come: the unassigned notice, open questions, New Task
+- 2026-12-17T01:28Z checked: Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.

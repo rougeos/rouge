@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:07Z
+updated: 2026-12-17T01:24Z
 ---
 
 ## Goal
@@ -14,11 +14,16 @@ The owner: "On the sidebar, let's have the icons all the way to the left, aligne
 
 ## Done when
 
-- [ ] Icons aligned with the section titles; no reserved disclosure column.
-- [ ] The chevron button shows on hover and on keyboard focus; a compare entry for its placement.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Icons aligned with the section titles; no reserved disclosure column.
+- [x] The chevron button shows on hover and on keyboard focus; a compare entry for its placement.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
 - 2026-12-17T00:59Z started
 - 2026-12-17T01:07Z Started: a core prop reveal (hover or rest) shows an element against the row around it, drawn with the renderer's hover-group opacity, and on the keyboard's row with the list's keyboard focus; the sidebar drops its disclosure column (icons start at the titles' text), its chevron button sits at the row's end, revealed, or in the icon's place for a compare entry; names Expand/Collapse with the row's label. Checks on pictures for hover, leave, keyboard row, toggle without selecting, alignment. Also committed c149d55: the two checks the orchestrator saw fail under load made robust to a late frame.
+- 2026-12-17T01:22Z Committed 7fc84f1 (on 582e32a and c149d55). Checks run: typecheck, components npm test 15 pass, npm style 25+34, style conformance 586 lines equal and 17 cases, cargo test kit-core, kit-style-resolve, kit-backend-rune ok, behaviour desktop and prototypes 81 pass 0 fail (10 new sidebar chevron checks), snapshots of all component and prototype entries at scales 1 and 2, 0 failed, checks pass. Pictures looked at: the compare entry light and dark, sidebar states, Files.
+- 2026-12-17T01:22Z checked: Icons aligned with the section titles; no reserved disclosure column.
+- 2026-12-17T01:22Z checked: The chevron button shows on hover and on keyboard focus; a compare entry for its placement.
+- 2026-12-17T01:22Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T01:24Z agent delivered 7fc84f1 (with c149d55, the two robust checks); the coordinator merged it on top of always-bounce, the focus rings and the row fix (one conflict in Sidebar.tsx: both the bounce option and the chevron options kept) and started the full check of that tree

@@ -2,10 +2,10 @@
 id: T041
 title: Icons fitted to whole pixels on a 1x display
 status: in-progress
-owner: motion agent
+owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:21Z
+updated: 2026-12-17T01:26Z
 parent: T034
 ---
 
@@ -27,3 +27,5 @@ The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a
 - 2026-12-17T01:16Z Measured today's icons at 1x with a model of the drawing (pixel coverage from 8x8 samples; to be checked against the renderer's own pixels). Whole set (2197 outlines, 92 filled twins), median share of touched pixels that are fully opaque: outline 16 px / 1.75 units 0.13, 14 px 0.11, 12 px 0.07; filled 0.63, 0.54, 0.59. No straight stem edge lands on a pixel edge at 14 or 16 px. Candidates: whole-pixel stroke alone (worse: 0.09 / 0.08 / 0.18) and fitted stems (stroke rounded to 1 px, stems moved onto the grid, the rest interpolated per axis): 0.51 / 0.53 / 0.53 outline, 0.81 / 0.80 / 0.77 filled; diagonals and circles barely change. Work saved locally on branch t041-icons (model, measurement script, three canvas entries, a drawn-pixel check); entries not yet seen rendered.
 - 2026-12-17T01:16Z paused by the coordinator: the window design comes first
 - 2026-12-17T01:21Z Note for resuming: the type check passes; the first snapshot of the new entries matched none (the --only pattern 'icons-at-1x' is not the entries' slug form), so the entries and the drawn-pixel check have not run yet.
+- 2026-12-17T01:26Z started
+- 2026-12-17T01:26Z moved to the scrolling agent, which finished T019; the motion agent stays on the window design
