@@ -58,3 +58,12 @@ These are the orchestrator's observations.
 
 - [specs/00-vision.md](../specs/00-vision.md).
 - Open: [Q145](../specs/open-questions.md).
+
+## Refinement, 2026-12-17: Cohere's model first
+
+Asked on the task board (T057) whether the two candidates were Cohere's open speech-recognition model and Nvidia's Parakeet, the owner answered "No", with the note: "Let's do Cohere at first."
+
+What this settles: dictation starts with Cohere's model. The evaluation is no longer a comparison of two candidates before any design; it becomes a check that Cohere's model is good enough on our machines (accuracy, languages, size, licence, speed with and without a graphics card).
+
+What it leaves open: which model "Paracat" meant. The coordinator's reading, Nvidia's Parakeet, was not confirmed, and no longer matters unless Cohere's model falls short. The coordinator still reads "Cohere" as Cohere's openly released speech-recognition model, since D146 requires a model that runs on the machine; the exact model and version are named when the evaluation starts ([Q145](../specs/open-questions.md)).
+
