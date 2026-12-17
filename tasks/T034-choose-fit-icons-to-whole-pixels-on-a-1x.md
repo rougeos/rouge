@@ -5,7 +5,7 @@ status: queued
 owner: the owner
 area: design
 created: 2026-12-16
-updated: 2026-12-16T23:33Z
+updated: 2026-12-17T01:01Z
 blocked: waiting for the owner's choice
 parent: T023
 ---
@@ -16,13 +16,17 @@ On a 1x display macOS does not fit its symbols to pixels, and ours are about as 
 
 **Where to look:** nothing to look at; measured in the macOS test VM.
 
-**Options:**
 
-- Not now: match the reference
-- Fit them
+## Choice
 
-**The orchestrator's lean:** not now; revisit if 1x external displays matter in use.
+Fit icons to whole pixels on a 1x display? (Q91)
+
+1. Not now: match macOS, which does not fit its symbols
+2. Fit them: crisper than the reference
+
+Lean: 1
 
 ## Log
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
+- 2026-12-17T01:01Z choice: Fit icons to whole pixels on a 1x display? (Q91)

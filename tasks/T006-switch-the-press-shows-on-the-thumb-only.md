@@ -15,7 +15,7 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 ## Done when
 
 - [x] The track's color is only ever off, on, or the fade between them.
-- [x] The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
+- [ ] The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
 - [x] The same pattern audited in checkbox, radio and rows that hold a control.
 - [x] Checks on drawn frames that fail on the old behavior.
 - [x] Checked by the orchestrator and on `main`.
@@ -32,6 +32,7 @@ The owner: "the background color track should NOT have a pressed color"; the pre
 - 2026-12-17T01:01Z checked: The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
 - 2026-12-17T01:01Z checked: Checked by the orchestrator and on `main`.
 - 2026-12-17T01:01Z done
+- 2026-12-17T01:01Z unchecked: The thumb shows the press for the labeled and the unlabeled switch, by pointer and by Space.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: queued
 owner: the owner
 area: design
 created: 2026-12-16
-updated: 2026-12-16T23:33Z
+updated: 2026-12-17T01:01Z
 blocked: waiting for the owner's choice
 parent: T023
 ---
@@ -16,13 +16,17 @@ The owner chose the macOS scale of 20, 24 and 28 pt with 12 pt text at small, an
 
 **Where to look:** the canvas, "Control sizes: compare".
 
-**Options:**
 
-- Keep 20 / 24 / 28 (in use)
-- One of the two other candidates in the compare entry
+## Choice
 
-**The orchestrator's lean:** keep it; everything built since assumes it.
+Keep the control scale of 20 / 24 / 28 pt?
+
+1. Keep 20 / 24 / 28 (in use)
+2. One of the two other candidates in the compare entry (write which)
+
+Lean: 1
 
 ## Log
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
+- 2026-12-17T01:01Z choice: Keep the control scale of 20 / 24 / 28 pt?

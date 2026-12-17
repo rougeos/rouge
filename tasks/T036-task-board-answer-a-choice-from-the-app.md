@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T00:45Z
+updated: 2026-12-17T01:02Z
 parent: T010
 ---
 
@@ -15,7 +15,7 @@ The next step for the app once it is running (the owner, 2026-12-16: "Yes that w
 
 ## Done when
 
-- [ ] A format for a choice's options and its answer in the task file, added to spec 14.
+- [x] A format for a choice's options and its answer in the task file, added to spec 14.
 - [x] The owner can answer from the details pane; the answer is in the file at once.
 - [ ] Checked by the orchestrator and on `main`.
 
@@ -26,3 +26,5 @@ The next step for the app once it is running (the owner, 2026-12-16: "Yes that w
 - 2026-12-17T00:32Z tool commit a51a413: choose and answer, validate checks Choice and Answer; 16 tool tests pass (macOS Python and the VM); the real board validates unchanged
 - 2026-12-17T00:45Z app commit a6d3c88 (on main 62b293b..a4897bd): the choice form in the details; typecheck, 24 unit tests, behaviour checks (choice: answer by option and in writing, every frame consistent) and snapshots of 4 canvas entries pass; ready for the orchestrator's check
 - 2026-12-17T00:45Z checked: The owner can answer from the details pane; the answer is in the file at once.
+- 2026-12-17T01:02Z the tool (a4897bd) and the app (3e14ad1) are on main after the orchestrator's check on Linux (53 app behaviour checks on the combined tree); twelve choice tasks converted with tools/task choose (T021, T022, T026 to T035; T020 waits for list D); the app reopened on the owner's Mac and shows the form. Not verified on macOS: pressing Send Answer (the app starting python3)
+- 2026-12-17T01:02Z checked: A format for a choice's options and its answer in the task file, added to spec 14.

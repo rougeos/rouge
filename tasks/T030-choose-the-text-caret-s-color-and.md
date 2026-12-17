@@ -5,7 +5,7 @@ status: queued
 owner: the owner
 area: design
 created: 2026-12-16
-updated: 2026-12-16T23:33Z
+updated: 2026-12-17T01:01Z
 blocked: waiting for the owner's choice
 parent: T023
 ---
@@ -16,13 +16,19 @@ macOS draws the caret in the accent color and fades it in over 250 ms when a fie
 
 **Where to look:** the canvas, Components/Text input, "Text caret".
 
-**Options:**
 
-- Color: the text color (ours today) or the accent (macOS)
-- On focus: appears at once (ours today) or fades in (macOS)
+## Choice
 
-**The orchestrator's lean:** the accent color; no fade, under the rule that nothing animates in.
+What color is the text caret, and does it fade in when a field takes the focus? (Q90)
+
+1. The accent color, appearing at once
+2. The accent color, fading in over 250 ms (as macOS)
+3. The text color, appearing at once (ours today)
+4. The text color, fading in
+
+Lean: 1
 
 ## Log
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
+- 2026-12-17T01:01Z choice: What color is the text caret, and does it fade in when a field takes the focus? (Q90)
