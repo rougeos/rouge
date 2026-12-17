@@ -11,6 +11,8 @@
 //     </Toolbar>
 //   } />
 //
+// Controls in a toolbar that are given no size are large, 28 pt, the sidebar rows' height (the
+// owner, 2026-12-16; scale.ts, TOOLBAR_SIZE; "Toolbar: control size (compare)" keeps regular).
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items, 4 pt inside a group (ToolbarGroup); the title 13 pt

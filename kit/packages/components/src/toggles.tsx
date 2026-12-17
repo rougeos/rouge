@@ -21,7 +21,7 @@ import { check } from "@rouge-kit/icons";
 import { Icon } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 
 /** A value that is either controlled (`value` + `onChange`) or kept inside (`defaultValue`). */
@@ -241,8 +241,9 @@ export interface SegmentedControlProps<V extends string> {
   testID?: string;
 }
 
-export function SegmentedControl<V extends string>({ options, value, defaultValue, onChange, label, disabled, equal, size = "regular", forceOptionState, testID }: SegmentedControlProps<V>) {
+export function SegmentedControl<V extends string>({ options, value, defaultValue, onChange, label, disabled, equal, size: sizeGiven, forceOptionState, testID }: SegmentedControlProps<V>) {
   const [v, set] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
+  const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   return (
     <SegBox>

@@ -31,7 +31,7 @@ import { check, chevronDown, chevronRight, chevronsUpDown, type Icon as IconData
 import { Icon, IconContext } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced, useInPreview } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { formatShortcut } from "./shortcut-notation.ts";
 
 /** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
@@ -445,9 +445,9 @@ const LIST_PAD = 4.5;
 /** From the surface's outer edge to a row's label: the 0.5 pt edge, the row's inset and side padding. */
 const LABEL_INSET = 0.5 + 4 + 10;
 
-export function Select({ label, options, value, defaultValue, onChange, placement = "below", size = "regular", width, defaultOpen, rowSize = DEFAULT_MENU_ROW, ...p }: SelectProps) {
+export function Select({ label, options, value, defaultValue, onChange, placement = "below", size: sizeGiven, width, defaultOpen, rowSize = DEFAULT_MENU_ROW, ...p }: SelectProps) {
   const forced = useForced(p.forceState);
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   const ROW = useRowHeight(rowSize);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
   const current = value ?? own;
