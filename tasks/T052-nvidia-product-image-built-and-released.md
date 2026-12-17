@@ -1,11 +1,11 @@
 ---
 id: T052
 title: Nvidia product image, built and released with the base
-status: in-progress
+status: done
 owner: nvidia agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T21:35Z
+updated: 2026-12-17T23:10Z
 ---
 
 ## Goal
@@ -40,3 +40,5 @@ Build the separate Nvidia product image of D142: the base's elements plus Nvidia
 - 2026-12-17T21:35Z checked: Plan reviewed by the coordinator
 - 2026-12-17T21:35Z checked: Merged to main
 - 2026-12-17T21:35Z Merged to main as defdfe5 by the coordinator, after reading the diff and the branch's green run on the new test layout (run 50008734820): rouge 2,175 and rouge-nvidia 2,179 signed modules, PN boots to a login prompt under Secure Boot with no line from Nvidia's modules, every Nvidia graphics library finds what it needs in both images. Found while reading that run: its x86_64 image job took 105 minutes because it built the kernel again (62 minutes) although nothing of the kernel had changed. Cause: an earlier cancelled run on the branch had saved an empty kernel cache entry (202 bytes) under the right key, and a branch's own entry is restored before main's. The entry is deleted, and the build no longer saves an empty entry (same merge)
+- 2026-12-17T23:10Z Main's run on the merge (50163240781, defdfe5) is green in every job: both images, the lab image, integrity (boot with P0 and PN, tamper-1, tamper-2), accounts, updates. The same Nvidia elements, in the lab image built from the graphics branch, drove the lab desktop's screen through Nvidia's GBM, EGL and Vulkan files (spec 28 section 10.7)
+- 2026-12-17T23:10Z done
