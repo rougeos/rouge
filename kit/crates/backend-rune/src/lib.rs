@@ -106,17 +106,18 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
 /// request's answer.
 pub(crate) static ASSISTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The framework's own scrolling physics (classic macOS), for the scroll replay example and its
-/// check (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay`).
+/// The renderer's physics for one of the framework's scrolling physics (the default:
+/// `ScrollPhysics::default()`), for the scroll replay example and its checks
+/// (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay` and `mac-list`).
 #[doc(hidden)]
-pub fn classic_scroll_physics() -> rune::ScrollPhysics {
-    platform::classic_scrolling()
+pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollPhysics {
+    platform::scroll_physics(p)
 }
 
-/// Points one mouse-wheel line scrolls in the framework's own scrolling, shown at once (no
-/// easing), for the same example and check.
+/// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
+/// (no easing), for the same example and check.
 #[doc(hidden)]
-pub fn classic_wheel_line() -> f32 {
+pub fn mac_wheel_line() -> f32 {
     platform::CLASSIC_WHEEL_LINE
 }
 
