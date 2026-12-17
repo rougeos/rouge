@@ -353,13 +353,23 @@ jobs:
     - name: Collect logs
       if: always()
       run: sudo tar -C "$BST_CACHE" -czf out/bst-logs-${{ matrix.arch }}.tar.gz buildstream/logs 2>/dev/null || true
+    # The TEST image and the sealing tools, which every test job needs; the
+    # product images apart, so that only the jobs that use them download
+    # them (eleven jobs download at once, and a download took from 1 to 10
+    # minutes; task T084).
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: image-${{ matrix.arch }}
         path: |
-          out/rouge-${{ matrix.arch }}.oci.tar.zst
           out/rouge-test-${{ matrix.arch }}.oci.tar.zst
           out/seal-tools-${{ matrix.arch }}.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-product-${{ matrix.arch }}
+        path: out/rouge-${{ matrix.arch }}.oci.tar.zst
         retention-days: 5
         compression-level: 0
         if-no-files-found: ignore
@@ -451,6 +461,10 @@ jobs:
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: image-${{ matrix.arch }}
+        path: in
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: image-product-${{ matrix.arch }}
         path: in
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: env.NVIDIA_IMAGE != ''
