@@ -105,6 +105,24 @@ nothing on the filter's or the update's cost. The renderer's own unreleased chan
 building its tree (lazy hashing of sent nodes, a walk cache, fast paths), and it paces updates
 on Android and the web; nothing touches the Linux adapter's update or the filter.
 
+## The first fix, carried in our fork (T089)
+
+The owner chose the first option (T088, 2026-12-17). Since pin bb1be3717 the library's filter
+(`common_filter` in `accesskit_consumer`) finds a node's hidden ancestors in one walk to the
+root, where it walked again at each level and for each ancestor its filtered-parent search
+visited. Its cost is now linear in a node's depth instead of quadratic. On a tree shaped like
+the heavy screens, the filter alone fell from 2.5 to 0.8 ms. On hosted runners, what
+accessibility adds to a first visit fell by about 3 to 8 ms on the toolbar screens (arm64: Bar
+8.6 to 4.9 ms, Compare 10.6 to 4.3; x86_64: Bar 10.5 to 3.9, Compare 8.7 to 1.8), roughly half
+of what it cost; one run on each side, so each number carries a few milliseconds of noise. The
+tree an assistive client reads is unchanged (`tests/tools/a11y-dump.py`).
+
+Walks of the same shape remain: the bounding-box transform walks to the root at each level of
+the clip check whose parent clips; the sibling searches in the clip check, and the AT-SPI
+adapter's `index_in_parent` and `cache_node`, run the filter on every preceding sibling, which
+is quadratic in a list's rows; the inherited text attributes walk to the root on each query.
+None of these showed in the profile. macOS is not measured; its adapter uses the same filter.
+
 ## Not measured
 
 - The marshalled size of a first visit on the bus. About 0.2 to 0.3 MB is an estimate from the
