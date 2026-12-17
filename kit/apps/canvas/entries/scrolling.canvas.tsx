@@ -4,10 +4,10 @@
 // KIT_SCROLL_RECORD=FILE, the window records every scroll event and every drawn offset of both
 // lists, for tests/bench/scroll_analyze.py; kit/apps/canvas/dev/open-appkit-ref opens a native
 // AppKit list the size of the long one beside it (kit/apps/canvas/README.md, "Glide and stretch").
-import { entry } from "@rouge-kit/canvas";
-import { List as KitList } from "@rouge-kit/components";
-import { TemplateList } from "@rouge-kit/react";
-import { memo, type ReactNode } from "react";
+import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { List as KitList, RadioGroup } from "@rouge-kit/components";
+import { request, TemplateList } from "@rouge-kit/react";
+import { memo, useEffect, type ReactNode } from "react";
 
 // Long enough for a flick to glide and reach an end; short enough to open at once. The same rows
 // as the AppKit reference's (60 of 28 points).
@@ -178,7 +178,20 @@ export const BounceLists = entry("Bounce when it fits: lists", () => (
   </view>
 ), { group: "Scrolling" });
 
-export const Glide = entry("Glide and stretch", () => (
+// How fast a flick's glide starts, for the whole window, while the owner chooses (T080): as they
+// chose it in "Scrolling: compare", or as a native list launches it (fitted on their recordings).
+type Launch = "chosen" | "native";
+const LAUNCHES: { value: Launch; label: string }[] = [
+  { value: "chosen", label: "Launch: as you chose it" },
+  { value: "native", label: "Launch: as a native list (fitted)" },
+];
+
+export const Glide = entry("Glide and stretch", () => {
+  const k = useKnobs({ launch: knob<Launch>("chosen", ["chosen", "native"]) });
+  useEffect(() => { request({ op: "launch", launch: k.launch }); }, [k.launch]);
+  // Back to the default when the entry goes away: the setting is the window's.
+  useEffect(() => () => { request({ op: "launch", launch: "chosen" }); }, []);
+  return (
   <view className="flex flex-row w-full h-full gap-4 p-4">
     <view className="flex flex-col w-56 shrink-0 gap-2 px-1">
       <text className="text-xs font-semibold text-primary">Our scrolling, as a native Mac list</text>
@@ -187,6 +200,10 @@ export const Glide = entry("Glide and stretch", () => (
       </text>
       <text className="text-xs text-secondary whitespace-normal w-full">
         A mouse wheel on a Mac moves 10 points a line, at once.
+      </text>
+      <RadioGroup label="Launch" testID="launch" size="small" options={LAUNCHES} value={k.launch} onChange={(v) => setKnobs({ launch: v })} />
+      <text className="text-xs text-secondary whitespace-normal w-full">
+        The same flick carries about 2.5 times as far as you chose it as it does in a native list.
       </text>
     </view>
     <view className="flex flex-col grow min-w-0 h-full gap-1">
@@ -206,4 +223,5 @@ export const Glide = entry("Glide and stretch", () => (
       </view>
     </view>
   </view>
-), { group: "Scrolling" });
+  );
+}, { group: "Scrolling" });

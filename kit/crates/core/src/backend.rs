@@ -83,6 +83,32 @@ pub enum ScrollPhysics {
     Renderer,
 }
 
+/// How fast a trackpad flick's glide starts, from the finger's last movements: the open choice
+/// between the launch the owner felt when choosing the native list's scrolling and the one fitted
+/// on a native list (kit/docs/scrolling.md, "As a native Mac list"; T080). A process-wide setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlideLaunch {
+    /// As the owner chose it in the canvas: a flick carries about 2.5 times as far as a native
+    /// list's.
+    #[default]
+    Chosen,
+    /// As a native list launches its glide, fitted on recordings of one under a real trackpad.
+    Native,
+}
+
+impl GlideLaunch {
+    pub fn name(self) -> &'static str {
+        match self {
+            GlideLaunch::Chosen => "chosen",
+            GlideLaunch::Native => "native",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<GlideLaunch> {
+        [GlideLaunch::Chosen, GlideLaunch::Native].into_iter().find(|l| l.name() == s)
+    }
+}
+
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.

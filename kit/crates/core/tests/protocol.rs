@@ -1,5 +1,6 @@
 //! The protocol's encoding: batches, events and requests, as docs/protocol.md gives them.
 
+use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
 use serde_json::{Value, json};
 
@@ -108,4 +109,8 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });
+    assert_eq!(Request::decode(r#"{"op":"launch","launch":"chosen"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Chosen });
+    assert!(Request::decode(r#"{"op":"launch","launch":"0.2"}"#).is_err());
+    assert_eq!(GlideLaunch::default(), GlideLaunch::Chosen);
 }

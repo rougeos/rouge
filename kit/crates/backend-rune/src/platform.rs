@@ -22,7 +22,8 @@
 //! content view under a transparent title bar with the traffic lights over our content; that
 //! waits for a frame of our own (`Chrome`, `.window_drag()` and borderless windows exist for it).
 
-use kit_core::backend::{Behavior, PlatformBehavior, ScrollPhysics};
+use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{App, Chrome, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
 #[cfg(target_os = "macos")]
@@ -34,6 +35,7 @@ use crate::view::Host;
 
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     rune::set_scroll_physics(scroll_physics(p.scroll_physics));
+    MAC_LIST.store(p.scroll_physics == ScrollPhysics::MacList, Ordering::Relaxed);
     app = app.trackpad_momentum(true);
     if cfg!(target_os = "macos") && p.scroll_physics == ScrollPhysics::MacList {
         // On macOS a mouse-wheel line is AppKit's: 10 points, shown at once (measured against
@@ -190,24 +192,42 @@ pub(crate) mod macos {
     }
 }
 
-/// The renderer's physics for the framework's setting.
+/// The renderer's physics for the framework's setting, with the default launch.
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
     match p {
-        ScrollPhysics::MacList => {
-            let mut p = rune::ScrollPhysics::APPKIT_NATIVE;
-            p.release = rune::Release::Average { weight: NATIVE_RELEASE_WEIGHT, min_gap: 0.002, reset: 0.2 };
-            p
-        }
+        ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     }
 }
 
-/// The launch of a native list's glide: an exponential average of the finger's speed over its
-/// movements, the newest weighted this (the renderer's preset weights it 0.8, as the system's
-/// code was first read). Fitted on 22 flicks of a real trackpad on a native list, drawn by the
-/// list itself (kit/docs/scrolling.md, "As a native Mac list"): with 0.2 the glide it drew
-/// started at 1.00 times the average (p10 0.99, p90 1.04); with 0.8 at 0.51 (0.42 to 0.55).
-const NATIVE_RELEASE_WEIGHT: f32 = 0.2;
+/// Whether the window scrolls with a native list's physics, whose launch `set_launch` changes.
+static MAC_LIST: AtomicBool = AtomicBool::new(false);
+
+/// A native list's physics with a flick's glide launched as `launch` says: an exponential
+/// average of the finger's speed over its movements, the newest weighted
+/// - 0.8 (`Chosen`): the renderer's preset, as the system's code was first read, and what the
+///   owner felt when choosing this scrolling (T020);
+/// - 0.2 (`Native`): fitted on 22 flicks of a real trackpad on a native list, drawn by the list
+///   itself: its glide started at 1.00 times this average (p10 0.99, p90 1.04), and at 0.51
+///   times the 0.8 one (kit/docs/scrolling.md, "As a native Mac list").
+///
+/// The owner chooses between them (T080); the other is then removed.
+pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> rune::ScrollPhysics {
+    let weight = match launch {
+        GlideLaunch::Chosen => 0.8,
+        GlideLaunch::Native => 0.2,
+    };
+    p.release = rune::Release::Average { weight, min_gap: 0.002, reset: 0.2 };
+    p
+}
+
+/// Sets how fast a flick's glide starts, for the whole process (`Request::Launch`); nothing
+/// changes under the renderer's own physics.
+pub(crate) fn set_launch(launch: GlideLaunch) {
+    if MAC_LIST.load(Ordering::Relaxed) {
+        rune::set_scroll_physics(with_launch(rune::scroll_physics(), launch));
+    }
+}
 
 /// Points one mouse-wheel line scrolls on macOS (NSScrollView's line scroll), shown at once. The
 /// system has already scaled the line count by its wheel acceleration.
