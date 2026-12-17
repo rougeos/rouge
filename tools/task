@@ -25,7 +25,12 @@ except ImportError:  # not on a POSIX system: fall back to exclusive creation on
 FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "parent"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
-SECTIONS = ["Goal", "Done when", "Log", "Result"]
+SECTIONS = ["Goal", "Choice", "Answer", "Done when", "Log", "Result"]
+OWNER = "the owner"
+CHOICE_BLOCKED = "waiting for the owner's choice"
+OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
+LEAN_RE = re.compile(r"^Lean: (\d+)$")
+ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
 
 NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
 ID_RE = re.compile(r"^T\d+$")
@@ -533,6 +538,101 @@ def cmd_done(folder, args):
     return 0
 
 
+def read_choice(t):
+    """The task's choice as (question, {number: option text}, lean or None, problems), or None
+    when it has no '## Choice' section. The section is the question (one or more lines), then
+    the options as a numbered list counted from 1, then an optional 'Lean: N' line."""
+    lines, start, end = t.section("Choice")
+    if start is None:
+        return None
+    problems = []
+    question, options, lean = [], {}, None
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        if not line.strip():
+            continue
+        om, lm = OPTION_RE.match(line), LEAN_RE.match(line)
+        if lm:
+            if lean is not None:
+                problems.append("the choice has more than one 'Lean:' line")
+            lean = int(lm.group(1))
+        elif om:
+            n = int(om.group(1))
+            if lean is not None:
+                problems.append(f"option {n} comes after the 'Lean:' line")
+            if n != len(options) + 1:
+                problems.append(f"option {n} is out of order (options are numbered 1, 2, 3...)")
+            options[n] = om.group(2).strip()
+        elif options or lean is not None:
+            problems.append(f"line {line!r} in the choice is neither an option nor 'Lean: N'")
+        else:
+            question.append(line.strip())
+    if not question:
+        problems.append("the choice has no question")
+    if len(options) < 2:
+        problems.append("the choice has fewer than two options")
+    if lean is not None and lean not in options:
+        problems.append(f"'Lean: {lean}' is not one of the options")
+    return " ".join(question), options, lean, problems
+
+
+def cmd_choose(folder, args):
+    question = one_line(args.question, "the question")
+    options = [one_line(o, "an --option") for o in (args.option or [])]
+    if len(options) < 2:
+        raise TaskError("a choice needs at least two --option")
+    if args.lean is not None and not 1 <= args.lean <= len(options):
+        raise TaskError(f"--lean {args.lean} is not one of the options (1 to {len(options)})")
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        if t.section("Choice")[1] is not None:
+            raise TaskError(f"{t.name}: already has a '## Choice' section")
+        content = [question, ""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
+        if args.lean is not None:
+            content += ["", f"Lean: {args.lean}"]
+        t.add_section("Choice", content)
+        t.set("owner", OWNER)
+        t.set("blocked", CHOICE_BLOCKED)
+        t.append_to_section("Log", [log_line(f"choice: {question}")])
+    update(folder, args.id, change)
+    return 0
+
+
+def cmd_answer(folder, args):
+    if args.option is None and args.text is None:
+        raise TaskError("give --option N, --text TEXT, or both")
+    text = one_line(args.text, "--text") if args.text is not None else None
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        choice = read_choice(t)
+        if choice is None:
+            raise TaskError(f"{t.name}: has no '## Choice' section to answer")
+        _, options, _, problems = choice
+        if problems:
+            raise TaskError(f"{t.name}: {problems[0]}")
+        stamp = now_stamp()
+        if args.option is not None:
+            if args.option not in options:
+                raise TaskError(f"{t.name}: no option {args.option} (1 to {len(options)})")
+            picked = options[args.option]
+            line = f"- {stamp} option {args.option}: {picked}" + (f"; {text}" if text else "")
+            note = f"answered: option {args.option} ({picked})"
+        else:
+            line = f"- {stamp} wrote: {text}"
+            note = "answered in writing"
+        t.append_to_section("Answer", [line])
+        t.remove("blocked")
+        t.set("owner", "orchestrator")
+        t.append_to_section("Log", [f"- {stamp} {note}"])
+    t = update(folder, args.id, change)
+    print(f"{t.get('id')} answered")
+    return 0
+
+
 def cmd_list(folder, args):
     rows = []
     for _, name in task_files(folder):
@@ -626,7 +726,23 @@ def validate_task(folder, name, ids):
             problems.append(f"section '{title}' appears twice")
     ranks = [SECTIONS.index(s) for s in titles if s in SECTIONS]
     if ranks != sorted(ranks):
-        problems.append("sections are not in the order Goal, Done when, Log, Result")
+        problems.append(f"sections are not in the order {', '.join(SECTIONS)}")
+    choice = read_choice(t)
+    if choice is not None:
+        problems += choice[3]
+    _, start, end = t.section("Answer")
+    if start is not None:
+        if choice is None:
+            problems.append("an '## Answer' section with no '## Choice'")
+        for i in range(start + 1, end):
+            line = lines[i].rstrip("\r\n")
+            if not line.strip():
+                continue
+            am = ANSWER_RE.match(line)
+            if not am or not (STAMP_RE.match(am.group(1)) and valid_stamp(am.group(1))):
+                problems.append(f"answer line {line!r} is not '- YYYY-MM-DDTHH:MMZ option N: ...' or '... wrote: ...'")
+            elif am.group(2) and choice is not None and int(am.group(2)) not in choice[1]:
+                problems.append(f"answer line {line!r} names an option that does not exist")
     _, start, end = t.section("Log")
     if start is not None:
         for i in range(start + 1, end):
@@ -713,6 +829,17 @@ def main(argv=None):
     s.add_argument("result", nargs="?")
     s.add_argument("--by", default="")
 
+    s = sub.add_parser("choose", help="write a choice for the owner; blocks the task on it")
+    s.add_argument("id")
+    s.add_argument("question")
+    s.add_argument("--option", action="append", metavar="TEXT", help="an option (repeat, at least two)")
+    s.add_argument("--lean", type=int, metavar="N", help="the option the orchestrator leans to")
+
+    s = sub.add_parser("answer", help="record the owner's answer; unblocks, hands back to the orchestrator")
+    s.add_argument("id")
+    s.add_argument("--option", type=int, metavar="N", help="the option chosen, counted from 1")
+    s.add_argument("--text", help="a written answer, or a note with --option")
+
     s = sub.add_parser("list", help="list the tasks")
     s.add_argument("--status", choices=STATUSES)
 
@@ -729,6 +856,7 @@ def main(argv=None):
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
+        "choose": cmd_choose, "answer": cmd_answer,
     }
     try:
         folder = tasks_dir(args.dir)

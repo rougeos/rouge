@@ -310,6 +310,93 @@ class TaskToolTest(unittest.TestCase):
             self.assertIn(needle, out)
         self.assertNotIn("T001", out)
 
+    # ---- a choice for the owner
+
+    def test_choose_and_answer(self):
+        tid, path = self.new("Sidebar row height")
+        self.ok("log", tid, "built three heights")
+        self.fails("answer", tid, "--option", "1")  # no choice yet
+        self.fails("choose", tid, "How tall?", "--option", "24 pt")  # one option
+        self.fails("choose", tid, "How tall?", "--option", "24 pt", "--option", "28 pt", "--lean", "3")
+        self.ok("choose", tid, "How tall is a sidebar row?", "--option", "24 pt",
+                "--option", "28 pt: the default until chosen", "--option", "32 pt", "--lean", "2")
+        self.fails("choose", tid, "Again?", "--option", "a", "--option", "b")  # already has one
+        text = self.read(path)
+        f = dict(self.fields(text))
+        self.assertEqual((f["owner"], f["blocked"]), ("the owner", "waiting for the owner's choice"))
+        body = text.split("\n---\n", 1)[1]
+        # the Choice section sits after Goal and before Log; the Log keeps its lines
+        self.assertIn("## Goal\n\nMake the bar sit inside the edge.\n\n## Choice\n\nHow tall is a sidebar row?\n\n"
+                      "1. 24 pt\n2. 28 pt: the default until chosen\n3. 32 pt\n\nLean: 2\n\n## Log\n", body)
+        self.assertRegex(body, r"- \S+ built three heights\n- \S+ choice: How tall is a sidebar row\?\n$")
+        self.ok("validate")
+
+        self.fails("answer", tid)  # neither an option nor text
+        self.fails("answer", tid, "--option", "4")
+        before = self.read(path)
+        self.fails("answer", tid, "--option", "0")
+        self.assertEqual(self.read(path), before)  # a refused answer leaves the file alone
+        r = self.ok("answer", tid, "--option", "2")
+        self.assertEqual(r.stdout.strip(), f"{tid} answered")
+        text = self.read(path)
+        f = dict(self.fields(text))
+        self.assertEqual(f["owner"], "orchestrator")
+        self.assertNotIn("blocked", f)
+        self.assertEqual(f["status"], "queued")
+        self.assertRegex(text, r"Lean: 2\n\n## Answer\n\n- \S+ option 2: 28 pt: the default until chosen\n\n## Log\n")
+        self.assertRegex(text, r"- \S+ answered: option 2 \(28 pt: the default until chosen\)\n$")
+        # a changed mind: the history stays, the last line counts
+        self.ok("answer", tid, "--option", "3", "--text", "and try it at 2x")
+        self.ok("answer", tid, "--text", "Keep 28 pt after all.")
+        text = self.read(path)
+        answers = re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[1].split("## Log")[0], re.M)
+        self.assertEqual(answers, ["option 2: 28 pt: the default until chosen", "option 3: 32 pt; and try it at 2x",
+                                   "wrote: Keep 28 pt after all."])
+        self.assertTrue(text.rstrip().endswith("answered in writing"))
+        self.ok("validate")
+        self.ok("done", tid, "--by", "orchestrator")
+        self.fails("answer", tid, "--option", "1")  # a done task takes no answer
+
+    def test_choice_validation_and_old_files(self):
+        head = "---\nid: {id}\ntitle: t\nstatus: queued\nowner: the owner\narea: kit\ncreated: 2026-12-01\n" \
+               "updated: 2026-12-01T10:00Z\nblocked: waiting for the owner's choice\n---\n\n## Goal\n\ng\n"
+        files = {
+            # an existing file with its options in the Goal: accepted unchanged
+            "T001-old.md": head.format(id="T001") + "\n**Options:**\n\n- 24 pt\n- 28 pt\n\n## Log\n\n- 2026-12-01T10:00Z blocked: x\n",
+            "T002-one-option.md": head.format(id="T002") + "\n## Choice\n\nQ?\n\n1. only\n",
+            "T003-bad-lean.md": head.format(id="T003") + "\n## Choice\n\nQ?\n\n1. a\n2. b\n\nLean: 5\n",
+            "T004-out-of-order.md": head.format(id="T004") + "\n## Choice\n\nQ?\n\n1. a\n3. b\n",
+            "T005-no-question.md": head.format(id="T005") + "\n## Choice\n\n1. a\n2. b\n",
+            "T006-orphan-answer.md": head.format(id="T006") + "\n## Answer\n\n- 2026-12-01T10:00Z wrote: yes\n",
+            "T007-bad-answer.md": head.format(id="T007") + "\n## Choice\n\nQ?\n\n1. a\n2. b\n\n## Answer\n\n"
+                                  "- 2026-12-01T10:00Z option 3: c\n- yesterday wrote: x\n",
+            "T008-order.md": head.format(id="T008") + "\n## Log\n\n- 2026-12-01T10:00Z x\n\n## Choice\n\nQ?\n\n1. a\n2. b\n",
+            "T009-good.md": head.format(id="T009") + "\n## Choice\n\nA question\non two lines?\n\n1. a\n2. b\n\nLean: 1\n\n"
+                            "## Answer\n\n- 2026-12-01T10:00Z option 1: a\n- 2026-12-01T10:05Z wrote: b after all\n",
+        }
+        os.makedirs(self.tasks)
+        for name, text in files.items():
+            with open(os.path.join(self.tasks, name), "w") as f:
+                f.write(text)
+        r = run(self.tasks, "validate")
+        out = r.stdout
+        self.assertEqual(r.returncode, 1)
+        for needle in ["T002-one-option.md: the choice has fewer than two options",
+                       "T003-bad-lean.md: 'Lean: 5' is not one of the options",
+                       "T004-out-of-order.md: option 3 is out of order",
+                       "T005-no-question.md: the choice has no question",
+                       "T006-orphan-answer.md: an '## Answer' section with no '## Choice'",
+                       "T007-bad-answer.md: answer line '- 2026-12-01T10:00Z option 3: c' names an option",
+                       "T007-bad-answer.md: answer line '- yesterday wrote: x' is not",
+                       "T008-order.md: sections are not in the order"]:
+            self.assertIn(needle, out)
+        self.assertNotIn("T001", out)
+        self.assertNotIn("T009", out)
+        # answering a file whose choice is broken is refused, and the file is left alone
+        before = self.read(os.path.join(self.tasks, "T002-one-option.md"))
+        self.fails("answer", "2", "--option", "1")
+        self.assertEqual(self.read(os.path.join(self.tasks, "T002-one-option.md")), before)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
