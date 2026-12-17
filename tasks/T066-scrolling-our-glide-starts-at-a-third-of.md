@@ -1,7 +1,7 @@
 ---
 id: T066
 title: Scrolling: our glide starts at a third of macOS's speed
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
@@ -19,3 +19,7 @@ The owner (2026-12-16, on "Scrolling: compare"): "the option where we manage eve
 - [ ] On the owner's recording replayed through our physics, each flick's start speed, distance and time to rest are within a stated small margin of macOS's own momentum; a check holds it.
 - [ ] The flick that did not glide at all is explained and fixed.
 - [ ] Checked by the coordinator and on main; the owner confirms the feel in the canvas.
+
+## Log
+
+- 2026-12-17T05:29Z started

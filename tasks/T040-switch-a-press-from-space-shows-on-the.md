@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T05:23Z
+updated: 2026-12-17T05:34Z
 parent: T006
 ---
 
@@ -25,3 +25,4 @@ A press from the keyboard (Space held) does not show the pressed thumb, because 
 - 2026-12-17T05:06Z Interrupted: the Mac was offline for about two and a half hours; the first full run against the renderer commit 5dffac10a stopped at the start of the behaviour suite (the font files were missing in its separate source copy). Renderer type check passed (cargo check -p rune). Rerunning the full components behaviour suite.
 - 2026-12-17T05:13Z First full run against renderer 5dffac10a: 294 pass, 3 fail, all three the new Space checks. Two causes: the check read colours only from frames drawn inside the hold (a press held still draws none), and the backend lost the press on a rebuild: Space turns the switch on at key down, the app redraws it while the key is held, and group_press built the new thumb at rest. Fixed both (group_press remembers which groups are pressed; the check reads the colour on screen). Rerunning the full suite.
 - 2026-12-17T05:23Z Second run: Space now shows the press, the same colour as a pointer press (thumb 230, box and circle accent-active), but the press did not end on release: a key release at rest is handled without a frame, so the queued false waited for the next input. Renderer fix: a Space release that ends a held press asks for a frame (physical.rs). Renderer commit amended to 3a2fffb8a (on 6e3aa6d15, unpushed, in a build-machine clone); type-checked through the addon build. Rerunning the full suite.
+- 2026-12-17T05:34Z Third run: the press still did not end. The test's virtual keyboard gives Space a code of its own, so a release matched on the Space code never ended it. Renderer fix: the press ends on the release of the key whose press began it (the held activation key's code) as well as Space's. Commit amended to e99ec3f38; rerunning.
