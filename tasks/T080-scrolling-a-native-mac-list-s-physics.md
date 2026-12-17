@@ -1,11 +1,11 @@
 ---
 id: T080
 title: Scrolling: a native Mac list's physics become the default
-status: queued
+status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:32Z
+updated: 2026-12-17T21:33Z
 parent: T020
 ---
 
@@ -19,3 +19,7 @@ The owner chose list D in the canvas (T020, 2026-12-17): our own scrolling with 
 - [ ] The launch fitted or confirmed against the native-list recordings, with the numbers.
 - [ ] The compare entry retired or reduced, the notes updated.
 - [ ] Checked by the coordinator and on main; the owner confirms the feel in the canvas.
+
+## Log
+
+- 2026-12-17T21:33Z started
