@@ -88,6 +88,12 @@ jobs:
           runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+    # actions: write, for the housekeeping of GitHub's cache after a save
+    # (os/tools/gh-cache); a pull request from a fork gets a read-only token
+    # whatever this says, and its jobs never save or delete.
+    permissions:
+      contents: read
+      actions: write
     steps: &image-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
@@ -208,11 +214,13 @@ jobs:
         sudo chown -R "$(id -u)" own-cache own-cache-kernel 2>/dev/null || true
         { du -sh own-cache own-cache-kernel 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-own
       if: env.OWN_CACHE_SAVE == 'true' && steps.own-cache.outputs.cache-hit != 'true' && hashFiles('own-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: own-cache
         key: ${{ env.OWN_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kernel
       # Never an empty entry: a branch's own entry is restored before main's
       # under the same key, so an empty one makes every later run on that
       # branch build the kernel again (an hour; seen 2026-12-17).
@@ -221,10 +229,35 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-fdsdk
       if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-cache.outputs.cache-hit != 'true' && hashFiles('fdsdk-cache/buildstream/artifacts/refs/**') != ''
       with:
         path: fdsdk-cache
         key: ${{ env.FDSDK_KEY }}
+    # A save that GitHub refuses (a full or read-only cache) does not fail
+    # its step, and then every later run builds again: so each save is
+    # checked, and a refused one shows as a warning and in cache-ARCH.txt.
+    # The older entries of each family on this ref are then deleted, so that
+    # the cache stays within its 10 GB (task T084). Never fails the job.
+    - name: Check the saves and prune older entries of GitHub's cache
+      if: always() && env.OWN_CACHE_SAVE == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
+        if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
+        if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
+        if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY" fdsdk_cache | tee -a $f; fi
+        os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
+        os/tools/gh-cache prune "own-$a-kernel-" 2
+        os/tools/gh-cache prune "fdsdk-$a-" 2
+    - name: Record the cache's use
+      if: always()
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/gh-cache usage | tee -a out/cache-${{ matrix.arch }}.txt
     # Each image checked out, then packed and compressed in the background
     # while the next is checked out (BuildStream itself runs one at a time).
     # The tests need only the compressed archives; the lint and the
@@ -299,7 +332,34 @@ jobs:
           runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+    # actions: write, for the housekeeping of GitHub's cache after a save
+    # (os/tools/gh-cache); a pull request from a fork gets a read-only token
+    # whatever this says, and its jobs never save or delete.
+    permissions:
+      contents: read
+      actions: write
     steps: *image-steps
+
+  # GitHub's cache: the entries of branches deleted or merged into main and
+  # of closed pull requests are deleted (os/tools/gh-cache). On main only;
+  # elsewhere it lists what it would delete. Never fails the run.
+  cache-housekeeping:
+    name: cache housekeeping
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Delete the entries of merged or deleted branches
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        os/tools/gh-cache sweep ${{ github.ref != 'refs/heads/main' && '--dry-run' || '' }}
+        os/tools/gh-cache usage
 
   # The lint and the measurements of each architecture's images, beside the
   # tests: every check that the image job ran before (task T084), on the
