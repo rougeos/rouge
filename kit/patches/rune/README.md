@@ -63,7 +63,8 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   defaults are iOS-like (a loose stretch and a long glide). The values we use and how they were
   fitted are in `kit/docs/backend.md`, "Scrolling physics".
 - **Who uses it**: `kit-backend-rune` (`src/platform.rs`), from the core's
-  `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
+  `ScrollPhysics::MacList` (the default, the preset `APPKIT_NATIVE` below;
+  `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scrolling: release velocity from the events' own times
@@ -97,9 +98,11 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   The glide after a flick is the system's own curve, which we can follow exactly; the edges are
   where the platform mode stops dead and ours is fitted to AppKit. This mode joins the two.
 - **Tests**: unit tests come with the patch. They were never run: compiling Rune's test binary
-  runs out of memory on our build machines. The behaviour is checked by the framework's replay
-  fixtures (`glide-into-top`, `glide-to-top` in `kit/tests/data/scroll`).
-- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), for the scrolling mode `system-glide`.
+  runs out of memory on our build machines. The framework's replay fixtures that checked it were
+  retired with the mode.
+- **Who uses it**: nothing since 2026-12-17: the scrolling mode `system-glide` was retired when the
+  owner chose a native list's physics for our own scrolling (T020, T080). A candidate to drop at
+  the next rebase.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scroll bar: opt-in settings for an overlay bar drawn as the macOS overlay scroller
@@ -248,7 +251,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 - **What:** two commits. The first (`c10f12dca`) changes no behavior: the glide after a fling, written out as an exponential at seven places, goes through four helpers (`glide_step`, `glide_distance`, `glide_time_to`, `glide_speed_after`) and a `ScrollPhysics::glide` field whose only variant is the exponential. The second (`6e3aa6d15`) adds what a native macOS list needs, all opt-in: a cubic glide (`Glide::Cubic`), the speed at lift taken from an average of the finger's movements (`Release::Average`, trackpad only), a settable top speed (`max_glide_speed`, 8000 as before by default), a stretch past an end that tends to the viewport's own length (`RubberLength::Viewport`), and the preset `ScrollPhysics::APPKIT_NATIVE`.
 - **Why:** our glide was fitted to synthetic momentum; a native list was then measured and read (kit/docs/macos-scrolling-values.md, kit/docs/scrolling.md "As a native Mac list"). The existing presets do not change: 96 replay traces are byte-identical before and after both commits.
-- **Used by:** the backend's mapping of the core's `MacList` physics, list D of the canvas's "Scrolling: compare".
+- **Used by:** the backend's mapping of the core's `MacList` physics, the framework's scrolling on every platform since 2026-12-17 (T080; the owner's choice, T020).
 - **Not run:** the renderer's own tests (type-checked only).
 - **In the pin since** 2026-12-16 (`6e3aa6d15`).
 
@@ -256,7 +259,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 - **What:** one commit (`6b3104277`). `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this, up to `max_glide_speed`. It is 1.0 in every preset, so nothing changes unless a physics sets it.
 - **Why:** macOS starts its own glide at about 1.75 times what its finger events show (measured on 842 flicks of a real trackpad, kit/docs/scrolling.md "The glide after a flick"); without a gain our glide started at a third to a half of that speed.
-- **Used by:** the backend's classic scrolling (`classic_scrolling` in `platform.rs`).
+- **Used by:** nothing since 2026-12-17: the classic scrolling that set it was removed when a native list's physics became the default (T080). A candidate to drop at the next rebase.
 - **Not run:** the renderer's own tests (type-checked only, through the framework's build).
 - **In the pin since** 2026-12-17 (`6b3104277`).
 

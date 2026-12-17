@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # A real AppKit list (a plain NSScrollView with the overlay scroller) in a small window of its
-# own, to feel beside the lists of the canvas's "Scrolling: compare": the same rows (60 rows of
-# 28 points, 12 point text) and, when that entry is open in the canvas, the same size as one of
-# its lists. The window floats above the others and can be moved and closed.
+# own, to feel beside the long list of the canvas's "Scrolling / Glide and stretch": the same rows
+# (60 rows of 28 points, 12 point text) and, when that entry is open in the canvas, the same size. The window floats above the others and can be moved and closed.
 #
 #   kit/apps/canvas/dev/open-appkit-ref          open it (closing an earlier one)
 #   kit/apps/canvas/dev/open-appkit-ref --stop   close it
@@ -23,7 +22,7 @@ SRC=$ROOT/kit/tests/bench/appkit/akref.swift
 if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
   swiftc -O -module-cache-path "$OUT/swift-module-cache" -o "$BIN" "$SRC"
 fi
-# The size of one list of "Scrolling: compare", if the canvas has it open.
+# The size of the long list of "Glide and stretch", if the canvas has it open.
 SIZE=$(python3 -I - "$OUT/run/inspect.sock" <<'PY' 2>/dev/null || true
 import json, socket, sys
 s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1])
@@ -34,7 +33,7 @@ while not buf.endswith(b"\n"):
     buf += c
 d = json.loads(buf); d = d.get("ok", d)
 def find(n):
-    if n.get("id") == "scroll-own": return n
+    if n.get("id") == "scroll-long": return n
     for c in n.get("children") or []:
         r = find(c)
         if r: return r
