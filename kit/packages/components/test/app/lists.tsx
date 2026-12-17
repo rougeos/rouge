@@ -36,6 +36,8 @@ const OPS: Record<string, (d: Data) => Data> = {
   "add-end": (d) => ({ ...d, b: [...d.b, `n${d.added}`], added: d.added + 1 }),
   // Three rows at once: near the top, the middle and the end.
   remove: (d) => ({ ...d, a: d.a.filter((_, i) => i !== 1 && i !== 12), b: d.b.filter((_, i) => i !== d.b.length - 3) }),
+  // The rows added before (the check adds two first): a row that came in, then leaves.
+  "remove-new": (d) => ({ ...d, a: d.a.filter((k) => !k.startsWith("n")), b: d.b.filter((k) => !k.startsWith("n")) }),
   // A keyed reorder of the whole order: a row from near the top to the middle, one from lower
   // down to near the top (the groups keep their sizes).
   move: (d) => {

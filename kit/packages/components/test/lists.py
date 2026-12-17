@@ -11,8 +11,10 @@ opacity, scale, leaving, name; `KIT_WATCH_DRAWN`). The rule, for every frame:
 - every row drawn is opaque, at its own scale, not leaving, and shows its own content (its name
   is the one its key has);
 - the rows drawn are the list before the change or the list after it, each row in its place in
-  that list, all moved by one offset (the scroll); every row of that list that the viewport shows
-  is drawn, and no other row is;
+  that list; every row of that list that the viewport shows is drawn, and no other row is;
+- a row's place is judged in the content, with the scroll added back (the renderer reports how
+  far scrolling carries each element): the content's origin is the same in every frame, so
+  rows that slide together (all of them shifting while the list is not scrolled) are caught;
 - once a frame shows the list after the change, no later frame shows the list before it.
 
 So the first frame that shows the change shows every row at its final place, and later frames
@@ -28,6 +30,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, centre, pointer  # noqa: E402
+# The row added and then removed (`remove-new`) is the case a growth stack used to hold open.
 from behaviour import check, failures  # noqa: E402
 
 N = 40
@@ -72,6 +75,9 @@ def apply(op, d):
     elif op == "remove":
         a = [k for i, k in enumerate(a) if i not in (1, 12)]
         b = [k for i, k in enumerate(b) if i != len(b) - 3]
+    elif op == "remove-new":
+        a = [k for k in a if not k.startswith("n")]
+        b = [k for k in b if not k.startswith("n")]
     elif op == "move":
         al = move_in(move_in(a + b, 1, 14), 25, 3)
         a, b = al[:len(a)], al[len(a):]
@@ -127,10 +133,13 @@ def judge(kind, frames, before, after, geo):
     """The rule above, for one kind over the recorded frames. Returns (ok, details)."""
     vp_id = spec(kind)["viewport"]
     states = {"before": slots(kind, before), "after": slots(kind, after)}
-    bad, seen, offsets, last_state = [], [], [], None
+    bad, seen, offsets, scrolls, last_state = [], [], [], [], None
     for i, f in enumerate(frames):
         rows = {m.group(2): v for id, v in f.items() if (m := ROW.match(id)) and m.group(1) == kind}
         vp = (f.get(vp_id) or {}).get("rect")
+        # Where each row sits in the content: its drawn place plus what scrolling takes away.
+        content = {k: v["rect"][1] + (v.get("scrolled") or [0, 0])[1] for k, v in rows.items()}
+        scroll = statistics.median((v.get("scrolled") or [0, 0])[1] for v in rows.values()) if rows else 0
         if not rows or not vp:
             bad.append((i, "no rows drawn" if vp else "no viewport"))
             continue
@@ -148,13 +157,13 @@ def judge(kind, frames, before, after, geo):
             if not known:
                 why[st] = "no row of it drawn"
                 continue
-            off = statistics.median(rows[k]["rect"][1] - geo.place(sl[k]) for k in known)
-            astray = [k for k in known if abs(rows[k]["rect"][1] - geo.place(sl[k]) - off) > 0.5]
+            off = statistics.median(content[k] - geo.place(sl[k]) for k in known)
+            astray = [k for k in known if abs(content[k] - geo.place(sl[k]) - off) > 0.5]
             if astray:
                 why[st] = ("rows off their place", astray[:4])
                 continue
             # Every row this order puts fully in the viewport is drawn there, and no other.
-            want = {k for k, s in sl.items() if top - 0.5 <= geo.place(s) + off and geo.place(s) + off + geo.h <= bottom + 0.5}
+            want = {k for k, s in sl.items() if top - 0.5 <= geo.place(s) + off - scroll and geo.place(s) + off - scroll + geo.h <= bottom + 0.5}
             if want != set(visible):
                 why[st] = ("missing", sorted(want - set(visible))[:4], "extra", sorted(set(visible) - want)[:4])
                 continue
@@ -169,10 +178,18 @@ def judge(kind, frames, before, after, geo):
                 bad.append((i, "back to the order before", why))
             last_state = st
         seen.append(st if len(matches) == 1 else "either")
-        offsets.append(round(matches[st], 1))
+        offsets.append({k: round(v, 1) for k, v in matches.items()})
+        scrolls.append(round(scroll, 1))
     changed = next((i for i, s in enumerate(seen) if s == "after"), next((i for i, s in enumerate(seen) if s == "either"), None))
-    moving = len(set(offsets[changed:])) > 1 if changed is not None else False
-    return not bad, {"frames": len(frames), "first_after": changed, "scrolling_after": moving, "bad": bad[:5]}
+    moving = len(set(scrolls[changed:])) > 1 if changed is not None else False
+    # The content's origin never moves: a row slid, or the rows slid together, if it does. (A
+    # frame that matches both orders, a change it does not show, holds if either keeps it.)
+    if offsets:
+        end = offsets[-1].get("after", offsets[-1].get("before"))
+        slid = [(i, o) for i, o in enumerate(offsets) if all(abs(v - end) > 0.5 for v in o.values())]
+        if slid:
+            bad.append(("content moved", slid[:4], "ends at", end))
+    return not bad, {"frames": len(frames), "first_after": changed, "scrolling_after": moving, "scroll": scrolls[:1] + scrolls[-1:], "bad": bad[:5]}
 
 
 def record(a, act, settle=0.6):
@@ -211,13 +228,24 @@ def main():
             a.inspect.idle(5)
             time.sleep(0.3)
 
-        ops = ["add-top", "add-mid", "add-end", "remove", "move", "regroup", "remount", "rekey"]
+        ops = ["add-top", "add-mid", "add-end", "remove", "remove-new", "move", "regroup", "remount", "rekey"]
+        # Done before the change, not checked: `remove-new` removes rows that were added first.
+        before_ops = {"remove-new": ("add-top", "add-mid")}
+
+        def prepare(op):
+            d = initial()
+            for b in before_ops.get(op, ()):
+                a.inspect.act(f"do-{b}")
+                a.inspect.idle(5)
+                d = apply(b, d)
+            time.sleep(0.6 if op in before_ops else 0)
+            return d
         # At rest: one change, every kind at once.
         for op in ops:
             if not any(wanted(f"lists.{k}.{op}.rest") for k in KINDS):
                 continue
             reset()
-            d0 = initial()
+            d0 = prepare(op)
             d1 = apply(op, d0) if op not in ("remount", "rekey") else d0
             fr = record(a, lambda: a.inspect.act(f"do-{op}"))
             for k in KINDS:
@@ -232,7 +260,7 @@ def main():
                 if not wanted(f"lists.{k}.{op}.glide"):
                     continue
                 reset()
-                d0 = initial()
+                d0 = prepare(op)
                 d1 = apply(op, d0) if op not in ("remount", "rekey") else d0
                 x, y = centre(a, KINDS[k]["viewport"])
 

@@ -479,6 +479,8 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
             json!({
                 "fill": e.fill.hex(), "shown": e.effective_fill.map(|c| c.hex()), "rect": e.rect,
                 "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
+                // How far its scroll views carry it: `rect` plus this is its place in the content.
+                "scrolled": e.scrolled,
                 "label": e.accessible_name.clone().or(e.label.clone()).or(e.text.clone()),
             }),
         );
