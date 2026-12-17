@@ -334,6 +334,20 @@ Measurements: section 13.
 
 All numbers below were read from the results files of the runs named (`stress-results.txt`, `results.json`), x86_64 under Secure Boot with throwaway test keys.
 
+**D155, stage 1 (branch `base/accounts-space`, base run 49994145169 on d08d644; short mode).** Every part and every judged test passed; the only non-pass line is O27, a record. The `verdict` job of that run failed on that record alone (its check accepted only `pass`; fixed in the next commit, as O22's was before).
+
+| Part | Result |
+| --- | --- |
+| O | O1 to O26 pass. O12: signed in, the folder's file system wholly allocated (`rule_gap` 0); a 256 MiB write took 0 MiB more on the partition; at sign-out the shrink (1,008 to 256 MiB, 0.024 s) and the trim gave back 908 MiB. O25: the image's store takes 4,176 MB on the partition. O26 (D158): with u1 and u2 signed in and u1's `apps`, `config`, `user` and a file in each set to 777 with an ACL naming u2 (setfacl present in the image), u2 got EACCES for every one of list, stat, open for reading and writing, create, mkdir, rename, unlink and chdir, on those three and on the folder's top (whose mode u1 cannot change: read-only, 0750, owned by root) |
+| O27 (recorded) | On the file systems that survive a restart, outside the users' folders, the only group- or world-writable entry found was the `/tmp` mount point on the read-only image (sticky, 1777); `/etc` is a transient overlay. No place found where two accounts could both leave something that survives a restart |
+| A | 50/50 rounds; median sign-in 1.45 s, sign-out 0.12 s (before D155, full run: 1.3 s and 0.09 s) |
+| C | With the partition full (data, then metadata), a large write stopped with ENOSPC at `write()`, `fsync` and `syncfs` returned 0, the sign-out said `closed`, every file was there at the next sign-in; the sign-in while full was allowed (it may draw on half the reserve); two users: after the first deleted its file and signed out, the second wrote 256 MiB more, then ENOSPC again once the partition was filled; a read-only snapshot inside the folder kept its copy; 3/3 rounds with the partition's metadata full, none failed; no kernel error in any case; recovery key 3/3 |
+| B, D, E, F, P | as before D155 (all pass) |
+
+Earlier runs of the stage (49935414680, 49951895643, 49981222720) failed on mistakes in the tests, each fixed: a helper's name clash, a two-user case that freed nothing, a fill that went past the reserve, and a fill check that did not expect the service to give the folders' unused space back when the partition fell under its reserve (it did, about 1.1 GB). In none of them did a write accepted by a folder go missing.
+
+**Root-only tests in the crate** (`space::root`, build machine, kernel 7.2, aarch64): a full partition cannot reach an open folder (ENOSPC at 1,638 MiB written, no kernel error); two folders share and hand back; an old sparse image (file system 6,128 MiB, 3 GiB of the partition taken) is brought under the rule at sign-in in 0.27 s, its data intact; 30 cycles with 8 MiB writes, partition use 652 to 655 MiB and the image 119 MiB after every sign-out. All seven older root-only tests still pass.
+
 **Full run on the final code** (accounts run 49717331294, on the image of base run 49688300642, whose tree is that of 097587f on `base/accounts-own-2`; the test code is that tree plus a fix to the workflow's verdict for O22's "recorded"). Every part passed; fail conditions 1 to 5 and X counted 0 in every part. Every power cut was counted under the rule of section 12 (the service's own log read while frozen).
 
 | Part | Counts |
