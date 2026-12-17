@@ -6,7 +6,6 @@ owner: cursors agent
 area: kit
 created: 2026-12-17
 updated: 2026-12-17T23:14Z
-blocked: waiting for the owner's answer
 waiting: the owner
 ---
 
@@ -45,3 +44,4 @@ The cursor review is ready as a private page (the link is in the coordinator's m
 - 2026-12-17T23:14Z Owner, in conversation (2026-12-17), after looking at the page: "Not a fan of the open [cursor] sets so far. They all look quite outdated compared to the Apple one. Could we draw a new one in svg that we would then render? Maybe inspired by the more rounded nature of Apple's, and with the accent color for the spinners." and "Unless you found others to add to the compare?" So: none of the six is taken. Next: the surveyed sets that were not on the page are added to it, and a first draft of a set of our own is drawn (T101).
 - 2026-12-17T23:14Z started
 - 2026-12-17T23:14Z Second round: adding the remaining current-looking surveyed sets to the page (branch kit/t101).
+- 2026-12-17T23:14Z unblocked
