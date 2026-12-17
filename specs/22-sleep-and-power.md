@@ -524,7 +524,9 @@ Both looked the same: the machine sat at 35 to 38 W with no video and no network
 - **The orchestrator's inference, not shown:** 35 to 38 W is between the 7.5 W of sleep and the 40 W of idle, so the stop is inside a device's suspend or resume with the graphics card still powered. That points at nouveau. Desk research agrees at roughly even odds: kernel 7.3.8 is the first 7.3 release carrying a backported nouveau memory-mapping change, and three fixes to that area reached mainline on 2026-12-16 and are in no 7.3 release yet.
 - **Two hangs in 78 is far from P10.** This machine does not pass the gate of section 6.4 as it stands.
 
-### 12.3 What it means for the design (proposed)
+### 12.3 What it means for the design
+
+**Rules 1 to 3 are decided (D166, owner, 2026-12-17: "Yes, all three"); building them is board task T090.** The text below is as proposed; where it says "proposed", read "decided" for rules 1 to 3. Rule 2's time limit and exceptions, and how a user changes rule 1's list, are still to be chosen.
 
 1. **Which devices may wake the machine is a policy, not a default.** A one-hour sleep ended after 14 minutes because the KVM's USB device woke the machine with no key sent. A device with the right to wake can use it at any time. Proposed: the OS decides the list per machine profile (keyboard, power button, lid, and the network card only where the user asked for it), and switches every other wake right off, as section 2.4 says.
 2. **A wake that nobody follows up goes back to sleep.** After that wake the machine stayed awake at about 39 W, since nothing put it back to sleep. Proposed: a wake with no input within a short time returns to sleep. This is P5's other half. macOS goes back to sleep after a wake for the network or for maintenance ("dark wake") **(recalled, unverified)**. The time and the exceptions (a running agent, section 5.3) are to be chosen.
