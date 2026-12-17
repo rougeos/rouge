@@ -170,6 +170,26 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
     const it = itemOf(v);
     if (v && it?.submenu && !it.disabled && sub?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
   };
+  // A row lights under the pointer only once the pointer has moved over the menu (AppKit): a
+  // menu that opens under a resting pointer (a submenu, or one opened from the keyboard) draws
+  // no row lit in its first frame and none the frame after; the first move lights the row it
+  // is over. The row the pointer rests on meanwhile is kept for that move.
+  const moved = useRef(false);
+  const resting = useRef<string | null>(null);
+  const onRowHover = (v: string, over: boolean) => {
+    if (!moved.current) {
+      resting.current = over ? v : resting.current === v ? null : resting.current;
+      return;
+    }
+    hoverRow(v, over);
+  };
+  const onMove = (at: { x: number; y: number }) => {
+    if (!moved.current) {
+      moved.current = true;
+      if (resting.current) hoverRow(resting.current, true);
+    }
+    if (sub) onPointer(at);
+  };
   const hoverRow = (v: string, over: boolean) => {
     if (!over) {
       if (sub) return; // the open submenu's item stays highlighted
@@ -244,7 +264,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
       measure={!!surfaceRef}
       overlay={preview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? onClose : undefined}
-      onPointerMove={sub ? onPointer : undefined}
+      onPointerMove={onMove}
       role={role}
       aria-label={label}
       testID={testID}
@@ -274,7 +294,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
                 highlighted={hi === e.value && !e.disabled}
                 disabled={e.disabled}
                 focusable={false}
-                onHoverChange={(over: boolean) => { if (!e.disabled) hoverRow(e.value, over); else if (over) highlight(null); }}
+                onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else if (over && moved.current) highlight(null); }}
                 onPress={e.disabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
                 testID={`${lk}-${e.value}`}
                 style={{ h: rowH }}

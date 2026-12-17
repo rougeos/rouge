@@ -12,7 +12,7 @@ Used by tests/conformance/run.py (`--only first-frame`); run alone with
 `python3 tests/lib/first_frame.py ["part of a name|another"]` inside a session. Linux."""
 import json, os, shutil, signal, subprocess, time
 
-from kitapp import NODE, RUN, line_call
+from kitapp import NODE, RUN, line_call, pointer
 from frames import Window, watch
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -73,10 +73,70 @@ def popover(c, check, es):
     check("first-frame.popover", closed["ok"] and opened["ok"], {"closes": closed, "opens": opened})
 
 
+def window():
+    """The canvas window's place on the output (the session shows one window)."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    stack = [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") and n.get("type") in ("con", "floating_con"):
+            return n["rect"]
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return None
+
+
+def walk(n):
+    yield n
+    for ch in n.get("children") or []:
+        yield from walk(ch)
+
+
+def under_pointer(c, check, es):
+    """A menu that opens under a resting pointer lights no row until the pointer moves (AppKit;
+    T067): the "Menu: submenu" entry is shown with the pointer resting where its submenu's first
+    row appears, and must draw its settled picture from its first frame; a move of the pointer
+    then lights that row."""
+    e = next((e for e in es if e["title"] == "Menu: submenu"), None)
+    if not e:
+        return
+    other = next(o for o in es if o is not e and o.get("moving") is not True)
+    c.call("act", id=f"entry:{e['id']}", action="press")
+    menus = []
+    for _ in range(20):  # the entry opens its submenu a moment after the menu
+        c.call("idle", timeout=5)
+        menus = [n for n in walk(c.call("tree")) if n.get("role") == "menu"]
+        if len(menus) > 1:
+            break
+        time.sleep(0.1)
+    rows = [n for n in walk(menus[-1]) if n.get("role") == "menuitem"] if len(menus) > 1 else []
+    w = window()
+    if not rows or not w:
+        check("first-frame.menu-under-pointer", False, {"menus": len(menus), "window": w})
+        return
+    b = rows[0]["bounds"]
+    x, y = w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
+    c.call("act", id=f"entry:{other['id']}", action="press")
+    c.call("idle", timeout=5)
+    pointer("move", int(x), int(y))
+    time.sleep(0.5)
+    r = watch(c.win, lambda: c.call("act", id=f"entry:{e['id']}", action="press"), "menu-under-pointer")
+    lit = lambda: "highlighted" in (c.call("node", id=rows[0]["id"]).get("states") or [])
+    before = lit()
+    pointer("move", int(x) + 3, int(y))
+    time.sleep(0.3)
+    c.call("idle", timeout=5)
+    after = lit()
+    check("first-frame.menu-under-pointer", r["ok"] and after and not before,
+          {"watch": r, "lit_before_move": before, "lit_after_move": after, "row": rows[0].get("label")})
+
+
 def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
     c = Canvas(os.path.join(RUN, "first-frame"), folders)
     try:
         es = c.entries()
+        # The pointer rests outside the window, whatever an earlier check left it on, so what was
+        # run before does not decide what an entry draws (T067).
+        pointer("move", 0, 0)
         if only:
             es = [e for e in es if any(o in f"{e['group']}/{e['title']}" for o in only)]
         failed, passed, skipped, first = [], 0, [], True
@@ -107,6 +167,7 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
               {"passed": passed, "failed": len(failed), "skipped_moving": skipped, "failures": failed})
         if not only:
             popover(c, check, es)
+            under_pointer(c, check, es)
         return {"passed": passed, "failed": failed, "skipped": skipped}
     finally:
         c.stop()
@@ -115,5 +176,5 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
 if __name__ == "__main__":
     import sys
     only = sys.argv[1].split("|") if len(sys.argv) > 1 and sys.argv[1] else None
-    res = run(lambda n, ok, seen: print("PASS" if ok else "FAIL", n, f"passed {seen['passed']}, failed {seen['failed']}"), only=only)
+    res = run(lambda n, ok, seen: print("PASS" if ok else "FAIL", n, f"passed {seen['passed']}, failed {seen['failed']}" if "passed" in seen else json.dumps(seen, default=str)[:400]), only=only)
     print(json.dumps(res, indent=1, default=str))
