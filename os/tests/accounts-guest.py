@@ -2124,7 +2124,9 @@ def fill(path_dir, user=None, reserve_mib=0):
                 continue
             os.close(fd)
         end = time.time() + 300
-        for size, key, cap in ((65536, "small", 400000), (1, "tiny", 20000)):
+        # Filling down to a level (reserve_mib): the preallocated files only;
+        # the small files would go on past it.
+        for size, key, cap in (((65536, "small", 400000), (1, "tiny", 20000)) if not reserve_mib else ()):
             chunk = b"\0" * size
             for i in range(cap):
                 if time.time() > end:
@@ -2151,7 +2153,9 @@ def fill(path_dir, user=None, reserve_mib=0):
     else:
         res = f()
     # The part means nothing if the file system was not in fact full.
-    if not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
+    if reserve_mib:
+        pass
+    elif not isinstance(res, dict) or res.get("free_after", 1 << 40) > 64 * 1024 * 1024 or "small_stop" not in res:
         event("harness-fill-incomplete", where=path_dir, fill=res)
     return res
 
