@@ -40,7 +40,8 @@ pictures)
   ;;
 conformance)
   setup
-  stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
+  # Throwaway (T075, branch kit/t075-cal, never merged): the calibration of the switch rule.
+  stage switch-load "bash tests/bench/switch_load.sh --levels 0,1,2,3,4,6 --reps 2" || failed=1
   ;;
 *) echo "usage: $0 build|unit|behaviour|pictures|conformance" >&2; exit 2 ;;
 esac
