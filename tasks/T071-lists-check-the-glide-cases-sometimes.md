@@ -1,11 +1,11 @@
 ---
 id: T071
 title: Lists check: the glide cases sometimes find the list not gliding
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T12:06Z
+updated: 2026-12-17T12:07Z
 ---
 
 ## Goal
@@ -37,3 +37,9 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - 2026-12-17T09:56Z Pin e9b387047 is on main. Nudge removed from lists.py (one move over the viewport kept, as before the nudge) on kit/t071b, 673c1e0; the workflow run on it is what closes the case.
 - 2026-12-17T12:06Z kit/t071b (673c1e0, nudge removed, pin e9b387047): workflow run 50025892936 passed on both architectures, behaviour included (arm64 14m42s, x86_64 14m11s): the glide cases and blur.* pass with no move before the flick. Ready for the coordinator.
 - 2026-12-17T12:06Z coordinator: the pin move to e9b387047 and the blur checks are on main (1f2e849). Read before landing: run 50008701998 on kit/land18, all ten jobs green on both architectures (components 416, tasks 90, worker 11, conformance 186, the four blur checks). Main's own run 50015895385 green. On the Mac: the module rebuilt, the canvas reopened from main on Scrolling: compare with 118 entries and no errors in its log, the Tasks app and the AppKit reference window reopened. Left: the temporary pointer move in lists.py comes out (kit/t071b), then done.
+- 2026-12-17T12:07Z checked: The cause, reproduced.
+- 2026-12-17T12:07Z done
+
+## Result
+
+The list-glide failures had two causes, both fixed and on main since 2026-12-17. (1) The test session's held keyboard died after about 500 s (a day asked of the tool overflowed), so the window lost focus mid-suite: the session now holds it for the session and fails by name if its keyboard or pointer has gone (3349056). (2) A real renderer fault on every platform: a window that lost focus forgot the pointer's place, so a scroll over an inactive window, or after refocus with the pointer at rest, did nothing until the pointer moved: fixed on the fork (e9b387047, pinned in 00da743), held on drawn frames by four blur checks. Read by the coordinator: runs 50008701998 (pin and blur checks) and 50025892936 (the glide cases without the temporary pointer move), all ten jobs green on both architectures; main's own run 50015895385 green. On the Mac the canvas runs the fixed renderer; the macOS path is confirmed by code reading and by the owner's own try, not by a check (no synthetic input on the owner's Mac).
