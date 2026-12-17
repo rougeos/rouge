@@ -67,8 +67,13 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   without being told (at an end, the larger of its inset and the corner's clearance,
   `kit/docs/scrolling.md`); `scroll-bar-corners-none` turns that off, so only the insets
   written count. Corners drawn by a frame around it are not its own: set the inset for those.
-- `transition` and `transition-all` animate every change; property-scoped transitions are errors.
-  `spring-*`, `enter-*`, `exit-*` and `loop-*` are ours (`utilities.css`).
+- Motion is opt-in. An element without a motion class appears whole in the frame it is added,
+  is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
+  transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
+  "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
+  every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
+  `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
+  `utilities.css`). Property-scoped transitions are errors.
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme
   both resolvers read.
 

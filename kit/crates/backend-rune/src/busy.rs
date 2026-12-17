@@ -119,7 +119,7 @@ pub fn shown() -> bool {
 /// The busy layer: the window's content dimmed, a loader in the middle, every pointer event
 /// taken.
 pub fn layer(dark: bool) -> rune::El {
-    use rune::{LoopSpec, Spring, Transition, col, el};
+    use rune::{LoopSpec, Spring, col, el};
     let dim = if dark { rune::Color::srgba_u8(0, 0, 0, 90) } else { rune::Color::srgba_u8(255, 255, 255, 140) };
     let ring = if dark { rune::Color::srgba_u8(255, 255, 255, 220) } else { rune::Color::srgba_u8(0, 0, 0, 150) };
     col()
@@ -129,7 +129,6 @@ pub fn layer(dark: bool) -> rune::El {
         .items_center()
         .justify_center()
         .motion(Spring::NONE)
-        .transition(Transition::none())
         .on_press(|_: &mut crate::view::Host, _: &mut rune::Tx| {})
         .child(el().w(28.0).h(28.0).radius(14.0).border_sides([3.0, 3.0, 0.0, 0.0], ring).looping(LoopSpec::rotation(1.0)))
 }

@@ -173,8 +173,8 @@ fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El
         // (for tests, agents and accessibility) inside it.
         crate::rows::row_root();
         let row = build(&sc.host, root, inh, env, None);
-        // The slot itself neither moves nor fades (the renderer's default would fade it).
-        Some(col().w_full().motion(rune::Spring::NONE).transition(rune::Transition::none()).child(row))
+        // The slot itself does not move (and, as every element, does not fade: lib.rs).
+        Some(col().w_full().motion(rune::Spring::NONE).child(row))
     })
 }
 

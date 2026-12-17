@@ -246,9 +246,10 @@ pub fn missing(h: &Host, list: NodeId, i: usize, count: usize, est: f32, inh: &I
     empty_slot(est)
 }
 
-/// A slot left empty (the old behaviour, or after the watchdog): neither moves nor fades.
+/// A slot left empty (the old behaviour, or after the watchdog): it does not move, and like
+/// every element it neither fades in nor out (presence is opt-in, lib.rs).
 fn empty_slot(est: f32) -> El {
-    el().h(est).w_full().motion(rune::Spring::NONE).transition(rune::Transition::none())
+    el().h(est).w_full().motion(rune::Spring::NONE)
 }
 
 fn build_late(list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
