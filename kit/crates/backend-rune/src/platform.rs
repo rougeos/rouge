@@ -193,10 +193,21 @@ pub(crate) mod macos {
 /// The renderer's physics for the framework's setting.
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
     match p {
-        ScrollPhysics::MacList => rune::ScrollPhysics::APPKIT_NATIVE,
+        ScrollPhysics::MacList => {
+            let mut p = rune::ScrollPhysics::APPKIT_NATIVE;
+            p.release = rune::Release::Average { weight: NATIVE_RELEASE_WEIGHT, min_gap: 0.002, reset: 0.2 };
+            p
+        }
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     }
 }
+
+/// The launch of a native list's glide: an exponential average of the finger's speed over its
+/// movements, the newest weighted this (the renderer's preset weights it 0.8, as the system's
+/// code was first read). Fitted on 22 flicks of a real trackpad on a native list, drawn by the
+/// list itself (kit/docs/scrolling.md, "As a native Mac list"): with 0.2 the glide it drew
+/// started at 1.00 times the average (p10 0.99, p90 1.04); with 0.8 at 0.51 (0.42 to 0.55).
+const NATIVE_RELEASE_WEIGHT: f32 = 0.2;
 
 /// Points one mouse-wheel line scrolls on macOS (NSScrollView's line scroll), shown at once. The
 /// system has already scaled the line count by its wheel acceleration.
