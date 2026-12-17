@@ -9,6 +9,7 @@ A folder of task files, one per piece of work, that every agent keeps current, a
 - **Agents keep the files current** (the rule is in `AGENTS.md`): whoever hands out work creates the task, whoever does the work updates it as they go, and the orchestrator marks it done once the work is checked and on `main`.
 - **The board that everyone sees is the one in the main checkout.** An agent working in its own git worktree has a copy of `tasks/` that nobody watches, so updates go through `tools/task`, which always writes to the main checkout's folder. The orchestrator commits the folder to `main` at natural points (a task created, a task done); between commits the files in the main checkout are simply ahead of git.
 - **The app** is `kit/apps/tasks`, built with our framework: a list of tasks grouped by status and the selected task's details beside it. The list has four groups: first the tasks waiting on the owner (blocked, with `owner: the owner`), then in progress, queued and done. The first group is a way of showing the files, not a fourth status (owner, 2026-12-16: "Yes, 4 groups is fine."). It watches the folder and shows a change as soon as the file is written. It changes one thing itself: the owner's answer to a choice (below), which it writes by running `tools/task answer`, so there is one writer with one set of rules, and it draws nothing of the answer before the file has it (owner, 2026-12-16, on answering from the app: "Yes that will be the next step for the app, but let's get it running first."). Everything else is changed by agents through `tools/task` or by editing the file.
+- **The board routes work (D78).** The owner's vision, 2026-12-16: "1. There are multiple areas of work. Each task gets one so that they're routed to the right agent. These can be OS, Kit, Apps, etc. 2. When I create a new task, a coordinator agent for that area of work is notified and picks it up to have an actual agent work on it. 3. When a task is blocked on me, it goes to my "inbox". I can make choices and reply to unblock there." How each part works is in "Areas, coordinators and the inbox" below.
 - The usual limits for a public repository apply to task files: no secrets, personal details or local machine paths. People are named by role ("the owner", "the components agent").
 
 ## The file
@@ -55,11 +56,12 @@ The fields, each on one line as `key: value`, with no quoting, nesting or lists:
 | `id` | yes | `T` and a number, the same as in the file's name |
 | `title` | yes | A few words, sentence case |
 | `status` | yes | `queued`, `in-progress` or `done` |
-| `owner` | yes | Who is doing it, by role: `orchestrator`, `components agent`, `the owner` (when it waits on a person's decision) |
-| `area` | yes | `kit`, `os`, `lab`, `specs` or another short word for the part of the project |
+| `owner` | yes | Who is doing it, by role: `kit coordinator`, `components agent`; `unassigned` until a coordinator has given it to someone |
+| `area` | yes | An area's id from `tasks/areas.md`: `os`, `kit`, `apps` |
 | `created` | yes | The date, `YYYY-MM-DD` |
 | `updated` | yes | The time of the last change, UTC, `YYYY-MM-DDTHH:MMZ`; `tools/task` sets it |
 | `blocked` | no | Why it cannot move, in a few words; removed when it can |
+| `waiting` | no | `the owner`, while the task waits for the owner's answer in the inbox; removed by the answer |
 | `parent` | no | The id of the task this one is part of |
 
 The body's sections are `## Goal`, `## Done when` (a checklist), `## Log` (one dated line per event, newest last; `tools/task` appends them) and `## Result`. `Goal` is required; the others are added when there is something to put in them. A reader must accept a file with a missing optional section, and show a file whose fields it cannot read as a broken task rather than hide it.
@@ -84,6 +86,22 @@ Lean: 2
 ```
 
 `Choice` is the question, then the options as a numbered list counted from 1 (at least two), then an optional `Lean: N` naming the option the orchestrator leans to. `Answer` has one line per answer, either `option N: <the option's text>` (with `; note` after it when the owner added one) or `wrote: <text>`, newest last: the last line is the answer and the earlier ones stay as history. The order of sections is Goal, Choice, Answer, Done when, Log, Result. The app shows the lean as "(Recommended)" and never preselects it.
+
+## Areas, coordinators and the inbox
+
+Decided by the owner (D78); the mechanisms were chosen by the orchestrator.
+
+**Areas.** Every task has one area, from the list in `tasks/areas.md`: one line per area with its id, its name and its coordinator. The first areas are `os` (the base system and its image), `kit` (the app framework, its components and its design) and `apps` (the apps built with it, the desktop shell and this board included). The tool refuses an area that is not in the list; adding one is a line in that file. The coordinator of `os` is the session that orchestrates the base system; the coordinator of `kit` and, for now, of `apps` is the session that orchestrates the desktop.
+
+**A coordinator** is the agent that receives an area's tasks, has an agent do each one, checks the work, lands it and marks the task done. It is what the rules called "the orchestrator", one per area. A coordinator learns of work through `tools/task watch --area kit`, a command its session keeps running: it prints one line when a task in the area needs the coordinator (a new task that nobody has been given, or a task the owner has just answered) and keeps running. A task created while no coordinator is watching waits, queued and unassigned, and is printed when a watch starts.
+
+**A new task from the owner.** The app's New Task asks for a title, an area and, if wanted, a goal; it runs `tools/task new` with `--owner unassigned`. The area's coordinator picks it up: `tools/task assign T040 --owner "components agent"`, then the agent starts it as today.
+
+**The inbox** is the list of tasks waiting on the owner, across all areas. An agent or a coordinator puts a task there with a question: `tools/task ask T040 "question" [--option "..." ...] [--lean N]`. That writes the question in the task (the `## Choice` section; with no options it is an open question), sets `waiting: the owner` and leaves `owner` as it is, so the answer goes back to whoever asked. The owner answers in the app, by picking an option, by writing, or both; the app runs `tools/task answer`, which records the answer, removes `waiting` and `blocked`, and the area's watch prints the task for its coordinator.
+
+**The app** has a sidebar: Inbox, with the number waiting; All Tasks; then one row per area. Beside it, the selected list, grouped as before (in progress, queued, done), and the selected task's details. New Task is in the toolbar.
+
+Not decided: starting a coordinator when none is running (see Open).
 
 ## The tool
 
@@ -114,6 +132,9 @@ tools/task validate                              # every file in the folder agai
 It finds the main checkout (the first entry of `git worktree list`), writes there, gives out the next number without two agents ever getting the same one, and replaces a file in one step so that a watcher never reads half of it.
 
 ## Open
+
+- Starting a coordinator when none is running (a service that starts an agent for a new task): not built. It decides how agents run on the owner's machine and what they cost, so it is the owner's call.
+- The areas beyond the first three, and who coordinates `apps` once apps are more than the first few.
 
 - Whether the board should later hold more than this repository's work (the agent manager of the vision is the long-term home for watching agents; this board is a first, small step toward it and a real app to exercise the framework).
 - Changing a task from the app beyond answering a choice (dragging between statuses, editing): not built.
