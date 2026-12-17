@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T08:29Z
+updated: 2026-12-17T12:06Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - 2026-12-17T08:18Z coordinator: combined run 50003851623 (pin e9b387047 + blur checks + T016 + T017): behaviour green on arm64 and x86_64, 438 components checks each, the four blur checks pass on both; pictures red only for T016 and T017's own failures. The pin move and the blur checks go through their own run on kit/land18 and land first.
 - 2026-12-17T08:29Z lists.py (with the temporary pointer move) on main's tree, build machine: 5 runs in a row alone, 0 failures each; 5 runs in a row beside a compile looping from scratch (118 builds), 0 failures each. kit/t071 run 50003192573 (session fix alone, no pointer move in lists.py): behaviour green on arm64 and x86_64.
 - 2026-12-17T08:29Z checked: lists.py passes 5 runs in a row on main, alone and with a compile running beside it.
+- 2026-12-17T09:56Z Pin e9b387047 is on main. Nudge removed from lists.py (one move over the viewport kept, as before the nudge) on kit/t071b, 673c1e0; the workflow run on it is what closes the case.
+- 2026-12-17T12:06Z kit/t071b (673c1e0, nudge removed, pin e9b387047): workflow run 50025892936 passed on both architectures, behaviour included (arm64 14m42s, x86_64 14m11s): the glide cases and blur.* pass with no move before the flick. Ready for the coordinator.
+- 2026-12-17T12:06Z coordinator: the pin move to e9b387047 and the blur checks are on main (1f2e849). Read before landing: run 50008701998 on kit/land18, all ten jobs green on both architectures (components 416, tasks 90, worker 11, conformance 186, the four blur checks). Main's own run 50015895385 green. On the Mac: the module rebuilt, the canvas reopened from main on Scrolling: compare with 118 entries and no errors in its log, the Tasks app and the AppKit reference window reopened. Left: the temporary pointer move in lists.py comes out (kit/t071b), then done.

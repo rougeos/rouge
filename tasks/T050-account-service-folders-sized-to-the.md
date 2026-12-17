@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-17T08:17Z
+updated: 2026-12-17T10:13Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-17T08:14Z checked: Old sparse folders open and are brought under the rule
 - 2026-12-17T08:15Z Note on the 'old sparse folders' item: so far tested on the build machine only (an old-format image opened, shrunk to what could be set aside, data intact), not yet in the test VM; a VM test of it is planned for a later stage.
 - 2026-12-17T08:17Z Run 49994145169: both account test jobs passed; the summary step failed only because it accepted 'pass' and nothing else, and the new D158 check that lists places two accounts could both write is 'recorded' by design (it found none that survive a restart). Fixed by letting 'recorded' through, as was done before for an earlier recorded check. Merged the latest main (tests now run in three parallel jobs; Part C stays in the third) and pushed; a new run is checking the merged branch.
+- 2026-12-17T10:13Z Run 50008574330 on the branch merged with main: every job and every verdict green (accounts O and the three short jobs, integrity, updates). Disk-full part: 'disk full' at the write, clean sign-out, nothing lost, second user got 256 MB back, metadata-full rounds clean, recovery key worked. Stage 1 is ready for review.
