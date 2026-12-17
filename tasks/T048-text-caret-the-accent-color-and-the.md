@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:35Z
+updated: 2026-12-17T21:49Z
 parent: T030
 ---
 
@@ -15,8 +15,8 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 
 ## Done when
 
-- [ ] Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
-- [ ] Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
+- [x] Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
+- [x] Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -31,3 +31,7 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - 2026-12-17T21:27Z started
 - 2026-12-17T21:31Z Taken over by a new agent. Kit branch kit/t048 made from today's main with the caret work cherry-picked (one conflict in behaviour.sh: the caret check placed before the blur check, which must stay last); the cap-height reading fix kept as its own commit. Renderer commit 60fcdbb90 reviewed: default (baseline None) takes the old centred path unchanged; both callers of caret_pixel_rect (a field's primary caret and its secondary carets) pass the baseline; kit uses neither app-laid-out fields nor positioned text, the two paths left centred; no renderer test literal breaks (all use ..DEFAULT). One gap found by reading: on a blank paragraph (an empty line in a text area) the flow returns no baseline, so the caret falls back to centred there. The picture check gains an empty field and a caret on a blank line, each compared with the same field with text; building against the branch now.
 - 2026-12-17T21:35Z Built kit against the renderer branch (local path patches, nothing committed; with one fix of mine on the renderer: a caret on a blank line takes the base font's baseline, blank_box, as first_baseline does). Core caret test 3 of 3. caret_height.py, light and dark: caret top/bottom against the baseline at 12, 13, 14 pt and in the text area (lines 1 and 2): scale 1 12.01/3.01, 13.01/3.01, 14.01/3.01; scale 2 12.02/3.02, 13.02/3.02, 14.02/3.02 (AppKit 12/3, 13/3, 14/3). An empty field and a caret on a blank line land on the same rows as with text, at both scales. Width 2.00 everywhere.
+- 2026-12-17T21:48Z Renderer patch ready for the fork: the commit reviewed and amended (blank line takes the base font's baseline), as a format-patch file in the agent's worktree under build/scratch/t048/patch/ (path given to the coordinator); its patch note is in kit/patches/rune/README.md on kit/t048 ('Text caret: hung from the drawn baseline'). Verified against it locally: caret_height.py 0 failures at scale 1 and 2 (12.01/3.01, 13.01/3.01, 14.01/3.01; 12.02/3.02, 13.02/3.02, 14.02/3.02 against AppKit 12/3, 13/3, 14/3); with the old centred theme on the same build it fails as before (11.82/2.82 ... 13.49/3.49), caret x identical (19/22/25 px at 1x, 39/45/51 at 2x), selection identical (16/18/20 pt line boxes). Behaviour main suite caret.* 7 of 7, 0 failures; snapshots.sh both scales 93 entries 0 failed. kit/t048 is committed locally, not pushed: it needs the new pin to build. Waiting on the coordinator for the pin.
+- 2026-12-17T21:48Z checked: Measured on the macOS test VM: caret height and offset for our field text at each control size, written in kit/docs/caret.md.
+- 2026-12-17T21:48Z checked: Ours matches within half a point at 1x and 2x, in fields of every size and in a text area; the caret is the accent in both appearances; pictures looked at.
+- 2026-12-17T21:49Z coordinator: the caret patch reviewed (opt-in, the default path unchanged; both callers pass the baseline; a blank line takes the base font's baseline) and pushed to the fork's patched branch as fe37b7e24 (tag pin-2026-12-17e), one commit on the current pin. The agent moves the pin on kit/t048 and reads the run; the coordinator lands it and rebuilds the canvas.

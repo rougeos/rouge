@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:26Z
+updated: 2026-12-17T21:49Z
 parent: T034
 ---
 
@@ -29,3 +29,5 @@ The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a
 - 2026-12-17T01:21Z Note for resuming: the type check passes; the first snapshot of the new entries matched none (the --only pattern 'icons-at-1x' is not the entries' slug form), so the entries and the drawn-pixel check have not run yet.
 - 2026-12-17T01:26Z started
 - 2026-12-17T01:26Z moved to the scrolling agent, which finished T019; the motion agent stays on the window design
+- 2026-12-17T21:48Z started
+- 2026-12-17T21:49Z Resumed by a new agent. Branch kit/t041 from today's main with the saved work cherry-picked. Rendering the 'Icons at 1x' entries at scale 1 and 2 and running the check of the model against the renderer's own pixels (never run before), and the measurement over the whole set.
