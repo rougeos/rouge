@@ -51,4 +51,7 @@ for (const mode of ["light", "dark"]) {
     });
   }
 }
-process.exit(failed);
+// Not process.exit(): it tears the process down while the engine's own threads are still at work,
+// and now and then (4 runs in 40 here, on both architectures) the process then never ends. The
+// script leaves no handle open, so it ends by itself (see checks.mjs).
+process.exitCode = failed;
