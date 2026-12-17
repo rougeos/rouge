@@ -83,11 +83,11 @@ client() {
 }
 collect() {  # collect MODE FILE: wait for the client to finish, keep its output
   for _ in $(seq 1 40); do
-    ssh "grep -qE 'result mode=|: error:' /run/lab-gfx-$1.log" && break
+    ssh "grep -qE '^result mode=|^[a-z]+: error:' /run/lab-gfx-$1.log" && break
     sleep 1
   done
   ssh "cat /run/lab-gfx-$1.log" > "$out/$2.txt" 2>&1
-  log "$2: $(grep -E 'result mode=|: error:' "$out/$2.txt" | tail -1)"
+  log "$2: $(grep -E '^result mode=|^[a-z]+: error:' "$out/$2.txt" | tail -1)"
 }
 
 start_anvil() {  # start_anvil STEP [--scale S]

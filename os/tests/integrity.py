@@ -1240,10 +1240,17 @@ def t_graphics():
               f"--seconds {seconds} {extra} > {log} 2>&1 &)")
         return log
 
+    # The client's own last line: its result, or 'MODE: error: ...' from
+    # main.rs. Anchored, because Mesa's driver probes print lines such as
+    # 'MESA: error: vdrm_device_connect failed' (radv trying the virtio GPU)
+    # when a Vulkan client starts; unanchored, they ended the wait after one
+    # second, and the Vulkan clients were read as stalled (T069).
+    END = "^result mode=|^[a-z]+: error:"
+
     def wait_drawing(log, lines=2, timeout=60):
         end = time.time() + timeout
         while time.time() < end:
-            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E 'result mode=|: error:' {log}")
+            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E '{END}' {log}")
             n = [int(x) for x in n.split() if x.isdigit()] + [0, 0]
             if n[0] >= lines or n[1] > 0:
                 return
@@ -1252,7 +1259,7 @@ def t_graphics():
     def finish(log, timeout=90):
         end = time.time() + timeout
         while time.time() < end:
-            rc, _ = v.run(f"grep -q -E 'result mode=|: error:' {log}")
+            rc, _ = v.run(f"grep -q -E '{END}' {log}")
             if rc == 0:
                 break
             time.sleep(1)
