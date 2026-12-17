@@ -591,7 +591,7 @@ def new_task_checks(folder):
             os.chmod(folder, 0o755)
         err = [k.get("label") for k in walk(node(a, f"{N}-error")) if k.get("label")]
         confirm = node(a, f"{N}-confirm")
-        check("new.failure-shown", bool(err) and bool(node(a, N)) and "disabled" not in (confirm.get("states") or [])
+        check("new.failure-shown", err[:1] == ["cannot write T017-check-the-fan-curve.md: permission denied"] and bool(node(a, N)) and "disabled" not in (confirm.get("states") or [])
               and not [f for f in os.listdir(folder) if f.startswith("T017")], [err, confirm.get("states")])
         # Created: every frame has the dialog open or the new row drawn and selected, never neither.
         f = "T017-check-the-fan-curve.md"
@@ -603,7 +603,7 @@ def new_task_checks(folder):
         bad = [i for i, d in enumerate(samples) if not d.get(N) and not d.get(row)]
         text = open(os.path.join(folder, f)).read() if os.path.exists(os.path.join(folder, f)) else ""
         head = text.split("\n---", 1)[0]
-        check("new.created", "\nowner: unassigned\n" in head and "\narea: os\n" in head and "## Goal\n\nCheck the fan curve\n" in text,
+        check("new.created", "\nowner: unassigned\n" in head and "\narea: os\n" in head and text.endswith("---\n\n## Goal\n"),
               head)
         check("new.closes-when-in", not bad and samples and not samples[-1].get(N) and samples[-1].get(row)
               and details_title(a) == "Check the fan curve" and [r[0] for r in rows(a) if r[2]] == [f] and sidebar(a)["area:os"][2],

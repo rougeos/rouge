@@ -9,7 +9,7 @@ then a rename), so a watcher never reads half of a file.
 
 import argparse
 import datetime as _dt
-import errno
+
 import os
 import re
 import select
@@ -370,8 +370,28 @@ def read_task(path):
     return Task(path, text)
 
 
+def section_text(lines, secs, title):
+    """A section's text without its heading, stripped; '' when it is empty or missing."""
+    for t, start, end in secs:
+        if t == title:
+            return "".join(lines[start + 1:end]).strip()
+    return ""
+
+
+def cannot_write(name, e):
+    """A write that failed, in one plain line: the file's name in the tasks folder, never a path."""
+    return TaskError(f"cannot write {name}: {(e.strerror or str(e)).lower()}")
+
+
 def write_atomic(path, text):
     """Replace a file in one step: a temporary file in the same folder, then a rename."""
+    try:
+        _write_atomic(path, text)
+    except OSError as e:
+        raise cannot_write(os.path.basename(path), e) from None
+
+
+def _write_atomic(path, text):
     folder = os.path.dirname(path)
     mode = None
     try:
@@ -446,11 +466,17 @@ def cmd_new(folder, args):
         if int(parent[1:]) not in {n for n, _ in task_files(folder)}:
             raise TaskError(f"no task {parent} to be the parent")
     goal = read_goal(args).strip()
-    if not goal:
-        raise TaskError("a task needs a goal: give --goal TEXT, or pipe it on standard input")
+    # A task the owner asks for may come with no goal: it is nobody's yet, and its coordinator
+    # writes the goal when it gives the task out (D78).
+    if not goal and owner != UNASSIGNED:
+        raise TaskError("a task needs a goal: give --goal TEXT, or pipe it on standard input "
+                        f"(only a task with --owner {UNASSIGNED} may have none yet)")
     done_when = [one_line(d, "a --done-when item") for d in (args.done_when or [])]
 
-    os.makedirs(folder, exist_ok=True)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as e:
+        raise cannot_write("the tasks folder", e) from None
     stamp = now_stamp()
     slug = slugify(title)
     with FolderLock(folder):
@@ -466,12 +492,13 @@ def cmd_new(folder, args):
             if parent:
                 fields.append(("parent", parent))
             text = "---" + nl + "".join(f"{k}: {v}{nl}" for k, v in fields) + "---" + nl
-            text += nl + "## Goal" + nl + nl + goal + nl
+            text += nl + "## Goal" + nl + ((nl + goal + nl) if goal else "")
             if done_when:
                 text += nl + "## Done when" + nl + nl + "".join(f"- [ ] {d}{nl}" for d in done_when)
             path = os.path.join(folder, f"{tid}-{slug}.md")
-            fd, tmp = tempfile.mkstemp(prefix=".task-", suffix=".tmp", dir=folder)
+            tmp = None
             try:
+                fd, tmp = tempfile.mkstemp(prefix=".task-", suffix=".tmp", dir=folder)
                 with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
                     f.write(text)
                     f.flush()
@@ -481,11 +508,14 @@ def cmd_new(folder, args):
                     os.link(tmp, path)  # exclusive: fails if the name exists
                 except FileExistsError:
                     continue
+            except OSError as e:
+                raise cannot_write(os.path.basename(path), e) from None
             finally:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
+                if tmp is not None:
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
             # another writer without the lock may have taken the same number under
             # another name: the file whose name sorts first keeps it, the other retries
             same = sorted(name for n, name in task_files(folder) if n == num)
@@ -967,6 +997,8 @@ def validate_task(folder, name, ids, areas=None):
     titles = [s[0] for s in secs]
     if "Goal" not in titles:
         problems.append("no '## Goal' section")
+    elif t.get("owner") != UNASSIGNED and not section_text(lines, secs, "Goal"):
+        problems.append(f"the goal is empty (only a task whose owner is '{UNASSIGNED}' may have none yet)")
     for title in set(titles):
         if titles.count(title) > 1:
             problems.append(f"section '{title}' appears twice")
@@ -1127,10 +1159,9 @@ def main(argv=None):
     except BrokenPipeError:
         return 0
     except OSError as e:
-        if e.errno == errno.ENOENT and args.cmd != "new":
-            print(f"task: {e.strerror}: {e.filename}", file=sys.stderr)
-        else:
-            print(f"task: {e}", file=sys.stderr)
+        # One plain line, with a file's name but never a path or a traceback.
+        name = os.path.basename(str(e.filename)) if e.filename else ""
+        print(f"task: {(e.strerror or str(e)).lower()}" + (f": {name}" if name else ""), file=sys.stderr)
         return 1
 
 

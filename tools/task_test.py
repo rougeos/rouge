@@ -97,6 +97,37 @@ class TaskToolTest(unittest.TestCase):
         self.fails("new", "Bad area", "--owner", "x", "--area", "Two Words", "--goal", "g")
         self.assertFalse(os.path.exists(self.tasks) and os.listdir(self.tasks))
 
+    def test_new_without_a_goal_for_a_coordinator(self):
+        # A task the owner asks for may come with no goal while nobody has it (D78): an empty Goal
+        # section that its coordinator fills; validate accepts it only while it is unassigned.
+        r = self.ok("new", "Fan curve", "--owner", "unassigned", "--area", "kit")
+        tid, path = r.stdout.split()
+        text = self.read(path)
+        self.assertTrue(text.endswith("---\n\n## Goal\n"), text)
+        self.ok("validate")
+        self.ok("assign", tid, "--owner", "fan agent")
+        r = run(self.tasks, "validate")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("the goal is empty", r.stdout + r.stderr)
+        # The goal written in by hand, as a coordinator does: valid again.
+        text = self.read(path)
+        with open(path, "w") as f:
+            f.write(text.replace("## Goal\n", "## Goal\n\nThe fans stay quiet below 60 degrees.\n", 1))
+        self.ok("validate")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes anywhere")
+    def test_a_write_that_fails_is_one_plain_line(self):
+        tid, _ = self.new()
+        os.chmod(self.tasks, 0o555)
+        try:
+            for args in (["new", "Another", "--owner", "x", "--area", "kit", "--goal", "g"], ["log", tid, "a line"]):
+                r = self.fails(*args)
+                line = r.stderr.strip()
+                self.assertRegex(line, r"^task: cannot write T\d+-[a-z0-9-]+\.md: permission denied$", line)
+                self.assertNotIn(self.dir, line)
+        finally:
+            os.chmod(self.tasks, 0o755)
+
     def test_new_never_gives_the_same_number_twice(self):
         procs = [subprocess.Popen(
             [sys.executable, TOOL, "--dir", self.tasks, "new", f"Parallel {i}",

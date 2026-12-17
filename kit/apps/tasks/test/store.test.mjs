@@ -2,7 +2,7 @@
 // and the time format.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, renameSync, unlinkSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -145,12 +145,19 @@ async function until(pred, ms = 3000) {
 }
 const task = (args, dir) => execFileSync("python3", [TOOL, "--dir", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+// The watch tests run tools/task: a tool that is not there is a clear failure of its own, first.
+test("tools/task is there (TASK_TOOL names it when kit/ is a copy)", () => {
+  assert.ok(existsSync(TOOL), `no tools/task at ${TOOL}: set TASK_TOOL to the repository's tools/task`);
+});
+
 test("the watch follows tools/task, a rename, a delete, and never shows a file written in two halves as broken", async () => {
   const dir = mkdtempSync(join(tmpdir(), "tasks-watch-"));
+  // Stopped whatever happens: a watcher left running keeps the test process alive after a failure.
+  let w = null;
   try {
     const db = fresh();
     const seen = [];
-    const w = new FolderWatch(db, dir, { rescanMs: 500, onApplied: () => seen.push(groups(rows(db, dir))) }).loadSync().start();
+    w = new FolderWatch(db, dir, { rescanMs: 500, onApplied: () => seen.push(groups(rows(db, dir))) }).loadSync().start();
     assert.deepEqual(rows(db, dir), []);
     task(["new", "First one", "--owner", "tester", "--area", "kit", "--goal", "g"], dir);
     assert.ok(await until(() => groups(rows(db, dir)).join() === "queued:T001"));
@@ -189,18 +196,19 @@ test("the watch follows tools/task, a rename, a delete, and never shows a file w
     assert.ok(await until(() => rows(db, dir)[0]?.title === "Second title"));
     unlinkSync(join(dir, "T001-renamed.md"));
     assert.ok(await until(() => rows(db, dir).length === 0));
-    w.stop();
     assert.equal(seen.flat().some((g) => g.startsWith("broken")), false, JSON.stringify(seen));
   } finally {
+    w?.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test("the re-scan finds what the events missed, and a broken file is shown after the second read", async () => {
   const dir = mkdtempSync(join(tmpdir(), "tasks-scan-"));
+  let w = null;
   try {
     const db = fresh();
-    const w = new FolderWatch(db, dir, { rescanMs: 100, retryMs: 50 }).loadSync();
+    w = new FolderWatch(db, dir, { rescanMs: 100, retryMs: 50 }).loadSync();
     // Not started: no events, only the re-scan, run by hand.
     writeFileSync(join(dir, "T003-x.md"), "---\nid: T003\nnot a field\n---\n");
     w.rescan();
@@ -209,8 +217,8 @@ test("the re-scan finds what the events missed, and a broken file is shown after
     await sleep(150);
     assert.equal(rows(db, dir).length, 1);
     assert.match(rows(db, dir)[0].error, /not “key: value”/);
-    w.stop();
   } finally {
+    w?.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

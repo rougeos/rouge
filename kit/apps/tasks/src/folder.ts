@@ -79,19 +79,21 @@ export function answerWith(dir: string, tool = taskTool()) {
 
 /** Creates a task for the owner through tools/task new, nobody's yet (`--owner unassigned`, D78),
  *  in the background; resolves with its id once the file is written (the window shows it when
- *  the watch reads it). The tool needs a goal: with none written, the title is the goal. Rejects
+ *  the watch reads it). With no goal written it sends none: the coordinator writes it. Rejects
  *  with the tool's one-line error. */
 export function createWith(dir: string, tool = taskTool()): Creator {
   return (task: NewTask): Promise<string> => {
-    const goal = task.goal.trim() || task.title.trim();
-    const args = [tool, "--dir", dir, "new", task.title, "--owner", "unassigned", "--area", task.area, "--goal", goal];
+    const goal = task.goal.trim();
+    const args = [tool, "--dir", dir, "new", task.title, "--owner", "unassigned", "--area", task.area, ...(goal ? ["--goal", goal] : [])];
     return new Promise((done, fail) => {
-      execFile("python3", args, { timeout: 20_000 }, (err, out, errText) => {
+      const child = execFile("python3", args, { timeout: 20_000 }, (err, out, errText) => {
         const tid = /^(T\d+)\b/.exec(String(out).trim())?.[1];
         if (!err && tid) return done(tid);
         const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
         fail(new Error(line || err?.message || String(out).trim()));
       });
+      // With no --goal the tool looks at standard input: an ended one is read as no goal at once.
+      child.stdin?.end();
     });
   };
 }
@@ -181,6 +183,7 @@ export class FolderWatch {
   }
 
   private note(file: string) {
+    if (this.stopped) return;
     this.pending.add(file);
     if (!this.timer) this.timer = setTimeout(() => this.flush(), this.opts.gatherMs);
   }
