@@ -1716,7 +1716,7 @@ def cmd_diskuse(user):
         event("harness-diskuse-signin-failed", user=user, reply=p.get("reply"))
         return res
     res["allocated_signed_in"] = allocated(img)
-    res["space_signed_in"] = (space().get("open") or {}).get(user)
+    res["space_signed_in"] = (svc_space().get("open") or {}).get(user)
     path = f"/home/{user}/user/ag-diskuse"
     with open(path, "wb") as f:
         for _ in range(256):
@@ -1759,7 +1759,7 @@ def cmd_imagesize():
                       "apparent": a.stdout.split()[0] if a.stdout else a.stderr[:200]}
     r = subprocess.run(["btrfs", "filesystem", "usage", "-b", IMAGES], capture_output=True, text=True)
     res["btrfs_usage"] = r.stdout[:1500]
-    res["space"] = space()
+    res["space"] = svc_space()
     return res
 
 
@@ -2339,14 +2339,14 @@ def kept(path, w):
         return f"error: {errno.errorcode.get(e.errno, e.errno)}"
 
 
-def space():
+def svc_space():
     ok, reply, _ = fe("space")
     return reply if ok else {"error": reply.get("error")}
 
 
 def rule_holds(ctx):
     """Every open folder's file system is allocated in its image (D155)."""
-    sp = space()
+    sp = svc_space()
     gaps = {u: v.get("rule_gap") for u, v in (sp.get("open") or {}).items()}
     bad = {u: g for u, g in gaps.items() if g != 0}
     if bad or "error" in sp:
@@ -2412,7 +2412,7 @@ def part_c_space(meta_rounds):
     if w.get("stopped_by") != "ENOSPC" or w.get("fsync") != 0 or w.get("syncfs") != 0 or w.get("read_only"):
         event("fail-d155-write-not-refused-cleanly", ctx="C-full", write=w)
     rule_holds("C-full-after")
-    res["space_full"] = space()
+    res["space_full"] = svc_space()
     ok, reply, _ = signout("c1")
     res["signout"] = {k: reply.get(k) for k in ("ok", "outcome", "flush_error", "data_may_be_lost", "shrink", "error")}
     if reply.get("outcome") != "closed":
@@ -2457,7 +2457,7 @@ def part_c_space(meta_rounds):
     if not (ok1 and ok2):
         event("fail1-cannot-sign-in", ctx="C-two", replies=[r1, r2])
     rule_holds("C-two")
-    sp = space()
+    sp = svc_space()
     res["fill"] = fill(fillp, reserve_mib=(sp.get("reserve", 0) >> 20) + 64)
     w1 = write_until_full("/home/c1/user/c-two", 64 << 10)
     w2 = write_until_full("/home/c2/user/c-two", 64 << 10)
@@ -2469,7 +2469,7 @@ def part_c_space(meta_rounds):
     res["signout_c1"] = {k: reply.get(k) for k in ("ok", "outcome", "shrink", "rebalanced", "error")}
     if reply.get("outcome") != "closed":
         event("fail2-d155-signout-not-clean", ctx="C-two", reply=res["signout_c1"])
-    res["space_after"] = space()
+    res["space_after"] = svc_space()
     w3 = write_until_full("/home/c2/user/c-two-more", 256)
     res["write_after"] = w3
     if w3.get("bytes", 0) < (256 << 20) or w3.get("stopped_by"):
