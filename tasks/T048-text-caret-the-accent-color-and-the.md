@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:27Z
+updated: 2026-12-17T21:31Z
 parent: T030
 ---
 
@@ -29,3 +29,4 @@ The owner (T030, 2026-12-16) chose the accent color for the caret and wrote: "Le
 - 2026-12-17T08:30Z Resumed after T071. The caret commit is alone on main (branch t048-caret2). Fixing the picture check's baseline reading: a full stem row is now the median of the H's inner rows, not a quantile of rows above half the crossbar's ink (which counted the crossbar as full, read edge rows short and the cap height 0.6 pt low).
 - 2026-12-17T08:32Z Picture check fixed: the H's cap height now reads within 0.07 pt of Inter's (8.73/9.46/10.18 against 8.72/9.45/10.18). Result against AppKit (top above / bottom below the baseline; AppKit 12/3, 13/3, 14/3): scale 1: 11.82/2.82, 12.91/2.91, 13.57/3.57 (text area as regular); scale 2: 11.26/3.26, 12.38/3.38, 13.49/3.49. Our heights are right within 0.3 (14.65/15.81/17.14 against 15/16/17), but the caret sits 0.1 to 0.6 pt low and its offset from the baseline changes with the scale: the renderer centres it in the line box (caret_vertical_span), the baseline is snapped to the device pixel and the caret is not. AppKit puts its top round(ascender) above the baseline and its bottom 3 below, whole points at both scales. Matching within half a point needs the caret anchored to the drawn baseline (a renderer change); reported to the coordinator before building it.
 - 2026-12-17T21:27Z started
+- 2026-12-17T21:31Z Taken over by a new agent. Kit branch kit/t048 made from today's main with the caret work cherry-picked (one conflict in behaviour.sh: the caret check placed before the blur check, which must stay last); the cap-height reading fix kept as its own commit. Renderer commit 60fcdbb90 reviewed: default (baseline None) takes the old centred path unchanged; both callers of caret_pixel_rect (a field's primary caret and its secondary carets) pass the baseline; kit uses neither app-laid-out fields nor positioned text, the two paths left centred; no renderer test literal breaks (all use ..DEFAULT). One gap found by reading: on a blank paragraph (an empty line in a text area) the flow returns no baseline, so the caret falls back to centred there. The picture check gains an empty field and a caret on a blank line, each compared with the same field with text; building against the branch now.

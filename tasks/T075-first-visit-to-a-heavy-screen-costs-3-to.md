@@ -5,7 +5,7 @@ status: in-progress
 owner: reliability agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:28Z
+updated: 2026-12-17T21:30Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Found in T073: the first visit to a screen with many elements takes 40 to 80 ms 
 - 2026-12-17T12:08Z Coordinator decisions: test sessions default to accessibility off (session.sh start takes it as an argument), one conformance group with it on that reprints canvas.switch and the six first visits as .assistive lines, not judged; the UNJUDGED rule moves to busy CPUs from /proc/stat less the app's own, calibrated on runners and the build machine; both as separate commits on a branch from main after land19. Renderer accessibility proposal after (c), no code until read. (c) is running on a hosted runner (kit/t075-ab: production, dev, dev without source positions; accessibility off).
 - 2026-12-17T21:28Z Taken over by a second agent after the first was interrupted; remaining: session accessibility argument (kit/t075-session), UNJUDGED rule on busy CPUs (kit/t075-load), dev mode numbers and proposal, renderer accessibility proposal.
 - 2026-12-17T21:28Z coordinator: the first three commits are on main (landing head 44ec988; run 50049242223 green). Read on the owner's canvas after the restart: health says assistive: false, so no assistive client reads its window and the accessibility update is not part of what the owner feels on the Mac today. A new agent continues the four remaining steps (session default, the load measure, dev mode's cost, the renderer proposal).
+- 2026-12-17T21:30Z kit/t075-session pushed (c743953): session.sh start takes 'assistive', default off; conformance group 'assistive' (a11y checks, canvas.health-assistive, switch and six first visits as REPORT .assistive lines); health.assistive follows the session. Session start/assistive on/off checked by hand in the build machine (IsEnabled false by default, true after 'assistive on' or 'start 1 pixman assistive'). Waiting for the run.
