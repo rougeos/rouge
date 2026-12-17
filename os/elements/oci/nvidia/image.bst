@@ -14,6 +14,11 @@ build-depends:
 - freedesktop-sdk.bst:vm/prepare-image.bst
 - rouge/oci-tools.bst
 - rouge/layerkeep.bst
+# The list of every file of linux-firmware, for the firmware check
+# (include/oci-image.yml; rouge/firmware.bst).
+- filename: rouge/firmware.bst
+  config:
+    location: /firmware-notes
 - filename: oci/nvidia/owners.bst
   config:
     location: /owners
