@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
+import chevron  # noqa: E402
 
 failures = []
 
@@ -831,6 +832,7 @@ def desktop():
         rings.no_ring_on_press(a, check, ["sb-inbox", "sb-docs-disclosure", "tb-sidebar"])
         rings.keyboard_after_click(a, check, "sb-home", "Down", "sb")
         rings.ring_on_row(a, check, "sb", "sidebar")
+        chevron.chevron_checks(a, check, out)
     finally:
         a.stop()
 

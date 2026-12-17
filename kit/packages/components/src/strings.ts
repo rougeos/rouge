@@ -8,9 +8,10 @@ export const strings = {
   close: "Close",
   minimize: "Minimize",
   zoom: "Zoom",
-  /** A sidebar or outline row's disclosure button (announced; drawn as a chevron). */
-  expand: "Expand",
-  collapse: "Collapse",
+  /** A sidebar or outline row's disclosure button (announced; drawn as a chevron); `{name}` is
+   *  the row's label. */
+  expand: "Expand {name}",
+  collapse: "Collapse {name}",
   /** A search field's name and placeholder. */
   search: "Search",
   /** What an empty list or table shows. */

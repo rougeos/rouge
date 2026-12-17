@@ -61,6 +61,11 @@ export interface BaseProps {
    *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
    *  needs nothing: the backend follows its activation. */
   inactive?: boolean;
+  /** Shown against the row (the nearest `group`) around it: `hover`, hidden at rest and shown
+   *  while the pointer is over the row or the row is the selected one of a list focused from the
+   *  keyboard (a sidebar row's disclosure chevron); `rest`, the other way round (what the
+   *  revealed control takes the place of). Opacity only: it keeps its place and takes presses. */
+  reveal?: "hover" | "rest";
   /** The kind of popup this element opens. */
   "aria-haspopup"?: boolean | "menu" | "listbox" | "dialog" | "tree" | "grid";
   /** The item pointer or keyboard tracking is on, in a menu or list (selects `highlighted:` styles). */

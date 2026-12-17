@@ -206,6 +206,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
   if (p.inactive) w.inactive = true;
+  if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;

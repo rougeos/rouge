@@ -587,6 +587,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(r) = st.group_focus_visible.as_ref().and_then(|g| g.ring.as_ref()) {
         e = crate::group_focus::member(e, r.0, r.1, paint::cv(&r.2, dark));
     }
+    // Shown only with the row around it hovered or keyboard-focused, or only without.
+    if let Some(r) = p.reveal {
+        e = crate::group_focus::reveal(e, r);
+    }
     let group = st.group == Some(true);
     if group {
         e = crate::group_press::group(e, id);
@@ -595,7 +599,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
-            crate::group_focus::enter(&n.key, p.forced().focus);
+            crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
         for &c in &n.children {
             e = child(h, e, c, &inh2, env, flow)
