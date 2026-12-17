@@ -4,6 +4,7 @@
 // fixture when it is opened.
 import { entry, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
+import { Preview } from "@rouge-kit/components";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { FIXTURE_FILES } from "./fixture-files.ts";
 import { loadFiles } from "./store.ts";
@@ -26,9 +27,10 @@ const FAKE = "What is fake: the folder is the app's fixture (kit/apps/tasks/fixt
 
 // The canvas has no folder to write to: Send Answer says so instead of writing.
 const noWriting = () => Promise.reject(new Error(strings.canvasCannotAnswer));
+const noCreating = () => Promise.reject(new Error(strings.canvasCannotCreate));
 
 function Window(props: Omit<Parameters<typeof TasksWindow>[0], "now">) {
-  return <TasksWindow now={useNow()} onAnswer={noWriting} {...props} />;
+  return <TasksWindow now={useNow()} onAnswer={noWriting} onCreate={noCreating} {...props} />;
 }
 
 const SIZE = { group: GROUP, padding: 24, background: "sunken", db: fixture, now: NOW } as const;
@@ -67,6 +69,14 @@ export const Unassigned = entry("Tasks: a new task, unassigned", () => (
     <Note className="w-[1100px]">{`A task nobody has been given yet (owner "unassigned", as New Task writes it): the details say it waits for its area's coordinator, named from the folder's list of areas; the coordinator's watch prints it, and assigning it removes the notice. ${FAKE}`}</Note>
   </view>
 ), { ...SIZE, size: [1148, 560] });
+
+export const Creating = entry("Tasks: new task", () => (
+  <view className="flex flex-col gap-3">
+    {/* In a preview the dialog draws in place, over the window's body, not as a modal surface. */}
+    <Preview><Window folder={FIXTURE} initialView="area:kit" initialNewTask height={560} testID="tasks-creating" /></Preview>
+    <Note className="w-[1100px]">{`New Task, from the toolbar: a title, the area (preset to the area shown) and, if wanted, a goal. Create runs tools/task new with the owner "unassigned" in the app (here it says the canvas does not write); its controls stay disabled until the new file is in, then it closes with the task selected. ${FAKE}`}</Note>
+  </view>
+), { ...SIZE, size: [1148, 680] });
 
 export const Asking = entry("Tasks: an open question for the owner", () => (
   <view className="flex flex-col gap-3">

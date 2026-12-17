@@ -9,10 +9,22 @@ import { execFile, execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { AREAS_FILE, isTaskFileName, parseTask } from "./parse.ts";
+import { applyChanges, createSchema, filesOf, type FileChange } from "./store.ts";
 
 /** The files the app reads: the tasks, and the list of areas. */
 const isRead = (name: string) => isTaskFileName(name) || name === AREAS_FILE;
-import { applyChanges, createSchema, filesOf, type FileChange } from "./store.ts";
+
+/** A task the owner asks for from the window (New Task). */
+export interface NewTask {
+  title: string;
+  /** An area's id from areas.md. */
+  area: string;
+  /** May be empty. */
+  goal: string;
+}
+
+/** Creates a task; resolves with its id, rejects with a one-line reason. */
+export type Creator = (task: NewTask) => Promise<string>;
 
 export interface WatchOptions {
   /** How long changes are gathered before they are applied, in ms. */
@@ -60,6 +72,25 @@ export function answerWith(dir: string, tool = taskTool()) {
         if (!err) return done();
         const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
         fail(new Error(line || err.message));
+      });
+    });
+  };
+}
+
+/** Creates a task for the owner through tools/task new, nobody's yet (`--owner unassigned`, D78),
+ *  in the background; resolves with its id once the file is written (the window shows it when
+ *  the watch reads it). The tool needs a goal: with none written, the title is the goal. Rejects
+ *  with the tool's one-line error. */
+export function createWith(dir: string, tool = taskTool()): Creator {
+  return (task: NewTask): Promise<string> => {
+    const goal = task.goal.trim() || task.title.trim();
+    const args = [tool, "--dir", dir, "new", task.title, "--owner", "unassigned", "--area", task.area, "--goal", goal];
+    return new Promise((done, fail) => {
+      execFile("python3", args, { timeout: 20_000 }, (err, out, errText) => {
+        const tid = /^(T\d+)\b/.exec(String(out).trim())?.[1];
+        if (!err && tid) return done(tid);
+        const line = String(errText).trim().split("\n").pop()?.replace(/^task: /, "");
+        fail(new Error(line || err?.message || String(out).trim()));
       });
     });
   };

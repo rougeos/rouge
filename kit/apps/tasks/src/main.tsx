@@ -5,7 +5,7 @@ import { render, log } from "@rouge-kit/react";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { openSqliteSync } from "@rouge-kit/react/platform";
 import { useEffect, useState } from "react";
-import { answerWith, defaultFolder, FolderWatch } from "./folder.ts";
+import { answerWith, createWith, defaultFolder, FolderWatch } from "./folder.ts";
 import { localOffset } from "./format.ts";
 import { TasksView } from "./Tasks.tsx";
 
@@ -19,6 +19,7 @@ watch.start();
 log(`[tasks] showing ${folder}`);
 // The owner's answers to choices are written by tools/task (one writer, one set of rules).
 const onAnswer = answerWith(folder);
+const onCreate = createWith(folder);
 
 /** The clock the times in the window are read against, moved on every 20 seconds. */
 function useClock(): Date {
@@ -34,7 +35,7 @@ function App() {
   const now = useClock();
   return (
     <view className="flex flex-col w-full h-full bg-surface-1">
-      <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} />
+      <TasksView folder={folder} now={now} offset={localOffset(now)} onAnswer={onAnswer} onCreate={onCreate} />
     </view>
   );
 }

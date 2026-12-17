@@ -562,13 +562,73 @@ def choice_checks(folder):
         a.stop()
 
 
+def new_task_checks(folder):
+    """New Task: a failure shows the tool's reason and the form stays; a task created closes the
+    dialog only once the watch has it in, with it selected in its area's list."""
+    a = open_app(folder, 4)
+    N = "tasks-new-task"
+    try:
+        show(a, "area:os")
+        click(a, "tasks-new")
+        for _ in range(100):
+            if node(a, N):
+                break
+            time.sleep(0.02)
+        area = [k.get("label") for k in walk(node(a, f"{N}-area")) if k.get("label")]
+        confirm = node(a, f"{N}-confirm")
+        check("new.dialog", bool(node(a, N)) and "OS" in area and "disabled" in (confirm.get("states") or []), [area, confirm.get("states")])
+        click(a, f"{N}-title")
+        typed("Check the fan curve")
+        # A failure: the folder cannot be written; the reason shows, the form can be sent again.
+        os.chmod(folder, 0o555)
+        try:
+            click(a, f"{N}-confirm")
+            for _ in range(150):
+                if node(a, f"{N}-error"):
+                    break
+                time.sleep(0.02)
+        finally:
+            os.chmod(folder, 0o755)
+        err = [k.get("label") for k in walk(node(a, f"{N}-error")) if k.get("label")]
+        confirm = node(a, f"{N}-confirm")
+        check("new.failure-shown", bool(err) and bool(node(a, N)) and "disabled" not in (confirm.get("states") or [])
+              and not [f for f in os.listdir(folder) if f.startswith("T017")], [err, confirm.get("states")])
+        # Created: every frame has the dialog open or the new row drawn and selected, never neither.
+        f = "T017-check-the-fan-curve.md"
+        row = f"tasks-list-{f}"
+        with Sampler(a, [N, row]) as s:
+            click(a, f"{N}-confirm")
+            time.sleep(1.5)
+        samples = [d for fr, d in s.samples if fr is not None and "error" not in d]
+        bad = [i for i, d in enumerate(samples) if not d.get(N) and not d.get(row)]
+        text = open(os.path.join(folder, f)).read() if os.path.exists(os.path.join(folder, f)) else ""
+        head = text.split("\n---", 1)[0]
+        check("new.created", "\nowner: unassigned\n" in head and "\narea: os\n" in head and "## Goal\n\nCheck the fan curve\n" in text,
+              head)
+        check("new.closes-when-in", not bad and samples and not samples[-1].get(N) and samples[-1].get(row)
+              and details_title(a) == "Check the fan curve" and [r[0] for r in rows(a) if r[2]] == [f] and sidebar(a)["area:os"][2],
+              {"samples": len(samples), "bad": len(bad), "title": details_title(a)})
+        un = [n.get("label") for n in walk(node(a, "tasks-details-unassigned")) if n.get("label")]
+        check("new.unassigned", "Unassigned: waiting for the OS coordinator" in un, un)
+        # Cancel closes without writing.
+        n0 = len(os.listdir(folder))
+        click(a, "tasks-new")
+        time.sleep(0.2)
+        click(a, f"{N}-cancel")
+        time.sleep(0.3)
+        check("new.cancel", not node(a, N) and len(os.listdir(folder)) == n0, n0)
+    finally:
+        a.stop()
+
+
 def empty_checks(folder):
     a = open_app(folder, 2)
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", "No Tasks" in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
-        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all"] and sidebar(a)["all"][2], sidebar(a))
+        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all"] and sidebar(a)["all"][2]
+              and "disabled" in (node(a, "tasks-new").get("states") or []), [sidebar(a), node(a, "tasks-new").get("states")])
         # The list of areas is not a task: written into the folder, its areas show, no task does.
         with open(os.path.join(folder, "areas.md"), "w") as fh:
             fh.write("- kit: Kit; coordinator: kit coordinator\n- specs: Specs; coordinator: kit coordinator\n")
@@ -606,6 +666,9 @@ def main():
         d = os.path.join(work, "choice")
         shutil.copytree(FIXTURE, d)
         choice_checks(d)
+        n = os.path.join(work, "new")
+        shutil.copytree(FIXTURE, n)
+        new_task_checks(n)
         c = os.path.join(work, "empty")
         os.makedirs(c)
         empty_checks(c)

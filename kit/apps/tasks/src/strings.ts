@@ -57,6 +57,15 @@ export const strings = {
   areas: "Areas",
   inboxEmpty: "Nothing Waiting on You",
   waitingOnYou: "Waiting on You",
+  /** New Task (NewTask.tsx). */
+  newTask: "New Task",
+  newTaskHint: "The area's coordinator picks it up and gives it to an agent.",
+  taskTitle: "Title",
+  taskTitleHint: "What needs doing",
+  goal: "Goal",
+  goalHint: "Optional: what done looks like",
+  create: "Create",
+  canvasCannotCreate: "The canvas does not write files: open the app with dev/open to create a task.",
   /** A task nobody has been given yet (D78). */
   unassignedNotice: (area: string) => `Unassigned: waiting for the ${area} coordinator`,
   /** A choice waiting on the owner (Choice.tsx). */

@@ -1,7 +1,8 @@
 // The Tasks app (specs/14-task-board.md): a sidebar of lists (the owner's inbox, all tasks, one
 // list per area), the selected list's tasks, grouped by status, and the selected task's details
 // beside it. Tasks are changed by agents through tools/task, or in an editor; the changes made from
-// the window (the owner's answer to a question) are written by tools/task too (Choice.tsx). The
+// the window (the owner's answer to a question, a new task) are written by tools/task too
+// (Choice.tsx, NewTask.tsx). The
 // window follows the folder (folder.ts) through live queries on the in-memory database (store.ts),
 // so a change to a file is one pass of the interface: its row moves, the counts change and the
 // details redraw in the same frame.
@@ -10,12 +11,14 @@
 // frame, at a size, for the canvas.
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { tiwi } from "@rouge-kit/style";
-import { SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "@rouge-kit/components";
-import { folder as folderIcon, inbox, listTodo } from "@rouge-kit/icons";
+import { IconButton, SearchField, SegmentedControl, Sidebar, Toolbar, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "@rouge-kit/components";
+import { folder as folderIcon, inbox, listTodo, squarePen } from "@rouge-kit/icons";
 import { useMemo, useRef, useState } from "react";
 import { Details } from "./Details.tsx";
 import type { Answerer } from "./Choice.tsx";
+import type { Creator } from "./folder.ts";
 import { containsPattern } from "./format.ts";
+import { NewTaskDialog } from "./NewTask.tsx";
 import { AREAS_SQL, COUNTS_SQL, listQuery, type AreaRow, type Filter, type ListRow, type View } from "./store.ts";
 import { strings } from "./strings.ts";
 import { TaskList } from "./TaskList.tsx";
@@ -35,10 +38,14 @@ export interface TasksProps {
   initialFilter?: Filter;
   /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
   onAnswer?: Answerer;
+  /** Creates a task (tools/task new); none: New Task cannot send. */
+  onCreate?: Creator;
+  /** Previews only: New Task open. */
+  initialNewTask?: boolean;
   testID?: string;
 }
 
-const Body = tiwi.view`flex flex-row w-full grow min-h-0`;
+const Body = tiwi.view`relative flex flex-row w-full grow min-h-0`;
 const Lists = tiwi.view`flex flex-col w-[188px] shrink-0 h-full px-1 py-1.5 bg-surface-2 border-r border-line-0`;
 const ListPane = tiwi.view`flex flex-col w-[300px] shrink-0 h-full pt-1.5 bg-surface-2 border-r border-line-0`;
 const Main = tiwi.view`flex flex-col grow min-w-0 h-full bg-surface-1`;
@@ -66,18 +73,21 @@ export function firstSelection(rows: readonly ListRow[]): string | null {
   return (rows.find((r) => r.error == null) ?? rows[0])?.file ?? null;
 }
 
-function toolbarOf(count: number, filter: Filter, setFilter: (f: Filter) => void, search: string, setSearch: (s: string) => void, testID: string) {
+function toolbarOf(s: State, testID: string) {
   return (
     <Toolbar label={strings.appName} testID={`${testID}-toolbar`}>
-      <ToolbarTitle title={strings.appName} subtitle={strings.count(count)} testID={`${testID}-title`} />
+      <ToolbarTitle title={strings.appName} subtitle={strings.count(s.total)} testID={`${testID}-title`} />
       <ToolbarSpace />
-      <SegmentedControl label={strings.show} value={filter} onChange={setFilter} options={FILTERS} testID={`${testID}-filter`} />
-      <SearchBox role="none"><SearchField variant="light" value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
+      <SegmentedControl label={strings.show} value={s.filter} onChange={s.setFilter} options={FILTERS} testID={`${testID}-filter`} />
+      {/* A task needs an area: without a list of areas there is nothing to choose from. */}
+      <IconButton icon={squarePen} label={strings.newTask} disabled={!s.areas.length} onPress={() => s.setNewOpen(true)} testID={`${testID}-new`} />
+      <SearchBox role="none"><SearchField variant="light" value={s.search} onChange={s.setSearch} testID={`${testID}-search`} /></SearchBox>
     </Toolbar>
   );
 }
 
-function useTasks({ folder, initialView, start, initialSearch = "", initialFilter = "all" }: TasksProps) {
+function useTasks({ folder, initialView, start, initialSearch = "", initialFilter = "all", initialNewTask = false }: TasksProps) {
+  const [newOpen, setNewOpen] = useState(initialNewTask);
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const counts = useLiveQuery<{ id: number; waiting: number; total: number }>(
@@ -120,7 +130,15 @@ function useTasks({ folder, initialView, start, initialSearch = "", initialFilte
     setChosen(undefined);
   };
 
-  return { search, setSearch, filter, setFilter, rows, total: counts.total, waiting: counts.waiting, areas, view, setView, shown, select };
+  // A new task is in: its area's list (unless All Tasks is shown), with it selected.
+  const openNew = (file: string, area: string) => {
+    setNewOpen(false);
+    if (view !== "all") setChosenView(`area:${area}`);
+    setChosen({ file, tid: tidOf.current.get(file) ?? null });
+  };
+
+  return { search, setSearch, filter, setFilter, rows, files, total: counts.total, waiting: counts.waiting, areas, view, setView, shown, select,
+    newOpen, setNewOpen, openNew };
 }
 
 type State = ReturnType<typeof useTasks>;
@@ -149,13 +167,13 @@ export function TasksView(props: TasksProps) {
   const s = useTasks(props);
   return (
     <Column role="none">
-      <Strip role="none">{toolbarOf(s.total, s.filter, s.setFilter, s.search, s.setSearch, testID)}</Strip>
-      <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} testID={testID} />
+      <Strip role="none">{toolbarOf(s, testID)}</Strip>
+      <TasksBody s={s} folder={folder} now={now} offset={offset} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID} />
     </Column>
   );
 }
 
-function TasksBody({ s, folder, now, offset, onAnswer, testID }: { s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; testID: string }) {
+function TasksBody({ s, folder, now, offset, onAnswer, onCreate, testID }: { s: State; folder: string; now: Date; offset: number; onAnswer?: Answerer; onCreate?: Creator; testID: string }) {
   const empty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
   const listEmpty = empty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
@@ -190,6 +208,10 @@ function TasksBody({ s, folder, now, offset, onAnswer, testID }: { s: State; fol
           </scroll>
         )}
       </Main>
+      {s.newOpen ? (
+        <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
+          onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} testID={`${testID}-new-task`} />
+      ) : null}
     </Body>
   );
 }
@@ -200,8 +222,8 @@ export function TasksWindow({ width = 1100, height = 640, active = true, ...prop
   const s = useTasks(props);
   return (
     <WindowFrame title={strings.appName} active={active} width={width} height={height} testID={testID}
-      toolbar={toolbarOf(s.total, s.filter, s.setFilter, s.search, s.setSearch, testID)}>
-      <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} testID={testID} />
+      toolbar={toolbarOf(s, testID)}>
+      <TasksBody s={s} folder={props.folder} now={props.now} offset={props.offset ?? 0} onAnswer={props.onAnswer} onCreate={props.onCreate} testID={testID} />
     </WindowFrame>
   );
 }
