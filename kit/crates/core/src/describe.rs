@@ -134,7 +134,7 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(b) = s.bstyle {
         put("borderStyle", json!(if b == BorderStyle::Dashed { "dashed" } else { "solid" }));
     }
-    for (k, v) in [("opacity", s.opacity), ("blur", s.blur), ("backdropBlur", s.bblur), ("rotate", s.rot), ("scale", s.scale)] {
+    for (k, v) in [("opacity", s.opacity), ("blur", s.blur), ("backdropBlur", s.bblur), ("backdropSaturate", s.bsat), ("rotate", s.rot), ("scale", s.scale)] {
         if let Some(x) = v {
             put(k, json!(x));
         }

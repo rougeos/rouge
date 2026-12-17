@@ -29,6 +29,8 @@ for scale in 1 2; do
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/prototypes --out "$out/prototypes/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/prototypes/scale-$scale"
   limited 60 node packages/components/test/window-layout.mjs "$out/prototypes/scale-$scale" "$scale"
+  limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" light
+  limited 60 node packages/components/test/blur.mjs "$out/prototypes/scale-$scale" "$scale" dark
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
 done

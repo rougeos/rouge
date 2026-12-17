@@ -139,11 +139,14 @@ else {
     const R = 16 * scale;
     let worst = 0, n = 0;
     for (let dy = 0; dy < R; dy++) for (let dx = 0; dx < R; dx++) {
-      if (Math.hypot(R - (dx + 0.5), R - (dy + 0.5)) < R + 1.5) continue; // the curve's antialiased pixels and inside
+      // The curve's antialiased band and inside. The blur's own mask is a little softer than a
+      // fill's at scale 2 (up to about 2 px off the curve, against a fill's 1.5), so a point of
+      // band at every scale, and a pixel more.
+      if (Math.hypot(R - (dx + 0.5), R - (dy + 0.5)) < R + scale + 1) continue;
       const x = Math.round(x0) + dx;
       worst = Math.max(worst, Math.abs(lum(pic, x, Math.round(y0) + dy) - lum(pic, x, yOut))); n++;
     }
-    check(`blur.detail.${r}.corner`, n > 0 && worst <= 0.02, `outside the 16 pt corner (${n} pixels, from 1.5 px off the curve) the largest difference from the stripes above the element is ${f2(worst * 100)}%`);
+    check(`blur.detail.${r}.corner`, n > 0 && worst <= 0.02, `outside the 16 pt corner (${n} pixels, from ${scale + 1} px off the curve) the largest difference from the stripes above the element is ${f2(worst * 100)}%`);
   }
 }
 

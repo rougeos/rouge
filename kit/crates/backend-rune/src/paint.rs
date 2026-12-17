@@ -307,7 +307,10 @@ pub fn apply(mut e: El, s: &Style, dark: bool) -> El {
         e = e.blur(b)
     }
     if let Some(b) = s.bblur {
-        e = e.backdrop_blur(b)
+        e = match s.bsat {
+            Some(k) if k != 1.0 => e.backdrop_blur(rune::BackdropBlur::new(b).saturate(k)),
+            _ => e.backdrop_blur(b),
+        }
     }
     if let Some(r) = s.rot {
         e = e.rotate(r.to_radians())
