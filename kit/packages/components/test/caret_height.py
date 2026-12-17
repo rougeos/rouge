@@ -77,10 +77,7 @@ def measure(rows, scale):
     hcov = [[abs(lum(rows[y][x]) - lb) for x in range(edge, hx1)] for y in range(h)]
     hpeak = max(max(r_) for r_ in hcov) or 1
     ink = [sum(v / hpeak for v in r_) for r_ in hcov]
-    stem_rows = [y for y in range(h) if ink[y] > 0.5 * max(ink)]
-    # The stem rows are those near the most common amount (two stems); the crossbar is more.
-    full = sorted(ink[y] for y in stem_rows)[len(stem_rows) // 4]
-    inked = [y for y in range(h) if ink[y] > 0.05 * full]
+    inked = [y for y in range(h) if ink[y] > 0.03 * max(ink)]
     # The H's run of rows (the label above the field is a separate run, if in the picture).
     runs, cur = [], []
     for y in inked:
@@ -90,6 +87,10 @@ def measure(rows, scale):
         cur.append(y)
     runs.append(cur)
     hrun = min(runs, key=lambda rr: abs((rr[0] + rr[-1]) / 2 - centre_y))
+    # A full row of the two stems: the median of the H's inner rows (the stems run most of its
+    # height; the crossbar is a few rows of more ink, the edge rows less).
+    inner = sorted(ink[y] for y in hrun[1:-1]) or [ink[hrun[0]]]
+    full = inner[len(inner) // 2]
     base = hrun[-1] + min(1.0, ink[hrun[-1]] / full)
     capt = hrun[0] + 1 - min(1.0, ink[hrun[0]] / full)
     return {"caret top": (base - caret_top) / scale, "caret bottom": (caret_bot - base) / scale,
