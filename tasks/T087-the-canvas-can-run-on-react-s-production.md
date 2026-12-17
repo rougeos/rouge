@@ -1,11 +1,11 @@
 ---
 id: T087
 title: The canvas can run on React's production build (a switch, off by default)
-status: queued
+status: in-progress
 owner: first-visit agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T21:59Z
+updated: 2026-12-17T22:03Z
 parent: T075
 ---
 
@@ -20,3 +20,7 @@ Measured under T075 (run 50163353157, hosted runners, accessibility off): React'
 - [ ] First visits measured with it on and off on Linux (hosted runners) and off screen on the Mac build, with the numbers.
 - [ ] Put to the owner as a choice in the inbox, with how to try it.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T22:03Z started
