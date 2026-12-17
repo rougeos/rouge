@@ -5,9 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:01Z
-blocked: waiting for the owner's choice
-waiting: the owner
+updated: 2026-12-17T01:30Z
 parent: T023
 ---
 
@@ -27,7 +25,12 @@ Keep the control scale of 20 / 24 / 28 pt?
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T01:30Z option 1: Keep 20 / 24 / 28 (in use)
+
 ## Log
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Keep the control scale of 20 / 24 / 28 pt?
+- 2026-12-17T01:30Z answered: option 1 (Keep 20 / 24 / 28 (in use))
