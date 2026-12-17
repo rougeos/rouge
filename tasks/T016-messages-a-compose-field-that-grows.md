@@ -5,7 +5,7 @@ status: in-progress
 owner: components agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T07:17Z
+updated: 2026-12-17T08:09Z
 blocked: Waiting on the coordinator: keeping the thread's end in view in the frame the field grows needs the renderer (the field grows inside the renderer before any app commit; a layout callback lands a frame late at best). The renderer's stick_bottom broke opening a conversation (drifts over 4 frames) and two send checks, so it was reverted. Proposed: a small fork change, a scroll view at its end keeps its end when its height changes, for follow_end lists only. Asked which route.
 ---
 
@@ -29,3 +29,4 @@ The compose field is single-line, so a long draft scrolls sideways. Return sends
 - 2026-12-17T07:16Z Kit commit 95042f3 on branch t016, rebased on main e5893f5; renderer commit 06ed9043a on the fork's patched 247f801a5, patch file under the worktree's build/comp/rune-t016/. Results with the patched renderer: the whole behaviour suite gave 410 PASS and 9 FAIL under load (8 lists glide-timing cases and settled.files.new-folder, none on a following list); rerun alone, the lists suite gave 111 PASS and 0 FAIL, both settled scripts 33 PASS and 0 FAIL, and the prototypes suite on the rebased tree 53 PASS and 0 FAIL. Baseline at main's pin with keep_end_in_view switched off: field-grows fails (gap -7 against 11), window-resizes fails (gap -29), lists.virt.rekey.glide fails there too, everything else passes. Not run: conformance, style conformance, cargo tests, snapshots. The renderer's tests were not run (type-checked only).
 - 2026-12-17T07:16Z checked: Checked by the orchestrator and on `main`.
 - 2026-12-17T07:17Z coordinator: read the renderer patch (34 lines in four files: an opt-in flag, off by default, applied in the frame's scroll step only to a vertical viewport at rest within a point of its end; a method and not a field on the scroll settings, accepted). Applied on the fork's patched head and pushed: 8816a847e, tag pin-2026-12-17c. The kit commit 95042f3 lands with the pin move once the checks on GitHub Actions are on main, as their first user.
+- 2026-12-17T08:09Z CI pictures failure (Text area: growing, one-line field 0.69 pt off): the growing form padded (height - line) / 2 inside the hairlines where a text input pads (height - 2 - line) / 2, so its content box was 2 pt shorter than its line. Fixed to the text input's insets (lowered where the scale says); the entry gains a text input and a one-line growing area side by side at each size, and checks.mjs holds the pair's text at the same height (0.05 pt). Snapshots running.
