@@ -358,3 +358,4 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   second line, within 0.02 pt; an empty field and a caret on a blank line on the same rows as
   beside text.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.
