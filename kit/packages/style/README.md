@@ -73,7 +73,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
   scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
-  element around it. On `<scroll>` (not yet the virtual lists). Off by default.
+  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a `bounce`
+  prop for it). Off by default.
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,

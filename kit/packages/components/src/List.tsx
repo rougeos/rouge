@@ -61,6 +61,9 @@ export interface ListProps {
   /** The list's accessible name. */
   label: string;
   emptyText?: string;
+  /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a list with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
   /** Previews only: `focus` draws the list as keyboard-focused. */
@@ -137,7 +140,7 @@ const BadgeText = tiwi.text`text-on-accent font-semibold tabular-nums ${{ on: "t
 
 export function List({
   items, selectionMode = "single", selected, defaultSelected, onSelectionChange, size = DEFAULT_SIZE, rowHeight: rowHeightProp,
-  alternating = false, look = "fill", label, emptyText = defaultStrings.noItems, className, testID = "list", forceState,
+  alternating = false, look = "fill", label, emptyText = defaultStrings.noItems, bounce = false, className, testID = "list", forceState,
   accessoryPlacement = "center", reveal, contentKey,
 }: ListProps) {
   const forced = useForced(forceState);
@@ -218,7 +221,7 @@ export function List({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            className="grow min-h-0 w-full"
+            className={bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full"}
             testID={`${testID}-list`}
             row={(r) => (
               <view role="none" className="w-full" style={{ h: rowHeight }}>

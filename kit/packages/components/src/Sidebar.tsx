@@ -79,6 +79,9 @@ export interface SidebarProps {
   look?: "fill" | "accent";
   /** The list's accessible name. */
   label: string;
+  /** When its rows fit, a drag still stretches the sidebar and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a sidebar with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
   /** Previews only: `focus` draws the list as keyboard-focused. */
@@ -178,7 +181,7 @@ function flatten(sections: SidebarSection[], open: ReadonlySet<string>): Flat[] 
 export function Sidebar({
   sections, selected: selectedProp, defaultSelected = null, onSelect, expanded: expandedProp, defaultExpanded = [],
   onExpandedChange, actions = [], actionsShown = "selected", onAction, rowHeight = SIDEBAR_ROW_HEIGHT, look = "fill",
-  label, className, testID = "sidebar", forceState, strings: strs = defaultStrings,
+  label, bounce = false, className, testID = "sidebar", forceState, strings: strs = defaultStrings,
 }: SidebarProps) {
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -302,7 +305,7 @@ export function Sidebar({
         rowHeight={rowHeight}
         listRef={listRef}
         // Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
-        className="grow min-h-0 w-full scroll-bar-inset-y-[1.5px]"
+        className={`grow min-h-0 w-full scroll-bar-inset-y-[1.5px]${bounce ? " bounce-always-y" : ""}`}
         testID={`${testID}-list`}
         row={(r) => (
           <view role="none" className="w-full" style={{ h: rowHeight }}>

@@ -309,12 +309,20 @@ ends is all of it). Details:
 - With the platform's glide (compare mode B) the finger part is ours anyway, so it bounces the
   same; mode C ("all macOS") has no stretch at all.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
-- The virtual lists do not take it yet.
+- The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
+  List, Table and Sidebar take a `bounce` prop that puts it on their rows (off by default).
+- AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
+  Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
+  `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,
+  stretched 12 points down and 15 up with `automatic`, 11 and 15 with `allowed`, and not at
+  all with `none`.
 
 The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
-ways, shows no bar and comes back to rest; the second never moves.
+ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
+the same on "Bounce when it fits: lists": a five-row List with `bounce` and a five-row template
+list with `bounce-always-y`, each beside the same list without it.
 
 ## Frames on Linux: the sidebar check
 

@@ -591,9 +591,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::leave();
         }
     }
-    // A scroll element whose content fits can still stretch under a drag (bounce-always-*).
-    // The virtual lists build their scroller elsewhere and do not take it yet.
-    if n.kind == Kind::Scroll {
+    // A scrolling element whose content fits can still stretch under a drag (bounce-always-*);
+    // the virtual lists' element is their scroller too.
+    if matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList) {
         if st.bounce_x == Some(true) {
             e = e.always_bounce_x(true)
         }

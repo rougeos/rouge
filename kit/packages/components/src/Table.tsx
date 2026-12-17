@@ -80,6 +80,9 @@ export interface TableProps<T> {
   label: string;
   /** Shown when there are no rows. */
   emptyText?: string;
+  /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
+   *  its rows). Off by default: a table with nothing to scroll does not move. */
+  bounce?: boolean;
   className?: string;
   testID?: string;
   /** Previews only: `focus` draws the table as keyboard-focused. */
@@ -177,7 +180,7 @@ function widthStyle(c: TableColumn<unknown>) {
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
+  bounce = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey,
 }: TableProps<T>) {
   const forced = useForced(forceState);
   // In the unified window's card, the list may reach the card's rounded corners, which are not
@@ -310,7 +313,11 @@ export function Table<T>({
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
-            className={inCard ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]" : "grow min-h-0 w-full"}
+            className={
+              inCard
+                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]")
+                : (bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full")
+            }
             testID={`${testID}-list`}
             row={(r) => (
               <view role="none" className="w-full" style={{ h: rowHeight }}>

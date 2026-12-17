@@ -7,7 +7,8 @@
 // every drawn offset of the three lists, for tests/bench/scroll_analyze.py
 // (kit/apps/canvas/README.md, "Scrolling: compare").
 import { entry } from "@rouge-kit/canvas";
-import { request } from "@rouge-kit/react";
+import { List as KitList } from "@rouge-kit/components";
+import { request, TemplateList } from "@rouge-kit/react";
 import { memo, useCallback, useEffect, type ReactNode } from "react";
 
 // Long enough for a flick to glide and reach an end; short enough to open at once.
@@ -154,6 +155,43 @@ export const Bounce = entry("Bounce when it fits", () => (
     </Pane>
     <Pane title="100 rows, at its top">
       <scroll testID="bounce-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
+    </Pane>
+  </view>
+), { group: "Scrolling" });
+
+// The same with the lists: a short List (its `bounce` prop) and a short template list (the class),
+// each with and without.
+const FEW_ITEMS = FEW.map((i) => ({ id: String(i), title: `Row ${i + 1}` }));
+const FEW_RECORDS = FEW.map((i) => ({ key: String(i), name: `Row ${i + 1}` }));
+
+function ShortTemplate({ testID, bounce }: { testID: string; bounce: boolean }) {
+  return (
+    <TemplateList items={FEW_RECORDS} keyField="key" rowHeight={28} testID={testID}
+      className={`h-[364px] shrink-0 w-full rounded-lg bg-surface${bounce ? " bounce-always-y" : ""}`}
+      row={(r) => (
+        <view role="listitem" aria-label={r.name} className="w-full h-7 px-3 justify-center">
+          <text className="text-xs text-primary">{r.name}</text>
+        </view>
+      )} />
+  );
+}
+
+export const BounceLists = entry("Bounce when it fits: lists", () => (
+  <view className="flex flex-row w-full gap-4 p-4">
+    <Pane title="List, bounce">
+      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} bounce testID="bl-on" /></view>
+    </Pane>
+    <Pane title="List">
+      <view className="flex flex-col h-[364px] shrink-0"><KitList label="Five rows" items={FEW_ITEMS} testID="bl-off" /></view>
+    </Pane>
+    <Pane title="Template, bounce">
+      <ShortTemplate testID="bt-on" bounce />
+    </Pane>
+    <Pane title="Template">
+      <ShortTemplate testID="bt-off" bounce={false} />
+    </Pane>
+    <Pane title="100 rows">
+      <scroll testID="bl-long" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
     </Pane>
   </view>
 ), { group: "Scrolling" });
