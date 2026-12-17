@@ -114,6 +114,12 @@ pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollPhysic
     platform::scroll_physics(p)
 }
 
+/// The same physics with a flick's glide launched as `launch` says (examples/scroll_trace.rs).
+#[doc(hidden)]
+pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunch) -> rune::ScrollPhysics {
+    platform::with_launch(p, launch)
+}
+
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
 /// (no easing), for the same example and check.
 #[doc(hidden)]
@@ -326,6 +332,10 @@ impl Backend for RuneBackend {
                         true
                     })
                 }
+                json!(true)
+            }
+            Request::Launch { launch } => {
+                platform::set_launch(launch);
                 json!(true)
             }
             Request::Marks => {

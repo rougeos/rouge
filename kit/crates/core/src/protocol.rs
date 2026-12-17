@@ -416,6 +416,9 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
+    /// How fast a flick's glide starts, for the whole process, until the owner chooses (T080):
+    /// `{"op":"launch","launch":"chosen"|"native"}`.
+    Launch { launch: crate::backend::GlideLaunch },
 }
 
 impl Request {
@@ -429,6 +432,10 @@ impl Request {
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
             "marks" => Request::Marks,
+            "launch" => {
+                let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
+                Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
+            }
             o => return Err(format!("unknown request {o}")),
         })
     }
