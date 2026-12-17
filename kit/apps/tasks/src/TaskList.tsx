@@ -1,5 +1,5 @@
 // The list of tasks, in groups under headers with their counts: Needs Attention (files that cannot
-// be read), Waiting on You, In Progress, Queued, Done. A row: a status mark (a shape, not only a
+// be read), In Progress, Queued, Done; or, for the inbox, in no groups. A row: a status mark (a shape, not only a
 // colour), the title and how long ago it changed on the first line, the owner and the area and
 // the id on the second. One row is selected; Up and Down move the selection over the tasks,
 // skipping the headers, and keep it in view. Built on the template list, so the core builds the
@@ -12,7 +12,7 @@
 import { native, TemplateList, when, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData } from "@rouge-kit/icons";
-import { circle, circleCheck, circleDot, circlePause, triangleExclamationPoint } from "@rouge-kit/icons";
+import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago } from "./format.ts";
 import { GROUPS, type ListRow } from "./store.ts";
@@ -26,10 +26,12 @@ export interface TaskListProps {
   now: Date;
   offset: number;
   emptyText: string;
+  /** Under group headers (the default), or in one run with none (the inbox). */
+  grouped?: boolean;
   testID: string;
 }
 
-type Mark = "queued" | "in-progress" | "done" | "blocked" | "broken";
+export type Mark = "queued" | "in-progress" | "done" | "blocked" | "waiting" | "broken";
 type Sel = "rest" | "fill" | "accent";
 
 interface Rec {
@@ -52,6 +54,8 @@ interface Rec {
   /** Selected while the list has the focus: the text turns to the ink on the accent. */
   onAccent: boolean;
   sel: Sel;
+  /** Waiting on the owner: the row's question mark carries an id the checks find in drawn frames. */
+  waiting: boolean;
 }
 
 const MARKS: Record<Mark, IconData> = {
@@ -59,9 +63,10 @@ const MARKS: Record<Mark, IconData> = {
   "in-progress": circleDot,
   done: circleCheck,
   blocked: circlePause,
+  waiting: circleQuestionMark,
   broken: triangleExclamationPoint,
 };
-const TINTS = ["queued", "in-progress", "done", "blocked", "broken", "on"] as const;
+const TINTS = ["queued", "in-progress", "done", "blocked", "waiting", "broken", "on"] as const;
 const SELS = ["rest", "fill", "accent"] as const;
 
 /** A task row's height, and a header's (the first header has no room above it). */
@@ -82,7 +87,7 @@ const Line = tiwi.view`
 `;
 // The mark's ink: its status's, or the ink on the accent while the row is selected in a focused list.
 const MarkCell = tiwi.view`w-4 h-full shrink-0 items-center justify-center ${{
-  tint: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", broken: "text-danger", on: "text-on-accent inactive:text-secondary" },
+  tint: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", waiting: "text-warning", broken: "text-danger", on: "text-on-accent inactive:text-secondary" },
 }}`;
 const Texts = tiwi.view`flex flex-col w-0 grow min-w-0 justify-center`;
 const TextLine = tiwi.view`flex flex-row items-center w-full min-w-0`;
@@ -94,13 +99,15 @@ const TITLE_TEXT = { size: 13, lh: 18 } as const;
 const SMALL_TEXT = { size: 12, lh: 16 } as const;
 const MARK_ICON = { w: 14, h: 14, shrink: 0 } as const;
 
-export function markOf(r: Pick<ListRow, "error" | "status" | "blocked">): Mark {
+/** A task's mark: broken, waiting on the owner (a question mark), blocked, else its status. */
+export function markOf(r: Pick<ListRow, "error" | "status" | "blocked" | "waiting">): Mark {
   if (r.error != null) return "broken";
+  if (r.waiting) return "waiting";
   if (r.blocked) return "blocked";
   return r.status ?? "queued";
 }
 
-export function TaskList({ rows, selected, onSelect, now, offset, emptyText, testID }: TaskListProps) {
+export function TaskList({ rows, selected, onSelect, now, offset, emptyText, grouped = true, testID }: TaskListProps) {
   const [focused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -112,13 +119,13 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
     for (const r of rows) counts.set(r.grp, (counts.get(r.grp) ?? 0) + 1);
     let grp = -1;
     for (const r of rows) {
-      if (r.grp !== grp) {
+      if (grouped && r.grp !== grp) {
         grp = r.grp;
         const name = strings.groups[GROUPS[grp] ?? "done"];
         const n = counts.get(grp) ?? 0;
         out.push({
           key: `group:${GROUPS[grp]}`, kind: out.length === 0 ? "first" : "header", header: true, task: false, first: out.length === 0, heading: name, count: String(n),
-          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: strings.groupLabel(name, n), selected: false, onAccent: false, sel: "rest",
+          title: "", meta: "", tid: "", when: "", glyph: circle, mark: "queued", tint: "queued", label: strings.groupLabel(name, n), selected: false, onAccent: false, sel: "rest", waiting: false,
         });
       }
       const mark = markOf(r);
@@ -127,7 +134,7 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
       if (r.error != null) {
         out.push({
           key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.file, meta: r.error, tid: "", when: "",
-          glyph: MARKS.broken, mark, tint: sel === "accent" ? "on" : mark, label: strings.brokenLabel(r.file), selected: on, onAccent: sel === "accent", sel,
+          glyph: MARKS.broken, mark, tint: sel === "accent" ? "on" : mark, label: strings.brokenLabel(r.file), selected: on, onAccent: sel === "accent", sel, waiting: false,
         });
         continue;
       }
@@ -136,12 +143,12 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
       out.push({
         key: r.file, kind: "task", header: false, task: true, first: false, heading: "", count: "", title: r.title ?? "", meta: `${r.owner} · ${r.area}`,
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint: sel === "accent" ? "on" : mark,
-        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, !!r.blocked, r.owner ?? "", r.area ?? "", when),
-        selected: on, onAccent: sel === "accent", sel,
+        label: strings.rowLabel(r.title ?? "", r.tid ?? "", status, mark, r.owner ?? "", r.area ?? "", when),
+        selected: on, onAccent: sel === "accent", sel, waiting: mark === "waiting",
       });
     }
     return out;
-  }, [rows, selected, focused, now, offset]);
+  }, [rows, selected, focused, now, offset, grouped]);
 
   // The keyboard moves over the tasks only; the row reached is kept in view in the frame that
   // draws the move.
@@ -221,6 +228,7 @@ export function TaskList({ rows, selected, onSelect, now, offset, emptyText, tes
                   >
                     <MarkCell role="none" $tint={r.tint.is(...TINTS)}>
                       <icon glyph={r.glyph} stroke={2} style={MARK_ICON} />
+                      {when(r.waiting, <view role="none" className="absolute inset-0" testID={`${testID}-${r.key}-waiting`} />)}
                     </MarkCell>
                     <Texts role="none">
                       <TextLine role="none">

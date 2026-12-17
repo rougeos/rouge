@@ -21,7 +21,7 @@ from behaviour import check, key, typed, click, node, walk, focused, failures  #
 BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
 FIXTURE = os.path.join(HERE, "..", "fixture")
 TOOL = os.environ.get("TASK_TOOL") or os.path.join(KIT, "..", "tools", "task")
-GROUPS = ["broken", "waiting", "in-progress", "queued", "done"]
+GROUPS = ["broken", "in-progress", "queued", "done"]
 
 
 def tool(folder, *args):
@@ -32,7 +32,7 @@ def tool(folder, *args):
 
 
 def open_app(folder, n):
-    a = App(bundle=BUNDLE, size="1000x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL)})
+    a = App(bundle=BUNDLE, size="1100x640", n=n, env={"TASKS_DIR": folder, "TZ": "UTC", "TASK_TOOL": os.path.abspath(TOOL)})
     a.wait_first_frame()
     for _ in range(200):
         if os.path.exists(a.insp_path):
@@ -61,6 +61,31 @@ def rows(a):
         g = above[-1]["id"].split(":", 1)[1] if above else None
         out.append((n["id"][len("tasks-list-"):], g, "selected" in (n.get("states") or [])))
     return out
+
+
+def waiting(a):
+    """The rows drawn with the waiting mark (the task waits on the owner), top to bottom. The mark
+    has no role, so it is not in the tree: it is read from what is drawn."""
+    fs = [f for f, _, _ in rows(a)]
+    d = a.inspect.call("drawn", ids=[f"tasks-list-{f}-waiting" for f in fs]) if fs else {}
+    return [f for f in fs if d.get(f"tasks-list-{f}-waiting")]
+
+
+def sidebar(a):
+    """The sidebar's rows: {id: (label, badge or None, selected)}."""
+    out = {}
+    for n in walk(node(a, "tasks-sidebar")):
+        i = n.get("id") or ""
+        if n.get("role") == "treeitem" and i.startswith("tasks-sidebar-"):
+            texts = [k.get("label") for k in walk(n) if k is not n and k.get("label")]
+            badge = next((t for t in texts if t.isdigit()), None)
+            out[i[len("tasks-sidebar-"):]] = (n.get("label"), badge, "selected" in (n.get("states") or []))
+    return out
+
+
+def show(a, view):
+    """Selects a list in the sidebar: inbox, all, area:kit."""
+    click(a, f"tasks-sidebar-{view}")
 
 
 def details_title(a):
@@ -112,25 +137,32 @@ def group_at(d, row):
     return max(above)[1] if above else None
 
 
-NAMES = {"broken": "Needs Attention", "waiting": "Waiting on You", "in-progress": "In Progress", "queued": "Queued", "done": "Done"}
+NAMES = {"broken": "Needs Attention", "in-progress": "In Progress", "queued": "Queued", "done": "Done"}
+
+
+def fields_of(folder):
+    """Each task file's fields, by file name (areas.md is not a task)."""
+    out = {}
+    for f in os.listdir(folder):
+        if f.endswith(".md") and f != "areas.md":
+            out[f] = dict(re.findall(r"^(\w+): (.*)$", open(os.path.join(folder, f)).read().split("\n---", 1)[0], re.M))
+    return out
 
 
 def expected_counts(folder):
-    """The groups' counts from the files themselves (the fields only, as the app groups them)."""
+    """All Tasks' group counts from the files themselves (the fields only, as the app groups them)."""
     n = {}
-    for f in os.listdir(folder):
-        if not f.endswith(".md"):
-            continue
-        fields = dict(re.findall(r"^(\w+): (.*)$", open(os.path.join(folder, f)).read().split("\n---", 1)[0], re.M))
+    for fields in fields_of(folder).values():
         st = fields.get("status")
-        if st not in ("queued", "in-progress", "done"):
-            g = "broken"
-        elif st != "done" and (fields.get("waiting") == "the owner" or (fields.get("blocked") and fields.get("owner") == "the owner")):
-            g = "waiting"
-        else:
-            g = st
+        g = st if st in ("queued", "in-progress", "done") else "broken"
         n[g] = n.get(g, 0) + 1
     return n
+
+
+def expected_waiting(folder):
+    """How many tasks wait on the owner, by tools/task's rule."""
+    return sum(1 for fl in fields_of(folder).values() if fl.get("status") in ("queued", "in-progress")
+               and (fl.get("waiting") == "the owner" or (fl.get("blocked") and fl.get("owner") == "the owner")))
 
 
 def header_tree(a):
@@ -154,23 +186,46 @@ def check_headers(a, folder, name):
             bad.append((g, label, texts, n))
     missing = [g for g in want if g not in {x[0] for x in got}]
     check(f"watch.{name}.header-labels", not bad and not missing, {"bad": bad, "missing": missing})
+    n = expected_waiting(folder)
+    inbox = sidebar(a).get("inbox")
+    check(f"watch.{name}.inbox-count", inbox and inbox[1] == (str(n) if n else None), [inbox, n])
 
 
 def fixture_checks(folder):
     a = open_app(folder, 0)
     try:
+        # The start: the inbox, since tasks wait on the owner: oldest question first, in no
+        # groups, the first selected; the sidebar's counts.
+        sb = sidebar(a)
+        rs = rows(a)
+        check("tasks.opens-on-inbox", [f.split("-")[0] for f, _, _ in rs] == ["T009", "T010"] and headers(a) == []
+              and waiting(a) == [f for f, _, _ in rs] and sb.get("inbox") == ("Inbox", "2", True)
+              and details_title(a) == "Choose: the accent color" and [f for f, _, s in rs if s] == [file_of(folder, "T009")], [rs, sb.get("inbox"), details_title(a)])
+        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "2"), ("all", None), ("area:os", "2"), ("area:kit", "7"),
+                                                                       ("area:apps", None), ("area:design", "2")]
+              and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "OS", "Kit", "Apps", "Design"], sb)
+        areas_header = [n.get("label") for n in walk(node(a, "tasks-sidebar")) if n.get("role") == "heading"]
+        check("tasks.sidebar-areas-header", areas_header == ["Areas"], areas_header)
+        # An area: its tasks in groups, no file that cannot be read.
+        show(a, "area:os")
+        check("tasks.area", [(f.split("-")[0], g) for f, g, _ in rows(a)] == [("T005", "in-progress"), ("T012", "queued")]
+              and details_title(a) == "Fonts fetched at build time" and sidebar(a)["area:os"][2], [rows(a), details_title(a)])
+        # All Tasks: every file, grouped; a task waiting on the owner in its status group, marked.
+        show(a, "all")
         hs = headers(a)
         check("tasks.groups-and-counts", hs == [
-            ("broken", "Needs Attention, 1 task"), ("waiting", "Waiting on You, 2 tasks"), ("in-progress", "In Progress, 5 tasks"),
-            ("queued", "Queued, 4 tasks"), ("done", "Done, 4 tasks")], hs)
+            ("broken", "Needs Attention, 1 task"), ("in-progress", "In Progress, 5 tasks"),
+            ("queued", "Queued, 6 tasks"), ("done", "Done, 4 tasks")], hs)
         rs = rows(a)
         order = [f.split("-")[0] for f, _, _ in rs]
-        check("tasks.order-newest-first", order == ["T015", "T010", "T009", "T016", "T004", "T006", "T008", "T005", "T013", "T012", "T011", "T007",
+        check("tasks.order-newest-first", order == ["T015", "T016", "T004", "T006", "T008", "T005", "T013", "T010", "T009", "T012", "T011", "T007",
                                                    "T014", "T002", "T003", "T001"], order)
-        # The start: the first task as drawn, below the file that needs attention (the first task
-        # waiting on the owner), with the list open at its top.
+        check("tasks.waiting-marked-in-group", [f.split("-")[0] for f in waiting(a)] == ["T010", "T009"]
+              and all(g == "queued" for f, g, _ in rs if f in waiting(a)), waiting(a))
+        # Another list selects its first task as drawn, below the file that needs attention, with
+        # the list open at its top.
         top = a.inspect.call("drawn", ids=["tasks-list-group:broken"]).get("tasks-list-group:broken")
-        check("tasks.starts-on-first-task-at-top", details_title(a) == "Choose: the default text size" and [f for f, _, s in rs if s] == [file_of(folder, "T010")]
+        check("tasks.list-starts-on-first-task-at-top", details_title(a) == "Task board app" and [f for f, _, s in rs if s] == [file_of(folder, "T016")]
               and bool(top), [details_title(a), [f for f, _, s in rs if s], top])
         # A log line starts with its time as the rows write it (a clock word, "4:30 "), never
         # with the file's stamp.
@@ -233,7 +288,7 @@ def fixture_checks(folder):
         check("tasks.filter-done", [g for g, _ in hs] == ["broken", "done"] and len(rows(a)) == 5, hs)
         click(a, "tasks-filter-queued")
         hs = headers(a)
-        check("tasks.filter-queued-keeps-waiting", [g for g, _ in hs] == ["broken", "waiting", "queued"], hs)
+        check("tasks.filter-queued-keeps-waiting", [g for g, _ in hs] == ["broken", "queued"] and len(rows(a)) == 7 and len(waiting(a)) == 2, [hs, waiting(a)])
         click(a, "tasks-filter-all")
         check("tasks.filter-all", len(rows(a)) == 16, len(rows(a)))
     finally:
@@ -244,6 +299,8 @@ def watch_checks(folder):
     """tools/task on the folder while the app is open: each change shows, frames stay whole."""
     a = open_app(folder, 1)
     try:
+        check("watch.opens-on-inbox", sidebar(a).get("inbox", (0, 0, False))[2] and len(rows(a)) == 2, [sidebar(a).get("inbox"), rows(a)])
+        show(a, "all")
         before = dict(headers(a))
         with Sampler(a, [f"tasks-list-group:{g}" for g in GROUPS]) as s:
             out = tool(folder, "new", "Watched task", "--owner", "watch agent", "--area", "kit", "--goal", "Seen by the app.",
@@ -253,8 +310,8 @@ def watch_checks(folder):
         f = file_of(folder, tid)
         row = f"tasks-list-{f}"
         hs = dict(headers(a))
-        check("watch.new-appears-queued", (f, "queued", False) in rows(a) and hs.get("queued") == "Queued, 5 tasks"
-              and before.get("queued") == "Queued, 4 tasks", [hs.get("queued"), [r for r in rows(a) if r[0] == f]])
+        check("watch.new-appears-queued", (f, "queued", False) in rows(a) and hs.get("queued") == "Queued, 7 tasks"
+              and before.get("queued") == "Queued, 6 tasks" and sidebar(a)["area:kit"][1] == "8", [hs.get("queued"), [r for r in rows(a) if r[0] == f], sidebar(a).get("area:kit")])
         check("watch.new-no-broken-frame", not any(isinstance(d, dict) and d.get("tasks-list-group:broken") for _, d in s.samples), s.frames())
         click(a, row)
         check("watch.select-new", details_title(a) == "Watched task", details_title(a))
@@ -296,13 +353,13 @@ def watch_checks(folder):
         step("start", ["start", tid], "in-progress", False, 6)
         step("log", ["log", tid, "a step that the details show"], "same", False, 7)
         step("block", ["block", tid, "waiting for a review"], "same", True, 8)
-        step("block-on-owner", ["start", tid, "--owner", "the owner"], "waiting", True, 9)
-        hs = dict(headers(a))
-        check("watch.waiting-count", hs.get("waiting") == "Waiting on You, 3 tasks", hs.get("waiting"))
+        step("block-on-owner", ["start", tid, "--owner", "the owner"], "same", True, 9)
+        check("watch.waiting-count", sidebar(a)["inbox"][1] == "3" and f in waiting(a), [sidebar(a)["inbox"], waiting(a)])
         # done: the log line, then a Result section (heading and paragraph).
         step("done", ["done", tid, "It shows.", "--by", "orchestrator"], "done", False, 12)
         hs = dict(headers(a))
-        check("watch.done-counts", hs.get("done") == "Done, 5 tasks" and hs.get("waiting") == "Waiting on You, 2 tasks", hs)
+        check("watch.done-counts", hs.get("done") == "Done, 5 tasks" and sidebar(a)["inbox"][1] == "2" and sidebar(a)["area:kit"][1] == "7",
+              [hs, sidebar(a)["inbox"], sidebar(a)["area:kit"]])
         check("watch.stays-selected", details_title(a) == "Watched task" and [r for r in rows(a) if r[2]] == [(f, "done", True)], [details_title(a), [r for r in rows(a) if r[2]]])
 
         # A file written in two halves, 50 ms apart: never shown as broken, never gone.
@@ -350,6 +407,23 @@ def watch_checks(folder):
         check_headers(a, folder, "burst")
         time.sleep(2.5)
         check_headers(a, folder, "burst-later")
+
+        # The inbox follows a question and its answer: the question goes in last (the newest),
+        # the answer takes it out; the selected task stays shown when it leaves the list.
+        show(a, "inbox")
+        q = file_of(folder, "T013")
+        with Sampler(a, [f"tasks-list-{q}", "tasks-list-group:broken"]) as s:
+            tool(folder, "ask", "T013", "Is the volume step right?", "--option", "5%", "--option", "10%")
+            time.sleep(0.8)
+        rs = [r[0].split("-")[0] for r in rows(a)]
+        check("watch.ask-into-inbox", rs == ["T009", "T010", "T013"] and sidebar(a)["inbox"][1] == "3"
+              and not any(d.get("tasks-list-group:broken") for _, d in s.samples if isinstance(d, dict)), [rs, sidebar(a)["inbox"]])
+        click(a, f"tasks-list-{q}")
+        tool(folder, "answer", "T013", "--option", "2")
+        time.sleep(0.8)
+        rs = [r[0].split("-")[0] for r in rows(a)]
+        check("watch.answer-out-of-inbox", rs == ["T009", "T010"] and sidebar(a)["inbox"][1] == "2"
+              and details_title(a) == "Sound settings, written in halves", [rs, sidebar(a)["inbox"], details_title(a)])
     finally:
         a.stop()
 
@@ -363,6 +437,7 @@ def choice_checks(folder):
     row = f"tasks-list-{f}"
     C = "tasks-details-choice"
     try:
+        show(a, "all")
         click(a, row)
         opts = [n.get("label") for n in walk(node(a, f"{C}-options")) if n.get("role") == "radio"]
         send = node(a, f"{C}-send")
@@ -375,7 +450,7 @@ def choice_checks(folder):
         def answer(clicks, name, want_option, first):
             for c in clicks:
                 click(a, c)
-            ids = [row, f"{C}-send", f"{C}-when", "tasks-list-group:waiting", "tasks-list-group:queued", "tasks-details-blocked"]
+            ids = [row, f"{row}-waiting", f"{C}-send", f"{C}-when", "tasks-list-group:queued", "tasks-details-blocked"]
             before = len(open(os.path.join(folder, f)).read())
             with Sampler(a, ids) as s:
                 click(a, f"{C}-send")
@@ -384,14 +459,16 @@ def choice_checks(folder):
             bad = []
             seen = False
             for d in samples:
-                g = group_at(d, row)
+                marked = bool(d.get(f"{row}-waiting"))
                 answered = bool(d.get(f"{C}-when"))
                 if answered == bool(d.get(f"{C}-send")):
                     bad.append(f"form and answer: {answered}")
                 elif seen and not answered:
                     bad.append("the form came back")
-                elif first and (answered != (g == "queued") or answered == bool(d.get("tasks-details-blocked"))):
-                    bad.append(f"half: answered {answered}, group {g}, blocked {bool(d.get('tasks-details-blocked'))}")
+                elif group_at(d, row) != "queued":
+                    bad.append(f"group {group_at(d, row)}")
+                elif first and (answered == marked or answered == bool(d.get("tasks-details-blocked"))):
+                    bad.append(f"half: answered {answered}, marked {marked}, blocked {bool(d.get('tasks-details-blocked'))}")
                 seen = seen or answered
             text = open(os.path.join(folder, f)).read()
             last = re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[-1].split("## Log")[0], re.M)
@@ -402,8 +479,8 @@ def choice_checks(folder):
         answer([f"{C}-options-1"], "answer-option", "option 1: 13 pt", True)
         hs = dict(headers(a))
         chosen = [n.get("label") for n in walk(node(a, f"{C}-options")) if (n.get("label") or "").startswith("Chosen")]
-        check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and hs.get("waiting") == "Waiting on You, 1 task"
-              and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "design agent", [chosen, hs.get("waiting")])
+        check("choice.answered-shown", chosen == ["Chosen: 13 pt, as the canvas has it today (Recommended)"] and sidebar(a)["inbox"][1] == "1" and f not in waiting(a)
+              and details_title(a) == "Choose: the default text size" and node(a, "tasks-details-owner").get("label") == "design agent", [chosen, sidebar(a)["inbox"], hs])
         check_headers(a, folder, "after-answer")
         # Change Answer: the form again, a written answer this time; the history stays.
         click(a, f"{C}-change")
@@ -421,12 +498,15 @@ def empty_checks(folder):
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", "No Tasks" in e and rows(a) == [], e)
-        # The list of areas is not a task: written into the folder, nothing shows.
+        # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
+        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all"] and sidebar(a)["all"][2], sidebar(a))
+        # The list of areas is not a task: written into the folder, its areas show, no task does.
         with open(os.path.join(folder, "areas.md"), "w") as fh:
             fh.write("- kit: Kit; coordinator: kit coordinator\n- specs: Specs; coordinator: kit coordinator\n")
         time.sleep(0.8)
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
-        check("empty.areas-file-is-not-a-task", "No Tasks" in e and rows(a) == [] and not node(a, "tasks-list-group:broken"), [e, rows(a)])
+        check("empty.areas-file-is-not-a-task", "No Tasks" in e and rows(a) == [] and not node(a, "tasks-list-group:broken")
+              and list(sidebar(a)) == ["inbox", "all", "area:kit", "area:specs"], [e, rows(a), sidebar(a)])
         tool(folder, "new", "The first task", "--owner", "orchestrator", "--area", "specs", "--goal", "g")
         time.sleep(0.8)
         rs = rows(a)

@@ -11,7 +11,6 @@ export const strings = {
   /** The list's groups. */
   groups: {
     broken: "Needs Attention",
-    waiting: "Waiting on You",
     "in-progress": "In Progress",
     queued: "Queued",
     done: "Done",
@@ -44,13 +43,20 @@ export const strings = {
   today: "Today",
   yesterday: "Yesterday",
   /** A row's accessible name: the title, then the facts the row draws. */
-  rowLabel: (title: string, id: string, status: string, blocked: boolean, owner: string, area: string, when: string) =>
-    `${title}, ${id}, ${status}${blocked ? ", blocked" : ""}, ${owner}, ${area}, ${when}`,
+  rowLabel: (title: string, id: string, status: string, mark: string, owner: string, area: string, when: string) =>
+    `${title}, ${id}, ${status}${mark === "waiting" ? ", waiting on you" : mark === "blocked" ? ", blocked" : ""}, ${owner}, ${area}, ${when}`,
   brokenLabel: (file: string) => `${file}, cannot be read`,
   checked: "Done",
   unchecked: "Not done",
   details: "Details",
   folderLabel: (path: string) => `Showing ${path}`,
+  /** The sidebar (D78). */
+  sidebar: "Lists",
+  inbox: "Inbox",
+  allTasks: "All Tasks",
+  areas: "Areas",
+  inboxEmpty: "Nothing Waiting on You",
+  waitingOnYou: "Waiting on You",
   /** A choice waiting on the owner (Choice.tsx). */
   yourChoice: "Your Choice",
   choice: "Choice",

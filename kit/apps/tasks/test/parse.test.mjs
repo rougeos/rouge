@@ -1,7 +1,7 @@
 // Reading task files (src/parse.ts): every field, and every way a file's fields cannot be read.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTask, isTaskFileName, stampSeconds, dateSeconds } from "../src/parse.ts";
+import { parseTask, parseAreas, isTaskFileName, stampSeconds, dateSeconds } from "../src/parse.ts";
 
 const NAME = "T012-scroll-bar-insets.md";
 const file = (fields, body = "\n## Goal\n\nA goal.\n") => `---\n${fields.join("\n")}\n---\n${body}`;
@@ -85,4 +85,23 @@ test("times", () => {
   assert.equal(stampSeconds("2026-12-16T00:00Z"), dateSeconds("2026-12-16"));
   assert.equal(stampSeconds("2026-12-16T23:59Z") - dateSeconds("2026-12-16"), 86340);
   assert.equal(dateSeconds("2025-02-29"), null);
+});
+
+test("the list of areas: one per well-formed line, in order; the rest is left out", () => {
+  const text = "# Areas\n\nProse.\n\n- os: OS; coordinator: os coordinator\n- Kit: wrong id; coordinator: x\n" +
+    "- kit: Kit ; coordinator: kit coordinator  \n- apps: Apps\n```\n- fake: Fake; coordinator: x\n```\n- os: Again; coordinator: y\n";
+  assert.deepEqual(parseAreas(text), [
+    { id: "os", name: "OS", coordinator: "os coordinator" },
+    { id: "kit", name: "Kit", coordinator: "kit coordinator" },
+  ]);
+  assert.deepEqual(parseAreas(""), []);
+});
+
+test("when a task went to the owner's inbox: its last question, else its last block, else updated", () => {
+  const head = "---\nid: T001\ntitle: t\nstatus: queued\nowner: a\narea: kit\ncreated: 2026-12-01\nupdated: 2026-12-05T10:00Z\nwaiting: the owner\n---\n\n## Goal\n\ng\n\n## Log\n\n";
+  const at = (log) => { const p = parseTask("T001-t.md", head + log); assert.ok(p.ok, p.error); return p.task.askedAt; };
+  assert.equal(at("- 2026-12-02T10:00Z started\n"), stampSeconds("2026-12-05T10:00Z"));
+  assert.equal(at("- 2026-12-02T10:00Z blocked: waiting\n"), stampSeconds("2026-12-02T10:00Z"));
+  assert.equal(at("- 2026-12-02T10:00Z asked: one?\n- 2026-12-03T10:00Z answered: yes\n- 2026-12-04T10:00Z asked: two? (1: a; 2: b)\n"),
+    stampSeconds("2026-12-04T10:00Z"));
 });

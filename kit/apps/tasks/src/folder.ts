@@ -8,7 +8,10 @@ import { readdirSync, readFileSync, statSync, watch, type FSWatcher } from "node
 import { execFile, execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import type { LiveDb } from "@rouge-kit/live-query";
-import { isTaskFileName, parseTask } from "./parse.ts";
+import { AREAS_FILE, isTaskFileName, parseTask } from "./parse.ts";
+
+/** The files the app reads: the tasks, and the list of areas. */
+const isRead = (name: string) => isTaskFileName(name) || name === AREAS_FILE;
 import { applyChanges, createSchema, filesOf, type FileChange } from "./store.ts";
 
 export interface WatchOptions {
@@ -72,7 +75,7 @@ function read(dir: string, file: string): string | null {
 
 function list(dir: string): string[] {
   try {
-    return readdirSync(dir).filter(isTaskFileName);
+    return readdirSync(dir).filter(isRead);
   } catch {
     return [];
   }
@@ -137,7 +140,7 @@ export class FolderWatch {
       this.watcher = watch(this.dir, (_ev, name) => {
         const f = name == null ? "" : String(name);
         if (!f) this.rescan();
-        else if (isTaskFileName(f)) this.note(f);
+        else if (isRead(f)) this.note(f);
       });
       // The folder removed or unreadable: the re-scan attaches again when it is back.
       this.watcher.on("error", () => { this.watcher?.close(); this.watcher = null; });
@@ -175,7 +178,7 @@ export class FolderWatch {
         this.retried.delete(file);
         continue;
       }
-      if (!parseTask(file, text).ok && !this.retried.has(file)) {
+      if (file !== AREAS_FILE && !parseTask(file, text).ok && !this.retried.has(file)) {
         // Perhaps caught halfway through a write: keep what is shown and read it again shortly.
         this.retried.add(file);
         setTimeout(() => this.note(file), this.opts.retryMs);

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { LIST_SQL, listParams, loadFiles, applyChanges, GROUPS } from "../src/store.ts";
+import { listQuery, loadFiles, applyChanges, GROUPS, AREAS_SQL, COUNTS_SQL } from "../src/store.ts";
 import { FolderWatch } from "../src/folder.ts";
 import { containsPattern, ago, fullTime, logTime } from "../src/format.ts";
 import { FIXTURE_FILES } from "../src/fixture-files.ts";
@@ -32,8 +32,13 @@ function fresh() {
     },
   };
 }
-const rows = (db, folder, filter = "all", search = "") => db.raw.all(LIST_SQL, listParams(folder, filter, search, containsPattern(search)));
-const groups = (rs) => rs.map((r) => `${GROUPS[r.grp]}:${r.tid ?? r.file}`);
+const rows = (db, folder, filter = "all", search = "", view = "all") => {
+  const q = listQuery(folder, view, filter, search, containsPattern(search));
+  return db.raw.all(q.sql, q.params);
+};
+// A row as `group:id`, with `?` after the group while the task waits on the owner.
+const groups = (rs) => rs.map((r) => `${GROUPS[r.grp]}${r.waiting ? "?" : ""}:${r.tid ?? r.file}`);
+const areas = (db, folder) => db.raw.all(AREAS_SQL, [folder]).map((a) => `${a.aid}=${a.name}/${a.open}`);
 // tools/task sits outside kit/: a copy of kit/ alone names it with TASK_TOOL.
 const TOOL = process.env.TASK_TOOL ?? new URL("../../../../tools/task", import.meta.url).pathname;
 
@@ -46,9 +51,8 @@ test("the fixture: groups in order, newest first, done by when it was finished",
   loadFiles(db, "f", FIXTURE_FILES);
   assert.deepEqual(groups(rows(db, "f")), [
     "broken:T015-notes-from-the-review.md",
-    "waiting:T010", "waiting:T009",
     "in-progress:T016", "in-progress:T004", "in-progress:T006", "in-progress:T008", "in-progress:T005",
-    "queued:T013", "queued:T012", "queued:T011", "queued:T007",
+    "queued:T013", "queued?:T010", "queued?:T009", "queued:T012", "queued:T011", "queued:T007",
     "done:T014", "done:T002", "done:T003", "done:T001",
   ]);
 });
@@ -57,8 +61,8 @@ test("filter by status (broken files always shown) and search by title, owner, i
   const db = fresh();
   loadFiles(db, "f", FIXTURE_FILES);
   assert.deepEqual(groups(rows(db, "f", "done")), ["broken:T015-notes-from-the-review.md", "done:T014", "done:T002", "done:T003", "done:T001"]);
-  // Waiting on You is a way of showing queued or in-progress tasks: the queued filter keeps them.
-  assert.ok(groups(rows(db, "f", "queued")).includes("waiting:T009"));
+  // A task waiting on the owner stays in its status group: the queued filter keeps it.
+  assert.ok(groups(rows(db, "f", "queued")).includes("queued?:T009"));
   assert.deepEqual(groups(rows(db, "f", "all", "the open apps")), ["queued:T007"]);
   assert.deepEqual(groups(rows(db, "f", "all", "dock")), ["in-progress:T006", "queued:T007"]);
   // A file that cannot be read is found by its name.
@@ -68,6 +72,31 @@ test("filter by status (broken files always shown) and search by title, owner, i
   assert.deepEqual(groups(rows(db, "f", "all", "bootc install")), ["queued:T012"]);
   assert.deepEqual(groups(rows(db, "f", "all", "100%")), []);
   assert.deepEqual(groups(rows(db, "f", "all", "zebra")), []);
+});
+
+test("the inbox, the areas and their counts (D78)", () => {
+  const db = fresh();
+  loadFiles(db, "f", FIXTURE_FILES);
+  // The inbox: the tasks waiting on the owner across areas, oldest question first; T009 waits by
+  // the form used before the `waiting` field.
+  assert.deepEqual(groups(rows(db, "f", "all", "", "inbox")), ["queued?:T009", "queued?:T010"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "text size", "inbox")), ["queued?:T010"]);
+  assert.deepEqual(groups(rows(db, "f", "done", "", "inbox")), []);
+  // The areas in the file's order, each with its open tasks (an area no task names has none; a
+  // task in an area not listed, T015's "specs", is in All Tasks only).
+  assert.deepEqual(areas(db, "f"), ["os=OS/2", "kit=Kit/7", "apps=Apps/0", "design=Design/2"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "area:os")), ["in-progress:T005", "queued:T012"]);
+  assert.deepEqual(groups(rows(db, "f", "all", "", "area:design")), ["queued?:T010", "queued?:T009"]);
+  assert.deepEqual(groups(rows(db, "f", "done", "", "area:kit")), ["done:T014", "done:T002", "done:T003", "done:T001"]);
+  // The list of areas is not a task: sixteen task files.
+  assert.deepEqual({ ...db.raw.all(COUNTS_SQL, ["f", "f"])[0] }, { waiting: 2, total: 16 });
+  // A changed list of areas replaces the folder's: an area kept keeps its row; one gone goes.
+  const kit = db.raw.all(AREAS_SQL, ["f"]).find((a) => a.aid === "kit");
+  applyChanges(db, "f", [{ file: "areas.md", text: "- kit: The Kit; coordinator: x\n- os: OS; coordinator: y\n" }]);
+  assert.deepEqual(areas(db, "f"), ["kit=The Kit/7", "os=OS/2"]);
+  assert.equal(db.raw.all(AREAS_SQL, ["f"])[0].id, kit.id);
+  applyChanges(db, "f", [{ file: "areas.md", text: null }]);
+  assert.deepEqual(areas(db, "f"), []);
 });
 
 test("an update keeps the row's id; a delete removes it; folders are apart", () => {
@@ -129,19 +158,26 @@ test("the watch follows tools/task, a rename, a delete, and never shows a file w
     assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
     task(["block", "T001", "waiting"], dir);
     task(["start", "T001", "--owner", "the owner"], dir);
-    assert.ok(await until(() => groups(rows(db, dir)).join() === "waiting:T001"));
+    assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress?:T001"));
     // The tool's way (D78): a question sets `waiting: the owner` and keeps the owner; the answer
     // takes the task out of the inbox.
     task(["unblock", "T001"], dir);
     task(["start", "T001", "--owner", "tester"], dir);
     assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
     task(["ask", "T001", "Which one?", "--option", "a", "--option", "b"], dir);
-    assert.ok(await until(() => groups(rows(db, dir)).join() === "waiting:T001"));
+    assert.ok(await until(() => groups(rows(db, dir, "all", "", "inbox")).join() === "in-progress?:T001"));
     assert.equal(rows(db, dir)[0].owner, "tester");
     task(["answer", "T001", "--option", "2"], dir);
     assert.ok(await until(() => groups(rows(db, dir)).join() === "in-progress:T001"));
-    task(["done", "T001", "--by", "orchestrator"], dir);
+    assert.deepEqual(rows(db, dir, "all", "", "inbox"), []);
+    // The list of areas is read and followed too.
+    writeFileSync(join(dir, "areas.md"), "- kit: Kit; coordinator: kit coordinator\n");
+    assert.ok(await until(() => areas(db, dir).join() === "kit=Kit/1"));
+    task(["done", "T001", "--by", "coordinator"], dir);
+    assert.ok(await until(() => areas(db, dir).join() === "kit=Kit/0"));
     assert.ok(await until(() => groups(rows(db, dir)).join() === "done:T001"));
+    unlinkSync(join(dir, "areas.md"));
+    assert.ok(await until(() => areas(db, dir).length === 0));
     const [file] = readdirSync(dir);
     renameSync(join(dir, file), join(dir, "T001-renamed.md"));
     assert.ok(await until(() => rows(db, dir).map((r) => r.file).join() === "T001-renamed.md"));

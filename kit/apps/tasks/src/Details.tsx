@@ -4,7 +4,7 @@
 // text as it is. Opens scrolled to the top; a change to the same file keeps the place.
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
-import { circle, circleCheck, circleDot, circlePause, triangleExclamationPoint } from "@rouge-kit/icons";
+import { circle, circleCheck, circleDot, circlePause, circleQuestionMark, triangleExclamationPoint } from "@rouge-kit/icons";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { useCallback, useMemo } from "react";
 import { Choice, type Answerer } from "./Choice.tsx";
@@ -20,7 +20,7 @@ const Pane = tiwi.view`flex flex-col w-full px-6 pt-5 pb-8 gap-4`;
 const Head = tiwi.view`flex flex-col w-full gap-1.5`;
 const Title = tiwi.text`w-full whitespace-normal text-lg font-semibold text-primary`;
 const StatusLine = tiwi.view`flex flex-row items-center gap-1.5 ${{
-  mark: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", broken: "text-danger" },
+  mark: { queued: "text-tertiary", "in-progress": "text-accent", done: "text-positive", blocked: "text-warning", waiting: "text-warning", broken: "text-danger" },
 }}`;
 const StatusText = tiwi.text`text-xs text-secondary`;
 const Notice = tiwi.view`flex flex-row items-start w-full gap-2 px-3 py-2 rounded-md corner-continuous bg-notice-fill border border-notice-line`;
@@ -36,7 +36,7 @@ const Section = tiwi.text`text-xs font-semibold text-secondary`;
 const Raw = tiwi.view`w-full px-3 py-2 rounded-md corner-continuous bg-fill-1`;
 const RawText = tiwi.text`w-full whitespace-normal font-mono text-code-xs text-primary`;
 
-const MARKS = { queued: circle, "in-progress": circleDot, done: circleCheck, blocked: circlePause, broken: triangleExclamationPoint } as const;
+const MARKS = { queued: circle, "in-progress": circleDot, done: circleCheck, blocked: circlePause, waiting: circleQuestionMark, broken: triangleExclamationPoint } as const;
 
 export interface DetailsProps {
   folder: string;
@@ -77,15 +77,17 @@ export function Details({ folder, file, now, offset, onSelect, onAnswer, testID 
   }
 
   const mark = markOf(t);
+  // Besides the status: waiting on the owner, or blocked for another reason.
+  const extra = t.waiting ? [strings.waitingOnYou] : t.blocked ? [strings.blocked] : [];
   const status = strings.status[t.status ?? "queued"];
   const created = t.created ? dateSeconds(t.created) : null;
   return (
     <Pane role="none" testID={testID}>
       <Head role="none">
         <Title role="heading" testID={`${testID}-title`}>{t.title ?? ""}</Title>
-        <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={t.blocked ? `${status}, ${strings.blocked}` : status}>
+        <StatusLine role="none" $mark={mark} testID={`${testID}-status`} aria-label={[status, ...extra].join(", ")}>
           <Icon icon={MARKS[mark]} size={14} />
-          <StatusText>{`${t.tid} · ${status}${t.blocked ? ` · ${strings.blocked}` : ""}`}</StatusText>
+          <StatusText>{[t.tid, status, ...extra].join(" · ")}</StatusText>
         </StatusLine>
       </Head>
       {t.blocked ? (

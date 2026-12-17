@@ -27,6 +27,9 @@ export interface Task {
   parent: string | null;
   /** When the task was marked done: its last `done` log line, else `updated` (seconds). */
   doneAt: number | null;
+  /** When it was put in the owner's inbox: its last `asked:` (or, before `ask`, `blocked:`) log
+   *  line, else `updated` (seconds). */
+  askedAt: number;
   /** Everything after the block of fields. */
   body: string;
 }
@@ -109,9 +112,41 @@ export function parseTask(name: string, text: string): Parsed {
     task: {
       id, num: Number(id.slice(1)), title: fields.get("title")!, status: s, owner: fields.get("owner")!,
       area: fields.get("area")!, created, updated, updatedAt, blocked: fields.get("blocked") || null, waiting: fields.get("waiting") || null, parent,
-      doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null, body,
+      doneAt: s === "done" ? (lastDoneLine(body) ?? updatedAt) : null,
+      askedAt: lastLine(body, /^- (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) (?:asked|blocked):/gm) ?? updatedAt, body,
     },
   };
+}
+
+function lastLine(body: string, re: RegExp): number | null {
+  let at: number | null = null;
+  for (const m of body.matchAll(re)) at = stampSeconds(m[1]!) ?? at;
+  return at;
+}
+
+export interface Area {
+  /** `kit`. */
+  id: string;
+  /** `Kit`. */
+  name: string;
+  coordinator: string;
+}
+
+const AREA_LINE = /^- ([a-z0-9][a-z0-9-]*): ([^;]+?); coordinator: (.+?)\s*$/;
+
+/** The areas of a folder's `areas.md` (D78), one per `- id: Name; coordinator: role` line, in
+ *  the file's order; other lines (headings, prose, a fenced block) and malformed ones are left
+ *  out, as tools/task reads it (its validate reports the malformed ones). */
+export function parseAreas(text: string): Area[] {
+  const out: Area[] = [];
+  let fence = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence || !line.startsWith("- ")) continue;
+    const m = AREA_LINE.exec(line);
+    if (m && !out.some((a) => a.id === m[1])) out.push({ id: m[1]!, name: m[2]!.trim(), coordinator: m[3]!.trim() });
+  }
+  return out;
 }
 
 /** The time of the last `- <time> done` line of the body's log, in seconds. */
