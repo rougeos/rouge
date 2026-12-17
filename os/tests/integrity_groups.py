@@ -144,7 +144,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--out")
     ap.add_argument("dirs", nargs="*")
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
     if a.command == "plan":
         print(json.dumps(plan(a.only)))
         return 0
