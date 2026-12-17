@@ -262,6 +262,17 @@ jobs:
             echo "nvidia_files_$v:" | tee -a out/image-${{ matrix.arch }}.txt
             sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/modules/*/extra/ /usr/lib/firmware/nvidia/620.85.02/ /usr/bin/nvidia-smi /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.* /usr/lib/modprobe.d/50-rouge-nvidia.conf /usr/share/licenses/nvidia-driver/LICENSE' | tee -a out/image-${{ matrix.arch }}.txt
             sudo podman run --rm localhost/$v:${{ matrix.arch }} test -s /usr/share/licenses/nvidia-driver/LICENSE || { echo "$v: Nvidia's files without its licence" >&2; exit 1; }
+            # Graphics (EGL, GLES, GBM, Vulkan): where the loaders look, and every
+            # library each one needs is in the image.
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'cd /usr/lib/x86_64-linux-gnu &&
+              ls -l GL/glvnd/egl_vendor.d/ GL/vulkan/icd.d/ GL/lib/gbm/ /usr/share/egl/egl_external_platform.d/ &&
+              for l in libEGL_nvidia.so.0 libGLESv2_nvidia.so.2 libGLESv1_CM_nvidia.so.1 libGLX_nvidia.so.0 libnvidia-allocator.so.1 \
+                       libnvidia-egl-gbm.so.1 libnvidia-egl-wayland.so.1 libnvidia-egl-wayland2.so.1 libnvidia-eglcore.so.620.85.02 \
+                       libnvidia-glcore.so.620.85.02 libnvidia-glvkspirv.so.620.85.02 libnvidia-rtcore.so.620.85.02; do
+                /lib64/ld-linux-x86-64.so.2 --list "$l" > /tmp/l 2>&1 || { echo "$l: cannot be loaded"; cat /tmp/l; exit 1; }
+                if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
+                echo "$l: all needed libraries found"
+              done' | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
