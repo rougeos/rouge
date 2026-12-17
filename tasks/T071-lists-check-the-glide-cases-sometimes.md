@@ -16,7 +16,7 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 
 - [x] The cause, reproduced.
 - [x] lists.py passes 5 runs in a row on main, alone and with a compile running beside it.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -39,6 +39,7 @@ In the components behaviour suite, lists.py's glide cases (regroup, remount, rek
 - 2026-12-17T12:06Z coordinator: the pin move to e9b387047 and the blur checks are on main (1f2e849). Read before landing: run 50008701998 on kit/land18, all ten jobs green on both architectures (components 416, tasks 90, worker 11, conformance 186, the four blur checks). Main's own run 50015895385 green. On the Mac: the module rebuilt, the canvas reopened from main on Scrolling: compare with 118 entries and no errors in its log, the Tasks app and the AppKit reference window reopened. Left: the temporary pointer move in lists.py comes out (kit/t071b), then done.
 - 2026-12-17T12:07Z checked: The cause, reproduced.
 - 2026-12-17T12:07Z done
+- 2026-12-17T12:07Z checked: Checked by the coordinator and on main.
 
 ## Result
 
