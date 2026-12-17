@@ -414,9 +414,10 @@ def first_visits(lines):
     return sorted(out, key=lambda v: -v["frames"])
 
 
-# The six heavy entries whose first visits T075 follows (the two 10,000-row screens are bound by
+# The heavy entries whose first visits T075 follows (the two 10,000-row screens are bound by
 # reading every row from SQLite and are not held to two frames; they are printed all the same).
-HEAVY = ("BounceLists", "BigListScreen", "BigListTemplateScreen", "BarInsets", "Bar", "Compare")
+# A sixth, the scrolling modes' compare entry, went with the modes (T080).
+HEAVY = ("BounceLists", "BigListScreen", "BigListTemplateScreen", "BarInsets", "Bar")
 
 
 def switch_measure(rounds=2, name="switch", health=False):

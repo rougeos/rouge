@@ -5,7 +5,7 @@ status: in-progress
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:30Z
+updated: 2026-12-17T23:47Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 - 2026-12-17T22:35Z Branch kit/t097 pushed (346df06, baee001, c9735b2): wait_sockets waits for the probe socket only from the demo; behaviour.sh has named parts (--only, --list; settled checks selectable); kit.yml runs behaviour in 3 shards per architecture (tests/ci/behaviour-shards) plus a check job per architecture (tests/ci/shards.py: every part in exactly one shard, summed counts, FAIL lines). 16 jobs per run (was 10). First run on the branch started.
 - 2026-12-17T22:52Z First run on kit/t097 (50174410524, c9735b2) green on both architectures: 539 PASS in the 3 shards (components 192+115+131 = 438, Tasks 90, worker 11), the same as main's unsplit behaviour job (438+90+11, run 50167158605, same kit tree). Shards arm64 3m49s, 5m12s, 4m11s (were one 14m20s job); check jobs 5 s and 8 s. Push to last arm64 result 14m49s (before: median about 20m30s). Conformance (10m16s) is now the longest job. Not caused by this change: canvas.sidebar-scroll takes about 83 s in every run before and after (once 8 s), most of it a wait of up to 60 s for the canvas's entry count.
 - 2026-12-17T23:30Z Found while testing T099: kit/tests/tools/ci status showed no FAIL lines for any failed job whose log has colour codes (gh api refuses such a log without --allow-escape-sequences, and the tool read the empty output as none). Fixed on kit/t097 (not yet pushed: run 4 is in progress); checked on the T099 probe run 50182099566, where it now lists the compiler's errors.
+- 2026-12-17T23:47Z Runs 2 to 4 on kit/t097 green (50177494789, 50180898874, 50183613940; 539 PASS each in the shards). Push to last arm64 result: 14m49s, 14m55s, 14m23s, 14m47s (and 14m08s, 13m58s on kit/t099, same jobs); shards 3m46s to 6m04s; conformance 9m15s to 10m16s is now the longest job. Seen once at a busy moment (about 23:00): test jobs waited up to 4 minutes for a runner after their build (runs 50177494789 x86_64, 50177750310 both architectures), the organization's 60-job limit shared by every run in flight; with 16 jobs a run, three or four runs at once fill it. Run 5 (push of the ci tool fix) started.

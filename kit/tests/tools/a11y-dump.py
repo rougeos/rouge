@@ -91,7 +91,7 @@ def app_for(pid):
 
 def main():
     outdir = sys.argv[1]
-    wanted = sys.argv[2:] or ["Bar", "BarInsets", "Compare", "BounceLists"]
+    wanted = sys.argv[2:] or ["Bar", "BarInsets", "BounceLists"]
     os.makedirs(outdir, exist_ok=True)
     # The canvas's sockets go in a short folder: a socket path is limited to 107 bytes.
     run = tempfile.mkdtemp(prefix="a11y-dump-")

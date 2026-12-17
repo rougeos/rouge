@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "conformance"))
 import run as conf  # noqa: E402
 
-HEAVY = ("BounceLists", "BarInsets", "Bar", "Compare", "BigListScreen", "BigListTemplateScreen")
+HEAVY = ("BounceLists", "BarInsets", "Bar", "BigListScreen", "BigListTemplateScreen")
 
 
 def one(level, rounds):
