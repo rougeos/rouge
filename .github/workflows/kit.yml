@@ -1,0 +1,180 @@
+# The app framework's full checks (kit/; D79, kit/docs/ci.md): build once, then unit tests,
+# behaviour on drawn frames, pictures and conformance in parallel jobs, in a Fedora 44 container
+# like the build machine the suites pass on. Nobody waits for it: an agent pushes its branch and
+# reads the result later (kit/tests/tools/ci).
+#
+# Five jobs per architecture. arm64 is the reference; x86_64 reports but does not fail the run
+# until it is proven. The compiled renderer is carried between runs as a workflow artifact keyed
+# by its pinned commit, the toolchain and the architecture (kit/tests/ci/renderer.sh), not in the
+# Actions cache, which the OS builds need; this workflow saves nothing to that cache.
+name: kit
+
+on:
+  push:
+    branches: [main, 'kit/**']
+    paths: [kit/**, tools/**, .github/workflows/kit.yml]
+  workflow_dispatch:
+    inputs:
+      fresh:
+        description: Ignore the renderer build of earlier runs (a cold build)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  # To find and download the renderer build of an earlier run of this workflow.
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+# Its own group: never shared with the OS workflows. A new push cancels the run in progress on
+# the same branch, never on main.
+concurrency:
+  group: kit-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  KIT_CI_LOGS: ${{ github.workspace }}/build/ci-logs
+
+jobs:
+  build-arm64:
+    name: build (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps: &build-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Free disk, add swap
+      run: kit/tests/ci/host-prepare.sh 24
+    - name: Find the renderer built by an earlier run
+      id: renderer
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FRESH: ${{ inputs.fresh || false }}
+      run: |
+        echo "CARGO_HOME_HOST=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+        key=$(kit/tests/ci/renderer.sh key)
+        run=; [ "$FRESH" = true ] || run=$(kit/tests/ci/renderer.sh find "$key" || true)
+        echo "key=$key" >> "$GITHUB_OUTPUT"; echo "run=$run" >> "$GITHUB_OUTPUT"
+        echo "renderer artifact $key: ${run:+from run $run}${run:-none, a cold build}"
+    - name: Download it
+      if: steps.renderer.outputs.run != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer
+        run-id: ${{ steps.renderer.outputs.run }}
+        github-token: ${{ github.token }}
+    - name: Unpack it
+      if: steps.renderer.outputs.run != ''
+      run: kit/tests/ci/renderer.sh unpack "$RUNNER_TEMP/renderer"
+    - name: Start the Fedora 44 container
+      run: kit/tests/ci/box.sh start --rust
+    - name: Build
+      run: |
+        (while sleep 5; do free -m | awk '/^Mem:/{m=$3} /^Swap:/{s=$3} END{print m, s}'; done) >"$RUNNER_TEMP/mem.txt" &
+        sampler=$!
+        code=0; kit/tests/ci/suite.sh build || code=$?
+        kill "$sampler"
+        sort -k1,1n "$RUNNER_TEMP/mem.txt" | tail -1 | awk '{print "peak memory used on the runner: " $1 " MB, swap at that moment: " $2 " MB"}' | tee -a "$KIT_CI_LOGS/memory.txt"
+        sort -k2,2n "$RUNNER_TEMP/mem.txt" | tail -1 | awk '{print "peak swap used: " $2 " MB"}' | tee -a "$KIT_CI_LOGS/memory.txt"
+        grep -E 'Maximum resident|Elapsed' "$KIT_CI_LOGS/build-time.txt" | tee -a "$KIT_CI_LOGS/memory.txt" || true
+        if grep -q '^ *Compiling rune v' "$KIT_CI_LOGS/build.log"; then echo "the renderer's main crate was compiled in this run"; else echo "the renderer's main crate was not compiled (carried from an earlier run)"; fi | tee -a "$KIT_CI_LOGS/memory.txt"
+        exit "$code"
+    - name: Hand the built files to the test jobs
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-bin-${{ runner.arch }}
+        path: |
+          kit/target/addon/kit_node_host.node
+          kit/target/release/vinput
+          kit/target/release/examples/scroll_trace
+        retention-days: 7
+        if-no-files-found: error
+    - name: Keep the renderer build for later runs
+      if: steps.renderer.outputs.run == ''
+      run: kit/tests/ci/renderer.sh pack "$RUNNER_TEMP/renderer-out"
+    - name: Upload it
+      if: steps.renderer.outputs.run == ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.renderer.outputs.key }}
+        path: ${{ runner.temp }}/renderer-out/renderer.tar.zst
+        retention-days: 30
+        compression-level: 0
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: |
+        python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "build ($RUNNER_ARCH)"
+        { echo; echo '```'; cat "$KIT_CI_LOGS/memory.txt" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-build-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  build-x86_64:
+    name: build (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    continue-on-error: true
+    steps: *build-steps
+
+  test-arm64:
+    name: ${{ matrix.suite }} (arm64)
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, behaviour, pictures, conformance]
+    steps: &test-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Get the built files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kit-bin-${{ runner.arch }}
+        path: kit/target
+    - name: Start the Fedora 44 container
+      run: |
+        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace
+        kit/tests/ci/box.sh start ${{ matrix.suite == 'unit' && '--rust' || '' }}
+    - name: Run ${{ matrix.suite }}
+      run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-${{ matrix.suite }}-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+    - name: Upload pictures
+      if: ${{ !cancelled() && matrix.suite == 'pictures' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-pictures-${{ runner.arch }}
+        path: build/ci-pictures
+        retention-days: 14
+
+  test-x86_64:
+    name: ${{ matrix.suite }} (x86_64)
+    needs: build-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, behaviour, pictures, conformance]
+    steps: *test-steps
