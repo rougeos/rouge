@@ -1,11 +1,11 @@
 ---
 id: T025
 title: macOS scrolling values from the system's own code
-status: in-progress
+status: done
 owner: analysis agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:49Z
+updated: 2026-12-17T00:21Z
 parent: T019
 ---
 
@@ -37,3 +37,9 @@ The owner: "Feel free to do a clean room analysis of the native macOS scroll bin
 - 2026-12-16T23:47Z checked: Each value checked against measured behavior (the test VM, the owner's recording); what could not be found is listed.
 - 2026-12-16T23:49Z checked: The document holds no listings or code from the system; checked by the orchestrator and on `main`.
 - 2026-12-16T23:49Z the orchestrator read the document: values, formulas and verification only, no listings or code from the system; applied on the orchestrator's branch, lands with the scroll bar commits
+- 2026-12-17T00:16Z values document landed on main as 5343633
+- 2026-12-17T00:21Z done
+
+## Result
+
+kit/docs/macos-scrolling-values.md: the glide, the rubber band and the scroll bar's geometry from a clean-room reading, each checked against behavior. On main as 5343633. Not established: the mouse wheel, the scroll bar's fade timings.

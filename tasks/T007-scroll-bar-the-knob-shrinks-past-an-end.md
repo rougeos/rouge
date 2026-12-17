@@ -1,11 +1,11 @@
 ---
 id: T007
 title: Scroll bar: the knob shrinks past an end
-status: in-progress
+status: done
 owner: scrolling agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:47Z
+updated: 2026-12-17T00:21Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The owner: "the scrollbar behavior is not correct: its size should shrink when e
 - [x] The rule measured on a real macOS scroll view.
 - [x] Implemented, with a check on drawn frames that fails on the old behavior.
 - [x] The renderer commit reviewed and pushed to our fork; the pin moved.
-- [ ] Checked by the orchestrator and on `main`.
+- [x] Checked by the orchestrator and on `main`.
 
 ## Log
 
@@ -30,3 +30,10 @@ The owner: "the scrollbar behavior is not correct: its size should shrink when e
 - 2026-12-16T23:47Z unblocked: both renderer commits reviewed and pushed to our fork (fd7c19454, 848439235; tag pin-2026-12-16f); the pin moved on the orchestrator's branch
 - 2026-12-16T23:47Z checked: The renderer commit reviewed and pushed to our fork; the pin moved.
 - 2026-12-16T23:47Z the orchestrator's check on Linux is running (build against the new pin, behaviour, conformance, snapshots)
+- 2026-12-17T00:16Z orchestrator's check passed on the combined tree (unit tests, type check, 212 behaviour, 155 conformance, snapshots at both scales, restart, switches); landed on main as 9ae1297 with the renderer pin at 848439235
+- 2026-12-17T00:21Z checked: Checked by the orchestrator and on `main`.
+- 2026-12-17T00:21Z done
+
+## Result
+
+Past an end, the scroll bar's knob shrinks as AppKit's does (measured rule), with checks on drawn frames. On main as 9ae1297, renderer pin 848439235.

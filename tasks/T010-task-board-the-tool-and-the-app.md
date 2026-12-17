@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-16T23:48Z
+updated: 2026-12-17T00:21Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ The owner: "I want to build a mini software factory type dashboard": a `tasks/` 
 
 - [x] `tools/task` built, tested and on `main`.
 - [x] The board seeded with the work in flight.
-- [ ] The app `kit/apps/tasks`: a list grouped by status and the selected task's details; watches the folder.
-- [ ] Opens on the owner's Mac with one command, checked by the orchestrator.
+- [x] The app `kit/apps/tasks`: a list grouped by status and the selected task's details; watches the folder.
+- [x] Opens on the owner's Mac with one command, checked by the orchestrator.
 - [ ] Checked by the orchestrator and on `main`.
 
 ## Log
@@ -32,3 +32,10 @@ The owner: "I want to build a mini software factory type dashboard": a `tasks/` 
 - 2026-12-16T23:09Z data layer committed (0930149): parser, Markdown blocks, SQLite store, folder watch; 20 unit tests pass in the build machine; typecheck clean
 - 2026-12-16T23:39Z next after the app runs: answering a choice from the app (T036); not part of this task
 - 2026-12-16T23:48Z app built (7756e4d, 6524f80): behaviour checks 33/33 pass in a headless session, the watch included (start, log, block, done, delete, rename, a file in two halves: no broken or half-updated frame); canvas snapshots light/dark at 1x and 2x pass their checks; tried on a copy of the real board
+- 2026-12-17T00:05Z app ready for the orchestrator's check: commits 0930149, 7756e4d, 6524f80 on the agent's branch; typecheck, 20 unit tests, 33 behaviour checks, canvas snapshots at 1x and 2x pass; dev/open and dev/stop tried on Linux; open-mac and stop-mac not run (no Mac access)
+- 2026-12-17T00:08Z agent reports the app done on Linux (20 unit tests, 33 behaviour checks, snapshots); macOS scripts untested; applied on the orchestrator's branch, check and first open on the Mac next
+- 2026-12-17T00:11Z follow-up commit bcbf852: start on the first task as drawn with the list at its top; log lines show local friendly times; typecheck, 21 unit tests, 34 behaviour checks and the canvas snapshots pass
+- 2026-12-17T00:16Z orchestrator's check on Linux passed (clean install, type check, npm test, 35 app behaviour checks, 3 entries at both scales); landed on main as b363d19..bfac9ca; first open on the Mac next
+- 2026-12-17T00:21Z checked: The app `kit/apps/tasks`: a list grouped by status and the selected task's details; watches the folder.
+- 2026-12-17T00:21Z checked: Opens on the owner's Mac with one command, checked by the orchestrator.
+- 2026-12-17T00:21Z first open on the owner's Mac by the orchestrator: open-mac works (first frame 864 ms after launch), shows the real board (36 tasks), and follows tools/task changes live in the drawn window. Defect found: after T007, T008 and T025 were marked done, the drawn group header read In Progress 5 while the inspect tree still read "In Progress, 8 tasks" (stale labels in the tree)
