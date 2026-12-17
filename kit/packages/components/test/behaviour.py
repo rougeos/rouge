@@ -54,6 +54,17 @@ def click(a, id):
     time.sleep(0.25)
 
 
+def wait_for(pred, tries=12):
+    """`pred()` once it holds, trying for about two seconds (the app's state arrives in a later
+    frame than the input that changed it); its last value otherwise."""
+    for _ in range(tries):
+        v = pred()
+        if v:
+            return v
+        time.sleep(0.15)
+    return pred()
+
+
 def node(a, id):
     return find(a.tree(), id) or {}
 
@@ -553,6 +564,7 @@ def toolbar_checks(a):
     check("search.no-clear-when-empty", not find(a.tree(), "find-clear"), bool(find(a.tree(), "find-clear")))
     click(a, "find")
     typed("report")
+    wait_for(lambda: out(a, "q") == "report" and find(a.tree(), "find-clear"))
     check("search.typing", out(a, "q") == "report" and bool(find(a.tree(), "find-clear")), [out(a, "q"), bool(find(a.tree(), "find-clear"))])
     key("Return")
     check("search.return-submits", out(a, "found") == "report", out(a, "found"))
