@@ -142,7 +142,7 @@ It finds the main checkout (the first entry of `git worktree list`), writes ther
 
 ## Open
 
-- Starting a coordinator when none is running (a service that starts an agent for a new task): not built. It decides how agents run on the owner's machine and what they cost, so it is the owner's call.
+- Starting agents from the coordinator itself. Today an answer or a new task reaches a coordinator only while its session runs a watch, and the coordinator passes it on by hand. The owner's direction (2026-12-16): "I think at some point we'll want to run Claude directly from the coordinator, so that messages can properly be delivered to the right place. But that's okay for now." Not built; how the coordinator runs agents on the owner's machine, and what that costs, is the owner's call when the time comes.
 - The areas beyond the first three, and who coordinates `apps` once apps are more than the first few.
 
 - Whether the board should later hold more than this repository's work (the agent manager of the vision is the long-term home for watching agents; this board is a first, small step toward it and a real app to exercise the framework).
