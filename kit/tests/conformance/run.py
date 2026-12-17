@@ -65,6 +65,21 @@ def set_assistive(on):
     subprocess.run([SESSION, "assistive", "on" if on else "off"], check=True, timeout=20)
 
 
+def known_or_check(name, ok, seen, known):
+    """A check with a difference that is known and being worked on (`known`: the task and what
+    differs): failing, it prints `KNOWN` (counted apart, like the components' settled checks,
+    packages/components/test/settled.py), neither a pass nor a failure; passing, it prints
+    `FIXED` as well, so the mark is removed."""
+    if not known:
+        return check(name, ok, seen)
+    if not ok:
+        results[name] = {"pass": None, "known": known, "seen": seen}
+        print(f"KNOWN {name}: {known} {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
+        return
+    print(f"FIXED {name}: passes; remove its known mark", flush=True)
+    check(name, ok, seen)
+
+
 def shot(a, name):
     screenshot(a, os.path.join(RESULTS, f"{name}.png"))
 
@@ -1604,10 +1619,10 @@ def t_scroll_replay():
         stretch_ak = min(0, min(y for _, y in ak))
         stretch_ours = min(0, min(y for _, y in s))
         ok = abs(end_diff) <= 0.5 and abs(stretch_ours - stretch_ak) <= 1.0 and (worst is None or off(worst[1], worst[2]) == 0.0)
-        check(f"scroll.replay.{fx['name']}", ok, {**({"placed": placed} if placed else {}),
+        known_or_check(f"scroll.replay.{fx['name']}", ok, {**({"placed": placed} if placed else {}),
             "end": [round(s[-1][1], 2), ak[-1][1]], "stretch": [round(stretch_ours, 2), stretch_ak],
             "worst_after_lift": worst and {"t": worst[0], "appkit": worst[1], "ours": round(worst[2], 2)},
-            "aligned_ms": round(best[2] * 1000)})
+            "aligned_ms": round(best[2] * 1000)}, fx.get("known"))
 
 
 def native_flicks(tool, fx):
