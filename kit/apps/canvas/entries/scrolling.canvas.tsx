@@ -113,19 +113,19 @@ export const Bar = entry("Scroll bar", () => (
 export const BarInsets = entry("Scroll bar: insets", () => (
   <view className="flex flex-row w-full gap-4 p-4">
     <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Rounded (20 pt corners): its bar clears them</text>
+      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded itself (20 pt)</text>
       <scroll testID="bar-round" className={`${LIST} rounded-4xl corner-continuous bg-surface-2`}>
         {LONG.map((i) => <Row key={i} i={i} />)}
       </scroll>
     </view>
     <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Rounded by its frame: not told</text>
+      <text className="text-xs font-medium text-secondary px-1 truncate">Rounded by its frame</text>
       <view className="flex flex-col rounded-4xl corner-continuous overflow-hidden border border-line-0 bg-surface-1">
         <scroll testID="bar-round-frame" className={LIST}>{LONG.map((i) => <Row key={i} i={i} />)}</scroll>
       </view>
     </view>
     <view className="flex flex-col grow min-w-0 gap-1">
-      <text className="text-xs font-medium text-secondary px-1">Under a bar (44 points)</text>
+      <text className="text-xs font-medium text-secondary px-1 truncate">Under a bar (44 pt)</text>
       <view className="relative flex flex-col h-[364px] shrink-0 rounded-lg border border-line-0 bg-surface-1 overflow-hidden">
         <scroll testID="bar-under" className="grow min-h-0 scroll-bar-inset-t-11">
           <view className="h-11 shrink-0" />
