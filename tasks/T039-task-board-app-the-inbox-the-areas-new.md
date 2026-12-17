@@ -5,7 +5,7 @@ status: in-progress
 owner: task board agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:28Z
+updated: 2026-12-17T01:31Z
 parent: T010
 ---
 
@@ -30,3 +30,4 @@ The app's half of the owner's vision (D78): a sidebar with Inbox (the tasks wait
 - 2026-12-17T01:26Z gap for the component library: Dialog cannot disable its Cancel button (or Escape) while a request runs; New Task makes Cancel do nothing while tools/task runs
 - 2026-12-17T01:28Z a9fb22e (the sidebar: Inbox, All Tasks, areas) checked by the coordinator (75 behaviour checks, 5 entries' pictures) and on main; the app restarted on the owner's Mac and shows Inbox 11, OS 1, Kit 29, Apps. Still to come: the unassigned notice, open questions, New Task
 - 2026-12-17T01:28Z checked: Sidebar: Inbox, All Tasks, the areas from tasks/areas.md, with counts; the list and details follow the selection.
+- 2026-12-17T01:31Z commit ad1a5b5: items 3 and 4 (open questions with Send Reply, a note with a choice, the unassigned notice) and area names in rows and details; 28 unit tests, 84 behaviour checks, 7 snapshot entries pass

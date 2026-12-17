@@ -1,13 +1,11 @@
 ---
 id: T031
 title: Choose: which redrawn filled icons to take
-status: queued
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:01Z
-blocked: waiting for the owner's choice
-waiting: the owner
+updated: 2026-12-17T01:32Z
 parent: T023
 ---
 
@@ -28,7 +26,17 @@ Which redrawn filled icons replace the first versions? (Q91)
 
 Lean: 1
 
+## Answer
+
+- 2026-12-17T01:31Z option 2: All three redraws: calendar, share and copy
+
 ## Log
 
 - 2026-12-16T23:33Z blocked: waiting for the owner's choice
 - 2026-12-17T01:01Z choice: Which redrawn filled icons replace the first versions? (Q91)
+- 2026-12-17T01:31Z answered: option 2 (All three redraws: calendar, share and copy)
+- 2026-12-17T01:32Z done
+
+## Result
+
+The owner chose all three redraws (calendar, share, copy). Recorded in D68 (refinement); the work is T043.

@@ -1,11 +1,11 @@
 ---
 id: T015
 title: Unified window layout
-status: queued
+status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-16
-updated: 2026-12-17T01:21Z
+updated: 2026-12-17T01:31Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ The owner: "The toolbar doesn't have a separator, the top background and sidebar
 ## Log
 
 - 2026-12-17T01:21Z assigned: motion agent
+- 2026-12-17T01:31Z started
