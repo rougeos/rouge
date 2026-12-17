@@ -140,3 +140,9 @@ The second sentence is not a decision: an accent chosen per app is recorded as a
 
 Asked to choose between a neutral fill whether or not the list has the keyboard focus, and the macOS way (the accent while the list has the focus, a gray otherwise) (T027), the owner: "Let's do neutral for now. But we'll do work on colors later anyway, so that might change then." The neutral fill was already the default. The macOS variant stays in the code, switchable, until the color work.
 
+## Refinement, 2026-12-16: toolbar icon buttons are filled
+
+Asked to choose between a fill like a standard button and a bare button with no fill until pressed (T028), the owner: "Filled. But we might also want to support button groups, where the fills merge and a small separator is added." Filled was already the default. The bare variant stays in the library as a variant; the owner said earlier that both styles may be needed once apps are built.
+
+The button group is a "might", not a decision: it is queued as a component to build and show in the canvas (T047), as the segmented groups of toolbar buttons in classic macOS (D63).
+
