@@ -57,23 +57,39 @@ export function Detail({ h = 200 }: { h?: number }) {
 
 // ---------------------------------------------------------------- radius: the edge's spread
 
+// One black and white edge down the whole entry, so every column under an element is the same
+// colour from top to bottom: what a blur takes from above and below an element changes nothing,
+// and each element reaches at least four radii either side of the edge.
+const BY_RADIUS = [60, 30, 20, 8, 4, 0] as const;
+const ROW_Y = [200, 330, 450, 560, 660, 760];
+
 export const BackdropRadius = entry("Blur test: backdrop blur by radius", () => (
-  <view className="relative" style={{ w: 1280, h: 600 }}>
+  <view className="relative" style={{ w: 1280, h: 900 }}>
+    <Edge w={1280} h={900} />
+    {BY_RADIUS.map((r, i) => {
+      const half = Math.max(5 * r, 60);
+      return (
+        <view key={r}>
+          <text className="text-xs text-white" style={{ abs: [16, ROW_Y[i] + 30] }}>{r ? `backdrop-blur ${r} pt` : "no blur"}</text>
+          {/* No fill: what the element draws is the blur alone. */}
+          <view testID={`edge-blur-${r}`} style={{ abs: [640 - half, ROW_Y[i]], w: 2 * half, h: 80, bblur: r }} />
+        </view>
+      );
+    })}
+  </view>
+), { group: "Materials/Blur test", size: [1280, 900] });
+
+// The element's own blur: a black and white panel blurred whole, the edge in its middle.
+export const ElementRadius = entry("Blur test: element blur by radius", () => (
+  <view className="relative" style={{ w: 1280, h: 560 }}>
     {RADII.map((r, i) => (
-      <view key={r} testID={`edge-${r}`} style={{ abs: [LEFT + i * STEP, 24], w: CELL, h: CELL }}>
-        <Edge w={CELL} h={CELL} />
-        {/* No fill: what the element draws is the blur alone. */}
-        <view testID={`edge-blur-${r}`} style={{ abs: [20, 20], w: 200, h: 200, bblur: r }} />
+      <view key={r}>
+        <text className="text-xs text-secondary" style={{ abs: [16, 24 + i * 108 + 40] }}>{r ? `blur ${r} pt` : "no blur"}</text>
+        <view testID={`self-blur-${r}`} style={{ abs: [320, 24 + i * 108], w: 640, h: 96, blur: r }}><Edge w={640} h={96} /></view>
       </view>
     ))}
-    {RADII.map((r, i) => <Label key={r} at={[LEFT + i * STEP, 4]}>{r ? `backdrop-blur ${r} pt` : "no blur"}</Label>)}
-    <Label at={[LEFT, 280]}>backdrop-blur 60 pt</Label>
-    <view testID="edge-60" style={{ abs: [LEFT, 300], w: 1248, h: 300 }}>
-      <Edge w={1248} h={300} />
-      <view testID="edge-blur-60" style={{ abs: [324, 100], w: 600, h: 100, bblur: 60 }} />
-    </view>
   </view>
-), { group: "Materials/Blur test", size: [1280, 600] });
+), { group: "Materials/Blur test", size: [1280, 560] });
 
 // ---------------------------------------------------------------- over detail; of the element itself
 
@@ -89,10 +105,9 @@ export const OverDetail = entry("Blur test: over detail, and of the element", ()
     ))}
     {RADII.map((r, i) => <Label key={r} at={[LEFT + i * STEP, 264]}>{r ? `blur ${r} pt (the content itself)` : "no blur"}</Label>)}
     {RADII.map((r, i) => (
-      <view key={r} testID={`self-${r}`} style={{ abs: [LEFT + i * STEP, 284], w: CELL, h: 240 }}>
-        <view testID={`self-blur-${r}`} style={{ abs: [0, 0], w: CELL, h: 240, blur: r }}>
-          <Detail h={200} />
-          <view style={{ abs: [0, 200], w: CELL, h: 40 }}><Edge w={CELL} h={40} /></view>
+      <view key={r} testID={`detail-self-${r}`} style={{ abs: [LEFT + i * STEP, 284], w: CELL, h: 240 }}>
+        <view style={{ abs: [0, 0], w: CELL, h: 240, blur: r }}>
+          <Detail h={240} />
         </view>
       </view>
     ))}
