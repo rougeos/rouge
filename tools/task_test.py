@@ -320,7 +320,7 @@ class TaskToolTest(unittest.TestCase):
         self.fails("choose", tid, "How tall?", "--option", "24 pt", "--option", "28 pt", "--lean", "3")
         self.ok("choose", tid, "How tall is a sidebar row?", "--option", "24 pt",
                 "--option", "28 pt: the default until chosen", "--option", "32 pt", "--lean", "2")
-        self.fails("choose", tid, "Again?", "--option", "a", "--option", "b")  # already has one
+        self.fails("choose", tid, "Again?", "--option", "a", "--option", "b")  # one not yet answered
         text = self.read(path)
         f = dict(self.fields(text))
         # the question goes to the owner's inbox; the task stays with whoever asked
@@ -329,7 +329,8 @@ class TaskToolTest(unittest.TestCase):
         # the Choice section sits after Goal and before Log; the Log keeps its lines
         self.assertIn("## Goal\n\nMake the bar sit inside the edge.\n\n## Choice\n\nHow tall is a sidebar row?\n\n"
                       "1. 24 pt\n2. 28 pt: the default until chosen\n3. 32 pt\n\nLean: 2\n\n## Log\n", body)
-        self.assertRegex(body, r"- \S+ built three heights\n- \S+ asked: How tall is a sidebar row\?\n$")
+        self.assertRegex(body, r"- \S+ built three heights\n- \S+ asked: How tall is a sidebar row\? "
+                               r"\(1: 24 pt; 2: 28 pt: the default until chosen; 3: 32 pt\)\n$")
         self.ok("validate")
 
         self.fails("answer", tid)  # neither an option nor text
@@ -355,6 +356,24 @@ class TaskToolTest(unittest.TestCase):
         self.assertEqual(answers, ["option 2: 28 pt: the default until chosen", "option 3: 32 pt; and try it at 2x",
                                    "wrote: Keep 28 pt after all."])
         self.assertTrue(text.rstrip().endswith("answered: Keep 28 pt after all."))
+        self.ok("validate")
+        # A second question once the first is answered: the sections hold the latest question,
+        # the log keeps the first one with its options and its answers.
+        self.ok("log", tid, "built at 28 pt")
+        self.ok("ask", tid, "Does the toolbar match at 2x?")
+        text = self.read(path)
+        body = text.split("\n---\n", 1)[1]
+        self.assertTrue(body.startswith("\n## Goal\n\nMake the bar sit inside the edge.\n\n## Choice\n\nDoes the toolbar match at 2x?\n\n## Log\n"), body)
+        self.assertNotIn("## Answer", body)
+        self.assertNotIn("24 pt\n", body.split("## Log")[0])
+        log = re.findall(r"^- \S+ (.*)$", body.split("## Log", 1)[1], re.M)
+        self.assertEqual([l for l in log if l.startswith(("asked:", "answered:"))], [
+            "asked: How tall is a sidebar row? (1: 24 pt; 2: 28 pt: the default until chosen; 3: 32 pt)",
+            "answered: option 2 (28 pt: the default until chosen)", "answered: option 3 (32 pt); and try it at 2x",
+            "answered: Keep 28 pt after all.", "asked: Does the toolbar match at 2x?"])
+        self.assertEqual(dict(self.fields(text))["waiting"], "the owner")
+        self.fails("ask", tid, "A third?")  # the second is not answered yet
+        self.ok("answer", tid, "--text", "Yes")
         self.ok("validate")
         self.ok("done", tid, "--by", "orchestrator")
         self.fails("answer", tid, "--option", "1")  # a done task takes no answer

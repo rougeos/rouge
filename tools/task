@@ -326,6 +326,13 @@ class Task:
         lines[last + 1:last + 1] = insert
         self.body = "".join(lines)
 
+    def remove_section(self, title):
+        """Remove a section, its heading and its content, if the body has it."""
+        lines, start, end = self.section(title)
+        if start is not None:
+            del lines[start:end]
+            self.body = "".join(lines)
+
     def add_section(self, title, content_lines):
         """Add a section in the spec's order (Goal, Done when, Log, Result)."""
         nl = self.nl
@@ -627,6 +634,12 @@ def read_choice(t):
     return " ".join(question), options, lean, problems
 
 
+def answered(t):
+    """Whether the task's question has an answer: a line in its '## Answer' section."""
+    lines, start, end = t.section("Answer")
+    return start is not None and any(ANSWER_RE.match(lines[i].rstrip("\r\n")) for i in range(start + 1, end))
+
+
 def cmd_ask(folder, args):
     question = one_line(args.question, "the question")
     options = [one_line(o, "an --option") for o in (args.option or [])]
@@ -640,7 +653,13 @@ def cmd_ask(folder, args):
         if t.get("status") == "done":
             raise TaskError(f"{t.get('id') or t.name} is done")
         if t.section("Choice")[1] is not None:
-            raise TaskError(f"{t.name}: already has a '## Choice' section (one question per task)")
+            # A task may wait on the owner more than once. The sections hold the latest question;
+            # an answered one is replaced, and the log keeps it ('asked:' with its options, then
+            # 'answered:'). An unanswered one stays until it is answered.
+            if not answered(t):
+                raise TaskError(f"{t.name}: its question is not answered yet")
+            t.remove_section("Answer")
+            t.remove_section("Choice")
         content = [question]
         if options:
             content += [""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
@@ -649,7 +668,8 @@ def cmd_ask(folder, args):
         t.add_section("Choice", content)
         t.set("waiting", OWNER)
         t.set("blocked", ASK_BLOCKED)
-        t.append_to_section("Log", [log_line(f"asked: {question}")])
+        listed = "; ".join(f"{i}: {o}" for i, o in enumerate(options, 1))
+        t.append_to_section("Log", [log_line(f"asked: {question}" + (f" ({listed})" if listed else ""))])
     t = update(folder, args.id, change)
     print(f"{t.get('id')} waiting")
     return 0
