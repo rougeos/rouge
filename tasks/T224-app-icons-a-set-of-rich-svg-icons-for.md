@@ -5,7 +5,7 @@ status: in-progress
 owner: app icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:43Z
+updated: 2026-12-18T23:49Z
 ---
 
 ## Goal
@@ -24,3 +24,6 @@ These are the apps' own icons (dock, app grid, launcher, window switcher), not t
 ## Log
 
 - 2026-12-18T23:43Z started
+- 2026-12-18T23:46Z Found: the renderer (our Rune fork, default features) rasterizes color SVG with resvg 0.50 (gradients, clips, masks, filters), as images and as colour icons; the framework exposes no element for it yet: our icon element takes one path and tints it. So the app icons ship as SVG masters and the build-time rasterizer is resvg 0.50, the renderer's own. Reference pictures of macOS's four apps converted read-only for the private review page (not tracked). Base shape fixed: 1024 canvas, 832 body at 96, our corner-continuous superellipse at r 208 (the dock tile's 12 on 48).
+- 2026-12-18T23:47Z Style briefs written: one construction for all (1024 canvas, the shared base, one cast shadow, light from above, a 560 unit subject area, no line under 40 units so that 16 and 32 px hold, a per-app palette: Files blue, Settings graphite, Mail orange, Browser teal) and three directions: (a) a glossy dimensional object on a pale base tinted with the app's hue, (b) paper and glass: flat layers stacked with soft shadows and a frosted translucent sheet on a rich base, (c) a bold white symbol with an inner highlight and a cast shadow on a deep base with a glow. Round 1 started: the outside drawing agent draws the four apps in each direction, in a neutral scratch folder.
+- 2026-12-18T23:49Z Safe SVG features measured: eleven test drawings (linear and radial gradients with focal point and transform, stop and group opacity, clip, luminance mask, blurred shadow, drop shadow with flood and composite and merge, strokes, color matrix) drawn at 256 by resvg 0.50 and by headless Chromium agree within 0.3 to 0.6% RMS, all of them. macOS's own sips (CoreSVG) ignores every filter and so is no judge of shadows; its QuickLook thumbnailer draws them. feColorMatrix is dropped from the allowed list; the rest stands.
