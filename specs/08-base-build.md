@@ -605,7 +605,7 @@ So the sealed image is reproducible: the same unsigned image, tools and keys giv
 14. **The machine ID derived from the TPM** with an unbound primary key in the owner hierarchy (section 7.2), a simplification of spec 04 section 8.4.
 15. **`@machine` mounted at `/var/lib/rouge/machine`**, `noexec`. Spec 04 names the subvolume but not its mount point.
 16. **`rd.shell=0 rd.emergency=reboot`** in the signed command line (section 7.5).
-17. **A `seat` group from `sysusers.d`** so fdsdk's seatd unit starts (section 7.2). Removed with seatd itself on branch base/seatd (T140): logind is the only seat manager ([24](24-performance.md) section 12.10).
+17. **A `seat` group from `sysusers.d`** so fdsdk's seatd unit starts (section 7.2). Removed with seatd itself on 2026-12-18 (T140): logind is the only seat manager ([24](24-performance.md) section 12.10).
 18. **The initramfs without `drm` and `plymouth`** (section 7.5): no boot splash, no graphics in the initramfs.
 19. **`kernel` option default**: `fdsdk` in the project, `rouge` in CI (section 2).
 20. **Directory times put back after parallel module signing** (section 7.1.1), rather than signing in one process or outside the overlay mount: it keeps signing parallel and fixes the cause where it happens; `seal-image` then checks that no directory time under the modules moved.
