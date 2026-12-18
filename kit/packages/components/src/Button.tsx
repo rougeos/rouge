@@ -65,8 +65,8 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
 
 /** How a button stands on a translucent material (T185, a trial shown in "Buttons on a material:
  *  solid and raised (try)"): `today`, the translucent fills; `solid`, an opaque fill, white in
- *  light (the segmented control's selected segment, surface-1) and fill-4 over the dark window
- *  tone in dark (#565656), pressed, open and on one rung darker (light) or lighter (dark), opaque
+ *  light (the segmented control's selected segment, surface-1) and in dark the selected
+ *  segment's fill made opaque (#6a6a6a: fill-4 over the track's fill-2 over the window tone), pressed, open and on one rung darker (light) or lighter (dark), opaque
  *  too; `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
  *  the base and light buttons, icon buttons filled or bare, and joined buttons; the accent,
  *  primary and danger variants keep their look. Only that entry sets it. */
@@ -90,8 +90,8 @@ const ButtonFrame = tiwi.view`
     fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
     // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
     solid: {
-      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#565656] dark:active:bg-[#676767] dark:open:bg-[#676767]",
-      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#676767] dark:active:bg-[#787878] dark:open:bg-[#787878]",
+      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#6a6a6a] dark:active:bg-[#7b7b7b] dark:open:bg-[#7b7b7b]",
+      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#7b7b7b] dark:active:bg-[#8c8c8c] dark:open:bg-[#8c8c8c]",
       none: "",
     },
     raised: "shadow-xs",
@@ -181,8 +181,8 @@ const IconButtonFrame = tiwi.view`
     dim: "inactive:text-tertiary",
     // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
     solid: {
-      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#565656] dark:active:bg-[#676767] dark:open:bg-[#676767]",
-      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#676767] dark:active:bg-[#787878] dark:open:bg-[#787878]",
+      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#6a6a6a] dark:active:bg-[#7b7b7b] dark:open:bg-[#7b7b7b]",
+      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#7b7b7b] dark:active:bg-[#8c8c8c] dark:open:bg-[#8c8c8c]",
       none: "",
     },
     raised: "shadow-xs",
@@ -289,7 +289,7 @@ const Shape = tiwi.view`
   ${{
     // On a material (ButtonSurfaceContext): the solid button's opaque fill under the members,
     // whose own translucent press fills land on the solid button's (fill-3 over white is #e6e6e6).
-    solid: "bg-white dark:bg-[#565656]",
+    solid: "bg-white dark:bg-[#6a6a6a]",
     raised: "shadow-xs",
   }}
 `;

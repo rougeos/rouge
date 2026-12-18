@@ -41,8 +41,8 @@ const STATES: { name: string; force?: ForcedState[]; isOn?: boolean; isDisabled?
 
 const SCENE_W = 900;
 const SCENE_H = 380;
-const STRIP_W = 1560;
-const STRIP_H = 330;
+const STRIP_W = 1400;
+const STRIP_H = 240;
 
 //
 // Style.
@@ -141,7 +141,7 @@ export const ButtonsOnMaterial: FC = () => {
   return (
     <ButtonSurfaceContext.Provider value={surface}>
       <Layout>
-        <Note>For the owner to try (T185). Buttons on a translucent material: today's translucent fills (fill-2 at rest, fill-4 pressed), or an opaque fill, white in light as the segmented control's selected segment and #565656 in dark (fill-4 over the dark window tone #262626, as the selected segment's fill-4 without the track under it), or the same raised by the selected segment's own shadow and edge (shadow-xs: a 1 pt shadow at 5% in light; at 30% with a half-point edge at 60% in dark). Pressed and open are one opaque rung darker in light (#e6e6e6, fill-3 over white) and lighter in dark (#676767, fill-5 over the window tone), at once, with no change on hover; a toggle on is that rung at rest. Joined buttons are one solid shape, their separator (line-2) and their members' presses drawn over it. It applies to the toolbar's text and icon buttons, filled or bare, and joined buttons; the accent and danger variants, the segmented control and the search field keep their look. Switch between light and dark with the canvas's appearance.</Note>
+        <Note>For the owner to try (T185). Buttons on a translucent material: today's translucent fills (fill-2 at rest, fill-4 pressed), or an opaque fill, white in light as the segmented control's selected segment and #6a6a6a in dark (the selected segment's own fill made opaque: fill-4 over the track's fill-2 over the dark window tone #262626; fill-4 over the window tone alone, #565656, is the dark material's own tone over a light wallpaper, 1.06 to 1), or the same raised by the selected segment's own shadow and edge (shadow-xs: a 1 pt shadow at 5% in light; at 30% with a half-point edge at 60% in dark). Pressed and open are one opaque rung darker in light (#e6e6e6, fill-3 over white) and lighter in dark (#7b7b7b), at once, with no change on hover; a toggle on is that rung at rest. Joined buttons are one solid shape, their separator (line-2) and their members' presses drawn over it. It applies to the toolbar's text and icon buttons, filled or bare, and joined buttons; the accent and danger variants, the segmented control and the search field keep their look. Switch between light and dark with the canvas's appearance.</Note>
         <SegmentedControl label="Buttons on a material" options={SURFACES} value={surface} testID="bom-surface" onChange={setSurface} />
         <Scenes>
           {scene(false)}
