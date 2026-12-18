@@ -1,6 +1,6 @@
 # 32. The guarantees to the user: what the base system provides
 
-Status: **a proposed design, not decided and not built** (2026-12-18, tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by a delegated agent and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. The questions in section 7 are open: the owner's are in the owner's inbox on task T114.
+Status: **a proposed design, not built; the eight questions it put to the owner are answered ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md), section 7). Where sections 1 to 6 differ from those answers, the answers hold** (2026-12-18, tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by a delegated agent and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. The questions in section 7 are open: the owner's are in the owner's inbox on task T114.
 
 
 Design for tasks T114 and T113. Read-only design, 2026-12-17/18. Not a decision: what is proposed here is for the OS coordinator, and the questions in section 7 are for the owner or the coordinator.
@@ -268,16 +268,18 @@ All rows in the first column fit the existing QEMU test suites (D14) and need no
 
 ## 7. Questions
 
-### For the owner
+### For the owner: answered on 2026-12-18 (D173)
 
-- **O1 (D84, D86, D87): may an app open devices directly?** (a) Never: camera only through the portal, microphone only through the sound service, no raw input or USB; some video-call apps and games that read controllers directly break, Steam among them. (b) Off by default; a per-app switch in the first-launch dialog (D143), saying that the app can then reach the camera, the microphone and the keyboard without passing the system; the system still shows camera and microphone use (backstop) but cannot promise the way back to the desktop against that app. (c) As the app's manifest asks. **Recommendation: (a) now, (b) only if a needed app cannot work otherwise,** with controllers given a narrow path later.
-- **O2 (D84): when the desktop itself stops answering, may the system restart it, closing the open apps' windows?** (a) Automatically after a stall of a few seconds. (b) Only when the user holds the reserved action. (c) Never; the user restarts the computer. **Recommendation: (b),** plus automatic restart after a crash.
-- **O3 (D86): when memory runs out, what happens to the app chosen?** (a) It is ended at once and the user is told after. (b) It is paused and the user asked; ended if no answer in a few seconds. (c) Every app is paused and the user picks which to quit, as macOS's "out of application memory" window. **Recommendation: (a) for agents and apps with no window, (b) for an app with a window.**
-- **O4 (D85): how does an app get to start at sign-in?** (a) It asks; the first-launch dialog's default yes covers it (D143). (b) It asks; the system asks the user at that moment, default no. (c) Only the user can add it, in Settings. **Recommendation: (b).**
-- **O5 (D85): may an app keep running after its last window closes?** (a) Yes, any app, always shown in the indicator. (b) Only with the background permission; others are ended when their last window closes (the portal can already do this). **Recommendation: (b),** shown in the indicator either way.
-- **O6 (D88): may an app learn which other app holds something?** (a) Yes, name and icon, for something it can see or was just refused. (b) No; only the system's own dialog names it. (c) Yes, with full detail. **Recommendation: (a).**
-- **O7 (D88, Q203): when no app holds it, is a plain name for the system part acceptable** ("the printing service", "another person signed in", "the system is using this disk for swap"), with technical detail behind "more information"? (a) Yes. (b) Always the technical name. **Recommendation: (a).**
-- **O8 (D87, Q202): do screen recording and location get the same indicator?** (a) Both. (b) Screen recording only. (c) Neither. **Recommendation: (a).**
+The questions as they were put, with their options, are in the record ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md)). The answers, in the owner's words, and what each changes in this design (the second is the coordinator's reading):
+
+- **O1, devices (D84, D86, D87).** "App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before." So there is no blanket denial of devices (section 4.3): the sandbox denies what an app did not ask for or the user blocked. The watch on the devices themselves (section 4.2's backstop) becomes required, because an app may hold a camera or a sound device without passing the services; and the way back to the desktop (section 5) must hold while an app reads input devices itself.
+- **O2, a stalled desktop (D84).** "It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline." So the watchdog of section 5 acts by itself, with no key held. Open: the deadline, and whether apps survive the restart.
+- **O3, out of memory (D86).** "We pause apps and open a dialog to ask the user what to kill, like on macOS." So section 2.2 changes: systemd-oomd does not choose and end an app; apps are paused and the desktop asks. The desktop and that dialog need memory that apps cannot take. Open: things with no window (agents, environments), and no answer from the user.
+- **O4, starting at sign-in (D85).** "Yes. API for that, system dialog, default no." As proposed in section 3.2.
+- **O5, running with no window (D85).** "Yes, but only if it shows a status icon." An app with neither a window nor a status icon is ended (section 3.1). Open, with Q200: whose icon that is, the app's own or the system's indicator.
+- **O6, who holds a thing (D88).** "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs." So `Holders` (section 1.2) answers the system only: the desktop's dialogs and our own system apps. No interface tells a sandboxed app about other apps.
+- **O7, plain names for system parts (D88).** "Yes."
+- **O8, the indicator for screen recording and location (D87).** "Yes."
 
 ### For the coordinator
 
