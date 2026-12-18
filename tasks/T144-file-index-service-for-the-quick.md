@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T11:33Z
+updated: 2026-12-18T11:49Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ Lean: 1
 - 2026-12-18T10:59Z Committed 99189996 on base/file-index and pushed: crate os/file-index, element rouge/file-index.bst (unit tests run in the element's build), user unit in session.slice, root helper rouge-file-changes (socket-activated, CAP_SYS_ADMIN and CAP_DAC_READ_SEARCH only, answers only the caller's own index unit), spec 33, speed check in base.yml (fails above 25 ms p99), VM part FI (FI1 to FI6) run with part O. Found by measuring: btrfs tree search misses uncommitted changes, so each catch-up also stats the busy folders. Waiting for the branch's run
 - 2026-12-18T11:02Z Pushed 3bbf263b (a fix to the FI1 check, early, cancelling 50281178215); waiting for run 50281492877
 - 2026-12-18T11:33Z Run 50281492877: both images built (element's 22 unit tests pass in the build), lint passed. Speed check on GitHub runners at 1,005,676 names: worst p99 4.2 ms (arm64) and 4.4 ms (x86_64), bound 25; 1 char p99 0.60/0.46 ms, 3 chars 1.8/1.7, fuzzy 4.2/4.2 (budget 4 ms), load 0.06/0.09 s, burst of 100,000 changes applied in 0.53/0.49 s. Waiting for the accounts jobs (part FI runs with O)
+- 2026-12-18T11:49Z Run 50281492877: accounts O failed in FI1, FI2 and FI6 (FI3, FI4, FI5 passed; Flatpak F tests passed). Cause: the root helper refused every index, because its liveness check (signal 0 through the caller's pidfd) gets EPERM without CAP_KILL and read that as 'gone'. Fixed (only ESRCH means gone), proved with the helper limited to the unit's two capabilities in the end-to-end script; pushed, new run

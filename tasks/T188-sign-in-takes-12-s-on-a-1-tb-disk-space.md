@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T11:30Z
+updated: 2026-12-18T11:50Z
 ---
 
 ## Goal
@@ -14,9 +14,9 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 
 ## Done when
 
-- [ ] Sign-in's space step takes well under a second on a 1 TB disk, with nothing leaked per sign-in
-- [ ] A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
-- [ ] The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
+- [x] Sign-in's space step takes well under a second on a 1 TB disk, with nothing leaked per sign-in
+- [x] A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
+- [x] The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
 - [ ] Measured again on the lab machine by the coordinator
 
 ## Log
@@ -31,3 +31,11 @@ Found on the lab machine on 2026-12-18 (1 TB NVMe), not visible on the small dis
 - 2026-12-18T11:04Z Accounts run 50277868814 (main's images, O only): O29 grew the partition to 1.1 TB in the guest (sfdisk and BLKPG worked) but measured nothing, because u1's image was made on the 12 GB partition and an image's capacity is fixed at creation; and a reply without rebalance_seconds broke the judgement. Fixed in cc77c899 ([skip ci], so base run 50277757010 goes on): O29 makes its own account (u29, whole partition) after the growth. Re-run against main's images: 50282036329.
 - 2026-12-18T11:23Z Base run 50277757010 (32dc1c09) passed: every job green, accounts O and short-1 to short-3 included (its O29 still had round 1's judgement). Started accounts.yml on this branch against that run's images, part O, so O29 measures the fixed code with cc77c899's test: run 50285054001. The re-run against main's images is 50282036329.
 - 2026-12-18T11:30Z Before, in the VM (accounts run 50282036329, main's images at 822bee3b, O29 on a 1.1 TB partition grown in the guest): sign-in 24.3 and 26.6 s, space step 22.7 and 24.8 s; right after the first, below_reserve with 3.76 GB free against 4.29 GB (512 MiB short: one 256 MiB metadata chunk, DUP, as the VM's file system was mounted when 12 GB); sign-out 9.0 and 7.3 s, nearly all the shrink and its punch. Also seen, not from the piece size: the second sign-out's shrink to 264 MiB was refused for room (twice, the second after removing empty chunks), and the ladder's next target, an eighth of the way back, left the closed folder at 127 GiB (130 GB held on the partition until the next sign-in). F5 (Flatpak) failed in that run too; to compare with the after run.
+- 2026-12-18T11:49Z checked: Sign-in's space step takes well under a second on a 1 TB disk, with nothing leaked per sign-in
+- 2026-12-18T11:49Z checked: A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
+- 2026-12-18T11:49Z checked: The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
+- 2026-12-18T11:49Z After, in the VM (accounts run 50285054001: base run 50277757010's images, this branch's O29): O29 pass. Sign-in 1.51 and 1.52 s, space step 0.39 s (before: 24.3 and 26.6, 22.7 and 24.8 s); machine ok after each sign-in, no rebalance in the next 12 s; sign-out 0.21 and 0.45 s, rebalance after it 0.12 s (before 9.0 and 7.3 s); held beyond the image +0.9 MB from one sign-out to the next. F5 (Flatpak) fails in both runs and on main (base run 50263194855): not from this change. The second sign-out's shrink was refused at 264 MiB in both runs and the ladder left the folder at 127 GiB: a separate limit, written in spec 26 section 10, not changed. Specs 26 and 31 updated (73e3d8d3). Finished on my side: for the coordinator to review, land and measure on the lab machine.
+- 2026-12-18T11:50Z Merged into main by the coordinator (6ff68438) after reading the diff (calls that never cross a multiple of 64 MiB, the punch only from such a multiple, the fall back to 1 MiB calls when the partition is short) and the runs (base 50277757010 green in every job; O29 passed in accounts run 50285054001). In the VM on a 1 TB disk: sign-in 1.5 s against 24 to 27 s, sign-out 0.2 to 0.45 s against 7 to 9 s. D155's record corrected (the leak is about freeing part of an extent, not about the piece's size). Open: the measurement on the lab machine; and a fault the agent recorded and did not change: when the shrink to the smallest size is refused, the next size tried is an eighth of the way back, which on a 1 TB disk left a closed folder holding 127 GiB. Second round asked for that
+- 2026-12-18T11:50Z checked: Sign-in's space step takes well under a second on a 1 TB disk, with nothing leaked per sign-in
+- 2026-12-18T11:50Z checked: A VM test on a large sparse disk bounds the time of sign-in and sign-out, so this cannot come back unseen
+- 2026-12-18T11:50Z checked: The reserve reading after sign-in, the 2 GiB back-and-forth and the 3.4 s deactivate are explained, and fixed if they are faults
