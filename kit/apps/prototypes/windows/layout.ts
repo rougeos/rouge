@@ -2,8 +2,8 @@
 import type { Geometry } from "./motion.ts";
 
 export const DESK_W = 900, DESK_H = 560, MENU_H = 28;
-/** The window at rest, in the desktop's points. */
-export const WIN = { x: 150, y: 64, w: 600, h: 380 };
+/** The window at rest, in the desktop's points (wide enough for the Files table's name column). */
+export const WIN = { x: 90, y: 64, w: 720, h: 390 };
 export const TILE = 48, DOCK_GAP = 6, DOCK_PAD = 6, TILES = 4;
 export const DOCK_W = TILES * TILE + (TILES - 1) * DOCK_GAP + 2 * DOCK_PAD;
 export const DOCK = { x: (DESK_W - DOCK_W) / 2, y: DESK_H - 8 - (TILE + 2 * DOCK_PAD) };

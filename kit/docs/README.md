@@ -58,6 +58,7 @@ reference; the parts dated in their text are records.
 | Document | Open question |
 | --- | --- |
 | [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
+| [proposals/window-animations.md](proposals/window-animations.md) | Which opening and closing animation windows get (T146): the reference (the phone's app launch), other desktops' numbers, the readings tried on the canvas page, the 3D style properties and what they cost. |
 
 ## The design language
 

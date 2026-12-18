@@ -193,9 +193,10 @@ Three geometric readings **(I)**:
 1. **A tilt about the top edge, with perspective, that settles more slowly than the window's
    growth.** The window grows out of the icon about its top edge, which the travel brings home on
    the quicker spring; the bottom edge, tipped away (narrower and higher), follows on the slower
-   one. A tilt of a few degrees holds the bottom edge back by only a few points (at 6° on a
-   380 pt window, about 14 pt at most, and under a point by the time the top edge is home in our
-   desktop); it reads more as depth than as lag.
+   one. A tilt of a few degrees holds the bottom edge back by only a few points: on the page's
+   390 pt window, at 6°, the bottom edge is drawn at most 4.6 pt higher and 7.6 pt narrower than
+   without the tilt (from 0.15 to 0.3 of the opening), and half a point when the top edge gets
+   home (12° doubles that). It reads more as depth than as lag.
 2. **A stretch: the top edge on the quicker spring, the bottom edge on the slower one**, with no
    perspective: the window's height is whatever lies between them, a vertical scale about the
    top edge worked out each frame. The bottom edge's lag can be as large as the springs make it.
@@ -207,11 +208,18 @@ Readings 1 and 2 are both on the page at the same timings ("Top first (tilt)" an
 (stretch)"), for the owner to say which is the one they saw. KDE's Glide is reading 1 without the
 growth from an icon: the top edge does not move at all.
 
-One difference from the phone: there the app fills the screen and the icon lies inside it, so the
-bottom edge moves down to its place while the top edge moves up. On our desktop the dock is below
-the window, so both edges rise; the top edge has further to go (about 440 pt against 90 pt) and
-still gets home first, and in the stretch reading the window is drawn slightly taller than at
-rest while the bottom edge catches up.
+One difference from the phone matters more than the choice between the two. There the app fills
+the screen and the icon lies inside it, so the top edge moves up to its place while the bottom
+edge moves down to its: both have a long way to go, and the top edge visibly gets there first. On
+our desktop the dock is below the window, so both edges rise, and the bottom edge starts close to
+its place: on the page, the top edge rises 445 pt and the bottom edge 80 pt. In points, the
+bottom edge is nearer its place for the whole opening, whichever reading; what makes the top edge
+lead is the share of the way gone. At 0.3 of the opening, the top edge has 23% of its way left;
+the bottom edge 18% with the 6° tilt, and 40% with the stretch (at 0.5: 9% for the top edge, 2%
+and 13%). So on a desktop with the dock below, only the stretch reading shows "the top arrives
+first" in a way one can see, and then mostly as the window being drawn a little taller than at
+rest while the bottom edge catches up. Growing out of an icon placed elsewhere (a launcher in the
+middle of the screen, a dock on a side) would change this; we have not tried it. **(I)**
 
 ## 5. The page
 
