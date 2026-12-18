@@ -170,6 +170,51 @@ impl<'de> Deserialize<'de> for Edge {
     }
 }
 
+/// The point an element's transforms turn and scale about, as fractions of its own size: CSS's
+/// `transform-origin`. JSON: one or two keywords (`"top"`, `"bottom"`, `"center"`, `"start"`,
+/// `"end"`, `"left"`, `"right"`), percentages (`"50% 0%"`), or a mix (`"center top"`, `"top 25%"`),
+/// as CSS reads them (one keyword names the other axis's centre; with two plain values the first
+/// is across). `start` and `end` are the left and right edges until right-to-left layout is
+/// mapped (Q86). A value that cannot be read is the centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformOrigin(pub [f32; 2]);
+
+impl TransformOrigin {
+    pub const CENTER: TransformOrigin = TransformOrigin([0.5, 0.5]);
+
+    pub fn parse(s: &str) -> Option<TransformOrigin> {
+        // Each word: an axis it must be on (if a keyword names one) and a fraction.
+        let word = |w: &str| -> Option<(Option<bool>, f32)> {
+            Some(match w {
+                "left" | "start" => (Some(true), 0.0),
+                "right" | "end" => (Some(true), 1.0),
+                "top" => (Some(false), 0.0),
+                "bottom" => (Some(false), 1.0),
+                "center" => (None, 0.5),
+                _ => (None, w.strip_suffix('%')?.parse::<f32>().ok().filter(|v| v.is_finite())? / 100.0),
+            })
+        };
+        let words: Vec<_> = s.split_whitespace().map(word).collect::<Option<_>>()?;
+        match words.as_slice() {
+            [(axis, v)] => Some(match axis {
+                Some(false) => TransformOrigin([0.5, *v]),
+                _ => TransformOrigin([*v, 0.5]),
+            }),
+            // Two words: a vertical keyword first is read the other way round ("top 25%").
+            [(Some(false), a), (b_axis, b)] if *b_axis != Some(false) => Some(TransformOrigin([*b, *a])),
+            [(a_axis, a), (b_axis, b)] if *a_axis != Some(false) && *b_axis != Some(true) => Some(TransformOrigin([*a, *b])),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for TransformOrigin {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = serde_json::Value::deserialize(d)?;
+        Ok(v.as_str().and_then(TransformOrigin::parse).unwrap_or(TransformOrigin::CENTER))
+    }
+}
+
 /// Where an out-of-flow element is placed in its parent: each edge pinned (`Some`) or free.
 /// Pinning two opposite edges stretches the element between them. JSON: `[left, top]` or
 /// `[left, top, right, bottom]`, with `null` for a free edge; `false` puts the element back
@@ -462,7 +507,29 @@ pub struct Style {
     pub bsat: Option<f32>,
     /// Rotation in degrees.
     pub rot: Option<f32>,
+    /// Turn about the horizontal axis through `transformOrigin`, in degrees, drawn with
+    /// perspective, as CSS's `rotateX()`: a positive angle tips the top edge away from the viewer.
+    #[serde(rename = "rotateX")]
+    pub rotate_x: Option<f32>,
+    /// Turn about the vertical axis through `transformOrigin`, in degrees, drawn with
+    /// perspective, as CSS's `rotateY()`: a positive angle tips the end (right) edge away.
+    #[serde(rename = "rotateY")]
+    pub rotate_y: Option<f32>,
+    /// The perspective distance for `rotateX` and `rotateY`, in points (CSS's `perspective()`,
+    /// with the vanishing point on the origin; default 1000): smaller foreshortens more.
+    pub perspective: Option<f32>,
+    /// The point `scale`, `rot`, `rotateX` and `rotateY` turn about (CSS's `transform-origin`;
+    /// [`TransformOrigin`]). Default: the centre.
+    #[serde(rename = "transformOrigin")]
+    pub transform_origin: Option<TransformOrigin>,
     pub scale: Option<f32>,
+    /// A scale along one axis about `transformOrigin`, as CSS's `scaleX()` and `scaleY()`;
+    /// multiplies with `scale`. The subtree is drawn into a layer of its own and stretched (text
+    /// included), and lands at once: it does not move on the element's spring.
+    #[serde(rename = "scaleX")]
+    pub scale_x: Option<f32>,
+    #[serde(rename = "scaleY")]
+    pub scale_y: Option<f32>,
     /// Offset `[x, y]` in points, after layout.
     pub off: Option<[f32; 2]>,
     /// Clip children to the element's rounded rectangle.
@@ -581,7 +648,7 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur bsat rot scale off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
+            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y size weight lh lhr tracking color italic mono liga tabular align truncate
             wrap_text lines select caret ph sel motion presence enter exit loop_ group);
         merge_boxes!(self, o; hover press group_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
