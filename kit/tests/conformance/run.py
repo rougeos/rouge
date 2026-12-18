@@ -337,7 +337,7 @@ def t_canvas():
            "s": round(time.time() - t, 1), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
     broken = tempfile.mkdtemp(prefix="canvas-broken-")
     try:
-        shutil.copy(os.path.join(kit, "packages", "canvas", "test", "broken.canvas.txt"), os.path.join(broken, "broken.canvas.tsx"))
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "broken.canvas.txt"), os.path.join(broken, "broken.canvas.tsx"))
         bout = os.path.join(broken, "out")
         p = subprocess.run([NODE, cli, "snapshot", broken, "--out", bout], cwd=kit, capture_output=True, text=True, timeout=120)
         idx = json.load(open(os.path.join(bout, "index.json"))) if os.path.exists(os.path.join(bout, "index.json")) else {}

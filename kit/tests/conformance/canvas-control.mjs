@@ -35,7 +35,7 @@ const kit = (...args) => spawnSync(process.execPath, [CLI, ...args, "--folder", 
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-copyFileSync(join(KIT, "packages", "canvas", "test", "control.canvas.txt"), PROBE);
+copyFileSync(join(KIT, "tests", "conformance", "fixtures", "control.canvas.txt"), PROBE);
 const folders = [join(KIT, "apps", "canvas"), SCRATCH];
 
 let t0 = Date.now();
