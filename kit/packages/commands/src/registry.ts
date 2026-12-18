@@ -17,9 +17,10 @@
 // - A handler that is there but disabled still claims its command: a role does not stand in.
 import type { KeyPress } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
-import { itemAt, ROLE_COMMANDS, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
+import { itemAt, ROLE_COMMANDS, valueOf, type MenuBarMenu, type MenuItem, type ResolvedMenuItem } from "./menu.ts";
 import type { Keymap } from "./shortcuts.ts";
-import { currentPlatform, matches, notation, type Platform } from "./stroke.ts";
+import { currentPlatform, strokeText, type Platform } from "./notation.ts";
+import { matches } from "./stroke.ts";
 
 //
 // Types.
@@ -378,14 +379,14 @@ export class CommandRegistry {
 
   /** A menu's items as drawn now: from a control's scope (a context menu, a menu button), or
    *  from outside (the menu bar). */
-  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode, path = ""): ResolvedMenuItem[] {
-    return items.map((it, i): ResolvedMenuItem => {
-      const value = path ? `${path}.${i}` : String(i);
+  resolveMenu(items: readonly MenuItem[], from?: CommandScopeNode): ResolvedMenuItem[] {
+    return items.map((it): ResolvedMenuItem => {
+      const value = valueOf(it);
       if (it.kind === "separator") {
         return it;
       }
       if (it.kind === "submenu") {
-        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from, value) };
+        return { kind: "submenu", value, title: it.title, items: this.resolveMenu(it.items, from) };
       }
       const c = it.kind === "role" ? ROLE_COMMANDS[it.role] : it.command;
       const st = this.stateOf(c, from);
@@ -423,7 +424,7 @@ export class CommandRegistry {
       return {
         id: c.id,
         title: titleOf(c),
-        shortcuts: this.keymap.strokes(c.id, this.platform).map(notation),
+        shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
         isChecked: st.isChecked,
@@ -446,7 +447,7 @@ export interface CommandsDocument {
   readonly commands: readonly {
     readonly id: string;
     readonly title: string;
-    /** In the components' notation ("Mod+Shift+N"), the one shown first. */
+    /** In the components' notation ("Shift+Mod+N"), the one shown first. */
     readonly shortcuts: readonly string[];
     readonly isEnabled: boolean;
     readonly isClaimed: boolean;
@@ -459,5 +460,5 @@ export interface CommandsDocument {
 }
 
 function describeKey(e: KeyPress): string {
-  return [e.cmd ? "Primary" : "", e.ctrl && !e.cmd ? "Ctrl" : "", e.alt ? "Alt" : "", e.shift ? "Shift" : "", e.key].filter(Boolean).join("+");
+  return [e.cmd ? "Mod" : "", e.ctrl && !e.cmd ? "Ctrl" : "", e.alt ? "Alt" : "", e.shift ? "Shift" : "", e.key].filter(Boolean).join("+");
 }

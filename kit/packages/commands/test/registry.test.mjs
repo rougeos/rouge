@@ -15,11 +15,11 @@ const Unlisted = command("file.unlisted", { title: "Unlisted" });
 
 const KEYMAP = defineShortcuts([...STANDARD_COMMANDS, NewFile, Back, OpenTab, Rename], {
   ...STANDARD_SHORTCUTS,
-  "file.new": "Primary+N",
-  "go.back": "Primary+[",
+  "file.new": "Mod+N",
+  "go.back": "Mod+[",
   "view.open-tab": "none",
   // The same stroke as file.new: only one of them may be able to run where the key is pressed.
-  "file.rename": { default: "Primary+N", mac: "Enter" },
+  "file.rename": { default: "Mod+N", mac: "Enter" },
 });
 
 /** A registry with its errors collected instead of written out. */
@@ -197,7 +197,7 @@ test("menus: items resolved from the registry; a role stands in only where nothi
     role("copy"),
   ];
   let m = r.resolveMenu(tree);
-  assert.deepEqual(m[0], { kind: "command", value: "0", id: "file.new", title: "New", shortcut: "Mod+N", isEnabled: false, isChecked: undefined, isRole: false });
+  assert.deepEqual(m[0], { kind: "command", value: "file.new", id: "file.new", title: "New", shortcut: "Mod+N", isEnabled: false, isChecked: undefined, isRole: false });
   assert.equal(m[1].items[1].title, "Second Tab");
   assert.equal(m[1].items[1].shortcut, undefined, "an item with its own input does not show the command's stroke");
   assert.deepEqual([m[3].isRole, m[3].isEnabled, m[3].title, m[3].shortcut], [true, false, "Copy", "Mod+C"]);
@@ -207,9 +207,10 @@ test("menus: items resolved from the registry; a role stands in only where nothi
   assert.deepEqual([m[3].isRole, m[3].isEnabled, m[3].isChecked], [false, false, true]);
   reg.update(() => ran.push("copy"), on);
   r.register(r.root, OpenTab, (i) => ran.push(i), on);
-  assert.equal(r.invokeMenuItem(tree, "3"), true);
-  assert.equal(r.invokeMenuItem(tree, "1.1"), true);
-  assert.equal(r.invokeMenuItem(tree, "2"), false, "a separator");
+  assert.deepEqual([m[1].value, m[1].items[1].value, m[3].value], ["menu:go", "view.open-tab:second-tab", "edit.copy"]);
+  assert.equal(r.invokeMenuItem(tree, "edit.copy"), true);
+  assert.equal(r.invokeMenuItem(tree, "view.open-tab:second-tab"), true);
+  assert.equal(r.invokeMenuItem(tree, "menu:go"), false, "a submenu runs nothing");
   assert.deepEqual(ran, ["copy", { tab: 2 }]);
 });
 

@@ -3,7 +3,8 @@
 // named: a stroke, a list of strokes, a default with a macOS variant, or "none" on purpose. A
 // second table lists alternates (another stroke for the same command).
 import type { Command, IdsOf } from "./command.ts";
-import { notation, parseStroke, type Platform, type Stroke, type StrokeSpec } from "./stroke.ts";
+import { strokeText, type Platform, type Stroke } from "./notation.ts";
+import { strokeOf, type StrokeSpec } from "./stroke.ts";
 
 //
 // Types.
@@ -26,7 +27,7 @@ export interface Keymap {
   readonly commands: ReadonlyMap<string, Command>;
   /** The command's strokes on the platform, the one to show first, its alternates after. */
   readonly strokes: (id: string, platform: Platform) => readonly Stroke[];
-  /** The stroke to show for the command, in the components' notation ("Mod+Shift+N"). */
+  /** The stroke to show for the command, in the components' notation ("Shift+Mod+N"). */
   readonly shortcut: (id: string, platform: Platform) => string | undefined;
 }
 
@@ -48,7 +49,7 @@ function strokesOf(e: ShortcutEntry | undefined, platform: Platform, id: string)
   const list: readonly StrokeSpec[] = Array.isArray(s) ? s : [s as StrokeSpec];
   return list.map((x) => {
     try {
-      return parseStroke(x);
+      return strokeOf(x);
     } catch (err) {
       throw new Error(`${(err as Error).message} (the shortcut of ${id})`);
     }
@@ -91,7 +92,7 @@ export function defineShortcuts<const L extends readonly Command<string, any>[]>
     strokes,
     shortcut: (id, platform) => {
       const first = strokes(id, platform)[0];
-      return first ? notation(first) : undefined;
+      return first ? strokeText(first) : undefined;
     },
   };
 }

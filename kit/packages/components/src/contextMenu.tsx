@@ -16,6 +16,8 @@ export interface ContextMenuProps {
   readonly defaultAt?: [number, number];
   /** Previews only: with this item's submenu showing. */
   readonly defaultSubmenu?: string;
+  /** The area grows to fill its column, as a list's pane does (a context menu over a table). */
+  readonly shouldFill?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
   readonly onAction: (value: string) => void;
@@ -28,6 +30,13 @@ export interface ContextMenuProps {
 const Area = tiwi.view`
   flex
   flex-col
+
+  ${{
+    fill: `
+      grow
+      min-h-0
+    `,
+  }}
 `;
 
 //
@@ -36,11 +45,11 @@ const Area = tiwi.view`
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
-  const { label, entries, defaultAt, defaultSubmenu, testID, children, onAction } = props;
+  const { label, entries, defaultAt, defaultSubmenu, shouldFill, testID, children, onAction } = props;
   const [at, setAt] = useState<[number, number] | undefined>(defaultAt);
   const key = useAnchorKey(testID && `${testID}-menu`);
   return (
-    <Area onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
+    <Area $fill={shouldFill} onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
       {children}
       {at ? (
         <MenuList

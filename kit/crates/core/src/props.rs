@@ -303,7 +303,10 @@ pub struct Props {
     // Keyboard
     /// Keys this element handles while it or a descendant has focus: names as in the `key` event
     /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
-    /// nothing else.
+    /// nothing else. A name claims the key without the shortcut modifier (Command on macOS,
+    /// Control elsewhere), Shift or Alt held or not; with it, the key is claimed only when named
+    /// so (`Mod+a`), and on macOS Control is `Ctrl+`. Every other chord goes on to the window, as
+    /// a focused text field passes them on ([`claims_key`]).
     pub keys: Option<Vec<String>>,
     /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
     pub focus_group: bool,
@@ -390,4 +393,20 @@ impl Props {
     pub fn uses_window(&self) -> bool {
         self.tw.as_ref().is_some_and(|s| s.uses_window()) || self.style.as_ref().is_some_and(|s| s.uses_window())
     }
+}
+
+/// Whether an element's `keys` claim a key event: `key` as the `key` event names it, `cmd` the
+/// shortcut modifier (Command on macOS, Control elsewhere), `ctrl` the Control key, `typed`
+/// whether it is a printable character typed without either (`*` claims those). A focused list
+/// claims its arrows and keeps Shift and Alt with them; Command-Up, which it does not name, goes
+/// on to the window's commands (kit/docs/commands.md, "Keys and focus").
+pub fn claims_key(keys: &[String], key: &str, cmd: bool, ctrl: bool, typed: bool) -> bool {
+    let name = if cmd {
+        format!("Mod+{key}")
+    } else if ctrl {
+        format!("Ctrl+{key}")
+    } else {
+        key.to_string()
+    };
+    keys.iter().any(|x| *x == name || (x == "*" && typed && !cmd && !ctrl))
 }

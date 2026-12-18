@@ -245,6 +245,32 @@ def files_checks(a):
     click(a, "files-path-1")
     check("files.path-bar-single-press", title()[0] == "sam", title())
 
+    # Commands (T094): ask the inspect interface what a shortcut does here, without sending
+    # keys, then press it. Shift+Mod+N is New Folder, which can run.
+    doc = a.inspect.call("commands") or {}
+    cmds = doc.get("commands") or []
+    by_key = [c for c in cmds if "Shift+Mod+N" in (c.get("shortcuts") or [])]
+    head, sub = title()
+    key("ctrl+shift+n")
+    head2, sub2 = title()
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+          and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
+          and any(x.startswith("untitled folder") for x in rows()),
+          {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
+    # A focused list claims only the chords it names: Mod+Up with the sidebar focused reaches the
+    # window's Enclosing Folder (it used to be taken by the sidebar as a plain Up).
+    click(a, "files-sidebar-pictures")
+    in_sidebar = any((i or "").startswith("files-sidebar") for i in focused(a))
+    chord("ctrl", "Up")
+    head, sub = title()
+    check("files.commands-mod-up-in-sidebar", in_sidebar and head == "sam" and any((i or "").startswith("files-sidebar") for i in focused(a)),
+          {"sidebar focused first": in_sidebar, "title": [head, sub], "focused": focused(a)})
+    # A field keeps its own keys and passes chords on: Mod+[ while typing in the search field goes Back.
+    click(a, "files-search")
+    chord("ctrl", "bracketleft")
+    check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
+          {"title": title(), "focused": focused(a)})
+
 
 def messages_checks(a):
     """The Messages prototype (messages/messages.tsx)."""
@@ -910,7 +936,7 @@ def desktop_checks(a):
     settle()
     opened = exists(f"{D}-bar-files-go-menu")
     open_states = node(a, f"{D}-bar-files-go").get("states") or []
-    click(a, f"{D}-bar-files-go-menu-place:downloads")
+    click(a, f"{D}-bar-files-go-menu-go.place:downloads")
     settle()
     check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
           [opened, open_states, head("files")])
@@ -918,8 +944,8 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.new-folder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
@@ -997,7 +1023,7 @@ def desktop_checks(a):
     click(a, f"{D}-window-files-go")
     settle()
     opened = exists(f"{D}-window-files-go-menu")
-    click(a, f"{D}-window-files-go-menu-place:pictures")
+    click(a, f"{D}-window-files-go-menu-go.place:pictures")
     settle()
     check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
     # Nothing changes on hover in the taskbar or the window's menu row.

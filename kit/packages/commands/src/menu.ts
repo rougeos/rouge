@@ -28,7 +28,7 @@ export interface MenuBarMenu {
 export type ResolvedMenuItem =
   | {
     readonly kind: "command";
-    /** Where it is in its tree ("2.0"): what a drawn menu hands back when it is chosen. */
+    /** Names it in a drawn menu (`valueOf`): what the menu hands back when it is chosen. */
     readonly value: string;
     readonly id: string;
     readonly title: string;
@@ -67,16 +67,33 @@ export function role(r: MenuRole): MenuItem {
   return { kind: "role", role: r };
 }
 
-/** The item at a resolved item's `value`, or undefined. */
-export function itemAt(items: readonly MenuItem[], value: string): MenuItem | undefined {
-  let list: readonly MenuItem[] = items;
-  let found: MenuItem | undefined;
-  for (const part of value.split(".")) {
-    found = list[Number(part)];
-    if (!found) {
-      return undefined;
-    }
-    list = found.kind === "submenu" ? found.items : [];
+/** An item's value in a drawn menu: its command's id, with its own title after a colon when it
+ *  has one (`go.place:documents`); a submenu's, its title. Readable, so a check can name a row. */
+export function valueOf(it: MenuItem): string {
+  if (it.kind === "submenu") {
+    return `menu:${slug(it.title)}`;
   }
-  return found;
+  if (it.kind === "role") {
+    return ROLE_COMMANDS[it.role].id;
+  }
+  if (it.kind === "command") {
+    return it.title ? `${it.command.id}:${slug(it.title)}` : it.command.id;
+  }
+  return "";
+}
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** The item with this value in a tree (items that share one run the same command alike). */
+export function itemAt(items: readonly MenuItem[], value: string): MenuItem | undefined {
+  for (const it of items) {
+    if (it.kind !== "separator" && valueOf(it) === value) {
+      return it;
+    }
+    const inner = it.kind === "submenu" ? itemAt(it.items, value) : undefined;
+    if (inner) {
+      return inner;
+    }
+  }
+  return undefined;
 }

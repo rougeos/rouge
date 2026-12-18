@@ -1,13 +1,11 @@
 // The hooks a part of the interface uses (docs/commands.md, "In TSX"): a handler for a command in
-// the current scope, a command as a control reads it, the window's registry, and the keys a
-// focused element claims passed on to the commands.
+// the current scope, a command as a control reads it, and the window's registry.
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { KeyPress } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import type { MenuBarMenu } from "./menu.ts";
 import { CommandRegistry, type CommandScopeNode } from "./registry.ts";
 import type { Keymap } from "./shortcuts.ts";
-import type { Platform } from "./stroke.ts";
+import type { Platform } from "./notation.ts";
 
 //
 // Types.
@@ -23,7 +21,7 @@ export interface CommandPlace {
 export interface CommandControl<I> {
   readonly id: string;
   readonly title: string;
-  /** The stroke shown for it on this platform, in the components' notation ("Mod+Shift+N"). */
+  /** The stroke shown for it on this platform, in the components' notation ("Shift+Mod+N"). */
   readonly shortcut: string | undefined;
   readonly isEnabled: boolean;
   readonly isChecked: boolean | undefined;
@@ -99,14 +97,4 @@ export function useCommand<C extends Command>(c: C): CommandControl<InputOf<C>> 
     isChecked: st.isChecked,
     invoke: (input) => registry.invoke(c, input, scope),
   };
-}
-
-/**
- * For an element that claims keys while it has the focus (a list claims the arrows with every
- * modifier): offers a key it does not use to the window's commands, and says whether one ran.
- * Give it as the element's key handler, before its own (`onKeyDown` of Table returns it).
- */
-export function useCommandKeys(): (e: KeyPress) => boolean {
-  const { registry } = useCommandPlace();
-  return (e) => registry.key(e);
 }
