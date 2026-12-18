@@ -1,11 +1,11 @@
 ---
 id: T175
 title: macOS: windows without a title bar, the system's lights where kit puts its own
-status: queued
+status: in-progress
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:00Z
+updated: 2026-12-18T09:01Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 ## Log
 
 - 2026-12-18T09:00Z assigned: apps agent
+- 2026-12-18T09:01Z started
