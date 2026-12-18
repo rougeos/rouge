@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T05:46Z
+updated: 2026-12-18T05:51Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ Three things left by the build-run work (T084) so that a run stays at about 40 m
 
 - 2026-12-18T05:46Z started
 - 2026-12-18T05:46Z Handed to an agent by the coordinator (brief names the task; own worktree and branch, never main)
+- 2026-12-18T05:51Z Measured from main runs 50221684577 and 50229568344: without an fdsdk-all entry for the pin the x86_64 build pulled 387 freedesktop-sdk artifacts in about 5.1 min (04:39:52 to 04:45:00); with it, 0 (x86_64) and 1 (aarch64, 0 s). The gap costs about 0.8 s per artifact a change starts to use; a save costs export 91-153 s plus upload 60-73 s.
+- 2026-12-18T05:51Z Run 50210484107's crate failure is not a network error: cargo2's download_file returns (None, None, None) on a 304 Not Modified; test/anvil.bst and test/gfx-client.bst fetch the same crates side by side into one mirror, anvil stored slab's ETag just before gfx-client asked, gfx-client sent If-None-Match, got 304, and sha256sum(None) raised a TypeError (BUG, not a SourceError), which network-retries: 4 does not retry. A second attempt finds the crate mirrored and skips it.
