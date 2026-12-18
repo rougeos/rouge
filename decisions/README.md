@@ -227,6 +227,7 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D85](D085-no-app-runs-in-the-background-unseen.md) | No app runs in the background without the user being shown | decided | 2026-12-17 |
 | [D86](D086-the-desktop-always-takes-priority.md) | The desktop always takes priority; no single app can crash it or take it over | decided | 2026-12-17 |
 | [D87](D087-camera-and-microphone-use-is-always-shown.md) | The camera and the microphone never run unseen: the desktop shows when an app uses them | decided | 2026-12-17 |
+| [D88](D088-in-use-messages-name-the-responsible-app.md) | A message that something is in use names the app that holds it | decided | 2026-12-17 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
