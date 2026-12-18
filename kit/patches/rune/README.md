@@ -622,3 +622,28 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   line's caret bottom.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 - **In the pin since** 2026-12-18: on the fork it is `30d8d9a9`, on `950b7f0a`.
+
+### Backdrop blur: read the window through layers that only fade or move (GPU)
+
+- **What**: a backdrop blur inside layers drawn into targets of their own only because they fade
+  or move (opacity below 1, a fade, a rotation, a 3D turn, a scale along one axis) reads the
+  window behind them, through their transforms, at every frame, instead of the empty layer. The
+  entry point that owns the frame's pass decides it per call, from the split's own planning;
+  where it can't, the layers are drawn as before and the blur reads its layer alone. New
+  `rune-render/src/layers/see_through.rs` (about 800 lines) and wiring in `layers/encode.rs`,
+  `layers/rest.rs`, `backdrop_blur/draw.rs`, `damaged/draw_armed.rs`, `draw/frame.rs`,
+  `scaled.rs`, `pass/split.rs`, `residency/layer_pools.rs` and `warm.rs`; a doc change on
+  `El::backdrop_blur` and a changelog entry. The commit's message holds the design, the limits
+  and the measurements.
+- **Why**: the owner saw the window's chrome lose its blur while a window opened or closed with
+  a fade and a turn (T182).
+- **Limits**: the software painter is unchanged (a blur in a fading layer reads that layer
+  alone there, and it draws no turn); layers that filter or blend, isolate or hold a blur atlas
+  stay Backdrop Roots; a frame with such a blur on screen is drawn whole; exact over an opaque
+  window; a float window is clamped to 0..1 in what the blur reads; off on Apple's native Metal
+  backend without the runtime WGSL compiler (our build has it).
+- **Tests**: none in the renderer. In the framework: the `blurred-*` checks of
+  `apps/prototypes/test/window-motion.mjs` (held part way through the opening and closing,
+  light and dark), which pass on the GPU in the macOS VM and are gaps on the software painter.
+- **Upstream**: changes what a blur inside such a layer reads; ours only.
+- **In the pin since** 2026-12-18: on the fork it is `752c5e70`, on `30d8d9a9`.
