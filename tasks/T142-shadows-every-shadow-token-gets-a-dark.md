@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:10Z
+updated: 2026-12-18T05:13Z
 parent: T127
 ---
 
@@ -23,3 +23,4 @@ The owner, 2026-12-18: "For the request I had to strengthen the window shadow in
 ## Log
 
 - 2026-12-18T05:10Z started
+- 2026-12-18T05:13Z Measured in the macOS test VM (macOS 27.0.1, 1x; build/t142/shadows.swift and menu.swift, numbers only). Window, shadow alpha by distance below the bottom edge: light key 0.42@1px, 0.31@2, 0.28@8, 0.22@16, 0.10@32, 0.03@48, 0@64; dark key 0.98@1px (a near-opaque 1 px outline), 0.56@2, 0.49@8, 0.39@16, 0.18@32, 0.05@48: the same extent, about 1.8 times as opaque. Not key: light 0.16@2, 0.11@8, 0.03@16; dark outline 0.90, then 0.34@2, 0.22@8, 0.06@16. Dark windows have a 1 px light rim inside the edge (edge pixel 70,69,72 against 43,42,45 inside; top 78 against 52). Native menu over a #929292 ground, darkening in levels below: light 19@1pt, 11@6, 4@12, 0@24; dark: a near-black 1 px outline (127 levels), then 23@1, 14@6, 5@12; light rim inside in dark (bottom edge 177 against 140).
