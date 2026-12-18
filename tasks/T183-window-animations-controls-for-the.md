@@ -5,7 +5,7 @@ status: in-progress
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:30Z
+updated: 2026-12-18T09:36Z
 parent: T146
 ---
 
@@ -26,3 +26,4 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T09:24Z started
 - 2026-12-18T09:26Z Branch kit/t183 from origin/main. Read the page, motion.ts and window-motion.mjs. Starting a baseline on the remote machine at main: every kind's plans and held poses as JSON, and the held frames of every animation (window-motion.mjs --pictures), hashed, to compare after the change.
 - 2026-12-18T09:30Z Baseline at main (remote run 20261218-092659-8627): the plans and held poses of every kind, origin, reduced motion and slow motion hashed (one JSON); 144 held frames of window-motion.mjs --pictures hashed. Kept under build/t183/ to compare after the change.
+- 2026-12-18T09:36Z Built: motion.ts gains Fade (start or end value, delay, duration, curve, custom points), plan() applies it (the renderer's spring when spring with no delay, else a stepped fade the page drives like the stretch), describe() for the settings line; opacityControls.tsx (both sides' panels with a plot); knobs openFade and closeFade. First remote checks: typecheck and unit tests pass; the held poses of every kind hash the same as main's. One fix: basis-0 is not supported by the style compiler (the page failed to load); now w-0 with grow.

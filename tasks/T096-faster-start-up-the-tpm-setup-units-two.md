@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T09:14Z
+updated: 2026-12-18T09:32Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ From the first weekly performance review (T092). Start-up after the kernel takes
 
 - 2026-12-18T09:10Z started
 - 2026-12-18T09:14Z Branch base/startup (worktree build/worktrees/startup). Read systemd 261.5 source: /boot is the ESP as a gpt-auto automount; systemd-boot-update, systemd-boot-random-seed and systemd-tpm2-setup (its NvPCR anchor secret is copied to the ESP) all finish right after the ESP is mounted, in S1's serial log of base run 50254138052. S1 now records the units' timestamps, the ESP mount's journal, and a re-run of each step on the running system; dispatched integrity run 50264150468 (B0,S1) against main's images of base 50254138052.
+- 2026-12-18T09:32Z Measured (integrity run 50264150468, S1 against main's images): the 1 s is not the units' work. bootctl's automount request for /boot comes at 6.580 s, the ESP's fsck ends at 6.645 s, but PID 1 starts mounting the ESP only at 7.510 s; all three units (boot-update, boot-random-seed, and tpm2-setup, which copies its NvPCR anchor credential to /boot/loader/credentials) finish within 50 ms of the mount (7.53 to 7.57 s). Run by hand on the running system: each bootctl call takes 22 to 28 ms with the ESP unmounted (5 ms mounted), and systemd-tpm2-setup 589 ms (its anchor sealing; SRK already present). Second run 50267047943 records the device units and the whole journal between the request and the mount, to find what the mount job waits for. Switch from the initramfs: 'Switching root' 3.959 s to the new manager's first job 5.499 s.
