@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T14:11Z
+updated: 2026-12-18T16:56Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T13:27Z Stage 4d run 50301650166 (kit/t123-4d at dc1f06c5) passed: arm64 and x86_64 (added because the lock changed), 13 jobs green. Merges current main cleanly. Ready for the coordinator to read and land.
 - 2026-12-18T13:34Z Stage 4d landed on main as 98a93731 (run 50301650166 read: 13 jobs green on both architectures; merged tree type-checked; the new package imports). The Mac's workspace was installed again by the canvas's build script and the canvas reopened healthy.
 - 2026-12-18T14:11Z Stage 4d is proven on main's run 50305523008 (on d80f423c, which holds it): all 12 jobs green.
+- 2026-12-18T16:56Z Coordinator: the agent had stalled for about three hours after stage 4d (no log line, no file changed in its folder, a message to it not picked up), found when the task's log was read at 16:41Z. Stopped and restarted at 16:58Z with: list the remaining stages and what each collides with, then start the first free one. Cause not known beyond a wait that did not return; from now on the coordinator reads each running agent's task log at every watch re-arm (every 30 minutes) and asks after 45 minutes of silence.
