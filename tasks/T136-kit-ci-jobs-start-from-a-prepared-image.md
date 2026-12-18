@@ -5,7 +5,7 @@ status: in-progress
 owner: ci agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:18Z
+updated: 2026-12-18T04:19Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ Found by reading step times on 2026-12-18: every one of a run's 16 jobs pulls a 
 - 2026-12-18T04:18Z checked: The test image is built once per version of its set-up script and pulled by every job; a branch that changes the set-up script still works without anyone doing anything (it falls back to installing, as today)
 - 2026-12-18T04:18Z checked: A stalled download in the set-up fails or retries within a bounded time, stated
 - 2026-12-18T04:18Z checked: kit/docs/ci.md and the remote machine's path (tests/tools/remote reads the set-up script at each branch's commit) still correct
+- 2026-12-18T04:19Z Landed on main (7264f61) as one commit; the workflow and the CI scripts are exactly as on the tested branch. Read by the coordinator: run 50221625545 (every job from the image, 16 of 16, the last arm64 result 12m53s after the start against a 14m47s median; PASS counts equal to main's), the workflow's diff (one job per architecture with packages: write, only when a build had to install, never for a pull request or a fork; time limits on the downloads and the container step), and the agent's measurements: the set-up step goes from 40 to 68 s at the median and 141 to 600 s at worst (2301 s in one job) to 18 to 30 s. AGENTS.md's CI pointer says so. Main's own run is read before this is marked done.
