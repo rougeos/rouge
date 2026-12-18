@@ -5,7 +5,7 @@ status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:11Z
+updated: 2026-12-18T03:51Z
 ---
 
 ## Goal
@@ -14,7 +14,7 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 
 ## Done when
 
-- [ ] Each point made, with a check or a picture that holds it
+- [x] Each point made, with a check or a picture that holds it
 - [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
 
 ## Log
@@ -25,3 +25,5 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 - 2026-12-18T02:35Z Workflow run 50208824382: behaviour (all three shards), unit and the macOS build green on both architectures; pictures failed on four canvas entries whose stage was too small for the longer notes (fixed, pushed again).
 - 2026-12-18T02:56Z Pictures job: the alignment checks measured a menu bar's other titles under an open menu's shadow and a window's controls under another window; checks.mjs now leaves out what an open popup covers or shadows (12 pt), and the desktop's open-menu entry shows the Files window alone. Pushed.
 - 2026-12-18T03:11Z The snapshot's tree has no overlays, so the shadow rule could not see the menu; checks.mjs now leaves out the collapsed popup triggers beside an expanded one (measured closed in the entries where none is open). Pushed.
+- 2026-12-18T03:51Z Workflow run 50215182481 on 3e6c3beb44: passed, all 16 jobs, both architectures. Behaviour arm64: 221 + 111 + 248 PASS, 0 FAIL, 0 KNOWN (shard 1's suite 211 s; its job's 22m37s was spent outside the tests). Pictures before (main run 50200771421) and after (this run) under build/t125/ in the main checkout. Done on my side; for the coordinator to review and land.
+- 2026-12-18T03:51Z checked: Each point made, with a check or a picture that holds it

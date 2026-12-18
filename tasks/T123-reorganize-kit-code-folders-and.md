@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:39Z
+updated: 2026-12-18T03:53Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T03:06Z Bottleneck note (13-minute arm64 build, run 50210445770): not a cold renderer compile (the artifact was found and downloaded in 54 s; Build took 1m55s); the step 'Start the Fedora 44 container' took 10m00s against 1m33s on x86_64 in the same run: a round 10 minutes looks like a timeout and retry in the container start (image pull or package install), not a slow compile.
 - 2026-12-18T03:33Z Waiting on run 50214541910 (kit/t123-4c): 14 of 16 jobs green by 03:20; conformance (arm64) and behaviour-3 (arm64) have been in 'Start the Fedora 44 container' (box.sh start) since 03:11, 22 minutes at 03:33. Same step as the 10-minute arm64 build earlier: the arm64 container start, not a test, is what is slow.
 - 2026-12-18T03:39Z Main's run 50211631209 (on 5376c41, the tree with stages 1 to 3, T119 and the share icon together) passed: the combination holds.
+- 2026-12-18T03:53Z Stage 4c run 50214541910 on kit/t123-4c (0bb64f9): 16 of 16 green. Against main's run 50213876403 on c8b9028 (the same code base): arm64 PASS/FAIL counts equal for every stage (behaviour-1: 225, as every earlier run; main's behaviour-1 not finished yet); 440 pictures byte-identical; clean-install PASS (npm ci from the edited lock, 136 entries, none failed). Mac scripts changed: apps/tasks/dev/open-mac (two lines, the path of cli.mjs); the canvas's Mac scripts are unchanged but the canvas now loads the launcher by package name, so the Mac tree needs npm ci (build-mac runs it because the lock changed). Slow jobs again: conformance (arm64) waited 23m25s and behaviour-3 (arm64) about 30 min in 'Start the Fedora 44 container'; the tests themselves took their usual time. Ready for the coordinator's Mac run and landing; nothing marked done.

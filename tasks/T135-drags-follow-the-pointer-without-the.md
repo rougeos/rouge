@@ -5,7 +5,7 @@ status: in-progress
 owner: drag agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:49Z
+updated: 2026-12-18T03:53Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T115
@@ -43,3 +43,4 @@ Dragging: may an element follow the pointer on the interface thread, one step ah
 - 2026-12-18T03:49Z checked: Pointer-to-frame delay of a drag recorded by any app and read through the inspect interface; the owner's canvas read after a drag, with the numbers
 - 2026-12-18T03:49Z Step 1 landed on main (44c1dab) on run 50213319526, read by the coordinator (16 of 16, the macOS compile included); two doc conflicts with the reorganization's doc stage resolved by keeping both sides, the code as tested. The Mac module rebuilt (65 s), the owner's canvas, the Tasks app and the reference window reopened; canvas healthy (136 entries). The new request answers on the owner's session: clock is the platform's event time and the display time is reported, no drag recorded yet. A read-only wait is running that prints the delay by stage once the owner has dragged. Step 2 on Linux so far (agent's bench, scale 1, through the app against following): plain 31.6 to 21.2 ms; with 40 ms answers 70.3 to 20.6 ms; translucent 98.4 to 50.9 ms, of which 42 is the frame's own cost. A behaviour job in the step's run spent 38 minutes in its package install (a mirror): the third such case tonight, T136.
 - 2026-12-18T03:49Z Correction by the coordinator: the first done-when item was ticked too early (the tool has no untick). The recording is built and on main; the owner's canvas has not been read after a drag yet. Treat the item as open until the numbers are in this log.
+- 2026-12-18T03:53Z Step 2 on kit/t135-3 (main with step 1 merged, 997dcd3): slider follow mode (opt-in prop, not the default): the knob follows the catcher's drag (x, within the control, centre grab, steps once the width is known), the fill's width bound to the knob's value (bind w); compare entry 'Slider: follows the pointer / today' with an Answer knob. Checks follow-slider.first-frame, knob-and-fill, release, cancel pass on the remote with 40 ms answers; first-frame fails with follow removed. kit/docs/drags.md (reference, D70 open), protocol.md (follow, bind w/h, a batch with no ops naming an input, the followed stage), README index. CI run 50220469141 started by hand (the last push was docs only).
