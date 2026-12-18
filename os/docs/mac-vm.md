@@ -1,0 +1,52 @@
+# Our OS in a VM on an Apple Silicon Mac
+
+`os/tools/mac-vm` runs the aarch64 TEST image under QEMU with Apple's hypervisor (HVF), with a screen, a software TPM and SSH. Task T209; brick 2 of [the OS plan](../../specs/os-plan.md).
+
+Needs on the Mac: Homebrew's `qemu` and `swtpm`, `gh` signed in, and an OrbStack Linux machine for the Linux-only steps (default `rouge-base`; another with `MAC_VM_ORB_MACHINE`). Those steps go through the shared lock `build/locks/heavy`.
+
+## From nothing to a picture
+
+```sh
+os/tools/ci-wait latest                 # a green base run, for its id
+os/tools/mac-vm make RUN_ID             # download image-aarch64, seal, install: about 5 min with the download
+os/tools/mac-vm start                   # about 16 s to a login, 18 s to SSH
+os/tools/mac-vm ssh rouge-test-graphics start --software
+os/tools/mac-vm ssh 'rouge-test-graphics client shm --seconds 20 &'
+os/tools/mac-vm shot screen.png
+os/tools/mac-vm stop
+```
+
+`make` downloads the artifact with one `gh run download`, seals it with throwaway TEST keys (made for this disk and deleted after sealing), installs it with `make-disk-subvol` (32 GiB, `--size` to change) and writes `disk.qcow2`. Everything is under the main checkout's gitignored `build/mac-vm/`: the disk, the firmware's variable store (`efivars.fd`), the software TPM (`tpm/`), the SSH key, the serial log. The machine area is sealed to that TPM: keep the three together; a new `make` starts all three again. `/home` is in memory in the TEST image; the machine area survives a stop and start.
+
+A second VM beside the first (for another team or another test): set `MAC_VM_DIR` to another folder under `build/` and `MAC_VM_SSH_PORT` to another port, for `make` and for every later command. Each folder has its own disk, variable store, TPM state and key.
+
+`start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. The TEST image keeps `/etc` and `/root` in memory, so `start` types the key and `systemctl start sshd` on the serial console after every boot.
+
+## The screen
+
+The device is `virtio-gpu-pci` without GL, at 1280x800, with a USB keyboard and tablet. The image's `virtio_gpu` module drives it, and Mesa draws with llvmpipe (OpenGL ES 3.2, Vulkan through lavapipe). Measured on 2026-12-18 with run 50328970116: anvil on the screen, each test client (shm, egl, vulkan, wgpu on Vulkan and on OpenGL ES) at about 72 to 75 frames a second.
+
+To see the screen yourself, in a QEMU window: `os/tools/mac-vm start --window` (QEMU's Cocoa display; SSH and `shot` work as usual). Not tried: agents open no window.
+
+## What is not there
+
+- **Secure Boot.** Homebrew's edk2 for aarch64 has no Secure Boot. The image is sealed and signed, but the firmware does not check it in this VM. Secure Boot on aarch64 is tested elsewhere, with Fedora's firmware under TCG (T195).
+- **Accelerated graphics.** Homebrew's QEMU has no `virtio-gpu-gl-pci` and no OpenGL display, so there is no virgl or Venus with it. UTM's own QEMU (UTM 5.0.9) does have `virtio-gpu-gl-pci` (virgl, drawn through ANGLE on Metal) and Venus; our image has Mesa's virgl driver (`virtio_gpu_dri.so`), so OpenGL through virgl may work in UTM. Venus would also need Mesa's Venus Vulkan driver, which the image lacks (its Vulkan drivers are lavapipe and hardware ones). Not tried.
+- **The saved variable store and another device order.** `efivars.fd` holds boot entries that name `start`'s PCI slots. A QEMU command line with the devices in another order may fall into the firmware's shell; start such a one with an empty 64 MiB store instead (as `test-graphics` does).
+- **Sound, clipboard, shared folders, resizing the screen to a window.** None.
+
+## Opening the same disk in UTM (written, not tried)
+
+Stop the VM first (`os/tools/mac-vm stop`); two programs must never use the disk at once. UTM keeps its own copy of the disk if you import it; the copy then needs its own TPM state, so the machine area on it will not open with the TPM in `build/mac-vm/tpm` (and its first start in UTM makes the area again, empty).
+
+1. Create a new virtual machine: **Virtualize**, **Other**, skip the ISO.
+2. **System**: architecture ARM64 (aarch64), machine `virt`, 4 GiB of memory, 4 cores. Untick "Use Apple Virtualization": use the QEMU backend.
+3. **QEMU**: UEFI boot on. **TPM 2.0** on (UTM's own software TPM).
+4. **Drives**: delete the empty drive; import `build/mac-vm/disk.qcow2` as a VirtIO drive.
+5. **Display**: `virtio-gpu-pci` (or `virtio-gpu-gl-pci` to try virgl, see above).
+6. **Network**: Shared network, VirtIO card. To reach SSH from the Mac, add a port forward from 2290 to guest port 22 (emulated VLAN mode), or use the guest's address.
+7. **Serial**: add a serial port to see the console, where root is logged in automatically; on it, put a key in `/root/.ssh/authorized_keys` and `systemctl start sshd`, as `mac-vm start` does.
+
+## Testing
+
+The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI under KVM. GitHub's hosted arm64 runners have no KVM (checked 2026-12-18 on `ubuntu-24.04-arm`: no `/dev/kvm`, and the kernel logs "kvm: HYP mode not available"), so on aarch64 in CI it could only run under TCG, which did not finish a boot in 35 minutes (spec 08 section 6.2). On a Mac it runs against this tool's disk: `os/tools/mac-vm test-graphics` (with the VM stopped) boots a copy-on-write copy with a copy of the TPM state, runs `integrity.py`'s G1 and G2 unchanged except for the display device (`virtio-gpu-pci` for x86_64's `virtio-vga`) and writes `results.md` and the pictures to `build/mac-vm/test-graphics/`. On 2026-12-18 (run 50328970116), both passed in 2 min 35 s; every client and kmscube drew at 72 to 75 frames a second.
