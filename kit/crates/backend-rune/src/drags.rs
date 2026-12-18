@@ -14,12 +14,15 @@
 //! - `received`, `handled`, `sent`: the app's thread received it, its handler returned, the
 //!   commit it led to was sent (the batch's `input`, from the app).
 //! - `submitted`: that commit reached the backend; `applied`: the interface thread applied it.
-//! - `encoded`: the first frame drawn after it was encoded; `presented`: that frame reached the
-//!   screen (the display's own time when the system gives one, else when the window was told).
+//! - `encoded`: the first frame drawn after it was encoded; `presented`: the display time that
+//!   frame was aimed at, where the display paces the window (macOS), else its encoding.
 //!
 //! Cost: per input, one lock and a push into a ring of [`MOVES`] entries; per drawn frame, one
-//! lock (and a push into a ring of [`FRAMES`] intervals while a gesture is held); per commit that
-//! answers an input, one request to be told when its frame is presented.
+//! lock (and a push into a ring of [`FRAMES`] intervals while a gesture is held). Nothing asks to
+//! be told when a frame reaches the screen: a request per commit to be told so (the renderer's
+//! presentation feedback) made the app fall behind a drag on Linux (T135, measured: 69 ms
+//! behind became 475 ms with the app answering 40 ms late), so the time comes from the frame's
+//! own pacing.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -148,38 +151,34 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     }
     // One interval past the gesture's end, then nothing until the next press.
     r.last_frame = if r.held { Some(at) } else { None };
-    for n in std::mem::take(&mut r.waiting_frame) {
-        if let Some(m) = find(&mut r, n) {
-            m.encoded = Some(at);
-        }
-    }
-}
-
-/// The frame that showed input `n`'s commit was presented (`at`: the display's time, if known).
-pub(crate) fn presented(n: u64, at: Option<Instant>) {
-    let (t, display_time) = match at {
+    let (presented, display_time) = match f.presents_at() {
         Some(i) => (wall(i), true),
-        None => (now_ms(), false),
+        None => (at, false),
     };
-    let mut r = RING.lock().unwrap();
-    // This input, and every earlier one of the same element not yet shown: the app merged them
-    // away, or handled them without a commit of their own; this frame is the first that shows
-    // where they led.
-    let Some(id) = find(&mut r, n).map(|m| m.id) else { return };
-    for m in r.moves.iter_mut().rev().skip_while(|m| m.n > n) {
-        if m.shown_by.is_some() {
-            break;
-        }
-        if m.id == id {
-            m.shown_by = Some(n);
-            m.presented = Some(t);
-            m.display_time = display_time;
+    for n in std::mem::take(&mut r.waiting_frame) {
+        let Some(m) = find(&mut r, n) else { continue };
+        m.encoded = Some(at);
+        // This input, and every earlier one of the same element not yet shown: the app merged
+        // them away, or handled them without a commit of their own; this frame is the first that
+        // shows where they led.
+        let id = m.id;
+        for m in r.moves.iter_mut().rev().skip_while(|m| m.n > n) {
+            if m.shown_by.is_some() {
+                break;
+            }
+            if m.id == id {
+                m.shown_by = Some(n);
+                m.presented = Some(presented);
+                m.display_time = display_time;
+            }
         }
     }
 }
 
+/// `at` on the wall clock; it may be ahead (a frame's display time).
 fn wall(at: Instant) -> f64 {
-    now_ms() - Instant::now().saturating_duration_since(at).as_secs_f64() * 1000.0
+    let now = Instant::now();
+    now_ms() - now.saturating_duration_since(at).as_secs_f64() * 1000.0 + at.saturating_duration_since(now).as_secs_f64() * 1000.0
 }
 
 fn spread(mut v: Vec<f64>) -> Value {

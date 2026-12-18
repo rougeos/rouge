@@ -282,8 +282,8 @@ platform's own time for the event where it gives one, on macOS; else when the wi
 it: `clock` says which), and after it `ui` (the interface thread handled it and sent it to the
 app), `received`, `handled`, `sent` (from the batch's `input`: the app's thread received it, its
 handler returned, the commit was sent), `submitted` (the commit reached the backend), `applied`,
-`encoded` (the first frame drawn after it) and `presented` (that frame reached the screen: the
-display's own time when the system gives one, `displayTime`). An input the app merged away
+`encoded` (the first frame drawn after it) and `presented` (the display time that frame was
+aimed at, where the display paces the window, on macOS: `displayTime`; else its encoding). An input the app merged away
 ("Merged events") or answered without a commit of its own is shown by the next one it answered
 (`shownBy`). The answer:
 
@@ -296,5 +296,6 @@ display's own time when the system gives one, `displayTime`). An input the app m
   the display's refresh rate (`hz`) where the system reports it (macOS);
 - `held`: a gesture is in progress.
 
-What it costs: per input, one lock and an entry in a ring; per drawn frame, one lock; per
-commit that answers an input, a request to be told when its frame is presented.
+What it costs: per input, one lock and an entry in a ring; per drawn frame, one lock. It does not
+ask to be told when each frame reaches the screen: that request, made per commit, made the app
+fall behind a drag on Linux (69 ms behind became 475 ms with the app answering 40 ms late).

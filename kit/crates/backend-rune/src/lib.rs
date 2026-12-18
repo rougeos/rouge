@@ -307,7 +307,6 @@ impl Backend for RuneBackend {
             rows::watch(host, seq);
             if let Some(n) = input {
                 drags::applied(n);
-                tx.after_presented(move |_h: &mut Host, o, _tx: &mut Tx| drags::presented(n, o.presented_at()));
             }
             // The app answered: a busy window is drawn as usual again.
             changed | busy::answered()
