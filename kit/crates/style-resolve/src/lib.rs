@@ -460,7 +460,9 @@ impl Resolver {
             "aspect-video" => Some(ok(vec![Set("aspect", n(16.0 / 9.0))])),
             "aspect-auto" => Some(no("aspect-ratio auto")),
             "cursor-default" => Some(ok(vec![])),
-            "outline-none" | "outline-hidden" => Some(ok(vec![])),
+            // No focus ring of the element's own (core style.rs, `ring_off`).
+            "outline-none" => Some(ok(vec![Set("ring_off", json!(true))])),
+            "outline-hidden" => Some(ok(vec![])),
             "animate-none" => Some(ok(vec![])),
             "blur" => Some(ok(vec![Set("blur", n(self.named_px("--blur-sm").unwrap_or(8.0)))])),
             "transform-none" => Some(ok(vec![])),

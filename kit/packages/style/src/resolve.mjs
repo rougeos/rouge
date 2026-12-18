@@ -742,7 +742,8 @@ export const PROPS = {
   "pointer-events": () => no("pointer-events"),
   visibility: (v) => (v.trim() === "visible" ? IGNORE : no("invisible but still laid out (use opacity-0, or render nothing)")),
   "box-sizing": () => IGNORE,
-  "outline-style": (v) => (v.trim() === "none" ? IGNORE : no("outlines (use ring-*)")),
+  // `outline-none`: no focus ring of the element's own (core style.rs, `ring_off`).
+  "outline-style": (v) => (v.trim() === "none" ? r({ ring_off: true }) : no("outlines (use ring-*)")),
   outline: () => no("outlines (use ring-*)"), "outline-offset": () => no("outlines (use ring-*)"), "outline-width": () => no("outlines (use ring-*)"), "outline-color": () => no("outlines (use ring-*)"),
   "will-change": () => no("will-change has no meaning here"), isolation: () => IGNORE, "content-visibility": () => no("content-visibility"), appearance: () => IGNORE,
   "object-fit": () => no("no image element yet"), "object-position": () => no("no image element yet"),

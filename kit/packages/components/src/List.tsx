@@ -17,7 +17,7 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
-import { ROW_INKS, rowInk, selectionFamily, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
+import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
 
@@ -97,7 +97,7 @@ interface Rec {
   badge: string;
   hasBadge: boolean;
   selected: boolean;
-  /** The cursor's row: it draws the list's focus ring. */
+  /** The cursor's row, when it draws the list's focus ring (not on a selection in the accent). */
   cur: boolean;
   sel: Sel;
   band: "even" | "odd";
@@ -107,7 +107,7 @@ interface Rec {
 
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
-const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" } }}`;
+const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset", quiet: "group outline-none" } }}`;
 const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
 const Empty = tiwi.text`text-tertiary`;
 
@@ -185,7 +185,8 @@ export function List({
       const on = s.state.selected.has(it.id);
       const sel: Sel = it.disabled ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
-      const cur = s.state.cursor === it.id;
+      // The cursor's row draws the ring, unless its selection already shows the focus.
+      const cur = s.state.cursor === it.id && !(on && selectionShowsFocus(look));
       const sig = `${sel}${band}${cur ? "c" : ""}`;
       const old = cache.current.get(it.id);
       if (old && old.item === it && old.sig === sig) { next.set(it.id, old); return old.rec; }
@@ -200,7 +201,7 @@ export function List({
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, family, alternating]);
+  }, [items, order, s.state.selected, s.state.cursor, family, look, alternating]);
 
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
@@ -219,7 +220,9 @@ export function List({
   return (
     <Rows
       ref={s.wrapRef}
-      $ring={focusRing}
+      // With a row selected in a look that shows the focus, no ring of the list's own, not even
+      // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
+      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
       className={className}
       role="listbox"
       aria-label={label}

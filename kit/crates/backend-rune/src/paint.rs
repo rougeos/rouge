@@ -389,6 +389,10 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if s.group == Some(true) {
         e = e.hover_group()
     }
+    // No ring of its own, not even the renderer's default; a member's ring for it still shows.
+    if s.ring_off == Some(true) {
+        e = e.no_focus_ring()
+    }
     // Interaction states: Rune paints them without a view run.
     if let Some(h) = &s.hover {
         if let Some(c) = &h.fill {

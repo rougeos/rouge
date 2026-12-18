@@ -36,7 +36,7 @@ import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { SCALE, type ControlSize, DEFAULT_SIZE, labelStyle } from "./scale.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
-import { ROW_INKS, rowInk, selectionFamily, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
+import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
 import { useInWindowCard } from "./Window.tsx";
@@ -134,7 +134,7 @@ interface Rec {
   key: string;
   selected: boolean;
   sel: Sel;
-  /** The cursor's row: it draws the table's focus ring. */
+  /** The cursor's row, when it draws the table's focus ring (not on a selection in the accent). */
   cur: boolean;
   band: "even" | "odd";
   /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
@@ -150,7 +150,7 @@ interface Rec {
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
 const Rows = tiwi.view`
   flex flex-col min-h-0 grow rounded-lg corner-continuous
-  ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" }, framed: "bg-surface-1 border-hairline border-line-1 overflow-hidden" }}
+  ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset", quiet: "group outline-none" }, framed: "bg-surface-1 border-hairline border-line-1 overflow-hidden" }}
 `;
 // Edge to edge: no padding of its own. The titles keep in line with the cells' text (the rows'
 // 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
@@ -277,7 +277,8 @@ export function Table<T>({
       const on = s.state.selected.has(key);
       const sel: Sel = disabled.has(key) ? "off" : !on ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
       const band = alternating && i % 2 === 1 ? "odd" : "even";
-      const cur = s.state.cursor === key;
+      // The cursor's row draws the ring, unless its selection already shows the focus.
+      const cur = s.state.cursor === key && !(on && selectionShowsFocus(look));
       const sig = `${sel}${band}${cur ? "c" : ""}`;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig) { next.set(key, old); return old.rec; }
@@ -291,7 +292,7 @@ export function Table<T>({
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, alternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, alternating, cols]);
 
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
@@ -307,7 +308,9 @@ export function Table<T>({
   return (
     <Rows
       ref={s.wrapRef}
-      $ring={focusRing}
+      // With a row selected in a look that shows the focus, no ring of the list's own, not even
+      // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
+      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : focusRing}
       $framed={framed}
       className={className}
       role="grid"

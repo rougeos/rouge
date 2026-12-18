@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
+import focusring  # noqa: E402
 import chevron  # noqa: E402
 import spacepress  # noqa: E402
 import toolbar_title  # noqa: E402
@@ -998,6 +999,8 @@ def tables():
         rings.ring_on_row(a, check, "l", "list")
     finally:
         a.stop()
+    # No ring where the selection shows the focus (the accent look), in its own window.
+    focusring.run(check)
 
 
 def press_shows_inside(a):

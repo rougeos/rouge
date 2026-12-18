@@ -34,6 +34,7 @@ export function snapped(box, scale) {
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
   [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
+  [/lists-the-focus-ring-and-the-selection (light|dark) option "Summer Photos" #fr-l-accent-photos @.*: text -?[\d.]+ pt off centre vertically/, "a list's row on the accent's rounded fill, in no other components entry: the fill's corners, white against it, fall in the measured area and are taken for the label's ink (-1 pt at scale 2); the label is on the same device rows as on the gray row above it, which passes"],
   [/^choices--/, "choice entries compare candidates; their offsets are findings for the owner, held once a candidate is chosen and the entry removed"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */

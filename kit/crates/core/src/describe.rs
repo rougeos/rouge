@@ -164,7 +164,7 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(c) = &s.color {
         put("color", color(c, dark));
     }
-    for (k, v) in [("italic", s.italic), ("mono", s.mono), ("ligatures", s.liga), ("tabular", s.tabular), ("underline", s.ul), ("truncate", s.truncate), ("wrapText", s.wrap_text), ("selectable", s.select), ("group", s.group)] {
+    for (k, v) in [("italic", s.italic), ("mono", s.mono), ("ligatures", s.liga), ("tabular", s.tabular), ("underline", s.ul), ("truncate", s.truncate), ("wrapText", s.wrap_text), ("selectable", s.select), ("group", s.group), ("ringOff", s.ring_off)] {
         if let Some(x) = v {
             put(k, json!(x));
         }
