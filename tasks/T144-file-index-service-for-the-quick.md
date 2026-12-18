@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T10:24Z
+updated: 2026-12-18T11:02Z
 ---
 
 ## Goal
@@ -48,3 +48,6 @@ Lean: 1
 - 2026-12-18T10:23Z The owner's six answers recorded as D175 (names first, contents later; hidden files not searched and known useless folders left out by rules, which is the coordinator's reading of the fourth answer; removable drives not at first; fuzzy over apps and recent files; 10 ms at worst at 1 million files), with the owner's rule for the launcher: what is on screen when Enter is pressed is what opens. Round two starts: the spec from the measured design, and the service
 - 2026-12-18T10:23Z checked: A design with measurements of the candidates on a large folder (time to first index, cost of following changes, query time), put to the owner where it is a product choice (Q168)
 - 2026-12-18T10:24Z Round two started by a delegated agent: worktree build/worktrees/file-index on branch base/file-index from origin/main (8622f1e6). Plan: spec 33, then the index crate, the user unit and query socket, the VM test, and following changes
+- 2026-12-18T10:52Z Round two: crate os/file-index written (index with compressed trigram and word-start lists, folding, rules file, walk, store, query socket with peer check, Varlink status, root helper for the btrfs tree search, follow-up of changes, speed bench). 22 unit tests pass in the build machine. Bench at 1,005,676 names (31,223 not ASCII) in the loaded build VM: p99 per kind 0.8 to 5.8 ms (fuzzy pass budgeted at 4 ms), 98 MB in memory with compressed lists against 167 MB plain, build 1.2 to 2.0 s, load 0.16 s. End to end on a loop btrfs with a test user's unit in session.slice: walk 0.1 s for 220k entries, a 100,000-change burst caught up in 0.48 s warm (19,890 folders listed again), helper refuses a caller outside the index unit
+- 2026-12-18T10:59Z Committed 99189996 on base/file-index and pushed: crate os/file-index, element rouge/file-index.bst (unit tests run in the element's build), user unit in session.slice, root helper rouge-file-changes (socket-activated, CAP_SYS_ADMIN and CAP_DAC_READ_SEARCH only, answers only the caller's own index unit), spec 33, speed check in base.yml (fails above 25 ms p99), VM part FI (FI1 to FI6) run with part O. Found by measuring: btrfs tree search misses uncommitted changes, so each catch-up also stats the busy folders. Waiting for the branch's run
+- 2026-12-18T11:02Z Pushed 3bbf263b (a fix to the FI1 check, early, cancelling 50281178215); waiting for run 50281492877
