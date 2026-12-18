@@ -273,7 +273,7 @@ What moves, then, moves because it asks: the switch's thumb and track (`transiti
 `spring-*`), `enter-*` and `exit-*` classes, matched and layout motion; and what the renderer
 runs as its own behaviour, not as a change: the caret's blink, the scroll bar's fade out and
 widening, scrolling's physics, loops (the busy indicator's ring). The checks are
-`first-frame.entries` (tests/lib/first_frame.py: every entry of the components and the
+`first-frame.entries` (tests/conformance/first_frame.py: every entry of the components and the
 prototypes, switched to in the canvas, draws no frame between the old entry and its settled
 picture) and the `settled.*` behaviour checks (packages/components/test/settled.py,
 apps/prototypes/test/settled.py), on `unsettled` and pictures sampled in wall time

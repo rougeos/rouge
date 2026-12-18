@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T20:33Z
+updated: 2026-12-18T20:36Z
 ---
 
 ## Goal
@@ -112,3 +112,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T20:19Z Stage 16 run 50377664762: build, behaviour-1, behaviour-2 green (tasks, worker, canvas-pan in their shards); conformance and unit-pictures failed on the runners' network (curl and cargo could not reach github.com at 20:07 UTC), not the change; pictures 0 failed in that job. Re-ran the failed jobs.
 - 2026-12-18T20:30Z Stage 16 run 50377664762 green after the re-run of the two jobs the network failed (conformance with pan-both, unit-pictures). Ready to land: kit/t161-16 at 728d00ab.
 - 2026-12-18T20:33Z Stage 16 (the Tasks app and the canvas app with its entries and its examples' page) landed on main as a4a44fc5 (run 50377664762 read: 7 arm64 jobs green, two of them on a second attempt after the runners' network refusals of 20:07Z; merged tree type-checked, structure test 4 of 4; the entry paths the Mac scripts and the node side name still exist). Both apps were stopped and reopened on it (canvas rec-56): the canvas healthy with 162 entries; the Tasks app's window report identical (frameless, the three controls at their places). On the Mac's renderer, all 162 entries in light and dark and both apps' own windows, taken just before and just after: 324 pictures byte-identical, the 2 others the motion loops. The Tasks app's window read: the inbox with its 10 items and a question's choices draw as before.
+- 2026-12-18T20:34Z Fast refresh note (stage 16): dev mode refreshes .tsx modules only, so editing one of these .ts files while the canvas or the Tasks app runs may bring a full reload instead of a refresh: kit/apps/canvas/src/use-entries.ts, use-stage-zoom.ts, frame-size.ts; kit/apps/tasks/src/tasks-state.ts, marks.ts, choice.ts (Answerer added). Stage 16 landed by the coordinator; starting stage 17 (apps/demo, packages/components/src/*.canvas.tsx) on kit/t161-17.
+- 2026-12-18T20:36Z Stage 17 on kit/t161-17 from origin/main db2eb56d. apps/demo committed: ui.tsx split into row, column, button, card, field, label (label.tsx's Label is used nowhere: kept, not removed, no drive-by); screens renamed to lower camel case; itemRow.tsx; Button disabled->isDisabled, TaskRow selected->isSelected. canvas-control conformance and entries/demo.canvas.tsx follow. Not changed, out of scope: tests/bench/hmr.py names src/Basics.tsx and replaces the one-line template 'tiwi.text`text-xl font-semibold text-ink min-w-24`', which is now one utility a line; the bench needs its path (src/basics.tsx) and that edit string updated by whoever owns tests/bench.

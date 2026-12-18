@@ -15,9 +15,11 @@ repository, uploaded as the job's logs artifact) when there is one, else in the 
 folder (docs/backend.md, "Motion").
 
 Used by tests/conformance/run.py (`--only first-frame`); run alone with
-`python3 tests/lib/first_frame.py ["part of a name|another"]` inside a session. Linux."""
-import json, os, shutil, signal, subprocess, time
+`python3 tests/conformance/first_frame.py ["part of a name|another"]` inside a session. Linux."""
+import json, os, shutil, signal, subprocess, sys, time
 
+# Run alone, the shared helpers are not on the path yet (run.py puts them there).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 from kitapp import NODE, RUN, line_call, pointer
 from frames import Window, watch
 
@@ -212,7 +214,6 @@ def run(check,folders=FOLDERS, only=None, name="first-frame.entries"):
 
 
 if __name__ == "__main__":
-    import sys
     only = sys.argv[1].split("|") if len(sys.argv) > 1 and sys.argv[1] else None
     res = run(lambda n, ok, seen: print("PASS" if ok else "FAIL", n, f"passed {seen['passed']}, failed {seen['failed']}" if "passed" in seen else json.dumps(seen, default=str)[:400]), only=only)
     print(json.dumps(res, indent=1, default=str))

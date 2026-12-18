@@ -82,9 +82,9 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
 | `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
-| `KIT_MAC_LIST_FLICK` | `tests/lib/mac_list.py` | The first flick speed tried. Default 3. |
-| `KIT_SCROLL_TRACE` | `tests/conformance/run.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
-| `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/run.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
+| `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick speed tried. Default 3. |
+| `KIT_SCROLL_TRACE` | `tests/conformance/scroll_checks.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
+| `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/switch_checks.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
 | `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |
 | `KIT_RESULTS` | `tests/style-conformance/run.sh` | Its output folder. |
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
@@ -111,5 +111,5 @@ today: in the canvas package, the test library, the conformance suite and the de
 | --- | --- | --- |
 | `RUNE_CPU_FIRST` | `packages/canvas/node/snapshot.mjs`, `control/session.mjs`, `tests/lib/kitapp.py`, the canvas's tests and dev scripts, `packages/components/test/perf.sh` | `only`: paint on the CPU (headless runs and checks); `off`: the GPU; unset: the renderer's choice. |
 | `RUNE_GPU_BACKEND` | `apps/canvas/dev/guest-canvas.sh` | `gl`: OpenGL in the VM. |
-| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/run.py` | Open the window without taking focus. |
-| `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/run.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |
+| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
+| `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/canvas_checks.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |
