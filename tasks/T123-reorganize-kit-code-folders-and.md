@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:34Z
+updated: 2026-12-18T12:14Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T05:26Z I14 part 1 (kit/t123-i14, 5cb95ab9: tiwi! accepts icon as an element, as the TypeScript side does; a test and a README line): run 50229512952, every arm64 and macOS job green (x86_64 still running when read). cargo-test log: tiwi.rs 6 tests ok, the new an_icon_is_declared_as_in_typescript among them. Touches kit-macros only, so no picture or behaviour can move. Ready for the coordinator.
 - 2026-12-18T05:33Z Interface stage I14, part 1 (the Rust macro declares icon components, as the TypeScript side does) landed on main; run 50229512952 on its branch read by the coordinator, all jobs passed; three files in kit-macros.
 - 2026-12-18T08:34Z For the list (coordinator, 2026-12-18), not for now: adding a behaviour part edits two shared lines (behaviour.sh's parts=(...) and tests/ci/behaviour-shards), so every second landing conflicts. Proposed shape: one small file per part in kit/tests/behaviour/parts/<name>.sh (or a header in the check itself), declaring its order key, its shard, its build step if any, its timeout and the command, e.g. '# shard: 2', '# order: 60', 'timeout 300 python3 apps/canvas/test/pan.py'. behaviour.sh lists the folder (sorted by order key) instead of a parts array, builds the test apps a part names, and runs the ones --only asks for; shards.py reads the shard from each part's header (a part with none goes to the default shard, or fails the check, as today) and the shards file goes. Adding a part is then one new file plus its check, with no shared line; 'blur' keeps its last place by its order key. Cost: one stage moving 13 parts, proven by --list printing the same order and each shard running the same parts as before.
+- 2026-12-18T12:14Z Remote kit branches whose task is done were deleted on GitHub (84, without force); the tip of each is kept under a local reference in the main checkout, so any can be pushed back. 40 kit branches remain, all of tasks still open.

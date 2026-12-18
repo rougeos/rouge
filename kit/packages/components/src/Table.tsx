@@ -26,10 +26,24 @@
 //
 // Built on the template list: the row is written once and the core builds it for every record,
 // so 10,000 rows scroll with no JavaScript work. A record changes only when its row's selection
-// does; the columns are fixed for the table's life (the row is captured at the first render).
+// does; the columns are fixed for the table's life (the row is captured at the first render),
+// except a resizable column's width.
+//
+// Resizable columns (owner, T191: "Columns should have an option to be resizable (parent app is
+// responsible for storing values)"): a column with `isResizable` is dragged by the separator at
+// its end, as AppKit's: a grab zone 7 pt wide centred on the separator, the column-resize cursor
+// over it and through the drag, the columns after it moving with it and the others keeping their
+// widths. The width is the app's: every change goes to `onColumnResize` and the table draws
+// what `width` says, so it keeps nothing between runs. A flexible column takes what is left, as
+// before, and a drag stops where every flexible column keeps its minimum: our table does not
+// scroll sideways, so the columns never run past its edge. The rows follow without being
+// rendered again: every cell of a resizable column binds its width to a shared value of the
+// table's (`bind`), which the table sets in the commit that carries the new width
+// (`native.setValue`); the core lays the built rows out again in that frame, header and rows
+// together.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { native, TemplateList, type KeyDownEvent } from "@rouge-kit/react";
+import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
@@ -56,6 +70,18 @@ export interface TableColumn<T> {
   sortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
   icon?: (row: T) => IconData;
+  /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
+   *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
+   *  which has no separator at its end. */
+  readonly isResizable?: boolean;
+  /** The narrowest a drag makes the column. Default: its title and its sort mark fit. */
+  readonly minWidth?: number;
+  /** The widest a drag makes it. Default: as wide as the table leaves room for. */
+  readonly maxWidth?: number;
+  /** The ink of its cells' text: `primary` (the default), or `secondary` for a column that
+   *  supports the others (a file's date, size and kind beside its name). On a selected row the
+   *  secondary ink follows the selection: the accent's ink on the accent, primary on the tint. */
+  readonly tone?: "primary" | "secondary";
 }
 
 export type SortDirection = "ascending" | "descending";
@@ -78,6 +104,10 @@ export interface TableProps<T> {
   sort?: TableSort | null;
   /** A header was clicked: sort by `column` in `direction` (ascending first, then toggling). */
   onSort?: (sort: TableSort) => void;
+  /** A resizable column's width changed, by a drag on its separator or by assistive technology:
+   *  on every move, in whole points. The app stores it and gives it back as the column's
+   *  `width`; a width it does not give back is not drawn. */
+  onColumnResize?: (column: string, width: number) => void;
   size?: ControlSize;
   /** Overrides the size's row height (the canvas's comparison). */
   rowHeight?: number;
@@ -127,6 +157,8 @@ const MAX_COLUMNS = 8;
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 const HEADER_HEIGHT = 28;
 const ROW_HEIGHTS: Record<ControlSize, number> = { small: 20, regular: 24, large: 28 };
+const TONES = ["rest", "contrast", "primary", "off"] as const;
+type Tone = (typeof TONES)[number];
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
 type Sel = (typeof SELS)[number];
 
@@ -140,6 +172,9 @@ interface Rec {
   /** The first column's icon, and the ink it takes on a selection drawn in the accent. */
   g0: IconData | null;
   ink: RowInk;
+  /** The ink of a secondary column's text: its own at rest, the row's ink on a selection, a
+   *  disabled row's tertiary. */
+  tone: Tone;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -156,14 +191,24 @@ const Rows = tiwi.view`
 // 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
 // in, so a press on either fills its corner of the table.
 const Header = tiwi.view`flex flex-row shrink-0 w-full border-b border-line-1`;
+// A sortable header is pressable and fills while pressed; one that does not sort takes no press
+// and shows none. Marked `group` so the separators beside it follow its press (below).
 const HeaderCell = tiwi.view`
-  flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
+  group flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
   ${{ start: { first: "ps-[18px]", other: "ps-2" }, end: "pe-2.5" }}
 `;
 // The table's edge inset beside the first and last header cells (the rows' Outer padding).
 const EDGE = 10;
-const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
-const HeaderTitleEnd = tiwi.text`grow min-w-0 truncate text-end`;
+// The title takes its own width (measured for a column's minimum), the gap the rest.
+const HeaderTitle = tiwi.text`shrink min-w-0 truncate`;
+const HeaderGap = tiwi.view`grow`;
+// Around a title, what a column cannot do without: its start padding, the sort mark with its
+// margin, the space at its end and the separator (8 + 4 + 16 + 3 + 1; a number's 8 + 16 + 4 + 7 + 1).
+const TITLE_CHROME = { text: 32, numeric: 36 } as const;
+// The grab zone of a resizable column's separator: 7 pt centred on its 1 pt line (it sits just
+// before the next header cell; drawn above it, as that cell's child, so the cell does not take
+// its half).
+const ResizeHandle = tiwi.view`absolute top-0 bottom-0 -start-1 w-[7px]`;
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
 // title does not move.
 const Indicator = tiwi.view`w-4 h-4 shrink-0 items-center justify-center`;
@@ -171,8 +216,12 @@ const INDICATOR = { w: 16, h: 16, shrink: 0 } as const;
 // Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
 // half a point, as the small controls' 12 pt labels are (Inter sits 0.37 pt high there).
 const HEADER_TEXT = { size: 12, lh: 16, pt: 1 } as const;
-// The column's end: 1 pt, 16 pt tall, centred (measured).
-const Separator = tiwi.view`w-px h-4 shrink-0 bg-line-1`;
+// The column's end: 1 pt, 16 pt tall, centred (measured). Between two header cells, not inside
+// either, so that it hides while the header on either side of it is pressed (`adjacent-active:`,
+// as the separators of joined buttons do, group_press.rs): AppKit draws a pressed header's fill
+// with no line at its edges (owner, T191: "Pressed header should hide separators"). Hidden by
+// ink, its column kept, so nothing moves; it shows the header's ground meanwhile.
+const Separator = tiwi.view`w-px h-4 shrink-0 self-center bg-line-1 adjacent-active:bg-transparent`;
 const Body = tiwi.view`flex flex-col grow min-h-0 w-full`;
 const Empty = tiwi.text`text-tertiary`;
 
@@ -212,20 +261,52 @@ const CellIcon = tiwi.view`w-[22px] h-full shrink-0 items-center justify-center 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
+// A secondary column's text (`tone: "secondary"`; owner, T191: "the columns other than icon and
+// name should be slightly lighter color"): secondary ink at rest and on the neutral selection
+// (fill-3 keeps it readable, as on the sidebar); the accent's ink on the accent and primary on
+// the tint, as the row's icon (selection-look.ts, RowInk), each going back to secondary in an
+// inactive window, where the selection turns gray; tertiary in a disabled row, as its name.
+const CellTextSecondary = tiwi.text`
+  grow min-w-0 truncate
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: "text-accent-ink inactive:text-secondary",
+      primary: "text-primary inactive:text-secondary",
+      off: "text-tertiary",
+    },
+  }}
+`;
+const CellNumberSecondary = tiwi.text`
+  grow min-w-0 truncate text-end tabular-nums
+  ${{
+    tone: {
+      rest: "text-secondary",
+      contrast: "text-accent-ink inactive:text-secondary",
+      primary: "text-primary inactive:text-secondary",
+      off: "text-tertiary",
+    },
+  }}
+`;
 
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
 
+let tableCount = 0;
+
 export function Table<T>({
-  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
+  rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort, onColumnResize,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look: ownLook = "fill", label, emptyText = defaultStrings.noItems,
   bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
-  // In the unified window's card, the list may reach the card's rounded corners, which are not
-  // its own: its scroll bar keeps clear of them (Window.tsx, useInWindowCard).
-  const inCard = useInWindowCard();
+  // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
+  // frame that clips it: its scroll bar keeps clear of them at that end (10 pt corners, 10 - 5.5;
+  // docs/scrolling.md, "The corner's clearance"). Its top is under the header, where nothing is
+  // rounded: no inset there (T176; the owner: "When there are no rounded corners, the scrollbar
+  // insets should be 0.").
+  const rounded = useInWindowCard() || framed;
   const m = SCALE.sizes[size];
   const rowHeight = rowHeightProp ?? ROW_HEIGHTS[size];
   const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
@@ -285,6 +366,7 @@ export function Table<T>({
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
         key, selected: on, sel, cur, band, g0: iconOf ? iconOf(row as never) : null, ink: on ? rowInk(family) : "none",
+        tone: sel === "off" ? "off" : on ? ({ none: "rest", contrast: "contrast", primary: "primary" } as const)[rowInk(family)] : "rest",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -293,6 +375,71 @@ export function Table<T>({
     cache.current = next;
     return out;
   }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, alternating, cols]);
+
+  // Resizable columns: the widths the template and the header cells were built with, and the
+  // shared values (one per column, named for this table) that move them from there.
+  const resizeName = useRef(`table-${++tableCount}`).current;
+  const built = useRef<Map<string, number> | null>(null);
+  built.current ??= new Map(cols.filter((c) => c.isResizable && c.width != null).map((c) => [c.id, c.width!]));
+  const sentWidths = useRef(new Map<string, number>());
+  const widthBind = (c: TableColumn<unknown>, extra: number) => {
+    const b = built.current!.get(c.id);
+    return b == null ? undefined : [{ p: "w" as const, src: `${resizeName}:${c.id}`, i: [0, 1] as [number, number], o: [b + extra, b + extra + 1] as [number, number], extend: true }];
+  };
+  useLayoutEffect(() => {
+    for (const c of cols) {
+      const b = built.current!.get(c.id);
+      if (b == null || c.width == null) continue;
+      if (sentWidths.current.get(c.id) !== c.width) {
+        sentWidths.current.set(c.id, c.width);
+        native.setValue(`${resizeName}:${c.id}`, c.width - b);
+      }
+    }
+  });
+  const titles = useRef(new Map<string, HostNode>());
+  // A column's narrowest: its own, or its title (as drawn, untruncated) with its chrome.
+  const minWidthOf = (c: TableColumn<unknown>) => {
+    if (c.minWidth != null) return c.minWidth;
+    const t = titles.current.get(c.id);
+    const r = t ? native.rect(t) : null;
+    return Math.ceil((r?.[2] ?? 0) + (c.numeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
+  };
+  // A column's widest: its own, and what the table leaves once every other column has its width
+  // and every flexible one its minimum.
+  const maxWidthOf = (c: TableColumn<unknown>) => {
+    const body = s.bodyRef.current ? native.rect(s.bodyRef.current) : null;
+    const others = cols.filter((o) => o !== c).reduce((sum, o) => sum + (o.width ?? minWidthOf(o)), 0);
+    const room = body ? body[2] - 2 * EDGE - others : Infinity;
+    return Math.min(c.maxWidth ?? Infinity, room);
+  };
+  // The separator's value for assistive technology: the width between its limits, as known from
+  // the last frame drawn (the table's own width, the titles').
+  const rangeOf = (c: TableColumn<unknown>) => {
+    const w = c.width ?? 0, max = maxWidthOf(c);
+    return { v: w, min: Math.min(minWidthOf(c), w), max: Number.isFinite(max) ? Math.max(max, w) : w };
+  };
+  const resizing = useRef<{ start: number; min: number; max: number } | null>(null);
+  const resize = (c: TableColumn<unknown>, width: number) => {
+    if (width !== c.width) onColumnResize?.(c.id, width);
+  };
+  const trackResize = (c: TableColumn<unknown>, e: TrackEvent) => {
+    if (e.phase === "down") {
+      const start = c.width ?? 0;
+      // A width already past a limit (the app gave it) does not jump at the first move.
+      resizing.current = { start, min: Math.min(minWidthOf(c), start), max: Math.max(maxWidthOf(c), start) };
+    }
+    const r = resizing.current;
+    if (!r) return;
+    if (e.phase === "up") resizing.current = null;
+    resize(c, e.phase === "up" && e.canceled ? r.start : Math.min(r.max, Math.max(r.min, Math.round(r.start + e.dx))));
+  };
+  // Assistive technology's increment and decrement (1 pt), page steps (10) and limits.
+  const adjustResize = (c: TableColumn<unknown>, e: AdjustEvent) => {
+    const w = c.width ?? 0;
+    const min = Math.min(minWidthOf(c), w), max = Math.max(maxWidthOf(c), w);
+    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : w + (e.step ?? 0);
+    resize(c, Math.min(max, Math.max(min, Math.round(next))));
+  };
 
   const pressHeader = (c: TableColumn<unknown>) => {
     if (!c.sortable || !onSort) return;
@@ -328,9 +475,14 @@ export function Table<T>({
         {cols.map((c, i) => {
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);
-          const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
           const first = i === 0, last = i === cols.length - 1;
-          return (
+          // The column this cell's leading separator ends, when it can be resized from there.
+          const before = first ? undefined : cols[i - 1];
+          const resizes = !!before?.isResizable && before.width != null && built.current!.has(before.id) && !!onColumnResize;
+          // The separator before this cell ends the column before it: the 1 pt that column's
+          // header cell gives up, so the cells and their separators cover the columns exactly.
+          return [
+            first ? null : <Separator key={`${c.id}-sep`} role="none" testID={`${testID}-sep-${i}`} />,
             <HeaderCell
               key={c.id}
               role="columnheader"
@@ -341,17 +493,38 @@ export function Table<T>({
               onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
               $start={first ? "first" : "other"}
               $end={last}
-              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : 0))}
+              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
+              bind={widthBind(c, (first ? EDGE : 0) + (last ? EDGE : -1))}
             >
+              {resizes && before ? (
+                <ResizeHandle
+                  role="separator"
+                  aria-label={defaultStrings.columnWidth.replace("{name}", before.title)}
+                  testID={`${testID}-resize-${before.id}`}
+                  cursor="col-resize"
+                  focusable={false}
+                  range={rangeOf(before)}
+                  onTrack={(e: TrackEvent) => trackResize(before, e)}
+                  onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
+                />
+              ) : null}
               {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
-              <Title style={HEADER_TEXT}>{c.title}</Title>
+              {c.numeric ? <HeaderGap role="none" /> : null}
+              <HeaderTitle
+                ref={(n: HostNode | null) => { if (n) titles.current.set(c.id, n); else titles.current.delete(c.id); }}
+                measure={!!onColumnResize}
+                style={HEADER_TEXT}
+              >
+                {c.title}
+              </HeaderTitle>
+              {c.numeric ? null : <HeaderGap role="none" />}
               {c.numeric ? null : <Indicator role="none" className="ms-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator>}
               {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
                   column's indicator ink about 6 pt before it (measured). */}
               <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
-              {!last ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
-            </HeaderCell>
-          );
+              {last ? <view role="none" className="w-px shrink-0" /> : null}
+            </HeaderCell>,
+          ];
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">
@@ -365,8 +538,8 @@ export function Table<T>({
             listRef={s.listRef}
             initialScroll={shown != null ? { row: shown } : undefined}
             className={
-              inCard
-                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-y-[1.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-y-[1.5px]")
+              rounded
+                ? (bounce ? "grow min-h-0 w-full scroll-bar-inset-b-[4.5px] bounce-always-y" : "grow min-h-0 w-full scroll-bar-inset-b-[4.5px]")
                 : (bounce ? "grow min-h-0 w-full bounce-always-y" : "grow min-h-0 w-full")
             }
             testID={`${testID}-list`}
@@ -390,10 +563,13 @@ export function Table<T>({
                       <Cursor role="none" $cur={r.cur} />
                       {cols.map((c, i) => {
                         const T = c.numeric ? CellNumber : CellText;
+                        const Soft = c.numeric ? CellNumberSecondary : CellTextSecondary;
                         return (
-                          <Cell key={c.id} role="gridcell" style={widthStyle(c)}>
+                          <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
                             {i === 0 && iconOf ? <CellIcon role="none" $ink={r.ink.is(...ROW_INKS)}><icon glyph={r.g0} stroke={1.75} style={ICON} /></CellIcon> : null}
-                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
+                            {c.tone === "secondary"
+                              ? <Soft style={lower} $tone={r.tone.is(...TONES)}>{(r as any)[CELLS[i]!]}</Soft>
+                              : <T style={lower}>{(r as any)[CELLS[i]!]}</T>}
                           </Cell>
                         );
                       })}

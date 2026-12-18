@@ -16,6 +16,9 @@ export const strings = {
   search: "Search",
   /** What an empty list or table shows. */
   noItems: "No Items",
+  /** A resizable table column's separator (announced, with its width as a value); `{name}` is
+   *  the column's title. */
+  columnWidth: "{name} Width",
   /** A field's clear button (announced). */
   clear: "Clear",
   /** A dialog's two buttons, when the caller names neither. */

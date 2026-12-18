@@ -1,6 +1,8 @@
 export { Preview, useForced, type ForcedState } from "./preview.tsx";
 export type { FocusRingPlacement } from "./focus.ts";
-export { Row, Column, Text } from "./layout.tsx";
+export { Row } from "./row.tsx";
+export { Column } from "./column.tsx";
+export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export {

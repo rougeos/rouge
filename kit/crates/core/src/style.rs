@@ -547,7 +547,7 @@ pub struct Style {
     pub ring: Option<Ring>,
     // The scroll bar of a scrolling element
     /// Room the vertical bar's track leaves at its top and bottom, and the horizontal bar's at
-    /// its start and end, beyond the bar's own gap: a bar laid over the list, or a corner.
+    /// its start and end, from the element's edge: a bar laid over the list, or a corner (T176).
     pub bar_top: Option<f32>,
     pub bar_bottom: Option<f32>,
     pub bar_start: Option<f32>,

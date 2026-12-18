@@ -7,7 +7,9 @@ import { WindowFrame } from "./Window.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import type { ControlSize } from "./scale.ts";
 import { Preview, type ForcedState } from "./preview.tsx";
-import { Column, Row, Text } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 
 const states: Record<string, { forceState?: ForcedState[]; disabled?: boolean; open?: boolean }> = {
   Rest: {},
@@ -248,8 +250,8 @@ export const LightRest = entry("Borderless button: filled and bare", () => (
       ["Filled (default)", "secondary ink on fill-2; fill-4 and primary ink while pressed", false],
       ["Bare", "secondary ink, no fill; fill-3 and primary ink while pressed", true],
     ] as const).map(([name, spec, bare]) => (
-      <Row key={name} $gap="6">
-        <BorderlessHead><Column $gap="0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{spec}</Text></Column></BorderlessHead>
+      <Row key={name} className="items-center gap-6">
+        <BorderlessHead><Column className="gap-0"><Text $weight="medium">{name}</Text><Text $tone="secondary">{spec}</Text></Column></BorderlessHead>
         <ToolbarGroup label={`Toolbar, ${name}`}>
           <Button variant="light" bare={bare} icon={share}>Share</Button>
           <Button variant="light" bare={bare} icon={plus}>New Folder</Button>

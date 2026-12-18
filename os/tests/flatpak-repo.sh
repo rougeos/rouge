@@ -24,8 +24,10 @@ gpg --batch --quiet --passphrase '' --quick-gen-key 'Rouge test repository <test
 fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')
 gpg --batch --export "$fpr" > "$dir/key.gpg"
 
-# The runtime: bash (and gdbus, when the machine has it: the apps use it
-# to reach the Flatpak portal; and rouge-file-index, below), the libraries they load and the loader, at
+# The runtime: bash, gdbus and busctl when the machine has them (the apps
+# use them to reach D-Bus; busctl for the portal's Spawn, see SPAWN in
+# flatpak-guest.py; rouge-file-index, which file-index-guest.py runs inside
+# the sandbox, as an app would), the libraries they load and the loader, at
 # their own paths below /usr (a path outside /usr, such as
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
@@ -34,9 +36,7 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-# The file index's command too, when the machine has it: the file index test
-# (os/tests/file-index-guest.py) runs it inside the sandbox, as an app would.
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/rouge-file-index; do
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/rouge-file-index; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do
@@ -96,6 +96,27 @@ devices=all;
 org.freedesktop.Flatpak=talk
 EOF
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$greedy" stable >/dev/null
+# One app per kind of access that the system's policy (files only) does not
+# govern, each asking for that one thing (spec 03 section 5, the table of
+# what an app gets): org.rouge.Test.Ask.<Kind>. None asks for nothing, as
+# the baseline.
+ask() {
+  local kind=$1 context=$2 d="$dir/ask-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=org.rouge.Test.Ask.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n%b' \
+    "$kind" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+ask None ''
+ask SessionBus '[Context]\nsockets=session-bus;\n'
+ask FlatpakTalk '[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
+ask SystemBus '[Context]\nsockets=system-bus;\n'
+ask Devices '[Context]\ndevices=all;\n'
+ask X11 '[Context]\nsockets=x11;\n'
+ask SshAuth '[Context]\nsockets=ssh-auth;\n'
+ask GpgAgent '[Context]\nsockets=gpg-agent;\n'
+ask PipeWire '[Context]\nfilesystems=xdg-run/pipewire-0;\n'
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 
 gpgconf --kill all 2>/dev/null || true

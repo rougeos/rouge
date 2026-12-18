@@ -1,11 +1,11 @@
 ---
 id: T183
 title: Window animations: controls for the opacity's curve and timing
-status: in-progress
+status: done
 owner: window fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:44Z
+updated: 2026-12-18T11:41Z
 parent: T146
 ---
 
@@ -41,3 +41,8 @@ The owner, 2026-12-18, after trying the window animations page: "There are some 
 - 2026-12-18T10:43Z checked: A line of text with the current settings in full, which the owner can select and send, and which the coordinator can read from the running canvas; a way to set them back to the kind's defaults
 - 2026-12-18T10:43Z checked: Checks: at held points the opacity is the curve's value; the defaults unchanged; the page's labels fit; what the framework lacks to express these curves outside this page said in the report
 - 2026-12-18T10:44Z Landed on main as ce497170 (run 50276073467 read: arm64 green; the merged tree type-checks). Looked at on the Mac's renderer by the coordinator: the two opacity panels with their plots under the desktop, the settings line under them; the plots picture with a linear delayed opening and a custom closing curve read. The motion itself is the owner's to judge. For the core, from the agent: exact curves and a delay for a change are refused by the style compiler today; an app would need them to do this without stepping.
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as ce497170: the window animations page controls the fade's start, delay, duration and curve. The feel is the owner's to judge. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

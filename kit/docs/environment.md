@@ -42,6 +42,7 @@ behavior for comparison.
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
 | `KIT_DEBUG_DB` | `packages/live-query` | Logs each check of a watched database for writes by other processes. |
 | `KIT_TRACE` | `reconciler.ts` | Each batch carries a `trace` of what led to it, for the list measurements (`docs/lists.md`). |
+| `KIT_TRACE_NATIVE` | `reconciler.ts` | With `KIT_TRACE`, each traced switch's line also says what the backend spent once its frame was presented: `nativeApplyMs` (the batch applied to the tree), `viewMs` (the last view build) and `built` (the elements it built). Set by the conformance suite's switch check (T190). |
 | `KIT_HERE_TRACE` | `crates/node-host/src/here.rs`, `launch.mjs` | Logs the interface-thread model's turns of Node's event loop. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |

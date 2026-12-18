@@ -87,6 +87,10 @@ pub enum Op {
     Show { id: NodeId, place: crate::props::ScrollPlace },
     /// Replace `delete` records of a template list from `start` with `records` (a splice).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
+    /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
+    /// follows in the frame that draws this batch, with no element rebuilt (a table's column
+    /// widths, bound by every row).
+    SetValue { name: String, value: f32 },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
@@ -246,6 +250,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                     _ => return Err("rd: records must be an array".into()),
                 },
             },
+            "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
             t => return Err(format!("unknown op {t}")),
         });
     }
@@ -271,6 +276,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
+            Op::SetValue { name, value } => json!(["sv", name, value]),
         })
         .collect();
     let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});

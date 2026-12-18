@@ -7,7 +7,7 @@ import { WindowFrame } from "./Window.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SearchField } from "./SearchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
-import { Text } from "./layout.tsx";
+import { Text } from "./text.tsx";
 
 const SideRow = tiwi.view`h-7 px-2.5 rounded-lg corner-continuous flex flex-row items-center ${{ on: "bg-fill-2" }}`;
 

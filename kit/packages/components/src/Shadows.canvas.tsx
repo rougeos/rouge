@@ -4,7 +4,8 @@ import { entry } from "@rouge-kit/canvas";
 import { useState } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { Column, Text } from "./layout.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 const Line = tiwi.view`flex flex-row items-start gap-[280px]`;
 
 const Pad = tiwi.view`px-[140px] pt-[60px] pb-[180px]`;
@@ -40,7 +41,7 @@ export const ShadowChoice = entry("Shadows: choose", () => (
   <Stage>
     {CHOICES.map(([name, css, cls]) => (
       <Choice key={name}>
-        <Column $gap="1">
+        <Column className="gap-1">
           <Text $weight="medium">{name}</Text>
           <Text $tone="secondary">{css}</Text>
         </Column>

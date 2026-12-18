@@ -128,6 +128,9 @@ impl Host {
             Effect::InputRemoved(id) => {
                 self.editors.remove(&id);
             }
+            // What is bound to the value follows in this frame, laid out again with no view run
+            // (a table's column widths during a resize, bound by every row).
+            Effect::Value(name, v) => shared().set_value(&name, v, true),
         }
     }
 }
@@ -591,6 +594,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if let Some(f) = p.focusable {
         e = e.focusable(f)
+    }
+    // The pointer's shape over the element and while a press on it is held (the renderer keeps
+    // the pressed element's shape for the whole drag): the platform's own on macOS.
+    if let Some(c) = p.cursor {
+        e = e.cursor(crate::surface::cursor(c))
     }
     if p.listens(listen::PRESS) {
         // Classic macOS: Return belongs to the window's default button whatever has focus, and

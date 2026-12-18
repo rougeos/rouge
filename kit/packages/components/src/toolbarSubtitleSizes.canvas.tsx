@@ -4,7 +4,7 @@ import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, panelLeft, share } from "@rouge-kit/icons";
-import { Column } from "./layout.tsx";
+import { Column } from "./column.tsx";
 import { WindowFrame } from "./Window.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
@@ -59,7 +59,7 @@ export const ToolbarSubtitleSizes: FC = () => {
       <Note>For the owner to choose (T166). The subtitle under a toolbar title at today's 13 pt, at 12 pt (the small controls' text) and at 11 pt, each on its own line box (18, 16 and 16 pt) and each 4 pt from the title's baseline to its own cap height, the gap that is now the default for every size (it was 8). macOS 27 draws its pair as a 13 pt bold title over an 11 pt subtitle, 4 pt apart, the title alone at 15 pt. Ours, to judge: 12 pt, one step under the title on our own scale, with Inter at 11 pt in tertiary ink close to the edge of easy reading. The pair stays centred on the controls' line; the title alone does not move. Switch between light and dark with the canvas's appearance.</Note>
       <SegmentedControl label="Subtitle Size" options={SIZES} value={size} testID="subtitle-size" onChange={setSize} />
       {[true, false].map(isActive => (
-        <Column key={String(isActive)} $gap="2">
+        <Column key={String(isActive)} className="gap-2">
           <Caption>{isActive ? "Active" : "Inactive"}</Caption>
           <WindowFrame title="Documents" active={isActive} width={720} height={120} toolbar={
             <Toolbar label="Documents">

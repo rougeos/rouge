@@ -1,7 +1,8 @@
-# Flatpak, with our patch (decision D108, specs/03-app-model.md section
-# 4.4): each app's data where FLATPAK_APP_DATA_DIR says (the session sets
-# it to the user's apps/<id>/data), and the system's overrides applied to
-# apps of the user's own installation. Replaces freedesktop-sdk's
+# Flatpak, with our patches (decision D108, specs/03-app-model.md section
+# 4.4), applied in order: 0001, each app's data where FLATPAK_APP_DATA_DIR
+# says (the session sets it to the user's apps/<id>/data), and the system's
+# overrides applied to apps of the user's own installation; 0002, the
+# host's GNUPGHOME and history-file variables not passed into the sandbox. Replaces freedesktop-sdk's
 # components/flatpak.bst in the image; nothing of ours or of the image's
 # other freedesktop-sdk elements depends on that one (its portal frontend
 # comes from rouge/xdg-desktop-portal.bst).
@@ -12,7 +13,7 @@
 # helper and its polkit rules included), built as a manual element with the
 # commands of BuildStream's meson element and freedesktop-sdk's
 # project-wide meson options, so that our project declares no new plugin.
-# Changes: the patch, applied before configuring. At each freedesktop-sdk
+# Changes: the patches, applied before configuring. At each freedesktop-sdk
 # update, compare with its element and carry the patch to the new version.
 kind: manual
 

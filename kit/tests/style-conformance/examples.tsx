@@ -3,20 +3,12 @@
 // (crates/kit-macros/tests/generated/examples.rs) builds from its tiwi! blocks.
 import type { ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Row } from "../../packages/components/src/layout.tsx";
+import { Column } from "../../packages/components/src/column.tsx";
+import { Row } from "../../packages/components/src/row.tsx";
 
 export const exampleCases: Record<string, ReactNode> = {
   "layout.Row.default": <Row />,
-  "layout.Row.align=start": <Row $align="start" />,
-  "layout.Row.align=center": <Row $align="center" />,
-  "layout.Row.align=end": <Row $align="end" />,
-  "layout.Row.align=baseline": <Row $align="baseline" />,
-  "layout.Row.align=stretch": <Row $align="stretch" />,
   "layout.Column.default": <Column />,
-  "layout.Column.align=start": <Column $align="start" />,
-  "layout.Column.align=center": <Column $align="center" />,
-  "layout.Column.align=end": <Column $align="end" />,
-  "layout.Column.align=stretch": <Column $align="stretch" />,
 };
 
 Object.assign(exampleCases, (() => {

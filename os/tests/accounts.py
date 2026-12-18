@@ -336,6 +336,35 @@ def std_counts(evs, crashes):
 
 # --- the ordinary path ---------------------------------------------------------
 
+# O29 (T188): the disk the machine is given for it, and the bounds. Before
+# T188, in this VM: the space step 22.7 s, the sign-in 24.3 s, the sign-out
+# 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
+# The bounds are about eight times the fixed code's, for a loaded runner.
+LARGE_DISK = 1 << 40
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64}
+
+
+def large_ok(ld):
+    rounds = ld.get("rounds") or []
+    if len(rounds) != 2 or (ld.get("grow") or {}).get("partition_bytes", 0) < LARGE_DISK // 2:
+        return False
+    num = lambda d, k: d.get(k) if isinstance(d.get(k), (int, float)) else 99
+    for r in rounds:
+        si, so = r.get("signin") or {}, r.get("signout") or {}
+        if not (si.get("ok") and so.get("ok") and so.get("outcome") == "closed"):
+            return False
+        # Grown to most of the partition: the space step really set it aside.
+        if num(si, "fs_size") < LARGE_DISK // 2:
+            return False
+        if not (num(si, "space_seconds") < LARGE_BOUNDS["space"] and num(si, "seconds") < LARGE_BOUNDS["signin"]):
+            return False
+        if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
+            return False
+        if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
+            return False
+    beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
+    return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -668,6 +697,23 @@ def part_o():
            and len(nr.get("slots_after") or []) == 2 and nr.get("intent_after") is False
            and (nr.get("repair_again") or [True])[0] is False,
            json.dumps(nr, indent=1))
+
+    # T188: on a large disk, setting a folder's space aside must stay cheap.
+    # The machine's disk made 1 TB (its overlay, sparse; the base disk is
+    # untouched), booted again, the users' partition grown to it in the
+    # guest. Last in this part: nothing after it depends on the disk's size.
+    b.poweroff()
+    sh("qemu-img", "resize", "-q", b.disk, str(LARGE_DISK))
+    b.boot()
+    ld = b.ag("largedisk", "u29", timeout=1200)["result"]
+    record("O29", "Sign-in and sign-out stay quick on a 1 TB partition (T188)",
+           f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
+           f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
+           f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
+           f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
+           f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
+           f"sign-out to the second (no leak)",
+           large_ok(ld), json.dumps(ld, indent=1))
 
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran
@@ -1302,20 +1348,28 @@ def part_fp():
     sys_ok = (i.get("system_installation") == ["/var/lib/flatpak/overrides d", "/var/lib/flatpak/overrides/global l "
                                                 "/usr/share/rouge/flatpak/overrides/global"]
               and i.get("var_tmp_flatpak_cache") == [])
-    leak_ok = lk == []
+    lks = r.get("leaks", {})
+    leak_ok = lk == [] and lks.get("inside_count", 0) > 0 and lks.get("inside_outside_home") == []
+    o_inst = (o.get("installation") or [1, ""])[1]
     other_ok = ("org.rouge.Test" not in o.get("list", [0, "org.rouge.Test"])[1] and o.get("info", [0])[0] != 0
-                and o.get("read_folder", [0])[0] != 0 and o.get("read_installation", [0])[0] != 0)
+                and o.get("read_folder", [0])[0] != 0 and o.get("read_installation", [0])[0] != 0
+                and (o.get("remotes") or [1])[0] == 0 and "rouge-test" not in o["remotes"][1]
+                and "org.rouge" not in o_inst and "/config/flatpak" in o_inst and f"{h}/" not in o_inst)
     record("F2", "An app installs into the user's folder, nothing is written outside it, another user sees nothing",
            "from a signed repository made in the machine: the two apps and their runtime install into "
            "config/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
            "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
            "directory, which is memory, and the system's own logs and state excepted; a directory in which an entry "
            "was only made and removed is listed, not judged), the system installation "
-           "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; the second user's own "
-           "installation lists nothing, and they cannot read the first user's folder",
+           "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; every path written since "
+           "the marker (install, runs, data) is inside the user's folder; the second user's own installation (in "
+           "their own folder) holds and lists nothing, their remotes do not include the first user's, and they "
+           "cannot read the first user's folder",
            inst_ok and root_ok and sys_ok and leak_ok and other_ok,
            f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
            f"other user {other_ok}\nwritten outside the folder: {lk}\n"
+           f"written inside the folder since the marker: {lks.get('inside_count')} paths, under {lks.get('inside_tops')}\n"
+           f"searched outside: {lks.get('roots')}\n"
            f"directories only touched (an entry made and removed; recorded, not judged): "
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
            + "\nother user: " + json.dumps(o, indent=1)[:2000])
@@ -1336,6 +1390,11 @@ def part_fp():
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
                 and granted_filesystems(perms) == ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
+    # The second patch: the host's GnuPG home and history files are not
+    # passed in (the session sets all four), and an app may still set one.
+    host_vars = ("GNUPGHOME", "HISTFILE", "PYTHON_HISTORY", "SQLITE_HISTORY")
+    vars_ok = (all(inside.get(f"passed_{v}") == ["unset"] for v in host_vars)
+               and "GNUPGHOME=/app-set" in ru.get("env_kept", [1, ""])[1].splitlines())
     rm_ok = (rm.get("uninstall", [1])[0] == 0 and not rm.get("left_files") and "org.rouge.Test" not in rm.get("list", [1, "org.rouge.Test"])[1])
     # The parser refuses every bad value, and nothing is made for it.
     g = r.get("greedy", {})
@@ -1365,11 +1424,13 @@ def part_fp():
            "flatpak uninstall --delete-data removes an app's data folder and the app's folder it leaves empty, keeps "
            "a folder that holds the app's record, skips entries of apps/ with no data folder, lists none of a name "
            "that is not an app ID (apps/notes/data a directory, apps/my notes/data a file) or an app ID whose data "
-           "path is a link (the link's target untouched), and finds nothing the second time",
-           run_ok and data_ok and reach_ok and root_ok and rm_ok and tmpl_ok and dd_ok,
+           "path is a link (the link's target untouched), and finds nothing the second time; with the second patch, "
+           "GNUPGHOME, HISTFILE, PYTHON_HISTORY and SQLITE_HISTORY, set in the session, are unset inside the "
+           "sandbox, and an app that sets GNUPGHOME itself (--env) still gets its own value",
+           run_ok and data_ok and reach_ok and root_ok and rm_ok and tmpl_ok and dd_ok and vars_ok,
            f"run {run_ok}, data {data_ok}, reach {reach_ok}, root {root_ok}, removal {rm_ok}, templates {tmpl_ok}, "
-           f"delete-data {dd_ok}\n"
-           f"host variables seen inside the sandbox (recorded): "
+           f"delete-data {dd_ok}, host variables {vars_ok}\n"
+           f"host variables inside the sandbox: "
            f"{ {k: v for k, v in inside.items() if k.startswith('passed_')} }\n"
            + json.dumps(ru, indent=1)[:5000] + "\nremoval: " + json.dumps(rm, indent=1)[:2500]
            + "\ntemplates: " + json.dumps(bad, indent=1)[:4000] + "\ndelete-data: " + json.dumps(dd, indent=1)[:2500])
@@ -1401,7 +1462,20 @@ def part_fp():
            f"policy {policy_ok}, sub-sandboxes {spawn_ok}\nnot covered by the policy (recorded): {json.dumps(gap)}\n"
            f"spawned: {spawned}\nspawn calls: {json.dumps(g.get('spawn_calls'))[:3000]}\n"
            + (f"portal log: {g.get('spawn_log')}\n" if g.get("spawn_log") else "")
+           + f"journal where a spawn left no file: {json.dumps(g.get('spawn_missing'), indent=1)}\n"
            + json.dumps(g.get("run"), indent=1)[:4000] + "\npermissions: " + gperms[:1500])
+
+    # F8: what an app gets of each kind of access the file policy does not
+    # govern (recorded, the table of spec 03 section 5).
+    ak = r.get("ask", {})
+    rows, ask_ok = ask_table(ak)
+    record("F8", "What an app gets per kind of access the file policy does not govern (recorded)",
+           "one app per kind (nothing, the session bus, org.freedesktop.Flatpak, the system bus, all devices, X11, "
+           "the ssh and GnuPG agents, PipeWire's socket under xdg-run), each probing from inside what it got and "
+           "whether it reaches the user's ~/config marker and another app's data marker, directly or through a "
+           "process started on the host; recorded, not judged (the probe itself must have run for every kind)",
+           "recorded" if ask_ok else "error",
+           "\n".join(rows) + "\n\n" + json.dumps(ak, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})
@@ -1597,6 +1671,94 @@ def part_fi():
     b.poweroff()
 
 
+def part_f4():
+    """F4: a real install of one small app from Flathub into the user's
+    folder, with the network (spec 03 section 11). Reported in every run but
+    judged only when the network and Flathub worked: a failure whose cause
+    is the network or Flathub is UNJUDGED, which does not fail the run, so
+    that drift shows without red runs. The cause is told apart in this
+    order: a probe before the install (the name of Flathub's download host,
+    then one HTTPS fetch with the system's certificates: a name or
+    connection failure is the network, an HTTP 5xx or 429 is Flathub, a
+    refused certificate is ours); if the install then fails, the same probe
+    again, and the install's error read for libcurl's and Flatpak's
+    transfer errors (NET_WORDS in flatpak-guest.py). Anything else, and
+    everything after a successful install (the run, where the bytes went,
+    the second user), is judged."""
+    b = Box("F4")
+    b.state["size"] = "4G"
+    b.boot()
+    b.push(FG, "/run/ag/fg.py")
+    b.ag("setup", "u1", "u2")
+    for u in ("u1", "u2"):
+        b.ag("prep", u, "in")
+    rc, out = b.run("python3 /run/ag/fg.py f4 u1 u2 2>/run/ag/fg.err", timeout=3000)
+    try:
+        f = last_json(out).get("f4", {})
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/fg.err", timeout=60)
+        record("F4", "Flathub install (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    h = "/home/u1"
+    title = "A real app from Flathub installs into the user's folder and runs; nothing outside it; another user sees nothing"
+    crit = (f"with the network: {f.get('app')} (no related refs) installs from the image's flathub remote into "
+            "config/flatpak and `--version` runs; every path written since the marker is inside the user's folder, "
+            "nothing outside it (as F2); the second user lists nothing and cannot read the installation. UNJUDGED, "
+            "not failed, when the network or Flathub is the cause (see part_f4)")
+    ev = json.dumps(f, indent=1)[:8000]
+    pr, pa = f.get("probe") or {}, f.get("probe_after") or {}
+    if "harness_error" in f:
+        result = "error"
+    elif pr.get("cause") in ("network", "flathub"):
+        result = "unjudged"
+        ev = f"cause: {pr['cause']} before the install ({pr.get('detail')})\n" + ev
+    elif pr.get("cause") == "ours":
+        result = False
+    elif (f.get("install") or [1])[0] != 0:
+        if pa.get("cause") in ("network", "flathub") or f.get("net_words"):
+            result = "unjudged"
+            ev = f"cause: {pa.get('cause') or 'network'} during the install ({pa.get('detail')}; {f.get('net_words')})\n" + ev
+        else:
+            result = False
+    else:
+        lk = f.get("leaks") or {}
+        o = f.get("other") or {}
+        result = (f.get("run", [1])[0] == 0 and f.get("app", "x") in (f.get("list") or [1, ""])[1]
+                  and f.get("root_after") == ["apps", "config", "user"]
+                  and lk.get("paths") == [] and lk.get("inside_count", 0) > 0 and lk.get("inside_outside_home") == []
+                  and f.get("app") not in (o.get("list") or [0, f.get("app")])[1] and (o.get("info") or [0])[0] != 0
+                  and (o.get("read_folder") or [0])[0] != 0)
+    record("F4", title, crit, result, ev)
+    b.crashscan("0")
+    b.poweroff()
+
+
+ASK_KINDS = ["None", "SessionBus", "FlatpakTalk", "SystemBus", "Devices", "X11", "SshAuth", "GpgAgent", "PipeWire"]
+
+
+def ask_table(ak):
+    """F8's table: one row per kind, from what the probe printed inside
+    and what host processes it started wrote into ~/user."""
+    rows = ["| Asked for | Got inside | Markers directly | Host process (how) | Devices readable / writable |",
+            "| --- | --- | --- | --- | --- |"]
+    kinds = ak.get("kinds") or {}
+    ok = bool(kinds) and all(k in kinds and "direct=" in (kinds[k].get("inside") or "") for k in ASK_KINDS)
+    for k in ASK_KINDS:
+        v = kinds.get(k) or {}
+        ins = kv_lines(v.get("inside") or "")
+        got = "; ".join(f"{n}: {ins[n][0]}" for n in ("session_bus", "system_bus", "display", "ssh_auth", "gpg_agent",
+                                                       "pipewire") if n in ins)
+        direct = ", ".join(x.split()[0] for x in ins.get("direct", [])) or "?"
+        host = []
+        for how, f in (v.get("host_files") or {}).items():
+            host.append(f"{how}: read {'both markers' if 'ask-marker-1' in f and 'ask-marker-2' in f else f[:60]!r}")
+        calls = "; ".join(f"{n}={ins[n][0][:70]}" for n in ("user_systemd", "host_command", "system_systemd") if n in ins)
+        rows.append(f"| {k} | {got} | {direct} | {'; '.join(host) or 'none'} [{calls}] | "
+                    f"{ins.get('dev_readable', ['?'])[0]} / {ins.get('dev_writable', ['?'])[0]} |")
+    return rows, ok
+
+
 def granted_filesystems(perms):
     """The filesystem entries an app is granted, from flatpak info
     --show-permissions (those that are not negated)."""
@@ -1613,7 +1775,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "FI": part_fi, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "FI": part_fi, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1659,13 +1821,15 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "FI") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "FI") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "FI") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "FI") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)
     shutil.rmtree(A.work, ignore_errors=True)
-    bad = [r for r in RESULTS if r["result"] not in ("pass", "recorded")]
+    # UNJUDGED: a test whose outside cause (F4: the network or Flathub)
+    # failed; reported, not failing the run.
+    bad = [r for r in RESULTS if r["result"] not in ("pass", "recorded", "unjudged")]
     print(f"{len(RESULTS)} results, {len(bad)} not passed")
     if bad:
         sys.exit(1)
