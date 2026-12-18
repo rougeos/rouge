@@ -1,11 +1,11 @@
 ---
 id: T169
 title: Inline runs in a text element: a bold word, a link, an icon inside a sentence
-status: queued
+status: in-progress
 owner: inline text agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:28Z
+updated: 2026-12-18T07:29Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ A text element today holds one string. Localization (D95) needs a sentence with 
 - [ ] Shaped so that localization can use it: the runs of a sentence can be given as slots whose words are filled in and reordered without a new render from React (the proposal's section 6.5), or it is said plainly why not and what the fallback costs
 - [ ] A canvas entry that shows it, checks for layout, pictures, pressing and the accessibility tree, the docs updated; written to kit/docs/component-style.md
 - [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer
+
+## Log
+
+- 2026-12-18T07:29Z started

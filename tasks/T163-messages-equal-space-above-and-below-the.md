@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:14Z
+updated: 2026-12-18T07:30Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ The owner, 2026-12-18, on the Messages prototype after the compose button landed
 
 - 2026-12-18T07:01Z started
 - 2026-12-18T07:14Z Local, Linux build machine: prototypes behaviour 156 PASS with all T163 checks passing (centres 34/34/34; 8 above and 8 under the button; header 20 to 48, first message at 48); picture checks at scales 1 and 2: checks.mjs pass, window-layout 38 PASS (the new one-centre-line and even-space-round-compose fail on the before pictures, 126 vs 122 and 18 vs 8, as they should), blur 32 light and dark. One check measured the old layout: window-layout's no-toolbar-line sampled 60 pt into the sidebar, now inside the search field; it reads between the window's edge and the field there. materials.follow-first-frame / follow-recorded (T135's timing checks) failed under a load of about 8; an A/B in one session (main's Messages.tsx against T163's, twice each) had main fail once and T163 pass both: load, not this change. Committed (signed) and pushed on kit/t158 after T158's commit.
+- 2026-12-18T07:30Z Run 50246481651 on cb0248d (kit/t158: T158 + T163) passed: every arm64 job (behaviour shards, pictures, conformance, unit) and the macOS build; x86_64 pictures, unit and behaviour-1 passed, its conformance and behaviour shards 2 and 3 still running when read (x86_64 does not decide a run). Ready for the coordinator; not marked done.

@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:14Z
+updated: 2026-12-18T07:29Z
 ---
 
 ## Goal
@@ -22,3 +22,5 @@ The owner, 2026-12-18, after trying the scroll fade in the canvas: "Two small ch
 ## Log
 
 - 2026-12-18T07:14Z started
+- 2026-12-18T07:29Z Measured (compare entry, scale 1, window-relative pt, window 400 tall): content panel 38 to 392. Faded sidebar today: scroll area 42 to 400 (the window's edge), thumb 47 at the top and 396 at the end, first row 70. The 4 pt at the top is the pane's pt-1; the bottom runs 8 pt past the panel (the card's mb-2).
+- 2026-12-18T07:29Z Change: the faded Sidebar's list takes the 4 pt as a content inset (pt 4) and, in the unified layout, stops the toolbar inset above the pane (mb 8); a pane holding a faded sidebar has no top padding. After: scroll area 38 to 392 on the panel's lines, thumb 42.5 to 387.5 (the bar's own 4.5 inside), first row still 70, strip below the panel empty; the sidebar without the fade unchanged (42 to 400). New checks fade.edges.* (list, bar, below, first-row, without) in light and dark pass at scale 1 and 2 with the rest of fade.py; tsc clean. Pushed; pictures under build/t167/.
