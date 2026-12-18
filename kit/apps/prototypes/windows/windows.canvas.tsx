@@ -25,21 +25,11 @@ import { Poster, POPUP, material } from "../materials/material.tsx";
 import { chromeMaterial } from "../materials/desktop.tsx";
 import {
   CURVES, DEFAULTS, KINDS, PERSPECTIVE, REST, edges, plan, planSettle, scrubPose, springAt, turnedBack,
-  type Curve, type Direction, type Geometry, type Kind, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
+  type Curve, type Direction, type Kind, type Plan, type Pose, type Settings, type Side, type Spring, type Springs,
 } from "./motion.ts";
+import { DESK_H, DESK_W, DOCK, GEOMETRY, MENU_H, PLAIN, WIN } from "./layout.ts";
 
 const GROUP = "Prototypes/Windows";
-// The desktop, the window on it and the dock icon it opens from (the first tile, Files).
-const DESK_W = 900, DESK_H = 560, MENU_H = 28;
-const WIN = { x: 150, y: 64, w: 600, h: 380 };
-const TILE = 48, DOCK_GAP = 6, DOCK_PAD = 6, TILES = 4;
-const DOCK_W = TILES * TILE + (TILES - 1) * DOCK_GAP + 2 * DOCK_PAD;
-const DOCK = { x: (DESK_W - DOCK_W) / 2, y: DESK_H - 8 - (TILE + 2 * DOCK_PAD) };
-const ICON_CENTRE: [number, number] = [DOCK.x + DOCK_PAD + TILE / 2, DOCK.y + DOCK_PAD + TILE / 2];
-export const GEOMETRY: Geometry = {
-  w: WIN.w, h: WIN.h, icon: TILE,
-  dock: [ICON_CENTRE[0] - (WIN.x + WIN.w / 2), ICON_CENTRE[1] - (WIN.y + WIN.h / 2)],
-};
 const PANEL_W = 380;
 
 const SLOWS = [{ value: "1", label: "1×" }, { value: "5", label: "5× slower" }, { value: "10", label: "10× slower" }];
@@ -280,7 +270,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
     <view className="flex flex-row gap-4">
       <view className="flex flex-col gap-2" style={{ w: DESK_W }}>
         <view testID="wa-desktop" className="relative overflow-hidden rounded-lg" style={{ w: DESK_W, h: DESK_H }}>
-          {k.wallpaper === "picture" ? <Poster w={DESK_W} h={DESK_H} seed={8} label="" /> : <view className="bg-[#6b7a8f]" style={{ abs: [0, 0], w: DESK_W, h: DESK_H }} />}
+          {k.wallpaper === "picture" ? <Poster w={DESK_W} h={DESK_H} seed={8} label="" /> : <view style={{ abs: [0, 0], w: DESK_W, h: DESK_H, fill: PLAIN }} />}
           {k.dim ? <view className="bg-black" style={{ abs: [0, 0], w: DESK_W, h: DESK_H, opacity: showing && mounted ? 0.18 : 0 }} spring={clampSpring(springs.fade)} /> : null}
           {mounted ? <AnimatedWindow pose={pose} sy={sy} springs={springs} perspective={settings.perspective} paint={paint} /> : null}
           <view className="flex flex-row items-center gap-4 px-4 border-b-hairline border-line-1" style={{ abs: [0, 0], w: DESK_W, h: MENU_H, ...bar }}>

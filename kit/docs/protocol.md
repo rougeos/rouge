@@ -207,6 +207,23 @@ opacity, scale, offsets, the ring and the shadow (`STATE_PROPS` in `packages/sty
 Values the core does not know fall back to a documented default (a bad colour draws magenta,
 so it is seen).
 
+**Transforms.** `scale` (uniform), `rot` (degrees about the axis facing the viewer) and `off`
+(`[x, y]` points) come from the classes (`scale-*`, `rotate-*`, `translate-*`). Six more are
+inline style properties for now, named as CSS names them (T146): `rotateX` and `rotateY`
+(degrees, with perspective; CSS's signs: a positive `rotateX` tips the top edge away from the
+viewer, a positive `rotateY` the end edge), `perspective` (the viewing distance in points,
+default 1000, with the vanishing point on the origin; smaller foreshortens more), `scaleX` and
+`scaleY` (a scale along one axis, multiplied with `scale`), and `transformOrigin` (the point
+`scale`, `scaleX`, `scaleY`, `rot`, `rotateX` and `rotateY` turn about: CSS's keywords `top`,
+`bottom`, `center`, `start`, `end`, `left`, `right` and percentages, one or two of them, as
+`"top"` or `"50% 100%"`; anything else is the centre; `start` and `end` are the left and right
+edges until right-to-left layout is mapped). In an animated batch `scale`, `rot`, `off`,
+`rotateX` and `rotateY` move on the element's curve like its other changes; `scaleX`, `scaleY`,
+`perspective` and `transformOrigin` land at once. An element turned about X or Y, or scaled along
+one axis, is drawn into a layer of its own and composited as a projected quad (hit testing follows
+the projection), on the GPU painter and on the software painter alike; what that costs a frame is
+measured in `docs/proposals/window-animations.md`.
+
 ### Bindings on the drawing thread
 
 - `scroll_value: "feed"` on a `scroll` publishes its vertical offset as the value `feed`.

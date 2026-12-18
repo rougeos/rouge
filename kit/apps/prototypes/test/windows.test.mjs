@@ -68,7 +68,9 @@ test("Top first (stretch): the bottom edge on the slower spring, with no narrowi
   // The top edge leads: when it is home, the bottom edge is well short of its place.
   for (let i = 1; i < 100; i++) {
     const e = edges(scrubPose(s, "open", G, i / 100), G, s.perspective);
-    if (Math.abs(e.top.y) <= 1) { assert.ok(e.bottom.y < -5, `bottom ${e.bottom.y} when the top is home`); break; }
+    // The dock icon is below the window, so both edges rise; the bottom edge, with less way to
+    // go, is still below its place (the window drawn a little taller) when the top is home.
+    if (Math.abs(e.top.y) <= 1) { console.log(`# stretch: top edge home at ${i / 100}; bottom edge ${e.bottom.y.toFixed(2)} pt`); assert.ok(e.bottom.y > 2, `bottom ${e.bottom.y} when the top is home`); break; }
   }
 });
 

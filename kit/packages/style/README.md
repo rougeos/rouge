@@ -84,6 +84,12 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
   `utilities.css`). Property-scoped transitions are errors.
+- 3D turns, one-axis scales and the transform origin are inline style properties for now, not
+  classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`
+  (also `rotateY` and `scaleX`; meanings, units and what moves on a spring in
+  `docs/protocol.md`, "Transforms"). Tailwind's `rotate-x-*`, `rotate-y-*`, `perspective-*`,
+  `origin-*`, `scale-x-*` and `scale-y-*` are not mapped to them yet; they would be added to both resolvers
+  together when components need them (T146 proposed them).
 - `@rouge-kit/style/theme.css` is the design's tokens (`kit/design/theme.css`), the one theme
   both resolvers read.
 
