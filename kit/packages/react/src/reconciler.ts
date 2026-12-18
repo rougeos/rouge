@@ -355,7 +355,7 @@ export function addKeyListener(fn: (e: KeyPress) => void): () => void {
 // position (`scroll`), each per node. One that arrives is held until the event loop's next turn
 // (`setImmediate`): the events the host queued meanwhile arrive in the same turn, so a later one
 // of the same kind and node replaces it in its place, and the handler sees the latest only. Any
-// other event delivers what is held first, so the order between a merged stream and everything
+// other event that reaches a handler delivers what is held first, so the order between a merged stream and everything
 // else is kept, and nothing is lost but the values in between. Both ways an event reaches this
 // thread (a worker's queued calls, or the interface thread's queue in the single-thread variant)
 // deliver what is queued in one turn, so this covers both.
@@ -388,7 +388,11 @@ function dispatch(json: string) {
     }
     return;
   }
-  deliverHeld();
+  // A ping is answered at once: what is held is delivered in this same turn, so the app has
+  // reached it (docs/threads.md, "Busy state"); delivering it first would hold the answer, and
+  // the pings that come while the app is behind would undo the merging. A frame's presentation
+  // and an error concern no handler.
+  if (m.t !== "ping" && m.t !== "presented" && m.t !== "error") deliverHeld();
   handle(m, true);
 }
 
