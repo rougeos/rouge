@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T20:19Z
+updated: 2026-12-18T20:30Z
 ---
 
 ## Goal
@@ -110,3 +110,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T20:02Z Stage 16 checks (build machine, branch against main 8dd7587d): tsc clean; unit 31/31; canvas tests 8/8; canvas-pan 13 PASS; worker 11 PASS 0 FAIL; restart 8 PASS; switches 8 PASS; conformance canvas, canvas-control, fixture-switch, scroll-bar, motion, lists 131 PASS; pan-both not judged locally (needs the scroll_trace tool, a release compile of the renderer; left to the workflow). Pictures 645 of 648 identical; the 3 that differ are Foundations/Motion Loops (scale 1 light and dark, scale 2 dark), whose trees differ only in the spinner's rotated bounds, i.e. the animation's moment. Merged origin/main (T123 stage 9), tsc and unit clean; pushed 728d00ab, run pending.
 - 2026-12-18T20:03Z Stage 15 is proven on main's run 50373351994 (on 5f53f4d2): passed, both architectures.
 - 2026-12-18T20:19Z Stage 16 run 50377664762: build, behaviour-1, behaviour-2 green (tasks, worker, canvas-pan in their shards); conformance and unit-pictures failed on the runners' network (curl and cargo could not reach github.com at 20:07 UTC), not the change; pictures 0 failed in that job. Re-ran the failed jobs.
+- 2026-12-18T20:30Z Stage 16 run 50377664762 green after the re-run of the two jobs the network failed (conformance with pan-both, unit-pictures). Ready to land: kit/t161-16 at 728d00ab.
