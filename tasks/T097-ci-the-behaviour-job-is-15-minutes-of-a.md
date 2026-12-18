@@ -5,7 +5,7 @@ status: in-progress
 owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T00:02Z
+updated: 2026-12-18T00:19Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ Measured 2026-12-17: a green run of the framework's checks takes a median of 20 
 - 2026-12-18T00:02Z Run 5 (50186203497, 13801d2, with the ci tool fix) green: push to last arm64 result 14m02s. After, five runs on kit/t097: 14m49s, 14m55s, 14m23s, 14m47s, 14m02s (median 14m47s). Before, eleven green runs on main and kit/* today: 19m12s to 28m04s (median 20m48s; two on main waited 4 and 9 minutes for the previous main run, the concurrency group never cancels there). kit/docs/ci.md updated (541df9b); final run on it started.
 - 2026-12-18T00:02Z checked: The behaviour checks run in parallel shards on both architectures; no check lost (the count of PASS lines is the same as before the split).
 - 2026-12-18T00:02Z checked: A green run's time before and after, measured on at least five runs.
+- 2026-12-18T00:19Z Final run on kit/t097 (50188605506, 541df9b) green: 14m09s push to last arm64 result. Reported to the coordinator; the AGENTS.md pointer sentence is proposed in the report (only the coordinator edits that file). Not marked done.

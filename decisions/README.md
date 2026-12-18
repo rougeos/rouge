@@ -224,6 +224,8 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D82](D082-react-development-build-in-development-production-build-in-releases.md) | React's development build while developing, its production build in released apps; no mode in between | decided | 2026-12-17 |
 | [D83](D083-cursors-are-vector-drawings-the-compositor-draws.md) | Cursors are vector drawings that the compositor draws; apps choose a kind, and supply a picture only when it is not a standard cursor | decided | 2026-12-17 |
 | [D84](D084-the-way-back-to-the-desktop-always-works.md) | The way back to the desktop always works; no app can keep the user stuck | decided | 2026-12-17 |
+| [D85](D085-no-app-runs-in-the-background-unseen.md) | No app runs in the background without the user being shown | decided | 2026-12-17 |
+| [D86](D086-the-desktop-always-takes-priority.md) | The desktop always takes priority; no single app can crash it or take it over | decided | 2026-12-17 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |

@@ -8,6 +8,7 @@ supersedes: []
 superseded_by: []
 refined_by: []
 specs:
+  - specs/15-desktop-guarantees.md
   - specs/13-app-framework.md
 ---
 
@@ -43,6 +44,7 @@ Q99: what the action is on a keyboard, on a touchpad and on a touch screen, and 
 
 ## Links
 
+- [specs/15-desktop-guarantees.md](../specs/15-desktop-guarantees.md): the desktop's guarantees to the user.
 - [specs/13-app-framework.md](../specs/13-app-framework.md): where the desktop's decisions made so far are held (the layout, D80; cursors, D83).
 - [D83](D083-cursors-are-vector-drawings-the-compositor-draws.md): what an app may do with the pointer.
 - Task T106 (the compositor's pointer path) and T107 (this guarantee).
