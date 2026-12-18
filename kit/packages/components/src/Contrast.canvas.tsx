@@ -24,7 +24,9 @@ const ROWS: { name: string; before: string; after: string; draw: (cls: string) =
   { name: "Switch track, off", before: "bg-fill-4 (15%)", after: "bg-fill-5 (22%)", draw: (c) => <Track className={c} /> },
   { name: "Segmented track", before: "bg-fill-2 (6%)", after: "bg-fill-3 (10%)", draw: (c) => <Seg className={c} /> },
   { name: "Inactive window title", before: "text-tertiary (30%)", after: "text-secondary (58%)", draw: (c) => <text className={`text-xs font-semibold ${c}`}>Documents</text>, bar: true },
-  { name: "Close light on the title bar", before: "no edge", after: "border-hairline border-line-2", draw: (c) => <Light className={c} />, bar: true },
+  // Chosen by the owner on 2026-12-18 and now what WindowFrame draws: the row stays as the record of
+  // the two, with "before" no longer today's.
+  { name: "Light on the title bar (adopted: the edge is now drawn)", before: "no edge", after: "border-hairline border-line-2", draw: (c) => <Light className={c} />, bar: true },
 ];
 const cls = (s: string) => (s === "no edge" ? "" : s.replace(/ \([^)]*\)/g, ""));
 

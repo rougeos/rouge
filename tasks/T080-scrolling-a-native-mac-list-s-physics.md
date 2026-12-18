@@ -5,9 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-18T02:20Z
 parent: T020
 ---
 
@@ -21,6 +19,10 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 
 1. As I chose it: the livelier launch stays
 2. Fitted to a native list: the same distance as a Mac list
+
+## Answer
+
+- 2026-12-18T01:26Z option 2: Fitted to a native list: the same distance as a Mac list
 
 ## Done when
 
@@ -46,3 +48,12 @@ Scrolling as a native Mac list is the default everywhere and in your canvas. One
 - 2026-12-17T22:59Z Coordinator: the branch's eight commits stacked on the combined tree (kit/land24, run 50178380236 in progress) and type-checked for macOS on the Mac: cargo check of the native module passes (36 s, no new warning). The launch stays as the owner chose it; the fitted launch is a switch on the Glide and stretch entry.
 - 2026-12-17T23:47Z checked: Every scrolling element uses it by default on macOS and Linux, wheel behavior on macOS unchanged; the checks that held the old default now hold this one.
 - 2026-12-17T23:47Z asked: Scrolling as a native Mac list is the default everywhere and in your canvas. One choice is left, on the entry Scrolling / "Glide and stretch": how hard a flick launches the glide. As you chose it, a flick carries about 2.5 times as far as in a native list (median of your 22 recorded native flicks; a single flick can be nearer 1.6). Fitted, it matches the native list's distance within about 1%. Which is the default? (1: As I chose it: the livelier launch stays; 2: Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z answered: option 2 (Fitted to a native list: the same distance as a Mac list)
+- 2026-12-18T01:26Z started
+- 2026-12-18T01:26Z The owner answered in the app: option 2, the launch fitted to a native list (the same distance as a Mac list). The scrolling agent makes it the default and keeps the owner's earlier launch as the switch on the Glide and stretch entry.
+- 2026-12-18T01:27Z started
+- 2026-12-18T01:27Z Owner chose the fitted launch: making it the default on kit/t080b (from origin/main 638a858); the earlier launch stays as the switch's other side.
+- 2026-12-18T01:40Z kit/t080b pushed (d37b2ae fitted launch default, 882fd85 docs, merged with main for the new ci tool). Local: native-flicks PASS with the default launch (distance ours/native median 1.006, 0.96 to 1.30; path rms median 0.48%), scroll.launch.default PASS (default = fitted on all 22 flicks; first launch carries 2.47x median, 1.31 to 4.05), regrab-bounce KNOWN with unchanged numbers (-6.12 vs -7), mac-list headless 24/24, kit-core tests, typecheck. Waiting on the workflow run.
+- 2026-12-18T01:58Z Run 50203148066 (kit/t080b at 1467f87) passed: every job on arm64 and x86_64, macOS compile included; conformance 188 PASS, 0 FAIL, 1 KNOWN (regrab-bounce, T098, unchanged numbers) on each. native-flicks with the default launch: distance ours/native median 1.006 (0.96 to 1.30); scroll.launch.default PASS (first launch 2.47x median). Ready for the coordinator.
+- 2026-12-18T01:58Z Coordinator: run 50203148066 on kit/t080b read (all 16 jobs passed, the macOS compile among them). Stacked with the window lights' edge (T124) on main as kit/land29 for one run on the combined tree before landing.
+- 2026-12-18T02:20Z Landed on main (333ab45) on run 50205580668, read by the coordinator (16 of 16 jobs passed): the launch fitted to a native list is the default (our glide travels a median of 1.006 times the native list's distance over the owner's 22 recorded flicks, 0.96 to 1.30), the earlier launch a switch on the Glide and stretch entry. The Mac module rebuilt (189 s) and the owner's canvas restarted healthy (135 entries, every file loaded). Left open for the owner: the feel under a real trackpad.

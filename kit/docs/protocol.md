@@ -225,11 +225,33 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `context` | `id`, `x`, `y` (window points): a secondary press on the node; with the context bit only |
 | `adjust` | `id` and one of `step` (a number of steps: the arrow keys 1, the Page keys 10, up toward the end of the reading direction; assistive technology's increment and decrement 1), `limit` (`min` or `max`: Home and End) or `value` (set by assistive technology). The node is focusable and a slider unless it has another role; the client moves, snaps and clamps its value. With the adjust bit only |
 | `pointer` | `id`, `x`, `y` (window points): the pointer moved over the node; with the pointer bit only |
-| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
+| `track` | `id`, `phase` (`down`, `move`, `up`), `x`, `y` (the node's own points from its start edge, left or right by the reading direction, and its top), `w`, `h` (its size), `dx`, `dy` (the pointer's travel since the press in window points, toward the end edge for `dx`, whatever the node does meanwhile: a node that moves under its own drag places itself at its place at the press plus the travel), `canceled` (on `up`: the gesture was taken away, put back what it moved): a primary press on the node followed until release; with the track bit only |
 | `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch) |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+
+### Merged events
+
+While the app is behind, the React client merges the events where only the latest value counts
+before its handlers see them (T119): a drag's moves (`track` with phase `move`), `pointer` and
+`scroll`, each per node. An event of these is held until the JavaScript event loop's next turn;
+one of the same kind and node that arrives meanwhile replaces it, in its place. Any other event
+for a handler delivers what is held first (a `ping` is answered at once: what is held is
+delivered in the same turn), so a press, a release and a cancel (`track` `down` and `up`) are
+never merged or reordered, and the last move before a release is delivered before it. An app
+that keeps up sees every event, one turn later. Not merged:
+
+- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `row`, `context`, `dismiss`, `focus`:
+  each one matters.
+- `adjust`: steps, which would have to be added up, mixed with limits and set values.
+- `zoom`: each `change` multiplies the zoom about its own point; merging two would have to
+  compose them about different points.
+- `hover`: an enter and a leave each call the app's handlers (`onHoverIn`, `onHoverOut`).
+- `range` and `rows`: the lists' own exchange, answered by request number (docs/lists.md); a
+  frame may be waiting on them.
+
+The host does not merge: a client in another language receives every event.
 
 ## Requests
 

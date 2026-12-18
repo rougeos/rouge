@@ -209,12 +209,14 @@ jobs:
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst rouge/memory.bst test/memory-tests.bst)
+             test/sleep-evidence.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst test/memory-tests.bst)
         # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
         # with our kernel only. The images themselves are not cached.
         if [ -n "${NVIDIA_IMAGE:-}" ]; then
           own+=(nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst)
         fi
+        # The graphics test tools (task T069), TEST image only.
+        own+=(test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst)
         sudo -E os/tools/own-cache export own-cache ${{ matrix.arch }} "${own[@]}" -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
         if [ "${KERNEL}" = rouge ]; then
           sudo -E os/tools/own-cache export own-cache-kernel ${{ matrix.arch }} kernel/linux.bst kernel/relink-kit.bst -- --option kernel rouge | tail -3
@@ -298,6 +300,12 @@ jobs:
         fi
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
+        fi
+        # The graphics test tools (task T069): in the TEST image, never in the
+        # product image.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'du -sk /usr/libexec/rouge-test/graphics/*; ls -l /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service' | tee -a out/image-${{ matrix.arch }}.txt
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service /usr/lib/systemd/system/sysinit.target.wants/rouge-test-gpu-driver.service 2>/dev/null' | grep .; then
+          echo "the product image carries the graphics test tools" >&2; exit 1
         fi
         # layerkeep's cut (spec 29): layers, components with a layer of their
         # own, and large components that had to share a bin for lack of

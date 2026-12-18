@@ -205,13 +205,12 @@ static MAC_LIST: AtomicBool = AtomicBool::new(false);
 
 /// A native list's physics with a flick's glide launched as `launch` says: an exponential
 /// average of the finger's speed over its movements, the newest weighted
+/// - 0.2 (`Native`, the default, the owner's choice in T080): fitted on 22 flicks of a real
+///   trackpad on a native list, drawn by the list itself: its glide started at 1.00 times this
+///   average (p10 0.99, p90 1.04), and at 0.51 times the 0.8 one (kit/docs/scrolling.md, "As a
+///   native Mac list");
 /// - 0.8 (`Chosen`): the renderer's preset, as the system's code was first read, and what the
-///   owner felt when choosing this scrolling (T020);
-/// - 0.2 (`Native`): fitted on 22 flicks of a real trackpad on a native list, drawn by the list
-///   itself: its glide started at 1.00 times this average (p10 0.99, p90 1.04), and at 0.51
-///   times the 0.8 one (kit/docs/scrolling.md, "As a native Mac list").
-///
-/// The owner chooses between them (T080); the other is then removed.
+///   owner first felt when choosing this scrolling (T020); kept as the canvas's switch.
 pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> rune::ScrollPhysics {
     let weight = match launch {
         GlideLaunch::Chosen => 0.8,

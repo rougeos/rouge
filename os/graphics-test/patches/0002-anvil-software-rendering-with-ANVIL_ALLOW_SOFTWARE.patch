@@ -1,0 +1,15 @@
+diff --git a/anvil/src/udev.rs b/anvil/src/udev.rs
+index 835420e7..97dad296 100644
+--- a/anvil/src/udev.rs
++++ b/anvil/src/udev.rs
+@@ -804,7 +804,9 @@ impl AnvilState<UdevData> {
+             let display = unsafe { EGLDisplay::new(gbm.clone()).map_err(DeviceAddError::AddNode)? };
+             let egl_device = EGLDevice::device_for_display(&display).map_err(DeviceAddError::AddNode)?;
+ 
+-            if egl_device.is_software() {
++            // Rouge (T069): ANVIL_ALLOW_SOFTWARE renders with a software
++            // EGL device (llvmpipe), for tests in a VM without a GPU.
++            if egl_device.is_software() && std::env::var_os("ANVIL_ALLOW_SOFTWARE").is_none() {
+                 return Err(DeviceAddError::NoRenderNode);
+             }
+ 

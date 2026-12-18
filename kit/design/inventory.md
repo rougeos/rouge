@@ -1,6 +1,6 @@
 # Component inventory
 
-Every component of the library: whether it is in the first set or later, how often the reference app uses it, the core primitives it needs from our framework, and whether the reference has it at all. Details of each reference component are in [components.md](components.md).
+Every component of the library: whether it is in the first set or later, whether it is built (**Built** names its file in `packages/components/src`, as of 2026-12-18), how often the reference app uses it, the core primitives it needs from our framework, and whether the reference has it at all. Details of each reference component are in [components.md](components.md).
 
 **Uses** is a rough count of places in the reference app's own code (outside its core component folder) that render the component, from a search of its source on 2026-12-15. It says which components and variants matter, not more.
 
@@ -25,85 +25,85 @@ Every component of the library: whether it is in the first set or later, how oft
 
 ## First set
 
-| Component | Set | Uses | Core primitives | In reference |
-| --- | --- | --- | --- | --- |
-| Row and Column | first | about 145 (extended) | none | yes |
-| Icon | first | everywhere | icon | yes (an external icon set) |
-| Button | first | 40, plus 3 bound to commands | states, focus | yes |
-| Button group, toolbar group | first | 7 | none | yes |
-| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes |
-| Copy button (icon button pattern) | first | 4 | clipboard (a platform service) | yes |
-| Tooltip | first | 9 direct; every icon button, select and command button | popup, overlay | yes |
-| Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes |
-| Keyboard shortcut (text and key caps) | first | inside every command control and menu item | commands | yes |
-| Command button, command icon button | first | 17 | commands, popup | yes |
-| Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes |
-| Text area | first | 3 | text, scroll | yes |
-| Switch | first | 4 | states, focus, presence (spring) | yes |
-| Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes |
-| Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes |
-| Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes |
-| Dialog (and wide, bare; title, description, body, error, actions) | first | 16; 12 with OK and Cancel | overlay, focus, presence, commands | yes |
-| Collapsible | first | 2 | states, presence | yes |
-| Text link | first | 6 | rich | yes |
-| Banner | first | 3 | none (per-side borders) | yes (one tone) |
-| Card (action card) | first | 3 | container queries | yes |
-| Empty state | first | 3 | live regions | yes |
-| Spinner | first | 13 | loops | yes |
-| Image with preview | first | 1 | image | yes |
-| Image preview dialog | first | 3 | overlay, image, presence | yes |
-| File drop zone | first | 3 | dnd | yes |
+| Component | Set | Uses | Core primitives | In reference | Built |
+| --- | --- | --- | --- | --- | --- |
+| Row and Column | first | about 145 (extended) | none | yes | `layout.tsx` |
+| Icon | first | everywhere | icon | yes (an external icon set) | `Icon.tsx` |
+| Button | first | 40, plus 3 bound to commands | states, focus | yes | `Button.tsx` |
+| Button group, toolbar group | first | 7 | none | yes | `Button.tsx` |
+| Icon button | first | 35, plus 14 bound to commands | states, focus, icon | yes | `Button.tsx` |
+| Copy button (icon button pattern) | first | 4 | clipboard (a platform service) | yes | no |
+| Tooltip | first | 9 direct; every icon button, select and command button | popup, overlay | yes | `overlays.tsx` |
+| Overflow label with tooltip | first | 3 | popup, overlay, text measurement | yes | no |
+| Keyboard shortcut (text and key caps) | first | inside every command control and menu item | commands | yes | `Shortcut.tsx` |
+| Command button, command icon button | first | 17 | commands, popup | yes | no |
+| Text input | first | 9, plus 1 with a validation tooltip | text, focus | yes | `fields.tsx` |
+| Text area | first | 3 | text, scroll | yes | `fields.tsx` |
+| Switch | first | 4 | states, focus, presence (spring) | yes | `toggles.tsx` |
+| Popup surface | first | under every menu and select | popup, overlay, scroll, focus | yes | `menus.tsx`, `overlays.tsx` |
+| Menu (trigger, items, group, item, command item) | first | 10 menus, 28 items | popup, overlay, focus, states, commands | yes | `menus.tsx` (no command items) |
+| Select (trigger, group, item) | first | 6 selects, 7 item lists | popup, overlay, focus, states | yes | `menus.tsx` |
+| Dialog (and wide, bare; title, description, body, error, actions) | first | 16; 12 with OK and Cancel | overlay, focus, presence, commands | yes | `overlays.tsx` |
+| Collapsible | first | 2 | states, presence | yes | no |
+| Text link | first | 6 | rich | yes | no |
+| Banner | first | 3 | none (per-side borders) | yes (one tone) | no |
+| Card (action card) | first | 3 | container queries | yes | no |
+| Empty state | first | 3 | live regions | yes | no |
+| Spinner | first | 13 | loops | yes | no |
+| Image with preview | first | 1 | image | yes | no |
+| Image preview dialog | first | 3 | overlay, image, presence | yes | no |
+| File drop zone | first | 3 | dnd | yes | no |
 
 ## Later
 
 From the reference's feature code (generic patterns not in its core folder):
 
-| Component | Set | Uses | Core primitives | In reference |
-| --- | --- | --- | --- | --- |
-| Popover (floating panel) | later; early candidate | 3 | popup, overlay, presence | outside its core |
-| Combobox (search field over a list) | later | 3 | text, popup, vlist, focus | outside its core |
-| Option list / toggle group | later | 1 | focus, states | outside its core |
-| Toolbar | later | several panels | window (materials) | outside its core |
-| Tab bar | later | 1 | scroll, focus, dnd (reordering) | outside its core |
-| Scroll edge fade and glaze | later | about 70 | scroll (scroll-linked values) | as global styles |
-| Loading shimmer, activity dots | later | 13 | loops | as global styles |
-| Relative timestamp | later | 1 | none (formatting) | yes, not visual |
+| Component | Set | Uses | Core primitives | In reference | Built |
+| --- | --- | --- | --- | --- | --- |
+| Popover (floating panel) | later; early candidate | 3 | popup, overlay, presence | outside its core | `overlays.tsx` |
+| Combobox (search field over a list) | later | 3 | text, popup, vlist, focus | outside its core | no |
+| Option list / toggle group | later | 1 | focus, states | outside its core | no |
+| Toolbar | later | several panels | window (materials) | outside its core | `Toolbar.tsx` |
+| Tab bar | later | 1 | scroll, focus, dnd (reordering) | outside its core | no |
+| Scroll edge fade and glaze | later | about 70 | scroll (scroll-linked values) | as global styles | no |
+| Loading shimmer, activity dots | later | 13 | loops | as global styles | no |
+| Relative timestamp | later | 1 | none (formatting) | yes, not visual | no |
 
 Not in the reference, needed by a desktop platform's library:
 
-| Component | Set | Core primitives | In reference |
-| --- | --- | --- | --- |
-| Menu separator | later; small, do with the menu | none | no |
-| Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no |
-| Checkbox and radio menu items | later; with the menu | states | no |
-| Context menu | later; high | popup, overlay, focus | no (uses the native one) |
-| Menu bar and app menu | later | window, commands | no (native) |
-| Checkbox | later; high | states, focus | no |
-| Radio group | later; high | states, focus | no |
-| Slider | later | states, focus, dnd (dragging) | no |
-| Segmented control | later | states, focus | no |
-| Tabs | later | focus, states | no (only a tab bar) |
-| List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) |
-| Table (columns, sorting, resizing) | later | vlist, focus, dnd | no |
-| Tree | later | vlist, focus | no |
-| Scroll area (styled bars) | later | scroll | no (bars hidden or native) |
-| Toast and notifications | later | overlay, presence | no |
-| Progress bar and ring | later | none | no |
-| Badge and status dot | later | none | no (used ad hoc) |
-| Avatar | later | image | no |
-| Number field, stepper | later | text, focus | no |
-| Search field (with clear button) | later | text | no (text input only) |
-| Date and time pickers | later | popup, focus | no |
-| Colour picker | later | popup, dnd | no |
-| Form field (label, help, error) | later | none | no (labels are the caller's) |
-| Alert dialog (destructive confirmation) | later | overlay, focus | partly (dialog with OK and Cancel) |
-| Sheet and side panel | later | overlay, presence | no |
-| Split view and resize handle | later | dnd | outside its core |
-| Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) |
-| Sidebar (navigation) | later | window (materials), focus | outside its core |
-| Status bar | later | none | no |
-| Rich text view, Markdown | later | rich, image | outside its core |
-| Code view | later | rich, scroll | outside its core |
+| Component | Set | Core primitives | In reference | Built |
+| --- | --- | --- | --- | --- |
+| Menu separator | later; small, do with the menu | none | no | `menus.tsx` |
+| Submenu | later; with the menu | popup, overlay, focus (hover intent with a safe triangle) | no | `menus.tsx` |
+| Checkbox and radio menu items | later; with the menu | states | no | partly: checked items (`menus.tsx`) |
+| Context menu | later; high | popup, overlay, focus | no (uses the native one) | `menus.tsx` |
+| Menu bar and app menu | later | window, commands | no (native) | no |
+| Checkbox | later; high | states, focus | no | `toggles.tsx` |
+| Radio group | later; high | states, focus | no | `toggles.tsx` |
+| Slider | later | states, focus, dnd (dragging) | no | `Slider.tsx` |
+| Segmented control | later | states, focus | no | `toggles.tsx` |
+| Tabs | later | focus, states | no (only a tab bar) | no |
+| List (selectable rows) | later; high | vlist, focus, states, dnd | no (built ad hoc) | `List.tsx` |
+| Table (columns, sorting, resizing) | later | vlist, focus, dnd | no | `Table.tsx` (no resizing or reordering) |
+| Tree | later | vlist, focus | no | no |
+| Scroll area (styled bars) | later | scroll | no (bars hidden or native) | no |
+| Toast and notifications | later | overlay, presence | no | no |
+| Progress bar and ring | later | none | no | no |
+| Badge and status dot | later | none | no (used ad hoc) | partly: a count in a list row (`List.tsx`) |
+| Avatar | later | image | no | partly: initials in a list row (`List.tsx`) |
+| Number field, stepper | later | text, focus | no | no |
+| Search field (with clear button) | later | text | no (text input only) | `SearchField.tsx` |
+| Date and time pickers | later | popup, focus | no | no |
+| Colour picker | later | popup, dnd | no | no |
+| Form field (label, help, error) | later | none | no (labels are the caller's) | no |
+| Alert dialog (destructive confirmation) | later | overlay, focus | partly (dialog with OK and Cancel) | no |
+| Sheet and side panel | later | overlay, presence | no | no |
+| Split view and resize handle | later | dnd | outside its core | no |
+| Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) | `Window.tsx` |
+| Sidebar (navigation) | later | window (materials), focus | outside its core | `Sidebar.tsx` |
+| Status bar | later | none | no | no |
+| Rich text view, Markdown | later | rich, image | outside its core | no |
+| Code view | later | rich, scroll | outside its core | no |
 
 ## Left out as product-specific
 

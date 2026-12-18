@@ -1,0 +1,20 @@
+diff --git a/anvil/src/udev.rs b/anvil/src/udev.rs
+index 835420e7..05f26dd5 100644
+--- a/anvil/src/udev.rs
++++ b/anvil/src/udev.rs
+@@ -983,7 +983,14 @@ impl AnvilState<UdevData> {
+             let position = (x, 0).into();
+ 
+             output.set_preferred(wl_mode);
+-            output.change_current_state(Some(wl_mode), None, None, Some(position));
++            // Rouge (T069): the output's scale from ANVIL_SCALE (for example
++            // 1.5), for tests that start anvil with nobody at the keyboard.
++            let scale = std::env::var("ANVIL_SCALE")
++                .ok()
++                .and_then(|s| s.parse::<f64>().ok())
++                .filter(|s| *s > 0.0)
++                .map(smithay::output::Scale::Fractional);
++            output.change_current_state(Some(wl_mode), None, scale, Some(position));
+             self.space.map_output(&output, position);
+ 
+             output.user_data().insert_if_missing(|| UdevOutputId {

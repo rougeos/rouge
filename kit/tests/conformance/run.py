@@ -1634,21 +1634,23 @@ def native_flicks(tool, fx):
     (the system's momentum ending, the next touch, or an end of the list). The native list's
     drawing lag and its offset at the lift are not ours to match, so ours is aligned to its path
     by the best shift (up to 60 ms) and offset, and the rms of what is left is compared with the
-    path's length: the median under 2%, and no more than a tenth of the flicks over 5%. Its
+    path's length: the median under 2%, and no more than a tenth of the flicks over 5%. Traced
+    with the default launch (the fitted one, the owner's choice in T080), with nothing set. Also
+    reported, and the median held within 10%: the distance ours covers over the native list's
+    glide (the same span of time, aligned as above) against the distance it drew. Its
     launch was 0.51 of ours before the launch was fitted (median rms 36% of the path). Until
     2026-12-17 this check compared our glide with the system's momentum events (owner-flicks:
     start, distance, time and speed at 0.25 s against the momentum macOS sent), which a native
     list does not draw."""
     import tempfile, statistics
     lead, fps = 0.1, 240
-    rel, out = [], []
+    rel, out, dist = [], [], []
     for fl in fx["flicks"]:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
-        # The launch fitted on a native list, which this check holds; the default stays the one
-        # the owner chose until they choose between the two (T080; default_launch).
-        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, SCROLL_LAUNCH="native"))
+        env = dict(os.environ)
+        env.pop("SCROLL_LAUNCH", None)  # the default launch
+        r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=60, env=env)
         os.unlink(f.name)
         s = json.loads(r.stdout)["samples"]
         sign = 1 if sum(-e["dy"] for e in fl["events"]) > 0 else -1
@@ -1671,36 +1673,51 @@ def native_flicks(tool, fx):
                 best = (rms, k)
         path = native[-1][1] - native[0][1]
         rel.append(best[0] / max(path, 1.0))
+        k = best[1] / 1000
+        dist.append((at(native[-1][0] - k) - at(native[0][0] - k)) / max(path, 1.0))
         out.append([round(path), round(best[0], 1)])
     med = statistics.median(rel)
     over = sum(1 for v in rel if v > 0.05)
-    ok = med <= 0.02 and over <= len(rel) // 10
+    dmed = statistics.median(dist)
+    dworst = max(dist, key=lambda v: abs(v - 1))
+    ok = med <= 0.02 and over <= len(rel) // 10 and abs(dmed - 1) <= 0.1
     check(f"scroll.replay.{fx['name']}", ok, {"flicks": len(rel), "median rms / path": round(med, 4), "over 5%": over,
-                                             "worst": round(max(rel), 3), "path, rms (pt)": out})
+                                             "worst": round(max(rel), 3),
+                                             "distance, ours / native": {"median": round(dmed, 3), "worst": round(dworst, 3),
+                                                                         "min": round(min(dist), 3), "max": round(max(dist), 3)},
+                                             "path, rms (pt)": out})
 
 
 def default_launch(tool, fx):
-    """The default launch is the one the owner chose (T080: a flick carries about 2.5 times as far
-    as in a native list), until they choose: the first native flick, traced with no launch set,
-    draws exactly what the chosen launch draws, and not what the fitted one does."""
-    import tempfile
-    fl = fx["flicks"][0]
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
-    def run(launch):
-        env = dict(os.environ)
-        env.pop("SCROLL_LAUNCH", None)
-        if launch:
-            env["SCROLL_LAUNCH"] = launch
-        r = subprocess.run([tool, f.name, "240"], capture_output=True, text=True, timeout=60, env=env)
-        return json.loads(r.stdout)["samples"]
-    try:
-        d, chosen, native = run(None), run("chosen"), run("native")
-    finally:
-        os.unlink(f.name)
-    travel = lambda s: round(abs(s[-1][1] - s[0][1]), 1)
-    check("scroll.launch.default", d == chosen and d != native,
-          {"travel (pt)": {"default": travel(d), "chosen": travel(chosen), "native": travel(native)}})
+    """The default launch is the one fitted on a native list, the owner's choice (T080,
+    2026-12-18): each of the native flicks, traced with no launch set, draws exactly what the
+    fitted launch draws, and not what the first one does; and the first launch, still a switch
+    away in the canvas, carries a flick about 2.5 times as far after the lift (the median of the
+    flicks' ratios between 2 and 3), so the switch still shows the difference the owner felt."""
+    import tempfile, statistics
+    lead = 0.1
+    same, ratios = True, []
+    for fl in fx["flicks"]:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"name": fx["name"], "start": fx["start"], "events": fl["events"]}, f)
+        def run(launch):
+            env = dict(os.environ)
+            env.pop("SCROLL_LAUNCH", None)
+            if launch:
+                env["SCROLL_LAUNCH"] = launch
+            r = subprocess.run([tool, f.name, "240"], capture_output=True, text=True, timeout=60, env=env)
+            return json.loads(r.stdout)["samples"]
+        try:
+            d, native, chosen = run(None), run("native"), run("chosen")
+        finally:
+            os.unlink(f.name)
+        same = same and d == native and d != chosen
+        after = lambda s: abs(s[-1][1] - next(y for t, y in s if t - lead >= fl["lift"]))
+        ratios.append(after(chosen) / max(after(native), 1.0))
+    med = statistics.median(ratios)
+    check("scroll.launch.default", same and 2.0 <= med <= 3.0,
+          {"default is the fitted launch": same, "first launch's glide / the fitted one's": {
+              "median": round(med, 2), "min": round(min(ratios), 2), "max": round(max(ratios), 2)}})
 
 
 def frame_work(path):

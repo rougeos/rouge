@@ -10185,11 +10185,12 @@
   },
   "share": {
    "outline": {
-    "from": "lucide"
+    "from": "override",
+    "file": "design/icons/overrides/share.svg"
    },
    "filled": {
-    "from": "twin",
-    "file": "design/icons/lucide-filled/svg/share.svg"
+    "from": "override",
+    "file": "design/icons/overrides/share.filled.svg"
    }
   },
   "share-2": {

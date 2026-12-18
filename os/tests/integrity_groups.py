@@ -30,6 +30,7 @@ GROUPS = {
     "boot": ["B0", "S1", "E1", "T10", "P0", "PN", "U1"],    # plus product, rouge-nvidia and image B disks
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # about 1000 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2", "SL3"],  # plus the sealing determinism check
+    "graphics": ["G1"],                                      # anvil and the test clients on a virtual screen; records G1 and G2
     "memory": ["M1"],                                         # one boot of a 4 GiB machine, a few minutes
 }
 

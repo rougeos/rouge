@@ -20,7 +20,7 @@
 
 ## 2. What exists
 
-All paths are relative to the repository root, on the `base/week3` branch.
+All paths are relative to the repository root. The table was written on the `base/week3` branch and describes `main` as of week three; the current map of the folders, the tools and the tests is [os/README.md](../os/README.md).
 
 | Path | What it is |
 | --- | --- |
@@ -33,7 +33,7 @@ All paths are relative to the repository root, on the `base/week3` branch.
 | `os/elements/rouge/initramfs.bst` | Generates the initramfs with dracut from the system itself, with bootc's root-setup module. |
 | `os/include/oci-image.yml` | The shared body of both image elements: `os-release` with the variant, the console arguments, the `/etc` check, `build-oci`, the layer rewrite (section 6.1). |
 | `os/elements/oci/` | The **product image**, `oci/image.bst`: no account has a password and nothing logs in. `VARIANT_ID=base`. |
-| `os/elements/oci/test/`, `os/elements/test/autologin.bst` | The **test image**, `oci/test/image.bst`: the same system plus one drop-in that logs root in automatically on the serial console. `VARIANT_ID=test`, `VARIANT="TEST, autologin on the serial console"`, so it cannot be mistaken for the product. Its only other difference is the order of the two `console=` arguments, so that the serial console is the main one. |
+| `os/elements/oci/test/`, `os/elements/test/autologin.bst` | The **test image**, `oci/test/image.bst`: the same system plus one drop-in that logs root in automatically on the serial console. (Since week three `oci/test/stack.bst` also adds `test/sleep-evidence.bst`, the graphics test tools `test/graphics.bst`, the account service's test hook with `accounts=own`, and Nvidia's stack on x86_64 with our kernel.) `VARIANT_ID=test`, `VARIANT="TEST, autologin on the serial console"`, so it cannot be mistaken for the product. Its only other difference is the order of the two `console=` arguments, so that the serial console is the main one. |
 | `os/elements/kernel/linux.bst`, `os/files/kernel/relink-kit` | Our kernel, unsigned, with its relink kit (section 8). |
 | `os/elements/kernel/relink-kit.bst` | The relink kit alone (a filter of the kernel's `devel` domain), for the sealing tools. |
 | `os/elements/rouge/seal-tools.bst` | The tools the sealing step runs (bootc, ukify, systemd-sbsign, openssl, composefs, sign-file, and with our kernel make, a compiler toolchain, python3 and the relink kit), from fdsdk and our elements, checked out as a root filesystem and used with podman. |
@@ -45,10 +45,10 @@ All paths are relative to the repository root, on the `base/week3` branch.
 | `os/tests/verity-repro.py` | The standalone reproduction of the fs-verity errors (section 9.1). |
 | `os/tools/repro-manifest.py`, `repro-compare` | The bit-for-bit comparison (section 11). |
 | `os/tools/` (others) | `bst`, `coverage`, `export-image`, `make-disk`, `inspect-disk`, `boot-qemu` (used on the Mac), `repack-image`, `ci-prepare`, `disk-sampler`. |
-| `.github/workflows/base.yml` | On pushes to `main` and `base/week3`, and on pull requests, when a build input changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
+| `.github/workflows/base.yml` | On pushes to `main` (in week three also `base/week3`), and on pull requests, when a build input or one of the base, integrity, accounts and lab workflows changes; or by hand with a choice of kernel: coverage, build both variants and the seal tools on both architectures, cache our elements, lint and measure, then `integrity.yml` on x86_64 (section 12). |
 | `.github/workflows/integrity.yml` | Called by `base.yml`, or run by hand against an earlier base run's images: generates test keys, seals the images (twice, to check that sealing is deterministic), installs them, runs the tests, deletes the keys. |
-| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` and `base/week3` only. |
-| `.github/workflows/repro.yml` | Builds our elements twice from scratch on two runners and compares them, then seals the test image from each build with one shared test key and compares the results. Pushes to `main` and `base/week3`, or by hand; by hand with `run-id`, it skips the builds and compares and seals the two builds of that earlier run, so sealing can be checked again without building twice. |
+| `.github/workflows/kernel.yml` | Builds our kernel alone on both architectures, checks its configuration, that its modules are unsigned, and its relink kit; records time and disk. Pushes to `main` only (in week three also `base/week3`). |
+| `.github/workflows/repro.yml` | Builds our elements twice from scratch on two runners and compares them, then seals the test image from each build with one shared test key and compares the results. Pushes to `main` that change `repro.yml`, `repro-compare` or `repro-manifest.py` (in week three, any change to `os/` on `main` and `base/week3`), or by hand; by hand with `run-id`, it skips the builds and compares and seals the two builds of that earlier run, so sealing can be checked again without building twice. |
 
 Nothing is published to a registry. Images move between jobs as workflow artifacts kept for five days. The aarch64 images are uploaded too, for boot tests on the Mac.
 
@@ -76,7 +76,7 @@ Which systemd units start at boot is decided once, when the image is composed, n
 
 ## 3. How to build, seal and test
 
-**In CI.** Push to `base/week3` (or merge to `main`), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
+**In CI.** Merge to `main` (a work branch that needs builds adds its own name to `base.yml`'s push trigger, on that branch only), or run `base.yml` by hand with `kernel` set to `rouge` (the default) or `fdsdk`. Integrity tests follow on x86_64. To rerun only the tests against an existing base run's images, run `integrity.yml` by hand with `run-id` (and `only` for a subset).
 
 **Locally, on a Linux machine with podman** (an OrbStack machine works for building and sealing). This recipe was run in week three on aarch64 in the owner's OrbStack machine, starting from images built in CI (section 9.3):
 
@@ -546,10 +546,10 @@ So the sealed image is reproducible: the same unsigned image, tools and keys giv
 
 | Workflow | Runs on | Triggers | What it records |
 | --- | --- | --- | --- |
-| `base.yml` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Pushes to `main` and `base/week3`, and pull requests, that change `os/` or the base or integrity workflow; by hand | Coverage, cache hit, build time, job time, peak disk, cache size, lint, image size, a per-directory size listing, BuildStream logs. |
+| `base.yml` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Pushes to `main` (in week three also `base/week3`), and pull requests, that change `os/` or the base, integrity, accounts or lab workflow; by hand | Coverage, cache hit, build time, job time, peak disk, cache size, lint, image size, a per-directory size listing, BuildStream logs. |
 | `integrity.yml` | `ubuntu-24.04` | Called by `base.yml`; by hand with a base run's ID | Seal, install and test times; key fingerprints; layout; the two sealings compared; per-test results and serial logs. |
-| `kernel.yml` | both | Pushes to `main` and `base/week3` that change the kernel's files; by hand | Kernel build time, configuration, that modules are unsigned, the relink kit's size and steps. |
-| `repro.yml` | `ubuntu-24.04`, twice | Pushes to `main` and `base/week3` that change `os/`; by hand | Cache keys, per-file listings, the comparison report, the two sealings compared. |
+| `kernel.yml` | both | Pushes to `main` that change the kernel's files (in week three also `base/week3`); by hand | Kernel build time, configuration, that modules are unsigned, the relink kit's size and steps. |
+| `repro.yml` | `ubuntu-24.04`, twice | Pushes to `main` that change `repro.yml` or its two tools (in week three, `main` and `base/week3` on any change to `os/`); by hand | Cache keys, per-file listings, the comparison report, the two sealings compared. |
 
 **Runs on `main`.** `main` now runs `base.yml` (with the integrity tests), `kernel.yml` and `repro.yml` on every push that changes a build input, so it has its own warm cache and a tested head. A push to `main` does not cancel a run already in progress on `main` (each head gets its result); on other branches a new push cancels the previous run.
 

@@ -2,7 +2,7 @@
 # TEST IMAGE ONLY (task T085): a program that fills memory with a mix of
 # content close to what a desktop's apps hold, and keeps touching part of
 # it, for the memory tests (os/tests/integrity.py, M1) and the measurements
-# behind the zram settings (spec 32 section 2.2).
+# behind the zram settings (spec 32 section 2.2.2).
 #
 #   rouge-test-memload fill MB [--rate MB_PER_S] [--hot FRACTION] [--seed N]
 #       Allocate MB of anonymous memory at RATE (default: as fast as it
@@ -21,7 +21,7 @@
 #       Forks without end; each child sleeps. For the tasks limit test.
 #
 # The mix, per 4 KiB page (chosen, not measured from a real desktop: see
-# spec 32 section 2.2 for what that means for the numbers):
+# spec 32 section 2.2.2 for what that means for the numbers):
 #   30% bytes of the system's own libraries and programs (code and data),
 #   25% text (the system's documentation, scripts and configuration),
 #   20% zero pages (memory allocated and cleared but not yet used),

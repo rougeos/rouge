@@ -1,6 +1,6 @@
 # 24. Performance in the manner of CachyOS: what it means for our build
 
-Status: **Desk research, 2026-12-12. Nothing here is measured by us, built, or decided beyond D132,** except section 12 (2026-12-15), which records a start-up change made and measured in a VM, and an inventory of what runs at boot. This spec answers the first step of Q119: read what CachyOS actually ships and why, then turn the direction in D132 into options with their costs. Sources were read on 2026-12-12 unless marked. Every claim carries one of three marks: **(sourced)** read in the primary source or documentation linked beside it; **(search summary)** seen only in a search result or a secondary page, not in the source; **(inferred)** our reasoning from sourced facts; **(unverified)** recalled or reported without a source we could read. Phoronix's pages refused automated reading on that day, so no Phoronix figure in this spec was read in full.
+Status: **Desk research, 2026-12-12. Nothing here is measured by us, built, or decided beyond D132,** except section 12 (2026-12-15 to 17), which records start-up changes made and measured in a VM (and, in section 12.8, on the lab desktop), and an inventory of what runs at boot. This spec answers the first step of Q119: read what CachyOS actually ships and why, then turn the direction in D132 into options with their costs. Sources were read on 2026-12-12 unless marked. Every claim carries one of three marks: **(sourced)** read in the primary source or documentation linked beside it; **(search summary)** seen only in a search result or a secondary page, not in the source; **(inferred)** our reasoning from sourced facts; **(unverified)** recalled or reported without a source we could read. Phoronix's pages refused automated reading on that day, so no Phoronix figure in this spec was read in full.
 
 ## What is decided
 
@@ -302,7 +302,7 @@ Which libraries matter most for (b2), if any: those on the desktop's hot path th
 
 Write our own files; do not copy CachyOS-Settings (GPL-3.0, its metadata contradicting itself). Values and ideas are not code, but our files should carry our own reasons and measurements (inferred; owner question O4). Against D119 and D102:
 
-- **Built and measured (task T085, branch base/memory, 2026-12-18):** zram swap the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, `vm.swappiness=100`, `vm.page-cluster=0`, and systemd-oomd acting on a user's `app.slice` only (30% memory pressure for 10 s, and its swap rule). Element `rouge/memory.bst`; the measurements and what a VM cannot tell are in [32](32-guarantees-base-system.md) section 2.2; checked in every build by integrity test M1.
+- **Built and measured (task T085, branch base/memory, 2026-12-18):** zram swap the size of memory (at most 16 GiB), zstd, priority 100, zswap off while it is in use, `vm.swappiness=100`, `vm.page-cluster=0`, and systemd-oomd acting on a user's `app.slice` only (30% memory pressure for 10 s, and its swap rule), as the protection until the memory guard of D173 exists and the backstop behind it later ([32](32-guarantees-base-system.md) section 2.2). Element `rouge/memory.bst`; the measurements and what a VM cannot tell are in [32](32-guarantees-base-system.md) section 2.2; checked in every build by integrity test M1.
 - **Take as candidates to measure:** `vm.swappiness` and zram or zswap sizing (fdsdk already turns zswap on; zram and zswap together should not both be active, as CachyOS's rule handles), dirty-page ratios, per-device I/O scheduler rules (`none` for NVMe), systemd-oomd policy, journal size, `kernel.nmi_watchdog=0` (saves a periodic interrupt, inferred good for power).
 - **Reject, because they cost power:** SATA link power `max_performance`, disks never spinning down, HD-audio power saving off (unless only on mains, as CachyOS does), Nvidia runtime power management only where spec 22 wants it, transparent huge pages `always` until measured.
 - **Reject, because they touch security:** `kernel.unprivileged_userns_clone` (ours depends on the agent sandbox design in [05](05-agent-runtime.md)), split-lock mitigation off, `kernel.sysrq=1` beyond what spec 21 allows.
@@ -667,6 +667,23 @@ The same machine (the lab's x86_64 desktop, the lab image built from `main`), me
 - **`systemd-nsresourced`** is inactive after each of the three boots, as in the VM.
 - **TPM NV indices.** The TPM held 50 after each of the three boots: no new one per boot. The 50 are the earlier leak ([Q131](open-questions.md)), which this stage stops and does not clean up.
 - No failed units at any boot.
+
+### 12.9 A smaller image: firmware without a driver, locales stored once (2026-12-18, task T095)
+
+From the first weekly performance review (task T092), which found two large parts of the image that nothing could use. Both are cut in the build; nothing is removed that the system can ask for.
+
+| | x86_64 before | x86_64 after | aarch64 before | aarch64 after |
+| --- | --- | --- | --- | --- |
+| Image, uncompressed | 4,860 MB | 3,583 MB | 5,076 MB | 4,067 MB |
+| Image, zstd | 1,895 MB | 1,326 MB | 1,928 MB | 1,627 MB |
+| TEST image as the registry serves it (gzip) | 2,352 MiB | 1,746 MiB | | |
+
+- **Firmware.** freedesktop-sdk's linux-firmware carries firmware for every device Linux supports; our kernel builds drivers for only some. A new element, `rouge/firmware.bst`, stands in the image for linux-firmware and keeps the part that the kernel as built can ask for (`os/files/oci/firmware.py`): every name a module or a built-in driver declares, every firmware path their code names, judged by directory group so that undeclared older versions stay, and whatever a kept link points to. The only entry written by hand is the AMD processor microcode. Every rule only adds; when in doubt a group is kept (all of `nvidia/`, for the open-source driver, is). 489 of 992 MB go on x86_64 (116 groups: network cards for servers and data centres, about 40 Qualcomm phone and laptop chip folders, and others without a driver here) and 222 MB on aarch64. linux-firmware and the kernel are not changed, so both keep their public cache keys.
+- **The check, in every image build:** the build fails if a module or built-in driver in the image declares a firmware file that the unfiltered linux-firmware has and the image lacks, or if a firmware link points to nothing. 2,261 declared names on x86_64 and 2,228 on aarch64, no problem.
+- **Locales.** The compiled locales held 1,018 MB for 233 MB of distinct content, because BuildStream's artifacts keep no hard links and each identical file arrived as its own copy. Identical files (same bytes, mode, owner, time and attributes) are now hard links again before the image is packed (`os/files/oci/link-identical.py`): 3,214 of 6,000 files, 786 MB. The layer tool keeps a link with its target, and the sealing check still passes.
+- **Updates.** A routine update is unchanged: 62.5 MiB when only our files change, 143.1 MiB when the kernel changes. The one update that crosses this change is large (815 MiB received on the lab desktop).
+- **On the lab desktop** (updated through bootc to the cut image, run 50202733479): the kernel log's firmware and microcode lines are the same as on the uncut image (the wireless card's, Bluetooth's and the Intel NPU's firmware, the same microcode revision), the same network, Bluetooth and sound devices are present, Nvidia's driver loads, no unit fails, start-up is 15.3 s as before; the firmware tree went from 1,128 MB and 4,686 files to 658 MB and 4,099. Not compared: a wireless scan.
+- **Not verified:** that a real kernel update keeps the firmware layer's digest (the update test swaps only kernel files). A kernel that gains a driver gains its firmware at the same build, because the kept set is derived from the kernel each time.
 
 ## Sources downloaded
 

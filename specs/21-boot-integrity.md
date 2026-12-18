@@ -1279,7 +1279,7 @@ The four main questions were 1, 2, 6 and 10. All four were decided on 2026-12-11
 - **[07-from-source-base.md](07-from-source-base.md):**
   - Section 4.6, "Secure Boot signing": replace "a private key in CI secrets" with the signing model of section 6 here.
   - Section 8, week 2 item 2: MOK through Fedora's shim is the fallback, not the plan.
-- **08-base-build.md** (on `base/week1`):
+- **08-base-build.md** (then on `base/week1`, now on `main`):
   - Its "what week two needs" gains the order of work in this summary.
   - The BIOS-boot partition should go (2.8).
   - Type #1 entries are replaced by sealed UKIs.
