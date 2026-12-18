@@ -157,7 +157,10 @@ function flush(force = false) {
       ops: ops.length, bytes: batch.length,
     };
     presentedWaiters.set(s, (ms) => {
-      const full = { ...line, presentedMs: ms, totalMs: ms - e.at };
+      // With KIT_TRACE_NATIVE, the backend's own share as of the presented frame: applying the
+      // batch to the tree, the last view build, and how many elements it built (T190).
+      const st = process.env.KIT_TRACE_NATIVE ? native.stats() : undefined;
+      const full = { ...line, presentedMs: ms, totalMs: ms - e.at, ...(st ? { viewMs: st.lastViewUs / 1000, nativeApplyMs: st.lastApplyUs / 1000, built: st.lastBuilt } : {}) };
       if (tracing) log(JSON.stringify(full));
       inputRecorder?.(full);
     });

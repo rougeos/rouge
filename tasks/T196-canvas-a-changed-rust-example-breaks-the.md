@@ -1,11 +1,11 @@
 ---
 id: T196
 title: Canvas: a changed Rust example breaks the hot update until a restart
-status: queued
+status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:01Z
+updated: 2026-12-18T12:23Z
 ---
 
 ## Goal
@@ -16,3 +16,8 @@ A change to a Rust code example makes the running canvas report a build failure.
 
 - [ ] Saving a change to a .rs example under a running canvas updates the Styling example's Rust code and leaves health ok
 - [ ] A check holds it
+
+## Log
+
+- 2026-12-18T12:12Z started
+- 2026-12-18T12:23Z Reproduced on the remote machine: a change to crates/kit-macros/examples/cards.rs makes health report a build error that stays. Two causes: (1) the control API's check of a saved file compiles every node the graph holds for it, and a ?raw import also leaves a bare node of the file (there for updates only), which compiled as a script fails; (2) dev mode does not watch crates/, so the page never updated on its own (only through the control API's own catch-up). Fix: only nodes loaded with a query, or of files Vite compiles as modules, are compiled again; dev mode watches folders a host names under crates/, and the canvas names the Rust examples' folder.
