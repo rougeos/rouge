@@ -1149,6 +1149,266 @@ def relogin(v, since, timeout=300):
     return False
 
 
+def t_graphics():
+    """G1 and G2 (task T069): graphics in the TEST image, in a VM with no
+    graphics card (a virtio display, software rendering). G1: Smithay's
+    example compositor (anvil, udev backend, OpenGL ES through EGL on
+    llvmpipe) starts on the virtual screen through seatd; each test client
+    (shared memory, OpenGL ES, Vulkan on lavapipe, wgpu on Vulkan and on
+    OpenGL ES) fills its window with a known colour, alone and all together,
+    at scale 1 and at scale 1.5; kmscube draws without a compositor. The
+    screen is read through QEMU (screendump) and the colours are counted
+    exactly. G2: the lab's driver switch (rouge-test-gpu-driver) is applied
+    at the next boot, before udev loads drivers. Self-contained: everything
+    it needs is defined here."""
+    import socket
+    import zlib
+    from collections import Counter
+
+    title1 = ("Graphics without a GPU: anvil draws each test client's window in its exact colour (scale 1 and 1.5, "
+              "alone and together); kmscube draws")
+    crit1 = ("anvil starts on the virtual screen (OpenGL ES through EGL, llvmpipe) and keeps running; the screen read "
+             "through QEMU shows, for each client alone (shm, egl, vulkan, wgpu on Vulkan, wgpu on OpenGL ES), between "
+             "90 % and 101 % of its window's area in its exact colour (280x176 at scale 1; 420x264 at scale 1.5 for "
+             "wgpu and egl), and each client reports at least 10 frames; with the four clients together each colour "
+             "covers at least 5 % of a window; kmscube reports frames and the screen shows its cube (its grey and "
+             "over 1000 other colours). Frame rates and buffer paths are recorded")
+    title2 = "Driver switch for the lab (rouge-test-gpu-driver): applied at the next boot, before udev loads drivers"
+    crit2 = ("Without the choice file the unit changes nothing; with 'nouveau' written and one restart it reads "
+             "it and succeeds before systemd-udev-trigger starts, no ordering cycle or device time-out is logged, "
+             "Nvidia's modules are "
+             "blacklisted, and no modprobe setting of the image turns nouveau off any more")
+    size = (280, 176)
+    colours = {"shm": "e01b24", "egl": "2ec27e", "vulkan": "1c71d8", "wgpu": "f6d32d", "wgpu-gl": "9141ac"}
+    qsock = os.path.join(tempfile.mkdtemp(prefix="g1-"), "qmp.sock")  # short: a socket path has a length limit
+    d = overlay("G1")
+    v = vm(d, "G1", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+    ev, checks, fps = [], {}, {}
+
+    def shot(name):
+        """The screen through QEMU's screendump (PPM), kept as PNG."""
+        ppm = os.path.join(A.work, f"G1-{name}.ppm")
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(60)
+        s.connect(qsock)
+        f = s.makefile("rw")
+        f.readline()
+        for cmd in ({"execute": "qmp_capabilities"}, {"execute": "screendump", "arguments": {"filename": ppm}}):
+            f.write(json.dumps(cmd) + "\n")
+            f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "return" in r or "error" in r:
+                    break
+            if "error" in r:
+                raise RuntimeError(f"QMP {cmd['execute']}: {r['error']}")
+        s.close()
+        data = open(ppm, "rb").read()
+        os.unlink(ppm)
+        toks, pos = [], 0
+        while len(toks) < 4:
+            while data[pos] in b" \t\r\n":
+                pos += 1
+            start = pos
+            while data[pos] not in b" \t\r\n":
+                pos += 1
+            toks.append(data[start:pos])
+        w, h = int(toks[1]), int(toks[2])
+        px = data[pos + 1:pos + 1 + w * h * 3]
+        raw = b"".join(b"\0" + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+
+        def chunk(t, b):
+            return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+        with open(os.path.join(A.out, f"G1-{name}.png"), "wb") as out:
+            out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                      + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+        return w, h, px
+
+    def count(px, colour):
+        return px.count(bytes.fromhex(colour))
+
+    def top(px, n=4):
+        c = Counter(px[i:i + 3] for i in range(0, len(px), 3 * 16))
+        return [(k.hex(), m * 16) for k, m in c.most_common(n)]
+
+    def start_client(mode, seconds, extra=""):
+        env = "WGPU_BACKEND=gl " if mode == "wgpu-gl" else ""
+        m = "wgpu" if mode.startswith("wgpu") else mode
+        log = f"/run/G1-client-{mode}.log"
+        v.run(f"({env}rouge-test-graphics client {m} --color {colours[mode]} --size {size[0]}x{size[1]} "
+              f"--seconds {seconds} {extra} > {log} 2>&1 &)")
+        return log
+
+    # The client's own last line: its result, or 'MODE: error: ...' from
+    # main.rs. Anchored, because Mesa's driver probes print lines such as
+    # 'MESA: error: vdrm_device_connect failed' (radv trying the virtio GPU)
+    # when a Vulkan client starts; unanchored, they ended the wait after one
+    # second, and the Vulkan clients were read as stalled (T069).
+    END = "^result mode=|^[a-z]+: error:"
+
+    def wait_drawing(log, lines=2, timeout=60):
+        end = time.time() + timeout
+        while time.time() < end:
+            _, n = v.run(f"grep -c ' fps ' {log}; grep -c -E '{END}' {log}")
+            n = [int(x) for x in n.split() if x.isdigit()] + [0, 0]
+            if n[0] >= lines or n[1] > 0:
+                return
+            time.sleep(1)
+
+    def finish(log, timeout=90):
+        end = time.time() + timeout
+        while time.time() < end:
+            rc, _ = v.run(f"grep -q -E '{END}' {log}")
+            if rc == 0:
+                break
+            time.sleep(1)
+        time.sleep(0.5)
+        _, out = v.run(f"grep -v ' fps ' {log} | cut -c1-400; grep ' fps ' {log} | tail -2")
+        return out
+
+    def result(out):
+        m = re.search(r"result mode=(\S+) frames=(\d+) seconds=([\d.]+) fps=([\d.]+)", out)
+        return (int(m.group(2)), float(m.group(4))) if m else (0, 0.0)
+
+    def alone(name, mode, scale):
+        exp = round(size[0] * scale) * round(size[1] * scale)
+        log = start_client(mode, 8)
+        wait_drawing(log)
+        _, _, px = shot(name)
+        out = finish(log)
+        n = count(px, colours[mode])
+        frames, rate = result(out)
+        fps[name] = rate
+        want = f"buffer {round(size[0] * scale)}x{round(size[1] * scale)} at scale {scale:.3f}"
+        ok = 0.9 * exp <= n <= 1.01 * exp and frames >= 10 and want in out
+        checks[name] = ok
+        ev.append(f"--- {name}: {n} pixels of #{colours[mode]} for {exp} expected ({n / exp:.3f}); "
+                  f"{frames} frames, {rate} fps; '{want}' {'seen' if want in out else 'NOT seen'}; "
+                  f"screen's main colours {top(px)}\n{out}")
+
+    try:
+        v.start()
+        v.login(300)
+        rc, _ = v.run("command -v rouge-test-graphics")
+        if rc != 0:
+            v.poweroff()
+            record("G1", title1, crit1, "recorded", "this image has no graphics test tools (rouge-test-graphics)")
+            return
+        _, info = v.run("rouge-test-graphics info 2>&1 | head -80", timeout=60)
+        ev.append(f"--- rouge-test-graphics info\n{info}")
+        rc, out = v.run("rouge-test-graphics start --software 2>&1 | cut -c1-300", timeout=90)
+        checks["anvil starts"] = rc == 0
+        ev.append(f"--- anvil, scale 1 (rc {rc})\n{out}")
+        if rc == 0:
+            _, _, px = shot("anvil")
+            ev.append(f"--- anvil alone: screen's main colours {top(px)}")
+            for mode in ("shm", "egl", "vulkan", "wgpu", "wgpu-gl"):
+                alone(mode, mode, 1.0)
+            for mode in ("shm", "egl", "vulkan", "wgpu"):
+                _, out = v.run(f"rouge-test-graphics probe {mode} --size {size[0]}x{size[1]} 2>&1 | cut -c1-300", timeout=90)
+                ev.append(f"--- buffer path, {mode}\n{out}")
+            logs = {m: start_client(m, 12) for m in ("shm", "egl", "vulkan", "wgpu")}
+            for log in logs.values():
+                wait_drawing(log)
+            _, _, px = shot("together")
+            outs = {m: finish(log) for m, log in logs.items()}
+            exp = size[0] * size[1]
+            together = {m: count(px, colours[m]) for m in logs}
+            frames = {m: result(o)[0] for m, o in outs.items()}
+            checks["together"] = all(n >= 0.05 * exp for n in together.values()) and all(f >= 5 for f in frames.values())
+            ev.append(f"--- together: pixels per colour {together} (window {exp}); frames {frames}; "
+                      f"fps {({m: result(o)[1] for m, o in outs.items()})}")
+            _, alive = v.run("systemctl is-active rouge-test-anvil")
+            checks["anvil still running"] = alive.strip() == "active"
+        rc, out = v.run("rouge-test-graphics start --software --scale 1.5 2>&1 | head -3 | cut -c1-300", timeout=90)
+        checks["anvil starts at scale 1.5"] = rc == 0
+        ev.append(f"--- anvil, scale 1.5 (rc {rc})\n{out}")
+        if rc == 0:
+            alone("wgpu-scale1.5", "wgpu", 1.5)
+            alone("egl-scale1.5", "egl", 1.5)
+        _, alog = v.run("grep -aE 'GL Renderer|GL Version|ERROR|panicked' /run/rouge-test-graphics/anvil.log | cut -c1-300 | head -12")
+        ev.append(f"--- anvil's log (renderer, errors)\n{alog}")
+        v.run("rouge-test-graphics stop")
+        v.run("(rouge-test-graphics kmscube 1200 > /run/G1-kmscube.log 2>&1 &)")
+        # kmscube writes its frame counts to a pipe, so they reach the log in
+        # blocks, long after the frames: wait for the process, give it time
+        # to draw, and read the screen while it still runs.
+        end = time.time() + 60
+        while time.time() < end:
+            rc, _ = v.run("pgrep -x kmscube")
+            if rc == 0:
+                break
+            time.sleep(1)
+        time.sleep(5)
+        krc, _ = v.run("pgrep -x kmscube")
+        _, _, px = shot("kmscube")
+        distinct = len(set(px[i:i + 3] for i in range(0, len(px), 3 * 7)))
+        end = time.time() + 60
+        while time.time() < end:
+            rc, _ = v.run("pgrep -x kmscube")
+            if rc != 0:
+                break
+            time.sleep(1)
+        _, kout = v.run("grep -E 'vendor|renderer|version|Rendered|kmscube|fail' /run/G1-kmscube.log | grep -v extensions | cut -c1-200")
+        kfps = re.findall(r"Rendered (\d+) frames in ([\d.]+) sec \(([\d.]+) fps\)", kout)
+        fps["kmscube"] = float(kfps[-1][2]) if kfps else 0.0
+        checks["kmscube"] = bool(kfps) and int(kfps[-1][0]) >= 30 and top(px, 1)[0][0] == "808080" and distinct > 1000
+        ev.append(f"--- kmscube: {'running' if krc == 0 else 'NOT running'} when the screen was read; {distinct} colours "
+                  f"in a sample of the screen, main colours {top(px)}\n{kout}")
+        v.run("rouge-test-graphics stop")
+    except Exception:
+        ev.append(traceback.format_exc())
+        checks["harness"] = False
+    record("G1", title1, crit1, bool(checks) and all(checks.values()),
+           "checks: " + ", ".join(f"{k}={'ok' if x else 'FAIL'}" for k, x in checks.items()) + "\n" + "\n".join(ev),
+           fps=fps)
+
+    # G2: the driver switch, through one restart.
+    ev2, ok2 = [], False
+    try:
+        if not v.alive():
+            raise RuntimeError("the VM is not running")
+        _, before = v.run("journalctl -b -o cat -u rouge-test-gpu-driver.service --no-pager | grep '^rouge-test-gpu-driver:'")
+        _, run_before = v.run("ls /run/modprobe.d 2>/dev/null")
+        _, image_nb = v.run("grep -lE '^[[:space:]]*blacklist[[:space:]]+nouveau' /usr/lib/modprobe.d/*.conf 2>/dev/null")
+        v.run("rouge-test-graphics driver nouveau")
+        mark = v.mark()
+        v.send("\nsystemctl reboot\n")
+        if not relogin(v, mark, 300):
+            raise RuntimeError("no login after the restart\n" + tail(v))
+        _, res = v.run("systemctl show -P Result rouge-test-gpu-driver.service")
+        _, act = v.run("systemctl is-active rouge-test-gpu-driver.service")
+        _, st = v.run("journalctl -b -o cat -u rouge-test-gpu-driver.service --no-pager | grep -v '^rouge-test-gpu-driver.service:'")
+        _, times = v.run("systemctl show -P ActiveEnterTimestampMonotonic rouge-test-gpu-driver.service; "
+                         "systemctl show -P InactiveExitTimestampMonotonic systemd-udev-trigger.service")
+        _, cycles = v.run("journalctl -b --no-pager | grep -ciE 'ordering cycle|Timed out waiting for device'")
+        _, conf = v.run("ls /run/modprobe.d; modprobe -c | grep -E '^(blacklist|install) (nouveau|nvidia)' | sort -u")
+        _, mods = v.run("grep -E '^(nouveau|nvidia|virtio_gpu) ' /proc/modules | cut -d' ' -f1")
+        v.run("rouge-test-graphics driver nvidia")
+        t = [int(x) for x in times.split() if x.isdigit()]
+        ordered = len(t) == 2 and 0 < t[0] <= t[1]
+        ran = res.strip() == "success" and act.strip() == "active"
+        nv_off = "blacklist nvidia" in conf
+        nb_gone = not re.search(r"^blacklist nouveau", conf, re.M)
+        no_cycle = cycles.strip() == "0"
+        skipped = "the image's own settings" in before and "50-rouge-test-gpu-driver" not in run_before
+        ok2 = ran and ordered and nv_off and nb_gone and no_cycle and skipped
+        ev2.append(f"before (no choice file): {before.strip()!r}, /run/modprobe.d: {run_before.strip()!r}\n"
+                   f"image files that turn nouveau off: {image_nb.strip() or 'none'}\n"
+                   f"after writing 'nouveau' and one restart: result {res.strip()}, {act.strip()}\n{st}\n"
+                   f"unit active at {t[0] if t else '?'} us, udev trigger started at {t[1] if len(t) > 1 else '?'} us: "
+                   f"{'in order' if ordered else 'NOT in order'}\nordering cycles or device time-outs logged: {cycles.strip()}\n"
+                   f"modprobe settings now:\n{conf}\ngraphics modules loaded: {mods.strip() or 'none'}\n"
+                   f"checks: skipped_without_file={skipped} ran={ran} ordered={ordered} nvidia_off={nv_off} nouveau_allowed={nb_gone} no_cycle={no_cycle}")
+        v.poweroff()
+    except Exception:
+        ev2.append(traceback.format_exc())
+    finally:
+        v.stop()
+    record("G2", title2, crit2, ok2, "\n".join(ev2))
+
+
 def sleep_once(v, seconds, timeout):
     """One s2idle cycle, asked of rtcwake with a clock alarm. Under QEMU the
     alarm does not end suspend-to-idle: the RTC's ACPI wake event is only
@@ -1333,6 +1593,7 @@ def t_sleep_hang_power_cut():
 TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvidia, "E1": t_transient, "T1": t1, "T2": t2, "T3": t3, "T4": t4,
          "T5": t5, "T6": t6, "T7": t7, "T8": t8, "T10": t10, "U1": t_update, "V1": t_verity_repro,
          "SL1": t_sleep_normal, "SL2": t_sleep_stuck, "SL3": t_sleep_hang_power_cut}
+TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 
 
 def main():

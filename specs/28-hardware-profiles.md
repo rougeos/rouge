@@ -412,7 +412,7 @@ That goes through `lab/update.sh`'s one-shot trial and its way back. If the mach
 
 ### 10.7 Graphics on the lab desktop, both drivers (2026-12-17, task T069)
 
-The first accelerated pictures from our OS on a real screen. The lab desktop (RTX 5080, one 2560x1440 screen on HDMI) ran the same test twice, from our TEST image updated through bootc: once on the open-source driver and once on Nvidia's. The test tools are in the TEST image only (branch `base/graphics` at the time of writing): Smithay's example compositor `anvil` (DRM, GBM and OpenGL ES, no XWayland), a small client of ours with one mode per drawing interface, `kmscube`, and a switch that chooses the driver at the next start by one file under the machine area. Each run took under two minutes of machine time. Screenshots were read through the KVM.
+The first accelerated pictures from our OS on a real screen. The lab desktop (RTX 5080, one 2560x1440 screen on HDMI) ran the same test twice, from our TEST image updated through bootc: once on the open-source driver and once on Nvidia's. The test tools are in the TEST image only: Smithay's example compositor `anvil` (DRM, GBM and OpenGL ES, no XWayland), a small client of ours with one mode per drawing interface, `kmscube`, and a switch that chooses the driver at the next start by one file under the machine area. Each run took under two minutes of machine time. Screenshots were read through the KVM.
 
 | | Open-source driver (nouveau in the kernel, Mesa 26.2.8) | Nvidia's driver (620.85.02, open kernel modules) |
 | --- | --- | --- |
@@ -442,4 +442,4 @@ What did not work, on Nvidia's driver only, and neither is in the compositor's p
 
 Not tested: input devices, more than one screen, variable refresh and HDR, sleep and wake with a compositor running, load and frame timing, video decoding, XWayland, the desktop's own compositor (the next step, D167 and task T074), and any of this on the integrated Intel graphics or on aarch64.
 
-In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build (G1, with the driver switch as G2) once the branch is merged.
+In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build since 2026-12-18 (G1, with the driver switch as G2, in the integrity suite's group "graphics"; first green on run 50189100761).
