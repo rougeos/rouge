@@ -34,7 +34,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useMetrics, type ControlSize } from "./scale.ts";
-import { useControlled } from "./toggles.tsx";
+import { useControlled } from "./useControlled.ts";
 
 /** The track's thickness (pt). */
 const TRACK = 4;

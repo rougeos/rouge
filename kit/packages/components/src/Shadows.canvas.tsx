@@ -3,7 +3,7 @@
 import { entry } from "@rouge-kit/canvas";
 import { useState } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { SegmentedControl } from "./toggles.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
 import { Column, Text } from "./layout.tsx";
 const Line = tiwi.view`flex flex-row items-start gap-[280px]`;
 

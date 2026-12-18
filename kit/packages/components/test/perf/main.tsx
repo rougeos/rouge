@@ -24,7 +24,7 @@ function Many() {
   return (
     <view className="flex flex-row flex-wrap gap-1">
       {ids.map((i) => <Button key={`b${i}`} size="small">{`Item ${i}`}</Button>)}
-      {ids.map((i) => <Switch key={`s${i}`} label={`Setting ${i}`} defaultChecked={i % 2 === 0} />)}
+      {ids.map((i) => <Switch key={`s${i}`} label={`Setting ${i}`} isInitiallyChecked={i % 2 === 0} />)}
     </view>
   );
 }
