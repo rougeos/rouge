@@ -169,16 +169,24 @@ try {
     // The opening is held at its very start (the window drawn, invisible), then let go.
     await c.knobs({ slow: 10, turnBack: true, shown: true, holdSide: "open", hold: 0 });
     const turn = await c.drawn("#wa-zoom", { for: 4500, during: { op: "knobs", set: { hold: null } } });
+    // Judged by speed, not by step, so that a slow runner sampling less often is judged alike:
+    // at ten times slower the zoom changes at most about 0.001 a millisecond and the place about
+    // 0.5 pt; a jump back to a start or an end is many times that.
     const seen = turn.samples.filter((x) => x.bounds && x.scale != null);
-    let jumpScale = 0, jumpPlace = 0, peak = 0;
-    for (let i = 1; i < seen.length; i++) {
-      jumpScale = Math.max(jumpScale, Math.abs(seen[i].scale - seen[i - 1].scale));
-      jumpPlace = Math.max(jumpPlace, Math.abs(seen[i].bounds[1] - seen[i - 1].bounds[1]), Math.abs(seen[i].bounds[0] - seen[i - 1].bounds[0]));
+    let rateScale = 0, ratePlace = 0, peak = 0, widest = 0;
+    // Over spans of at least 50 ms (samples closer than a frame see a whole frame's step at once).
+    for (let i = 0, j = 0; i < seen.length; i++) {
+      if (i > 0) widest = Math.max(widest, seen[i].t - seen[i - 1].t);
       peak = Math.max(peak, seen[i].scale);
+      while (j < seen.length && seen[j].t - seen[i].t < 50) j++;
+      if (j >= seen.length) continue;
+      const dt = seen[j].t - seen[i].t;
+      rateScale = Math.max(rateScale, Math.abs(seen[j].scale - seen[i].scale) / dt);
+      ratePlace = Math.max(ratePlace, Math.max(Math.abs(seen[j].bounds[1] - seen[i].bounds[1]), Math.abs(seen[j].bounds[0] - seen[i].bounds[0])) / dt);
     }
     const last = seen.at(-1);
-    check("turn-back", seen.length > 20 && jumpScale < 0.06 && jumpPlace < 12 && peak > 0.5 && peak < 0.999 && last.scale < peak - 0.2,
-      `${seen.length} samples of the window's zoom while an opening turned back halfway: largest step ${jumpScale.toFixed(3)} in scale and ${jumpPlace.toFixed(1)} pt in place; it grew to ${peak.toFixed(3)} and was at ${last?.scale.toFixed(3)} at the end of sampling`);
+    check("turn-back", seen.length > 20 && widest <= 250 && rateScale < 0.003 && ratePlace < 1.5 && peak > 0.5 && peak < 0.999 && last.scale < peak - 0.2,
+      `${seen.length} samples (at most ${widest} ms apart) of the window's zoom while an opening turned back halfway: fastest change ${(rateScale * 1000).toFixed(2)} a second in scale and ${(ratePlace * 1000).toFixed(0)} pt a second in place; it grew to ${peak.toFixed(3)} and was at ${last?.scale.toFixed(3)} at the end of sampling`);
     await c.knobs({ slow: 1, turnBack: false, shown: true });
 
     // Reduced motion: a close only fades (the window's scale and place are sampled in one close,
