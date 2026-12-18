@@ -5,12 +5,23 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T12:20Z
+updated: 2026-12-18T12:21Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar controls. - UI for overlays (audio change, brightness change, etc)." This task is the first item: what each status item at the menu bar's end opens. To design and build once the menu bar itself (D80, T079) is real: the list of status items (network, sound, battery and power, Bluetooth, the clock and calendar, displays and brightness, the keyboard's input source, focus or do not disturb, the camera and microphone indicators of T110, the running-in-the-background indicators of T108, the account's menu), and for each its icon states and the panel it opens. The shell runs no app code and takes what apps contribute as data (spec 15).
+
+## Choice
+
+The menu bar's status items: how should they work? The inventory is kit/design/status-items.md (20 candidates, each with what macOS, Windows and GNOME show and what we would show). In every option the camera, microphone, screen and location indicator, the background-apps indicator and the clock are always there, and nothing changes on hover.
+
+1. Classic Mac (recommended): each item opens its own menu. By default network, sound, battery, Bluetooth and the clock, plus the input source when you have two. The clock opens the calendar, notifications and Do Not Disturb. Brightness, accessibility and the like are items you add in Settings. Lock, sleep, restart and shut down go in a system menu at the bar's start, like the Apple menu.
+2. Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.
+3. One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.
+4. Build the first two in the canvas with made-up state, and choose by looking.
 
 ## Done when
 
@@ -31,3 +42,4 @@ The owner, 2026-12-18: "To add to what we'll need: - UI for all the status bar c
 - 2026-12-18T12:20Z Proposed question for the coordinator to ask (not asked): The menu bar's status items: how should they work? (kit/design/status-items.md, section 6). Options: 1 Classic Mac, each item its own menu, power commands in a system menu at the bar's start (recommended); 2 Classic plus a Control Center of tiles for Bluetooth, brightness, night light, Do Not Disturb, accessibility; 3 One gathered panel as Windows 11 and GNOME; 4 Build 1 and 2 in the canvas first and choose by looking.
 - 2026-12-18T12:20Z checked: An inventory of the status items with, for each, what macOS shows and what we show, put to the owner to choose from, as the controls inventory was
 - 2026-12-18T12:20Z Correction: the first item was checked too early. The inventory is written, but it has not yet been put to the owner: that happens when the coordinator asks the question. The tool has no uncheck command, so this note stands in for one.
+- 2026-12-18T12:21Z asked: The menu bar's status items: how should they work? The inventory is kit/design/status-items.md (20 candidates, each with what macOS, Windows and GNOME show and what we would show). In every option the camera, microphone, screen and location indicator, the background-apps indicator and the clock are always there, and nothing changes on hover. (1: Classic Mac (recommended): each item opens its own menu. By default network, sound, battery, Bluetooth and the clock, plus the input source when you have two. The clock opens the calendar, notifications and Do Not Disturb. Brightness, accessibility and the like are items you add in Settings. Lock, sleep, restart and shut down go in a system menu at the bar's start, like the Apple menu.; 2: Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.; 3: One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.; 4: Build the first two in the canvas with made-up state, and choose by looking.)
