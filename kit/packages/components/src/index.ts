@@ -4,8 +4,8 @@ export { Row, Column, Text } from "./layout.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./Icon.tsx";
 export {
-  Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable,
-  type ButtonProps, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
+  Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons, pressable, ButtonSurfaceContext,
+  type ButtonProps, type ButtonSurface, type ButtonVariant, type JoinedButtonsProps, type IconButtonProps, type IconButtonVariant, type PressableProps,
 } from "./Button.tsx";
 export { Switch, type SwitchProps } from "./switch.tsx";
 export { Checkbox, type CheckboxProps } from "./checkbox.tsx";

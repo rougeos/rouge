@@ -61,6 +61,18 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
   } as const;
 }
 
+// ---------------------------------------------------------------- the surface (T185)
+
+/** How a button stands on a translucent material (T185, a trial shown in "Buttons on a material:
+ *  solid and raised (try)"): `today`, the translucent fills; `solid`, an opaque fill, white in
+ *  light (the segmented control's selected segment, surface-1) and fill-4 over the dark window
+ *  tone in dark (#565656), pressed, open and on one rung darker (light) or lighter (dark), opaque
+ *  too; `raised`, the same with the selected segment's shadow and edge (shadow-xs). It applies to
+ *  the base and light buttons, icon buttons filled or bare, and joined buttons; the accent,
+ *  primary and danger variants keep their look. Only that entry sets it. */
+export type ButtonSurface = "today" | "solid" | "raised";
+export const ButtonSurfaceContext = createContext<ButtonSurface>("today");
+
 // ---------------------------------------------------------------- Button
 
 export type ButtonVariant = "light" | "base" | "primary";
@@ -76,7 +88,14 @@ const ButtonFrame = tiwi.view`
     // The light (borderless) button at rest (owner, 2026-12-15): the standard button's fill, as
     // pre-Liquid Glass macOS gave toolbar buttons a shape; \`bare\` keeps the fill-less style.
     fill: { yes: "bg-fill-2 active:bg-fill-4 open:bg-fill-4", bare: "active:bg-fill-3 open:bg-fill-3", none: "" },
-    $defaultVariants: { variant: "base", fill: "none" },
+    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
+    solid: {
+      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#565656] dark:active:bg-[#676767] dark:open:bg-[#676767]",
+      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#676767] dark:active:bg-[#787878] dark:open:bg-[#787878]",
+      none: "",
+    },
+    raised: "shadow-xs",
+    $defaultVariants: { variant: "base", fill: "none", solid: "none" },
   }}
 `;
 
@@ -100,6 +119,7 @@ export interface ButtonProps extends PressableProps {
 export function Button({ children, variant, size, pill, icon, iconFilled, label, bare, ...p }: ButtonProps) {
   const forced = useForced(p.forceState);
   const joined = useContext(JoinedContext);
+  const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
@@ -115,7 +135,12 @@ export function Button({ children, variant, size, pill, icon, iconFilled, label,
     );
   }
   return (
-    <ButtonFrame $variant={variant ?? (p.isDefault ? "primary" : undefined)} $fill={variant === "light" ? (bare ? "bare" : "yes") : "none"} style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
+    <ButtonFrame
+      $variant={variant ?? (p.isDefault ? "primary" : undefined)}
+      $fill={variant === "light" ? (bare ? "bare" : "yes") : "none"}
+      $solid={surface !== "today" && (variant ?? (p.isDefault ? "primary" : "base")) !== "primary" ? "rest" : "none"}
+      $raised={surface === "raised" && (variant ?? (p.isDefault ? "primary" : "base")) !== "primary"}
+      style={controlStyle(m, { pill })} {...pressable({ ...p, label: label ?? (typeof children === "string" ? children : undefined) }, forced)}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {iconFilled ? <Icon icon={icon as FilledIcon} filled /> : <Icon icon={icon} />}
@@ -154,7 +179,14 @@ const IconButtonFrame = tiwi.view`
     selected: "text-primary bg-fill-4 active:bg-fill-5 open:bg-fill-5",
     // In a toolbar of an inactive window (toolbar-context.ts).
     dim: "inactive:text-tertiary",
-    $defaultVariants: { variant: "base", fill: "yes" },
+    // On a material (ButtonSurfaceContext): opaque fills, declared last so that they win.
+    solid: {
+      rest: "bg-white active:bg-[#e6e6e6] open:bg-[#e6e6e6] dark:bg-[#565656] dark:active:bg-[#676767] dark:open:bg-[#676767]",
+      on: "bg-[#e6e6e6] active:bg-[#d9d9d9] open:bg-[#d9d9d9] dark:bg-[#676767] dark:active:bg-[#787878] dark:open:bg-[#787878]",
+      none: "",
+    },
+    raised: "shadow-xs",
+    $defaultVariants: { variant: "base", fill: "yes", solid: "none" },
   }}
 `;
 
@@ -179,6 +211,7 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
   const forced = useForced(p.forceState);
   const joined = useContext(JoinedContext);
   const ink = useContext(IconButtonInkContext);
+  const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
   if (joined) {
     return (
@@ -199,6 +232,8 @@ export function IconButton({ icon, iconFilled, label, variant, size, checked, ro
       style={{ w: m.height, h: m.height, radius: round ? m.height / 2 : m.radius }}
       $fill={fill}
       $selected={checked}
+      $solid={surface === "today" || fill === "none" ? "none" : checked ? "on" : "rest"}
+      $raised={surface === "raised" && fill !== "none"}
       {...pressable({ ...p, label, pressed: checked }, forced)}
     >
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
@@ -249,7 +284,15 @@ export function ToolbarGroup({ children, label }: { children: ReactNode; label?:
 // (`adjacent-active:`, at once, no view run), so the pressed fill covers it whatever the
 // neighbours' on state: a column that comes after a member in the tree paints above that member's
 // edge, hence the transparency. On and open come from the members' props.
-const Shape = tiwi.view`flex flex-row items-stretch shrink-0 corner-continuous bg-fill-2`;
+const Shape = tiwi.view`
+  flex flex-row items-stretch shrink-0 corner-continuous bg-fill-2
+  ${{
+    // On a material (ButtonSurfaceContext): the solid button's opaque fill under the members,
+    // whose own translucent press fills land on the solid button's (fill-3 over white is #e6e6e6).
+    solid: "bg-white dark:bg-[#565656]",
+    raised: "shadow-xs",
+  }}
+`;
 const Member = tiwi.view`
   group flex flex-row items-center justify-center shrink-0 corner-continuous
   active:bg-fill-3 dark:active:bg-fill-2 open:bg-fill-3 dark:open:bg-fill-2
@@ -327,6 +370,7 @@ export function JoinedButtons({ children, label, size: sizeGiven, testID }: Join
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   const dim = useInToolbar();
+  const surface = useContext(ButtonSurfaceContext);
   const items = Children.toArray(children);
   const n = items.length;
   const preview = useInPreview();
@@ -335,7 +379,7 @@ export function JoinedButtons({ children, label, size: sizeGiven, testID }: Join
   // is as tall as the shape, in their fill.
   const beside = (i: number) => (on[i - 1] && on[i] ? "both" : on[i - 1] || on[i] ? "one" : "none");
   return (
-    <Shape role="group" aria-label={label} style={{ h: m.height, radius: m.radius }} testID={testID}>
+    <Shape role="group" aria-label={label} $solid={surface !== "today"} $raised={surface === "raised"} style={{ h: m.height, radius: m.radius }} testID={testID}>
       {items.map((c, i) => (
         <Fragment key={i}>
           {i > 0 ? <Joint role="none" $beside={beside(i)} style={{ h: beside(i) === "both" ? m.height : Math.round(m.height / 2) }} testID={testID && `${testID}-sep-${i}`} /> : null}
