@@ -336,9 +336,9 @@ def std_counts(evs, crashes):
 # --- the ordinary path ---------------------------------------------------------
 
 # O29 (T188): the disk the machine is given for it, and the bounds. Before
-# T188 the space step took 11.3 s on the lab machine's 1 TB disk (one call
-# per MiB); the bounds are about ten times what the fixed code measured
-# (spec 31, E7), and well under that.
+# T188, in this VM: the space step 22.7 s, the sign-in 24.3 s, the sign-out
+# 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
+# The bounds are about eight times the fixed code's, for a loaded runner.
 LARGE_DISK = 1 << 40
 LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64}
 
