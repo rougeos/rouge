@@ -9,6 +9,11 @@
 // A drag places the window at its place at the press plus the pointer's travel since the press
 // (`TrackEvent.dx`, `dy`, window points), never from where the window was last drawn, so a frame
 // that is late to show the last move does not throw the next one off.
+//
+// With `follow` (the default), each window also declares that it follows the drag of its title bar
+// (docs/drags.md): the interface thread draws it where this code will put it, in the frame of
+// each move, and this code still places it. Without, the window moves only when this code's
+// commit comes back, a trip later.
 import { useRef, useState } from "react";
 import type { TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -51,7 +56,7 @@ const DockTile = tiwi.view`flex items-center justify-center size-12 rounded-xl c
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
  *  `plainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline. */
-export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces }) {
+export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, plainChrome = false, barFrame, windows, follow = true }: { bar?: Record<string, unknown>; initialChrome?: ChromeChoice; answerMs?: number; plainChrome?: boolean; barFrame?: BarFrame; windows?: WindowPlaces; follow?: boolean }) {
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
   const [places, setPlaces] = useState(start);
   // The places as last set, which a press reads before any render shows them.
@@ -83,7 +88,7 @@ export function MaterialsDesktop({ bar = material(POPUP, 0.8, 30, 1), initialChr
 
   const front = order[order.length - 1];
   const win = (id: WindowId) => (
-    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}>
+    <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }} follow={follow ? { axes: "both", within: { y: [barBottom, null] } } : undefined}>
       <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} active={front === "files"} testID="mat-desk-files" />

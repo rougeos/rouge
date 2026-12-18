@@ -13,7 +13,7 @@ import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { BAR, CANDIDATES, POPUP, Poster, material } from "./material.tsx";
 import { DESKTOP_H, DESKTOP_W } from "./desktop.tsx";
-import { BAR_FITS, CORNER_CHOICES, CORNER_SCENES, CornersDesktop, type BarFit, type CornerChoice, type CornerScene } from "./corners.tsx";
+import { BAR_FITS, CORNER_CHOICES, CORNER_SCENES, CornersDesktop, DRAGGING, type BarFit, type CornerChoice, type CornerScene, type Dragging } from "./corners.tsx";
 
 const GROUP = "Materials";
 const RADII = [0, 8, 20, 30, 60] as const;
@@ -128,10 +128,13 @@ export const DesktopBarAndDock = entry("Materials: the desktop's menu bar and do
     corners: knob<CornerChoice>("square", CORNER_CHOICES.map((c) => c.value)),
     topBar: knob<BarFit>("clear", BAR_FITS.map((c) => c.value)),
     scene: knob<CornerScene>("free", CORNER_SCENES.map((c) => c.value)),
+    // T135: the windows follow the pointer (the default), or move only through the app's answer.
+    dragging: knob<Dragging>("follows", DRAGGING.map((c) => c.value)),
   });
   return (
     <CornersDesktop bar={material(POPUP, k.opacity, k.radius, k.saturation)} corner={k.corners} fit={k.topBar} scene={k.scene}
-      onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })} />
+      onCorner={(v) => setKnobs({ corners: v })} onFit={(v) => setKnobs({ topBar: v })} onScene={(v) => setKnobs({ scene: v })}
+      dragging={k.dragging} onDragging={(v) => setKnobs({ dragging: v })} />
   );
 }, { group: GROUP, size: [DESKTOP_W + 48, DESKTOP_H + 48 + 40], db: `${FILES}\n${MESSAGES}`, now: NOW });
 

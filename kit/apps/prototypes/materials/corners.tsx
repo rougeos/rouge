@@ -147,17 +147,23 @@ export interface CornersProps {
   onCorner: (v: CornerChoice) => void;
   onFit: (v: BarFit) => void;
   onScene: (v: CornerScene) => void;
+  /** The windows follow the pointer on the interface thread (T135), or move through the app. */
+  dragging?: Dragging;
+  onDragging?: (v: Dragging) => void;
 }
 
+export type Dragging = "follows" | "app";
+export const DRAGGING: { value: Dragging; label: string }[] = [{ value: "follows", label: "Follows the pointer" }, { value: "app", label: "Through the app" }];
+
 /** The Materials desktop under the screen's corners, with the switches under it. */
-export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene }: CornersProps) {
+export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onScene, dragging = "follows", onDragging }: CornersProps) {
   const frame = barFrame(corner, fit);
   const places = scenePlaces(scene, frame);
   return (
     <view className="flex flex-col gap-3">
       <ScreenMask corner={corner} w={DESKTOP_W} h={DESKTOP_H}>
         {/* A new case starts the windows over from its places. */}
-        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} />
+        <MaterialsDesktop key={scene} bar={bar} barFrame={frame} windows={places} follow={dragging === "follows"} />
       </ScreenMask>
       <Controls>
         <Control>
@@ -172,6 +178,12 @@ export function CornersDesktop({ bar, corner, fit, scene, onCorner, onFit, onSce
           <Label>Case</Label>
           <SegmentedControl options={CORNER_SCENES} value={scene} onChange={onScene} label="Case" size="small" testID="corners-case" />
         </Control>
+        {onDragging && (
+          <Control>
+            <Label>Dragging</Label>
+            <SegmentedControl options={DRAGGING} value={dragging} onChange={onDragging} label="Dragging" size="small" testID="desk-dragging" />
+          </Control>
+        )}
       </Controls>
     </view>
   );

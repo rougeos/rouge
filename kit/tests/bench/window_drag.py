@@ -31,9 +31,11 @@ def main():
     ap.add_argument("--step", type=int, default=2)
     ap.add_argument("--answer-ms", type=int, default=0, help="the app holds each move this long (test-slow gives 40)")
     ap.add_argument("--plain", action="store_true", help="the windows' opaque chrome, no material (a baseline)")
+    ap.add_argument("--through-app", action="store_true", help="the windows do not follow the pointer (no `follow`): they move through the app only, as before T135")
     args = ap.parse_args()
     a = App(bundle=os.path.join(KIT, "apps", "prototypes", "test", "app", "dist", "materials.mjs"), size="1200x760",
-            env={"KIT_WATCH_DRAWN": "mat-desk-files", "MAT_PLAIN_CHROME": "1" if args.plain else "0"})
+            env={"KIT_WATCH_DRAWN": "mat-desk-files", "MAT_PLAIN_CHROME": "1" if args.plain else "0",
+                 "MAT_FOLLOW": "0" if args.through_app else "1"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -81,7 +83,7 @@ def main():
         q = lambda p: delays[min(len(delays) - 1, int(round(p * (len(delays) - 1))))] if delays else None
         work = lambda k: sorted(f[k] for f in rec.get("frames", []) if f.get(k) is not None)
         med = lambda xs: round(statistics.median(xs), 2) if xs else None
-        out = {"moves": len(sent), "frames": len(delays), "answer_ms": args.answer_ms, "plain": args.plain, "load": loadavg(),
+        out = {"moves": len(sent), "frames": len(delays), "answer_ms": args.answer_ms, "plain": args.plain, "follow": not args.through_app, "load": loadavg(),
                "update_ms": med(work("update")), "encode_ms": med(work("encode")),
                "delay_ms": {"median": round(statistics.median(delays), 1) if delays else None, "p95": round(q(0.95), 1) if delays else None, "worst": round(delays[-1], 1) if delays else None},
                "frames_behind": {"median": round(statistics.median(delays) / FRAME, 2) if delays else None, "p95": round(q(0.95) / FRAME, 2) if delays else None, "worst": round(delays[-1] / FRAME, 2) if delays else None}}
