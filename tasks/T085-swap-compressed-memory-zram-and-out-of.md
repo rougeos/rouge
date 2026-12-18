@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-18T03:30Z
+updated: 2026-12-18T03:55Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The image has no swap of any kind today (checked on the lab desktop, 2026-12-17:
 - 2026-12-18T02:36Z First base run (50203498523): aarch64 image built; booted locally under HVF, unmodified: zram0 3887 MiB zstd priority 100, zswap N, swappiness 100, page-cluster 0, session.slice CPUWeight 1000 and app.slice watched by oomd (session.slice not), hog's scope ended by oomd at 42 s with the others running, fork bomb held at 4096. Found and fixed: the test script was not installed in the TEST image, and a PAM session with no terminal is classed background by logind (the test now asks for class user). Pushed the fix, which cancels that run
 - 2026-12-18T02:59Z Waiting on CI capacity: base run 50210677815 (pushed 01:47 UTC) had its image jobs queued until 02:36, 49 minutes before starting, behind other branches' runs. Meanwhile: merged main into base/memory locally (spec 32 rewritten, D173), oomd now described as the protection until the memory guard exists and the backstop after; to be pushed once this run's M1 result is read, for the final run on the merged tree
 - 2026-12-18T03:30Z Base run 50210677815: both images built; integrity M1 PASSED on x86_64 (KVM, 4 GiB): zram0 3887 MiB zstd priority 100, a class-user PAM session, oomd watching only app.slice, the hog's scope (2 processes) ended by oomd at 21 s with result oom-kill and the manager's line 'systemd-oomd killed 2 process(es)', the other apps and the stand-in running (worst 24 ms), the serial shell's worst answer 0.3 s, fork bomb held at 4096, M1 took 78 s. Waiting for the other groups (S1 checks the preset change)
+- 2026-12-18T03:55Z Base run 50210677815 (3c11e39): images on both architectures, integrity boot (S1 with the new preset line), tamper-1, memory (M1), accounts and updates all passed; tamper-2 was still running when I pushed the merge of main (e1748f4), which cancelled it. Final run on the merged tree: 50220708950
