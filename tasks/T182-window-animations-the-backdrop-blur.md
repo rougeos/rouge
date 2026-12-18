@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:59Z
+updated: 2026-12-18T11:15Z
 parent: T146
 ---
 
@@ -31,3 +31,4 @@ The owner, 2026-12-18, after trying the window animations page on the Mac: "Wind
 - 2026-12-18T10:59Z checked: The cause found and written down: which of the animation's properties drops the blur (a turn in depth, a scale, an opacity below one, the presence transition, the perspective), on which painter, and where in the renderer or the backend it is decided; shown in pictures of a held intermediate frame on the GPU painter (the macOS test VM)
 - 2026-12-18T10:59Z checked: Fixed: the backdrop blur is drawn at every frame of every animation on the page, with the blurred backdrop following the window's transformed shape; a renderer change comes to the coordinator as a patch file against the fork's tip, with what it costs per frame measured
 - 2026-12-18T10:59Z checked: A check holds it: at a held point of the opening and of the closing, the chrome's pixels are the blurred wallpaper's and not the sharp one's, light and dark; on the GPU painter in the macOS test VM, and on the software painter where it can draw the animation
+- 2026-12-18T11:15Z Run 50281156547 on eed0532b passed (arm64: build 4m00, conformance 9m33, behaviour shards 10m18 and 9m46). In its windows part the 8 blurred-* checks print as GAP: the top kind's for T156, the fade's because the pin does not carry the patch yet. Done on my side; the patch file and the gap entries are for the coordinator (fork commit, pin move, remove the T182 gap entries with it).

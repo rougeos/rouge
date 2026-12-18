@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:10Z
+updated: 2026-12-18T11:27Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ Found by the coordinator on 2026-12-18 in the entry Components, Text input (the 
 - 2026-12-18T11:09Z Pushed kit/t189 at 9d1a0dbd (c2165c2c plus a merge of origin/main). Local build machine: pictures 632/632, 626 identical, differing only in the text input entry (every Empty field shows its whole placeholder, scale 1 and 2) and the motion loops entry (not deterministic). Trees, with generated ids set aside: the same, but the text input entry and loops; the hidden copy is not in the accessibility tree. Check field.empty-as-wide-as-placeholder: 21.7 pt on main (fails), 106.7 pt here (passes). tsc clean, components unit 31/31, canvas examples 8/8, behaviour main passes. Run 50282800365.
 - 2026-12-18T11:10Z checked: Said why: what an empty field measures as when its width comes from its content, and whether the placeholder should give it its width (what macOS and the web do)
 - 2026-12-18T11:10Z checked: An empty field with a placeholder is at least as wide as its placeholder, or a stated minimum; a check holds it; the entry shows whole placeholders
+- 2026-12-18T11:27Z Run 50282800365 on kit/t189 (9d1a0dbd) passed, arm64, all 7 jobs. Ready for the coordinator to land.
