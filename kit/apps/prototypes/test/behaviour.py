@@ -689,7 +689,15 @@ def materials_checks(a):
     start = place("messages")
     by = (180, 90)
     drawn = drag("messages", by, steps=20, pause=0.008)
-    end = place("messages")
+    # The app is still answering the moves after the release (20 moves, 40 ms each): wait for
+    # the window to stop.
+    end, until = place("messages"), time.time() + 5
+    while time.time() < until:
+        time.sleep(0.25)
+        now = place("messages")
+        if now == end:
+            break
+        end = now
     bad, n = within(drawn, "messages", start, by)
     check("materials.slow-lands", end[0] == start[0] + by[0] and end[1] == start[1] + by[1], [start, by, end])
     check("materials.slow-no-overshoot", n > 0 and not bad, [n, bad[:5]])
