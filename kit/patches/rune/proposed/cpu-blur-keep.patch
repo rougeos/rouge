@@ -1,0 +1,329 @@
+From f888e23ac12a8d9012250b7540cf8dbe878bd273 Mon Sep 17 00:00:00 2001
+From: kit <kit@localhost>
+Date: Thu, 17 Dec 2026 20:40:44 -0800
+Subject: [PATCH] rune: the CPU painter keeps a backdrop blur's result across
+ frames, and reuses it while the record's geometry and the window pixels it
+ samples are unchanged (compared exactly): bit-identical, the pyramid being a
+ pure function of them
+
+---
+ crates/rune/src/render/cpu_boot/backdrop.rs   |  35 +++
+ .../rune/src/render/cpu_boot/backdrop/keep.rs | 201 ++++++++++++++++++
+ crates/rune/src/render/cpu_boot/raster.rs     |   5 +-
+ 3 files changed, 237 insertions(+), 4 deletions(-)
+ create mode 100644 crates/rune/src/render/cpu_boot/backdrop/keep.rs
+
+diff --git a/crates/rune/src/render/cpu_boot/backdrop.rs b/crates/rune/src/render/cpu_boot/backdrop.rs
+index 183c9941e..4b5a9eaa3 100644
+--- a/crates/rune/src/render/cpu_boot/backdrop.rs
++++ b/crates/rune/src/render/cpu_boot/backdrop.rs
+@@ -7,6 +7,9 @@
+ 
+ use std::sync::Mutex;
+ 
++mod keep;
++pub(super) use keep::Window;
++
+ use super::raster::{Exec, f16_bits_to_f32x4, f32x4_to_f16_bits};
+ use super::shade::{Clip, sd_rounded};
+ use crate::render::Instance;
+@@ -307,6 +310,8 @@ pub(super) struct BlurScratch {
+     down_xs: Vec<[Axis; 5]>,
+     down_ys: Vec<[Axis; 5]>,
+     up_axes: UpAxes,
++    /// Results kept across frames, for records whose pixels did not change (`keep.rs`).
++    keep: keep::Keep,
+     gauge: procwatch::Lease,
+     #[cfg_attr(
+         not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)),
+@@ -340,6 +345,7 @@ impl Default for BlurScratch {
+             down_xs: Vec::new(),
+             down_ys: Vec::new(),
+             up_axes: UpAxes::default(),
++            keep: keep::Keep::default(),
+             gauge: procwatch::Lease::empty(&CPU_BLUR_GAUGE),
+             used_since_trim: false,
+             peak_down_levels: 0,
+@@ -354,6 +360,32 @@ impl BlurScratch {
+     /// releasing its capacity or marking the scratch active.
+     pub(super) fn begin_frame(&mut self) {
+         self.current.valid = false;
++        self.keep.begin_frame();
++    }
++
++    /// Blurs the window's pixels under `rec` into the slot tagged with `instance`, or takes the
++    /// result kept from an earlier frame when the record's geometry and the pixels it samples are
++    /// unchanged: the same result, bit for bit, as the pyramid is a pure function of them.
++    pub(super) fn compute_or_keep(&mut self, instance: u32, rec: &Record, viewport: (u32, u32), exec: &dyn Exec, w: Window<'_>) {
++        let key = keep::Key::of(rec, viewport);
++        let rect = keep::sampled(rec, viewport);
++        match self.keep.find(key, rect, w, &mut self.current.blurred) {
++            keep::Found::Kept => {
++                self.used_since_trim = true;
++                self.current.instance = instance;
++                self.current.valid = true;
++            }
++            keep::Found::Blur { store } => {
++                self.compute(instance, rec, viewport, exec, |x, y| {
++                    let at = y as usize * w.stride + x as usize * 4;
++                    let px = w.px;
++                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
++                });
++                if store && self.current.valid {
++                    self.keep.store(key, rect, w, &self.current.blurred);
++                }
++            }
++        }
+     }
+ 
+     /// Invalidates the current output slot when a blur phase has no dirty tiles to composite.
+@@ -580,6 +612,7 @@ impl BlurScratch {
+         allow(dead_code)
+     )]
+     pub(super) fn trim_unused(&mut self) {
++        self.keep.trim_unused();
+         if !self.used_since_trim {
+             self.release_all();
+             return;
+@@ -619,6 +652,7 @@ impl BlurScratch {
+         super::clear_and_release(&mut self.down_xs);
+         super::clear_and_release(&mut self.down_ys);
+         self.up_axes.release_all();
++        self.keep.release_all();
+         self.used_since_trim = false;
+         self.peak_down_levels = 0;
+         self.peak_down_xs = 0;
+@@ -635,6 +669,7 @@ impl BlurScratch {
+             + self.up_b.retained_bytes()
+             + (self.down_xs.capacity() + self.down_ys.capacity()) * std::mem::size_of::<[Axis; 5]>()
+             + self.up_axes.retained_bytes()
++            + self.keep.bytes()
+     }
+ 
+     fn sync_gauge(&mut self) {
+diff --git a/crates/rune/src/render/cpu_boot/backdrop/keep.rs b/crates/rune/src/render/cpu_boot/backdrop/keep.rs
+new file mode 100644
+index 000000000..ccc4bb4e7
+--- /dev/null
++++ b/crates/rune/src/render/cpu_boot/backdrop/keep.rs
+@@ -0,0 +1,201 @@
++//! A backdrop blur's result kept across frames. A record whose geometry is unchanged, over window
++//! pixels that are byte for byte the ones it last blurred, takes its last result instead of
++//! running the pyramid again: the pyramid is a pure function of those pixels and that geometry, so
++//! the result is bit-identical. A record that moves costs one comparison of its geometry: its
++//! pixels are kept only once it has stood still for a frame.
++
++use super::{Blurred, Level, Record};
++
++/// Results kept at most.
++const MAX_ENTRIES: usize = 8;
++/// Bytes kept at most, the sampled pixels and the results together.
++const MAX_BYTES: usize = 48 * 1024 * 1024;
++
++/// `RUNE_CPU_BLUR_KEEP=0` blurs every record every frame, as before: for comparing the two.
++static ON: std::sync::LazyLock<bool> =
++    std::sync::LazyLock::new(|| std::env::var_os("RUNE_CPU_BLUR_KEEP").is_none_or(|v| v != "0"));
++
++/// What the pyramid depends on beside the pixels: the record's plan and the viewport.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(super) struct Key {
++    levels: usize,
++    share: u32,
++    region: [u32; 4],
++    origin: [u32; 2],
++    size: [u32; 2],
++    viewport: (u32, u32),
++}
++
++impl Key {
++    pub(super) fn of(rec: &Record, viewport: (u32, u32)) -> Self {
++        Key {
++            levels: rec.levels,
++            share: rec.share.to_bits(),
++            region: rec.region.map(f32::to_bits),
++            origin: rec.origin.map(f32::to_bits),
++            size: rec.size,
++            viewport,
++        }
++    }
++}
++
++/// The window pixels a record's first down pass reads: its region, widened by the bilinear taps'
++/// reach (one pixel each way), inside the viewport. `[x0, y0, x1, y1)`.
++pub(super) fn sampled(rec: &Record, viewport: (u32, u32)) -> [u32; 4] {
++    let lo = |v: f32, n: u32| ((v.floor() as i64 - 1).clamp(0, n as i64)) as u32;
++    let hi = |v: f32, n: u32| ((v.ceil() as i64 + 1).clamp(0, n as i64)) as u32;
++    [lo(rec.region[0], viewport.0), lo(rec.region[1], viewport.1), hi(rec.region[2], viewport.0), hi(rec.region[3], viewport.1)]
++}
++
++/// The window's 4-byte pixels, `stride` bytes a row.
++#[derive(Clone, Copy)]
++pub(super) struct Window<'a> {
++    pub px: &'a [u8],
++    pub stride: usize,
++}
++
++impl Window<'_> {
++    fn row(&self, r: [u32; 4], y: u32) -> &[u8] {
++        let at = y as usize * self.stride;
++        &self.px[at + r[0] as usize * 4..at + r[2] as usize * 4]
++    }
++}
++
++struct Kept {
++    key: Key,
++    rect: [u32; 4],
++    /// The sampled pixels, row after row.
++    input: Vec<u8>,
++    blurred: Blurred,
++    /// The frame it was last used in.
++    used: u64,
++}
++
++impl Kept {
++    fn bytes(&self) -> usize {
++        self.input.capacity() + self.blurred.up.px.capacity() * std::mem::size_of::<[u16; 4]>()
++    }
++
++    fn same_pixels(&self, w: Window<'_>) -> bool {
++        let rw = (self.rect[2] - self.rect[0]) as usize * 4;
++        (self.rect[1]..self.rect[3]).enumerate().all(|(i, y)| w.row(self.rect, y) == &self.input[i * rw..(i + 1) * rw])
++    }
++}
++
++#[derive(Default)]
++pub(super) struct Keep {
++    entries: Vec<Kept>,
++    /// Geometries blurred last frame, and this frame, with nothing kept for them yet.
++    seen_before: Vec<Key>,
++    seen_now: Vec<Key>,
++    frame: u64,
++    /// Since the last trim.
++    used_since_trim: bool,
++}
++
++/// What [`Keep::find`] found.
++pub(super) enum Found {
++    /// The result for these pixels, copied into the slot.
++    Kept,
++    /// Not kept: blur, then call [`Keep::store`] if `store`.
++    Blur { store: bool },
++}
++
++impl Keep {
++    pub(super) fn begin_frame(&mut self) {
++        self.frame += 1;
++        self.seen_before = std::mem::take(&mut self.seen_now);
++    }
++
++    /// Looks for `key` over `w`'s pixels; on a hit, copies the kept result into `out`.
++    pub(super) fn find(&mut self, key: Key, rect: [u32; 4], w: Window<'_>, out: &mut Blurred) -> Found {
++        if !*ON {
++            return Found::Blur { store: false };
++        }
++        self.used_since_trim = true;
++        if let Some(e) = self.entries.iter_mut().find(|e| e.key == key && e.rect == rect) {
++            e.used = self.frame;
++            if e.same_pixels(w) {
++                copy(&mut out.up, &e.blurred.up);
++                out.place = e.blurred.place;
++                return Found::Kept;
++            }
++            return Found::Blur { store: true };
++        }
++        // A record that stood still since last frame is worth keeping; one that moves is not.
++        let store = self.seen_before.contains(&key);
++        if !store && !self.seen_now.contains(&key) {
++            self.seen_now.push(key);
++        }
++        Found::Blur { store }
++    }
++
++    /// Keeps `blurred`, the result for `key` over `w`'s pixels in `rect`.
++    pub(super) fn store(&mut self, key: Key, rect: [u32; 4], w: Window<'_>, blurred: &Blurred) {
++        let i = match self.entries.iter().position(|e| e.key == key && e.rect == rect) {
++            Some(i) => i,
++            None => {
++                if self.entries.len() == MAX_ENTRIES {
++                    self.evict_oldest();
++                }
++                self.entries.push(Kept { key, rect, input: Vec::new(), blurred: Blurred::default(), used: self.frame });
++                self.entries.len() - 1
++            }
++        };
++        let e = &mut self.entries[i];
++        e.used = self.frame;
++        e.input.clear();
++        for y in rect[1]..rect[3] {
++            e.input.extend_from_slice(w.row(rect, y));
++        }
++        copy(&mut e.blurred.up, &blurred.up);
++        e.blurred.place = blurred.place;
++        while self.bytes() > MAX_BYTES && self.entries.len() > 1 {
++            self.evict_oldest();
++        }
++        if self.bytes() > MAX_BYTES {
++            self.release_all();
++        }
++    }
++
++    fn evict_oldest(&mut self) {
++        if let Some(i) = self.entries.iter().enumerate().min_by_key(|(_, e)| e.used).map(|(i, _)| i) {
++            self.entries.swap_remove(i);
++        }
++    }
++
++    pub(super) fn bytes(&self) -> usize {
++        self.entries.iter().map(Kept::bytes).sum::<usize>() + self.entries.capacity() * std::mem::size_of::<Kept>()
++    }
++
++    #[cfg_attr(
++        not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)),
++        allow(dead_code)
++    )]
++    /// The periodic trim: drops everything when no blur ran since the last one, else the results
++    /// not used since the last frame.
++    pub(super) fn trim_unused(&mut self) {
++        if !self.used_since_trim {
++            self.release_all();
++            return;
++        }
++        self.used_since_trim = false;
++        let frame = self.frame;
++        self.entries.retain(|e| e.used + 1 >= frame);
++        self.entries.shrink_to_fit();
++    }
++
++    pub(super) fn release_all(&mut self) {
++        self.entries = Vec::new();
++        self.seen_before = Vec::new();
++        self.seen_now = Vec::new();
++        self.used_since_trim = false;
++    }
++}
++
++fn copy(dst: &mut Level, src: &Level) {
++    dst.w = src.w;
++    dst.h = src.h;
++    dst.px.clone_from(&src.px);
++    dst.peak_px = dst.peak_px.max(dst.px.len());
++}
+diff --git a/crates/rune/src/render/cpu_boot/raster.rs b/crates/rune/src/render/cpu_boot/raster.rs
+index 1eaa2ed31..d9cb2704b 100644
+--- a/crates/rune/src/render/cpu_boot/raster.rs
++++ b/crates/rune/src/render/cpu_boot/raster.rs
+@@ -211,10 +211,7 @@ pub(super) fn run_with_cache(
+             });
+             let began = crate::time::now();
+             if shown {
+-                blur.compute(*n, rec, scene.size, wide, |x, y| {
+-                    let at = y as usize * stride + x as usize * 4;
+-                    [px[at + 2] as f32 / 255.0, px[at + 1] as f32 / 255.0, px[at] as f32 / 255.0, px[at + 3] as f32 / 255.0]
+-                });
++                blur.compute_or_keep(*n, rec, scene.size, wide, backdrop::Window { px, stride });
+             } else {
+                 blur.clear_current();
+             }
+-- 
+2.56.1
+
