@@ -16,7 +16,7 @@ import { IN_CENTER, NOTICES, type Notice, type NoticeSource } from "../../deskto
 //
 
 /** The banners arrive this long after the window opens, while the field has the focus. */
-const POST_AFTER_MS = 800;
+const POST_AFTER_MS = 3000;
 
 const noop = () => undefined;
 

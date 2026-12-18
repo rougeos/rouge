@@ -186,7 +186,6 @@ const BannerLayer = tiwi(Column)`
         start-[540px]
       `,
       "bottom-end": `
-        flex-col-reverse
         bottom-2
         end-2
       `,
@@ -367,7 +366,7 @@ const Compare: FC = () => {
         <Screen>
           <Desktop layout="bar-and-dock" testID="notify-desktop" clock={{ isOpen: isCenterOpen, isDoNotDisturb, onPress: toggleCenter }} />
           <BannerLayer role="group" aria-label={S.banners} testID="notify-banners" $place={place}>
-            {banners.map(b => (
+            {(place === "bottom-end" ? [...banners].reverse() : banners).map(b => (
               <BannerSlot
                 key={b.key}
                 banner={b}

@@ -1720,13 +1720,17 @@ def notification_checks(a):
     it arrives without taking the focus, its actions and its close control are named buttons, and
     the center is a list that the keyboard reaches from the clock and leaves by Escape, where
     clearing one, a group and all removes what it says."""
-    # The field has the focus; the banners arrive after it opened.
-    for _ in range(20):
+    # The field has the focus when the banners arrive (3 s after the window opened).
+    a.inspect.act("notify-field", "focus")
+    time.sleep(0.2)
+    had = focused(a)
+    for _ in range(30):
         if node(a, "notify-banner-battery"):
             break
         time.sleep(0.2)
     time.sleep(0.3)
-    check("notify.arrives-without-focus", focused(a) and all(str(i).startswith("notify-field") for i in focused(a)), focused(a))
+    check("notify.arrives-without-focus", bool(node(a, "notify-banner-message")) and had and focused(a) == had
+          and all(str(i).startswith("notify-field") for i in had), [had, focused(a)])
     msg, crit = node(a, "notify-banner-message"), node(a, "notify-banner-battery")
     check("notify.banner.status", msg.get("role") == "status" and msg.get("label") == "Messages: Ana Lima"
           and "live-polite" in (msg.get("states") or []) and "focusable" not in (msg.get("states") or []),
@@ -1744,7 +1748,7 @@ def notification_checks(a):
     # The clock from the keyboard: the center opens with the focus inside it, as a list.
     a.inspect.act("notify-clock", "focus")
     time.sleep(0.2)
-    key("Return")
+    key("space")
     time.sleep(0.4)
     center = node(a, "notify-center")
     lst = node(a, "notify-center-list")
@@ -1767,7 +1771,7 @@ def notification_checks(a):
     check("notify.center.escape", not node(a, "notify-center") and "notify-clock" in focused(a), focused(a))
 
     # Clearing, with the center open again.
-    key("Return")
+    key("space")
     time.sleep(0.4)
     labels = lambda: [n.get("label") for n in walk(node(a, "notify-center-list")) if n.get("role") == "listitem"]
     before = labels()
