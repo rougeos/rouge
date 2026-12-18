@@ -209,7 +209,7 @@ jobs:
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst)
+             test/sleep-evidence.bst rouge/crash-logs.bst rouge/firmware.bst)
         # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
         # with our kernel only. The images themselves are not cached.
         if [ -n "${NVIDIA_IMAGE:-}" ]; then
