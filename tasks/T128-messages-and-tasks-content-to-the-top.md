@@ -5,7 +5,7 @@ status: in-progress
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:27Z
+updated: 2026-12-18T05:01Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 - 2026-12-18T03:19Z Run 50210909657 (28976c9): every job passed (behaviour shards 1 to 3 on both architectures, prototypes and tasks parts included; conformance; unit; macOS build) except pictures: the Messages entry's longer note reached 6 pt past its stage (checks.prototypes-messages--messages). Fixed in b0ce2f5 (the entry 30 pt taller; local checks.mjs passes at scales 1 and 2), pushed alone so the Messages part gets its own run; the Tasks commit (3c0fcd3) follows once that run ends. The pictures job's 14m42s was waiting, not work (its stages: snapshots 45 s, restart 21 s, switches 22 s); the arm64 build took 16 min, likewise queueing.
 - 2026-12-18T04:18Z Prepared the change for T126's toolbar height on a local branch merged with kit/land38 (not pushed: waiting for T126 on main): Messages' column goes up by barMetrics' height, the header is the bar's part over the card (36 pt, ends with the bar at 44), the name level with the lights (new check messages.header-title-level-with-lights); Tasks' real strip takes barMetrics' height and the 8 pt inset at its end, no pt-px. On that merged tree, in the Linux build machine: prototypes behaviour 132 PASS 0 FAIL, Tasks behaviour 90 PASS 0 FAIL, checks.mjs on the Tasks and prototypes pictures pass except desktop--desktop-a-menu-bar-menu-open (a land38 entry, T125: the open File menu covers the Files window's close light, and the icon centring check measures the menu; nothing of T128's in it). Run b0ce2f5's CI still in progress.
 - 2026-12-18T04:27Z Run 50216322153 (b0ce2f5): every job passed but pictures on both architectures: window-layout.messages-unified.{light,dark}.rounded-card. The check took the card's top as the bar's bottom; Messages' card now starts at the window's top, so its 'top corners' fell inside the header. Fixed in the check (74a7cff: the card's top found on the pixels for Messages unified, and a new check that it is 8 in); passes on this branch's pictures at scales 1 and 2. Pushed 74a7cff with the Tasks commit 3c0fcd3.
+- 2026-12-18T05:01Z Merged origin/main (T126, T123 stage 4c, T125, T134 on it) into kit/t128 (a36cd59) and put the toolbar-height change on it (b0b67af); one conflict, an import line in the prototypes' behaviour.py, resolved to main's. T127's look line untouched. Pushed; the run on the merged tree follows. Rebuilding the native module on the Linux build machine to rerun Messages and Tasks there meanwhile.
