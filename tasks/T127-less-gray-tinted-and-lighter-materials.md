@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:04Z
+updated: 2026-12-18T02:22Z
 ---
 
 ## Goal
@@ -20,3 +20,5 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 ## Log
 
 - 2026-12-18T02:04Z started
+- 2026-12-18T02:22Z Branch kit/t127 from origin/main (5acd627). Measured the gray on main's pictures (new tool kit/packages/components/test/gray.mjs, per surface: share, mean, Oklch L/C, share of mid-gray pixels). Light desktop, chrome A: Files chrome #ccd1d4 (L 0.86, C 0.017, 18% of the windows), Messages chrome #c9c8c5 (24%, 83% gray pixels); opaque prototypes: chrome #e7e7e7 (29-36% of the window), sidebar selection #cacaca, search field #dbdbdb, view control #dddddd, all C 0. Dark A: chrome #4d4b48-#596267 (L 0.41-0.49), a mid gray lighter than a dark macOS window. Building: material options D-G, selection looks (accent-ink, tint) through a context, dark window shadows.
+- 2026-12-18T02:22Z Waiting on a build-machine slot for snapshots (all three heavy slots held by other agents' builds, about 5 minutes so far).
