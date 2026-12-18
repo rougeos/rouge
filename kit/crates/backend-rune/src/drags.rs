@@ -56,6 +56,9 @@ struct Move {
     shown_by: Option<u64>,
     /// The presentation time is the display's own.
     display_time: bool,
+    /// The first frame drawn after the interface thread moved what follows this input
+    /// (`follow`), without the app.
+    followed: Option<f64>,
 }
 
 #[derive(Default)]
@@ -68,6 +71,8 @@ struct Ring {
     /// Inputs answered by a commit that the interface thread has applied, waiting for the next
     /// drawn frame: (input, when applied).
     waiting_frame: Vec<u64>,
+    /// Inputs whose followers the interface thread moved, waiting for the next drawn frame.
+    waiting_follow: Vec<u64>,
     held: bool,
     /// Frame intervals while a gesture is held (and the frame after it ends): ms.
     frames: VecDeque<f64>,
@@ -130,13 +135,18 @@ pub(crate) fn applied(n: u64) {
     }
 }
 
+/// The interface thread moved the elements that follow input `n` (follow.rs).
+pub(crate) fn followed(n: u64) {
+    RING.lock().unwrap().waiting_follow.push(n);
+}
+
 /// Each frame the window ended (rows.rs's hook, lib.rs).
 pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     if f.outcome() != rune::FrameOutcome::Drawn {
         return;
     }
     let mut r = RING.lock().unwrap();
-    if !r.held && r.waiting_frame.is_empty() && r.last_frame.is_none() {
+    if !r.held && r.waiting_frame.is_empty() && r.waiting_follow.is_empty() && r.last_frame.is_none() {
         return;
     }
     let at = wall(f.at());
@@ -151,6 +161,11 @@ pub(crate) fn frame_encoded(f: &rune::FrameEncoded) {
     }
     // One interval past the gesture's end, then nothing until the next press.
     r.last_frame = if r.held { Some(at) } else { None };
+    for n in std::mem::take(&mut r.waiting_follow) {
+        if let Some(m) = find(&mut r, n) {
+            m.followed = Some(f.presents_at().map(wall).unwrap_or(at));
+        }
+    }
     let (presented, display_time) = match f.presents_at() {
         Some(i) => (wall(i), true),
         None => (at, false),
@@ -222,6 +237,9 @@ pub(crate) fn report() -> Value {
                 o.insert(k.into(), json!(((v - t0) * 100.0).round() / 100.0));
             }
         }
+        if let Some(v) = m.followed {
+            o.insert("followed".into(), json!(((v - t0) * 100.0).round() / 100.0));
+        }
         if let Some(s) = m.shown_by
             && s != m.n
         {
@@ -247,6 +265,8 @@ pub(crate) fn report() -> Value {
                 .collect();
             st.insert(format!("{}-{}", w[0], w[1]), spread(d));
         }
+        // The interface thread's own frame, for inputs whose followers it moved (`follow`).
+        st.insert("input-followed".into(), spread(ms.iter().filter_map(|m| Some(m.followed? - input_at(m))).collect()));
         json!({
             "inputs": ms.len(),
             "shown": shown.len(),

@@ -408,12 +408,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (Slot::Scalar(l), BindTarget::Scale) => e = e.live_scale(l.smooth(smooth)),
                 (Slot::Scalar(l), BindTarget::Rotate) => e = e.live_rotation(l.smooth(smooth)),
                 (Slot::Scalar(l), BindTarget::Blur) => e = e.live_blur(l.smooth(smooth)),
+                // A size follows its source exactly: it is laid out again in the frame, with
+                // what is drawn beside it (a slider's fill and its knob, docs/drags.md).
+                (Slot::Scalar(l), BindTarget::W) => e = e.live_width(l.clone()),
+                (Slot::Scalar(l), BindTarget::H) => e = e.live_height(l.clone()),
                 (Slot::Offset(l), _) => off = Some(l.clone()),
                 _ => {}
             }
         }
         drop(sh);
         if p.drag.is_none()
+            && p.follow.is_none()
             && let Some(l) = off
         {
             e = e.live_offset(l.smooth(spring(theme::BIND_SMOOTHING)))
@@ -445,7 +450,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::MEASURE) || p.measure {
+    // An element that follows a drag is drawn at its offset from the interface thread
+    // (follow.rs); it, its parent and the elements that track the pointer publish their drawn
+    // rectangles, read at a press.
+    if let Some(f) = &p.follow
+        && p.drag.is_none()
+    {
+        e = crate::follow::element(e, id, &n.key, f, n.parent);
+    }
+    let parent_of_follower = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.follow.is_some()));
+    if p.listens(listen::MEASURE) || p.measure || p.follow.is_some() || parent_of_follower || p.listens(listen::TRACK) {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -583,7 +597,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    e = crate::range::range_control(e, id, p);
+    let follower = if p.listens(listen::TRACK) { crate::follow::ancestor(&h.tree, id) } else { None };
+    e = crate::range::range_control(e, id, p, follower);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).

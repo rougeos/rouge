@@ -127,7 +127,7 @@ function scheduleFlush() {
 }
 
 function flush(force = false) {
-  if (ops.length === 0 && !(force && answering !== undefined)) return;
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) return;
   seq++;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -244,7 +244,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.stroke != null) w.stroke = p.stroke;
     if (p.filled) w.filled = true;
   }
-  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "measure", "source"]) if (p[k] != null) w[k] = p[k];
+  for (const k of ["spring", "matched", "count", "estimate", "index", "bind", "drag", "follow", "measure", "source"]) if (p[k] != null) w[k] = p[k];
   if (type === "tlist") {
     if (p.template) w.template = p.template;
     if (p.keyField) w.key = String(p.keyField);
@@ -480,10 +480,12 @@ function handle(m: any, traced = false) {
       case "track":
         p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled });
         if (m.input !== undefined) {
-          // Named by the batch this handler's commit goes out in, in this turn; a handler that
-          // changed nothing sends none, and its input must not be named by a later, unrelated one.
+          // Named by the batch this handler's commit goes out in, in this turn. A handler that
+          // changed nothing commits nothing: a batch of no ops then says the app has handled the
+          // input and placed nothing new, so what follows the drag on the interface thread is
+          // drawn from the app's placement as it stands (docs/drags.md).
           const a = (answeredInput = { n: m.input, received: m.received ?? wall(), handled: wall() });
-          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) answeredInput = undefined; });
+          (globalThis.setImmediate ?? ((f: () => void) => setTimeout(f, 0)))(() => { if (answeredInput === a) flush(); });
         }
         break;
       case "row": p.onRowAction?.(m.key, m.action, { shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
