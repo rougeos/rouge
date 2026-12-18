@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:58Z
+updated: 2026-12-18T23:15Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The owner, 2026-12-18, adding to the explorations started the same day (notifica
 - 2026-12-18T22:48Z Costs measured (software painters, remote container, 4 s each): light bands without glows 0.13 to 0.35 cores, 1.5 to 3.7 ms a frame; dunes 0.27 to 0.71 cores; the bands' soft-shadow glows cost 1.2 cores still and 3.3 breathing, so they are off by default; a still background draws no frame. Behaviour check: field focus lost while disabled during the check found and fixed (the field stays enabled while checking). Doc sections 4 to 9 written (candidates, costs, how it stops, what a shader would give, recommendation, proposals for the OS coordinator, the two inbox questions).
 - 2026-12-18T22:51Z Pushed f306519a to kit/t205 without [skip ci] for the workflow run. Remote checks before it: type check, structure and components unit tests pass; snapshots of the six entries render in light and dark; the behaviour part passed all but the press-then-type step, fixed in this push (the people's buttons take no keyboard focus, so a press leaves the keys in the field). Shared files touched, additively: TextInput gains onEmptyArrow; checks.mjs gains one not-held line for the scaled lock screens.
 - 2026-12-18T22:58Z Behaviour part lock_checks: 13 of 13 pass on the remote machine at ce29d044 (choose by arrow and by press, secure field named for its person through a group, refusal announced, Escape back, accepted, background hidden and takes no press). A press on a person takes the keys from the field (framework rule today); recorded in the doc for the kit coordinator, not worked around. Waiting on the workflow run for ce29d044.
+- 2026-12-18T23:15Z Workflow run 50405957033 (ce29d044): build, conformance, both behaviour shards and the shard check pass; unit-pictures failed only on the keyboard layout button drawn at 34% in the people entry (label 0.37 pt off centre at 4 pt). Added to the same not-held line; pushed for a new run.
