@@ -32,11 +32,37 @@ pack() {
     echo "cargo-offline: the crates could not be fetched; no file made (the unit job fetches them itself)"
     exit 0
   fi
-  # Registry packages print as `name vX.Y.Z` (with `(*)` when seen before, `(proc-macro)` for a
-  # macro crate); path and git ones also carry their source in parentheses, and are left out.
-  mapfile -t crates_used < <(cargo tree --offline --locked "${crates[@]}" -e normal,build,dev --prefix none --format '{p}' \
-    | awk '/\((\/|https?:|git\+|registry\+)/ { next } NF >= 2 && $2 ~ /^v/ { print $1 "-" substr($2, 2) }' | sort -u)
-  [ "${#crates_used[@]}" -gt 0 ] || { echo "cargo-offline: cargo tree listed no crate" >&2; exit 1; }
+  # The registry crates reachable in Cargo.lock from the unit job's crates. Not `cargo tree`: it
+  # resolves features and leaves out optional crates that cargo still downloads (toml's indexmap,
+  # for trybuild). Crates of other platforms are in the lock but not in the cache: left out below.
+  mapfile -t crates_used < <(python3 -I - Cargo.lock "${crates[@]}" <<'PY'
+import sys, tomllib
+lock = tomllib.load(open(sys.argv[1], "rb"))["package"]
+roots = [a for a in sys.argv[2:] if a != "-p"]
+by_name = {}
+for p in lock:
+    by_name.setdefault(p["name"], []).append(p)
+def find(dep):
+    name, *rest = dep.split(" ")
+    cands = by_name.get(name, [])
+    if rest:
+        cands = [p for p in cands if p["version"] == rest[0]] or cands
+    return cands
+seen, todo = set(), [p for r in roots for p in by_name[r]]
+while todo:
+    p = todo.pop()
+    key = (p["name"], p["version"], p.get("source", ""))
+    if key in seen:
+        continue
+    seen.add(key)
+    for d in p.get("dependencies", []):
+        todo += find(d)
+for name, version, source in sorted(seen):
+    if source.startswith("registry+"):
+        print(f"{name}-{version}")
+PY
+)
+  [ "${#crates_used[@]}" -gt 0 ] || { echo "cargo-offline: no crate found in Cargo.lock" >&2; exit 1; }
   # Each git dependency's database, cut to the locked commits: the whole renderer history is 232
   # MB, one commit about 107. Cargo offline needs a database that holds the locked commit.
   revs=$(grep -oE '^source = "git\+[^"]+#[0-9a-f]{40}"' Cargo.lock | grep -oE '[0-9a-f]{40}' | sort -u)
@@ -54,8 +80,7 @@ pack() {
   files=()
   for c in "${crates_used[@]}"; do
     f=$(compgen -G "registry/cache/*/$c.crate" | head -1) || true
-    [ -n "$f" ] || { echo "cargo-offline: $c is not in the build's cargo home" >&2; exit 1; }
-    files+=("$f")
+    [ -n "$f" ] && files+=("$f")   # absent: a crate of another platform, never downloaded here
   done
   tar -c registry/index "${files[@]}" -C "$tmp" git | zstd -q -T0 -3 -o "$file"
   echo "cargo-offline: ${#files[@]} crates, the index ($(du -sh registry/index | cut -f1)) and the git databases cut to the locked commits ($(du -sh "$tmp/git" | cut -f1)): $(du -h "$file" | cut -f1) in $(( $(date +%s) - t )) s"
