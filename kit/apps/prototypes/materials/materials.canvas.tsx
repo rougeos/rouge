@@ -15,7 +15,7 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 import { BAR, CANDIDATES, POPUP, material } from "./material.ts";
 import { Poster } from "./poster.tsx";
 import { CHROME_MATERIALS, DESKTOP_H, DESKTOP_W } from "./desktop.ts";
-import { BAR_FITS, CORNER_CHOICES, type BarFit, type CornerChoice } from "../desktop/screen-corners.tsx";
+import { BAR_FITS, CORNER_CHOICES, type BarFit, type CornerChoice } from "../desktop/screen-corners.ts";
 import { CORNER_SCENES, type CornerScene } from "./corners.ts";
 import { CornersDesktop } from "./cornersDesktop.tsx";
 import { legibilityLine } from "./legibility.ts";

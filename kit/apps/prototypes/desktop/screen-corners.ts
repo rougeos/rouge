@@ -1,5 +1,6 @@
 // Screen corners (T133): a look to try, not a decision, shared by the two desktop entries (the
-// Desktop prototype's, Desktop.tsx, and the Materials desktop's, materials/cornersDesktop.tsx). The whole
+// Desktop prototype's, desktop.tsx, and the Materials desktop's, materials/cornersDesktop.tsx); the
+// mask is screenMask.tsx. The whole
 // screen is clipped to a rounded rectangle with continuous-curvature corners, the windows' curve,
 // black outside them as a laptop panel's bezel, and the top bar adapts to the curve in one of five
 // ways. On a real system the compositor would draw the corners above every surface
@@ -9,8 +10,6 @@
 // The curves are the renderer's continuous corners: at nominal radius r, a quarter superellipse
 // |x|^n + |y|^n = 1 of radius 1.25 r, n = 2^1.5; once 1.25 r reaches half the shape's shorter
 // side (a capsule's ends), a superellipse of that half side with n = 2.1435.
-import type { ReactNode } from "react";
-import { tiwi } from "@rouge-kit/style";
 
 /** The screen's corner radius ("square": none, as today; "r16": 16 pt). */
 export type CornerChoice = "square" | "r10" | "r16" | "r22";
@@ -121,18 +120,4 @@ export function barFrame(corner: CornerChoice, fit: BarFit, m: BarMetrics): BarF
   // (b) also starts the items no nearer the side than the corner's centre.
   const min = fit === "centre" ? Math.max(m.pad, r) : m.pad;
   return { x: 0, y: 0, w: m.w, h, radius: 0, ...ends(screen, h, min), look: fit === "black" ? "black" : "plain", area: fit === "black" ? r : 0 };
-}
-
-// The mask: whole class names per radius (Tailwind's rule), the renderer's continuous curve.
-const Bezel = tiwi.view`relative bg-black`;
-const Panel = tiwi.view`overflow-hidden corner-continuous ${{ r: { r10: "rounded-[10px]", r16: "rounded-[16px]", r22: "rounded-[22px]" } }}`;
-
-/** `children` (a whole screen, `w` by `h`) clipped to the screen's corners, black outside. */
-export function ScreenMask({ corner, w, h, children }: { corner: CornerChoice; w: number; h: number; children: ReactNode }) {
-  if (corner === "square") return <>{children}</>;
-  return (
-    <Bezel testID="screen-bezel" style={{ w, h }}>
-      <Panel $r={corner} testID="screen-panel" style={{ abs: [0, 0], w, h }}>{children}</Panel>
-    </Bezel>
-  );
 }

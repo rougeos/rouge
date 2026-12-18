@@ -5,7 +5,7 @@ import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import type { BarFit, CornerChoice } from "../../desktop/screen-corners.tsx";
+import type { BarFit, CornerChoice } from "../../desktop/screen-corners.ts";
 import type { CornerScene } from "../../materials/corners.ts";
 import { CornersDesktop } from "../../materials/cornersDesktop.tsx";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";

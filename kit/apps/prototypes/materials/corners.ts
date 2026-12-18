@@ -1,9 +1,9 @@
 // Screen corners (T133) on the Materials desktop: the switches under the desktop, and the cases
 // that show what else meets the corners. The corners, the mask and the top bar's fits are shared
-// with the Desktop prototype's entry (desktop/screen-corners.tsx); the desktop with its switches is
+// with the Desktop prototype's entry (desktop/screen-corners.ts); the desktop with its switches is
 // cornersDesktop.tsx; square is the default, and with
 // it the desktop is drawn exactly as before.
-import type { BarFrame, BarMetrics } from "../desktop/screen-corners.tsx";
+import type { BarFrame, BarMetrics } from "../desktop/screen-corners.ts";
 import { DESKTOP_H, DESKTOP_W, MENU_H, type WindowPlaces } from "./desktop.ts";
 
 /** What the picture shows: the windows where they start; dragged up to the bar into the top

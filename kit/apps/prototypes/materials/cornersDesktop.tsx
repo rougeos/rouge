@@ -2,7 +2,8 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl } from "@rouge-kit/components";
-import { BAR_FITS, CORNER_CHOICES, ScreenMask, barFrame, type BarFit, type CornerChoice } from "../desktop/screen-corners.tsx";
+import { BAR_FITS, CORNER_CHOICES, barFrame, type BarFit, type CornerChoice } from "../desktop/screen-corners.ts";
+import { ScreenMask } from "../desktop/screenMask.tsx";
 import { useDesktopSwitches, DESKTOP_H, DESKTOP_W } from "./desktop.ts";
 import { MaterialsDesktop } from "./materialsDesktop.tsx";
 import { CORNER_SCENES, MATERIALS_BAR, scenePlaces, type CornerScene } from "./corners.ts";

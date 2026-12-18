@@ -856,7 +856,7 @@ def files_ink():
 
 
 def desktop_checks(a):
-    """The desktop shell prototype (desktop/Desktop.tsx), both layouts."""
+    """The desktop shell prototype (desktop/desktop.tsx), both layouts."""
     exists = lambda id: bool(node(a, id))
     D = "desktop"
 
@@ -1351,7 +1351,7 @@ def looks_checks(a, settle, bar_point):
 
 
 def corners_checks(a):
-    """The screen corners to try (T133, desktop/screen-corners.tsx, materials/cornersDesktop.tsx): the
+    """The screen corners to try (T133, desktop/screen-corners.ts, materials/cornersDesktop.tsx): the
     switch is there and square by default (the desktop drawn as before: its corner pixels are the
     menu bar's and the wallpaper's). With a radius chosen, for each of the top bar's five fits:
     the four corner pixels are black; the bar's first and last items lie inside the screen's

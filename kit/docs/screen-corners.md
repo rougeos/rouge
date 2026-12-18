@@ -4,7 +4,7 @@ A look to try (T133), not a decision: the whole desktop rounded at the corners w
 continuous curve, black outside them as a laptop panel's bezel, and the top bar adapted. It is
 tried in the canvas, in the entries "Desktop: global menu bar and dock (compare)" and "Materials:
 the desktop's menu bar and dock", where it is a mask over the example (the corners, the mask and
-the bar's fits are shared: `apps/prototypes/desktop/screen-corners.tsx`; the Materials entry's
+the bar's fits are shared: `apps/prototypes/desktop/screen-corners.ts`; the Materials entry's
 cases: `apps/prototypes/materials/cornersDesktop.tsx`). Square is the default, there and everywhere.
 
 ## Direction

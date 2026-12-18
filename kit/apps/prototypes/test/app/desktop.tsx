@@ -5,7 +5,7 @@ import { useState } from "react";
 import { render } from "@rouge-kit/react";
 import { setDb } from "@rouge-kit/live-query";
 import { StageContext, fixtureDb, toDate } from "@rouge-kit/canvas";
-import { Desktop, type DesktopLayout } from "../../desktop/Desktop.tsx";
+import { Desktop, type DesktopLayout } from "../../desktop/desktop.tsx";
 import { FIXTURE as FILES, NOW } from "../../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../../messages/fixture.ts";
 

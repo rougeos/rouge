@@ -22,7 +22,7 @@ import { tiwi } from "@rouge-kit/style";
 import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
-import type { BarFrame } from "../desktop/screen-corners.tsx";
+import type { BarFrame } from "../desktop/screen-corners.ts";
 import { POPUP, material } from "./material.ts";
 import { Poster } from "./poster.tsx";
 import { Looks } from "./looks.tsx";
@@ -58,7 +58,7 @@ interface MaterialsDesktopProps {
   readonly answerMs?: number;
   readonly hasPlainChrome?: boolean;
   /** Where the menu bar sits, how far its items stand from its ends and how it looks (T133,
-   *  desktop/screen-corners.tsx: a screen with rounded corners); without it, across the top, 28 pt,
+   *  desktop/screen-corners.ts: a screen with rounded corners); without it, across the top, 28 pt,
    *  items 16 pt from the ends. */
   readonly barFrame?: BarFrame;
   readonly windows?: WindowPlaces;
