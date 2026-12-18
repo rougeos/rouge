@@ -101,7 +101,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/test/app/tables.tsx",
   "packages/components/test/perf/main.tsx",
   "tests/bench/onepass/main.tsx",
-  "tests/bench/scrollref/main.tsx",
   "tests/bench/threads/main.tsx",
 ]);
 

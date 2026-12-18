@@ -35,8 +35,6 @@ const LOOKAHEAD_MS = 250;
 const MAX_ROWS = ((n) => (n === 0 ? Infinity : n > 0 ? n : 200))(Number(process.env.KIT_VLIST_MAX ?? -1));
 /** The window before the first range event: a large viewport's worth plus the band. */
 const INITIAL: [number, number] = [0, 120];
-/** The proof's fixed overscan, kept for comparison (KIT_VLIST_AHEAD=fixed). */
-const FIXED = process.env.KIT_VLIST_AHEAD === "fixed" ? 20 : 0;
 
 /** The window to keep for visible rows `first..last` moving at `v` rows per millisecond. */
 function band(first: number, last: number, v: number, count: number): Win {
@@ -79,11 +77,6 @@ function VirtualListBody<T>(props: VirtualListProps<T>) {
   const count = items.length;
 
   const onRange = useCallback((first: number, last: number) => {
-    if (FIXED) {
-      setWin((w) => (first >= w[0] + (w[0] > 0 ? FIXED / 2 : 0) && last <= w[1] - FIXED / 2 && w[1] > last) ? w
-        : [Math.max(0, first - FIXED), last + FIXED]);
-      return;
-    }
     // Speed in rows per millisecond, smoothed over a few events; a pause resets it.
     const m = motion.current;
     const now = performance.now();

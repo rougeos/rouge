@@ -46,7 +46,6 @@ behavior for comparison.
 | `KIT_HERE_TRACE` | `crates/node-host/src/here.rs`, `launch.mjs` | Logs the interface-thread model's turns of Node's event loop. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
-| `KIT_VLIST_AHEAD` | `virtualList.tsx` | `fixed`: the proof's fixed 20 rows rendered ahead, for comparison. |
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
 | `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |
 | `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |
@@ -88,7 +87,6 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/run.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
 | `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |
 | `KIT_RESULTS` | `tests/style-conformance/run.sh` | Its output folder. |
-| `KIT_SCROLLREF`, `KIT_SCROLLREF_ROWS` | `tests/bench/scrollref` | The scrolling reference app's layout and rows. |
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
 | `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
 | `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
