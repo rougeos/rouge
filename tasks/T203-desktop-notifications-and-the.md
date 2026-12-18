@@ -5,12 +5,23 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:27Z
+updated: 2026-12-18T23:30Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." This task is the first item: a notification as it arrives (the banner: where on the screen, its size and material, what it holds, its actions, how several stack, how long it stays, what a press does) and the place where past notifications are read (the notification center: a panel at the end of the screen as macOS, a panel under the middle of the menu bar with the calendar as GNOME, and what other systems do), drawn by the shell. Candidates with made-up notifications in the canvas, for the owner to choose; nothing is built into a shell before that.
+
+## Choice
+
+Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible.
+
+1. Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick)
+2. Top end, with the month and today's events in the clock's panel
+3. Top middle, as GNOME: banners under the clock, a middle panel with a calendar
+4. Bottom end, as Windows
 
 ## Done when
 
@@ -29,3 +40,7 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 - 2026-12-18T23:27Z checked: A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
 - 2026-12-18T23:27Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
 - 2026-12-18T23:27Z Run 50407991953 on 2775a732 passed (arm64: unit-pictures, conformance, both behaviour shards; notification_checks among the prototypes' checks). Run pictures of the five entries looked at, light and dark. A later docs-only commit 9b138c98 says where center C is drawn. Items 1 and 2 done; recommendation and two proposed questions in kit/design/notifications.md section 8, sent to the coordinator. Item 3 waits for the owner's choice.
+- 2026-12-18T23:30Z Candidates landed on main as 28c49f98 (branch run 50407991953 read: arm64 green; merged by the coordinator with the app grid's and the launcher's changes in desktop.tsx, behaviour.py and behaviour.sh, one status props interface, the design index row added; merged tree type-checked, structure and style rules 10/10; the three behaviour parts run together for the first time on main's run). The owner's canvas took the 5 entries with no restart (healthy, 196 entries). The coordinator looked at the Mac renderer's pictures: three banners at once in A, B and C (light) and center A's four cases (dark): legible, each card whole, groups and Do Not Disturb in place. The stand-in picture on the Photos notice is a poster and reads as a glitch (no image element yet). The question is in the owner's inbox.
+- 2026-12-18T23:30Z checked: A written comparison of how the main systems do it (macOS, GNOME, Windows 11, KDE Plasma, iOS and iPadOS, Android, and any other worth reading), in kit/design, with what each gets right and wrong and what the candidates take from them
+- 2026-12-18T23:30Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up notifications: the banner (single, several, with actions, long text, with a picture, critical) and the center (at the end of the screen, and under the middle of the bar; empty, a few, many, grouped by app), light and dark, and one inbox question for the owner
+- 2026-12-18T23:30Z asked: Where should notifications appear, and where are they kept? Live in the canvas under Prototypes / Desktop, 'Desktop: notifications (compare)': switches for the banner's place, the center, the close control and the time; buttons post each kind of notice; the clock opens the center. Four more entries show every kind of banner, three at once, and the centers. The research is kit/design/notifications.md. Two uses of hover are proposed, each named there: the close control shows under the pointer (and with the keyboard), and a banner waits while the pointer is over it; the entry's switch shows the close control always visible instead. In a note if you wish: the time a banner stays (4, 6 or 10 s; the agent's pick is 6), and whether the close control is always visible. (1: Top end, as macOS: banners under the status items, a side panel from the clock (the agent's pick); 2: Top end, with the month and today's events in the clock's panel; 3: Top middle, as GNOME: banners under the clock, a middle panel with a calendar; 4: Bottom end, as Windows)
