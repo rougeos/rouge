@@ -182,3 +182,12 @@ This reverses the refinement of 2026-12-16 above ("a menu row is 28 pt", T021). 
 - **A tooltip is 24 pt high,** the regular control size ("the tooltips should align their size on the regular control size"); the shortcut keys inside it keep their size.
 
 Where the detail lives: `kit/design/components.md` (menus, select, tooltip) and the components themselves in `kit/packages/components/src/`.
+
+## Refinement, 2026-12-18: no change on hover is a principle, not an absolute rule
+
+The owner, on being told that this rule ruled out a close button that appears under the pointer on a notification: "No-hover is not a 100% rule. More of a general design principle. Notifications are not "normal" UI anyway."
+
+So "nothing changes on hover" is the default for ordinary controls (buttons, fields, switches, links, rows of a list), and it is where a design starts. It is not a ban: a surface that is not an ordinary control, a notification for one, may show something under the pointer where that is the better design. The exceptions made before this (a menu row's highlight, menu-bar menus switching while one is open, a sidebar row's disclosure button, the window controls' glyphs) were this principle at work, and need no longer be read as a closed list. A new use of hover is still said out loud when it is proposed, with its reason, so that the owner sees it; it is not added quietly.
+
+Which surfaces count as "not normal" beyond notifications was not said, and is judged case by case.
+
