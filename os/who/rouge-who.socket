@@ -1,0 +1,15 @@
+# rouge-who (spec 32 section 1.2): who a process is, and who holds a file,
+# a mount, a port, a lock or a device, for the system's own messages (D88,
+# D173). Open to every local process: the service checks each caller.
+[Unit]
+Description=Who holds what (socket)
+
+[Socket]
+ListenStream=/run/rouge/who.socket
+SocketMode=0666
+DirectoryMode=0755
+# Started again by the next connection after it ends when idle.
+Accept=no
+
+[Install]
+WantedBy=sockets.target

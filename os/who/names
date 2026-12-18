@@ -1,0 +1,38 @@
+# Plain names of the units we ship, for rouge-who (spec 32 section 1.2, D173
+# O7): unit<TAB>name. A template is named with an empty instance
+# (getty@.service). Units not listed are named by their Description=.
+# English for now: these become message ids when the system's messages are
+# localized (kit/docs/proposals/localization.md, section 9.3).
+rouge-accounts.service	The account service
+rouge-who.service	The who-holds-what service
+rouge-machine-area.service	The machine area
+rouge-crash-logs.service	Crash records
+systemd-journald.service	The system log
+systemd-logind.service	Sign-in and sessions
+systemd-udevd.service	Device setup
+systemd-networkd.service	The network
+systemd-resolved.service	Name lookup (DNS)
+systemd-timesyncd.service	The clock
+systemd-oomd.service	The memory watch
+systemd-userdbd.service	The user database
+wpa_supplicant.service	Wi-Fi
+bluetooth.service	Bluetooth
+avahi-daemon.service	Local network discovery
+udisks2.service	Disks and removable media
+upower.service	Battery and power
+rtkit-daemon.service	Real-time priority
+cups.service	Printing
+pcscd.service	Smart cards
+polkit.service	Permissions
+dbus-broker.service	The message bus
+dbus.service	The message bus
+fwupd.service	Firmware updates
+podman.service	Containers
+getty@.service	The text console
+# The desktop's own parts (user units in session.slice).
+pipewire.service	The sound service
+pipewire-pulse.service	The sound service
+wireplumber.service	The sound service
+xdg-desktop-portal.service	The desktop's portal
+xdg-document-portal.service	The desktop's document portal
+xdg-permission-store.service	The desktop's permission store

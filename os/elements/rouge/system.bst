@@ -80,6 +80,9 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Who a process is and who holds what, for the system's messages (spec 32
+# section 1, D88).
+- rouge/who.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst

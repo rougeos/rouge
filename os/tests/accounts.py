@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py),
+W (rouge-who: W1 to W9, os/tests/who-guest.py, spec 32), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -1400,6 +1401,175 @@ def part_fp():
     b.poweroff()
 
 
+# --- rouge-who (spec 32 sections 1 and 6, task T113) ------------------------------
+
+WG = os.path.join(HERE, "who-guest.py")
+
+
+def part_w():
+    """W1 to W9: rouge-who names a Flatpak test app, a part of the desktop,
+    a system service and another user's program; names the app holding a
+    file, a folder, a port, a flock and an OFD lock, and a mount; refuses a
+    caller that is not the system or the desktop; tells a user only
+    "another person" about another user's programs; names the holder of a
+    sleep inhibitor; and its cost is measured. Two users signed in, the app
+    from a signed repository made in the guest (no outside network)."""
+    b = Box("W")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.push(WG, "/run/ag/wg.py")
+    b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
+    b.ag("setup", "u1", "u2")
+    for u in ("u1", "u2"):
+        b.ag("prep", u, "in")
+    rc, out = b.run("python3 /run/ag/wg.py all u1 u2 2>/run/ag/wg.err", timeout=2400)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/wg.err", timeout=60)
+        record("W1", "rouge-who tests (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    dump = lambda k: json.dumps(r.get(k), indent=1)[:6000]  # noqa: E731
+    APPID = "org.rouge.Test.Who"
+
+    def subj(x):
+        return ((x or {}).get("reply") or {}).get("subject") or {}
+
+    def hold(x):
+        return ((x or {}).get("reply") or {}).get("holders")
+
+    def has(x, kind, how, ident=None, pids=None):
+        hs = hold(x) or []
+        for h in hs:
+            s = h.get("subject", {})
+            if s.get("kind") == kind and h.get("how") == how and (ident is None or s.get("id") == ident):
+                if pids is None or (bool(h.get("pids")) == pids):
+                    return True
+        return False
+
+    app = r.get("app", {})
+    app_pid = app.get("app_pid")
+    ident = r.get("identify", {})
+    root, desk, odesk = ident.get("root", {}), ident.get("desktop", {}), ident.get("other_desktop", {})
+    a = subj(root.get("app"))
+    app_ok = (a.get("kind") == "app" and a.get("id") == APPID and a.get("name") == "Who Test App"
+              and a.get("icon") == APPID and f"PID {app_pid}" in a.get("detail", ""))
+    s = subj(root.get("standin"))
+    standin_ok = s.get("kind") == "desktop" and s.get("id") == "who-standin.service"
+    ac = subj(root.get("accounts"))
+    sys_ok = ac.get("kind") == "system" and ac.get("id") == "rouge-accounts.service" and ac.get("name") == "The account service"
+    o = subj(root.get("other"))
+    other_root_ok = o.get("kind") == "desktop" or o.get("kind") == "app"  # u2's run unit: the system sees it whole
+    od = subj(desk.get("other"))
+    other_desk_ok = od.get("kind") == "other-user" and od.get("id") is None and od.get("detail") == ""
+    da = subj(desk.get("app"))
+    desk_app_ok = da.get("kind") == "app" and da.get("id") == APPID and "PID" in da.get("detail", "")
+    dacc = subj(desk.get("accounts"))
+    desk_sys_ok = dacc.get("kind") == "system" and dacc.get("detail") == "rouge-accounts.service"
+    misc_ok = (subj(root.get("init")).get("kind") == "kernel" and subj(root.get("kthreadd")).get("kind") == "kernel"
+               and subj(root.get("gone")).get("kind") == "gone")
+    cg = [p.get("cgroup", "") for p in app.get("scope_pids", [])]
+    scope_ok = bool(cg) and all(f"/app.slice/app-flatpak-{APPID}-" in c for c in cg)
+    info_ok = f"name={APPID}" in app.get("flatpak_info", "")
+    record("W1", "Identify names a Flatpak app, a part of the desktop, a system service, another user's program",
+           "the test app's process (in app.slice/app-flatpak-<id>-<n>.scope, with <id> in its .flatpak-info) is "
+           "kind app, its id, the Name= and Icon= of the desktop file Flatpak exported into the user's "
+           "installation, and its PID in the detail; a service in the user's session.slice is kind desktop with its "
+           "unit; the account service is kind system, named from the image's table; init is kind kernel, PID 2 a "
+           "kernel thread, a PID that does not exist gone; asked by the user's desktop, another user's program is "
+           "only 'another person' (no id, no detail) and a system service only its unit (no executable, no PID); "
+           "the app is named in full to its own user",
+           app_ok and standin_ok and sys_ok and other_root_ok and other_desk_ok and desk_app_ok and desk_sys_ok and misc_ok
+           and scope_ok and info_ok,
+           f"app {app_ok}, desktop part {standin_ok}, system {sys_ok}, other (system asks) {other_root_ok}, other "
+           f"(desktop asks) {other_desk_ok}, app (desktop asks) {desk_app_ok}, system (desktop asks) {desk_sys_ok}, "
+           f"kernel/gone {misc_ok}, scope name {scope_ok}, .flatpak-info {info_ok}\n"
+           f"app: {dump('app')}\nidentify: {dump('identify')}\ninstall: {dump('install')}")
+
+    h = r.get("holders", {})
+    file_ok = (has(h.get("file_root"), "app", "open", APPID, True) and has(h.get("file_desktop"), "app", "open", APPID, True)
+               and has(h.get("folder_root"), "app", "open", APPID) and has(h.get("folder_root"), "app", "working folder", APPID))
+    link_ok = (h.get("link_refused") or {}).get("rc") == 1 and "BadTarget" in json.dumps(h.get("link_refused"))
+    raw_ok = "NotAllowed" in (h.get("desktop_raw_path") or "")
+    record("W2", "Holders names the app holding a file open, and holding things in a folder",
+           "the app (from inside its sandbox) holds ~/user/who/held.txt open: Holders of the file names the app, "
+           "'open', with its PID, asked by root with a path and by the user's desktop through the client (which "
+           "passes a descriptor it opened); Holders of the folder names the app's open file and its working folder "
+           "beneath it; a path through a symbolic link named by root is refused (no link is followed); a raw path "
+           "named by the desktop is refused (only a system service may name one)",
+           file_ok and link_ok and raw_ok, f"file/folder {file_ok}, link refused {link_ok}, desktop raw path refused {raw_ok}\n"
+           + json.dumps({k: h.get(k) for k in ("file_root", "file_desktop", "folder_root", "link_refused", "desktop_raw_path")}, indent=1)[:6000])
+
+    port_ok = (has(h.get("port_root"), "app", "listening", APPID, True) and has(h.get("port_desktop"), "app", "listening", APPID, True)
+               and has(h.get("port_other_desktop"), "other-user", "listening", None, False)
+               and hold(h.get("nothing")) == [])
+    other_hidden = APPID not in json.dumps(h.get("port_other_desktop"))
+    record("W3", "Holders names the app listening on a port; another user is told only 'another person'",
+           "the app listens on 127.0.0.1:47123 from inside its sandbox (shared network): Holders of the port names "
+           "it, 'listening', with its PID, for root and for its user's desktop; the second user's desktop gets one "
+           "holder of kind other-user with no PIDs and no trace of the app's id; a free port has no holder",
+           port_ok and other_hidden, f"port {port_ok}, nothing of the app shown to the other user {other_hidden}\n"
+           + json.dumps({k: h.get(k) for k in ("port_root", "port_desktop", "port_other_desktop", "nothing")}, indent=1)[:5000])
+
+    lock_ok = has(h.get("flock_root"), "app", "lock (exclusive)", APPID) and has(h.get("ofd_root"), "app", "lock (shared)", APPID)
+    ofd_minus1 = any(" OFDLCK " in l and " -1 " in l for l in app.get("proc_locks", "").splitlines())
+    record("W4", "Holders names the app holding a flock and an OFD lock",
+           "the app holds an exclusive flock on lock.txt and an OFD read lock on ofd.txt: Holders of each lock "
+           "names the app, 'lock (exclusive)' and 'lock (shared)'; /proc/locks shows the OFD lock with PID -1 "
+           "(so the holder is found by the descriptor walk, as spec 32 assumed)",
+           lock_ok and ofd_minus1, f"locks {lock_ok}, OFD lock with PID -1 in /proc/locks {ofd_minus1}\n"
+           + json.dumps({k: h.get(k) for k in ("flock_root", "ofd_root")}, indent=1)[:4000] + "\n/proc/locks:\n" + app.get("proc_locks", "")[:1500])
+
+    mount_ok = (has(h.get("mount_root"), "app", "working folder", APPID) and has(h.get("mount_root"), "app", "mounted", APPID)
+                and has(h.get("mount_desktop"), "app", "working folder", APPID))
+    record("W5", "Holders names the app holding a mount: its working folder there, and its sandbox's copy of the mount",
+           "a tmpfs mounted at ~/user/who/mnt before the app started; the app works in it: Holders of the mount "
+           "point names the app as 'working folder' and as 'mounted' (its sandbox's mount namespace has the same "
+           "mount, matched by the parsed source and type in its mountinfo, nothing opened in it)",
+           mount_ok, f"mount {mount_ok}\n" + json.dumps({k: h.get(k) for k in ("mount_root", "mount_desktop")}, indent=1)[:4000]
+           + f"\nmount: {app.get('mount')}")
+
+    rf = r.get("refused", {})
+    def refused_with(x, word=None):
+        out = (x or [1, ""])[1]
+        return (x or [0])[0] != 0 and "NotAllowed" in out and (word is None or word in out)
+    ready = rf.get("inside_sandbox") or ""
+    sandbox_ok = "socket_visible=False" in ready
+    ref_ok = (refused_with(rf.get("forged_flatpak_scope"), "sandboxed") and refused_with(rf.get("host_app_not_listed"))
+              and refused_with(rf.get("app_slice_service")) and refused_with(rf.get("environment"), "C4"))
+    record("W6", "Callers other than the system and the desktop are refused; the socket is not in a sandbox",
+           "inside the app's sandbox /run/rouge/who.socket does not exist, though the app's manifest asks for "
+           "/run/rouge; a host process in a scope named like a Flatpak app's is refused as sandboxed; a host app "
+           "that is not one of the system's own apps, and a user service outside session.slice, are refused; a "
+           "process in an environment's slice is refused with the reason naming question C4",
+           sandbox_ok and ref_ok, f"sandbox {sandbox_ok}, refusals {ref_ok}\n" + json.dumps(rf, indent=1)[:5000])
+
+    od2 = subj(odesk.get("app"))
+    record("W7", "A user asking about another user's process learns only 'another person on this computer'",
+           "the second user's desktop asks Identify of the first user's app: kind other-user, no id, no icon, no "
+           "detail, and nothing of the app in the reply",
+           od2.get("kind") == "other-user" and od2.get("id") is None and od2.get("icon") is None and od2.get("detail") == ""
+           and APPID not in json.dumps(odesk) and str(app_pid) not in json.dumps(odesk.get("app", {}).get("reply")),
+           json.dumps(odesk, indent=1)[:2000])
+
+    inh = r.get("inhibitor", {})
+    record("W8", "Holders names the holder of a sleep inhibitor by its process, not the name it gave itself",
+           "systemd-inhibit --what=sleep run as a system unit: Holders of the inhibitor 'sleep' names the unit "
+           "(kind system, id who-inhibit.service), 'inhibits sleep'",
+           has(inh.get("sleep"), "system", "inhibits sleep", "who-inhibit.service"), dump("inhibitor"))
+
+    c = r.get("cost", {})
+    sm = c.get("service_ms", {})
+    record("W9", "The cost of one Holders call",
+           "measured, judged only against a loose bound: the service's own time for each of 60 Holders calls "
+           "(a file, a port, a lock, a mount, 15 each), from its log, under 1 s at the worst",
+           sm.get("n", 0) >= 50 and sm.get("max") is not None and sm["max"] < 1000,
+           dump("cost") + "\nunit: " + dump("unit"))
+    b.crashscan("0")
+    b.poweroff()
+
+
 def granted_filesystems(perms):
     """The filesystem entries an app is granted, from flatpak info
     --show-permissions (those that are not negated)."""
@@ -1416,7 +1586,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "W": part_w, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1462,8 +1632,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP") else None
+            record(f"S-{part}" if part not in ("O", "FP", "W") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "W") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

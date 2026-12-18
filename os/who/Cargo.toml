@@ -1,0 +1,27 @@
+[package]
+name = "rouge-who"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rouge's who-is-this and who-holds-this service (spec 32 section 1), its client library and the who-holds command"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-who"
+path = "src/main.rs"
+
+[[bin]]
+name = "who-holds"
+path = "src/bin/who-holds.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+debug = false
+strip = false
+panic = "abort"
