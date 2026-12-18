@@ -176,7 +176,9 @@ Props are defined by what they mean, not by any renderer's types.
 | `count`, `estimate` | A `vlist`'s row count and estimated row height (default 28 points); a `tlist` takes `estimate` for the rows it has not built. |
 | `template`, `key` | A `tlist`'s row template (its element tree, with fields bound to the records), and the record field that names a record ([lists.md](lists.md)). |
 | `index` | A `vlist` child's row index. |
-| `horizontal` | A `scroll` scrolls sideways. |
+| `horizontal` | A `scroll` scrolls sideways; with `vertical` too, both ways. |
+| `vertical` | With `horizontal`, a `scroll` scrolls both ways. |
+| `panning` | `"free"`: a trackpad gesture over a `scroll` that scrolls both ways moves both axes at once; `"locked"` (the default, left out) moves only its dominant axis (docs/scrolling.md, "Both ways"). |
 | `no_scroll_bar` | Draw no scroll bar on this `scroll`, `vlist` or `tlist`; every scrolling element draws one by default. |
 | `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |

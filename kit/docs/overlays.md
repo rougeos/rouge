@@ -71,17 +71,43 @@ Overlays carry no enter or exit styles. Removal is immediate.
 
 ## How the components use them
 
+- Every row of a menu, context menu, submenu or menu bar menu is a regular control's height and
+  text (24 pt, 13 / 18; `MENU_SIZE` in `menus.tsx`; the owner, 2026-12-18, T125). A select's
+  rows are its trigger's size, so that the chosen row lies over the trigger with its text in the
+  same place and the same size.
 - Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up
   (last); `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
-- Select: below the trigger (default; `align: start`, at least as wide as the trigger), or over
-  it, the macOS placement: a zero-size point inside the trigger, at the place where the chosen
-  row's top-start corner must go, is the anchor, with `side: end, align: start, gap: 0`; the
-  list then has the chosen row over the trigger's label. Near the window's edges it shifts up or
-  down to stay inside, as on macOS.
+- Submenu: `{anchor: a line along its item's top, as wide as the menu, side: end, align: start,
+  gap: 1, fit}`: its first row on its item, one point of space between the two surfaces (the
+  owner, 2026-12-18, T125; AppKit lays it 5 pt over the menu's edge, measured in the macOS test
+  VM). The pointer's way across other items toward it keeps it open (the triangle and the 450 ms
+  grace in `menus.tsx`), unchanged by the gap.
+- Menu bar (`MenuBar`): each title opens its menu as a Menu does. While one is open, the
+  pointer on another title opens that one at once in its place, with no press, and Left and
+  Right (when the highlighted item has no submenu to go into, or from inside a submenu for
+  Right) move to the menu before or after, wrapping, with the first item highlighted, as in
+  AppKit; a press on the open menu's title closes it; with none open, the pointer over the
+  titles opens nothing. The open menu is modal, so the titles under it take no input: while it is
+  open, a transparent live area the size of each title (read with `native.rect` before the menu
+  opens) is laid over it, as an overlay inside the menu's own overlay (`{anchor: the title,
+  side: bottom, gap: -its height, margin: 0}`), and those areas hear the pointer and the press.
+  A press on a title, a drag into its menu and a release on an item (choosing with one press, as
+  AppKit allows) is not built: a press opens on its release today, and a pointer held down is
+  captured by the title, which the modal menu then covers.
+- Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, at
+  the place where the chosen row's top-start corner must go, is the anchor, with `side: end,
+  align: start, gap: 0`; the list then has the chosen row over the trigger, its label exactly on
+  the trigger's label, and is as wide as the trigger plus the room to line the labels up. Near
+  the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
+  longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
+  than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
+  owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
 - Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`.
 - Popover: `{anchor, side: bottom, gap: 4, modal}`, closed by a press outside or Escape.
 - Tooltip: `{anchor, side: top, align: center, gap: 2, passive}`, opened by the component after
-  700 ms of rest (at once within 400 ms of another closing).
+  700 ms of rest (at once within 400 ms of another closing). A regular control's height, corner,
+  text and side padding (24 pt for one line, radius 9, 13 / 18, 8 pt); a shortcut's key caps keep
+  their 16 pt.
 - Dialog: no anchor; a full-window scrim with `{modal, outside: false}`; Return presses the
   default button (`default_action`); Escape sends `dismiss`, which the dialog answers as Cancel.
 - Menu items track the pointer and the arrow keys in React: each change is a round trip (an
@@ -108,7 +134,7 @@ background, Escape and, with `outside`, an outside press send `dismiss`);
   `highlighted` state set without a round trip). Today React tracks it.
 - `over` as a side of its own (placing a descendant of the popup over the anchor, read from the
   popup's layout in the same pass). The select's over placement works around it with the point
-  inside the trigger, which assumes rows of 28 pt.
+  inside the trigger, which assumes rows of the trigger's height.
 - Scrolling inside a popup that is longer than the room (`fit` limits the length; the style has
   no one-axis `overflow-y-auto` yet).
 - Near the window's end edge, the over placement flips to the start of its point rather than

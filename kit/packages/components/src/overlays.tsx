@@ -7,15 +7,24 @@ import { Button } from "./Button.tsx";
 import { Shortcut } from "./Shortcut.tsx";
 import { strings } from "./strings.ts";
 import { useInPreview } from "./preview.tsx";
+import { useMetrics } from "./scale.ts";
 
 // ---------------------------------------------------------------- Tooltip
 
-// surface-1 (dark: surface-2), a hairline, radius 10, 8 by 4 pt, at most 288 pt wide, the faint
-// shadow. Pointer and keyboard pass through it.
+// surface-1 (dark: surface-2), a hairline, at most 288 pt wide, the faint shadow; its height,
+// corner, text and side padding a regular control's (tipStyle: 24 pt, radius 9, 13 / 18, 8 pt;
+// the owner, 2026-12-18, T125; it was 27 pt, radius 10, 8 by 4 pt). The shortcut's key caps keep
+// their own size. Pointer and keyboard pass through it.
 const Tip = tiwi.view`
-  flex flex-row items-center gap-2 px-2 py-1 max-w-72 rounded-[10px] corner-continuous
+  flex flex-row items-center gap-2 max-w-72 corner-continuous
   bg-surface-1 dark:bg-surface-2 text-primary border-hairline border-line-1 dark:border-line-2 shadow-xs
 `;
+/** A one-line tooltip is a regular control's height: the line, then what is left above and
+ *  below it less the 0.5 pt edge. More lines make it taller by a line each. */
+function tipStyle(m: { height: number; radius: number; text: number; line: number; pad: number }) {
+  const py = (m.height - m.line) / 2 - 0.5;
+  return { min_h: m.height, radius: m.radius, size: m.text, lh: m.line, pl: m.pad - 0.5, pr: m.pad - 0.5, pt: py, pb: py };
+}
 const TipText = tiwi.text`whitespace-normal`;
 
 /** How long the pointer rests on a trigger before its tooltip opens; after one has shown,
@@ -40,6 +49,7 @@ export interface TooltipProps {
  *  leaves or presses. The wrapper listens for the pointer, so a disabled control gets one too. */
 export function Tooltip({ label, shortcut, side = "top", children, defaultOpen, testID }: TooltipProps) {
   const [open, setOpen] = useState(!!defaultOpen);
+  const m = useMetrics("regular");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
   const key = testID ?? `kit-tip${id.replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -60,7 +70,7 @@ export function Tooltip({ label, shortcut, side = "top", children, defaultOpen, 
     <view className="flex flex-row" onHoverChange={hover} testID={key}>
       {children}
       {open ? (
-        <Tip overlay={{ anchor: key, side, align: "center", gap: 2, passive: true }} role="tooltip" aria-label={label} testID={`${key}-tip`}>
+        <Tip overlay={{ anchor: key, side, align: "center", gap: 2, passive: true }} style={tipStyle(m)} role="tooltip" aria-label={label} testID={`${key}-tip`}>
           <TipText>{label}</TipText>
           {shortcut ? <Shortcut shortcut={shortcut} /> : null}
         </Tip>

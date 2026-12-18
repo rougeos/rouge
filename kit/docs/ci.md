@@ -40,10 +40,12 @@ branch when its run is green.
 ## What the jobs run
 
 Sixteen jobs per run: on each architecture the build and six test jobs, on arm64 the behaviour
-check, and one macOS job (below). All but those two run in a Fedora 44 container (`registry.fedoraproject.org/fedora:44`)
-set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway 1.11, the software GL
-and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node 26.15.0, the Rust
-toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid.
+check, and one macOS job (below); and, only in a run whose set-up has no prepared image yet, a
+`box image` job per architecture (below). All but the behaviour check and the macOS job run in a
+Fedora 44 container set up like the local build machine (`kit/tests/ci/setup-fedora.sh`: sway
+1.11, the software GL and Vulkan stack of Mesa, AT-SPI, the same fonts, Python with Pillow, Node
+26.15.0, the Rust toolchain of `kit/rust-toolchain.toml`), as a user with the runner's uid,
+started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
@@ -78,7 +80,7 @@ components suite took the same time alone or beside two other jobs on a faster m
 against 671 s). So they are split in shards that run in parallel, each its own job with its own
 container and session, rather than run faster in one job. The table is
 `tests/ci/behaviour-shards`: a shard's name and the parts it runs. The parts are those of
-`packages/components/test/behaviour.sh --list` (`main`, `menus24`, `desktop`, `tables`,
+`packages/components/test/behaviour.sh --list` (`main`, `menus`, `desktop`, `tables`,
 `prototypes`, `settled`, `prototypes-settled`, `lists`, `caret`, `blur`) plus `tasks` and `worker`; each
 belongs to exactly one shard, and the `behaviour` job fails the run when one is in no shard or
 in two, when a shard did not run its parts, or when a shard's job has no entry in `kit.yml`.
@@ -95,7 +97,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | Part | Time in one job | Shard |
 | --- | --- | --- |
 | `main` (the main test app: controls, menus, rings) | about 150 s | 1 |
-| `menus24`, `desktop` | about 33 s and 35 s | 1 |
+| `menus` (until T125 `menus24`, the menus again at 24 pt rows; now the menu bar, the select, the one row size and the tooltip), `desktop` | about 33 s and 35 s (`menus24`) | 1 |
 | `tables` | about 30 s | 3 |
 | `prototypes` | 92 to 96 s | 3 |
 | `settled`, `prototypes-settled` | 33 s and 40 s | 3 |
@@ -170,9 +172,92 @@ instead of failing, and frees disk only if a runner image ever comes with less t
 
 Only the build differs between a cold and a warm run; the test jobs do the same work either way.
 x86_64 is about the same (build 14m12s cold, 4m54s to 8m42s warm; conformance 8m43s to 9m43s).
-Setting up the container takes 40 to 70 s per job, most of it `dnf` (once 211 s, when a mirror
-was slow). `scroll_trace` costs minutes because cargo compiles the renderer's crates a second
+Setting up the container took 40 to 70 s per job when everything was installed in it, most of it
+`dnf`, and up to 26 minutes when a mirror was slow; from the prepared image it takes 18 to 31 s
+(44 s for the x86_64 build, whose image is the larger; run 50221625545). `scroll_trace` costs minutes because cargo compiles the renderer's crates a second
 time under the example's features; the same happens locally.
+
+## The prepared image
+
+Every Linux job used to pull a bare Fedora image and install its packages, Node and, for the
+build and unit jobs, Rust from the network: 35 to 68 s per job at the median, and up to 10
+minutes when a Fedora mirror was slow (measured on T136 over 18 runs on 2026-12-18; 25 of 248
+set-ups took more than two minutes, and every long one was spent in dnf's package download). The
+jobs now start from an image that already holds all of that.
+
+- **Where:** `ghcr.io/rougeos/rouge-kit-box`, a package of its own linked to this repository
+  (never under the product image's name, `ghcr.io/rougeos/rouge`). Two images per architecture:
+  `<hash>-<arch>` for the test jobs, and `<hash>-<arch>-rust` for the build and unit jobs, which
+  is the first with the build packages and the toolchain added as one more layer.
+- **The tag rule:** `<hash>` is the first 16 hex digits of the SHA-256 of the image's inputs:
+  `kit/tests/ci/box-base` (the base image, pinned by the digest of its multi-arch index),
+  `kit/tests/ci/setup-fedora.sh` and `kit/rust-toolchain.toml`, in that order. So the image a
+  commit needs is known from the commit alone (`kit/tests/ci/box.sh tag` prints it), and two
+  branches with different inputs can never share or overwrite a tag. A tag that exists is never
+  pushed again.
+- **Using it:** `box.sh start` asks the registry for the tag (no login: the package is public),
+  pulls it (stopped after 4 minutes, tried twice), starts the container from it and only makes
+  the user `ci` with the runner's uid (`setup-fedora.sh --user`). The job's log says which it
+  did, and the build job's step output `box` is `prepared` or `installed`.
+- **The fall-back:** when the tag does not exist (a branch that changed one of the inputs, the
+  first run after a toolchain move) or cannot be pulled (the registry does not answer), the job
+  installs everything as before, from the pinned base. No job fails because the image is missing;
+  it only takes a minute longer.
+- **Measured** on 2026-12-18 (T136): the images are 1275 MB (arm64) and 1334 MB (x86_64)
+  unpacked, and 2469 MB and 2629 MB with Rust; making both took 3 minutes on arm64 and 1 on
+  x86_64, pushing them about 2.5 and 1.7 minutes. Starting from them, the container step took
+  18 to 30 s on arm64 (the pull is nearly all of it) and 17 to 44 s on x86_64, against medians of
+  40 to 68 s and worst cases of 7 to 26 minutes when everything was installed. The first run
+  from the image (50221625545) gave the same PASS counts as `main`, and its last arm64 result came
+  12m53s after it started, against the 14m47s median.
+- **Making it:** the `box image (<arch>)` job runs after a build job that had to install, and
+  only then; it runs `box.sh image --push`, which starts the pinned base, runs `setup-fedora.sh
+  --install` in it (with the checkout mounted read-only, so nothing of the checkout is kept),
+  commits it, does the same with `--install --rust` on top, and pushes both. It is the only job
+  of the workflow with `packages: write`, signed in with the workflow's own `GITHUB_TOKEN` (no
+  other token, no secret). It runs for pushes to `main` and to `kit/<name>` branches of this
+  repository; never for a pull request or a fork, whose runs use a tag already published or the
+  fall-back. So the first run after a change of the inputs installs in every job and publishes
+  the image, and every later run with the same inputs starts from it.
+- **Changing the set-up:** edit `setup-fedora.sh` (what goes in the image is its `--install`
+  part; what every job does, its `--user` part) and push: the branch's first run falls back and
+  publishes the new tag, and the next one uses it. Nothing else is needed. The image holds the
+  packages as they were on the day it was made: Fedora's updates come in when an input moves.
+- **Moving the base:** `box-base` holds the reference
+  `registry.fedoraproject.org/fedora:44@sha256:<digest>`. To move it, replace the digest with the
+  one `skopeo inspect --raw docker://registry.fedoraproject.org/fedora:44 | sha256sum` prints (or
+  `docker buildx imagetools inspect registry.fedoraproject.org/fedora:44`), on Linux, and push.
+  If Fedora's registry ever stops serving the pinned digest, the fall-back takes the plain tag
+  with a warning on the run's page: move the pin then.
+- **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
+  three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
+  stops an attempt after 5 minutes, once more after that; the Node download, 20 s to connect, 2
+  minutes and at least 100 KB/s an attempt, three attempts; the renderer artifact's download is
+  stopped after 10 minutes and the built files' after 5; the whole container step after 25.
+- **The remote build machine** (`docs/remote.md`) does not use the published image: it makes its
+  own from the branch's `setup-fedora.sh` (all of it, `--install` and `--user` at once), as
+  before.
+
+### Superseded tags
+
+Every change of the inputs leaves the old tags behind. The kit coordinator deletes superseded
+tags at the weekly performance review, keeping the ones that `main` and the open `kit/` branches
+need (`kit/tests/ci/box.sh tag` at their heads; it prints the tag of the machine it runs on, so
+read the hash and keep both architectures and both variants). Listing them, with their dates:
+
+```sh
+gh api 'orgs/rougeos/packages/container/rouge-kit-box/versions?per_page=100' \
+  --jq '.[] | [.id, .created_at, (.metadata.container.tags | join(","))] | @tsv'
+```
+
+Deleting one version (its id from the first column; all its tags go with it):
+
+```sh
+gh api -X DELETE orgs/rougeos/packages/container/rouge-kit-box/versions/<id>
+```
+
+Both need a `gh` token with the `read:packages` and `delete:packages` scopes
+(`gh auth refresh -s read:packages,delete:packages`).
 
 ## What is carried, and where
 

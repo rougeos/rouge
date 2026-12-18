@@ -54,6 +54,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **States:** rest, hover, pressed, open (looks pressed), keyboard focus (ring), disabled (faded, no hover). No loading state in the reference (see open points).
 - **Behaviour and accessibility:** as the button base.
 - **Groups:** a button group is a row with 8 px gaps; a toolbar group is a non-shrinking row with 4 px gaps.
+- **Joined buttons (ours, not in the reference; T126):** several buttons or icon buttons in one shape (the standard button's fill-2, the control's height and corner), each member its own button and Tab stop, abutting a 1 pt line-2 separator half the control's height, centred, between members only. A member's press fills its own part only (fill-3 in light, fill-2 in dark over the shape: the standalone pressed fill-4), the first and last taking the shape's outer corners; the keyboard ring is inside the member; a disabled member fades its ink only; a member may be a toggle. The separator stays beside a pressed member (the core gives no style for a sibling's press). `JoinedButtons` in `packages/components/src/Button.tsx`.
 
 ## 3. Icon button
 
@@ -79,7 +80,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 **For:** the name of an icon-only control, the full text of a truncated label, a validation message on a field, a command's name and shortcut.
 
 - **Anatomy:** a popup with one text span, attached to a trigger.
-- **Look:** `surface-1` (dark: `surface-2`), solid text, 0.5 px `line-1` hairline (dark: `line-2`), radius 10, 8 px by 4 px padding, 13 / 18 text, max width 288 px, balanced line breaks with the box shrunk to its longest line, `shadow-xs`. The text sits 0.5 px high. No animation in or out.
+- **Look:** `surface-1` (dark: `surface-2`), solid text, 0.5 px `line-1` hairline (dark: `line-2`). Ours since T125 (the owner, 2026-12-18): a regular control's height, corner, text and side padding: 24 px for one line, radius 9, 8 px sides, 13 / 18 text (the reference's, kept until then: radius 10, 8 px by 4 px padding, 27 px tall); a shortcut's key caps keep their size. Max width 288 px, balanced line breaks with the box shrunk to its longest line, `shadow-xs`. The text sits 0.5 px high. No animation in or out.
 - **Placement:** above the trigger, centred, by default; any side (top, right, bottom, left, inline start and end) and alignment (start, centre, end). 2 px from the trigger. Kept 8 px from the window's sides and bottom, and below the title bar at the top (26 px on macOS with inset traffic lights). Flips and shifts to stay in view. Hidden while its trigger is scrolled out of view.
 - **Timing:** opens after 700 ms of hover, closes at once. Once one tooltip has opened, moving to another trigger within 400 ms opens it immediately (a group warm-up shared by the whole window). The popup does not keep itself open when hovered.
 - **Other behaviour:** closes when the trigger is pressed (configurable); can be controlled (forced open, as a field's validation message is); can be disabled. A disabled button gets no pointer events, so a wrapper element listens for hover in its place, always present so the button is not re-created when it toggles.
@@ -159,10 +160,10 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Scroller:** 4 px top and bottom padding; no scroll bar; the content fades out over 4 px at the edges where it continues (growing to a larger fade as you scroll away from an edge); no rubber-banding unless the content actually overflows, and scrolling never chains to the page behind.
 - **Columns:** every row shares four columns: icon, label, shortcut, check. So labels align even when only some rows have icons, and shortcuts align right. Groups keep the shared columns.
 - **Group label:** tertiary 13 px text, 14 px sides (aligned with item labels), 6 px above, 4 px below.
-- **Item row:** 4 px inset from the popup's sides, radius 10, 10 px sides, 5 px above and below an 18 px line (28 px rows), primary 13 px text.
+- **Item row:** 4 px inset from the popup's sides, radius 10, 10 px sides, 5 px above and below an 18 px line (28 px rows), primary 13 px text. Ours (T125, the owner, 2026-12-18): one row size for every menu, context menu, submenu and menu bar menu, a regular control's: 24 px, 3 px above and below the 18 px line, radius 8; a select's rows are its trigger's size.
   - **Icon:** 14 px, 8 px before the label.
   - **Label:** one line, never wraps, 0.5 px optical lift.
-  - **Shortcut:** secondary, right-aligned, at least 32 px from the label, optical lift.
+  - **Shortcut:** secondary, right-aligned, at least 32 px from the label, optical lift. Ours: tertiary, lighter than the label (T125).
   - **Check:** secondary 14 px check mark, 12 px from the shortcut column, for the selected item.
 - **Item states:** rest (no fill), highlighted by pointer or keyboard (`fill-2`; never on a disabled item), disabled (faded, skipped by the keyboard), selected (check shown).
 - **Motion:** none: the popup appears and disappears at once. It stays mounted until it has fully closed, and the trigger knows whether it is.
@@ -182,6 +183,8 @@ Not a component in the reference (it uses plain text nodes), but every component
   - Escape, an outside press, or Tab closes it.
   - Focus moves into the popup on open and returns on close (see Focus restoration below).
 - **Accessibility:** trigger has a menu pop-up, expanded, controls; popup role menu; items role menu item, disabled; groups role group labelled by their label.
+- **Submenus (ours):** open 200 ms after their item is highlighted, their first row on the item, 1 px past the menu's edge (T125; AppKit overlaps 5 px).
+- **Menu bar (ours, T125):** a row of titles each opening its menu. While one is open, the pointer on another title opens that menu in its place with no press, and Left and Right move to the menu before or after, as on a Mac; a press on the open menu's title closes it; with none open, the pointer over the titles opens nothing.
 - **Not in the reference:** separators, submenus, checkbox and radio items, a context menu (the reference uses the operating system's native context menu). A desktop library needs them (inventory.md).
 
 ## 12. Select
@@ -190,7 +193,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 
 - **Parts:** select (value, label, selected label), trigger, group, item.
 - **Trigger:** a Button (any variant, size, pill) showing the selected label (truncated) and a 16 px chevron-down (stroke 1.8, 0.5 px low), 4 px apart. Optionally with a tooltip (the label by default).
-- **Popup:** the popup surface, aligned to the trigger's end by default, below it. It does not overlay the trigger with the selected item at the trigger's position (the macOS pop-up button behaviour); see open points.
+- **Popup:** in the reference, the popup surface, aligned to the trigger's end, below it. Ours (T125, the owner, 2026-12-18: "The select should be over the trigger, like on macOS"): over the trigger, as a macOS pop-up button, the chosen row over the trigger with its label exactly on the trigger's label, the rows the trigger's height and text, shifted to stay in the window near its edges.
 - **Item:** label and a check on the selected one.
 - **Behaviour:** as the menu for opening, arrows, Home, End, typeahead and dismissal; Enter, Space or press selects and closes; the selected item is highlighted when the list opens. Typeahead also works on the closed, focused trigger.
 - **States:** the trigger's (rest, hover, pressed, open, focus, disabled); items as the popup surface.
@@ -289,7 +292,7 @@ These are built in the reference's feature code from the same parts, generically
 - **Popover:** a floating panel anchored to a trigger, with the `shadow-floating` lift, radius 14, opaque `surface-1`; in one place it morphs its size and corner shape between a collapsed pill and an expanded panel over 300 ms.
 - **Combobox list:** a search field above a bordered, virtualised list (8 rows of 28 px visible), with highlighted (`fill-2`) and selected (`fill-3`) rows, inline loading, error with retry, and empty messages.
 - **Option list (single choice):** full-width option rows with a transparent border, accent-tinted on hover (`accent` at 20%; dark 40%) and press (30%; dark 60%).
-- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar.
+- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar. Ours, a window's toolbar (T126): 8 pt above and below its controls and between the last one and the window's end edge (the bar is the controls' height + 16: 44 pt with large controls); tables fill their content area with no outer margin, the header edge to edge (`Table.tsx`).
 - **Scroll edge treatments:** an edge fade (content masked to transparent at the edges, the fade growing as you scroll away from an edge) for translucent backgrounds, and a glaze (an overlay gradient to the surface colour, pinned to the scroll port, that leaves pinned controls unfaded) for opaque ones.
 
 ## Proposed build order
@@ -313,7 +316,7 @@ Steps 1 to 3 give the gallery something to show and exercise most of the styling
 ## Open points
 
 - **Loading buttons:** the reference has no busy state on buttons; dialogs disable their buttons instead. A library probably needs one.
-- **Select placement:** below the trigger like a menu (the reference) or over it at the selected item (macOS pop-up buttons). Owner's call for our platform.
+- **Select placement:** answered (T125): over the trigger at the selected item, as macOS pop-up buttons.
 - **Popup motion:** the reference's menus and tooltips appear with no animation; dialogs fade and scale. Whether our popups get a short fade is a choice to make.
 - **Drop zone accessibility:** needs a non-drag alternative by design.
 - **Banner tones:** only the amber notice exists.

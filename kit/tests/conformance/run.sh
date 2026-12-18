@@ -10,9 +10,9 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 export DO_NOT_TRACK=1
 # The fonts in use head the log, so two machines' runs compare at a glance; none, no run.
-node packages/react/node/fonts.mjs check "the conformance suite"
-node packages/react/node/fonts.mjs describe
-(cd apps/demo && timeout 120 node ../../packages/react/node/cli.mjs build)
+node packages/cli/node/fonts.mjs check "the conformance suite"
+node packages/cli/node/fonts.mjs describe
+(cd apps/demo && timeout 120 node ../../packages/cli/node/cli.mjs build)
 # Our scrolling physics headless, for the scroll-replay check. KIT_SCROLL_TRACE names one built
 # elsewhere (CI builds it once and hands it to this job), and then nothing is compiled here.
 if [ -z "${KIT_SCROLL_TRACE:-}" ]; then

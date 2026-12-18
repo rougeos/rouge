@@ -14,8 +14,9 @@
 //     still moving: AppKit opened it 207 to 215 ms after the pointer arrived, either way) or by
 //     the arrow keys. A press on it, Right (the end direction), Return or Space open it at once
 //     with its first item highlighted and the keys in it.
-//   - The submenu's first row lines up with its item; it lies 5 pt over the menu's end edge
-//     (AppKit: 5 pt) and flips to the start edge where the window has no room.
+//   - The submenu's first row lines up with its item; it opens 1 pt past the menu's end edge
+//     and flips to the start edge where the window has no room. (AppKit lays it 5 pt over the
+//     edge, measured; the owner asked for a point of space between the two, 2026-12-18, T125.)
 //   - Moving to another item closes the submenu at once (AppKit: 3 ms), unless the pointer is on
 //     its way to the submenu: each move inside the triangle between the last point and the
 //     submenu's near edge keeps it open for 450 ms (AppKit closed it 420 to 500 ms after the
@@ -24,14 +25,20 @@
 //   - While the pointer is in the submenu, its item stays highlighted.
 //   - Left (the start direction) closes the submenu and gives the keys back to the menu; Escape
 //     and Tab close every level; typing selects inside the submenu as in the menu.
+//
+// Every row of every menu, context menu and submenu is as tall as a regular control (24 pt; the
+// owner, 2026-12-18, T125); a select's rows are as tall as its own trigger, so that the chosen
+// row lies over the trigger with its text in the same place (AppKit gives a pop-up button's menu
+// the button's font). The menu bar (MenuBar) opens one menu at a time and, while one is open,
+// moves to another title under the pointer or with Left and Right, as AppKit's does.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
-import { check, chevronDown, chevronRight, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
+import { check, chevronRight, chevronsUpDown, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { pressable, type PressableProps } from "./Button.tsx";
 import { useForced, useInPreview } from "./preview.tsx";
-import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlMetrics, type ControlSize } from "./scale.ts";
 import { formatShortcut } from "./shortcut-notation.ts";
 
 /** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
@@ -52,10 +59,10 @@ const Surface = tiwi.view`
   border-hairline border-line-1 dark:border-line-2
   shadow-[0_4px_12px_rgb(0_0_0/0.12),0_1px_3px_rgb(0_0_0/0.08)]
 `;
-// Rows as tall as a button of the menu's row size (28 pt large, 24 pt regular: MenuRowSize),
-// inset 4 pt from the surface, 10 pt sides; radius 8 at both (the surface's 12 less the 4 pt
-// inset, so the corners are concentric; ours, the design file says 10). The 18 pt line sits in
-// the middle: 5 pt above and below at 28, 3 pt at 24.
+// Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
+// its trigger's size), with its text size and line; inset 4 pt from the surface, 10 pt sides;
+// radius 8 (the surface's 12 less the 4 pt inset, so the corners are concentric). At 24 pt the
+// 18 pt line has 3 pt above and below.
 const Row = tiwi.view`
   flex flex-row items-center mx-1 ps-2.5 pe-2.5 rounded-lg corner-continuous text-primary
   highlighted:bg-fill-2 disabled:opacity-disabled
@@ -65,24 +72,21 @@ const Row = tiwi.view`
 // count for nothing in the popup's width, which is its rows' widest).
 const Label = tiwi.text`shrink-0`;
 const Spacer = tiwi.view`grow`;
-const Shortcut = tiwi.text`ms-8 shrink-0 text-secondary`;
+// A shortcut is lighter than its label (tertiary; the owner, 2026-12-18, T125).
+const Shortcut = tiwi.text`ms-8 shrink-0 text-tertiary`;
 const Slot = tiwi.view`flex items-center justify-center size-3.5 shrink-0 ${{ at: { lead: "me-2", trail: "ms-3 text-secondary" } }}`;
 const Separator = tiwi.view`h-[0.5px] mx-3.5 my-1 bg-line-1`;
-// A group label is as tall as a row: its 18 pt line 2 pt below the middle (6 and 4 pt at 28,
-// 4 and 2 pt at 24), so it sits nearer the rows it names.
+// A group label is as tall as a row: its line 1 pt below the middle (4 and 2 pt at 24), so it
+// sits nearer the rows it names.
 const GroupLabel = tiwi.text`ps-3.5 pe-3.5 text-tertiary`;
 
-/** A menu's row size, from the control scale (scale.ts): a row is as tall as a button of that
- *  size. Large (28 pt) until the owner picks (canvas: "Menu: row height (compare)"). */
-export type MenuRowSize = "regular" | "large";
-export const DEFAULT_MENU_ROW: MenuRowSize = "large";
-/** The height of a row (and a group label) at `size`, under the scale in effect. */
-function useRowHeight(size: MenuRowSize) {
-  return useMetrics(size).height;
-}
+/** The size of every menu's rows, from the control scale (scale.ts): a row is as tall as a
+ *  control of that size and has its text (regular: 24 pt, 13 / 18). One size for every menu,
+ *  context menu, submenu and menu bar menu (the owner, 2026-12-18, T125). */
+export const MENU_SIZE: ControlSize = "regular";
 // What a submenu is placed against: a zero-height line along its item's top, 4.5 pt above it and
 // as wide as the surface (the row's 4 pt inset and the 0.5 pt edge each side), so the submenu
-// opens at the surface's end edge (or, flipped, its start edge) with its first row on the item.
+// opens past the surface's end edge (or, flipped, its start edge) with its first row on the item.
 const SubAnchor = tiwi.view`absolute h-0`;
 
 const TYPEAHEAD_MS = 1000;
@@ -90,8 +94,9 @@ const TYPEAHEAD_MS = 1000;
 export const SUBMENU_OPEN_MS = 200;
 /** On the way to an open submenu, another item takes over after this long (AppKit: 420 to 500 ms). */
 export const SUBMENU_GRACE_MS = 450;
-/** How far a submenu lies over its menu's edge: the theme's --menu-submenu-overlap (AppKit: 5 pt). */
-export const SUBMENU_OVERLAP = 5;
+/** The space between a menu's edge and its submenu's: the theme's --menu-submenu-gap. AppKit lays
+ *  a submenu 5 pt over its menu (measured); the owner asked for a point between them (T125). */
+export const SUBMENU_GAP = 1;
 
 type Pt = [number, number];
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
@@ -130,13 +135,18 @@ interface ListProps {
   /** Previews only: this item's submenu shows. */
   openSubmenu?: string;
   /** The rows' size; a submenu takes its menu's. */
-  rowSize: MenuRowSize;
+  size: ControlSize;
+  /** In a menu bar: Left or Right that the menu does not use moves to the menu before or after. */
+  onSide?: (dir: 1 | -1) => void;
+  /** More in the popup's overlay (a menu bar's live titles). */
+  extra?: ReactNode;
 }
 
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
-function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID, onBack, onPointerInside, keysTo, surfaceRef, openSubmenu, rowSize }: ListProps) {
-  const rowH = useRowHeight(rowSize);
-  const groupPad = (rowH - 18) / 2;
+function MenuList({ entries, label, role, overlay, initial, selected, minWidth, onPick, onClose, testID, onBack, onPointerInside, keysTo, surfaceRef, openSubmenu, size, onSide, extra }: ListProps) {
+  const m = useMetrics(size);
+  const groupPad = (m.height - m.line) / 2;
+  const text = { size: m.text, lh: m.line };
   const items = entries.filter(isItem);
   const enabled = items.filter((i) => !i.disabled);
   const [hi, setHi] = useState<string | null>(initial ?? openSubmenu ?? null);
@@ -232,9 +242,10 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
       // The end and start directions: right and left while text runs left to right (Q86).
       case "ArrowRight":
         if (hi && it?.submenu && !it.disabled) openSub(hi, true);
+        else onSide?.(1);
         return;
       case "ArrowLeft":
-        return onBack?.();
+        return onBack ? onBack() : onSide?.(-1);
       case "Enter":
       case " ":
         if (hi && it?.submenu && !it.disabled) return openSub(hi, true);
@@ -276,10 +287,10 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
         onKeyDown={keysTo ? undefined : onKey}
         className="flex flex-col"
       >
-        <IconContext.Provider value={{ size: 14, stroke: 1.75 }}>
+        <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
-            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
+            if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const on = role === "listbox" ? e.value === selected : !!e.checked;
             return (
               <Row
@@ -297,14 +308,14 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
                 onHoverChange={(over: boolean) => { if (!e.disabled) onRowHover(e.value, over); else if (over && moved.current) highlight(null); }}
                 onPress={e.disabled ? undefined : () => (e.submenu ? openSub(e.value, false) : onPick(e.value))}
                 testID={`${lk}-${e.value}`}
-                style={{ h: rowH }}
+                style={{ ...text, h: m.height }}
               >
-                {icons ? <Slot $at="lead">{e.icon ? <Icon icon={e.icon} /> : null}</Slot> : null}
-                <Label>{e.label}</Label>
+                {icons ? <Slot $at="lead" style={slot(m)}>{e.icon ? <Icon icon={e.icon} /> : null}</Slot> : null}
+                <Label style={labelStyle(m)}>{e.label}</Label>
                 <Spacer />
                 {e.shortcut ? <Shortcut>{formatShortcut(e.shortcut)}</Shortcut> : null}
-                {checks ? <Slot $at="trail">{on ? <Icon icon={check} /> : null}</Slot> : null}
-                {subs ? <Slot $at="trail">{e.submenu ? <Icon icon={chevronRight} /> : null}</Slot> : null}
+                {checks ? <Slot $at="trail" style={slot(m)}>{on ? <Icon icon={check} /> : null}</Slot> : null}
+                {subs ? <Slot $at="trail" style={slot(m)}>{e.submenu ? <Icon icon={chevronRight} /> : null}</Slot> : null}
                 {e.submenu ? <SubAnchor style={{ abs: [-4.5, -4.5, -4.5, null] }} testID={`${lk}-${e.value}-at`} role="none" /> : null}
               </Row>
             );
@@ -317,7 +328,7 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
           entries={subItem.submenu}
           label={subItem.label}
           role="menu"
-          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: -SUBMENU_OVERLAP, fit: true, restore: false }}
+          overlay={{ anchor: `${lk}-${sub.value}-at`, side: "end", align: "start", gap: SUBMENU_GAP, fit: true, restore: false }}
           initial={sub.keys ? subItem.submenu.filter(isItem).find((i) => !i.disabled)?.value ?? null : null}
           keysTo={childKeys}
           onPick={onPick}
@@ -325,13 +336,19 @@ function MenuList({ entries, label, role, overlay, initial, selected, minWidth, 
           onBack={() => { keysInSub.current = false; setSub(null); }}
           onPointerInside={() => { clearGrace(); clearOpen(); keysInSub.current = true; setHi(sub.value); }}
           surfaceRef={subSurface}
-          rowSize={rowSize}
+          size={size}
+          // Right on an item with no submenu goes on to the next menu of a menu bar.
+          onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
           testID={`${lk}-${sub.value}-menu`}
         />
       ) : null}
+      {extra}
     </Surface>
   );
 }
+
+/** An icon slot as large as the size's icon. */
+const slot = (m: ControlMetrics) => ({ w: m.icon, h: m.icon });
 
 /** A stable key for an element an overlay is placed against: the caller's test id, or ours. */
 function useAnchorKey(testID?: string) {
@@ -354,13 +371,11 @@ export interface MenuProps {
   defaultOpen?: boolean;
   /** Previews only: open, with this item's submenu showing. */
   defaultSubmenu?: string;
-  /** The rows' size, for the menu and its submenus (default large, 28 pt). */
-  rowSize?: MenuRowSize;
   testID?: string;
 }
 
 /** A button that opens a menu of actions below it. */
-export function Menu({ trigger, entries, label, onAction, align = "start", defaultOpen, defaultSubmenu, rowSize = DEFAULT_MENU_ROW, testID }: MenuProps) {
+export function Menu({ trigger, entries, label, onAction, align = "start", defaultOpen, defaultSubmenu, testID }: MenuProps) {
   const [open, setOpen] = useState(!!defaultOpen || !!defaultSubmenu);
   const key = useAnchorKey(testID);
   return (
@@ -375,8 +390,110 @@ export function Menu({ trigger, entries, label, onAction, align = "start", defau
           onPick={(v) => { setOpen(false); onAction(v); }}
           onClose={() => setOpen(false)}
           openSubmenu={defaultSubmenu}
-          rowSize={rowSize}
+          size={MENU_SIZE}
           testID={`${key}-menu`}
+        />
+      ) : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- MenuBar
+
+/** One menu of a menu bar: its title and its entries. */
+export interface MenuBarMenu {
+  title: string;
+  entries: MenuEntry[];
+}
+
+export interface MenuBarProps {
+  menus: MenuBarMenu[];
+  /** Renders a title: given the props that open its menu, as Menu's trigger. */
+  title: (menu: MenuBarMenu, props: { onPress: () => void; open: boolean; popup: "menu"; testID: string }) => ReactNode;
+  onAction: (value: string) => void;
+  /** A title's key is `${testID}-${its title in lower case}`, its menu's that and `-menu`. */
+  testID: string;
+  /** Previews only: this menu (by title) open. */
+  defaultOpen?: string;
+}
+
+// Where a title is, for the live areas laid over the titles while a menu is open.
+const TitleBox = tiwi.view`flex flex-row`;
+const LiveTitle = tiwi.view`flex`;
+
+/**
+ * A row of titles, each opening its menu below it, as a menu bar: a press on a title opens its
+ * menu, and a press on the title of the open menu closes it. While one is open, the pointer on
+ * another title opens that title's menu at once in its place, with no press, and Left and Right
+ * (when the highlighted item has no submenu to go into) move to the menu before or after,
+ * wrapping at the ends, with its first item highlighted, as in AppKit. With no menu open, the
+ * pointer over the titles opens nothing. The titles' look is the caller's (`title`).
+ *
+ * How: the open menu is modal, so the titles under it take no input; while it is open, a live
+ * area the size of each title is laid over it, inside the menu's own overlay, and those areas
+ * hear the pointer and the press.
+ */
+export function MenuBar({ menus, title, onAction, testID, defaultOpen }: MenuBarProps) {
+  const at = defaultOpen ? menus.findIndex((m) => m.title === defaultOpen) : -1;
+  const [open, setOpen] = useState<{ i: number; keys: boolean } | null>(at >= 0 ? { i: at, keys: false } : null);
+  const refs = useRef<any[]>([]);
+  const sizes = useRef<([number, number] | null)[]>([]);
+  const keyOf = (i: number) => `${testID}-${menus[i].title.toLowerCase()}`;
+  // Each title's size, read before a menu opens so the live areas are right in its first frame.
+  const measure = () => { sizes.current = menus.map((_, i) => { const r = refs.current[i] ? native.rect(refs.current[i]) : null; return r ? [r[2], r[3]] : null; }); };
+  const show = (i: number, keys: boolean) => { measure(); setOpen({ i, keys }); };
+  // Open from the start (a preview): the titles are measured once they have been drawn.
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let tries = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    const tryMeasure = () => {
+      measure();
+      if (sizes.current.every((s) => s && s[0] > 0)) redraw((n) => n + 1);
+      else if (++tries < 20) timer = setTimeout(tryMeasure, 50);
+    };
+    tryMeasure();
+    return () => clearTimeout(timer);
+  }, []);
+  const step = (by: 1 | -1) => { if (open) show((open.i + by + menus.length) % menus.length, true); };
+  const menu = open ? menus[open.i] : null;
+  return (
+    <>
+      {menus.map((m, i) => (
+        <TitleBox key={m.title} ref={(n: any) => { refs.current[i] = n; }} measure role="none" testID={`${keyOf(i)}-at`}>
+          {title(m, { onPress: () => show(i, false), open: open?.i === i, popup: "menu", testID: keyOf(i) })}
+        </TitleBox>
+      ))}
+      {open && menu ? (
+        <MenuList
+          // Another menu is a new list: its highlight and submenu start afresh.
+          key={`${open.i}${open.keys ? "-keys" : ""}`}
+          entries={menu.entries}
+          label={menu.title}
+          role="menu"
+          overlay={{ anchor: keyOf(open.i), side: "bottom", align: "start", gap: 2, modal: true, fit: true }}
+          initial={open.keys ? menu.entries.filter(isItem).find((e) => !e.disabled)?.value ?? null : null}
+          onPick={(v) => { setOpen(null); onAction(v); }}
+          onClose={() => setOpen(null)}
+          onSide={step}
+          size={MENU_SIZE}
+          testID={`${keyOf(open.i)}-menu`}
+          extra={menus.map((m, j) => {
+            const s = sizes.current[j];
+            if (!s || !(s[0] > 0)) return null;
+            return (
+              <LiveTitle
+                key={m.title}
+                overlay={{ anchor: `${keyOf(j)}-at`, side: "bottom", align: "start", gap: -s[1], margin: 0, restore: false }}
+                style={{ w: s[0], h: s[1] }}
+                role="none"
+                focusable={false}
+                onHoverChange={(over: boolean) => { if (over && j !== open.i) show(j, false); }}
+                onPress={() => (j === open.i ? setOpen(null) : show(j, false))}
+                testID={`${keyOf(j)}-live`}
+              />
+            );
+          })}
         />
       ) : null}
     </>
@@ -392,14 +509,15 @@ export interface ContextMenuProps {
   children: ReactNode;
   /** Previews only: open at this point in the window. */
   defaultAt?: [number, number];
-  /** The rows' size, for the menu and its submenus (default large, 28 pt). */
-  rowSize?: MenuRowSize;
+  /** Previews only: with this item's submenu showing. */
+  defaultSubmenu?: string;
   testID?: string;
 }
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
-export function ContextMenu({ entries, label, onAction, children, defaultAt, rowSize = DEFAULT_MENU_ROW, testID }: ContextMenuProps) {
+export function ContextMenu({ entries, label, onAction, children, defaultAt, defaultSubmenu, testID }: ContextMenuProps) {
   const [at, setAt] = useState<[number, number] | null>(defaultAt ?? null);
+  const key = useAnchorKey(testID && `${testID}-menu`);
   return (
     <view className="flex flex-col" onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
       {children}
@@ -413,8 +531,9 @@ export function ContextMenu({ entries, label, onAction, children, defaultAt, row
           overlay={{ at, side: "end", align: "start", gap: 0, modal: true, restore: false }}
           onPick={(v) => { setAt(null); onAction(v); }}
           onClose={() => setAt(null)}
-          rowSize={rowSize}
-          testID={testID && `${testID}-menu`}
+          openSubmenu={defaultSubmenu}
+          size={MENU_SIZE}
+          testID={key}
         />
       ) : null}
     </view>
@@ -436,17 +555,12 @@ export interface SelectProps extends Omit<PressableProps, "onPress" | "popup" | 
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
-  /** Where the list opens: below the trigger (default), or over it with the chosen item where
-   *  the trigger's label is, as macOS's pop-up button does. Both are shown in the canvas for the
-   *  owner to choose. */
-  placement?: "below" | "over";
+  /** The trigger's size; the list's rows take it too. */
   size?: ControlSize;
   /** A fixed width for the trigger; by default it fits its label. */
   width?: number;
   /** Previews only: open. */
   defaultOpen?: boolean;
-  /** The list's row size (default large, 28 pt), independent of the trigger's `size`. */
-  rowSize?: MenuRowSize;
 }
 
 // The trigger: the base button's fill and state ladder, the chosen label, and a chevron.
@@ -457,20 +571,28 @@ const Trigger = tiwi.view`
 `;
 const Value = tiwi.text`truncate`;
 const Chevron = tiwi.view`flex items-center justify-center shrink-0 text-secondary`;
-// Where the list goes when it opens over the trigger (a zero-size point the overlay is placed
-// against): the chosen row's label over the trigger's label.
+// Where the list goes when it opens (a zero-size point the overlay is placed against): the chosen
+// row's label over the trigger's label.
 const Point = tiwi.view`absolute size-0`;
 
 /** The list starts 4.5 pt into the surface: its 0.5 pt edge and 4 pt of padding (Surface,
- *  Row above); rows and group labels are the row size's height, a separator 8.5 pt. */
+ *  Row above); rows and group labels are the size's height, a separator 8.5 pt. */
 const LIST_PAD = 4.5;
 /** From the surface's outer edge to a row's label: the 0.5 pt edge, the row's inset and side padding. */
 const LABEL_INSET = 0.5 + 4 + 10;
 
-export function Select({ label, options, value, defaultValue, onChange, placement = "below", size: sizeGiven, width, defaultOpen, rowSize = DEFAULT_MENU_ROW, ...p }: SelectProps) {
+/**
+ * A pop-up button: the chosen value, and a list that opens over it, as AppKit's does. The chosen
+ * row lies over the trigger, its label exactly where the trigger's is, and the list goes on above
+ * and below it; its rows are the trigger's size and text. Where the window has no room above or
+ * below, the list shifts to stay inside it, and the chosen row is then no longer over the trigger
+ * (AppKit moves a pop-up menu onto the screen the same way; it also scrolls a list taller than
+ * the screen, which ours cannot yet: docs/overlays.md).
+ */
+export function Select({ label, options, value, defaultValue, onChange, size: sizeGiven, width, defaultOpen, ...p }: SelectProps) {
   const forced = useForced(p.forceState);
-  const m = useMetrics(useControlSize(sizeGiven));
-  const ROW = useRowHeight(rowSize);
+  const size = useControlSize(sizeGiven);
+  const m = useMetrics(size);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
   const current = value ?? own;
   const [open, setOpen] = useState<{ width: number } | null>(defaultOpen ? { width: width ?? 0 } : null);
@@ -481,8 +603,8 @@ export function Select({ label, options, value, defaultValue, onChange, placemen
 
   // Opening needs the trigger's width (the list is at least as wide), read before the list is
   // drawn so its first frame is the right size (D70).
-  const show = async () => {
-    const r = ref.current ? await native.rect(ref.current) : null;
+  const show = () => {
+    const r = ref.current ? native.rect(ref.current) : null;
     setOpen({ width: r ? r[2] : width ?? 0 });
   };
   const pick = (v: string) => {
@@ -491,27 +613,27 @@ export function Select({ label, options, value, defaultValue, onChange, placemen
     onChange?.(v);
   };
 
-  // Over the trigger: the chosen row's centre on the trigger's centre, its label on the
-  // trigger's label. The index counts the rows above, separators and group labels included.
+  // The chosen row's centre on the trigger's centre (rows are the trigger's height), its label on
+  // the trigger's label. Counts the rows above, separators and group labels included.
   let above = 0;
   for (const o of options) {
     if ("value" in o && o.value === current) break;
-    above += "separator" in o ? 8.5 : ROW;
+    above += "separator" in o ? 8.5 : m.height;
   }
-  const over = placement === "over";
-  const at = { abs: [m.pad - LABEL_INSET, (m.height - ROW) / 2 - (LIST_PAD + above)] };
+  const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
 
   return (
     <>
       <Trigger
         ref={ref}
+        measure
         style={{ ...controlStyle(m), ...(width ? { w: width } : {}) }}
         {...pressable({ ...p, label, popup: "listbox", open: !!open || forced.open, onPress: show }, forced)}
         testID={key}
       >
         <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
-        <Chevron><Icon icon={over ? chevronsUpDown : chevronDown} size={m.icon} stroke={1.75} /></Chevron>
-        {over ? <Point style={at} testID={`${key}-at`} role="none" /> : null}
+        <Chevron><Icon icon={chevronsUpDown} size={m.icon} stroke={1.75} /></Chevron>
+        <Point style={at} testID={`${key}-at`} role="none" />
       </Trigger>
       {open ? (
         <MenuList
@@ -520,13 +642,11 @@ export function Select({ label, options, value, defaultValue, onChange, placemen
           role="listbox"
           selected={current}
           initial={current || null}
-          minWidth={over ? open.width + 2 * (LABEL_INSET - m.pad) : open.width}
-          overlay={over
-            ? { anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: true, restore: false }
-            : { anchor: key, side: "bottom", align: "start", gap: 2, modal: true, fit: true }}
+          minWidth={open.width + 2 * (LABEL_INSET - m.pad)}
+          overlay={{ anchor: `${key}-at`, side: "end", align: "start", gap: 0, modal: true, restore: false }}
           onPick={pick}
           onClose={() => setOpen(null)}
-          rowSize={rowSize}
+          size={size}
           testID={`${key}-list`}
         />
       ) : null}

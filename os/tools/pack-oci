@@ -1,0 +1,29 @@
+#!/bin/bash
+# Write a checked-out OCI layout as a reproducible tar: sorted, owned by
+# root, every time at zero. With OUTFILE ending in .zst the tar is
+# compressed on the way (zstd -10) and never written whole, and one line
+# records it: its name, the sha256 and size of the tar itself, and the
+# size compressed.
+#   os/tools/pack-oci DIR OUTFILE.tar|OUTFILE.tar.zst
+set -euo pipefail
+dir="$1"; out="$2"
+tarit() { tar -C "${dir}" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf - .; }
+case "${out}" in
+  *.zst)
+    tmp=$(mktemp -d /var/tmp/rouge-pack.XXXXXX)
+    trap 'rm -rf "${tmp}"' EXIT
+    mkfifo "${tmp}/fifo"
+    zstd -T0 -10 -q -f -o "${out}" < "${tmp}/fifo" &
+    z=$!
+    tarit | tee "${tmp}/fifo" | python3 -c '
+import hashlib, sys
+h, n = hashlib.sha256(), 0
+while b := sys.stdin.buffer.read(1 << 20):
+    h.update(b); n += len(b)
+print(h.hexdigest(), n)' > "${tmp}/sum"
+    wait "${z}"
+    read -r sum bytes < "${tmp}/sum"
+    echo "$(basename "${out%.zst}") sha256=${sum} bytes=${bytes} zst_bytes=$(stat -c %s "${out}")"
+    ;;
+  *) tarit > "${out}" ;;
+esac

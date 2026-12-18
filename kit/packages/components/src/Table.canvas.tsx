@@ -7,6 +7,8 @@ import { useMemo, useState } from "react";
 import { Table, type TableColumn, type TableProps, type TableSort } from "./Table.tsx";
 import { List, type ListItem } from "./List.tsx";
 import { Preview } from "./preview.tsx";
+import { WindowContent, WindowFrame } from "./Window.tsx";
+import { Toolbar, ToolbarTitle } from "./Toolbar.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;
 const Caption = tiwi.text`text-xs text-secondary`;
@@ -215,3 +217,28 @@ export const FocusRingPlacements = entry("Lists: where the focus ring goes (comp
     </view>
   </Preview>
 ), { group: "Components/List and Table", size: [860, 560] });
+
+// A table's edges (T126): filling its area, the header from the area's top edge to edge, the
+// area's rounded clip its corners (a window's content card); and framed, set in a page with its
+// own edge. A press on a corner header fills the corner (kit-canvas state "#te-card-h-name" press).
+export const TableEdges = entry("Table: edges", () => (
+  <view className="flex flex-row gap-12">
+    <view className="flex flex-col gap-2">
+      <Caption>Filling its area: a window's content card</Caption>
+      <WindowFrame title="Documents" width={720} height={300} layout="unified" toolbar={<Toolbar label="Documents"><ToolbarTitle title="Documents" /></Toolbar>}>
+        <view className="flex flex-row w-full h-full">
+          <view className="w-[100px] shrink-0" />
+          <WindowContent><FilesTable data={SOME} defaultSelected={["f2"]} testID="te-card" /></WindowContent>
+        </view>
+      </WindowFrame>
+    </view>
+    <view className="flex flex-col gap-2 w-[560px]">
+      <Caption>Framed: set in a page</Caption>
+      <view className="flex flex-col gap-3 p-5 bg-surface-1 rounded-lg corner-continuous">
+        <text className="text-xs text-secondary whitespace-normal">A table among other content keeps its own edge (framed): the surface in a hairline, its 10 pt corners clipping the header's press.</text>
+        <view className="flex flex-col h-[200px]"><FilesTable data={SOME} framed defaultSelected={["f1"]} testID="te-framed" /></view>
+      </view>
+      <Note>No outer margin: the header runs edge to edge, its first and last cells holding the 10 pt that keep the titles in line with the cells' text, so a press on a corner header fills the corner up to the area's rounded edge. The rows keep the selection's 10 pt inset (AppKit's inset table, measured).</Note>
+    </view>
+  </view>
+), { group: "Components/List and Table", size: "content", padding: 24, background: "sunken" });

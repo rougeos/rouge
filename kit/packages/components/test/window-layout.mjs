@@ -23,7 +23,7 @@ const scale = Number(scaleArg);
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`); };
 const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-const BAR = 52;     // the toolbar's height (Window.tsx)
+const BAR = 44;     // the toolbar's height: its large controls (28) and the toolbar inset (8) above and below (Window.tsx)
 const INSET = 8;    // the card's inset
 const NEAR = 3;     // colour tolerance, per channel
 

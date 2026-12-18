@@ -12,6 +12,7 @@
 //!   click         down + up
 //!   scroll DY     vertical wheel (positive = down), in pixels
 //!   swipe DY N MS two-finger touchpad swipe: N moves of DY pixels, MS apart, then lift
+//!   swipe2 DX DY N MS  the same, each move DX pixels right and DY down at once
 //!
 //! Usage: vinput FIFO WIDTH HEIGHT
 
@@ -103,6 +104,26 @@ fn main() {
                     }
                     std::thread::sleep(std::time::Duration::from_millis(rest));
                     ptr.axis_source(wl_pointer::AxisSource::Finger);
+                    ptr.axis_stop(t(), wl_pointer::Axis::VerticalScroll);
+                }
+                ["swipe2", dx, dy, n, ms, rest @ ..] => {
+                    // `swipe` on both axes: each move carries DX and DY in one frame.
+                    let dx: f64 = dx.parse().unwrap_or(0.0);
+                    let dy: f64 = dy.parse().unwrap_or(0.0);
+                    let n: u32 = n.parse().unwrap_or(1);
+                    let ms: u64 = ms.parse().unwrap_or(16);
+                    let rest: u64 = rest.first().and_then(|r| r.parse().ok()).unwrap_or(0);
+                    for _ in 0..n {
+                        ptr.axis_source(wl_pointer::AxisSource::Finger);
+                        ptr.axis(t(), wl_pointer::Axis::HorizontalScroll, dx);
+                        ptr.axis(t(), wl_pointer::Axis::VerticalScroll, dy);
+                        ptr.frame();
+                        conn.flush().unwrap();
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(rest));
+                    ptr.axis_source(wl_pointer::AxisSource::Finger);
+                    ptr.axis_stop(t(), wl_pointer::Axis::HorizontalScroll);
                     ptr.axis_stop(t(), wl_pointer::Axis::VerticalScroll);
                 }
                 _ => {

@@ -2,8 +2,8 @@
 // it did, driven with real pointer and keyboard input and read through the inspect interface.
 import { useState } from "react";
 import { render } from "@rouge-kit/react";
-import { ellipsis, fileText, folder, house, inbox, panelLeft, star, trash } from "@rouge-kit/icons";
-import { IconButton, SearchField, Slider, Sidebar, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
+import { chevronLeft, chevronRight, ellipsis, fileText, folder, house, inbox, panelLeft, share, star, trash } from "@rouge-kit/icons";
+import { Button, IconButton, JoinedButtons, SearchField, Sidebar, Slider, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
 
 const SECTIONS: SidebarSection[] = [
   { id: "fav", title: "Favorites", items: [
@@ -34,6 +34,7 @@ function App() {
   const [toggles, setToggles] = useState(0);
   const [q, setQ] = useState("");
   const [found, setFound] = useState("");
+  const [joined, setJoined] = useState("");
   // A slider that follows the pointer (T135, docs/drags.md), its app answering each change 40 ms
   // late, as a busy app would.
   const [fs, setFs] = useState(50);
@@ -43,6 +44,12 @@ function App() {
     <WindowFrame testID="win" title="Files" width={760} height={60} toolbar={
       <Toolbar label="Files" testID="tb">
         <ToolbarGroup label="Navigation"><IconButton testID="tb-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
+        {/* Joined buttons (T126): three members, the last disabled. */}
+        <JoinedButtons label="History" testID="jb">
+          <IconButton testID="jb-0" icon={chevronLeft} label="Back" onPress={() => setJoined((j) => j + "b")} />
+          <IconButton testID="jb-1" icon={chevronRight} label="Forward" onPress={() => setJoined((j) => j + "f")} />
+          <IconButton testID="jb-2" icon={share} label="Share" disabled />
+        </JoinedButtons>
         <ToolbarTitle title="Files" subtitle="3 Items" testID="tb-title" />
         <ToolbarSpace />
         <view className="w-[180px]"><SearchField testID="find" variant="light" value={q} onChange={setQ} onSubmit={setFound} /></view>
@@ -64,11 +71,20 @@ function App() {
         <Out id="out-toggles" v={toggles} />
         <Out id="out-q" v={q} />
         <Out id="out-found" v={found} />
-        <view className="w-[218px] mt-4"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
-          onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
-        <Out id="out-fs" v={fs} />
-        <Out id="out-fs-end" v={fsEnd} />
+        <Out id="out-joined" v={joined} />
+        <JoinedButtons label="Zoom" size="small" testID="jc">
+          <Button testID="jc-0" onPress={() => setJoined((j) => j + "0")}>Smaller</Button>
+          <Button testID="jc-1" onPress={() => setJoined((j) => j + "1")}>Actual Size</Button>
+          <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
+        </JoinedButtons>
       </view>
+    </view>
+    {/* A row of its own, below everything else, so that it moves nothing above it. */}
+    <view className="flex flex-row items-center gap-3">
+      <view className="w-[218px]"><Slider testID="fs" label="Follows" follow min={0} max={100} value={fs}
+        onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
+      <Out id="out-fs" v={fs} />
+      <Out id="out-fs-end" v={fsEnd} />
     </view>
     </view>
   );

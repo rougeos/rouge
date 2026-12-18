@@ -33,7 +33,7 @@ def run(tab, script, size, scale, mode):
         env["KIT_ROWS_SYNC"] = "0"
     if mode == "fixed":
         env["KIT_VLIST_AHEAD"] = "fixed"
-    cmd = ["node", os.path.join(ROOT, "packages/react/node/cli.mjs"), "start",
+    cmd = ["node", os.path.join(ROOT, "packages/cli/node/cli.mjs"), "start",
            "--bundle", os.path.join(ROOT, "apps/demo/dist/app.mjs"), "--size", size, "--", "--realtime", "--scale", str(scale)]
     err = open(os.path.join(tmp, "app.err"), "w")
     p = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=err, cwd=ROOT)
