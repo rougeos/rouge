@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T01:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-18T02:41Z
 ---
 
 ## Goal
@@ -23,6 +21,10 @@ Eight choices in the design for the five guarantees (spec 32, section 7). My lea
 3. Go through them with me one at a time
 
 Lean: 1
+
+## Answer
+
+- 2026-12-18T02:39Z wrote: 1. App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before. 2. It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline. 3. We pause apps and open a dialog to ask the user what to kill, like on macOS. 4. Yes. API for that, system dialog, default no. 5. Yes, but only if it shows a status icon. 6. Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs. 7. Yes. 8. Yes.
 
 ## Done when
 
@@ -41,3 +43,5 @@ Lean: 1
 - 2026-12-18T00:37Z Design received and read by the coordinator; published as a proposal in specs/32-guarantees-base-system.md (not decided, not built). Its centre: one small service that any part of the system asks 'which app is this process?' and 'who holds this file, port, device or lock?', naming a process from its cgroup; a session layout in which the compositor and shell sit in a protected group and only apps and agent environments can be ended under memory pressure; camera and microphone reached only through the sound and portal services, which is where their use is seen. Checked on the lab desktop: seatd and logind both active, systemd-oomd active and watching nothing, gamemode's user service enabled. Eight questions for the owner follow; the first three steps of the work (session layout with T085, naming a process, finding holders) do not wait for them
 - 2026-12-18T00:37Z asked: Eight choices in the design for the five guarantees (spec 32, section 7). My leaning for each is in brackets. 1. May an app open devices directly (camera, microphone, raw input, USB)? [Never for now: camera only through the portal, microphone only through the sound service; some video-call apps and games that read controllers directly, Steam among them, will not work until we add a per-app switch.] 2. If the desktop itself stops answering, may the system restart it, which closes the open apps' windows? [Only while the user holds the way-back action; automatically after a crash.] 3. When memory runs out, what happens to the app chosen? [Agents and apps with no window are ended at once and you are told; an app with a window is paused and you are asked, then ended after a few seconds without an answer.] 4. How does an app get to start at sign-in? [It asks, and the system asks you at that moment, default no.] 5. May an app keep running after its last window closes? [Only with the background permission; always shown in the indicator.] 6. May an app learn which other app holds a file or a port it was refused? [Yes: name and icon only.] 7. When no app holds the thing, is a plain name for the system part acceptable, such as 'the printing service' or 'another person signed in', with the technical detail behind 'more information'? [Yes.] 8. Do screen recording and location get the same always-visible indicator as the camera and the microphone? [Yes, both.] (1: All eight as you lean; 2: As you lean, except what I note in my answer; 3: Go through them with me one at a time)
 - 2026-12-18T01:11Z The owner refined D85 (told to the kit coordinator, recorded in D85): the rule does not apply to our own system apps, the Files app especially. Carried into specs 15 and 32 and the vision. Proposed for the design, not decided: 'our own system apps' are those shipped inside the verified image, listed by the build, so nothing a user installs can claim the exemption; whether all of them or a named few is open (Q200)
+- 2026-12-18T02:39Z answered: 1. App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before. 2. It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline. 3. We pause apps and open a dialog to ask the user what to kill, like on macOS. 4. Yes. API for that, system dialog, default no. 5. Yes, but only if it shows a status icon. 6. Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs. 7. Yes. 8. Yes.
+- 2026-12-18T02:41Z Owner's eight answers recorded as D173 (decisions/D173-how-the-guarantees-are-kept-eight-choices.md), with spec 32 section 7, spec 15 and Q200 to Q203 updated. Four differ from the coordinator's leaning: an app opens a device directly when it asked and the user allowed it; a stalled desktop is ended and restarted automatically after a deadline; out of memory, apps are paused and the user chooses; an app runs with no window only if it shows a status icon; and apps learn no more about other apps than Linux allows today (the system names the holder in its own messages). Next: sections 1 to 6 of spec 32 brought in line with the answers; the desktop coordinator told what changes for T107 to T111
