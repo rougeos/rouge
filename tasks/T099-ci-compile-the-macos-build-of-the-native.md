@@ -1,11 +1,11 @@
 ---
 id: T099
 title: CI: compile the macOS build of the native module on every run
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: CI agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:26Z
+updated: 2026-12-18T00:02Z
 ---
 
 ## Goal
@@ -14,6 +14,20 @@ Nothing compiles kit's macOS code before it lands: the workflow builds Linux onl
 
 ## Done when
 
-- [ ] A macOS job in kit.yml that fails when the macOS module does not compile, with its time measured.
-- [ ] kit/docs/ci.md says what it covers and what it does not (nothing is run or drawn there).
+- [x] A macOS job in kit.yml that fails when the macOS module does not compile, with its time measured.
+- [x] kit/docs/ci.md says what it covers and what it does not (nothing is run or drawn there).
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T22:53Z assigned: CI agent
+- 2026-12-17T22:53Z started
+- 2026-12-17T22:53Z Started, on branch kit/t099 stacked on kit/t097 (both change kit.yml's header and the job list, and the same sections of kit/docs/ci.md).
+- 2026-12-17T22:54Z Pushed kit/t099 (f914369): a job 'macos (arm64)' on macos-15 builds the native module with build-addon.sh (as build-mac does), carries the renderer's macOS build as an artifact keyed kit-renderer-macos-arm64-<pin>-rust<toolchain> (renderer.sh now works with bsdtar), and prints a PASS or FAIL line with the time. The x86_64 shard check job is dropped to keep a run at 16 jobs. First run (cold) started.
+- 2026-12-17T23:13Z Run 50177750310 on kit/t099 green, all 16 jobs. macos (arm64) cold: 9m17s for the job (macos-15, 3 CPUs, 7 GB, Xcode 16.4; toolchain 1.99.1 installed in 8 s; build 8m24s, the renderer's main crate included; packing 737 MB in 10 s, upload 21 s), started with the builds and ended at 9m17s, before the Linux test jobs (last arm64 job ended 14m after the push). Result: a Mach-O arm64 library. Warm run dispatched.
+- 2026-12-17T23:14Z Pushed a throwaway branch kit/t099-fail (a deliberate macOS-only type error in backend-rune's macOS module) to see the macOS job fail while Linux passes; its run will be cancelled once the macOS job has reported, and the branch is not to land (the coordinator may delete it).
+- 2026-12-17T23:20Z Warm run 50180955797: macos (arm64) 3m27s (artifact download 12 s, unpack 9 s, toolchain 9 s, build of our three crates 2m43s). The failure probe's first run (50180991231) failed in the toolchain step, not on the probe: 'xcodebuild -version | head -1' under pipefail aborts xcodebuild when head closes the pipe (a race; it passed twice before). Fixed on kit/t099 (935df3a), merged into kit/t099-fail, probe run again; the push to kit/t099 cancelled that branch's dispatched run after its macOS job had finished.
+- 2026-12-17T23:30Z The probe proved the job: run 50182099566 (kit/t099-fail), macos (arm64) failed after 6m14s (cold) with 'FAIL error[E0308]: mismatched types' and 'FAIL macos.native-module: does not compile for macOS (exit 101)', while the Linux builds and tests of the same commit passed. Run cancelled after that.
+- 2026-12-18T00:02Z checked: A macOS job in kit.yml that fails when the macOS module does not compile, with its time measured.
+- 2026-12-18T00:02Z checked: kit/docs/ci.md says what it covers and what it does not (nothing is run or drawn there).
+- 2026-12-18T00:02Z kit/t099 merged kit/t097 in (1e725fd, a merge, no rewrite) and documents the macOS job in kit/docs/ci.md (2925eb1): what it covers (our macOS-only code in the native module, the renderer's macOS code at the pin, the link) and not (nothing run or drawn, no Metal shaders, no x86_64 Macs, no patched renderer), cold 9m17s, warm 3m27s to 4m28s. Final run started.

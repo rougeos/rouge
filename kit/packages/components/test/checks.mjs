@@ -278,6 +278,36 @@ export function textPart(pic, box, trailing = false) {
   return [from, box[1], end - from, box[3]];
 }
 
+/**
+ * Fields holding more than one line of text, each with its box: the scroll node around the field
+ * if there is one (a multi-line field scrolls its text inside a box), else the field's own
+ * bounds. With the strip of a line's height just below the box, when no other node lies in it:
+ * a box that does not clip draws its field's next line there.
+ */
+export function multilineFields(tree) {
+  const out = [], all = [];
+  (function walk(n, up) {
+    all.push({ n, up });
+    for (const c of n.children ?? []) walk(c, [...up, n]);
+  })(tree, []);
+  const meets = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  for (const { n: field, up } of all) {
+    if (field.role !== "textbox" || !(field.value ?? "").includes("\n")) continue;
+    const parent = up[up.length - 1];
+    const box = parent?.role === "scroll" ? parent : field;
+    const around = all.find((a) => a.n === box).up;
+    const [x, y, w, h] = box.bounds;
+    // From 2 pt below the box (clear of its edge and of a focus ring) for 14 pt: the cap height
+    // and x-height of a 13 pt line that starts at the box's bottom edge, inside its side padding.
+    const strip = [x + 4, y + h + 2, w - 8, 14];
+    // Another node drawn there (not the box's ancestors, nor the box and what it holds) would
+    // be ink too: the strip is then not measured.
+    const blocked = all.some(({ n: o, up: ou }) => o !== box && !around.includes(o) && !ou.includes(box) && meets(o.bounds, strip));
+    out.push({ box: box.bounds, field, lines: field.value.split("\n").length, strip: blocked ? null : strip });
+  }
+  return out;
+}
+
 export function checkFolder(dir) {
   const rows = [], failures = [];
   // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
@@ -316,6 +346,21 @@ export function checkFolder(dir) {
     for (const r of rowCentring(tree)) if (Math.abs(r.dy) > TOL.ring) failures.push(`${slug}: label "${r.label}" is ${r.dy} pt off the centre line of ${r.control}`);
     for (const mode of ["light", "dark"]) {
       const pic = readPng(join(dir, `${slug}.${mode}.png`), scale);
+      // A multi-line field clips its text to its box: nothing is drawn in the line's height just
+      // below the box (the growing text area at its most lines holds one line more than it shows,
+      // T077). The growing area's entry must measure one such field.
+      let pastMost = 0;
+      for (const f of multilineFields(tree)) {
+        if (!f.strip) continue;
+        const strip = [f.strip[0] - ox, f.strip[1] - oy, f.strip[2], f.strip[3]];
+        if (strip[1] + strip[3] > pic.h / scale) continue;
+        if (f.lines > 5) pastMost++;
+        // Against the stage's background, as the ring checks below take it.
+        const i = ink(pic, strip, at(pic, 2, 2).slice(0, 3), 40);
+        rows.push({ what: `${slug.replace(/^(components|prototypes)-/, "")} ${mode} textbox "${f.field.label ?? ""}" ${f.lines} lines, below its box`, below: i ? i.bounds.map(round) : null });
+        if (i) failures.push(`${slug} ${mode}: the field "${f.field.label ?? ""}" with ${f.lines} lines draws below its box (ink at ${i.bounds.map(round).join(",")}, box ${f.box.map(round).join(",")})`);
+      }
+      if (slug === "components-text-area--text-area-growing" && !pastMost) failures.push(`${slug} ${mode}: no growing area past its most lines measured below its box`);
       // The focus-ring token is the accent at 50%: what is drawn is that mixed with what is under
       // it, taken here as the picture's background.
       const under = at(pic, 2, 2).slice(0, 3);
@@ -450,6 +495,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (r.glyph) parts.push(`icon ${r.glyph.dx},${r.glyph.dy}`);
     if (r.ring) parts.push(`ring ${r.ring.join("/")}`);
     if (r.track) parts.push(`track dy ${r.track.dy} rows ${r.track.rows}`);
+    if ("below" in r) parts.push(r.below ? `ink below its box at ${r.below.join(",")}` : "nothing below its box");
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);

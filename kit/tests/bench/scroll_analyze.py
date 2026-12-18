@@ -10,19 +10,18 @@
 # - the finger: travel, duration, and speed over its last 50 ms (by the system's timestamps);
 # - the glide after the fingers lift: distance and duration, as drawn in the list that had the
 #   pointer; and the system's own momentum for the same lift (macOS: the momentum events it sent,
-#   summed), which is what the platform's scrolling follows;
+#   summed; our scrolling drops them, and a native list only starts its own glide on them);
 # - the edges: the deepest stretch past an end and how long the return took;
 # - frames: presented against due at the display's own rate (the recorder's enc and pr lines),
 #   the longest gap between two presented frames, frames skipped and frames the system dropped.
 # With --replay (the scroll_trace example), the finger events are replayed through our physics
-# headless, so a gesture done in the platform's list can be compared with ours for the same fingers
-# (a gesture done in the system-glide mode, the platform's glide with our edges, is replayed in that
-# mode, its momentum events included).
+# headless, for the same fingers. A native list's own recording (the AppKit reference,
+# tests/bench/scroll_native_flicks.py) gives what it drew for its flicks.
 import json, math, os, subprocess, sys, tempfile
 
 
 def load(path):
-    evs, frs, modes = [], [], []
+    evs, frs = [], []
     global ENC, PR
     ENC, PR = [], {}
     for line in open(path):
@@ -30,10 +29,10 @@ def load(path):
             r = json.loads(line)
         except Exception:
             continue
-        {"ev": evs, "fr": frs, "mode": modes, "enc": ENC}.get(r.get("k"), []).append(r)
+        {"ev": evs, "fr": frs, "enc": ENC}.get(r.get("k"), []).append(r)
         if r.get("k") == "pr":
             PR[r["seq"]] = r["t"]
-    return evs, frs, modes
+    return evs, frs
 
 
 def presented(t0, t1):
@@ -142,20 +141,15 @@ def analyze(g, frs, nxt_t):
     }
 
 
-def replay(g, trace_bin, start, mode=None):
-    """Our physics, headless, for the same finger events (positive offsets downwards). A gesture
-    done in the system-glide mode is replayed in that mode, with the system's momentum events."""
+def replay(g, trace_bin, start):
+    """Our physics, headless, for the same finger events (positive offsets downwards)."""
     hw = lambda e: e.get("hw", e["t"])
     t0 = hw(g["finger"][0])
     code = {"began": 1, "moved": 2, "ended": 4}
     events = [{"t": hw(e) - t0, "dy": e["dy"], "phase": code.get(e["phase"], 2), "momentum": 0} for e in g["finger"]]
-    if mode == "system-glide":
-        mcode = {"began": 1, "moved": 2, "ended": 3}  # CGMomentumPhase
-        events += [{"t": hw(e) - t0, "dy": e["dy"], "phase": 0, "momentum": mcode.get(e["phase"], 2)} for e in g["momentum"]]
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump({"name": "replay", "start": start, "events": events}, f)
-    env = dict(os.environ, SCROLL_PHYSICS="classic", SCROLL_MODE=mode or "own")
-    out = subprocess.run([trace_bin, f.name, "120"], env=env, capture_output=True, text=True)
+    out = subprocess.run([trace_bin, f.name, "120"], capture_output=True, text=True)
     os.unlink(f.name)
     s = json.loads(out.stdout)["samples"]
     lift = 0.1 + max(e["t"] for e in events if e["momentum"] == 0)
@@ -168,16 +162,15 @@ def replay(g, trace_bin, start, mode=None):
 def main():
     path = sys.argv[1]
     trace_bin = sys.argv[sys.argv.index("--replay") + 1] if "--replay" in sys.argv else None
-    evs, frs, modes = load(path)
+    evs, frs = load(path)
     gs = gestures(evs)
     report = []
     for i, g in enumerate(gs):
         nxt = gs[i + 1]["finger"][0]["t"] if i + 1 < len(gs) else float("inf")
         r = analyze(g, frs, nxt)
-        r["mode"] = g["finger"][0].get("mode")
         if trace_bin and r["key"]:
             before = [f for f in frs if f["t"] <= g["finger"][0]["t"] and r["key"] in f["y"]]
-            r["glide_ours_replayed"] = replay(g, trace_bin, before[-1]["y"][r["key"]] if before else 0.0, r["mode"])
+            r["glide_ours_replayed"] = replay(g, trace_bin, before[-1]["y"][r["key"]] if before else 0.0)
         report.append(r)
         print(json.dumps({"gesture": i, **r}))
     if "--json" in sys.argv:

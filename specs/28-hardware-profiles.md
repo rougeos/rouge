@@ -409,3 +409,37 @@ Nothing else of Nvidia's: no GL, EGL, Vulkan or GBM libraries, no udev rules, no
 That goes through `lab/update.sh`'s one-shot trial and its way back. If the machine came from that image by `lab/update.sh`, it is also bootc's rollback entry, and `lab/ssh.sh 'bootc rollback && systemctl reboot'` returns to it. To come back to Nvidia: `lab/update.sh` (the `lab` tag). Unloading the modules on the running machine and loading `nouveau` by hand is not tested (section 10.5) and is not the way back.
 
 **The product's Nvidia image** of D142, `rouge-nvidia`, is built from branch `base/nvidia-image` on (section 8.10).
+
+### 10.7 Graphics on the lab desktop, both drivers (2026-12-17, task T069)
+
+The first accelerated pictures from our OS on a real screen. The lab desktop (RTX 5080, one 2560x1440 screen on HDMI) ran the same test twice, from our TEST image updated through bootc: once on the open-source driver and once on Nvidia's. The test tools are in the TEST image only (branch `base/graphics` at the time of writing): Smithay's example compositor `anvil` (DRM, GBM and OpenGL ES, no XWayland), a small client of ours with one mode per drawing interface, `kmscube`, and a switch that chooses the driver at the next start by one file under the machine area. Each run took under two minutes of machine time. Screenshots were read through the KVM.
+
+| | Open-source driver (nouveau in the kernel, Mesa 26.2.8) | Nvidia's driver (620.85.02, open kernel modules) |
+| --- | --- | --- |
+| The compositor draws with | OpenGL ES 3.2 by zink, on Mesa's Vulkan driver for the card (NVK) | Nvidia's OpenGL ES 3.2, through GBM |
+| Client on shared memory, alone, 8 s | 476 frames | 480 frames |
+| Client on OpenGL ES (EGL on Wayland), alone | 480 frames | 482 frames |
+| Client on Vulkan, alone | 483 frames (NVK) | 483 frames (Nvidia's Vulkan 1.4) |
+| Client on wgpu with Vulkan, alone | 482 frames | 483 frames |
+| Client on wgpu with OpenGL, alone | 480 frames | **no adapter found** ("gl not compatible with provided surface") |
+| The four together, 12 s | 720 to 724 frames each | 719 to 721 frames each |
+| Scale 1.5 (wgpu and OpenGL ES clients) | 482 and 481 frames, buffers 720x450 | 482 and 482 frames, buffers 720x450 |
+| How the GPU clients' pictures reach the compositor | dmabuf | dmabuf |
+| `kmscube`, no compositor | 599 frames at 60 a second | **refused** with the old mode-setting call; starts with atomic mode setting, picture not confirmed |
+| Errors in the compositor's and the kernel's logs | none | none |
+
+Every frame count is the screen's 60 a second. What it settles:
+
+- **A Vulkan program on an OpenGL ES compositor works on both drivers,** with its buffers shared as dmabuf and not copied. This was the combination in doubt on Nvidia's driver, and it is the one the desktop will use: a Smithay compositor drawing with OpenGL ES, apps drawing with wgpu on Vulkan.
+- **Nvidia's graphics files are found where the image puts them** (section 8.9): the GBM backend, the EGL vendor file, the EGL platforms for GBM and Wayland, and the Vulkan driver file. Nothing had to be set in the environment.
+- **The open-source driver gives a full desktop path on this card today** (NVK with zink), so the base image `rouge` is usable on a recent Nvidia card without Nvidia's driver, at least for the compositor and these clients. Performance under load was not measured.
+- **Fractional scale works on both.**
+
+What did not work, on Nvidia's driver only, and neither is in the compositor's path:
+
+- wgpu forced onto its OpenGL backend finds no adapter. wgpu's default on Linux is Vulkan, which works. Not investigated further; it matters only if an app or the framework falls back to OpenGL on an Nvidia machine.
+- `kmscube` uses the old mode-setting call by default, which Nvidia's driver refuses. Compositors use atomic mode setting, as `anvil` does.
+
+Not tested: input devices, more than one screen, variable refresh and HDR, sleep and wake with a compositor running, load and frame timing, video decoding, XWayland, the desktop's own compositor (the next step, D167 and task T074), and any of this on the integrated Intel graphics or on aarch64.
+
+In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build (G1, with the driver switch as G2) once the branch is merged.

@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T01:30Z
+updated: 2026-12-17T22:37Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ The owner (2026-12-16): "Let's make a note to rebase on upstream UI framework at
 - [ ] The pin moved; full suites pass on Linux; the canvas checked on the owner's Mac.
 - [ ] The patch notes' upstream base updated; the next weekly rebase created as a task.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-17T22:37Z coordinator: for the rebase: the fork's vendored accessibility crates (the three adapters and, since 2026-12-17, the consumer) are carried as published, which is without licence files; add AccessKit's licence texts (MIT OR Apache-2.0) to them in the fork.

@@ -1,11 +1,11 @@
 ---
 id: T077
 title: Text area: a growing area clips to its box at its most lines
-status: in-progress
+status: done
 owner: components agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:12Z
+updated: 2026-12-17T22:51Z
 parent: T016
 ---
 
@@ -17,7 +17,7 @@ Found while fixing T016: in the entry Text area: growing, the area at its most l
 
 - [x] No ink below the box at max lines plus one, held by a check on drawn frames at both scales.
 - [x] The caret's line is inside the box while typing past the last line, held by a check.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -29,3 +29,11 @@ Found while fixing T016: in the entry Text area: growing, the area at its most l
 - 2026-12-17T21:49Z checked: The caret's line is inside the box while typing past the last line, held by a check.
 - 2026-12-17T22:04Z Workflow run 50164461033 on kit/t016-clip (ce245cb) passed: build, unit, behaviour, pictures and conformance all success on arm64 and x86_64. Ready for the coordinator.
 - 2026-12-17T22:12Z coordinator: the agent's run 50164461033 read (all ten jobs green; behaviour arm64: components 439, messages.caret-in-view-past-fifth-line 13 frames, none with the caret outside the box; field-grows [24, 42, 24]). Rebased on main as kit/land20 for a run on the combined tree before landing; it changes the native module, so it lands with a restart of the canvas.
+- 2026-12-17T22:51Z checked: No ink below the box at max lines plus one, held by a check on drawn frames at both scales.
+- 2026-12-17T22:51Z checked: The caret's line is inside the box while typing past the last line, held by a check.
+- 2026-12-17T22:51Z checked: Checked by the coordinator and on main.
+- 2026-12-17T22:51Z done
+
+## Result
+
+On main since 2026-12-17 (bc07c52). Read by the coordinator before landing: run 50171532904 on the combined tree, all ten jobs green on arm64 and x86_64 (components behaviour 468, Tasks 90, worker 11). After landing, on the Mac: the native module rebuilt at the new renderer pin in 137 s, the canvas reopened from main on the GPU painter with 122 entries from 26 files and no errors in its log; the entries rendered from main off screen and looked at. A multi-line field is drawn as a scroll area holding the input, so at its most lines it clips to its box and scrolls inside; typing past the fifth line keeps the caret's line inside the box in every drawn frame (13 frames checked), and a picture check holds that nothing is drawn below the box.

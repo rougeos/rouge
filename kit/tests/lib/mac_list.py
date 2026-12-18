@@ -1,11 +1,11 @@
-"""Our scrolling with a native Mac list's physics (the scrolling mode `mac-list`,
-`ScrollPhysics::MacList`) against the formulas it is made from (kit/docs/scrolling.md, "As a
-native Mac list"), headless: each gesture goes through crates/backend-rune/examples/scroll_trace.rs
-with SCROLL_PHYSICS=mac-list at 1000 frames a second, and every frame is compared with what the
-formulas give for the same finger events.
+"""Our scrolling, with a native Mac list's physics (`ScrollPhysics::MacList`, the default on every
+platform), against the formulas it is made from (kit/docs/scrolling.md, "As a native Mac list"),
+headless: each gesture goes through crates/backend-rune/examples/scroll_trace.rs at 1000 frames a
+second, and every frame is compared with what the formulas give for the same finger events.
 
 - Flicks (tests/data/scroll-mac-list, the finger events of real flicks, 300 to 11,000 pt/s, and
-  one far past the speed limit): the launch is the 0.8-weighted average of the finger's speed
+  one far past the speed limit): the launch (the default one, as the owner chose it; T080) is the
+  0.8-weighted average of the finger's speed
   over the movements the renderer saw (movements under 2 ms apart counted with the next, a pause
   over 0.2 s starting over, at most 20,000 pt/s); from there the glide is
   v0 (1 - t/T)^3 with T = 0.063 v0^(1/3). Every frame from the lift to T and a little after
@@ -27,7 +27,7 @@ import tempfile
 
 K = 0.063
 C = 0.075
-W, MIN_GAP, RESET = 0.8, 0.002, 0.2
+W, MIN_GAP, RESET = 0.8, 0.002, 0.2  # the default launch (GlideLaunch::Chosen)
 MAX = 20000.0
 RATE, CARRY = 12.5, 0.31
 FPS = 1000
@@ -41,7 +41,7 @@ def trace(tool, g, view_h=600, fps=FPS):
         json.dump(g, f)
     try:
         r = subprocess.run([tool, f.name, str(fps)], capture_output=True, text=True, timeout=120,
-                           env=dict(os.environ, SCROLL_PHYSICS="mac-list", SCROLL_MODE="own", SCROLL_VIEW_H=str(view_h)))
+                           env=dict(os.environ, SCROLL_VIEW_H=str(view_h)))
     finally:
         os.unlink(f.name)
     return json.loads(r.stdout)["samples"]
@@ -251,18 +251,18 @@ def into_end(tool):
 
 
 def drawn(check):
-    """`scroll.mac-list.drawn`, on Linux in the canvas: the "Scrolling: compare" entry's list D
-    (`mac-list`) driven with compositor input, its offset read from where its rows are drawn.
-    The compositor's swipe units are not points, so the pull is read against list A's: the same
-    swipe held past the top of A (the window's own physics, classic: c 0.079, D 290) gives the
-    finger travel, and D's stretch must be the native formula for that travel and D's height
-    (within 10%). A flick down the list must glide on the cubic: with the distance it covers d,
-    its duration is T = 0.063^(3/4) (4 d)^(1/4), and the drawn path (read every 50 to 60 ms) must
-    keep within 3% of d (rms) of
-    d (1 - (1 - t/T)^4) (the start aligned to the best fit; a start after the lift still tests
-    the shape, since any later part of the glide is the same curve from a lower speed), its last
-    visible move no later than T and a frame or two. A flick that runs into the end of the list
-    is retried smaller."""
+    """`scroll.mac-list.drawn`, on Linux in the canvas: the "Glide and stretch" entry's lists
+    driven with compositor input, their offsets read from where their rows are drawn. The
+    compositor's swipe units are not points, so the pull is read against itself: the same swipe
+    held past the top of the long list and of the short one (196 points tall), the long list's
+    stretch giving the finger travel, and the short list's must be the native formula for that
+    travel and its own height (within 10%; a stretch that ignored the height would be 15 to 20%
+    deeper there). A flick down the long list must glide on the cubic: with the distance it
+    covers d, its duration is T = 0.063^(3/4) (4 d)^(1/4), and the drawn path (read every 50 to
+    60 ms) must keep within 3% of d (rms) of d (1 - (1 - t/T)^4) (the start aligned to the best
+    fit; a start after the lift still tests the shape, since any later part of the glide is the
+    same curve from a lower speed), its last visible move no later than T and a frame or two. A
+    flick that runs into the end of the list is retried smaller."""
     import signal
     import time
 
@@ -271,10 +271,10 @@ def drawn(check):
     c = scroll_bar.Canvas(os.path.join(scroll_bar.RUN, "mac-list"))
     out = {}
     try:
-        c.open("Scrolling: compare", ["scroll-own", "scroll-mac-list"])
+        c.open("Glide and stretch", ["scroll-long", "scroll-short"])
         time.sleep(0.5)
         deepest = {}
-        for list_id in ("scroll-own", "scroll-mac-list"):
+        for list_id in ("scroll-long", "scroll-short"):
             b = c.node(list_id)["bounds"]
             pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
             time.sleep(0.3)
@@ -285,23 +285,25 @@ def drawn(check):
                 d = max(d, abs(scroll_bar.offset(c, list_id, calib) or 0.0))
             deepest[list_id] = (d, b[3])
             time.sleep(1.0)
-        a, (dl, h) = deepest["scroll-own"][0], deepest["scroll-mac-list"]
-        x = a / (0.079 * (1 - a / 290.0)) if a < 290 else float("inf")
+        (a, h_long), (ds, h) = deepest["scroll-long"], deepest["scroll-short"]
+        x = a / (C * (1 - a / h_long)) if a < h_long else float("inf")
         want = stretch(x, h)
-        out["pull"] = {"list_a": round(a, 1), "travel": round(x, 1), "list_d": round(dl, 1), "want": round(want, 1), "height": h}
-        pull_ok = a > 5 and abs(dl - want) <= 0.1 * want
+        out["pull"] = {"long": round(a, 1), "long_height": h_long, "travel": round(x, 1), "short": round(ds, 1), "want": round(want, 1), "short_height": h}
+        pull_ok = a > 5 and abs(ds - want) <= 0.1 * want
 
         # A flick down from the top, small enough to stop before the end; a stronger one that
         # reaches the end (the compositor's timing varies) is retried smaller.
-        b = c.node("scroll-mac-list")["bounds"]
+        b = c.node("scroll-long")["bounds"]
         end = 60 * scroll_bar.ROW - b[3]
-        calib = -(scroll_bar.offset(c, "scroll-mac-list", 0) or 0)
+        pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
+        time.sleep(0.3)
+        calib = -(scroll_bar.offset(c, "scroll-long", 0) or 0)
         for dy in (int(os.environ.get("KIT_MAC_LIST_FLICK", "3")), 2, 1):
             t0 = time.monotonic()
             pointer("swipe", dy, 6, 8)
             path = []
             while time.monotonic() - t0 < 2.5:
-                o = scroll_bar.offset(c, "scroll-mac-list", calib)
+                o = scroll_bar.offset(c, "scroll-long", calib)
                 if o is not None:
                     path.append((time.monotonic() - t0, o))
             out.setdefault("attempts", []).append({"swipe": dy, "samples": len(path), "from": path[0][1] if path else None, "to": path[-1][1] if path else None})

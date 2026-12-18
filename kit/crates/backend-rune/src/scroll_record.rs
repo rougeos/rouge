@@ -1,23 +1,22 @@
-//! A recorder of real scrolling, for comparing our scrolling physics with the platform's under a
-//! person's own hands (tests/bench/scroll_analyze.py; the canvas entry "Scrolling: compare").
+//! A recorder of real scrolling, for comparing our scrolling with a native list's under a
+//! person's own hands (tests/bench/scroll_analyze.py; the canvas entry "Scrolling / Glide and stretch",
+//! beside the AppKit reference, kit/apps/canvas/dev/open-appkit-ref).
 //! With `KIT_SCROLL_RECORD=FILE`, every scroll event the window takes and every drawn frame's
 //! scroll offsets are written to FILE as JSON lines, on a thread of their own:
 //!
-//! - `{"k":"ev", "t", "dx", "dy", "unit", "phase", "os_momentum", "mode", ...}`: one scroll event,
+//! - `{"k":"ev", "t", "dx", "dy", "unit", "phase", "os_momentum", ...}`: one scroll event,
 //!   `t` in seconds when it reached the window's thread, `os_momentum` whether it belongs to the
-//!   system's momentum (dropped in our own mode), `mode` own, system-glide or platform. On macOS
+//!   system's momentum (dropped: our own glide is the only one). On macOS
 //!   also the system's own record of the event: `hw` (its timestamp, same clock as `t`),
 //!   `ns_phase` and `ns_momentum` (the event's phase and momentum phase), `ns_dy` (its scrolling
 //!   delta, in points).
 //! - `{"k":"fr", "t", "y": {key: offset}, "x": {key: offset}}`: a drawn frame, with the vertical
 //!   (and, once one is not zero, horizontal) offset of each scroll area named in
 //!   `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; default
-//!   `scroll-own,scroll-system-glide,scroll-platform,scroll-mac-list`), only when one of them moved. A key is the area's testID; when no element has it as its key
+//!   `scroll-long,scroll-short`), only when one of them moved. A key is the area's testID; when no element has it as its key
 //!   (a stage that prefixes the ids of what it shows), the element whose key ends with it is used.
 //! - `{"k":"keys", "t", "found": {key: element key or null}}`: which recorded areas are on
 //!   screen, whenever that changes, so a recording without offsets says why.
-//! - `{"k":"mode", "t", "mode", "platform"}`: whose scrolling the window uses (`mode`: own,
-//!   system-glide or platform; `platform`: the last): at the first drawn frame, then at each switch.
 //! - `{"k":"vis", "t", "shown"}`, `{"k":"focus", "t", "focused"}`: the window went off screen or
 //!   came back (nothing is drawn, so nothing is recorded, while it is off screen: minimised,
 //!   hidden, or covered whole by other windows), and it took or lost the keyboard.
@@ -32,7 +31,6 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use kit_core::protocol::ScrollingMode;
 use rune::{GesturePhase, Runtime, WheelDelta, WindowEvent};
 
 use crate::view::Host;
@@ -77,7 +75,7 @@ fn rec() -> Option<&'static Rec> {
             })
             .ok()?;
         let keys = std::env::var("KIT_SCROLL_RECORD_KEYS")
-            .unwrap_or_else(|_| "scroll-own,scroll-system-glide,scroll-platform,scroll-mac-list".into())
+            .unwrap_or_else(|_| "scroll-long,scroll-short".into())
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
@@ -96,7 +94,7 @@ fn t(r: &Rec) -> f64 {
 }
 
 /// One scroll event as the window took it; `os_momentum`: it belongs to the system's momentum.
-pub(crate) fn event(ev: &WindowEvent, os_momentum: bool, mode: ScrollingMode) {
+pub(crate) fn event(ev: &WindowEvent, os_momentum: bool) {
     let Some(r) = rec() else { return };
     if let WindowEvent::Focused(f) = ev {
         let _ = r.out.send(serde_json::json!({ "k": "focus", "t": t(r), "focused": f }).to_string());
@@ -118,7 +116,7 @@ pub(crate) fn event(ev: &WindowEvent, os_momentum: bool, mode: ScrollingMode) {
     let now = t(r);
     let mut line = serde_json::json!({
         "k": "ev", "t": now, "dx": dx, "dy": dy, "unit": unit, "phase": phase,
-        "os_momentum": os_momentum, "mode": mode.name(),
+        "os_momentum": os_momentum,
     });
     #[cfg(target_os = "macos")]
     if let Some(ns) = crate::platform::macos::current_scroll() {
@@ -135,11 +133,6 @@ pub(crate) fn event(ev: &WindowEvent, os_momentum: bool, mode: ScrollingMode) {
 pub(crate) fn visibility(_: &mut Host, shown: bool, _: &mut rune::Tx) {
     let Some(r) = rec() else { return };
     let _ = r.out.send(serde_json::json!({ "k": "vis", "t": t(r), "shown": shown }).to_string());
-}
-
-pub(crate) fn mode(mode: ScrollingMode) {
-    let Some(r) = rec() else { return };
-    let _ = r.out.send(serde_json::json!({ "k": "mode", "t": t(r), "mode": mode.name(), "platform": mode == ScrollingMode::Platform }).to_string());
 }
 
 /// Every frame the window ended, drawn or not, for frames presented against frames due: `seq`,
@@ -184,19 +177,14 @@ pub(crate) fn frame(rt: &Runtime<Host>) {
         .iter()
         .flat_map(|k| k.as_deref().and_then(|k| rt.scroll_offset_f64(k)).map_or([f64::NAN, f64::NAN], |o| [o.0, o.1]))
         .collect();
-    let first = FOUND.with_borrow_mut(|last| {
-        let first = last.is_none();
+    FOUND.with_borrow_mut(|last| {
         if last.as_ref() != Some(&found) {
             let map: serde_json::Map<String, serde_json::Value> =
                 r.keys.iter().zip(&found).map(|(k, f)| (k.clone(), serde_json::json!(f))).collect();
             let _ = r.out.send(serde_json::json!({ "k": "keys", "t": t(r), "found": map }).to_string());
             *last = Some(found);
         }
-        first
     });
-    if first {
-        mode(crate::platform::scrolling());
-    }
     let moved = LAST.with_borrow_mut(|last| {
         let moved = last.len() != now.len() || last.iter().zip(&now).any(|(a, b)| !(a == b || (a.is_nan() && b.is_nan())));
         last.clone_from(&now);

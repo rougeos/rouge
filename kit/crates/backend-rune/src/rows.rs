@@ -495,6 +495,10 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
                 "opacity": e.opacity * e.layer_opacity, "scale": e.scale, "exiting": e.exiting,
                 // How far its scroll views carry it: `rect` plus this is its place in the content.
                 "scrolled": e.scrolled,
+                // The part of `rect` its ancestors' clips leave visible (a multi-line field's
+                // box), and on the focused field its caret's line, both in window points.
+                "visible": e.visible,
+                "caret": e.caret,
                 "label": e.accessible_name.clone().or(e.label.clone()).or(e.text.clone()),
             }),
         );

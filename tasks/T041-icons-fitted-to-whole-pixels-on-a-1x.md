@@ -5,13 +5,26 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:20Z
+updated: 2026-12-17T23:47Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T034
 ---
 
 ## Goal
 
 The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a display at scale 1 an icon's stems and edges land on whole pixels; displays at scale 2 and above are not changed. First step: measure today's icons at 1x at the sizes the components use, set out the ways to fit them (fitted drawings for the small sizes; fitting when the icon is drawn; others) with what each costs, and show them side by side in a canvas compare entry. Nothing becomes the default before the coordinator has looked and the owner has seen the entry (D68, refinement).
+
+## Choice
+
+The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured). Do we fit our icons to whole pixels at scale 1, and how?
+
+1. Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones
+2. Today's drawing: soft at 1x, as macOS draws its own symbols
+3. Whole-pixel stroke width only: a little crisper, edges still between pixels
+4. Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly
+
+Lean: 1
 
 ## Done when
 
@@ -35,3 +48,4 @@ The owner chose (T034, 2026-12-16): "Fit them: crisper than the reference". On a
 - 2026-12-17T21:56Z checked: A note with the measurement of today's icons at 1x and the options, with their costs.
 - 2026-12-17T21:56Z checked: A canvas compare entry: today's drawing beside each fitted candidate, at 1x, at the sizes in use.
 - 2026-12-17T22:20Z coordinator: the agent's branch (the note, a fourth candidate "mixed", the three compare entries; TSX and docs only) pushed as kit/t041 for a run; once read it lands and the choice between the four candidates goes to the owner's inbox.
+- 2026-12-17T23:47Z asked: The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured). Do we fit our icons to whole pixels at scale 1, and how? (1: Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones; 2: Today's drawing: soft at 1x, as macOS draws its own symbols; 3: Whole-pixel stroke width only: a little crisper, edges still between pixels; 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)

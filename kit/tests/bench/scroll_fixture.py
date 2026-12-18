@@ -3,13 +3,7 @@
 into a replay fixture for the scroll-replay check: the scroll events AppKit received (its own
 timestamps, deltas and phases) and the offsets it drew, from the gesture's first event.
 
-    scroll_fixture.py GESTURE.appkit.jsonl OUT.json "where it was recorded" [--mode M --start N --name NAME]
-
---mode system-glide makes a fixture for the platform's glide with our edges (the system's momentum
-events followed). AppKit in the VM glides farther than the scripted momentum it is sent, so for
-that mode --start places the end where the events reach it at the speed AppKit reached it with,
-and the check compares the frames from each side's own crossing of the end (run.py,
-t_scroll_replay).
+    scroll_fixture.py GESTURE.appkit.jsonl OUT.json "where it was recorded" [--name NAME]
 """
 import json, sys
 
@@ -29,9 +23,5 @@ events = [dict(t=round(e["hw"] - t0, 4), dx=e["dx"], dy=e["dy"], phase=PHASE.get
                **({} if e.get("precise", True) else {"line": True})) for e in ev]
 name = opt("--name") or src.split("/")[-1].split(".")[0]
 fx = dict(name=name, recorded=where, start=start, events=events, appkit=frames)
-if opt("--mode"):
-    fx["mode"] = opt("--mode")
-if opt("--start"):
-    fx["appkit_start"], fx["start"] = start, float(opt("--start"))
 json.dump(fx, open(out, "w"), separators=(",", ":"))
 print(name, len(events), "events", len(frames), "frames")

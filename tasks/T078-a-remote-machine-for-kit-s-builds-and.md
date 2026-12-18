@@ -1,11 +1,11 @@
 ---
 id: T078
 title: A remote machine for kit's builds and checks
-status: in-progress
+status: done
 owner: infrastructure agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T22:28Z
+updated: 2026-12-17T23:47Z
 ---
 
 ## Goal
@@ -16,9 +16,9 @@ The owner has provided a second machine, reached with their remote tool, for rem
 
 - [x] A Linux environment on the remote machine that matches the workflow's container, with the toolchain inside it and nothing installed on the machine itself.
 - [x] One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
-- [ ] Measured: a cold and a warm build and one suite, against the laptop's build machine.
+- [x] Measured: a cold and a warm build and one suite, against the laptop's build machine.
 - [x] Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -36,3 +36,13 @@ The owner has provided a second machine, reached with their remote tool, for rem
 - 2026-12-17T22:28Z checked: One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
 - 2026-12-17T22:28Z checked: Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
 - 2026-12-17T22:28Z Laptop's build machine: its sway session does not start now (tests/lib/session.sh: sway segfault, then session.seat FAIL; retried once at 22:30Z, same), so the behaviour suite has no laptop number; the warm build there (native module and vinput, through the lock with its compile cache) took 219 s against 55 s remote. 'Measured' left unticked for the coordinator to judge. Done on my side; report sent.
+- 2026-12-17T23:47Z checked: A Linux environment on the remote machine that matches the workflow's container, with the toolchain inside it and nothing installed on the machine itself.
+- 2026-12-17T23:47Z checked: One command runs a given branch's build or checks there and returns the output and exit status; a run survives the laptop sleeping and its result can be read afterwards.
+- 2026-12-17T23:47Z checked: Measured: a cold and a warm build and one suite, against the laptop's build machine.
+- 2026-12-17T23:47Z checked: Written down for agents (how to use it, its limits) with no machine names or paths in tracked files.
+- 2026-12-17T23:47Z checked: Checked by the coordinator and on main.
+- 2026-12-17T23:47Z done
+
+## Result
+
+On main since 2026-12-17 (e7832dc), landed on run 50180392011, read by the coordinator: all ten jobs green on arm64 and x86_64, 189 conformance and 570 behaviour checks pass on each, one known difference (T098). On the Mac the native module rebuilt at the new pin in 136 s and the canvas reopened from main with 125 entries from 27 files and no errors. The remote build tool is kit/tests/tools/remote (kit/docs/remote.md): a branch's build or suite runs in the workflow's container on the remote machine and its result is read back; measured there, the native module builds cold in 2m23s (the laptop's build machine 5m14s, a hosted runner 6m16s) and warm in 31 s, the behaviour suite takes 13m49s; tried by the coordinator from a clean checkout (the unit suite of a branch, 12 s end to end).

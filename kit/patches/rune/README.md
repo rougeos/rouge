@@ -63,7 +63,8 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   defaults are iOS-like (a loose stretch and a long glide). The values we use and how they were
   fitted are in `kit/docs/backend.md`, "Scrolling physics".
 - **Who uses it**: `kit-backend-rune` (`src/platform.rs`), from the core's
-  `ScrollPhysics::Classic` (the default; `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
+  `ScrollPhysics::MacList` (the default, the preset `APPKIT_NATIVE` below;
+  `KIT_SCROLL_PHYSICS=renderer` restores Rune's).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scrolling: release velocity from the events' own times
@@ -97,9 +98,11 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   The glide after a flick is the system's own curve, which we can follow exactly; the edges are
   where the platform mode stops dead and ours is fitted to AppKit. This mode joins the two.
 - **Tests**: unit tests come with the patch. They were never run: compiling Rune's test binary
-  runs out of memory on our build machines. The behaviour is checked by the framework's replay
-  fixtures (`glide-into-top`, `glide-to-top` in `kit/tests/data/scroll`).
-- **Who uses it**: `kit-backend-rune` (`src/platform.rs`), for the scrolling mode `system-glide`.
+  runs out of memory on our build machines. The framework's replay fixtures that checked it were
+  retired with the mode.
+- **Who uses it**: nothing since 2026-12-17: the scrolling mode `system-glide` was retired when the
+  owner chose a native list's physics for our own scrolling (T020, T080). A candidate to drop at
+  the next rebase.
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scroll bar: opt-in settings for an overlay bar drawn as the macOS overlay scroller
@@ -248,7 +251,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 - **What:** two commits. The first (`c10f12dca`) changes no behavior: the glide after a fling, written out as an exponential at seven places, goes through four helpers (`glide_step`, `glide_distance`, `glide_time_to`, `glide_speed_after`) and a `ScrollPhysics::glide` field whose only variant is the exponential. The second (`6e3aa6d15`) adds what a native macOS list needs, all opt-in: a cubic glide (`Glide::Cubic`), the speed at lift taken from an average of the finger's movements (`Release::Average`, trackpad only), a settable top speed (`max_glide_speed`, 8000 as before by default), a stretch past an end that tends to the viewport's own length (`RubberLength::Viewport`), and the preset `ScrollPhysics::APPKIT_NATIVE`.
 - **Why:** our glide was fitted to synthetic momentum; a native list was then measured and read (kit/docs/macos-scrolling-values.md, kit/docs/scrolling.md "As a native Mac list"). The existing presets do not change: 96 replay traces are byte-identical before and after both commits.
-- **Used by:** the backend's mapping of the core's `MacList` physics, list D of the canvas's "Scrolling: compare".
+- **Used by:** the backend's mapping of the core's `MacList` physics, the framework's scrolling on every platform since 2026-12-17 (T080; the owner's choice, T020).
 - **Not run:** the renderer's own tests (type-checked only).
 - **In the pin since** 2026-12-16 (`6e3aa6d15`).
 
@@ -256,7 +259,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 - **What:** one commit (`6b3104277`). `ScrollPhysics::release_gain`: a trackpad glide starts at the measured release speed times this, up to `max_glide_speed`. It is 1.0 in every preset, so nothing changes unless a physics sets it.
 - **Why:** macOS starts its own glide at about 1.75 times what its finger events show (measured on 842 flicks of a real trackpad, kit/docs/scrolling.md "The glide after a flick"); without a gain our glide started at a third to a half of that speed.
-- **Used by:** the backend's classic scrolling (`classic_scrolling` in `platform.rs`).
+- **Used by:** nothing since 2026-12-17: the classic scrolling that set it was removed when a native list's physics became the default (T080). A candidate to drop at the next rebase.
 - **Not run:** the renderer's own tests (type-checked only, through the framework's build).
 - **In the pin since** 2026-12-17 (`6b3104277`).
 
@@ -326,3 +329,99 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   with it; the held press is cancelled either way.
 - **Upstream**: a candidate to offer upstream.
 - **In the pin since** 2026-12-17: on the fork it is `e9b387047` (applied from the patch file, so its hash differs from the one above), the pinned commit.
+
+### Text caret: hung from the drawn baseline
+
+- **What**: `CaretStyle::baseline(above, below)`, an opt-in span for the caret given in points
+  above and below the baseline of its line, in place of a share of the line box centred on it.
+  The baseline is rounded to the device pixel the way the glyphs' baseline is
+  (`(origin + baseline × scale).round()`, as in `glyph_emit`), then each end of the caret is
+  rounded to a whole device pixel from it. `TextFlow::line_baseline` (and the same on the custom
+  measured layout) gives the baseline of the line holding a caret position; on a blank line (an
+  empty field, an empty line of a text area) it is the base font's baseline (`blank_box`, as
+  `first_baseline` takes it), so the caret there stands where it does beside text. Both callers
+  of `caret_pixel_rect` pass it: a field's caret and its secondary carets. About seventy lines
+  in `el/selection_style.rs`, `runtime/paint/helpers.rs`, `runtime/paint/content/text/field.rs`
+  and, in `rune-text`, `layout/cursor.rs`, `measurer/layout.rs` and `paragraphs/flow.rs`.
+- **Why**: the owner asked for the caret to match macOS's height (T048). AppKit draws it from
+  round(ascender) above the baseline to round(descender) below, whole points at every scale
+  (kit/docs/caret.md, "Height"). Centred on the line box, ours had the right height but sat 0.1
+  to 0.6 pt low, by a different amount at scale 1 and scale 2: the glyphs' baseline is snapped
+  to the pixel and the centred caret was not.
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text input, when the theme's
+  `--caret-extent` is `font` (the default): the core's rule (`CaretExtent::around_baseline`) on
+  the ascender and descender of the font the field's text is drawn in.
+- **Defaults**: `baseline: None`, the centred caret, unchanged. A field the app lays out
+  (`El::text_geometry`) and positioned text keep the centred caret; kit uses neither.
+- **Tests**: none in the renderer (type-checked by building; its test binary is not built on our
+  machines; its test literals use `..CaretStyle::DEFAULT`, so the new field breaks none).
+  Checked on drawn pixels in the framework: `packages/components/test/caret_height.py` (the
+  `caret` group of the behaviour suite) at scale 1 and 2, light and dark: 12.0/3.0, 13.0/3.0 and
+  14.0/3.0 pt above and below the baseline at 12, 13 and 14 pt, in a text area on its first and
+  second line, within 0.02 pt; an empty field and a caret on a blank line on the same rows as
+  beside text.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin since** 2026-12-17: on the fork it is `fe37b7e24` (tag `pin-2026-12-17e`), the pinned commit.
+
+### Accessibility: the library's filter finds hidden ancestors in one walk
+
+- **What**: two commits. The first vendors AccessKit's consumer crate, `accesskit_consumer`
+  0.39.3 (the version the lock file pinned; its checksum matches), exactly as published, under
+  `vendor/accesskit_consumer`, and patches it in by name from the root manifest
+  (`[patch.crates-io]`), as wgpu and winit are, so all four AccessKit adapters use it; the lock
+  file loses only that crate's registry source. The second
+  changes `common_filter` in `src/filters.rs`: it walks to the root once, keeps the depth of the
+  farthest node with the hidden flag, and reads each ancestor's inherited hidden state from that
+  (a node at depth d on the path is hidden exactly when d is at most that depth), in its
+  recursion and in the search for the filtered parent at each level. The focus exception, the
+  graft and role exclusions and the clip check are unchanged. About sixty lines, plus the test,
+  `vendor/accesskit_consumer.patch`, `scripts/vendor-accesskit-consumer.sh`, a line in the
+  renderer's `AGENTS.md` and a changelog entry.
+- **Why**: with an assistive client reading a window, a first visit to a heavy screen spent
+  about 12 ms on the drawing thread in the accessibility update, 70% of it in this filter
+  (T075's profile). `common_filter` asked `is_hidden` (a walk to the root) for the node, then
+  recursed into its parent, which walked to the root again, and the filtered-parent search at
+  each level walked again for each ancestor it visited: quadratic in depth, and the adapters call
+  the filter several times for each node they add. Our trees are 13 to 17 deep (every keyed box
+  is a group). The owner chose this fix (T088, option 1): same thread, same tree.
+- **Why not the shorter change**: testing only the node's own hidden flag and leaving ancestors
+  to the recursion is not the same filter. A text run or generic container under a hidden
+  ancestor would be excluded alone instead of with its subtree, and a focused ancestor stops the
+  recursion where `is_hidden` does not stop; the test fails on it. A cache per node would still
+  leave the filter's own walk up its ancestors, so it could at best halve what remains, at the
+  cost of state kept in the tree.
+- **Tests**: `filters::same_as_reference` in the vendored crate keeps the published filter as the
+  reference and compares the two on every node of 1,500 generated trees (about 160,000 nodes):
+  chains, wide trees and random deep trees; hidden nowhere, at the root, in the middle, at a leaf
+  or anywhere; focus with and without an active descendant; clipping parents with bounds and
+  transforms; graft nodes and a grafted subtree. The crate's 218 tests pass (Linux arm64); an
+  off-by-one in the new code fails the test. The renderer's own tests are not run (type-checked
+  by building kit). In the framework: the a11y checks pass with an assistive client reading, and
+  the tree it reads (dumped over the session's AT-SPI bus on Bar, BarInsets, Compare and
+  BounceLists) is byte-identical before and after.
+- **Measured**: the filter alone, on a tree shaped like the heavy screens (660 nodes, 10 to 15
+  deep, three calls a node, release build): 2.5 ms published, 0.8 ms patched. What is left is the
+  filter's own walk up the ancestors, linear in depth, so about two thirds of the filter's share
+  of the update goes, not all of it. First visits with an assistive client reading, press to
+  frame, on hosted runners, one run each side (before: run 50171532904, the pin at fe37b7e24;
+  after: run 50174996905), read as what accessibility adds to the same run's first visit with it
+  off. arm64: Bar 8.6 to 4.9 ms, BarInsets 12.2 to 9.0, Compare 10.6 to 4.3, BounceLists 6.7 to
+  3.5. x86_64: Bar 10.5 to 3.9, BarInsets 15.1 to 7.1, Compare 8.7 to 1.8, BounceLists 6.6 to
+  2.9. So about 3 to 8 ms less a first visit on these screens, about half of what accessibility
+  cost them; single runs, so each number carries a few ms of noise. On the build machine (arm64, dev canvas, medians of
+  four interleaved rounds) the medians moved by 0 to 7 ms with a spread of 2x within each side,
+  which does not settle it.
+- **Other walks of the same shape, not changed**: `transform()` (and so `bounding_box()`) walks
+  to the root, and the clip check asks it at each level whose filtered parent clips; the
+  sibling searches in the clip check and the AT-SPI adapter's `index_in_parent` and `cache_node`
+  run the filter on each preceding sibling (quadratic in the number of siblings, when a list's
+  rows are added); the inherited text attributes (`text.rs`) walk to the root per query. None
+  showed in the profile.
+- **Not measured**: macOS. The macOS adapter uses the same `common_filter`, so it should gain
+  the same way; it was not measured (not on the owner's Mac; the macOS test VM was not used).
+- **Licence**: MIT OR Apache-2.0 (the crate's manifest and source headers). The published crate
+  ships no licence files, as the fork's other vendored accessibility crates do not; the next
+  rebase can add the texts for all of them at once.
+- **Upstream**: a fix with no change of behaviour; a candidate to offer upstream (to AccessKit).
+- **In the pin since** 2026-12-17: on the fork it is `bb1be3717` (tag `pin-2026-12-17f`), two
+  commits on `fe37b7e24`, the pinned commit.

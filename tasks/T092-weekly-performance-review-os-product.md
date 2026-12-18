@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-17T22:19Z
+updated: 2026-12-17T22:41Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The first weekly review of the product's own performance on the OS side (AGENTS.
 - 2026-12-17T22:19Z checked: The cuts worth doing are tasks on the board
 - 2026-12-17T22:19Z unchecked: Each of the listed things measured, with the method written down so that next week's numbers compare
 - 2026-12-17T22:19Z Item 1 left open: idle memory per unit, the machine's own restart time after an update, and the loaded modules need the lab desktop; the coordinator measures them with the next lab run. Cuts turned into tasks: T095 (smaller image: firmware without a driver, locale files stored once) and T096 (faster start-up)
+- 2026-12-17T22:41Z Measured on the lab desktop by the coordinator (graphics lab image, open-source driver, no desktop running, 60 minutes after start): start-up 15.3 s, of which the firmware 9.5 s, the loader 0.6 s, the kernel 0.9 s, the initramfs 1.5 s and userspace 2.8 s, so 5.8 s are ours. Memory: 911 MiB used of 31.8 GiB, of which 44 MiB is programs' own memory, 72 MiB shared memory (the in-memory /etc, /var and /run) and 128 MiB kernel slab; by group, the system services hold 456 MiB with their file cache counted (udev 156, the rest under 12 each: udisks2 11, the journal 9, sshd 7, wpa_supplicant, upower, polkit, bluetooth 5 each, cups 2, the account service 2). 101 modules loaded, 15 MiB (nouveau 3, btrfs 2.3, kvm 1.4). 374 processes including kernel threads, 45 running units. Read: with no desktop the OS idles under 1 GiB, and no single service stands out; the services that a desktop without a printer, Bluetooth device or Wi-Fi does not use (cups, bluetooth, wpa_supplicant, udisks2) cost about 23 MiB together, so starting them on demand is tidiness and not a memory win. Still to measure: the machine's own time from an update's restart to being back, taken at the next update
