@@ -1,11 +1,11 @@
 ---
 id: T128
 title: Messages and Tasks: content to the top under a translucent header, the scroll bar's top, the Tasks app in the new style
-status: queued
+status: in-progress
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:02Z
+updated: 2026-12-18T02:04Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The owner, 2026-12-18: "In the messages app, the scroll bar at the top is not al
 
 - [ ] Each point made, with a check or a picture that holds it
 - [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T02:04Z started

@@ -1,11 +1,11 @@
 ---
 id: T125
 title: Menus, selects, context menus and tooltips: the small item size everywhere, and menu-bar switching
-status: queued
+status: in-progress
 owner: menus agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:02Z
+updated: 2026-12-18T02:03Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The owner, 2026-12-18: "On desktop with the top bar, we still have drop downs th
 
 - [ ] Each point made, with a check or a picture that holds it
 - [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T02:03Z started

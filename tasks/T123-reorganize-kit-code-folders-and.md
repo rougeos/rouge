@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:01Z
+updated: 2026-12-18T02:05Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T02:01Z Phase 1 document pushed: kit/docs/layout-review.md on branch kit/t123 (commit f8d45a7, docs only, [skip ci]). Map, 13 ranked findings, 17 interface proposals, 10 stages (in-flight branches t080b, t119, t101 last), what to leave alone, a standing rule for kit/README, 8 questions. Waiting for the coordinator's reading before stage 1.
 - 2026-12-18T02:01Z checked: A map of kit and a ranked list of what is out of place, with a staged plan, read by the coordinator
 - 2026-12-18T02:01Z Correction: item 1 of Done when was ticked too early by me (it requires the coordinator's reading, which has not happened yet). tools/task has no uncheck; coordinator, please treat it as open until you have read the document.
+- 2026-12-18T02:05Z Coordinator: the review's summary and stages 1 to 4 read (kit/docs/layout-review.md on kit/t123). Stages 1 (checks that never ran added to the workflow; docs-only pushes start no run) and 2 (README, docs index, stale READMEs) approved, and two parts of stage 3; the rest waits for the interface-review branches (T125 to T128) to land and for the coordinator to read sections 2 and 3 in full. The first 'Done when' item was ticked early by the agent: the plan is only partly read.

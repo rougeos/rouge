@@ -1,11 +1,11 @@
 ---
 id: T126
 title: Window layout: toolbar spacing, tables to the top, header corners, grouped buttons with separators
-status: queued
+status: in-progress
 owner: layout agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:02Z
+updated: 2026-12-18T02:03Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The owner, 2026-12-18: "For the button groups, I'd like to see a design where mu
 
 - [ ] Each point made, with a check or a picture that holds it
 - [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T02:03Z started

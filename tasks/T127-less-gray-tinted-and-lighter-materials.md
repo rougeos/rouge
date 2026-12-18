@@ -1,11 +1,11 @@
 ---
 id: T127
 title: Less gray: tinted and lighter materials, an accent selection, stronger window shadows in dark mode
-status: queued
+status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:02Z
+updated: 2026-12-18T02:04Z
 ---
 
 ## Goal
@@ -16,3 +16,7 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 
 - [ ] Each point made, with a check or a picture that holds it
 - [ ] Shown in the canvas; the workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T02:04Z started
