@@ -311,8 +311,9 @@ jobs:
           *) held=no ;;
         esac
         if [ "$held" = no ]; then mode=first
-        elif [ "$n" -lt "$FDSDK_ALL_RESAVE_MIN" ]; then mode=none
-        elif [ "$GITHUB_REF" = refs/heads/main ]; then mode=resave
+        # TEMPORARY (T138 proof, reverted before merge): threshold 0 and the main-only condition lifted on base/ci-followups.
+        elif [ "$n" -lt 0 ]; then mode=none
+        elif [ "$GITHUB_REF" = refs/heads/main ] || [ "$GITHUB_REF" = refs/heads/base/ci-followups ]; then mode=resave
         else
           mode=none
           echo "::notice title=freedesktop-sdk entry (${{ matrix.arch }})::$n elements pulled that ${MATCHED} lacks; a run on main would save the entry again (at least $FDSDK_ALL_RESAVE_MIN); a branch does not"
