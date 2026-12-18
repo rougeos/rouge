@@ -2,9 +2,14 @@
 // menu with a submenu, a context menu with shortcuts and a submenu, selects of two sizes and at
 // the window's top and bottom edges, and a tooltip with a shortcut. Each with a readout of what it
 // did, driven with real pointer and keyboard input and read through the inspect interface.
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { Button, ContextMenu, Menu, MenuBar, Select, Tooltip, pressable, useForced, type MenuEntry, type MenuTriggerProps } from "../../src/index.ts";
+
+//
+// Constants.
+//
 
 const FILE: MenuEntry[] = [
   { value: "new", label: "New Window", shortcut: "Mod+N" },
@@ -52,19 +57,113 @@ const TRI: MenuEntry[] = [
 ];
 const MANY = Array.from({ length: 9 }, (_, i) => ({ value: `v${i}`, label: `Option ${i + 1}` }));
 
-function Out({ id, v }: { id: string; v: unknown }) {
-  return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly v: unknown;
 }
 
-function Title({ label, t }: { label: string; t: MenuTriggerProps }) {
+interface TitleProps {
+  readonly label: string;
+  readonly t: MenuTriggerProps;
+}
+
+//
+// Style.
+//
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const TitleBox = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-6
+  px-2
+  rounded-md
+  active:bg-fill-2
+  open:bg-fill-2
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  w-full
+  h-full
+  bg-surface-1
+`;
+
+const BarRow = tiwi.view`
+  flex
+  flex-row
+  items-center
+  h-7
+  px-2
+  gap-0.5
+  bg-surface-2
+`;
+
+const Spacer = tiwi.view`
+  grow
+`;
+
+const Body = tiwi.view`
+  flex
+  flex-col
+  gap-4
+  p-6
+  grow
+`;
+
+const Controls = tiwi.view`
+  flex
+  flex-row
+  gap-3
+  items-center
+`;
+
+const Edges = tiwi.view`
+  flex
+  flex-row
+  justify-between
+`;
+
+const ContextTarget = tiwi.view`
+  w-48
+  h-16
+  bg-fill-2
+  rounded-lg
+`;
+
+const Readouts = tiwi.view`
+  flex
+  flex-col
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, v } = props;
+  return <Readout testID={id} role="status" aria-label={`${id}=${String(v)}`}>{`${id}=${String(v)}`}</Readout>;
+};
+
+const Title: FC<TitleProps> = props => {
+  const { label, t } = props;
   return (
-    <view className="flex flex-row items-center h-6 px-2 rounded-md active:bg-fill-2 open:bg-fill-2" {...pressable({ ...t, label }, useForced(undefined))}>
+    <TitleBox {...pressable({ ...t, label }, useForced(undefined))}>
       <text>{label}</text>
-    </view>
+    </TitleBox>
   );
-}
+};
 
-function App() {
+const App: FC = () => {
   const [bar, setBar] = useState("");
   const [menu, setMenu] = useState("");
   const [ctx, setCtx] = useState("");
@@ -74,27 +173,27 @@ function App() {
   const [bottom, setBottom] = useState("v0");
   const [tri, setTri] = useState("");
   return (
-    <view className="flex flex-col w-full h-full bg-surface-1">
-      <view className="flex flex-row items-center h-7 px-2 gap-0.5 bg-surface-2" testID="bar" role="group" aria-label="Menu Bar">
+    <Page>
+      <BarRow testID="bar" role="group" aria-label="Menu Bar">
         <MenuBar menus={BAR} onAction={setBar} testID="bar" title={(m, t) => <Title label={m.title} t={t} />} />
-        <view className="grow" />
+        <Spacer />
         <Select testID="top" label="Top" options={MANY} value={top} onChange={setTop} width={120} />
-      </view>
-      <view className="flex flex-col gap-4 p-6 grow">
-        <view className="flex flex-row gap-3 items-center">
+      </BarRow>
+      <Body>
+        <Controls>
           <Menu testID="menu" label="Actions" entries={EDIT} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
           <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
           <Select testID="sm" label="Size, small" options={SIZES} value={sm} onChange={setSm} size="small" width={110} />
           <Tooltip label="New Folder" shortcut="Mod+Shift+N" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
-        </view>
-        <view className="flex flex-row justify-between">
+        </Controls>
+        <Edges>
           <Menu testID="tri" label="Arrange" entries={TRI} onAction={setTri} trigger={(t) => <Button {...t}>Arrange</Button>} />
           <Menu testID="trie" label="Arrange, end" entries={TRI} onAction={setTri} align="end" trigger={(t) => <Button {...t}>Arrange at the End</Button>} />
-        </view>
+        </Edges>
         <ContextMenu testID="ctx" label="Edit" entries={CTX} onAction={setCtx}>
-          <view className="w-48 h-16 bg-fill-2 rounded-lg" />
+          <ContextTarget />
         </ContextMenu>
-        <view className="flex flex-col">
+        <Readouts>
           <Out id="out-bar" v={bar} />
           <Out id="out-menu" v={menu} />
           <Out id="out-ctx" v={ctx} />
@@ -103,12 +202,12 @@ function App() {
           <Out id="out-top" v={top} />
           <Out id="out-bottom" v={bottom} />
           <Out id="out-tri" v={tri} />
-        </view>
-        <view className="grow" />
+        </Readouts>
+        <Spacer />
         <Select testID="bottom" label="Bottom" options={MANY} value={bottom} onChange={setBottom} width={120} />
-      </view>
-    </view>
+      </Body>
+    </Page>
   );
-}
+};
 
 render(<App />);

@@ -2,34 +2,95 @@
 // (PERF_KIND=controls) or the same count of plain boxes styled alike (PERF_KIND=boxes), mounted at
 // once. Prints one JSON line: the time from the state change to the presented frame, the commit
 // count and the JavaScript heap and resident memory after mounting.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FC } from "react";
 import { readFileSync } from "node:fs";
 import { render, notifyOnNextCommit, heapBytes, log, stats, native } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { Button, Switch } from "../../src/index.ts";
+
+//
+// Constants.
+//
 
 const N = 500;
 const kind = process.env.PERF_KIND ?? "controls";
 const rssKb = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync("/proc/self/status", "utf8"))?.[1] ?? 0);
 
-function Many() {
+//
+// Style.
+//
+
+const Grid = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-1
+`;
+
+const BoxButton = tiwi.view`
+  h-6
+  px-1.5
+  rounded-lg
+  corner-continuous
+  bg-fill-2
+  flex
+  items-center
+`;
+
+const BoxLabel = tiwi.text`
+  text-sm
+  truncate
+`;
+
+const BoxTrack = tiwi.view`
+  w-[38px]
+  h-5
+  rounded-full
+  corner-continuous
+  bg-fill-4
+`;
+
+const BoxKnob = tiwi.view`
+  absolute
+  top-0.5
+  left-0.5
+  w-[22px]
+  h-4
+  rounded-full
+  bg-white
+  shadow-sm
+`;
+
+const Page = tiwi.view`
+  w-full
+  h-full
+  bg-surface-1
+  p-2
+`;
+
+//
+// Component.
+//
+
+const Many: FC = () => {
   const ids = Array.from({ length: N }, (_, i) => i);
   if (kind === "boxes") {
     return (
-      <view className="flex flex-row flex-wrap gap-1">
-        {ids.map((i) => <view key={`b${i}`} className="h-6 px-1.5 rounded-lg corner-continuous bg-fill-2 flex items-center" focusable onPress={() => {}}><text className="text-sm truncate">{`Item ${i}`}</text></view>)}
-        {ids.map((i) => <view key={`s${i}`} className="w-[38px] h-5 rounded-full corner-continuous bg-fill-4" focusable onPress={() => {}}><view className="absolute top-0.5 left-0.5 w-[22px] h-4 rounded-full bg-white shadow-sm" /></view>)}
-      </view>
+      <Grid>
+        {ids.map((i) => <BoxButton key={`b${i}`} focusable onPress={() => {}}><BoxLabel>{`Item ${i}`}</BoxLabel></BoxButton>)}
+        {ids.map((i) => <BoxTrack key={`s${i}`} focusable onPress={() => {}}><BoxKnob /></BoxTrack>)}
+      </Grid>
     );
   }
   return (
-    <view className="flex flex-row flex-wrap gap-1">
+    <Grid>
       {ids.map((i) => <Button key={`b${i}`} size="small">{`Item ${i}`}</Button>)}
       {ids.map((i) => <Switch key={`s${i}`} label={`Setting ${i}`} isInitiallyChecked={i % 2 === 0} />)}
-    </view>
+    </Grid>
   );
-}
+};
 
-function App() {
+const App: FC = () => {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -57,7 +118,7 @@ function App() {
     }, 1500);
     return () => clearTimeout(t);
   }, []);
-  return <view className="w-full h-full bg-surface-1 p-2">{on ? <Many /> : null}</view>;
-}
+  return <Page>{on ? <Many /> : null}</Page>;
+};
 
 render(<App />);

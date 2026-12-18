@@ -1,10 +1,15 @@
 // The controls under test (test/behaviour.py): each control with a readout of what it did, so the
 // test drives them with real pointer and keyboard input and reads the result through the inspect
 // interface.
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { Button, IconButton, Switch, Checkbox, RadioGroup, SegmentedControl, TextInput, TextArea, Slider, WindowFrame, Menu, ContextMenu, Select, Tooltip, Dialog, type MenuEntry } from "../../src/index.ts";
+
+//
+// Constants.
+//
 
 const MENU: MenuEntry[] = [
   { value: "new", label: "New Folder" },
@@ -26,11 +31,113 @@ const ARRANGE: MenuEntry[] = [
 ];
 const SIZES = [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }];
 
-function Out({ id, v }: { id: string; v: unknown }) {
-  return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly v: unknown;
 }
 
-function App() {
+//
+// Style.
+//
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-3
+  p-6
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const Buttons = tiwi.view`
+  flex
+  flex-row
+  gap-2
+  items-center
+`;
+
+const Toggles = tiwi.view`
+  flex
+  flex-row
+  gap-4
+  items-center
+`;
+
+const FieldBox = tiwi.view`
+  w-64
+`;
+
+const Overlays = tiwi.view`
+  flex
+  flex-row
+  gap-3
+  items-center
+`;
+
+const ContextTarget = tiwi.view`
+  w-24
+  h-7
+  bg-fill-2
+  rounded-lg
+`;
+
+const Sliders = tiwi.view`
+  flex
+  flex-row
+  gap-6
+  items-center
+`;
+
+const SliderBox = tiwi.view`
+  w-[218px]
+`;
+
+const SmallSliderBox = tiwi.view`
+  w-24
+`;
+
+const Edges = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-between
+`;
+
+const Column = tiwi.view`
+  flex
+  flex-col
+`;
+
+const StartColumn = tiwi.view`
+  flex
+  flex-col
+  items-start
+`;
+
+const Row = tiwi.view`
+  flex
+  flex-row
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, v } = props;
+  return <Readout testID={id} role="status" aria-label={`${id}=${String(v)}`}>{`${id}=${String(v)}`}</Readout>;
+};
+
+const App: FC = () => {
   const [presses, setPresses] = useState(0);
   const [defaults, setDefaults] = useState(0);
   const [disabled, setDisabled] = useState(0);
@@ -57,51 +164,51 @@ function App() {
   const [tk, setTk] = useState(2);
   const [arr, setArr] = useState("");
   return (
-    <view className="flex flex-col gap-3 p-6 bg-surface-1 w-full h-full">
+    <Page>
       <WindowFrame testID="win" title="Window" width={300} height={52} onClose={() => setCloses((n) => n + 1)} />
-      <view className="flex flex-row gap-2 items-center">
+      <Buttons>
         <Button testID="btn" onPress={() => setPresses((n) => n + 1)}>Press Me</Button>
         <Button testID="btn-default" variant="primary" isDefault onPress={() => setDefaults((n) => n + 1)}>Default</Button>
         <Button testID="btn-disabled" isDisabled onPress={() => setDisabled((n) => n + 1)}>Disabled</Button>
         <IconButton testID="icon-btn" icon={search} label="Search" onPress={() => setIcon((n) => n + 1)} />
         <Button testID="btn-cancel" variant="light" isCancel onPress={() => setCancels((n) => n + 1)}>Cancel</Button>
-      </view>
-      <view className="flex flex-row gap-4 items-center">
+      </Buttons>
+      <Toggles>
         <Switch testID="switch" label="Wi-Fi" isChecked={sw} onChange={setSw} />
         <Switch testID="switch-l">Bluetooth</Switch>
         <Checkbox testID="checkbox" isChecked={cb} onChange={setCb}>Remember Me</Checkbox>
         <Checkbox testID="mixed" isMixed>Some</Checkbox>
-      </view>
+      </Toggles>
       <RadioGroup testID="radios" label="Size" value={radio} onChange={setRadio} options={[{ value: "a", label: "Small" }, { value: "b", label: "Medium" }, { value: "c", label: "Large" }]} />
       <SegmentedControl testID="segments" label="View" value={seg} onChange={setSeg} options={[{ value: "one", label: "One" }, { value: "two", label: "Two" }, { value: "three", label: "Three" }]} />
-      <view className="w-64"><TextInput testID="field" label="Name" placeholder="Name" value={text} onChange={setText} onSubmit={setSubmitted} onCancel={() => setCancelled((n) => n + 1)} /></view>
-      <view className="w-64"><TextInput testID="search" label="Search" isClearable value={search2} onChange={setSearch2} /></view>
-      <view className="w-64"><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></view>
-      <view className="flex flex-row gap-3 items-center">
+      <FieldBox><TextInput testID="field" label="Name" placeholder="Name" value={text} onChange={setText} onSubmit={setSubmitted} onCancel={() => setCancelled((n) => n + 1)} /></FieldBox>
+      <FieldBox><TextInput testID="search" label="Search" isClearable value={search2} onChange={setSearch2} /></FieldBox>
+      <FieldBox><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></FieldBox>
+      <Overlays>
         <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
         <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
         <Select testID="selo" label="Size, small" options={SIZES} value={selo} onChange={setSelo} size="small" width={110} />
         <Tooltip label="Help" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
         <Button testID="dlg-open" onPress={() => setDlg(true)}>Rename…</Button>
         <ContextMenu testID="ctx" label="Edit" entries={[{ value: "cut", label: "Cut" }, { value: "copy", label: "Copy" }]} onAction={setCtx}>
-          <view className="w-24 h-7 bg-fill-2 rounded-lg" />
+          <ContextTarget />
         </ContextMenu>
-      </view>
-      <view className="flex flex-row gap-6 items-center">
-        <view className="w-[218px]"><Slider testID="slider" label="Volume" min={0} max={100} step={1} value={sl} onChange={setSl} onChangeEnd={() => setSlEnd((n) => n + 1)} /></view>
-        <view className="w-[218px]"><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} shouldSnapToTicks value={tk} onChange={setTk} /></view>
-        <view className="w-24"><Slider testID="slider-off" label="Off" isDisabled defaultValue={0.5} /></view>
-      </view>
-      <view className="flex flex-row items-center justify-between">
+      </Overlays>
+      <Sliders>
+        <SliderBox><Slider testID="slider" label="Volume" min={0} max={100} step={1} value={sl} onChange={setSl} onChangeEnd={() => setSlEnd((n) => n + 1)} /></SliderBox>
+        <SliderBox><Slider testID="ticks" label="Level" min={0} max={4} ticks={5} shouldSnapToTicks value={tk} onChange={setTk} /></SliderBox>
+        <SmallSliderBox><Slider testID="slider-off" label="Off" isDisabled defaultValue={0.5} /></SmallSliderBox>
+      </Sliders>
+      <Edges>
         <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
         <Menu testID="arr-edge" label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={(t) => <Button {...t}>Edge</Button>} />
-      </view>
+      </Edges>
       {dlg ? (
         <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>
           <TextInput testID="dlg-field" label="Name" defaultValue="Report" />
         </Dialog>
       ) : null}
-      <view className="flex flex-col">
+      <Column>
         <Out id="out-presses" v={presses} />
         <Out id="out-defaults" v={defaults} />
         <Out id="out-disabled" v={disabled} />
@@ -126,17 +233,17 @@ function App() {
         <Out id="out-slider-end" v={slEnd} />
         <Out id="out-ticks" v={tk} />
         <Out id="out-arr" v={arr} />
-      </view>
-      <view className="flex flex-col items-start">
+      </Column>
+      <StartColumn>
         <Switch testID="switch-c">Play sounds</Switch>
-      </view>
-      <view className="flex flex-row">
-        <view className="flex flex-col">
+      </StartColumn>
+      <Row>
+        <Column>
           <TextInput testID="field-c" label="Report" placeholder="Untitled report" />
-        </view>
-      </view>
-    </view>
+        </Column>
+      </Row>
+    </Page>
   );
-}
+};
 
 render(<App />);

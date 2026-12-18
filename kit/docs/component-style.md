@@ -6,7 +6,7 @@ apps', the prototypes', the canvas's own, and the code examples. The owner decid
 through Tiwi: "It was part of the design to have tiwi in both TSX [and] rust."
 
 This file is the rule. A reviewer sends back a component that does not follow it. Where a rule here
-and a file disagree, the file is wrong, unless it is listed under "Not converted yet" at the end.
+and a file disagree, the file is wrong, unless the difference is a measured exception (see Style).
 
 ## The structure
 
@@ -122,8 +122,8 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
 - `undefined`, not `null`, for an absent value.
 - **No spreading.** `{...props}` and `{...rest}` are not written: a spread is an untyped hole in
   a component's interface. A helper that returns a set of host props for a behaviour (the
-  pressable's role, name and activation) is one existing case; it is listed under "Not
-  converted yet" until the owner has said whether it stays. The other is a menu's trigger: the
+  pressable's role, name and activation) is one existing case; it is open for the owner (see the
+  end) until the owner has said whether it stays. The other is a menu's trigger: the
   menu hands its button its props as one object (`trigger={(t) => <Button {...t}>…}`), so a
   caller has no other way to write it; the check accepts that one spread, once, onto one element
   inside the function given as `trigger` or `title`, and nothing wider, while the menu's trigger
@@ -165,27 +165,18 @@ examples show it as proposed. When it is built, it is built to this structure.
 
 ## Open, for the owner
 
-- **The accessible name** is `label` in our components; the web's spelling would be `ariaLabel`.
-  Ours is kept for now because nothing in our interface is the web's.
-- **`Text`** has variants for size, tone and weight (`<Text $tone="secondary">`). By the rules
-  above a file would declare its own text elements with `tiwi.text` instead. Kept for now.
+- **The uncontrolled props' names.** A starting value that the component then keeps is
+  `default…` (`defaultValue`, `defaultSelected`), and a starting boolean is `isInitially…`
+  (`isInitiallyOpen`, `isInitiallyChecked`). The names are ours, written in the conversion
+  (T161), and wait for the owner's word.
+- **Two spreads** (see Props): the pressable helper's (`{...pressable(…)}`) and a menu's trigger
+  props (`trigger={(t) => <Button {...t}>…}`). The proposal for the second (T161's log): the menu
+  gives its trigger through a context and a `useMenuTrigger()` hook that the button reads, so
+  nothing is spread; the exception goes when the interface changes.
+- **The code view's measured exception** (see Style): ten plain `<text>` elements with whole
+  class strings in `codeView.tsx`, kept for its first-visit and switch times.
+- **The accessible name** is `label`; the web's spelling would be `ariaLabel`. Ours is kept
+  because nothing in our interface is the web's.
+- **`Text`** keeps variants for size, tone and weight (`<Text $tone="secondary">`), where the
+  rules would have a file declare its own `tiwi.text`.
 - **Class order inside a template** is not enforced by a tool yet.
-- **The pressable helper's spread** (see Props).
-- **A menu's trigger props, spread** (see Props). Accepted by the check while the menu's trigger
-  interface hands them over as one object. The proposal (T161's log): the menu gives its trigger
-  through a context and a `useMenuTrigger()` hook, and the button reads it, so nothing is spread;
-  the exception goes when the interface changes.
-
-## Not converted yet
-
-On 2026-12-18, measured: in `packages/components/src` 13 of 17 component files declare Tiwi
-components (129 of them) and 54 elements are styled with a class string in JSX; in `apps/` 34 of
-66 files use Tiwi, with 235 Tiwi components against 520 class strings in JSX; 2 of the 15 code
-examples use Tiwi. Booleans are bare adjectives (`disabled`, `open`, `invalid`), several files
-hold more than one component (`toggles.tsx`, `fields.tsx`, `menus.tsx`, `overlays.tsx`,
-`layout.tsx`), and `Row` and `Column` take `$gap` and `$align`.
-
-The conversion is task T161, in stages, each proven to change no picture; the audit and the plan
-are in `docs/records/component-structure-audit.md`. The rules a machine can judge are checked in
-the unit job (`packages/components/test/component-structure.test.mjs`), which lists the files not
-converted yet; the list only shrinks. This section is removed when nothing is left.
