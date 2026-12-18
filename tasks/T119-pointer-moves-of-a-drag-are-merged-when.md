@@ -1,11 +1,11 @@
 ---
 id: T119
 title: Pointer moves of a drag are merged when the app is behind
-status: queued
+status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:26Z
+updated: 2026-12-18T01:27Z
 parent: T115
 ---
 
@@ -18,3 +18,7 @@ Found in T115: while an element is dragged, every pointer move is sent to the ap
 - [ ] With the app answering 40 ms late, a drag trails by about one answer, not by a growing queue; measured with the drag bench before and after.
 - [ ] Down, up and cancel are never merged or reordered, and the final position is exact; a check holds each.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-18T01:27Z started
