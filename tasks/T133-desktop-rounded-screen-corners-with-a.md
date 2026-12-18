@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:40Z
+updated: 2026-12-18T03:00Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T02:40Z checked: A switch on the desktop entries: square (default) and rounded at two or three radii, light and dark, with the top bar adapted; pictures looked at
 - 2026-12-18T02:40Z checked: Notes for the compositor: where the corners are drawn, screenshots, per-display and laptop-only, full-screen apps
 - 2026-12-18T02:40Z Merged origin/main (T119's event merging, a materials check's bound; no conflict) and pushed 22cfac0; the first run was cancelled by that push.
+- 2026-12-18T03:00Z Workflow run 50211297599 on 22cfac0 passed: all 16 jobs green (arm64 and x86_64). Shard behaviour-3 (arm64) ran the 11 corners.* checks, all PASS. Ready for the coordinator to look at; nothing marked done.

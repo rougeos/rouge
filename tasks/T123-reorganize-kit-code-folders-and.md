@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:36Z
+updated: 2026-12-18T03:00Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T02:32Z Stages 1 to 3 landed on main: the checks that ran nowhere now run (67 new PASS lines: the two style resolvers agree on all 602 classes and 17 component cases, the task tool's 21 tests, 44 label-centering pictures), docs-only pushes start no workflow run, kit/README.md is the entry point with the rule for where things go, a docs index and an environment-variable reference exist, the unused cn.ts and clsx are gone and the web demo is in the workspace and the type check. Runs 50206837917 (stage 1) and 50207559789 (stage 3) read by the coordinator, each with every earlier count unchanged and the 436 pictures byte-identical; stage 2 is docs only. The three were tested separately and touch different files; main's own run on the combined tree is read next. Waiting: stages 4 and later, for the interface-review branches to land and for the coordinator to read sections 2 and 3.
 - 2026-12-18T02:34Z Stage 4a/4b started (coordinator): corrections to docs/backend.md, docs/protocol.md, docs/macos-scrolling-values.md on kit/t123-4a (docs only); node-host lib.rs module comment on kit/t123-4b. kit/t119 (Merged events in protocol.md) not on main yet: protocol.md edits avoid its section and main is merged in once it lands.
 - 2026-12-18T02:36Z Stage 4a pushed on kit/t123-4a (1726689, docs only, starts no run): backend.md (crate list, the trait's real reach, node-host's three calls past the trait, inspect table gains appearance, lists, busy, scroll; launch is a protocol request; worker default), protocol.md (scope instead of 'whole boundary'; run is the default; answers and trace; tlist, surface, rd; template, key, no_scroll_bar, reveal, source; rows, row, key events; launch request), macos-scrolling-values.md (the comparison table marked as against the removed first fit, numbers kept). Merges cleanly with kit/t119 (git merge-tree). Stage 4b on kit/t123-4b (8b66d02): node-host lib.rs and here.rs module comments; its run is being waited on.
+- 2026-12-18T03:00Z Stage 4b run 50210445770 on kit/t123-4b (8b66d02, comments only): all 16 jobs green; arm64 PASS counts equal to stage 1's run per stage. 124 pictures differ from main's 50200771421, all windows with traffic lights (and the edges entry): main's 333ab45 (lights' hairline) landed in between; a comment cannot change a picture. Bottleneck note: this run's arm64 build took 13m06s against 3 to 5 min in the three runs before it. Stage 4a/4b done; holding for the coordinator's word on stage 4.
