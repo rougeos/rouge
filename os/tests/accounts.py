@@ -1361,7 +1361,7 @@ def part_fp():
                  and "symbolic link" in rp.get("link_after", "") and "/run/fg-target" in rp.get("link_after", "")
                  and rp.get("target_after", "").split() == ["root", "755", "0"]
                  and ok_in("restore") and "config/flatpak made" in note("restore") and rp.get("restore_after", "").startswith(usv)
-                 and " 2 directory" in rp.get("placeholder_planted", "") and rp.get("placeholder_entries", "").strip() == "0"
+                 and "swapped" in rp.get("placeholder_swap", "") and " 2 directory" in rp.get("placeholder_planted", "") and rp.get("placeholder_entries", "").strip() == "0"
                  and ok_in("placeholder") and "config/flatpak repaired" in note("placeholder")
                  and "config/cache repaired" in note("placeholder")
                  and rp.get("placeholder_after", "").startswith(usv)

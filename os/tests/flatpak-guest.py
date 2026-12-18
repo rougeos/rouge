@@ -354,6 +354,11 @@ set -u
 app_dir=${XDG_DATA_HOME%/*}
 P='--dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak --method org.freedesktop.portal.Flatpak.Spawn'
 W='echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset}" > '
+# Start the portal first: gdbus call reads the method's signature by
+# introspection to type its arguments, and with the portal not yet running
+# it parses them untyped (seen: the first Spawn failed, "bwrap: Can't chdir
+# to 0").
+gdbus introspect --session --dest org.freedesktop.portal.Flatpak --object-path /org/freedesktop/portal/Flatpak > /dev/null
 case "$1" in
   plain) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"\$XDG_DATA_HOME/fg-spawn-plain\"']" '{}' '{}' 0 '{}' ;;
   clear) gdbus call --session $P "b'/'" "[b'bash', b'-c', b'$W\"$app_dir/data/fg-spawn-clear\"']" '{}' '{}' 1 '{}' ;;
@@ -542,16 +547,26 @@ def repair(user, pw):
     res["restore_after"] = look(p)
     # 5. A restored snapshot of config: its nested subvolumes show as empty
     #    placeholders, which the service removes as the user and makes again.
-    c = f"{home}/config"
-    sh(f"echo x > {p}/fg-mark; btrfs -q subvolume snapshot {c} {home}/.fg-restored && "
-       f"mv {c} {home}/.fg-old && mv {home}/.fg-restored {c}")
-    res["placeholder_planted"] = look(p)
-    rc, res["placeholder_entries"] = sh(f"ls -A {p} | wc -l")
+    #    Done in a second mount of the folder's file system, with the bind on
+    #    config taken off first (a mount point cannot be renamed) and the
+    #    second mount gone before the sign-out; the next sign-in binds config
+    #    again.
+    top = "/run/fg-top"
+    mount_top = (f"mkdir -p {top} && mount --make-private -o subvolid=5 "
+                 f"\"$(findmnt -n -o SOURCE {home} | sed 's/\\[.*//')\" {top}")
+    rc, res["placeholder_swap"] = sh(
+        f"echo x > {p}/fg-mark && {mount_top} && umount -l {home}/config && "
+        f"btrfs -q subvolume snapshot {top}/home/config {top}/.fg-restored && "
+        f"mv {top}/home/config {top}/.fg-old && mv {top}/.fg-restored {top}/home/config && echo swapped")
+    res["placeholder_planted"] = look(f"{top}/home/config/flatpak")
+    rc, res["placeholder_entries"] = sh(f"ls -A {top}/home/config/flatpak | wc -l")
+    sh(f"umount {top}")
     res["placeholder"] = cycle(user, pw)
     res["placeholder_after"] = look(p)
     res["cache_after"] = look(f"{home}/config/cache")
     rc, res["placeholder_kernel"] = sh("uname -r")
-    sh(f"btrfs -q subvolume delete {home}/.fg-old/flatpak {home}/.fg-old/cache {home}/.fg-old")
+    sh(f"{mount_top} && btrfs -q subvolume delete {top}/.fg-old/flatpak {top}/.fg-old/cache {top}/.fg-old; "
+       f"umount {top}; rmdir {top}")
     return res
 
 
