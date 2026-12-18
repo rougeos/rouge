@@ -21,8 +21,11 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```
 
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
-   pulled from the job's log. It polls GitHub no faster than every 30 seconds; the API's rate
-   limit is shared by every agent, so do not loop on `status` yourself, use `wait`.
+   pulled from the job's log. `wait` asks GitHub once every two minutes, no faster: the API allows 5,000 calls an hour
+   for the one account every agent shares, and when they are spent every call fails for everyone
+   (it happened on 2026-12-18). So do not loop on `status` yourself and never use `gh run watch`;
+   use `wait`. When GitHub cannot be asked, the tool says `not known` and exits 3 (`wait` keeps
+   waiting): a failed call is never a finished or a failed run.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
    (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
