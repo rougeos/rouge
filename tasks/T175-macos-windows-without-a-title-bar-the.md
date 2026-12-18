@@ -2,10 +2,10 @@
 id: T175
 title: macOS: windows without a title bar, the system's lights where kit puts its own
 status: queued
-owner: unassigned
+owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T08:59Z
+updated: 2026-12-18T09:00Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 - [ ] The Tasks app uses it; its toolbar, sidebar and panels line up with the lights as in its canvas entry; measured in the macOS test VM from the lights' real frames against the tree's boxes, within half a point
 - [ ] The canvas app is left as it is, with a note of what adopting the same would take; docs updated; written to kit/docs/component-style.md
 - [ ] The workflow run read by the coordinator (macOS compile included); landed on main; the Tasks app reopened on the owner's Mac and looked at by the coordinator
+
+## Log
+
+- 2026-12-18T09:00Z assigned: apps agent
