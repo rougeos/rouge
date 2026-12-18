@@ -53,7 +53,7 @@ import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
-import { useInWindowCard } from "./Window.tsx";
+import { useInWindowCard } from "./window-context.ts";
 
 //
 // Types.
@@ -387,8 +387,8 @@ const Scroller = tiwi(TemplateList<Rec>)`
   w-full
 
   ${{
-    isRounded: "scroll-bar-inset-b-[4.5px]",
-    shouldBounce: "bounce-always-y",
+    rounded: "scroll-bar-inset-b-[4.5px]",
+    bounce: "bounce-always-y",
   }}
 `;
 
@@ -895,8 +895,8 @@ export function Table<T>(props: TableProps<T>) {
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
-            $isRounded={isRounded}
-            $shouldBounce={shouldBounce}
+            $rounded={isRounded}
+            $bounce={shouldBounce}
             testID={`${testID}-list`}
             row={(r) => (
               <RowFrame role="none" style={{ h: rowHeight }}>

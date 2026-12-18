@@ -99,7 +99,7 @@ Not in the reference, needed by a desktop platform's library:
 | Alert dialog (destructive confirmation) | later | overlay, focus | partly (dialog with OK and Cancel) | no |
 | Sheet and side panel | later | overlay, presence | no | no |
 | Split view and resize handle | later | dnd | outside its core | no |
-| Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) | `Window.tsx` |
+| Window frame and title bar | later; for the shell and our apps | window | no (platform title bar) | `windowFrame.tsx`, `windowContent.tsx` |
 | Sidebar (navigation) | later | window (materials), focus | outside its core | `Sidebar.tsx` |
 | Status bar | later | none | no | no |
 | Rich text view, Markdown | later | rich, image | outside its core | no |

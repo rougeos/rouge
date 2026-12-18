@@ -19,6 +19,9 @@
 //   parameter of a function type there, is a predicate: its name begins with one of PREDICATE's
 //   verbs followed by a capital. Inherited fields are judged where they are declared, when that
 //   declaration is a `…Props` too.
+// - variant keys: a key of a Tiwi template's variants object is a style word (`selected`,
+//   `framed`), not a predicate: its name does not begin with one of PREDICATE's verbs followed by
+//   a capital. The prop that drives it carries the predicate (`$selected={isSelected}`).
 // - spreads: no `{...x}` in JSX and no `...rest` in an object pattern of a function's parameter or
 //   of a declaration from `props`. One exception, open for the owner: the result of the
 //   `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it).
@@ -230,6 +233,13 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
         if (v.type === "TemplateLiteral") crowded += v.quasis.reduce((s, q) => s + crowdedLines(q.value.cooked ?? q.value.raw), 0);
       });
       if (crowded) { counts.crowded += crowded; flag("one utility a line", n.start, `${crowded} line(s) with more than one class`); }
+      for (const e of tpl.expressions) {
+        if (e.type !== "ObjectExpression") continue;
+        for (const p of e.properties) {
+          const key = p.type === "Property" ? (p.key.name ?? p.key.value) : undefined;
+          if (typeof key === "string" && PREDICATE.test(key)) flag("variant keys", p.start, `\`${key}\` is a predicate: name the look (\`$selected={isSelected}\`)`);
+        }
+      }
     }
     if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && n.name.name === "className") {
       const el = parent;

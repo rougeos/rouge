@@ -3,7 +3,7 @@ import { entry, variants } from "@rouge-kit/canvas";
 import { folder, plus, search, settings, trash2, star, ellipsis, panelLeft, share, chevronDown, chevronLeft, chevronRight, x, italic, underline, strikethrough, link, list, textAlignStart, textAlignCenter, textAlignEnd } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons } from "./Button.tsx";
-import { WindowFrame } from "./Window.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./Toolbar.tsx";
 import type { ControlSize } from "./scale.ts";
 import { Preview, type ForcedState } from "./preview.tsx";

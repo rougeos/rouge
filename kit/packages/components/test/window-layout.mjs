@@ -1,4 +1,4 @@
-// The unified window layout on drawn pixels (T015; Window.tsx), from the snapshots of the
+// The unified window layout on drawn pixels (T015; windowFrame.tsx, windowContent.tsx), from the snapshots of the
 // prototypes' "window layout (compare)" entries (Files and Messages, each unified beside divided):
 //
 //   node test/window-layout.mjs <snapshot folder> [scale]
@@ -23,7 +23,7 @@ const scale = Number(scaleArg);
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"} ${name}: ${detail}`); };
 const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-const BAR = 44;     // the toolbar's height: its large controls (28) and the toolbar inset (8) above and below (Window.tsx)
+const BAR = 44;     // the toolbar's height: its large controls (28) and the toolbar inset (8) above and below (window-context.ts)
 const INSET = 8;    // the card's inset
 const NEAR = 3;     // colour tolerance, per channel
 const SEARCH_LARGE = 28; // the large control size's height (scale.ts, CONTROL_SIZES)

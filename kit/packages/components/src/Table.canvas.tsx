@@ -7,7 +7,8 @@ import { useMemo, useState } from "react";
 import { Table, type TableColumn, type TableProps, type TableSort } from "./table.tsx";
 import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
-import { WindowContent, WindowFrame } from "./Window.tsx";
+import { WindowContent } from "./windowContent.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { Toolbar, ToolbarTitle } from "./Toolbar.tsx";
 
 const Note = tiwi.text`text-xs text-tertiary whitespace-normal`;

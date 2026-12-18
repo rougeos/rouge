@@ -1,0 +1,69 @@
+// The window's content area (windowFrame.tsx). Divided, the rest of the window; unified, a
+// rounded card inset 8 px at the right and the bottom (and at the left without a sidebar), its
+// corner concentric with the window's: the window radius less the inset, 10
+// (`rounded-window-card`), with a 0.5 px line-1 hairline (a ring, taking no room) unless a
+// preview leaves it out.
+import { tiwi } from "@rouge-kit/style";
+import { useContext, type FC, type ReactNode } from "react";
+import { useWindowLayout, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
+
+//
+// Props.
+//
+
+export interface WindowContentProps {
+  /** No sidebar is beside it, so in the unified layout it is inset at the left as well. */
+  readonly isAlone?: boolean;
+  readonly testID?: string;
+  readonly children?: ReactNode;
+}
+
+//
+// Style.
+//
+
+const Content = tiwi.view`
+  flex
+  flex-col
+  grow
+  min-w-0
+  min-h-0
+
+  ${{
+    layout: {
+      divided: "bg-surface-1",
+      unified: `
+        me-2
+        mb-2
+        rounded-window-card
+        corner-continuous
+        bg-surface-1
+        overflow-hidden
+      `,
+    },
+    line: `
+      ring-[0.5px]
+      ring-line-1
+    `,
+    alone: "ms-2",
+    $defaultVariants: {
+      layout: "divided",
+    },
+  }}
+`;
+
+//
+// Component.
+//
+
+export const WindowContent: FC<WindowContentProps> = props => {
+  const { isAlone = false, testID, children } = props;
+  const layout = useWindowLayout();
+  const preview = useContext(WindowChromePreviewContext);
+  const isUnified = layout === "unified";
+  return (
+    <Content role="none" $layout={layout} $line={isUnified && preview !== "no-card-line"} $alone={isAlone && isUnified} testID={testID}>
+      <WindowCardContext.Provider value={isUnified}>{children}</WindowCardContext.Provider>
+    </Content>
+  );
+};

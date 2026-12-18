@@ -214,7 +214,7 @@ not from the app's tree, because the window exists before the app's script has r
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
 window's own controls go (`window_controls`); the components do all three in a frame that is the
-app's own window (WindowFrame's `isAppWindow`, `packages/components/src/Window.tsx`).
+app's own window (WindowFrame's `isAppWindow`, `packages/components/src/windowFrame.tsx`).
 
 - **macOS:** the content fills the window under a transparent title bar with no title. The
   window's three buttons are the system's, at the system's size and spacing (on macOS 27 each a

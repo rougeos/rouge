@@ -3,7 +3,7 @@
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folderPlus, layoutGrid, layoutList, galleryVertical, panelLeft, share } from "@rouge-kit/icons";
-import { WindowFrame } from "./Window.tsx";
+import { WindowFrame } from "./windowFrame.tsx";
 import { IconButton, ToolbarGroup } from "./Button.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
 import { SearchField, type SearchFieldProps } from "./SearchField.tsx";
@@ -45,7 +45,7 @@ export function FilesToolbar({ search, size }: { search?: string; size?: Control
 
 function Window({ title, active = true, search, size }: { title: string; active?: boolean; search?: string; size?: ControlSize }) {
   return (
-    <WindowFrame title={title} active={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar search={search} />}>
+    <WindowFrame title={title} isActive={active} width={860} height={300} toolbarSize={size} toolbar={<FilesToolbar search={search} />}>
       <view className="flex flex-row h-full">
         <view className="flex flex-col w-[200px] h-full bg-surface-2 border-r border-line-0">
           <Sidebar label="Places" sections={SECTIONS.slice(0, 1)} defaultSelected="documents" defaultExpanded={["documents"]} />
