@@ -5,7 +5,7 @@ status: in-progress
 owner: buttons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:52Z
+updated: 2026-12-18T06:53Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18: "On joined buttons: hide separators on sides of a pressed
 - 2026-12-18T06:50Z blocked: Waiting on the coordinator: approve the smallest mechanism for a separator to follow a neighbour's press, or choose another
 - 2026-12-18T06:50Z blocked: Waiting on the coordinator to approve the smallest mechanism for a separator to follow a neighbour's press, or to choose another
 - 2026-12-18T06:52Z unblocked
+- 2026-12-18T06:53Z Approved: adjacent-active: sibling variant. Branch kit/t157 from origin/main (a1630376); starting the implementation.
