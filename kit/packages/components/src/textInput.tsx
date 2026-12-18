@@ -163,12 +163,14 @@ const ClearDisc = tiwi.view`
 //
 
 // Side padding from the scale; vertical padding centres the line in the field, inside its
-// 1 pt border (borders take room in layout, as in CSS).
+// 1 pt border (borders take room in layout, as in CSS). The line is a field's (`fieldLine`, the
+// font's own: as tall as the caret and the selection's highlight); centred, the baseline stays
+// where a label's line would put it.
 function fieldStyle(m: ReturnType<typeof useMetrics>, hasLeading: boolean, hasTrailing: boolean) {
   // The text is lowered where the scale says (`lower`, scale.ts), as a label is.
-  const pad = (m.height - 2 - m.line) / 2, lower = m.lower ?? 0;
+  const pad = (m.height - 2 - m.fieldLine) / 2, lower = m.lower ?? 0;
   const s = controlStyle(m, { gap: false });
-  return { ...s, pt: pad + lower, pb: pad - lower, pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
+  return { ...s, lh: m.fieldLine, pt: pad + lower, pb: pad - lower, pl: hasLeading ? m.pad + m.icon + m.gap : m.pad, pr: hasTrailing ? m.height : m.pad };
 }
 
 export const TextInput: FC<TextInputProps> = props => {
@@ -188,7 +190,7 @@ export const TextInput: FC<TextInputProps> = props => {
 
   const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
   // The field's side padding and its 1 pt border, without its height.
-  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
+  const placeholderWidthStyle = { size: m.text, lh: m.fieldLine, pl: style.pl + 1, pr: style.pr + 1 };
 
   return (
     <Layout>

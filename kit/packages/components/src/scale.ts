@@ -21,6 +21,14 @@ export interface ControlMetrics {
   /** Text size and line height (pt). */
   text: number;
   line: number;
+  /**
+   * A text field's line (pt): text inputs, text areas and the search field. The font's own line,
+   * the height its caret already has (round(ascender) above the baseline, round(descender) below:
+   * Inter 12 + 3, 13 + 3, 14 + 3), so that caret, a line's selection highlight and the line itself
+   * are one height, as AppKit draws them (T207; kit/docs/caret.md, "Selection"). Every other
+   * control keeps `line`.
+   */
+  fieldLine: number;
   /** Padding at each side of a text control (pt). */
   pad: number;
   /** Icon size (pt), stroke 1.75. */
@@ -60,9 +68,10 @@ export const SCALE: Scale = {
   sizes: {
     // Small at 12 pt (the owner, 2026-12-16): a 16 pt line, 2 pt above and below in 20, a
     // 12 pt icon to match the smaller text, and the label lowered half a point (`lower`).
-    small: { height: 20, radius: 7, text: 12, line: 16, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
-    regular: { height: 24, radius: 9, text: 13, line: 18, pad: 8, icon: 14, gap: 6, box: 14 },
-    large: { height: 28, radius: 10, text: 14, line: 20, pad: 10, icon: 16, gap: 6, box: 16 },
+    // A field's line is the font's own (`fieldLine`; the owner, 2026-12-18, T207).
+    small: { height: 20, radius: 7, text: 12, line: 16, fieldLine: 15, pad: 6, icon: 12, gap: 4, box: 12, lower: 0.5 },
+    regular: { height: 24, radius: 9, text: 13, line: 18, fieldLine: 16, pad: 8, icon: 14, gap: 6, box: 14 },
+    large: { height: 28, radius: 10, text: 14, line: 20, fieldLine: 17, pad: 10, icon: 16, gap: 6, box: 16 },
   },
 };
 

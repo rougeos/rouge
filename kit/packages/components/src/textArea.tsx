@@ -78,7 +78,9 @@ export const TextArea: FC<TextAreaProps> = props => {
   const { label, value, defaultValue, placeholder, size = "regular", isGrowing, minLines = isGrowing ? 1 : 3, maxLines = isGrowing ? 5 : 16, shouldReturnSubmit, isInvalid, isDisabled, shouldAutoFocus, forceState, testID, onChange, onSubmit, onCancel } = props;
   const forced = useForced(forceState);
   const m = useMetrics(size);
-  const line = m.line;
+  // A field's line, the font's own (scale.ts `fieldLine`): the caret, each line's selection
+  // highlight and the line are one height, so a selection over several lines is equal bands.
+  const line = m.fieldLine;
   // The space around the lines, hairlines included: the box form's 6 pt above and below; the
   // growing form's makes one line as tall as a text input, its text where a text input puts it
   // (the same padding inside the hairlines, lowered where the scale says).
@@ -108,7 +110,7 @@ export const TextArea: FC<TextAreaProps> = props => {
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       testID={testID}
-      style={{ radius: m.radius, size: m.text, lh: m.line, pl: m.pad, pr: m.pad, pt: isGrowing ? pad + lower : 6, pb: isGrowing ? pad - lower : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
+      style={{ radius: m.radius, size: m.text, lh: line, pl: m.pad, pr: m.pad, pt: isGrowing ? pad + lower : 6, pb: isGrowing ? pad - lower : 6, min_h: minLines * line + around, max_h: maxLines * line + around }}
     />
   );
 };
