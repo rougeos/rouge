@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:24Z
+updated: 2026-12-18T06:47Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - 2026-12-18T06:23Z The agent's final renderer patch read by the coordinator and pushed to the fork as 94b58ee9ad1b8c30c9a85299efe3e9c968b81abf (on 4ea55727): a third fade mode whose length follows the scroll offset, the other two modes and every default unchanged. Proven on drawn frames with the software painter at scale 1 and 2; the GPU painter was not run, so the compare page is rendered with the Mac's renderer and looked at by the coordinator after landing. Measured cost while scrolling: about 0.2 ms a frame at scale 1 and 1 ms at scale 2 on the software painter (a loaded machine); nothing drawn at rest. The agent moves the pin on its branch; T135's pin move lands first.
 - 2026-12-18T06:24Z unblocked
 - 2026-12-18T06:24Z Fork commit 94b58ee9 (same tree as the tested patch, parent 4ea55727). Pin moved on kit/t149 (nine lines, lockfile checked with cargo metadata --locked), patch note moved to the carried list, Sidebar initialScroll added and the compare page has middle and end entries for off-screen renders. Merged origin/main and pushed c03652bd without skip ci; reading the workflow run.
+- 2026-12-18T06:47Z Run 50239738263 (c03652bd): build, behaviour 1 and 2 passed on arm64; unit failed on a type error in the compare page (number values in SegmentedControl) and pictures on the page reaching outside its stage (1202 pt in 1130). Fixed both, tsc clean in the build machine; pushed.
