@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T00:33Z
+updated: 2026-12-18T00:42Z
 parent: T061
 ---
 
@@ -24,3 +24,6 @@ The owner, 2026-12-17, on the Materials entries in the canvas: "In the materials
 
 - 2026-12-18T00:32Z started
 - 2026-12-18T00:33Z Branch kit/t115 from origin/main (a31ccc3). Stopped before the drag: onTrack reports element-local points against the element's last drawn place, which lags JS's own by a round trip with the app on a worker, so dragging the element that reports would feed back (overshoot, jitter). Proposed to the coordinator: (1) track carries window-point travel dx/dy (kit-core protocol + backend, ~10 lines); (2) if the round-trip delay is visible, a drag carried on the interface thread. Waiting on the choice; doing the translucent chrome meanwhile.
+- 2026-12-18T00:42Z PROTOCOL CHANGE pushed on kit/t115 (d7c...): the track event carries dx, dy (pointer travel since the press, window points) in kit-core protocol.rs, backend range.rs, react elements.ts/reconciler.ts, docs/protocol.md; x/y unchanged. Landing needs the macOS type-check, rebuild and canvas restart. Materials desktop: windows move by their title bars (WindowChromeContext in WindowFrame: material + onBarTrack), pressed window to front, chrome material Today/A/B/C in the menu bar, A by default. Remote run 20261218-004131-61c9: materials behaviour checks all pass (press to front, drags land exactly, no overshoot in any frame, also with the app answering each move 40 ms late).
+- 2026-12-18T00:42Z Correction: the protocol change is in commit 9b0... on kit/t115's first commit; head is 18d2948. Drag delay, Linux session, CPU painter, app on its worker, pointer move sent to the session's virtual pointer to the frame showing it drawn (60 moves/s, 3 s): plain opaque chrome scale 1: median 39 ms (2.3 frames), p95 48, worst 56, encode 10.6 ms; scale 2: 59 ms (3.5 frames), worst 75, encode 16.6 ms. With the material chrome: scale 1 103 ms (6.2 frames), encode 42.7 ms (~20 frames/s); scale 2 227 ms (13.6 frames), encode 104 ms (~10 frames/s). With the app answering each move 40 ms late, moves are not coalesced and back up: median 672 ms, worst 1.29 s.
+- 2026-12-18T00:42Z (The protocol change's commit is 19a8f61.)
