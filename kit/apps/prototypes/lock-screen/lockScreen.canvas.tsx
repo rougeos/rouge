@@ -1,0 +1,373 @@
+// The lock screen put to the owner (T205): three candidates (A, B, C: lockScreen.tsx) over the
+// user's wallpaper and two animated backgrounds drawn by the renderer (bandsBackground.tsx, in the
+// manner the owner named; dunesBackground.tsx, ours). The first entry is the whole screen, live:
+// the keyboard and the pointer choose a person, type, submit (PASSWORD in users.ts is accepted) and
+// go back. The others lay the cases side by side with the backgrounds frozen, so that their pictures
+// are the same from run to run: every candidate over every background, one, three and twelve
+// people, the field's states and the people's tiles, the controls, and the rounded screen. The last
+// is the backgrounds alone, for measuring what they cost (tests/bench/lock_frames.mjs). The people
+// and the values are made up. Research and numbers: kit/design/lock-screen.md.
+import { useState, type FC, type ReactNode } from "react";
+import { entry, isSnapshot, knob, useKnobs } from "@rouge-kit/canvas";
+import { tiwi } from "@rouge-kit/style";
+import { Column, Row, SegmentedControl } from "@rouge-kit/components";
+import { LockScreen, type LockDesign } from "./lockScreen.tsx";
+import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
+import type { BackgroundDensity } from "./bandsBackground.tsx";
+import { SecretField, type SecretCheck } from "./secretField.tsx";
+import { UserTile } from "./userTile.tsx";
+import { LockControls } from "./lockControls.tsx";
+import { ScreenMask } from "../desktop/screenMask.tsx";
+import { USERS, usersOf, type LockUser } from "./users.ts";
+
+//
+// Types.
+//
+
+type People = "1" | "3" | "12";
+
+interface FieldCase {
+  readonly label: string;
+  readonly text: string;
+  readonly check: SecretCheck;
+  readonly isCapsLockOn?: boolean;
+}
+
+//
+// Constants.
+//
+
+const GROUP = "Prototypes/Desktop";
+const W = 1440;
+const H = 900;
+
+const DESIGNS: { value: LockDesign; label: string }[] = [
+  { value: "a", label: "A: row" },
+  { value: "b", label: "B: clock first" },
+  { value: "c", label: "C: one person first" },
+];
+
+const BACKGROUNDS: { value: LockBackgroundKind; label: string }[] = [
+  { value: "bands", label: "Light bands" },
+  { value: "dunes", label: "Dunes" },
+  { value: "wallpaper", label: "Wallpaper" },
+  { value: "bright", label: "Bright wallpaper" },
+];
+
+const PEOPLE: { value: People; label: string }[] = [
+  { value: "1", label: "One" },
+  { value: "3", label: "Three" },
+  { value: "12", label: "Twelve" },
+];
+
+/** The backgrounds' colors: the chosen person's (undefined), the accent, two of ours. */
+const COLORS: Record<string, string | undefined> = { person: undefined, accent: "#f0b100", blue: "#3b6fd1", rose: "#c43b6e", teal: "#1f9c94" };
+
+const SPEEDS: Record<string, number> = { still: 0, slow: 0.5, normal: 1, fast: 2 };
+
+const NOTES = [
+  "For the owner to choose (T205): the screen shown when the machine is locked or nobody is signed in. Three layouts, over the person's own wallpaper or an animated background. Try it: type anything and Return (refused; five refusals close the field for a minute), or \"letmein\" (accepted). Left and Right choose the person while the field is empty, Escape clears and then goes back, and every person is also a button. The knobs (in the canvas's knob panel) set the background's color, speed and density, the screen's corners and caps lock.",
+  "A, the row (macOS's login window, the consoles): the clock 96 pt at the top tenth, the people in a row at 40% of the height, the field 248 pt wide under the chosen one. Up to five at 96 pt, ten at 72 or 56, beyond that the row follows the chosen person with a \"+n\" tile at each end. B, clock first (Windows, GNOME, iPadOS): the clock 128 pt alone; any key or a press brings the chosen person at 128 pt with the field, the key typed already in it, and the others at 32 pt at the bottom. C, one person first: the clock and the last person's field at once, the others small under it; nothing to press before typing.",
+  "The light bands: five wide bands of the color's light, soft by a gradient across their width (no blur), each drifting along itself over 29 to 52 s and across over 17 to 37 s, two fine bright threads, and 24 to 140 particles rising 60 to 220 pt over 10 to 28 s and twinkling. Dunes: four ridges of hills drifting sideways over 44 to 96 s, the nearer faster, a glow rising over a minute, stars twinkling in the upper half. Both are renderer loops only: the interface does no work per frame. \"Still\" is the static picture of the same design, for reduced motion, a dark screen and battery.",
+  "Nothing of a session behind the screen is shown: only that one is open (\"Signed in\"). Power (sleep, restart, shut down), accessibility and the keyboard layout sit at the bottom end in every state; the network and the battery at the top end. The controls are on the popup material, so they follow light and dark; the clock and the names are white in both, over a veil of black at 30% at the top and the bottom.",
+];
+
+const FIELD_CASES: readonly FieldCase[] = [
+  { label: "Empty", text: "", check: "idle" },
+  { label: "Typing", text: "hunter", check: "idle" },
+  { label: "Checking", text: "", check: "checking" },
+  { label: "Refused", text: "", check: "refused" },
+  { label: "Too many attempts", text: "", check: "locked" },
+  { label: "Caps Lock on", text: "ab", check: "idle", isCapsLockOn: true },
+];
+
+//
+// Props.
+//
+
+interface ShrunkProps {
+  readonly scale: number;
+  readonly caption: string;
+  readonly children: ReactNode;
+}
+
+interface CropProps {
+  readonly w: number;
+  readonly h: number;
+  readonly caption: string;
+  readonly children: ReactNode;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
+const Side = tiwi(Column)`
+  w-[392px]
+  gap-3
+`;
+
+const Control = tiwi(Column)`
+  gap-1
+`;
+
+const ControlLabel = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Note = tiwi.text`
+  w-[392px]
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+const Grid = tiwi(Column)`
+  gap-3
+`;
+
+const GridRow = tiwi(Row)`
+  items-start
+  gap-4
+`;
+
+const Cell = tiwi(Column)`
+  gap-1.5
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Box = tiwi.view`
+  relative
+  overflow-hidden
+  rounded-lg
+  corner-continuous
+`;
+
+const Inner = tiwi.view`
+  absolute
+`;
+
+const FieldBox = tiwi(Column)`
+  absolute
+  items-center
+  justify-center
+`;
+
+const Tiles = tiwi(Row)`
+  absolute
+  items-start
+  justify-center
+  gap-4
+`;
+
+const CasesNote = tiwi.text`
+  w-[1800px]
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+/** A whole 1440 by 900 screen drawn at `scale`, in a box of the scaled size. */
+const Shrunk: FC<ShrunkProps> = props => {
+  const { scale, caption, children } = props;
+  const w = Math.round(W * scale);
+  const h = Math.round(H * scale);
+
+  return (
+    <Cell>
+      <Caption>{caption}</Caption>
+      <Box style={{ w, h }}>
+        <Inner role="none" style={{ abs: [(w - W) / 2, (h - H) / 2], w: W, h: H, scale }}>{children}</Inner>
+      </Box>
+    </Cell>
+  );
+};
+
+/** A part of the screen at full size, over the frozen light bands in the user's color. */
+const Crop: FC<CropProps> = props => {
+  const { w, h, caption, children } = props;
+
+  return (
+    <Cell>
+      <Caption>{caption}</Caption>
+      <Box style={{ w, h }}>
+        <LockBackground kind="bands" w={w} h={h} color={USERS[0]!.color} speed={1} density="medium" isFrozen />
+        {children}
+      </Box>
+    </Cell>
+  );
+};
+
+const Live: FC = () => {
+  const [design, setDesign] = useState<LockDesign>("a");
+  const [background, setBackground] = useState<LockBackgroundKind>("bands");
+  const [people, setPeople] = useState<People>("3");
+  const k = useKnobs({
+    color: knob<string>("person", Object.keys(COLORS)),
+    speed: knob<string>("normal", Object.keys(SPEEDS)),
+    density: knob<BackgroundDensity>("medium", ["low", "medium", "high"]),
+    corners: knob<number>(0, [0, 16, 22]),
+    capsLock: knob<boolean>(false),
+  });
+  const speed = SPEEDS[k.speed] ?? 1;
+  const screen = (
+    <LockScreen
+      key={`${design}-${people}`}
+      design={design}
+      users={usersOf(Number(people))}
+      w={W}
+      h={H}
+      background={background}
+      color={COLORS[k.color]}
+      speed={speed === 0 ? 1 : speed}
+      density={k.density}
+      isFrozen={speed === 0 || isSnapshot()}
+      cornerRadius={k.corners}
+      isCapsLockOn={k.capsLock}
+      initialChosen={0}
+      isInitiallyAtRest={design === "b"}
+    />
+  );
+
+  return (
+    <Layout>
+      {k.corners === 0 ? screen : <ScreenMask corner={k.corners === 16 ? "r16" : "r22"} w={W} h={H}>{screen}</ScreenMask>}
+      <Side>
+        <Control>
+          <ControlLabel>Design</ControlLabel>
+          <SegmentedControl label="Design" options={DESIGNS} value={design} size="small" testID="lock-design" onChange={setDesign} />
+        </Control>
+        <Control>
+          <ControlLabel>Background</ControlLabel>
+          <SegmentedControl label="Background" options={BACKGROUNDS} value={background} size="small" testID="lock-background-choice" onChange={setBackground} />
+        </Control>
+        <Control>
+          <ControlLabel>People</ControlLabel>
+          <SegmentedControl label="People" options={PEOPLE} value={people} size="small" testID="lock-people" onChange={setPeople} />
+        </Control>
+        {NOTES.map(n => <Note key={n}>{n}</Note>)}
+      </Side>
+    </Layout>
+  );
+};
+
+const screenOf = (design: LockDesign, background: LockBackgroundKind, users: readonly LockUser[], isAtRest: boolean) => (
+  <LockScreen design={design} users={users} w={W} h={H} background={background} color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={isAtRest} />
+);
+
+export const LockScreenCompare = entry("Lock screen (compare)", () => <Live />,
+  { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", moving: true });
+
+export const LockScreenBackgrounds = entry("Lock screen: A, B and C over each background (compare)", () => (
+  <Grid>
+    {DESIGNS.map(d => (
+      <GridRow key={d.value}>
+        {BACKGROUNDS.map(b => (
+          <Shrunk key={b.value} scale={0.3} caption={`${d.label}, ${b.label}${d.value === "b" ? ", after a key" : ""}`}>
+            {screenOf(d.value, b.value, usersOf(3), false)}
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1824, 960], padding: 24, background: "sunken" });
+
+export const LockScreenPeople = entry("Lock screen: one, three and twelve people (compare)", () => (
+  <Grid>
+    {DESIGNS.map(d => (
+      <GridRow key={d.value}>
+        {PEOPLE.map(p => (
+          <Shrunk key={p.value} scale={0.34} caption={`${d.label}, ${p.label.toLowerCase()}`}>
+            {screenOf(d.value, "dunes", usersOf(Number(p.value)), false)}
+          </Shrunk>
+        ))}
+      </GridRow>
+    ))}
+  </Grid>
+), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
+
+export const LockScreenStates = entry("Lock screen: the field, the people and the controls (compare)", () => (
+  <Grid>
+    <CasesNote>The field's states under the chosen person, the tiles of people signed in and not (chosen, not chosen, the row before anyone is chosen), the clock alone of B, and the controls at the edges. Light and dark follow the canvas's appearance: the field and the controls change, the white text does not. No shaking on a refusal.</CasesNote>
+    <GridRow>
+      {FIELD_CASES.map(c => (
+        <Crop key={c.label} w={284} h={120} caption={c.label}>
+          <FieldBox role="none" style={{ abs: [0, 0], w: 284, h: 120 }}>
+            <SecretField name={USERS[0]!.name} value={c.text} check={c.check} wait={60} isCapsLockOn={c.isCapsLockOn} onChange={() => undefined} onSubmit={() => undefined} onCancel={() => undefined} />
+          </FieldBox>
+        </Crop>
+      ))}
+    </GridRow>
+    <GridRow>
+      <Crop w={900} h={260} caption="Tiles: signed in (Ada, Mei) and not; Ada chosen">
+        <Tiles role="none" style={{ abs: [0, 24], w: 900 }}>
+          {usersOf(5).map((u, i) => <UserTile key={u.id} user={u} size="large" isChosen={i === 0} testID={`case-user-${u.id}`} onPress={() => undefined} />)}
+        </Tiles>
+      </Crop>
+      <Crop w={900} h={260} caption="Tiles before anyone is chosen (A at rest), and small (B and C)">
+        <Tiles role="none" style={{ abs: [0, 16], w: 900 }}>
+          {usersOf(5).map(u => <UserTile key={u.id} user={u} size="medium" isEqual testID={`case-equal-${u.id}`} onPress={() => undefined} />)}
+        </Tiles>
+        <Tiles role="none" style={{ abs: [0, 168], w: 900 }}>
+          {usersOf(6).map((u, i) => <UserTile key={u.id} user={u} size="tiny" isChosen={i === 1} testID={`case-tiny-${u.id}`} onPress={() => undefined} />)}
+        </Tiles>
+      </Crop>
+    </GridRow>
+    <GridRow>
+      <Shrunk scale={0.4} caption="B before a key: the clock alone">
+        {screenOf("b", "bands", usersOf(3), true)}
+      </Shrunk>
+      <Shrunk scale={0.4} caption="A before anyone is chosen (Escape with the field empty)">
+        {screenOf("a", "bands", usersOf(3), true)}
+      </Shrunk>
+      <Crop w={560} h={360} caption="The controls at the edges">
+        <LockControls inset={24} />
+      </Crop>
+    </GridRow>
+  </Grid>
+), { group: GROUP, size: [1880, 1000], padding: 24, background: "sunken" });
+
+export const LockScreenCorners = entry("Lock screen: square and rounded screen (compare)", () => (
+  <GridRow>
+    <Shrunk scale={0.5} caption="Square: the controls 24 pt from the edges">
+      {screenOf("a", "bands", usersOf(3), false)}
+    </Shrunk>
+    <Shrunk scale={0.5} caption="Rounded, 22 pt: the controls 37 pt from the edges, clear of the curve">
+      <ScreenMask corner="r22" w={W} h={H}>
+        <LockScreen design="a" users={usersOf(3)} w={W} h={H} background="bands" color={undefined} speed={1} density="medium" isFrozen cornerRadius={22} initialChosen={0} />
+      </ScreenMask>
+    </Shrunk>
+  </GridRow>
+), { group: GROUP, size: [1504, 520], padding: 24, background: "sunken" });
+
+/** The backgrounds alone at a stage's size, for measuring what each costs a frame
+ *  (tests/bench/lock_frames.mjs). Still unless `moving` is on, so the entry rests like the others. */
+export const LockBackgroundCost = entry("Lock screen backgrounds: frame cost", () => {
+  const k = useKnobs({
+    background: knob<LockBackgroundKind>("bands", ["bands", "dunes", "wallpaper"]),
+    density: knob<BackgroundDensity>("medium", ["low", "medium", "high"]),
+    size: knob<string>("1920x1080", ["1920x1080", "2560x1440", "3840x2160"]),
+    moving: knob<boolean>(false),
+  });
+  const [w, h] = k.size.split("x").map(Number) as [number, number];
+
+  return (
+    <Box style={{ w, h }}>
+      <LockBackground kind={k.background} w={w} h={h} color={USERS[0]!.color} speed={1} density={k.density} isFrozen={!k.moving || isSnapshot()} />
+    </Box>
+  );
+}, { group: "Lab/Lock screen", size: "1920x1080", padding: 0 });

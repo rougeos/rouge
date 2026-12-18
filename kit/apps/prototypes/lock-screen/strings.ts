@@ -1,0 +1,41 @@
+// The lock screen prototype's English strings (D75: strings live here, not in the components).
+export const strings = {
+  lockScreen: "Lock Screen",
+  users: "Users",
+  clock: "Clock",
+  /** The field's accessible name: whose password it takes. */
+  passwordFor: (name: string) => `Password for ${name}`,
+  password: "Password",
+  submit: "Sign In",
+  back: "Back",
+  signedIn: "Signed in",
+  /** A user's button: the name, and the session behind it when there is one. */
+  userLabel: (name: string, isSignedIn: boolean) => (isSignedIn ? `${name}, signed in` : name),
+  checking: "Checking…",
+  refused: "Incorrect password. Try again.",
+  tooMany: (seconds: number) => `Too many attempts. Try again in ${seconds} seconds.`,
+  capsLock: "Caps Lock is on",
+  unlocked: (name: string) => `Unlocked: ${name}`,
+  lockAgain: "Lock Again",
+  pressAnyKey: "Press any key or click to sign in",
+  moreUsers: (n: number) => `${n} more`,
+  // The controls at the edges.
+  controls: "System",
+  status: "Status",
+  accessibility: "Accessibility",
+  screenReader: "Screen Reader",
+  largerText: "Larger Text",
+  highContrast: "High Contrast",
+  onScreenKeyboard: "On-Screen Keyboard",
+  keyboardLayout: "Keyboard Layout",
+  layouts: ["U.S.", "French", "German", "Japanese"] as const,
+  network: "Wi-Fi: Home",
+  battery: "Battery: 82%",
+  power: "Power",
+  sleep: "Sleep",
+  restart: "Restart",
+  shutDown: "Shut Down",
+  // Time, fixed in the prototype.
+  time: "10:24",
+  date: "Tuesday, March 3",
+};

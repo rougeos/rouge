@@ -1,0 +1,102 @@
+// The lock screen's password field (T205): the library's secure text input, named for whose password
+// it takes, with a button that submits at its end, and one line under it that says the state:
+// checking, refused, too many attempts (the field closed for a while), or caps lock on. The line is
+// a status, so a screen reader hears a refusal when it appears; it keeps its height when empty, so
+// nothing moves. No shaking on a refusal: the line and the field's danger border say it.
+import type { FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { arrowBigUpDash, arrowRight } from "@rouge-kit/icons";
+import { Column, Icon, IconButton, Row, TextInput } from "@rouge-kit/components";
+import { strings } from "./strings.ts";
+
+//
+// Types.
+//
+
+/** Where the check of what was typed stands. */
+export type SecretCheck = "idle" | "checking" | "refused" | "locked";
+
+//
+// Props.
+//
+
+interface SecretFieldProps {
+  readonly name: string;
+  readonly value: string;
+  readonly check: SecretCheck;
+  /** Seconds before the field opens again, while `check` is `locked`. */
+  readonly wait: number;
+  readonly isCapsLockOn?: boolean;
+  /** Laid out and focused but not drawn: the screen at rest, where a key brings it. */
+  readonly isHidden?: boolean;
+  readonly onChange: (text: string) => void;
+  readonly onSubmit: () => void;
+  readonly onCancel: () => void;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  w-[248px]
+  items-center
+  gap-2
+
+  ${{
+    hidden: `opacity-0`,
+  }}
+`;
+
+const FieldRow = tiwi(Row)`
+  w-full
+  items-center
+`;
+
+const Message = tiwi(Row)`
+  h-5
+  items-center
+  gap-1.5
+`;
+
+const MessageText = tiwi.text`
+  text-xs
+  font-medium
+  text-white
+`;
+
+//
+// Component.
+//
+
+export const SecretField: FC<SecretFieldProps> = props => {
+  const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel } = props;
+  const isClosed = check === "checking" || check === "locked";
+  const message = check === "checking" ? strings.checking : check === "refused" ? strings.refused : check === "locked" ? strings.tooMany(wait) : isCapsLockOn ? strings.capsLock : "";
+
+  return (
+    <Layout role="none" testID="lock-secret" $hidden={isHidden}>
+      <FieldRow role="none">
+        <TextInput
+          label={strings.passwordFor(name)}
+          value={value}
+          placeholder={strings.password}
+          size="large"
+          isSecure
+          isInvalid={check === "refused"}
+          isDisabled={isClosed}
+          shouldAutoFocus
+          trailing={<IconButton label={strings.submit} icon={arrowRight} size="small" isRound isDisabled={isClosed || value === ""} testID="lock-submit" onPress={onSubmit} />}
+          testID="lock-field"
+          onChange={onChange}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+        />
+      </FieldRow>
+      <Message role="status" aria-label={message} testID="lock-message">
+        {message !== "" && check === "idle" ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
+        <MessageText role="none">{message}</MessageText>
+      </Message>
+    </Layout>
+  );
+};
