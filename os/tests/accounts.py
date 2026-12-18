@@ -347,15 +347,19 @@ def large_ok(ld):
     rounds = ld.get("rounds") or []
     if len(rounds) != 2 or (ld.get("grow") or {}).get("partition_bytes", 0) < LARGE_DISK // 2:
         return False
+    num = lambda d, k: d.get(k) if isinstance(d.get(k), (int, float)) else 99
     for r in rounds:
         si, so = r.get("signin") or {}, r.get("signout") or {}
         if not (si.get("ok") and so.get("ok") and so.get("outcome") == "closed"):
             return False
-        if not (si.get("space_seconds", 99) < LARGE_BOUNDS["space"] and si.get("seconds", 99) < LARGE_BOUNDS["signin"]):
+        # Grown to most of the partition: the space step really set it aside.
+        if num(si, "fs_size") < LARGE_DISK // 2:
+            return False
+        if not (num(si, "space_seconds") < LARGE_BOUNDS["space"] and num(si, "seconds") < LARGE_BOUNDS["signin"]):
             return False
         if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
             return False
-        if not (so.get("seconds", 99) < LARGE_BOUNDS["signout"] and so.get("rebalance_seconds", 99) < LARGE_BOUNDS["rebalance"]):
+        if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
             return False
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
@@ -700,9 +704,9 @@ def part_o():
     b.poweroff()
     sh("qemu-img", "resize", "-q", b.disk, str(LARGE_DISK))
     b.boot()
-    ld = b.ag("largedisk", "u1", timeout=1200)["result"]
+    ld = b.ag("largedisk", "u29", timeout=1200)["result"]
     record("O29", "Sign-in and sign-out stay quick on a 1 TB partition (T188)",
-           f"the users' partition grown to about 1 TB; two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
+           f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
            f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
            f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
            f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "

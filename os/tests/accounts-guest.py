@@ -1808,16 +1808,26 @@ def _ops_since(t0, event_kind):
 
 def cmd_largedisk(user):
     """T188: sign-in and sign-out on a large partition. The users' partition
-    is grown to its disk (1 TB, sparse), then USER signs in and out twice:
-    the replies' times, the machine's level right after the sign-in, the
-    rebalances of the next 12 s (more than two of the service's ticks), and
-    what the partition holds beyond the image after each sign-out."""
+    is grown to its disk (1 TB, sparse), then USER is created there with the
+    default size (the whole partition: an image's capacity is fixed when it
+    is made) and signs in and out twice: the replies' times, the machine's
+    level right after the sign-in, the rebalances of the next 12 s (more
+    than two of the service's ticks), and what the partition holds beyond
+    the image after each sign-out."""
     res = {"grow": _grow_root_partition(), "rounds": []}
     if "error" in res["grow"]:
         event("harness-largedisk-grow-failed", **res["grow"])
         return res
-    prep_out = cmd_prep(user, "out")
+    pw = f"{user}-first-{random.getrandbits(32):08x}"
+    ok, reply, secs = fe("create", user, env={"NEWPASSWORD": pw})
+    res["create"] = {"ok": ok, "error": reply.get("error"), "seconds": reply.get("seconds"), "client_seconds": round(secs, 2)}
+    if not ok:
+        event("largedisk-create-failed", user=user, reply=res["create"])
+        return res
+    S["users"][user] = {"pw": pw, "alt": [], "rk": reply.get("recovery_key"), "uid": reply["uid"],
+                        "admin": False, "files": {}, "n": 0}
     img = f"{IMAGES}/{user}.home"
+    res["image_apparent"] = os.stat(img).st_size
     for i in range(2):
         r = {}
         t0 = time.time()
@@ -1849,7 +1859,6 @@ def cmd_largedisk(user):
         r["partition_used"] = (st.f_blocks - st.f_bfree) * st.f_frsize
         r["image_allocated"] = allocated(img)
         res["rounds"].append(r)
-    res["prep_out"] = prep_out
     return res
 
 
