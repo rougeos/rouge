@@ -1,0 +1,11 @@
+// @rouge-kit/commands: commands declared once, the shortcut table beside them, the scopes that
+// handle them, and menus as data over them (kit/docs/commands.md).
+export { command, input, titleOf, type Command, type CommandDeclaration, type IdsOf, type InputOf, type InputType } from "./command.ts";
+export { currentPlatform, matches, notation, parseStroke, type Modifier, type Platform, type Stroke, type StrokeSpec } from "./stroke.ts";
+export { defineShortcuts, type AlternateTable, type Keymap, type ShortcutEntry, type ShortcutTable, type Strokes } from "./shortcuts.ts";
+export { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, Settings, Undo, Zoom, STANDARD_ALTERNATES, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "./standard.ts";
+export { item, itemAt, role, separator, submenu, ROLE_COMMANDS, type MenuBarMenu, type MenuItem, type MenuRole, type ResolvedMenuItem } from "./menu.ts";
+export { CommandRegistry, CommandScopeNode, type CommandErrorKind, type CommandErrorRecord, type CommandState, type CommandsDocument, type HandlerState, type Registration, type RegistryOptions } from "./registry.ts";
+export { CommandPlaceContext, useCommand, useCommandHandler, useCommandKeys, useCommandPlace, useCommandRegistry, useRegistryVersion, type CommandControl, type CommandPlace } from "./hooks.ts";
+export { CommandWindow, type CommandWindowProps } from "./commandWindow.tsx";
+export { CommandScope, type CommandScopeProps } from "./commandScope.tsx";

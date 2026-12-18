@@ -9,6 +9,7 @@
     "packages/style",
     "packages/cli",
     "packages/live-query",
+    "packages/commands",
     "packages/inspect",
     "apps/demo",
     "packages/icons",

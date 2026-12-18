@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries", "apps/canvas/examples", "packages/icons/src", "packages/components/src", "packages/components/test/app", "packages/components/test/perf", "apps/prototypes", "apps/tasks", "apps/web-demo/src"]
+  "include": ["apps/demo/src", "packages/react/src", "packages/live-query/src", "packages/commands/src", "packages/canvas/src", "apps/canvas/src", "apps/canvas/entries", "apps/canvas/examples", "packages/icons/src", "packages/components/src", "packages/components/test/app", "packages/components/test/perf", "apps/prototypes", "apps/tasks", "apps/web-demo/src"]
 }
