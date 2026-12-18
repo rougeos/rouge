@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:41Z
+updated: 2026-12-18T06:56Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ The owner, 2026-12-18: "Let's add a compose icon to the messages app. Top right 
 - 2026-12-18T06:37Z Handed to the agent that built the Messages header: the compose icon button at the top end of the sidebar on the line of the window's lights, with a check of the alignment; nothing else in the window changes.
 - 2026-12-18T06:41Z Local, Linux build machine (native module current): prototypes behaviour 155 PASS 0 FAIL, including the four compose checks (centre 34 = the lights' 34; end 282 = the search field's 282; 28 pt; named New Message, between the lights and the search field in the tree; Shift-Tab from the search field reaches it, Tab goes back); picture checks at scales 1 and 2 all pass (checks.mjs, layout 10, window-layout 30, blur 32 light and dark). Pictures in build/t153/after (before: build/t153/before). Committed (signed) and pushed kit/t153 at 4f18d22; waiting on its run.
 - 2026-12-18T06:41Z Correction to the last entry: the pushed commit is d7e678b (not 4f18d22). It is signed (carries an SSH signature header, as main's commits do).
+- 2026-12-18T06:56Z Run 50242045085 on d7e678b (kit/t153) passed: all 16 jobs on both architectures. Ready for the coordinator; not marked done.

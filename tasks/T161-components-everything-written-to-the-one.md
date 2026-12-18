@@ -1,11 +1,11 @@
 ---
 id: T161
 title: Components: everything written to the one structure, styled through Tiwi (D94)
-status: queued
+status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:56Z
+updated: 2026-12-18T06:57Z
 ---
 
 ## Goal
@@ -19,3 +19,7 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - [ ] The component library converted: every file to the structure, booleans as predicates, one component a file named after it, Row and Column without gap and align props; every caller updated in the same stage
 - [ ] The apps, the prototypes and the canvas's own code converted; the list of files not converted yet is empty and the section 'Not converted yet' is removed from the rules
 - [ ] Each stage proven: the pictures of every entry identical before and after, the behaviour checks unchanged and passing; each workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T06:57Z started
