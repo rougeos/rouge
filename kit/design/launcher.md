@@ -163,7 +163,12 @@ To be asked by the kit coordinator after looking at the entries, not by this pag
 
 Smaller questions that follow the choice, in order of weight: what the empty field shows (nothing, recommended, or the recent apps); whether the rows of B (if chosen) track a moving pointer as a menu does; whether Command-1 to 9 open the n-th row (Alfred, PowerToys) with the numbers drawn on the rows; whether the launcher remembers the last text when it opens again (Spotlight does; the prototype starts empty).
 
-## 7. Not checked
+## 7. Found on the way
+
+- An input's `autoFocus` does not move the focus to a field mounted after the window's first frame; the launcher's field focuses itself in a layout effect (`native.focus`), so it has the focus in the frame it appears in.
+- With the desktop prototype's Messages window behind, the field taking the focus in the entry's first frame made the Messages thread lay out again a few frames later (the first-frame check, reproduced four times out of four; gone when the field does not take the focus). The live entry shows the Files window alone behind it; the cause is for the Messages prototype or the core to find.
+
+## 8. Not checked
 
 - No other system was run or measured for this page; sizes marked "est." are estimates from reviews and recordings.
 - The prototype's keystroke-to-frame time (section 3, "Numbers").
