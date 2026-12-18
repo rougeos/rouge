@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:40Z
+updated: 2026-12-18T09:48Z
 ---
 
 ## Goal
@@ -26,3 +26,4 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 - 2026-12-18T09:11Z Found the gap: the token --scroll-bar-inset (3) was the track's own gap at every end (track_inset), plus insets() for written insets, corner clearance and content inset, plus the Sidebar's written 1.5 (clearance for its wrapper's 10 pt corner). New rule (backend scroll_bar::insets): no gap of its own; an end's room from the edge is what is written (exact, at least the corner's clearance), else with a rounded corner of the element's own max(3, r - 5.5, content inset), else the content inset, else 0. Written corner clearances for corners not the element's own are raised by 3 to keep their places (Sidebar, Table in card, Tasks details 4.5; canvas stage bottom 10.5); 'Under a bar' (t-11) now starts on the bar's edge (44, was 47). Faded Sidebar: bar_top 0; unified: pb 8 and bar_bottom 8 replace T167's mb 8.
 - 2026-12-18T09:21Z Build slots: local build machine contended (five agents on three slots); this run's local build and survey were already queued and are finishing; later targeted runs go to the remote machine on [skip ci] pushes of kit/t176.
 - 2026-12-18T09:40Z Measured after (fade.py at scale 1, light and dark, window 300 tall in the test app): faded list 38 to 300 (window edge), thumb exactly 38 at the top and 292 at the end (panel lines), last row at the end on 292, first row 70 as before; sidebar without the fade unchanged (list 42 to 300, thumb 47 to 296). Survey of every canvas entry with a scroll area (155 pictures, before and after, bar showing): 13 entries' bars moved, all from 3 pt to 0 at corner-less ends (tables, the list grid, the Scrolling entries, a bar over scrolling content, the sidebar fade pages). Pictures under build/t176/pairs and build/t176/magnified. Checks on the remote machine next.
+- 2026-12-18T09:48Z Remote machine (run 20261218-093957-c5c8 on 4175c943): backend scroll_bar tests, tsc, style tests, conformance scroll-bar (all PASS, bar-under 44 to the bottom edge, bar-round 14.5 as before), bounce, Messages and List bar checks pass. Merged origin/main; pushed 7ec30d34 for the workflow run.

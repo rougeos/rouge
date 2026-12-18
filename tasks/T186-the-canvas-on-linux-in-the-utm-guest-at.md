@@ -1,11 +1,11 @@
 ---
 id: T186
 title: The canvas on Linux in the UTM guest, at today's main, for the owner to try
-status: queued
+status: in-progress
 owner: linux vm agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:46Z
+updated: 2026-12-18T09:48Z
 ---
 
 ## Goal
@@ -18,3 +18,9 @@ The owner, 2026-12-18: "Also, can we do a deploy in UTM soon? I want to make sur
 - [ ] Measured in the guest: frame times and input delay with each painter that works there (software, OpenGL, Vulkan if the proposed patch still applies), and the one to use by default for judging feel, with the numbers
 - [ ] A short page for the owner: how to open and stop it, what is the same as on real Linux hardware and what is not (the trackpad arrives as a mouse wheel in whole steps, no pinch, the graphics path), and what would be needed to judge the rest
 - [ ] The Prototypes pages (Files, Messages, Tasks, the desktop, the window animations) looked at in the guest by the coordinator through the canvas's own pictures before the owner is told it is ready
+
+## Log
+
+- 2026-12-18T09:47Z started
+- 2026-12-18T09:48Z Read the scripts and docs. The VM is stopped; UTM 5.0.9. Guest is configured with 12 GiB and 6 cores; the renderer's main crate is measured at about 14 GB, so memory is the first thing to check once it boots.
+- 2026-12-18T09:48Z First break: the VM would not start ('the file couldn't be opened because it doesn't exist'). The VM's shared folder still pointed at the checkout's old location (the repository moved since 2026-12-15). Re-pointed it at the main checkout with the same UTM scripting call create uses; nothing else in the VM's configuration changed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T09:26Z
+updated: 2026-12-18T09:47Z
 parent: T146
 ---
 
@@ -24,3 +24,4 @@ The owner, 2026-12-18, after trying the window animations page on the Mac: "Wind
 
 - 2026-12-18T09:12Z started
 - 2026-12-18T09:26Z Cause, proven on the GPU painter (macOS VM, renderer at 950b7f0a): the renderer draws an element that has a 3D turn, a scale along one axis, or a descendant under an opacity below 1 as an isolated layer, off screen, before the frame's main pass; a backdrop blur inside such a layer samples what that layer has drawn so far (empty), so the chrome shows its tint over the sharp wallpaper. Intended renderer behavior, written in El::backdrop_blur's doc ('Inside an ancestor drawn as one layer ... the backdrop is what that layer has drawn so far, matching CSS's Backdrop Root'); layers are encoded in Renderer::encode_layers_timed_for_rects_impl (rune-render layers/encode.rs) before the root pass. Probe (frosted panel over 4 pt stripes, contrast of the panel 4 pt apart; 0 = fully blurred, light/dark): rest 0.000/0.000; ancestor opacity 0.7 0.431/0.518 (sharp); own opacity 0.7 0.129/0.153 (blur kept, faded with it); uniform scale 0.9 0.000 (kept: no layer); scaleY 0.9 0.188/0.310 (lost); rotateX 10 with perspective, on an ancestor or on the panel itself, 0.188/0.310 (lost); perspective alone 0.000; offset 0.000. The page's held opening at 0.5 (top first) shows the sidebar's tiles sharp through the chrome, blurred again at rest. The page sets no presence transition (presence is opt-in in the backend), so that wrapper is not involved.
+- 2026-12-18T09:47Z GPU renderer patch (see-through backdrop blur) written against the fork tip 950b7f0a; type-checks on Linux; built into the native module in the macOS VM. Probe on the GPU painter after (contrast light/dark, 0 = blurred): ancestor scaleY 0.9 0.188/0.310 -> 0/0; ancestor and own rotateX 0.188/0.310 -> 0/0; ancestor opacity 0.7 0.431/0.518 -> 0.298/0.302 (the blurred panel at 70% over the sharp stripes, as CSS draws it); rest, uniform scale, offset, perspective unchanged at 0. Held frames of the page (top opening at 0.5 dark, fade opening at 0.5 light, closing at 0.5) show the chrome blurred while it turns and fades. Next: the software painter, cost, the check.
