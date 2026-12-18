@@ -12,7 +12,7 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
-parts=(main menus desktop tables prototypes settled prototypes-settled lists caret windows blur)
+parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan windows blur)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -36,6 +36,7 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry tables.tsx --css app.css --out dist/tables.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lists.tsx --css app.css --out dist/lists.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry caret.tsx --css app.css --out dist/caret.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry fade.tsx --css app.css --out dist/fade.mjs
 "$kit/apps/prototypes/test/behaviour.sh" --build-only
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"
@@ -51,6 +52,13 @@ if want prototypes-settled; then timeout 300 python3 apps/prototypes/test/settle
 # Every kind of list lands an added, removed or moved row in one frame, at rest and gliding (T044).
 if want lists; then timeout 600 python3 packages/components/test/lists.py || failed=$((failed + $?)); fi
 if want caret; then timeout 300 python3 packages/components/test/caret_height.py || failed=$((failed + $?)); fi
+# The switch's thumb on its curve, both ways, frame by frame (T147).
+if want switch; then timeout 300 python3 packages/components/test/switch_curve.py || failed=$((failed + $?)); fi
+# The scroll fade's length against the scroll position, its ends, and the keyboard's reveal (T149).
+if want fade; then timeout 300 python3 packages/components/test/fade.py || failed=$((failed + $?)); fi
+# The code example pages move under two fingers from anywhere on them, in the owner's window
+# size; a long line still scrolls inside its code view (T159).
+if want canvas-pan; then timeout 300 python3 apps/canvas/test/pan.py || failed=$((failed + $?)); fi
 # The window animations' page opens, closes, holds the expected geometry, turns back without a
 # jump, and only fades with reduced motion (T146; a headless canvas of its own).
 if want windows; then timeout 300 node apps/prototypes/test/window-motion.mjs "$kit/tests/results/window-motion" || failed=$((failed + $?)); fi

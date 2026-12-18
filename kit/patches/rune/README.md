@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds a patch that is written but not carried on the fork (a Vulkan fix for the Linux VM; spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and a linear gradient toward a corner whose angle follows the box's proportions, as CSS's (T151).
 
 ## Moving to a newer upstream
 
@@ -470,3 +470,29 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Upstream**: a candidate to offer upstream with the CPU painter's other work.
 - **In the pin since** 2026-12-17: on the fork it is `e969bf634` (tag `pin-2026-12-17g`), one
   commit on `bb1be3717`, the pinned commit.
+
+### Scrolling: an edge fade whose length grows with the scroll
+
+- **What**: `ScrollFade::reveal(width, rest, distance)`, a third scroll fade mode beside
+  `strength` and `feather`, with `share(fraction)` and `inset(points)`. Each edge of the viewport
+  fades on a linear ramp from nothing at the edge over a length that is `rest` points while nothing
+  is hidden past that edge and grows to the full length (`width`, at most `share` of the
+  viewport's length less its insets) on CSS `ease-in-out` over the first `distance` points hidden;
+  `inset` moves the viewport's clip in at that edge, so what is drawn there is clear and the fade
+  ends there. `with_end` gives the end its own. A reveal fade mirrors in a right-to-left viewport.
+  About 155 lines in `el/scroll/fade.rs`, `runtime/scroll/edge.rs` and one line in
+  `runtime/paint/build/layers/scroll_fade_blur.rs`.
+- **Why**: the owner asked to try the reference app's sidebar fade (T149): small at rest at an
+  end, growing over the first 96 pt scrolled away from it, 12% of the scroller up to 40 pt. The
+  renderer's two modes fade by strength or as wide as what is hidden, from nothing; neither has a
+  fade at rest or an eased growth.
+- **Defaults**: unchanged; the existing modes are untouched (a reveal fade alone mirrors in
+  right-to-left).
+- **Who uses it**: `kit-backend-rune` (`src/scroll_fade.rs`), for `scroll-fade-*` on `<scroll>`
+  and the lists, from the core's rule (`kit_core::scroll_fade`).
+- **Tests**: none in the renderer (type-checked by building the framework). Proven on drawn
+  frames of the software painter at scale 1 and 2 by the `fade.*` behaviour checks
+  (`packages/components/test/fade.py`): lengths at six offsets, the minimums, a hard edge at rest
+  0, a clear inset, nothing drawn at rest, the scroll bar unfaded, keyboard reveal. The GPU painter
+  was not run.
+- **In the pin since** 2026-12-17: on the fork it is `94b58ee9`, one commit on `4ea55727`.

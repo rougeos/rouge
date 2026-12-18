@@ -77,6 +77,19 @@ Overlays carry no enter or exit styles. Removal is immediate.
   same place and the same size.
 - Menu: the trigger opens it with a press, Return, Space or Down (first item highlighted) or Up
   (last); `{anchor: trigger, side: bottom, align: start, gap: 2, modal, fit}`.
+- One gesture (T137), for a menu button, a menu bar's titles and a select: the pointer's press
+  opens the menu at once (not its release), and while the button is held the menu follows the
+  pointer as if it were over it: rows light, submenus open after their delay, the safe triangle
+  holds, and in a menu bar another title's menu opens in its place. The release chooses the
+  item under it (at any level; not an item with a submenu); on the menu but on no item, back on
+  the trigger, or within 4 pt of the press (a click, however long), the menu stays open for the
+  pointer and the keys; anywhere else it closes. How: the trigger keeps the press (`onTrack`,
+  which `pressable` passes on), because the renderer ends a held press when a modal opens; so the
+  menu is not modal while the button is held and turns modal on the release if it stays open,
+  and the trigger hands it the press's moves and release in window points (its drawn rect at the
+  press plus the travel), which it checks against its rows' drawn rects. A menu button's trigger
+  is wrapped in a box that is measured for this. Not yet for a context menu: it opens on the
+  secondary button's release, and following a held secondary press needs a track of that button.
 - Submenu: `{anchor: a line along its item's top, as wide as the menu, side: end, align: start,
   gap: 1, fit}`: its first row on its item, one point of space between the two surfaces (the
   owner, 2026-12-18, T125; AppKit lays it 5 pt over the menu's edge, measured in the macOS test

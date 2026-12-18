@@ -90,6 +90,23 @@ The accent's hover and pressed shades are derived from the accent, so a differen
 
 Destructive tints: the danger icon button uses `danger` at 10% on hover and 15% pressed, with `danger` text.
 
+### Syntax (ours)
+
+Code's ink by kind of token, used by the code view (`CodeView`, T148) on `surface-3`, the code well. Ours: the reference app colours no code. Each reaches 4.5:1 on `surface-3` in its appearance (WCAG contrast ratio, computed from the solid values); none is yellow, which is the accent's.
+
+| Token | Light | On `#f5f5f5` | Dark | On `#2b2b2b` | For |
+| --- | --- | --- | --- | --- | --- |
+| `syntax-plain` | `#1a1a1a` | 16.0:1 | `#e7e7e7` | 11.5:1 | Names, JSX text, anything else |
+| `syntax-keyword` | `#a8216f` | 6.2:1 | `#f28cc4` | 6.3:1 | Keywords, `true`, `false`, `null`, `self` |
+| `syntax-string` | `#1f7034` | 5.6:1 | `#8fd19e` | 7.9:1 | Strings, template strings, characters |
+| `syntax-number` | `#9c4a00` | 5.7:1 | `#f2ad6b` | 7.4:1 | Numbers; names in capitals (constants) |
+| `syntax-comment` | `#6b6b6b` | 4.9:1 | `#9b9b9b` | 5.1:1 | Comments |
+| `syntax-type` | `#0b6878` | 5.9:1 | `#6fcfdb` | 7.8:1 | Capitalized names (types, components), Rust's primitive types and lifetimes |
+| `syntax-function` | `#2952b3` | 6.5:1 | `#93b6ff` | 7.0:1 | A name called or declared as a function; Rust macros |
+| `syntax-tag` | `#b02a1f` | 6.0:1 | `#ff9187` | 6.5:1 | JSX tag names |
+| `syntax-attribute` | `#7442b8` | 6.0:1 | `#c9a8ff` | 7.1:1 | JSX attributes; Rust attributes (`#[...]`) |
+| `syntax-punctuation` | `#5e5e5e` | 6.0:1 | `#b3b3b3` | 6.8:1 | Brackets, operators, separators |
+
 ## Type
 
 ### Families
@@ -262,7 +279,7 @@ All overlays render into one overlay root per window, above the app root, which 
 
 ## Motion
 
-The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch.
+The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
 | What | Duration | Curve |
 | --- | --- | --- |
@@ -272,7 +289,8 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Dialog in | 150 ms, opacity 0 → 1 and scale 0.98 → 1 | ease-out `cubic-bezier(0, 0, 0.2, 1)` |
 | Dialog out | 120 ms, the reverse | ease-in `cubic-bezier(0.4, 0, 1, 1)` |
 | Scrim in / out | 140 ms ease-out / 120 ms ease-in | |
-| Switch track colour and thumb | 250 ms | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (as a spring: response 0.25 s, bounce about 0.3) |
+| Switch thumb | 250 ms, the same turning on and off | overshoot `cubic-bezier(0.34, 1.4, 0.64, 1)` (`ease-overshoot`), played exactly: 50% of the travel at 37 ms, 90% at 87 ms, 5.3% past its rest at 157 ms (0.63 px of its 12 px), at rest at 250 ms |
+| Switch track colour | 250 ms, the same turning on and off | no overshoot: a colour must not pass the accent |
 | A surface changing size or shape (floating panels) | 300 ms | `cubic-bezier(0.22, 0.61, 0.36, 1)`, or the springs below |
 | Spinner | 1 s per turn, linear | |
 | Text shimmer (loading text) | 1.4 s loop, linear | a highlight band at 40% sweeping across |

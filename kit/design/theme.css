@@ -131,6 +131,18 @@
   --scroll-bar-thumb: light-dark(#00000080, #ffffff8c);
   --scroll-bar-track-hover: light-dark(#0000000d, #ffffff0d);
 
+  /* ------------------------------------------------------------------ scroll fade
+     The edge fade a scrolling element draws when it asks for one (`scroll-fade`, off by
+     default): its content fades to transparent toward each end along the scroll axis, as the
+     reference app's sidebar does. At each end the full fade is the share of the scroller's length,
+     capped by the length; at rest at that end it is the minimum, and it grows to full over the
+     reveal distance scrolled away from it (ease-in-out). Plain properties the core reads
+     (theme::scroll_fade); the scroll-fade-* classes override them per element. */
+  --scroll-fade-length: 40px;         /* the full fade's cap */
+  --scroll-fade-share: 12%;           /* the full fade as a share of the scroller's length */
+  --scroll-fade-min: 4px;             /* at rest at that end */
+  --scroll-fade-reveal: 96px;         /* scrolled this far from that end, the fade is full */
+
   /* ------------------------------------------------------------------ inverse
      A monochrome solid: the primary button, indicator dots. */
   --color-inverse: light-dark(#1a1a1a, #f0f0f0);
@@ -147,6 +159,21 @@
   --color-notice-fill: light-dark(rgb(255 251 235 / 0.8), rgb(70 25 1 / 0.6));
   --color-notice-line: light-dark(rgb(254 154 0 / 0.2), rgb(254 154 0 / 0.2));
   --color-notice-text: light-dark(#e17100, #ffd230);
+
+  /* ------------------------------------------------------------------ syntax
+     Code's ink by kind of token (the code view, T148), on surface-3, the code well. Each is
+     4.5:1 or more on surface-3 in its appearance (contrast ratios in tokens.md). No yellow:
+     yellow is the accent's. */
+  --color-syntax-plain: light-dark(#1a1a1a, #e7e7e7);
+  --color-syntax-keyword: light-dark(#a8216f, #f28cc4);
+  --color-syntax-string: light-dark(#1f7034, #8fd19e);
+  --color-syntax-number: light-dark(#9c4a00, #f2ad6b);
+  --color-syntax-comment: light-dark(#6b6b6b, #9b9b9b);
+  --color-syntax-type: light-dark(#0b6878, #6fcfdb);
+  --color-syntax-function: light-dark(#2952b3, #93b6ff);
+  --color-syntax-tag: light-dark(#b02a1f, #ff9187);
+  --color-syntax-attribute: light-dark(#7442b8, #c9a8ff);
+  --color-syntax-punctuation: light-dark(#5e5e5e, #b3b3b3);
 
   /* Modal scrim behind dialogs. */
   --color-scrim: light-dark(rgb(0 0 0 / 0.25), rgb(18 18 18 / 0.6));
@@ -268,8 +295,9 @@
   --motion-tooltip-delay: 700ms;  /* hover time before a tooltip opens; 0 ms to close;
                                      400 ms grace in which the next tooltip opens at once */
 
-  /* Curves. Standard tweens for fades; an overshoot for toggles; springs for anything that
-     changes size or place. The springs are given twice: as sampled curves for a web engine,
+  /* Curves. Standard tweens for fades; an overshoot for toggles, played exactly (the switch's
+     thumb: 250 ms, about 5% past its rest at 157 ms); springs for anything that changes size or
+     place. The springs are given twice: as sampled curves for a web engine,
      and as response and bounce for a spring engine. */
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -280,11 +308,9 @@
 
   /* Spring parameters, response in seconds and bounce (0 none, 1 undamped).
      expand: damping 0.75, overshoots about 3%, reaches 90% in 155 ms; for growing.
-     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing.
-     toggle: the switch thumb's overshoot, as a spring. */
+     settle: damping 0.85, overshoots under 1%, reaches 90% in 180 ms; for collapsing. */
   --spring-expand: 0.35 0.25;
   --spring-settle: 0.35 0.15;
-  --spring-toggle: 0.25 0.3;
 }
 
 /* Tokens that are not colours and still differ in dark. Both style compilers read this block:

@@ -99,7 +99,7 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 Stage controls:
 
 - appearance (light or dark);
-- stage size: the entry's own, free (fills the stage), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
+- stage size: the entry's own, free (fills the stage), content (the entry's own size, centred across the stage; one larger than the stage is panned like a sized one), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
 - background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
 - scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.
 
@@ -138,7 +138,7 @@ export const States = entry("Button", () =>
 | Setting | Meaning | Default |
 | --- | --- | --- |
 | `group` | Where the entry sits in the sidebar, for example `Components/Button` | the file's name |
-| `size` | The preferred stage size: `[w, h]`, or `"free"`, `"popup"`, `"phone"`, `"800x600"`, `"1280x800"`, `"1920x1080"` | `"free"` |
+| `size` | The preferred stage size: `[w, h]`, or `"free"`, `"content"`, `"popup"`, `"phone"`, `"800x600"`, `"1280x800"`, `"1920x1080"` | `"free"` |
 | `background` | `"window"`, `"sunken"`, `"checker"` or `"image"` | `"window"` |
 | `padding` | Space around the entry inside the frame | 24, or 0 from 800 wide |
 | `center` | Centre the entry in the frame | on for free and popup |
@@ -207,6 +207,7 @@ Tests:
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
+- `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 
 ## On the Mac, natively (pure renderer mode)
 

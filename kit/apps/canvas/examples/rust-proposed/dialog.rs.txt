@@ -1,0 +1,24 @@
+use kit::components::{Button, Column, ColumnAlign, ColumnGap, Dialog, Text, TextTone};
+use kit::prelude::*;
+
+pub fn delete_confirmation() -> Element {
+    let open = use_state(|| false);
+    let deleted = use_state(|| 0);
+    Column::new()
+        .gap(ColumnGap::G2)
+        .align(ColumnAlign::Start)
+        .child(Button::new("Delete Report…").on_press(move || open.set(true)))
+        .child(Text::new(format!("Deleted {} times", deleted.get())).tone(TextTone::Secondary))
+        .child(open.get().then(|| {
+            Dialog::new("Delete “Report”?")
+                .description("This cannot be undone.")
+                .confirm_label("Delete")
+                .destructive(true)
+                .on_confirm(move || {
+                    deleted.update(|n| n + 1);
+                    open.set(false);
+                })
+                .on_cancel(move || open.set(false))
+        }))
+        .into()
+}

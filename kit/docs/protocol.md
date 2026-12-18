@@ -81,9 +81,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
-- **Curves.** A change moves on a spring: a CSS curve that settles becomes a spring of its
-  duration and overshoot, and one that ends at speed (ease-in, linear) is a build error, since no
-  spring draws it. Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
+- **Curves.** A change moves on a spring: a CSS curve that settles inside 0..1 (ease-out,
+  ease-in-out) becomes a spring of its duration with no bounce, and one that ends at speed
+  (ease-in, linear) is a build error, since no spring draws it. A `cubic-bezier()` that leaves
+  0..1 (an overshoot, such as `ease-overshoot`) is played exactly instead: the style compiler
+  gives it as `motion: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's size, place,
+  translation, scale, rotation and opacity follow the curve, overshoot included, while its
+  colours move over the same duration without one. Interrupted, such a change turns from where
+  it is, as a CSS transition does (a reversal takes the share of the duration already travelled). Entrances and exits are tweens, so on an element with `enter-*` or `exit-*`
   classes such a curve is accepted and times the entrance and exit alone, exactly: the style
   compiler gives it as `presence: {"d": seconds, "e": [x1, y1, x2, y2]}`, and the element's other
   changes land at once. A motion of duration zero (`transition-none`) asks for no motion.
@@ -180,6 +185,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `vertical` | With `horizontal`, a `scroll` scrolls both ways. |
 | `panning` | `"free"`: a trackpad gesture over a `scroll` that scrolls both ways moves both axes at once; `"locked"` (the default, left out) moves only its dominant axis (docs/scrolling.md, "Both ways"). |
 | `no_scroll_bar` | Draw no scroll bar on this `scroll`, `vlist` or `tlist`; every scrolling element draws one by default. |
+| `tw`/`style` `fade`, `fade_s`, `fade_e`, `fade_share`, `fade_min_*`, `fade_reveal_*`, `fade_inset_*` | Not props but style properties (the `scroll-fade-*` classes): a `scroll`, `vlist` or `tlist` whose content fades toward each end along its scroll axis, its length following the scroll offset, evaluated where the offset lives each frame (`kit_core::scroll_fade`; `packages/style/README.md`, "Scroll fade"). |
 | `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
 | `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |

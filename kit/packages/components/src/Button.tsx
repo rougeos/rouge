@@ -8,6 +8,7 @@
 // its hover, which we do not show).
 import { Children, createContext, Fragment, useContext, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import type { TrackEvent } from "@rouge-kit/react";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./Icon.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -30,6 +31,9 @@ export interface PressableProps {
   open?: boolean;
   /** The kind of popup this control opens. */
   popup?: "menu" | "listbox" | "dialog";
+  /** The pointer pressed on the control, followed until it is released (a menu's trigger opens
+   *  its menu on the press and follows the held pointer into it: menus.tsx). */
+  onTrack?: (e: TrackEvent) => void;
   /** A command's shortcut, shown in its tooltip (tranche 2) and reported to assistive technology. */
   shortcut?: string;
   /** Previews only: paint as pressed, keyboard focused or open (see preview.tsx). */
@@ -51,6 +55,7 @@ export function pressable(p: PressableProps & { label?: string; pressed?: boolea
     defaultAction: p.isDefault,
     cancelAction: p.isCancel,
     onPress: p.disabled ? undefined : p.onPress,
+    onTrack: p.disabled ? undefined : p.onTrack,
     forceState: forced.forceState,
     testID: p.testID,
   } as const;

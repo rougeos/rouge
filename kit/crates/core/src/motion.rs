@@ -6,8 +6,9 @@
 //!   a virtual list asks for while scrolling) lands at once. Motion an earlier batch started
 //!   keeps running either way, and a new target retargets it from where it is.
 //! - Within an animated batch, an element moves only if it asks to: a `spring` prop, a motion
-//!   style (`transition`, `duration-*`, `spring-*` classes), or the `layout` prop. Everything else
-//!   lands at once: its size, place, colours, opacity and transforms.
+//!   style (`transition`, `duration-*`, `ease-*`, `spring-*` classes), or the `layout` prop.
+//!   Everything else lands at once: its size, place, colours, opacity and transforms. A motion
+//!   style is a spring, or, for a curve that leaves 0..1 (an overshoot), that curve exactly.
 //! - An element enters with its `enter` style and leaves with its `exit` style, on its own motion
 //!   curve if it has one, otherwise on the default enter and exit curves ([`crate::theme`]). A
 //!   `presence` style (a curve no spring draws, such as ease-in) times the entrance and exit
@@ -25,7 +26,11 @@ pub enum Curve {
     /// A spring: its duration in seconds and its bounce (0 settles without overshoot). A new
     /// target keeps the current velocity.
     Spring { duration: f32, bounce: f32 },
-    /// A fixed-duration tween on a CSS `cubic-bezier(x1, y1, x2, y2)`.
+    /// A fixed-duration tween on a CSS `cubic-bezier(x1, y1, x2, y2)`, played exactly, overshoot
+    /// included. As an element's own curve (a motion style whose curve leaves 0..1), it moves
+    /// place, size, translation, scale, rotation and opacity; colours and the rest of the paint
+    /// move over the same duration without overshoot. Interrupted, it turns from where it is, as
+    /// a CSS transition does: a reversal takes the share of the duration it had travelled.
     Ease { duration: f32, bezier: [f32; 4] },
 }
 
@@ -96,7 +101,11 @@ pub fn own_curve(props: &Props, style: &Style) -> Option<Curve> {
     if let Some([d, b]) = props.spring {
         Some(Curve::spring((d.max(theme::MIN_MOTION_DURATION), b)))
     } else if let Some(m) = &style.motion {
-        (m.duration > 0.0).then(|| Curve::spring((m.duration.max(theme::MIN_MOTION_DURATION), m.bounce)))
+        let duration = m.duration.max(theme::MIN_MOTION_DURATION);
+        (m.duration > 0.0).then(|| match m.bezier {
+            Some(bezier) => Curve::Ease { duration, bezier },
+            None => Curve::spring((duration, m.bounce)),
+        })
     } else if props.layout {
         Some(Curve::spring(theme::LAYOUT_SPRING))
     } else {

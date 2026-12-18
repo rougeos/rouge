@@ -16,10 +16,9 @@ import { native, TemplateList, when, type HostNode } from "@rouge-kit/react";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { fakeRequest, useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { arrowUp } from "@rouge-kit/icons";
-import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowChromeContext, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { chromeMaterial } from "../materials/desktop.tsx";
+import { arrowUp, squarePen } from "@rouge-kit/icons";
+import { barMetrics, IconButton, List, SearchField, TextArea, Toolbar, ToolbarSpace, ToolbarTitle, TOOLBAR_INSET, useMetrics, WindowContent, WindowFrame, type ListItem, type WindowLayout } from "@rouge-kit/components";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { containsPattern } from "../files/format.ts";
 import { LONG, REPLIES } from "./fixture.ts";
 import { listTime, threadRecords, type ThreadMessage } from "./format.ts";
@@ -75,7 +74,28 @@ const STAMP_TEXT = { size: 11, lh: 14 } as const;
 const Body = tiwi.view`flex flex-row w-full h-full min-h-0`;
 // Unified, the sidebar is on the window's own background, with no edge (Window.tsx).
 const SidePane = tiwi.view`flex flex-col w-[280px] shrink-0 h-full ${{ layout: { divided: "bg-surface-2 border-r border-line-0", unified: "" } }}`;
-const SearchBox = tiwi.view`shrink-0 px-2.5 pt-2.5 pb-2`;
+// Under the New Message button (owner, T163: "the same spacing under the button before the bar
+// that we have above the button"), the field starts at the side pane's top, the bar's bottom:
+// the button is centred in the bar, so the space under it to the field is the space above it to
+// the window's top (8 pt, the toolbar inset, with the large controls in the 44 pt bar). Under the
+// bar alone (no button: the divided layout, or the menu row), as before.
+const SearchBox = tiwi.view`
+  shrink-0
+  px-2.5
+  pb-2
+
+  ${{
+    under: { bar: "pt-2.5", compose: "pt-0" },
+    $defaultVariants: { under: "bar" },
+  }}
+`;
+// New Message (owner, T153: "Top right of the sidebar, aligned with the traffic light buttons"):
+// a row drawn up over the bar's stretch above the side pane (a negative top margin of the bar's
+// height, set in the component, so it takes no room), its button centred on the bar's centre
+// line, the lights' line, and its end edge at the side pane's content inset (px-2.5, as the
+// search field's below). The toolbar's icon button at the toolbar's size (large, 28 pt), as the
+// icon buttons in Files' bar.
+const ComposeRow = tiwi.view`flex flex-row items-center justify-end shrink-0 px-2.5`;
 const Compose = tiwi.view`flex flex-row items-end gap-2 shrink-0 px-3 py-2.5 border-t border-line-0`;
 const Field = tiwi.view`grow min-w-0`;
 const Empty = tiwi.view`flex flex-col grow w-full items-center justify-center`;
@@ -89,16 +109,22 @@ const EmptyText = tiwi.text`text-tertiary`;
 // concentric with the window's. Built here: WindowFrame has no layout in which the content takes
 // the bar's place (what it would need is in T128's log).
 const Column = tiwi.view`flex flex-col grow min-w-0 pt-2`;
-// The header over the thread's top: the bar's part over the card (36 pt: it ends where the bar
-// ends), its title on the bar's centre line, level with the window's lights (the inset under it,
-// as the card's inset is above it); a translucent material with the thread blurred through it, a
-// hairline under it. The thread's top content inset is the header's height (HEADER_PT below), so
-// the first message starts below it, and the scroll bar starts there too (it follows the content
-// inset).
-const Header = tiwi.view`absolute top-0 inset-x-0 flex flex-row items-center justify-center px-4 pb-2 border-b-hairline border-line-1`;
-// The thread's top inset, written whole for the class compiler: the header's height, the bar's
-// (44) less the inset (8). The check messages.first-message-below-header holds the two together.
-const HEADER_PT = "pt-[36px]";
+// The header over the thread's top: from the card's top, as tall as puts its centre on the bar's
+// centre line, the line of the window's lights and the New Message button (owner, T163: "align
+// the text (name) in the header with the button (and window controls)"): twice the lights'
+// centre less the card's inset above it, 28 pt with the 44 pt bar (set in the component). Its material is the card's own surface at 80% over a 12 pt backdrop blur (frosted-1,
+// the token for bars that content scrolls under; design/tokens.md), with no line under it: with
+// nothing beneath, it is the card's colour exactly (white in light, surface-1 in dark); with
+// messages scrolled under it, their shapes show through, blurred (owner, T150). It does not
+// follow the window's material. The name at the start, vertically centred in the header, 16 pt
+// in: the thread's own inset (Item's px-4), so it lines up with the incoming bubbles' start edge.
+// The thread's top content inset is the header's height (HEADER_PT below), so the first message
+// starts below it, and the scroll bar starts there too (it follows the content inset).
+const Header = tiwi.view`absolute top-0 inset-x-0 flex flex-row items-center justify-start px-4 bg-frosted-1 backdrop-blur-[12px]`;
+// The thread's top inset, written whole for the class compiler: the header's height, 28 pt (the
+// lights' centre, 22, less the card's inset, 8, twice). The check
+// messages.first-message-below-header holds the two together.
+const HEADER_PT = "pt-[28px]";
 const HeaderTitle = tiwi.text`text-xs font-semibold text-primary truncate min-w-0 inactive:text-tertiary`;
 
 const CONVERSATIONS_SQL = `
@@ -194,10 +220,6 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
   }, [thread, open]);
 
   const unified = layout === "unified";
-  // The header's material: the window chrome's when a desktop gives one (the Materials desktop),
-  // else the desktop example's default chrome material (candidate A, materials/desktop.tsx).
-  const chrome = useContext(WindowChromeContext);
-  const headerPaint = chrome.material ?? chromeMaterial("a");
   // The bar's height, as WindowFrame sets it for its default toolbar size (large).
   const bar = barMetrics(useMetrics("large").height);
 
@@ -212,13 +234,22 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
 
   // To the top only where the bar is right above the content: a row of menus under the bar (the
   // desktop prototype's other layout) keeps the content under it.
+  // The New Message button shows where the lights' row is right above the side pane.
+  const hasCompose = unified && !menuBar;
   const wrap = (content: ReactNode) => (unified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
     <WindowFrame title={person || strings.appName} active={active} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
-          <SearchBox role="none"><SearchField value={search} onChange={setSearch} testID={`${testID}-search`} /></SearchBox>
+          {hasCompose ? (
+            <ComposeRow role="none" style={{ mt: -bar.height, h: bar.height }}>
+              {/* New Message is not built yet: the button is there, and does nothing (the entry's note). */}
+              <IconButton icon={squarePen} label={strings.newMessage} size="large" testID={`${testID}-compose`} />
+            </ComposeRow>
+          ) : null}
+          {/* The large search field (owner, T158: "use the large textbox for search"). */}
+          <SearchBox role="none" $under={hasCompose ? "compose" : "bar"}><SearchField value={search} onChange={setSearch} size="large" testID={`${testID}-search`} /></SearchBox>
           <List
             label={strings.conversations}
             items={items}
@@ -263,7 +294,7 @@ export function Messages({ start = LONG, width = 980, height = 640, active = tru
             />
           )}
           {unified ? (
-            <Header role="none" testID={`${testID}-header`} style={{ ...headerPaint, h: bar.height - TOOLBAR_INSET }}>
+            <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
               {person ? <HeaderTitle role="heading" testID={`${testID}-header-title`}>{person}</HeaderTitle> : null}
             </Header>
           ) : null}

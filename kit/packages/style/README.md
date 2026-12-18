@@ -45,8 +45,12 @@ column**, never an approximation. A class that does nothing alone and nothing wi
 component's other classes (a shadow colour with no shadow) is an error too. Among the cases:
 
 - Window units are window-relative (`w-screen`, `h-[calc(100vh-2rem)]`); `inset-x-0` keeps both
-  edges; an overshooting `cubic-bezier` becomes a spring with the matching bounce, and curves that
-  end at speed (`ease-in`, `ease-linear`) are errors; multi-part shadows keep every part, inset
+  edges; a `cubic-bezier` whose curve leaves 0..1 (an overshoot: `ease-overshoot`,
+  `ease-[cubic-bezier(0.34,1.4,0.64,1)]`) plays exactly over its duration, for place, size,
+  translation, scale, rotation and opacity, while colours take the same duration without
+  overshoot; curves that settle inside 0..1 become springs of their duration with no bounce
+  (a spring with bounce only from a `spring-*` class), and curves that end at speed (`ease-in`,
+  `ease-linear`) are errors; multi-part shadows keep every part, inset
   shadows included; `focus-visible:` is shown focus, distinct from `focus:`; `focus-within:`,
   `peer-*:`, structural variants and `delay-*` are errors.
 - Component states are variants: `open:`, `checked:`, `selected:`, `highlighted:`, `invalid:`,
@@ -77,6 +81,31 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
   element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a `bounce`
   prop for it). Off by default.
+- **Scroll fade** (ours, `utilities.css`; T149): `scroll-fade` on `<scroll>` or a list makes its
+  content fade to transparent toward each end along the scroll axis, in place of a hard edge.
+  It is an alpha fade of the content (not a color laid over it), so it is right over a
+  translucent material. The rule, the reference app's sidebar's (`kit_core::scroll_fade`, the
+  tokens `--scroll-fade-*` in `design/theme.css`): at each end the full fade is 12% of the
+  scroller's length, at most 40 points; resting at an end, the fade there is 4 points; scrolled
+  away from that end, it grows to full over the first 96 points, linear in the offset through
+  CSS's `ease-in-out`; the far end mirrors it. A scroller whose content fits shows the two 4
+  point minimums. The backend evaluates it where the scroll offset lives, in the frame that
+  draws the scroll (no React render, no message to the app), and nothing is computed while the
+  content is still. A row brought into view (the keyboard moving a selection) stops clear of the
+  full fade. The overlay scroll bar is not faded. Sizes, per element: `scroll-fade-N` or
+  `scroll-fade-[40px]` the full fade's cap, `scroll-fade-[12%]` its share of the scroller's
+  length, `scroll-fade-min-*` the fade at rest, `scroll-fade-reveal-*` the distance it grows
+  over, `scroll-fade-inset-e-*` (and `-s-`) how far before the edge it ends, clear between (for
+  something pinned over that end); with `-s-` or `-e-` (`scroll-fade-e-6`, `scroll-fade-min-s-0`)
+  one end only, the start being the top, or a horizontal scroller's start (its right in
+  right-to-left). Spacing values or `[24px]`. `scroll-fade-none` turns it off. The same
+  properties may be set inline (`style={{ fade: true, fade_s: 24 }}`: `fade`, `fade_s`, `fade_e`,
+  `fade_share`, `fade_min_s`, `fade_min_e`, `fade_reveal_s`, `fade_reveal_e`, `fade_inset_s`,
+  `fade_inset_e`); the Sidebar takes a `scrollFade` prop (off by default). The fade follows the
+  scroll axis; a scroller that scrolls both ways fades all four edges. Not built: the reference's
+  second variant for opaque backgrounds, which paints the fade as the background's color over
+  the content so that things pinned inside the scroller are not faded; it is the alternative if
+  the mask proves expensive.
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
