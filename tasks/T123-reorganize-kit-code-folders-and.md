@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:05Z
+updated: 2026-12-18T05:26Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T03:57Z Stage 4c (the launcher's package, @rouge-kit/cli; run 50214541910, 16 of 16, pictures byte-identical per the agent) is stacked on kit/land38 with T126 and T125. Mac check by the coordinator from the landing worktree, with a module and packages of its own: build-mac installed the packages (the new package linked), the off-screen snapshot of every component and prototype entry rendered 103 entries with 0 failed, and the launcher built the Tasks app from its new path. The Tasks app's own Mac launcher is checked after landing, when it is reopened from main.
 - 2026-12-18T05:04Z Stage 4c (the launcher as the package @rouge-kit/cli) landed on main in the same stack (fc16d9ab, 2dba3758); the Mac's canvas and the Tasks app start through it from main. Stage 4d still waits for T135's step 2.
 - 2026-12-18T05:05Z Started, while 4d waits: I14's first part on kit/t123-i14 (from origin/main): tiwi! accepts icon as tiwi.icon does (kit-macros' lib.rs, a test in tests/tiwi.rs, a README line). Touches only crates/kit-macros, which no branch in flight edits. The wire renames of I14 (no_scroll_bar, autofocus, key) touch the core and the backend and wait for T135. Waiting on the run.
+- 2026-12-18T05:26Z I14 part 1 (kit/t123-i14, 5cb95ab9: tiwi! accepts icon as an element, as the TypeScript side does; a test and a README line): run 50229512952, every arm64 and macOS job green (x86_64 still running when read). cargo-test log: tiwi.rs 6 tests ok, the new an_icon_is_declared_as_in_typescript among them. Touches kit-macros only, so no picture or behaviour can move. Ready for the coordinator.
