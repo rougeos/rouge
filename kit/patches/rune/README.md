@@ -101,6 +101,7 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   `pan.live.*`. The renderer's own tests were not written or run (its test binary is not built
   on our machines).
 - **Who uses it**: `kit-backend-rune` (`src/view.rs`), for `<scroll horizontal vertical panning="free">`.
+- **Commit**: `5132c7ee3231642a92023101765a1bd8bf4a71d7` on `patched` (2026-12-17, T134).
 - **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
 
 ### Scrolling: the platform's glide with the renderer's own edges
