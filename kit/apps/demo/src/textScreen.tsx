@@ -1,12 +1,14 @@
-import { useState } from "react";
+// The text screen: scripts and directions, an emoji line, a right-to-left field and an input-method field.
+import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, Field, Row } from "./ui";
+import { Column } from "./column";
+import { Field } from "./field";
+import { Row } from "./row";
 
-const Screen = tiwi(Column)`gap-3`;
-const Sample = tiwi(Row)`items-center gap-3`;
-const SampleName = tiwi.text`text-xs text-muted w-24`;
-const SampleText = tiwi.text`text-base text-ink`;
-const Caption = tiwi.text`text-xs text-muted ${{ spaced: "mt-2" }}`;
+
+//
+// Constants.
+//
 
 const SAMPLES: [string, string][] = [
   ["Latin", "The quick brown fox jumps over the lazy dog."],
@@ -21,7 +23,44 @@ const SAMPLES: [string, string][] = [
   ["Emoji", "Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️"],
 ];
 
-export function TextScreen() {
+//
+// Style.
+//
+
+const Screen = tiwi(Column)`
+  gap-3
+`;
+
+const Sample = tiwi(Row)`
+  items-center
+  gap-3
+`;
+
+const SampleName = tiwi.text`
+  text-xs
+  text-muted
+  w-24
+`;
+
+const SampleText = tiwi.text`
+  text-base
+  text-ink
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  text-muted
+
+  ${{
+    spaced: "mt-2",
+  }}
+`;
+
+//
+// Component.
+//
+
+export const TextScreen: FC = () => {
   const [rtl, setRtl] = useState("مرحبا بالعالم");
   const [ime, setIme] = useState("");
   return (
@@ -38,4 +77,4 @@ export function TextScreen() {
       <Field testID="ime-field" label="Input method text" placeholder="Type with an input method" value={ime} onChangeText={setIme} className="w-[460px]" />
     </Screen>
   );
-}
+};

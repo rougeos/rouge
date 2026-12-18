@@ -17,44 +17,76 @@ import { SegmentedControl } from "./segmentedControl.tsx";
 import { TextInput } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 
-const Stage = tiwi.view`flex flex-col gap-6 p-6`;
-const Cell = tiwi.view`flex flex-col items-start gap-2`;
-const Wide = tiwi.view`w-[200px]`;
+
+//
+// Style.
+//
+
+const Stage = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  p-6
+`;
+
+const Cell = tiwi.view`
+  flex
+  flex-col
+  items-start
+  gap-2
+`;
+
+const Wide = tiwi.view`
+  w-[200px]
+`;
+
+const Line = tiwi(Row)`
+  items-start
+  gap-6
+`;
+
+const Choice = tiwi(Column)`
+  gap-2
+`;
+
+//
+// Entries.
+//
 
 export const FocusRing = entry("Focus ring", () => (
   <Preview><Stage>
-    <Row className="items-start gap-6">
+    <Line>
       <Cell><Text $tone="secondary">Button</Text><Button forceState={["focus"]}>Save</Button></Cell>
       <Cell><Text $tone="secondary">Primary</Text><Button variant="primary" forceState={["focus"]}>Save</Button></Cell>
       <Cell><Text $tone="secondary">Icon button</Text><IconButton icon={icons.settings} label="Settings" forceState={["focus"]} /></Cell>
       <Cell><Text $tone="secondary">Switch</Text><Switch label="Wi-Fi" isInitiallyChecked forceState={["focus"]} /></Cell>
       <Cell><Text $tone="secondary">Checkbox</Text><Checkbox label="Remember" isInitiallyChecked forceState={["focus"]}>Remember</Checkbox></Cell>
-    </Row>
-    <Row className="items-start gap-6">
+    </Line>
+    <Line>
       <Cell><Text $tone="secondary">Radio</Text><RadioGroup label="Size" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "Small" }]} /></Cell>
       <Cell><Text $tone="secondary">Segmented control</Text><SegmentedControl label="View" defaultValue="a" forceOptionState={{ a: ["focus"] }} options={[{ value: "a", label: "List" }]} /></Cell>
-    </Row>
-    <Row className="items-start gap-6">
+    </Line>
+    <Line>
       <Cell><Text $tone="secondary">Text input</Text><Wide><TextInput label="Name" value="Quarterly report" forceState={["focus"]} /></Wide></Cell>
       <Cell><Text $tone="secondary">Text area</Text><Wide><TextArea label="Notes" value="Two lines of text in the area." minLines={2} forceState={["focus"]} /></Wide></Cell>
-    </Row>
+    </Line>
   </Stage></Preview>
 ), { group: "Foundations/Focus", size: "content" });
 
 // Invalid and focused: the danger border stays under the ring either way; the choice is the ring.
 export const InvalidFocus = entry("Text input: invalid and focused (compare)", () => (
   <Preview><Stage>
-    <Row className="items-start gap-6">
+    <Line>
       {([
         ["A · accent ring (as every control)", "accent"],
         ["B · danger ring (danger at 50%)", "danger"],
       ] as const).map(([name, ring]) => (
-        <Column key={ring} className="gap-2">
+        <Choice key={ring}>
           <Text $weight="medium">{name}</Text>
           <Wide><TextInput label={`Title, ${ring} ring`} value="Quarterly report" isInvalid invalidRing={ring} forceState={["focus"]} /></Wide>
           <Wide><TextInput label={`Title, ${ring} ring, not focused`} value="Quarterly report" isInvalid invalidRing={ring} /></Wide>
-        </Column>
+        </Choice>
       ))}
-    </Row>
+    </Line>
   </Stage></Preview>
 ), { group: "Components/Text input", size: "content" });

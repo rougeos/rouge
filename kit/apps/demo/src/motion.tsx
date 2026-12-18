@@ -1,44 +1,18 @@
-import { useState } from "react";
+// The motion screen: springs, layout, enter and exit, shared elements, loops, backdrop blur, and
+// what runs on the UI thread (scroll-linked values and a drag).
+import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Card, Column, Row } from "./ui";
+import { Button } from "./button";
+import { Card } from "./card";
+import { Column } from "./column";
+import { Row } from "./row";
+
+
+//
+// Constants.
+//
 
 const TONES = ["rose", "amber", "emerald", "sky", "violet"] as const;
-
-const Screen = tiwi(Row)`gap-4 grow min-h-0`;
-const Stack = tiwi(Column)`gap-4`;
-const Line = tiwi(Row)`items-center gap-3`;
-const Pill = tiwi.view`h-9 rounded-full bg-accent spring-bouncy ${{ width: { narrow: "w-24", wide: "w-64" } }}`;
-const Chips = tiwi(Row)`gap-2`;
-const Chip = tiwi(Row)`
-  items-center justify-center size-11 rounded-xl
-  ${{ tone: { rose: "bg-rose-400", amber: "bg-amber-400", emerald: "bg-emerald-400", sky: "bg-sky-400", violet: "bg-violet-400" } }}
-`;
-const ChipLabel = tiwi.text`text-lg font-semibold text-white`;
-const Buttons = tiwi(Row)`gap-2`;
-const Toasts = tiwi(Column)`gap-1.5 w-72`;
-const Toast = tiwi.view`px-3 py-2 rounded-lg bg-raised enter-scale exit-slide-down`;
-const Body = tiwi.text`text-sm text-ink`;
-const Stage = tiwi.view`w-64 h-24 rounded-2xl overflow-hidden`;
-const Page = tiwi(Column)`w-64 h-24 p-3 rounded-2xl enter-push exit-push ${{ page: { a: "bg-raised", b: "bg-accent-soft" } }}`;
-const PageTitle = tiwi.text`text-base font-semibold text-ink`;
-const PageHint = tiwi.text`text-xs text-muted`;
-const TopLine = tiwi(Row)`items-start gap-3`;
-const Hero = tiwi.view`bg-linear-to-br from-sky-400 to-violet-500 ${{ size: { big: "w-64 h-32 rounded-3xl", small: "size-12 rounded-xl" } }}`;
-const LoopLine = tiwi(Row)`items-center gap-4`;
-const Spinner = tiwi.view`size-10 rounded-lg bg-linear-to-r from-accent to-teal-400 animate-spin`;
-const Backdrop = tiwi.view`w-[420px] h-40 rounded-2xl overflow-hidden bg-surface`;
-const Blob = tiwi.view`absolute size-28 rounded-full loop-drift ${{ at: { a: "left-2 top-4 bg-rose-400", b: "left-40 top-8 bg-sky-400", c: "left-72 top-2 bg-amber-300" } }}`;
-const Glass = tiwi(Row)`absolute left-14 top-12 items-center justify-center w-72 h-16 rounded-2xl backdrop-blur-lg bg-white/20 border border-white/40`;
-const GlassLabel = tiwi.text`text-base font-semibold text-white`;
-const Feed = tiwi(Column)`w-56 h-56 rounded-xl overflow-hidden bg-canvas`;
-const FeedHeader = tiwi(Row)`items-center px-3 h-12 bg-accent`;
-const OnAccent = tiwi.text`text-sm font-semibold text-white`;
-const FeedList = tiwi.scroll`grow min-h-0`;
-const FeedLine = tiwi.text`text-sm text-ink px-3 py-1.5`;
-const DragColumn = tiwi(Column)`gap-3 items-center w-48`;
-const DragCard = tiwi(Row)`items-center justify-center w-36 h-24 rounded-2xl bg-linear-to-br from-rose-400 to-amber-300 shadow-lg`;
-const Hint = tiwi.text`text-xs text-muted`;
-const Pair = tiwi(Row)`gap-4`;
 
 /** Blocks the JavaScript thread: animation must keep running (it lives in Rust). */
 function blockJs(ms: number) {
@@ -46,7 +20,283 @@ function blockJs(ms: number) {
   while (Date.now() < end) { /* busy */ }
 }
 
-export function Motion() {
+//
+// Style.
+//
+
+const Screen = tiwi(Row)`
+  gap-4
+  grow
+  min-h-0
+`;
+
+const Stack = tiwi(Column)`
+  gap-4
+`;
+
+const Line = tiwi(Row)`
+  items-center
+  gap-3
+`;
+
+const Pill = tiwi.view`
+  h-9
+  rounded-full
+  bg-accent
+  spring-bouncy
+
+  ${{
+    width: {
+      narrow: "w-24",
+      wide: "w-64",
+    },
+  }}
+`;
+
+const Chips = tiwi(Row)`
+  gap-2
+`;
+
+const Chip = tiwi(Row)`
+  items-center
+  justify-center
+  size-11
+  rounded-xl
+
+  ${{
+    tone: {
+      rose: "bg-rose-400",
+      amber: "bg-amber-400",
+      emerald: "bg-emerald-400",
+      sky: "bg-sky-400",
+      violet: "bg-violet-400",
+    },
+  }}
+`;
+
+const ChipLabel = tiwi.text`
+  text-lg
+  font-semibold
+  text-white
+`;
+
+const Buttons = tiwi(Row)`
+  gap-2
+`;
+
+const Toasts = tiwi(Column)`
+  gap-1.5
+  w-72
+`;
+
+const Toast = tiwi.view`
+  px-3
+  py-2
+  rounded-lg
+  bg-raised
+  enter-scale
+  exit-slide-down
+`;
+
+const Body = tiwi.text`
+  text-sm
+  text-ink
+`;
+
+const Stage = tiwi.view`
+  w-64
+  h-24
+  rounded-2xl
+  overflow-hidden
+`;
+
+const Page = tiwi(Column)`
+  w-64
+  h-24
+  p-3
+  rounded-2xl
+  enter-push
+  exit-push
+
+  ${{
+    page: {
+      a: "bg-raised",
+      b: "bg-accent-soft",
+    },
+  }}
+`;
+
+const PageTitle = tiwi.text`
+  text-base
+  font-semibold
+  text-ink
+`;
+
+const PageHint = tiwi.text`
+  text-xs
+  text-muted
+`;
+
+const TopLine = tiwi(Row)`
+  items-start
+  gap-3
+`;
+
+const Hero = tiwi.view`
+  bg-linear-to-br
+  from-sky-400
+  to-violet-500
+
+  ${{
+    size: {
+      big: `
+        w-64
+        h-32
+        rounded-3xl
+      `,
+      small: `
+        size-12
+        rounded-xl
+      `,
+    },
+  }}
+`;
+
+const LoopLine = tiwi(Row)`
+  items-center
+  gap-4
+`;
+
+const Spinner = tiwi.view`
+  size-10
+  rounded-lg
+  bg-linear-to-r
+  from-accent
+  to-teal-400
+  animate-spin
+`;
+
+const Backdrop = tiwi.view`
+  w-[420px]
+  h-40
+  rounded-2xl
+  overflow-hidden
+  bg-surface
+`;
+
+const Blob = tiwi.view`
+  absolute
+  size-28
+  rounded-full
+  loop-drift
+
+  ${{
+    at: {
+      a: `
+        left-2
+        top-4
+        bg-rose-400
+      `,
+      b: `
+        left-40
+        top-8
+        bg-sky-400
+      `,
+      c: `
+        left-72
+        top-2
+        bg-amber-300
+      `,
+    },
+  }}
+`;
+
+const Glass = tiwi(Row)`
+  absolute
+  left-14
+  top-12
+  items-center
+  justify-center
+  w-72
+  h-16
+  rounded-2xl
+  backdrop-blur-lg
+  bg-white/20
+  border
+  border-white/40
+`;
+
+const GlassLabel = tiwi.text`
+  text-base
+  font-semibold
+  text-white
+`;
+
+const Feed = tiwi(Column)`
+  w-56
+  h-56
+  rounded-xl
+  overflow-hidden
+  bg-canvas
+`;
+
+const FeedHeader = tiwi(Row)`
+  items-center
+  px-3
+  h-12
+  bg-accent
+`;
+
+const OnAccent = tiwi.text`
+  text-sm
+  font-semibold
+  text-white
+`;
+
+const FeedList = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const FeedLine = tiwi.text`
+  text-sm
+  text-ink
+  px-3
+  py-1.5
+`;
+
+const DragColumn = tiwi(Column)`
+  gap-3
+  items-center
+  w-48
+`;
+
+const DragCard = tiwi(Row)`
+  items-center
+  justify-center
+  w-36
+  h-24
+  rounded-2xl
+  bg-linear-to-br
+  from-rose-400
+  to-amber-300
+  shadow-lg
+`;
+
+const Hint = tiwi.text`
+  text-xs
+  text-muted
+`;
+
+const Pair = tiwi(Row)`
+  gap-4
+`;
+
+//
+// Component.
+//
+
+export const Motion: FC = () => {
   const [wide, setWide] = useState(false);
   const [order, setOrder] = useState([1, 2, 3, 4, 5]);
   const [toasts, setToasts] = useState<number[]>([]);
@@ -154,4 +404,4 @@ export function Motion() {
       </Stack>
     </Screen>
   );
-}
+};

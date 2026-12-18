@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { render } from "@rouge-kit/react";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
-import { App } from "./App";
+import { App } from "./app";
 import { migrate } from "./db";
 
 const path = resolve(process.env.DEMO_DB ?? "demo.db");
