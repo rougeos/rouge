@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T19:02Z
+updated: 2026-12-18T19:18Z
 ---
 
 ## Goal
@@ -102,3 +102,5 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T18:59Z Stage 14 run 50363355158 passed (arm64: build, unit and pictures, conformance, behaviour shards). Ready to land: kit/t161-14 at 919b1cea.
 - 2026-12-18T19:01Z Stage 14 (the web demo, and the sidebar fade, Files and window animation prototypes) landed on main as 480080f8 (run 50363355158 read: arm64 green; merged tree type-checked, structure test 4 of 4). The canvas stayed healthy through the rename of the Files file. On the Mac's renderer, 25 entries in light and dark (Files, the window animations, the sidebar fade, the materials lab, the desktop: 50 pictures) rendered from main just before and just after are byte-identical. Not run anywhere: the web demo (type check and class lists only).
 - 2026-12-18T19:02Z Main's run 50361012610 on stage 13 failed with no check failing: a 300 s guard on the first behaviour run, which takes 295 s (T201; fixed on main). Stage 13 is judged on the next run on main.
+- 2026-12-18T19:10Z Stage 15 on kit/t161-15 (from main 4985e0fd), one commit a folder: messages (Messages.tsx into messages.tsx, active into isActive), materials (material.tsx into material.ts and poster.tsx; looks.tsx into look-choices.ts, looks.tsx and lookSwitches.tsx; desktop.tsx into desktop.ts and materialsDesktop.tsx; corners.tsx into corners.ts and cornersDesktop.tsx; blur-test and materials canvas files; Looks' focus into hasFocus; MaterialsDesktop's plainChrome, follow, followLimits into hasPlainChrome, shouldFollow, hasFollowLimits), desktop (Desktop.tsx into desktop.tsx, focusedOnly into showsFocusedOnly; screen-corners.tsx into screen-corners.ts and screenMask.tsx), and the five test apps. No prototype is left on the not-converted list. Type check clean, unit 31/31; pictures, trees and the prototypes and fade parts running.
+- 2026-12-18T19:18Z Stages 13 and 14 are proven on main's run 50366621741 (on 480080f8, which holds both): passed, both architectures and the macOS compile. (It ran before the guard's fix and passed all the same: the first behaviour run fits its limit on most runners.)
