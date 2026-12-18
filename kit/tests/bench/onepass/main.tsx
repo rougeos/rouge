@@ -4,12 +4,98 @@
 // pattern, which React commits a second time in the same task. Every changed element carries
 // the step's number in its label, so a frame that shows some of a step and not the rest is
 // seen. A spinner the renderer turns keeps it drawing at full rate meanwhile.
+import { useEffect, useLayoutEffect, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { tiwi } from "@rouge-kit/style";
+
+//
+// Constants.
+//
 
 const BOXES = Array.from({ length: 500 }, (_, i) => i);
 
-function App() {
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-2
+  p-3
+  w-full
+  h-full
+`;
+
+const Controls = tiwi.view`
+  flex
+  flex-row
+  gap-2
+  items-center
+`;
+
+const RunButton = tiwi.view`
+  h-7
+  px-3
+  rounded
+  bg-sky-600
+  items-center
+  justify-center
+`;
+
+const RunLabel = tiwi.text`
+  text-xs
+  text-white
+`;
+
+const Spinner = tiwi.view`
+  size-4
+  rounded-sm
+  bg-sky-500
+  animate-spin
+`;
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const Grid = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-1
+`;
+
+const Box = tiwi.view`
+  size-2
+  rounded-sm
+  bg-sky-500
+
+  ${{
+    odd: `
+      size-3
+      bg-rose-500
+    `,
+  }}
+`;
+
+const Item = tiwi.view`
+  h-3
+  w-6
+  bg-emerald-500
+`;
+
+const LastItem = tiwi.view`
+  h-3
+  w-6
+  bg-amber-500
+`;
+
+//
+// Component.
+//
+
+const App: FC = () => {
   const [step, setStep] = useState(0);
   const [marker, setMarker] = useState(0);
   const [running, setRunning] = useState(false);
@@ -28,28 +114,28 @@ function App() {
   const first = odd ? 25 : 0;
   const items = Array.from({ length: 50 }, (_, j) => first + j);
   return (
-    <view className="flex flex-col gap-2 p-3 w-full h-full">
-      <view className="flex flex-row gap-2 items-center">
-        <view testID="run" role="button" aria-label="run" onPress={() => setRunning(true)} className="h-7 px-3 rounded bg-sky-600 items-center justify-center">
-          <text className="text-xs text-white">run</text>
-        </view>
-        <view testID="spinner" className="size-4 rounded-sm bg-sky-500 animate-spin" />
-        <text testID="marker" aria-label={`m${marker}`} className="text-xs">{`Step ${step}`}</text>
-        <text testID="done" aria-label={running ? "running" : `done ${step}`} className="text-xs">{running ? "running" : "done"}</text>
-      </view>
-      <view className="flex flex-row flex-wrap gap-1">
+    <Page>
+      <Controls>
+        <RunButton testID="run" role="button" aria-label="run" onPress={() => setRunning(true)}>
+          <RunLabel>run</RunLabel>
+        </RunButton>
+        <Spinner testID="spinner" />
+        <Readout testID="marker" aria-label={`m${marker}`}>{`Step ${step}`}</Readout>
+        <Readout testID="done" aria-label={running ? "running" : `done ${step}`}>{running ? "running" : "done"}</Readout>
+      </Controls>
+      <Grid>
         {BOXES.map((i) => (
-          <view key={i} testID={`b-${i}`} aria-label={`p${step}`} className={odd ? "size-3 rounded-sm bg-rose-500" : "size-2 rounded-sm bg-sky-500"} />
+          <Box key={i} testID={`b-${i}`} aria-label={`p${step}`} $odd={odd} />
         ))}
-      </view>
-      <view className="flex flex-row flex-wrap gap-1">
+      </Grid>
+      <Grid>
         {items.map((k) => (
-          <view key={k} testID={`i-${k}`} className="h-3 w-6 bg-emerald-500" />
+          <Item key={k} testID={`i-${k}`} />
         ))}
-        <view testID="ilast" aria-label={`p${step}`} className="h-3 w-6 bg-amber-500" />
-      </view>
-    </view>
+        <LastItem testID="ilast" aria-label={`p${step}`} />
+      </Grid>
+    </Page>
   );
-}
+};
 
 render(<App />);
