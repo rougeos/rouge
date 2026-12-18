@@ -146,26 +146,21 @@ jobs:
         done
     - name: Seal
       run: |
-        # The three images of this part sealed side by side (task T084).
         seal() {  # SOURCE TARGET KEYS NAME
           t0=$(date +%s)
           sudo SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
-            || { tail -40 out/seal-$4.log; echo "sealing $4 failed"; return 1; }
+            || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
-        pids=()
-        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a & pids+=($!)
+        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a
         if [ "$PART" = MS ]; then
-          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours & pids+=($!)
-          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel & pids+=($!)
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
+          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
         else
-          seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang & pids+=($!)
-          seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot & pids+=($!)
+          seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
+          seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
         fi
-        rc=0
-        for p in "${pids[@]}"; do wait "$p" || rc=1; done
-        [ "$rc" = 0 ]
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
