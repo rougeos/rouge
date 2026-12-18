@@ -2011,11 +2011,13 @@ def combined_checks(a):
     settle()
     page2 = [n.get("label") for n in walk(node(a, "cl-grid")) if n.get("role") == "button"]
     key("End")
+    settle()
+    at_end = sel()
     key("Return")
     settle()
     f = node(a, "cl-folder")
     inner = [n.get("label") for n in walk(node(a, "cl-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
-    check("combined.page-down-turns", len(page2) == 14 and sel() == ["cl-grid-folder-utilities"], [len(page2), sel()])
+    check("combined.page-down-turns", len(page2) == 14 and at_end == ["cl-grid-folder-utilities"], [len(page2), at_end])
     check("combined.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
     key("Escape")
     settle()
