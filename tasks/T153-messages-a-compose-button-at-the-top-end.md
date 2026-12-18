@@ -5,7 +5,7 @@ status: in-progress
 owner: apps restyle agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:33Z
+updated: 2026-12-18T06:37Z
 ---
 
 ## Goal
@@ -21,3 +21,5 @@ The owner, 2026-12-18: "Let's add a compose icon to the messages app. Top right 
 ## Log
 
 - 2026-12-18T06:33Z started
+- 2026-12-18T06:34Z On kit/t153 from origin/main (50b7499). New Message button in the Messages sidebar: the toolbar's IconButton at the toolbar's size (large, 28 pt, as Files' bar buttons), squarePen, label and tooltip New Message, in a row drawn up over the bar's stretch above the side pane (negative margin of barMetrics' height), centred on the bar's line (the lights'), end edge at the side pane's px-2.5 (the search field's end). Unified layout without the in-window menu row only (elsewhere the lights' row is not above the sidebar). It does nothing yet: a New Message draft would need a synthetic list row, an empty thread, a header with no person and a send with no recipient, more than a few lines; the entry's note now says so. Checks: messages.compose-level-with-lights, compose-at-sidebar-end, compose-named-and-in-order, compose-by-keyboard. Running the prototypes part and the picture checks locally.
+- 2026-12-18T06:37Z Handed to the agent that built the Messages header: the compose icon button at the top end of the sidebar on the line of the window's lights, with a check of the alignment; nothing else in the window changes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T05:20Z
+updated: 2026-12-18T06:37Z
 parent: T093
 ---
 
@@ -65,3 +65,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T05:18Z Round 9, owner 2026-12-18: "Also for our cursors: I'm not sure I love the big white outline around every single one. There should be a rule for when it's needed and when it's not. The macOS and windows hand pointers don't have an outside and they work tell. So maybe the outline is only when the middle is primarily black?"
 - 2026-12-18T05:18Z Round 9 on kit/t101: rule written in kit/design/cursors.md (outer white edge where the outermost ink is a solid fill a ground can match; none for a black line around a white body) with a table of every kind. Only the hands changed (white outside removed, nothing else): now 17 x 20, 17.5 x 19, 15.5 x 14.5 pt against the Mac 16.5 x 19.5, 16 x 19, 14 x 13.5. Coloured discs keep their ring (no-ring contrast: accent 1.9:1 on white, red 1.2:1 on mid-grey); both shown. Our edge is 1.0 pt at 2x, the same as the Mac arrow (Windows none), so no narrower option. Page has a round-9 section.
 - 2026-12-18T05:20Z Round 9 reviewed by the coordinator (the page's round-9 block looked at; the text scanned) and the private review page updated. Only the three hands changed: their white outside the black line is gone, nothing else. The agent's rule: a shape has the 1 pt white outer edge when its outermost ink is a solid fill a ground can match (black, or a colour); a black line around a white body has none. The coloured discs of copy and not-allowed keep their ring by the agent's call, shown both ways for the owner (without the ring the accent disc is 1.9:1 on white, the red 1.2:1 on mid-gray). Hands now: pointing 17 x 20 pt (the reference 16.5 x 19.5, Windows 17 x 23), open 17.5 x 19, closed 15.5 x 14.5. The edge where it stays is 1.0 pt, the same as the reference's arrow. Waiting for the owner's word on rounds 7 to 9.
+- 2026-12-18T06:37Z Round 10 asked of the agent, from the owner's words: "The arrow cursors (left right resize and all) are just a little too small. But only by a little bit." The double-arrow family only, 10% larger as shipped with 5% and 15% shown beside it; stroke, white edge and shadow unchanged; nothing else touched.

@@ -5,7 +5,7 @@ status: in-progress
 owner: code examples agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:32Z
+updated: 2026-12-18T06:37Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The owner, 2026-12-18: "As part of the canvas: let's also add a page with code e
 - 2026-12-18T06:32Z checked: The examples cannot drift from the truth: the TSX shown is the source of the live example on the page (read from the file, not retyped), and the Rust shown is compiled and type-checked by the workflow (and run where the Rust interface can run today); where one language cannot yet say what the other can, the page says so plainly instead of hiding it
 - 2026-12-18T06:32Z checked: Syntax coloring for TSX and Rust in light and dark from our own tokens, in the monospace font, selectable and copyable, with no entrance animation; how it is done (a tokenizer of ours or a dependency, its licence and size) stated; a reusable code view component if the library lacks one
 - 2026-12-18T06:32Z checked: A written note for the owner beside the page: the places where the developer experience is awkward today in each language, found while writing the examples, as a list
+- 2026-12-18T06:37Z Landed on main as 32e7125a (signed); run 50238515923 on the branch read by the coordinator, 16 of 16 jobs. One conflict with a landing made since (two added lines in the pictures script) resolved by the coordinator keeping both; every other file equals the tested one. The Button page's picture looked at: live result, the TSX from its file, the Rust column badged as proposed. The owner's canvas restarted for the new pages.
