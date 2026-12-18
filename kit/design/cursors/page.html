@@ -68,11 +68,22 @@ table.col th small{color:var(--ink2);font-weight:400}
 .card{border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .card h3{margin-top:0}
 .rec{border:2px solid var(--accent)}
-.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,600px),1fr));gap:0;margin:20px 0 6px;border-radius:14px;overflow:hidden}
-.lineup{padding:14px 18px;overflow-x:auto}.lineup.light{background:#ececec;color:#1a1a1a}.lineup.dark{background:#2b2b2b;color:#ececec}
-.lrow{display:flex;align-items:center;gap:4px;min-height:56px}
-.lname{flex:none;width:118px;font-size:13px;line-height:1.25}
-.lc{flex:none;width:56px;display:flex;justify-content:center}
+.hero{display:grid;gap:0;margin:20px 0 6px;border-radius:14px;overflow:hidden}
+.lineup{padding:10px 12px}.lineup.light{background:#ececec;color:#1a1a1a}.lineup.dark{background:#2b2b2b;color:#ececec}
+.lineup table{width:auto;font-size:11px}
+.lineup th,.lineup td{border:0;padding:4px 2px;text-align:center;vertical-align:middle}
+.lineup thead th{font-weight:500;color:inherit;opacity:.75;white-space:normal;width:40px;line-height:1.15;vertical-align:bottom}
+.lineup tbody th{text-align:start;font-weight:500;padding-inline-end:10px}
+.lineup td{height:46px}.lineup td .cur{margin:auto}
+.lineup .gs{border-inline-start:1px solid rgb(128 128 128/.35)}
+.strip{display:flex;gap:4px;padding:8px 10px;width:max-content}.strip.light,.sc.light{background:#ececec;color:#1a1a1a}.strip.dark,.sc.dark{background:#2b2b2b;color:#ececec}
+.sc{flex:none;width:58px;min-height:58px;display:flex;align-items:center;justify-content:center}
+.accents{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.acc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px}.acc>span:nth-child(2){width:210px}
+.strip.names{padding-block:0}.sc.rowlab{width:74px;font-size:11px;text-align:start;justify-content:flex-start}.sc.lab{height:auto;font-size:11px;opacity:.7;text-align:center}
+.sw{width:16px;height:16px;border-radius:50%;flex:none}
+h3.group{font-size:20px;margin:40px 0 0;padding-top:16px;border-top:2px solid var(--accent)}
+tr.gstart th,tr.gstart td{border-top:2px solid var(--accent)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
@@ -81,14 +92,24 @@ table.col th small{color:var(--ink2);font-weight:400}
 <body>
 <header class="band">
 <div>
+<p class="warn" id="windows-note" hidden>This copy of the page also holds images of Windows's own cursors, from the files of its default scheme. They are Microsoft's artwork: keep this page private and do not share it publicly.</p>
 <p class="warn" id="apple-note" hidden>This copy of the page holds images of macOS's own cursors, read from the system for comparison. They are Apple's artwork: keep this page private and do not share it publicly.</p>
 <h1>Cursor sets compared</h1>
-<p class="lede">Six open pointer cursor sets, shown at their true pixel size beside the macOS set. Recommended: <b>Adwaita</b> (GNOME's set, at its last Xcursor release, 51.0), the open set closest to the classic Mac look without copying it. Runner-up: <b>Phinger</b>, the only set that covers every kind and is actively released. Only <b>Hackneyed</b> is under a permissive licence (MIT); every other complete set is copyleft or share-alike.</p>
+<p class="lede">New in this round: <b>a draft of our own set</b>, drawn in SVG, shown first below and beside the reference rows everywhere. Then eighteen open pointer cursor sets, shown at their true pixel size beside the macOS set, in three groups: the first round's shortlist, the sets added in the second round, and the imitations of Apple's design. <b>None of the added sets stands clearly above the first shortlist for a classic-Mac desktop.</b> elementary is the most modern-looking of them that does not imitate Apple (rounded, black with a white edge), but it draws only 24 of the 36 kinds and is GPL-3.0; Pop is Adwaita's drawing with other busy cursors. From the first round: Recommended: <b>Adwaita</b> (GNOME's set, at its last Xcursor release, 51.0), the open set closest to the classic Mac look without copying it. Runner-up: <b>Phinger</b>, the only set that covers every kind and is actively released. Only <b>Hackneyed</b> is under a permissive licence (MIT); every other complete set is copyleft or share-alike.</p>
 <div id="hero" class="hero"></div>
-<p class="note">Arrow, hand, text, wait, resize, grab, not-allowed and zoom from each set, drawn from their 2x images and magnified twice. Animated cursors play.</p>
+<p class="note">The arrow, the hand and the spinner of every set, from their 2x images at their point size; the spinners play.</p>
 </div>
 </header>
-<nav class="scroll" aria-label="Sections"><a href="#compare">Every cursor</a><a href="#bykind">One kind</a><a href="#try">Try them</a><a href="#shortlist">Shortlist</a><a href="#needs">What a set must cover</a><a href="#survey">All sets surveyed</a><a href="#licences">Licences</a><a href="#macos">About the macOS row</a><a href="#unverified">Not verified</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#ours">Our set</a><a href="#compare">Every cursor</a><a href="#bykind">One kind</a><a href="#try">Try them</a><a href="#shortlist">Shortlist</a><a href="#needs">What a set must cover</a><a href="#survey">All sets surveyed</a><a href="#licences">Licences</a><a href="#macos">About the reference rows</a><a href="#unverified">Not verified</a></nav>
+
+<section class="band" id="ours">
+<div>
+<h2>Our own set: a draft</h2>
+<p>Drawn from scratch in SVG for this review: rounded and modern, a black arrow and symbols with a white edge, white hands with a dark outline, and the accent in the busy cursors. A draft of the core kinds, not a finished set: the arrow, the hands, the resizes and the pointers with a sign (copy, not-allowed, progress, alias, help, context-menu: one family: the plain arrow's head, unmoved and without its tail, with a disc 20 pt across on its axis under the head, at the proportion of the Mac's) are drawn by hand; the I-beam, crosshair and spinner are generated to the same rules for now. Every kind has a very subtle shadow (1 pt down, a 1.5 pt blur, 22% black), which is a setting of the set rather than part of the drawings. The first two rows are the 2x images magnified twice, the others are true size; the comparison views further down show it at true size beside every other set and next to the reference rows, and the "Try them" pads make it the real pointer.</p>
+<div id="ours-body"></div>
+<p class="note">The busy cursors follow GNOME's (Adwaita's) spinner design, drawn anew, with the accent in the turning arc (the wait cursor 22 pt across, the progress badge's spinner 20 pt, both with GNOME's proportions): a third of a turn of accent on a grey track, turning at constant speed, one turn in 0.96 s, with no entrance. On the desktop the arc is turned by the renderer; here it is 60 frames at 16 ms. The accent (the turning arc, and the disc of copy) is one named colour in each SVG, which the build replaces with the theme's accent; the two extra rows are the same drawings built with two other accents. not-allowed keeps a fixed red.</p>
+</div>
+</section>
 
 <section class="band alt" id="compare">
 <div>
@@ -161,7 +182,7 @@ table.col th small{color:var(--ink2);font-weight:400}
 <section class="band" id="survey">
 <div>
 <h2>All sets surveyed</h2>
-<p>The coverage of the first eight was measured from their released Xcursor files on 2026-12-17. A kind counts as present when its name exists, even if it is the same picture as another kind; the comparison above lists those. The rest come from each project's repository. Yaru and Posy were measured but are not on the shortlist.</p>
+<p>Every set shown on this page was measured from its own files on 2026-12-17: released Xcursor files where the project publishes them, otherwise its SVG sources rendered the way its own build does (elementary, Volantes, capitaine; marked "rendered"). A kind counts as present when its name exists, even if it is the same picture as another kind; the comparison above lists those. The last rows come from the projects' repositories only.</p>
 <div class="scroll"><table><thead><tr><th>Set</th><th>Licence</th><th>Vector sources</th><th>Formats</th><th>Sizes (px)</th><th>Coverage of 36</th><th>Busy frames</th><th>Latest release, upkeep</th></tr></thead><tbody>
 <tr><td><a href="https://gitlab.gnome.org/GNOME/adwaita-icon-theme">Adwaita</a> (GNOME; drawn by Jakub Steiner)</td><td><a href="https://gitlab.gnome.org/GNOME/adwaita-icon-theme/-/blob/51.0/COPYING">LGPL-3.0 or CC-BY-SA-3.0</a></td><td>One large SVG and render scripts; GNOME 51's SVG set lives in its shell (GPL-2.0-or-later)</td><td>Xcursor, Windows</td><td>24, 30, 36, 48, 72, 96</td><td>34; lacks move, dnd-ask</td><td>60 at 16 ms</td><td>51.0, 2026-09-14, last with Xcursor; now in <a href="https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy">adwaita-icon-theme-legacy</a></td></tr>
 <tr><td><a href="https://invent.kde.org/plasma/breeze/-/tree/master/cursors">Breeze</a> (KDE; drawn by Ken Vermette)</td><td><a href="https://invent.kde.org/plasma/breeze/-/blob/master/cursors/Breeze/COPYING">GPL-2.0</a> (unclear)</td><td>SVG per cursor</td><td>Xcursor, SVG</td><td>12 to 72 in steps of 6</td><td>34; lacks dnd-ask, all-resize</td><td>23 at 30 ms</td><td>Plasma 6.8.4, 2026-11-26</td></tr>
@@ -171,11 +192,17 @@ table.col th small{color:var(--ink2);font-weight:400}
 <tr><td><a href="https://github.com/ful1e5/apple_cursor">apple_cursor</a> (Abdulkaiz Khatri)</td><td><a href="https://github.com/ful1e5/apple_cursor/blob/main/LICENSE">GPL-3.0</a>; design is Apple's</td><td>SVG per cursor</td><td>Xcursor, Windows</td><td>16 to 96, no 36</td><td>35; lacks all-resize</td><td>40 at 20 ms</td><td>2.0.1, 2024-05-05</td></tr>
 <tr><td><a href="https://github.com/ubuntu/yaru">Yaru</a> (Ubuntu)</td><td><a href="https://github.com/ubuntu/yaru/blob/master/LICENSE_CCBYSA">CC-BY-SA-4.0</a></td><td>One large SVG</td><td>Xcursor, Windows</td><td>24, 32, 48, 64, 96</td><td>35; lacks all-resize</td><td>60 at 16 ms</td><td>27.04.0, 2026-11-23; cursors last changed 2025-09</td></tr>
 <tr><td><a href="https://github.com/simtrami/posy-improved-cursor-linux">Posy's cursor</a> (Michiel de Boer; Linux port)</td><td><a href="https://github.com/simtrami/posy-improved-cursor-linux/blob/main/LICENSE">CC-BY-NC-4.0</a>, non-commercial</td><td>None in the port; an NC vector remake exists</td><td>Xcursor</td><td>32 to 128, no 24</td><td>31; lacks vertical-text, copy, zoom-in, zoom-out, all-resize</td><td>77 at 33 ms</td><td>1.6, 2022</td></tr>
-<tr><td><a href="https://github.com/keeferrourke/capitaine-cursors">capitaine-cursors</a> (Keefer Rourke)</td><td><a href="https://github.com/keeferrourke/capitaine-cursors/blob/master/COPYING">LGPL-3.0-or-later</a>; "inspired by macOS"</td><td>SVG per cursor</td><td>none released</td><td>24 × chosen scales</td><td>from source: lacks ew-, ns-resize, zoom-out</td><td>24</td><td>r4, 2020</td></tr>
-<tr><td><a href="https://gitlab.com/cursors/simp1e">Simp1e</a></td><td><a href="https://gitlab.com/cursors/simp1e/-/blob/master/LICENSE">GPL-3.0-or-later</a></td><td>One SVG template, 25 colour schemes</td><td>Xcursor</td><td>24, 32, 48, 72</td><td>not verified</td><td>not verified</td><td>20250223</td></tr>
-<tr><td><a href="https://github.com/varlesh/volantes-cursors">Volantes</a>, <a href="https://github.com/catppuccin/cursors">Catppuccin</a></td><td>GPL-2.0</td><td>SVG</td><td>Xcursor; Catppuccin also SVG, hyprcursor</td><td>24 to 64</td><td>not verified</td><td>not verified</td><td>2022; 2.0.0, 2025-02</td></tr>
-<tr><td><a href="https://github.com/vinceliuice/McMojave-cursors">McMojave</a>, <a href="https://github.com/vinceliuice/WhiteSur-cursors">WhiteSur</a></td><td>GPL-3.0; design is Apple's</td><td>SVG</td><td>Xcursor; WhiteSur also SVG</td><td>32 to 64, no 24</td><td>not verified</td><td>not verified</td><td>no releases; 2021, 2025</td></tr>
-<tr><td>BreezeX, Google Dot, Rose Pine, Vimix, Fluent, Oreo, elementary, Pop, Vanilla-DMZ</td><td>GPL-2.0 or 3.0; Pop CC-BY-SA-4.0; DMZ CC-BY-SA-3.0</td><td colspan="6">surveyed only; not measured</td></tr>
+<tr><td><a href="https://github.com/pop-os/icon-theme">Pop</a> (System76)</td><td><a href="https://github.com/pop-os/icon-theme/blob/master/LICENSE">CC-BY-SA-4.0</a></td><td>Adwaita's drawing; built files committed</td><td>Xcursor, Windows</td><td>24, 32, 48, 64, 96</td><td>35; lacks all-resize</td><td>60 at 16 ms</td><td>3.5.1; last push 2024-10</td></tr>
+<tr><td><a href="https://github.com/elementary/icons/tree/main/cursors">elementary</a> (rendered)</td><td><a href="https://github.com/elementary/icons/blob/main/COPYING">GPL-3.0</a></td><td>SVG per cursor (KDE's SVG format)</td><td>SVG; Xcursor built at install</td><td>any (24 nominal)</td><td>24; lacks col- and row-resize, the eight one-way resizes, dnd-ask, all-resize</td><td>16 at 40 ms</td><td>9.0.0; active (last push 2026-12)</td></tr>
+<tr><td><a href="https://github.com/vinceliuice/Fluent-icon-theme/tree/master/cursors">Fluent cursors</a> (Vince Liuice)</td><td><a href="https://github.com/vinceliuice/Fluent-icon-theme/blob/master/cursors/LICENSE">GPL-3.0</a></td><td>SVG per cursor</td><td>Xcursor</td><td>24, 30, 36, 48</td><td>34; lacks dnd-ask, all-resize</td><td>23 at 30 ms</td><td>2026-07-27</td></tr>
+<tr><td><a href="https://github.com/ful1e5/BreezeX_Cursor">BreezeX</a> (Abdulkaiz Khatri)</td><td><a href="https://github.com/ful1e5/BreezeX_Cursor/blob/main/LICENSE">GPL-3.0</a></td><td>SVG per cursor</td><td>Xcursor, Windows</td><td>16 to 96, no 36</td><td>35; lacks all-resize</td><td>60 at 10 ms</td><td>2.0.1, 2024-07</td></tr>
+<tr><td><a href="https://github.com/vinceliuice/Vimix-cursors">Vimix</a> (Vince Liuice)</td><td><a href="https://github.com/vinceliuice/Vimix-cursors/blob/master/LICENSE">GPL-3.0</a></td><td>SVG per cursor</td><td>Xcursor</td><td>24, 30, 36, 48</td><td>34; lacks dnd-ask, all-resize</td><td>23 at 30 ms</td><td>2020-02; last push 2022</td></tr>
+<tr><td><a href="https://github.com/ful1e5/Google_Cursor">Google Dot</a> (Abdulkaiz Khatri)</td><td><a href="https://github.com/ful1e5/Google_Cursor/blob/main/LICENSE">GPL-3.0</a></td><td>SVG per cursor</td><td>Xcursor, Windows</td><td>22 to 96, no 36</td><td>35, but nearly every kind is a round dot</td><td>58 at 10 ms</td><td>2.0.0, 2022-10</td></tr>
+<tr><td><a href="https://github.com/varlesh/volantes-cursors">Volantes</a> (rendered)</td><td><a href="https://github.com/varlesh/volantes-cursors/blob/master/LICENSE">GPL-2.0</a></td><td>SVG per cursor, with a separate 24 px drawing</td><td>none released; Inkscape and xcursorgen</td><td>24, 32, 48, 64</td><td>34; lacks grabbing, all-resize; only older names for move, grab and the resizes</td><td>12 at 30 ms</td><td>no releases; last push 2022</td></tr>
+<tr><td><a href="https://github.com/keeferrourke/capitaine-cursors">capitaine-cursors</a> (rendered)</td><td><a href="https://github.com/keeferrourke/capitaine-cursors/blob/master/COPYING">LGPL-3.0-or-later</a>; "inspired by macOS"</td><td>SVG per cursor</td><td>none released; Inkscape and xcursorgen</td><td>24 × chosen scales</td><td>33; lacks grabbing, dnd-ask, all-resize</td><td>24 at 30 ms</td><td>r4, 2020</td></tr>
+<tr><td><a href="https://github.com/vinceliuice/WhiteSur-cursors">WhiteSur</a>, <a href="https://github.com/vinceliuice/McMojave-cursors">McMojave</a> (Vince Liuice)</td><td>GPL-3.0; the design imitated is Apple's</td><td>SVG per cursor</td><td>Xcursor; WhiteSur also SVG</td><td>24, 30, 36, 48</td><td>34 each; lack dnd-ask, all-resize</td><td>23 at 30 ms</td><td>no releases; last push 2025-04 and 2021-02</td></tr>
+<tr><td><a href="https://gitlab.com/cursors/simp1e">Simp1e</a></td><td><a href="https://gitlab.com/cursors/simp1e/-/blob/master/LICENSE">GPL-3.0-or-later</a></td><td>One SVG template, 25 colour schemes</td><td>Xcursor, published only on Pling</td><td>24, 32, 48, 72</td><td colspan="3">not shown: no pinnable release archive, and its build needs a separate generator (a git submodule with Python, librsvg and Pillow)</td></tr>
+<tr><td><a href="https://github.com/catppuccin/cursors">Catppuccin</a>, Rose Pine, Oreo, Vanilla-DMZ</td><td>GPL-2.0 or 3.0; DMZ CC-BY-SA-3.0</td><td colspan="6">not shown: Catppuccin and Rose Pine recolour Volantes and BreezeX, which are shown; Oreo and Vanilla-DMZ (no live upstream) were not fetched</td></tr>
 </tbody></table></div>
 </div>
 </section>
@@ -186,8 +213,8 @@ table.col th small{color:var(--ink2);font-weight:400}
 <ul>
 <li><b>Permissive:</b> Hackneyed (MIT). Nothing else on the shortlist.</li>
 <li><b>Weak copyleft or share-alike, at your choice:</b> Adwaita 51.0 (LGPL-3.0 or CC-BY-SA-3.0); capitaine (LGPL-3.0-or-later).</li>
-<li><b>Share-alike:</b> Phinger and Yaru (CC-BY-SA-4.0). Changed versions keep the licence; unchanged use needs attribution.</li>
-<li><b>Copyleft:</b> Bibata, apple_cursor, Simp1e, McMojave, WhiteSur (GPL-3.0); Breeze, Volantes, Catppuccin (GPL-2.0); GNOME's newer SVG Adwaita (GPL-2.0-or-later, its shell's licence).</li>
+<li><b>Share-alike:</b> Phinger, Yaru and Pop (CC-BY-SA-4.0). Changed versions keep the licence; unchanged use needs attribution.</li>
+<li><b>Copyleft:</b> Bibata, BreezeX, Google Dot, Fluent, Vimix, elementary, apple_cursor, Simp1e, McMojave, WhiteSur (GPL-3.0); Breeze, Volantes, Catppuccin (GPL-2.0); GNOME's newer SVG Adwaita (GPL-2.0-or-later, its shell's licence).</li>
 <li><b>Non-commercial:</b> Posy's cursor (CC-BY-NC-4.0).</li>
 <li><b>Imitations of Apple's design:</b> apple_cursor, McMojave, WhiteSur, and capitaine in part. Their licences cover the authors' drawings only; the arrow's proportions, the hand and the spinning wheel they reproduce are Apple's.</li>
 </ul>
@@ -197,7 +224,8 @@ table.col th small{color:var(--ink2);font-weight:400}
 
 <section class="band" id="macos">
 <div>
-<h2>About the macOS row</h2>
+<h2>About the reference rows: macOS and Windows</h2>
+<p class="windows-only" hidden>The Windows row shows the files of Windows's default cursor scheme ("Windows Default", the aero cursors of C:\Windows\Cursors), from a public copy of that folder (Windows 10, files dated December 2019), read by our own parser of the .cur and .ani formats with the hot spots stored in the files. Windows 11 uses the same scheme; that its files are byte-identical was not checked. Each file holds 32, 48, 64, 96 and 128 px images; the 1x, 1.5x and 2x rows show the 32, 48 and 64 px images, which Windows uses at 100%, 150% and 200%. Each kind takes the system cursor that a browser on Windows shows for it. Windows has no cursor for context-menu, cell, vertical-text, alias, copy, grab, grabbing, zoom-in, zoom-out, all-scroll or dnd-ask (browsers draw their own), and text (the I-beam) and crosshair are built into the system rather than files, so those cells are empty. These images are Microsoft's artwork and are here for comparison only.</p>
 <p class="apple-only">The macOS row shows images read from macOS 27.0.1 through AppKit's public API: each <code>NSCursor</code>'s image and hot spot, drawn into bitmaps at 1x, 1.5x and 2x, with no screen capture. AppKit has no public cursor for help, progress, wait, cell, move, all-scroll or the four diagonal one-way resizes, so those cells are empty; the live zones above show them. These images are Apple's artwork and are here for comparison only.</p>
 <p>Without that row, the live zones in "Try them" show the macOS set on a Mac. They show it as the browser maps CSS keywords to the system's cursors, following Chromium's <a href="https://github.com/chromium/chromium/blob/main/ui/base/cocoa/cursor_utils.mm">cursor_utils.mm</a> and WebKit's <a href="https://github.com/WebKit/WebKit/blob/main/Source/WebCore/platform/mac/CursorMac.mm">CursorMac.mm</a>.</p>
 </div>

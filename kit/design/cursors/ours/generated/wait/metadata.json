@@ -1,0 +1,14 @@
+[
+  {
+    "filename": "wait.svg",
+    "hotspot_x": 14,
+    "hotspot_y": 14,
+    "nominal_size": 24,
+    "turn": {
+      "group": "turn",
+      "period_ms": 960,
+      "direction": "clockwise",
+      "easing": "linear"
+    }
+  }
+]
