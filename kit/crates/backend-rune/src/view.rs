@@ -410,8 +410,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 (Slot::Scalar(l), BindTarget::Blur) => e = e.live_blur(l.smooth(smooth)),
                 // A size follows its source exactly: it is laid out again in the frame, with
                 // what is drawn beside it (a slider's fill and its knob, docs/drags.md).
-                (Slot::Scalar(l), BindTarget::W) => e = e.live_width(l.clone()),
-                (Slot::Scalar(l), BindTarget::H) => e = e.live_height(l.clone()),
+                (Slot::Scalar(l), BindTarget::W) => e = e.live_width(l),
+                (Slot::Scalar(l), BindTarget::H) => e = e.live_height(l),
                 (Slot::Offset(l), _) => off = Some(l.clone()),
                 _ => {}
             }

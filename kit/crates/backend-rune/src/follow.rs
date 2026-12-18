@@ -83,7 +83,7 @@ pub(crate) fn element(e: El, id: NodeId, key: &str, spec: &Follow, parent: NodeI
         }
     }
     st.followers.insert(id, Follower { spec: spec.clone(), key: key.to_string(), parent, offset: offset.clone() });
-    e.live_offset(offset)
+    e.live_offset(&offset)
 }
 
 fn rect(id: NodeId) -> Option<[f32; 4]> {
