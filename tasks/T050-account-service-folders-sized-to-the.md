@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T12:39Z
+updated: 2026-12-18T13:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -86,3 +86,5 @@ Lean: 1
 - 2026-12-18T09:57Z Main's run on the merge (50263194855): every job green except accounts O, which failed in the Flatpak test F5 alone (a sub-sandbox that left no file; see T091). The storage tests of that job and of short-1 to short-3 passed. The failed job is started again
 - 2026-12-18T10:02Z Lab check by the coordinator on the x86_64 test machine (1 TB NVMe, lab image from the merge; update 97 MiB in 6 s, back after 56 s, 0 failed units). Works: account made (6.9 s), signed in, the folder sized to the free space above the 4 GiB reserve (944 GiB), fstrim on the open folder refused (not supported), 4 GiB written and deleted and 1 GiB kept, sign-out closed in 4.5 s with the folder shrunk from 944 GiB to 1.3 GiB in 0.9 s and the image at 1288 MiB on disk, the kept file identical after signing in again, wipe in 0.02 s, no kernel error, account removed and the machine left as found. FOUND, a fault a small test disk cannot show: sign-in takes 12.7 s, of which 11.3 s is setting the space aside, because the image is allocated in 1 MiB pieces (about 965,000 calls on this disk; one call for 900 GiB takes 0.15 s there). Also seen: right after sign-in the service reports the machine below its reserve (2.1 GiB free against 4 GiB) until the next rebalance; the rebalance shrank the folder by 2 GiB and grew it back 10 s later during the write; the sign-out's deactivate step takes 3.4 s. Made a task of its own. Results in build/lab/results/space-20261218 (not tracked)
 - 2026-12-18T12:39Z The slow sign-in found here on the lab machine is fixed and measured there again (T188): 1.4 s against 12.7 s
+- 2026-12-18T13:43Z Checked on the lab machine with the two fixes of T188 in: sign-in 1.3 s, sign-out under half a second, a closed folder at what it uses plus about 1.3 GiB. Still open here: the owner's answer on the trim's cost, and the full (not short) stress run
+- 2026-12-18T13:44Z Full stress run started by the coordinator on main's image with both T188 fixes in (accounts run 50307769052, mode full, on the artifacts of base run 50299335904)
