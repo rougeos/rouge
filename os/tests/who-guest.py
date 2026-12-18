@@ -742,8 +742,10 @@ def bindmounts(user):
 # works in the deepest folder, "dups" keeps the deepest folder open 3,000
 # times. Nothing else of the tree is kept open.
 DEEP_PY = r"""
-import mmap, os, sys, time
+import mmap, os, resource, sys, time
 mode, top, ready = sys.argv[1:4]
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 8192), hard))
 os.makedirs(top, exist_ok=True)
 d = os.open(top, os.O_RDONLY | os.O_DIRECTORY)
 name = "\n" * 250
@@ -907,12 +909,14 @@ def budgets(user, other):
     for unit, cmd in units:
         ready = f"{home}/{unit}-ready"
         sh(f"rm -f {ready}")
-        sh(drop(other) + ["systemd-run", "--user", f"--unit={unit}", "--collect", "--", *cmd, ready], env=user_env(other))
-        for _ in range(240):
+        sh(drop(other) + ["systemd-run", "--user", f"--unit={unit}", "--", *cmd, ready], env=user_env(other))
+        for _ in range(480):
             if os.path.exists(ready):
                 break
             time.sleep(0.25)
         res["ready"][unit] = open(ready).read().strip() if os.path.exists(ready) else None
+        if res["ready"][unit] is None:
+            rc, res.setdefault("not_ready", {})[unit] = sh(f"journalctl _UID={uid_of(other)} --no-pager -n 30 -o cat | tail -c 3000")
     # The folders asked about, each with a holder of its own.
     sh(f"mkdir -p {WORK}/b-root")
     sh(f"systemd-run --unit=who-b-root --collect -p WorkingDirectory={WORK}/b-root -- sleep 900")
