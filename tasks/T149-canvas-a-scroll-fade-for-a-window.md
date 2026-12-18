@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:41Z
+updated: 2026-12-18T05:46Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ The owner, 2026-12-18: "New thing to try in a new canvas: a scroll-fade effect l
 - 2026-12-18T05:37Z started
 - 2026-12-18T05:38Z Brief given: the effect described from the coordinator's reading of the reference (an alpha fade of the content, 12% of the scroller up to 40 pt at each end, 4 pt at rest at an end, growing over the first 96 pt of scrolling), as an opt-in on any scroll view and on the Sidebar, with a compare page; the agent first reports whether the renderer can mask a subtree.
 - 2026-12-18T05:41Z Found: the renderer at the pin fades a scroll viewport's content per frame from its scroll offset (ScrollFade, runtime/scroll/edge.rs), as a per-pixel alpha clip in both painters; its two modes do not follow our rule, so a small opt-in renderer patch (a reveal mode) is needed. Plan: classes scroll-fade-* on scroll and lists, Sidebar scrollFade prop.
+- 2026-12-18T05:46Z Renderer patch written and handed over for review: kit/patches/rune/proposed/scroll-fade-reveal.patch (ScrollFade::reveal, a third mode; type-checked with the framework against it). Branch kit/t149 pushed with [skip ci]: it builds only against the patched renderer, so every workflow check waits for the pin to move; meanwhile checks run in the build machine with a local override.
+- 2026-12-18T05:46Z Core rule kit_core::scroll_fade (tokens --scroll-fade-*), classes scroll-fade-* in both resolvers, backend hook; unit tests of the rule pass.
