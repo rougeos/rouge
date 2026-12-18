@@ -44,8 +44,6 @@ const check = (name, ok, detail) => { if (!ok) failed++; console.log(`${ok ? "PA
 const software = (process.env.RUNE_CPU_FIRST ?? "only") === "only";
 const blurred = ["top", "fade"].flatMap((kind) => ["open", "close"].flatMap((side) => ["light", "dark"].map((a) => `blurred-${kind}-${side}-${a}`)));
 const GAPS = {
-  // Until the pin moves to a renderer with the change: then these pass, fail as listed, and go.
-  ...Object.fromEntries(blurred.map((name) => [name, "T182: the renderer at the pin does not yet carry the see-through backdrop blur (patches/rune/proposed/see-through-backdrop-blur.patch)"])),
   ...(software ? {
     "tilt-drawn": "T156: the software painter does not draw a perspective turn",
     "stretch-drawn": "T156: the software painter does not draw a scale along one axis",

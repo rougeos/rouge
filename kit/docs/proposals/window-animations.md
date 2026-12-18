@@ -376,8 +376,8 @@ narrower by what the model says; it fails while the turn is not drawn.
 that layer had drawn, so while the window faded or turned (both draw it as a layer) its chrome
 showed its tint over the sharp wallpaper, and was blurred again once it rested. The GPU renderer
 now lets a blur read the window behind layers that only fade or move, through their transforms,
-at every frame (`kit/patches/rune/proposed/see-through-backdrop-blur.patch` until the pin carries
-it). The `blurred-*` checks of the same part hold the top kind's opening at 0.3 and closing at
+at every frame (the fork's patch noted in `kit/patches/rune/README.md`, in the pin since
+2026-12-18). The `blurred-*` checks of the same part hold the top kind's opening at 0.3 and closing at
 0.15, and the fade's at 0.5 and 0.1, light and dark, and measure how much of the sharp
 wallpaper's detail shows through the sidebar: at most what the window's opacity lets through,
 plus 0.03. The software painter is unchanged: it draws no turn (T156), and a blur inside a
