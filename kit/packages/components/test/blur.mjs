@@ -231,4 +231,28 @@ else {
   }
 }
 
+// The desktop example's window chrome (T115, apps/prototypes/materials/desktop.tsx): a material
+// over what is behind the window, so the wallpaper's blocks show through Files' sidebar, blurred
+// (its empty end varies in colour), and the part of Messages' title bar over Files shows Files,
+// not the wallpaper (the same stretch of bar over the wallpaper differs).
+const desk = load(/materials-the-desktop-s-menu-bar-and-dock\.tree\.json$/);
+if (desk) {
+  const { pic, box } = desk;
+  const region = (x0, y0, x1, y1) => {
+    const n = [], m = [0, 0, 0];
+    for (let y = Math.round(y0); y < Math.round(y1); y++) for (let x = Math.round(x0); x < Math.round(x1); x++) { const p = at(pic, x, y); n.push(p); for (let k = 0; k < 3; k++) m[k] += p[k]; }
+    const mean = m.map((v) => v / n.length);
+    const sd = Math.sqrt(n.reduce((s, p) => s + [0, 1, 2].reduce((t, k) => t + (p[k] - mean[k]) ** 2, 0), 0) / (3 * n.length));
+    return { mean, sd };
+  };
+  const f = box("mat-desk-files"), m = box("mat-desk-messages"), S = scale;
+  const side = region(f[0] + 12 * S, f[3] - 70 * S, f[0] + 190 * S, f[3] - 12 * S);
+  check("blur.desktop.sidebar-shows-behind", side.sd >= 3, `Files' sidebar end over the wallpaper: colour spread ${f2(side.sd)} (0 for an opaque chrome)`);
+  // Messages' bar: its stretch over Files (left of Files' end edge) against the stretch over the wallpaper.
+  const overFiles = region(f[2] - 90 * S, m[1] + 8 * S, f[2] - 10 * S, m[1] + 44 * S);
+  const overWall = region(m[2] - 90 * S, m[1] + 8 * S, m[2] - 10 * S, m[1] + 44 * S);
+  const gap = Math.max(...[0, 1, 2].map((k) => Math.abs(overFiles.mean[k] - overWall.mean[k])));
+  check("blur.desktop.bar-shows-other-window", gap >= 4, `Messages' title bar over Files ${overFiles.mean.map(Math.round)} and over the wallpaper ${overWall.mean.map(Math.round)}: largest difference ${f2(gap)}/255`);
+}
+
 process.exitCode = failed;
