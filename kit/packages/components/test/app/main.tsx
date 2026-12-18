@@ -130,6 +130,11 @@ function App() {
       <view className="flex flex-col items-start">
         <Switch testID="switch-c">Play sounds</Switch>
       </view>
+      <view className="flex flex-row">
+        <view className="flex flex-col">
+          <TextInput testID="field-c" label="Report" placeholder="Untitled report" />
+        </view>
+      </view>
     </view>
   );
 }

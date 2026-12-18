@@ -1,0 +1,19 @@
+kernel 7.2.12-orbstack-00394-gbecdd6130068
+B 1 MiB: after 30 cycles the partition holds 0 MiB more than the image beyond the first cycle (0.0 MiB a cycle); image 1411 MiB, extents 2
+B 16 MiB: after 30 cycles the partition holds 233 MiB more than the image beyond the first cycle (8.0 MiB a cycle); image 1411 MiB, extents 43
+B 16 MiB, punch rounded up: after 30 cycles the partition holds 0 MiB more than the image beyond the first cycle (0.0 MiB a cycle); image 1424 MiB, extents 1
+B 64 MiB: after 30 cycles the partition holds 857 MiB more than the image beyond the first cycle (29.6 MiB a cycle); image 1411 MiB, extents 33
+B 64 MiB, punch rounded up: after 30 cycles the partition holds 0 MiB more than the image beyond the first cycle (0.0 MiB a cycle); image 1472 MiB, extents 1
+B 128 MiB: after 30 cycles the partition holds 1753 MiB more than the image beyond the first cycle (60.4 MiB a cycle); image 1411 MiB, extents 32
+B 128 MiB, punch rounded up: after 30 cycles the partition holds 0 MiB more than the image beyond the first cycle (0.0 MiB a cycle); image 1536 MiB, extents 1
+B 256 MiB: after 30 cycles the partition holds 3801 MiB more than the image beyond the first cycle (131.1 MiB a cycle); image 1411 MiB, extents 31
+B 256 MiB, punch rounded up: after 30 cycles the partition holds 0 MiB more than the image beyond the first cycle (0.0 MiB a cycle); image 1536 MiB, extents 1
+B one call: after 30 cycles the partition holds 7189 MiB more than the image beyond the first cycle (247.9 MiB a cycle); image 1411 MiB, extents 32
+A 1 MiB: grow 1017.0 GiB in 1041375 calls: 12.732 s, fsync 0.348 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/157 MiB; filefrag 75 extents in 0.35 s; punch+fsync 0.380 s, commit 5.819 s; free 1045164 MiB, metadata 1024/0 MiB
+A 16 MiB: grow 1017.0 GiB in 65086 calls: 0.833 s, fsync 0.032 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/10 MiB; filefrag 5 extents in 0.03 s; punch+fsync 0.042 s, commit 0.388 s; free 1045151 MiB, metadata 1024/0 MiB
+A 64 MiB: grow 1017.0 GiB in 16272 calls: 0.219 s, fsync 0.017 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/2 MiB; filefrag 2 extents in 0.01 s; punch+fsync 0.010 s, commit 0.081 s; free 1045103 MiB, metadata 1024/0 MiB
+A 128 MiB: grow 1017.0 GiB in 8136 calls: 0.186 s, fsync 0.019 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/1 MiB; filefrag 2 extents in 0.00 s; punch+fsync 0.007 s, commit 0.048 s; free 1045103 MiB, metadata 1024/0 MiB
+A 256 MiB: grow 1017.0 GiB in 4068 calls: 0.065 s, fsync 0.012 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/0 MiB; filefrag 2 extents in 0.00 s; punch+fsync 0.005 s, commit 0.030 s; free 1044975 MiB, metadata 1024/0 MiB
+A one call: grow 1017.0 GiB in 1 calls: 0.041 s, fsync 0.012 s, commit 0.000 s; free above reserve after 0 MiB (before the growth 0); metadata total/used 1024/0 -> 1024/1 MiB; filefrag 4 extents in 0.00 s; punch+fsync 0.006 s, commit 0.032 s; free 1044959 MiB, metadata 1024/0 MiB
+C 1 MiB: metadata 937 of 1024 MiB before; grow 993.3 GiB in 13.18 s; metadata total/used after 2048/1091 MiB; free above the reserve right after -2048 MiB, every 3 s after: [-2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048]
+C 64 MiB: metadata 936 of 1024 MiB before; grow 993.3 GiB in 0.20 s; metadata total/used after 2048/939 MiB; free above the reserve right after -2048 MiB, every 3 s after: [-2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048, -2048]

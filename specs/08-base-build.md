@@ -31,7 +31,7 @@ All paths are relative to the repository root. The table was written on the `bas
 | `os/elements/rouge/bootc.bst` | bootc 1.17.6 built from source, every crate pinned by hash. Derived from Dakota's element (MIT); credit in the file. |
 | `os/elements/rouge/bootc-config.bst`, `os/files/bootc/` | Makes the image composefs-native; `/etc` transient (`setup-root-conf.toml`); kernel arguments in `kargs.d`: where the root is (`20-rouge-root.toml`), no shell in the initramfs and a reboot instead of emergency mode (`30-rouge-initrd.toml`), `/var` in memory (`50-rouge-volatile.toml`), and with our kernel, lockdown and module enforcement (`60-rouge-lockdown.toml`); install defaults; dracut configuration; the generator that mounts `@homes` and `@machine` (`rouge-data-mounts`); the dracut module that derives the machine ID from the TPM (`dracut/90rouge-machine-id/`). |
 | `os/elements/rouge/initramfs.bst` | Generates the initramfs with dracut from the system itself, with bootc's root-setup module. |
-| `os/include/oci-image.yml` | The shared body of both image elements: `os-release` with the variant, the console arguments, the `/etc` check, `build-oci`, the layer rewrite (section 6.1). |
+| `os/include/oci-image.yml` | The shared body of both image elements: `os-release` with the variant, the console's login banner (`/etc/issue`), the console arguments, the `/etc` check, `build-oci`, the layer rewrite (section 6.1). |
 | `os/elements/oci/` | The **product image**, `oci/image.bst`: no account has a password and nothing logs in. `VARIANT_ID=base`. |
 | `os/elements/oci/test/`, `os/elements/test/autologin.bst` | The **test image**, `oci/test/image.bst`: the same system plus one drop-in that logs root in automatically on the serial console. (Since week three `oci/test/stack.bst` also adds `test/sleep-evidence.bst`, the graphics test tools `test/graphics.bst`, the account service's test hook with `accounts=own`, and Nvidia's stack on x86_64 with our kernel.) `VARIANT_ID=test`, `VARIANT="TEST, autologin on the serial console"`, so it cannot be mistaken for the product. Its only other difference is the order of the two `console=` arguments, so that the serial console is the main one. |
 | `os/elements/kernel/linux.bst`, `os/files/kernel/relink-kit` | Our kernel, unsigned, with its relink kit (section 8). |
@@ -584,7 +584,7 @@ So the sealed image is reproducible: the same unsigned image, tools and keys giv
 
 ## 13. Remaining week-one items
 
-- **`/etc/issue` banner and `regulatory.db`**: small fixes, not done.
+- **`/etc/issue` banner**: done (T076): the image step replaces freedesktop-sdk's `/etc/issue` with ours (`\S \n \l`, so agetty prints os-release's `PRETTY_NAME`) and removes `/etc/issue.net`; the file has to stay in `/etc`, since systemd's tmpfiles rule `C! /etc/issue` copies its factory banner in when it is missing; integrity tests S1 and P0 check the banner. **`regulatory.db`**: small fix, not done.
 - **Size**: only the initramfs (section 5).
 - **Rechunking** into layers: not done.
 
@@ -625,7 +625,7 @@ In priority order:
 4. **Size.** Locales first: the compiled archive (995 MB) holds every locale fdsdk builds; compiling only the languages the owner chooses would cut most of it. Then firmware (1 GB): drop what no supported hardware needs. Both are choices about supported languages and hardware, so they are proposed, not made.
 5. **Rollback protection** (section 7.4) and a TPM-held secret, which would give T10 a real criterion, and binding the machine-ID key to the boot policy (spec 04 section 8.4).
 6. **aarch64 in CI** once x86_64 is settled (D104).
-7. **Small fixes**: the "Freedesktop Platform 26.08" banner in `/etc/issue`, `regulatory.db`.
+7. **Small fixes**: `regulatory.db` (the "Freedesktop Platform 26.08" banner is fixed, T076).
 8. **A kernel version policy**: our kernel now leads fdsdk's by a stable release; when to follow fdsdk again.
 
 ## 16. Open questions for the owner

@@ -5,7 +5,7 @@
 // of the same CSS (sampled into test/fixtures/gradients-browser.json).
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { Text } from "./layout.tsx";
+import { Text } from "./text.tsx";
 
 export const GRADIENTS = ["to-t", "to-tr", "to-r", "to-br", "to-b", "to-bl", "to-l", "to-tl", "30", "-45", "1rad", "0.3turn"] as const;
 const Swatch = tiwi.view`from-black to-white ${{

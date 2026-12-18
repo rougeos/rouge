@@ -6,7 +6,8 @@ import { TextInput } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
 import { Button } from "./Button.tsx";
 import { Shortcut } from "./shortcut.tsx";
-import { Column, Text } from "./layout.tsx";
+import { Column } from "./column.tsx";
+import { Text } from "./text.tsx";
 import { Preview } from "./preview.tsx";
 
 const states: Record<string, { forceState?: "focus"[]; isDisabled?: boolean; value?: string }> = {
@@ -29,7 +30,7 @@ export const TextInputs = entry("Text input", () => (
       states,
       // A visible label above, as a form gives one; the placeholder is a hint, not the label.
       (row, s) => (
-        <Column $gap="1">
+        <Column className="gap-1">
           <Text $tone="secondary">Title</Text>
           <TextInput label="Title" placeholder="Untitled report" {...row} {...s} />
         </Column>

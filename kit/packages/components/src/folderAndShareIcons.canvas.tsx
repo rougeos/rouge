@@ -10,7 +10,8 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, folder, folderOpen, folderPlus, panelLeft, search, share, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon } from "./icon.tsx";
-import { Column, Row } from "./layout.tsx";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
 
 //
 // Constants.
@@ -77,6 +78,7 @@ const Strip = tiwi(Column)`
 `;
 
 const Buttons = tiwi(Row)`
+  items-center
   relative
   gap-1
 `;

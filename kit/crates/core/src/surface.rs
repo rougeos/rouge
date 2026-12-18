@@ -82,12 +82,12 @@ pub enum Layer {
     Popup,
 }
 
-/// The pointer shape a producer asks for while the pointer is over its surface. Names follow
-/// CSS's `cursor` values.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+/// The pointer shape a producer asks for while the pointer is over its surface, or an element
+/// shows while the pointer is over it or pressing it (the `cursor` prop). Names follow CSS's
+/// `cursor` values (`col-resize`); a name not known here is the default arrow.
+#[derive(serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[serde(rename_all = "kebab-case")]
 pub enum Cursor {
-    #[default]
-    Default,
     Pointer,
     Text,
     VerticalText,
@@ -112,6 +112,10 @@ pub enum Cursor {
     ContextMenu,
     Cell,
     None,
+    /// The arrow. Last, so that it can stand for every name not known here.
+    #[default]
+    #[serde(other)]
+    Default,
 }
 
 /// Mouse buttons.

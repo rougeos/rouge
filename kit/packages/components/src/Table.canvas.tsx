@@ -150,6 +150,37 @@ export const TableLong = entry("Table: 10,000 rows", () => (
   <view className="flex flex-col w-[620px] h-[420px]"><FilesTable framed count={10000} defaultSelected={["f3"]} testID="table-long" /></view>
 ), { group: "Components/List and Table", size: [660, 460] });
 
+// Resizable columns (T191): the widths are this entry's state, shown under the table, so the app
+// is seen to own them; the table keeps none.
+const RESIZE_START = { name: 200, modified: 150, size: 84 };
+type ResizeWidths = typeof RESIZE_START;
+const resizableColumns = (w: ResizeWidths): TableColumn<File>[] => [
+  { ...COLUMNS[0]!, width: w.name, isResizable: true },
+  { ...COLUMNS[1]!, width: w.modified, isResizable: true },
+  { ...COLUMNS[2]!, width: w.size, isResizable: true, maxWidth: 160 },
+  COLUMNS[3]!,
+];
+const Readout = tiwi.text`text-xs text-secondary tabular-nums`;
+
+function ResizableTable() {
+  const [widths, setWidths] = useState<ResizeWidths>(RESIZE_START);
+  const [sort, setSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
+  const data = useMemo(() => files(10000), []);
+  const rows = useMemo(() => sortFiles(data, sort), [data, sort]);
+  return (
+    <view className="flex flex-col gap-3">
+      <view className="flex flex-col w-[680px] h-[360px]">
+        <Table label="Files" rows={rows} rowKey={(f) => f.id} columns={resizableColumns(widths)} sort={sort} onSort={setSort} framed
+          onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} testID="table-resize" />
+      </view>
+      <Readout testID="table-resize-widths">{`Name ${widths.name} pt, Date Modified ${widths.modified} pt, Size ${widths.size} pt (at most 160), Kind takes the rest`}</Readout>
+      <Note className="w-[680px]">Drag the separator at a column's end (a 7 pt zone around it, the column-resize cursor over it and through the drag): the column follows the pointer, the columns after it move, the ones before keep their widths. The widths above are this entry's state: the table reports every change and draws what it is given, so it keeps nothing. A column stops at its title and sort mark, Size at 160, and Name where Kind would go below its own minimum: the table does not scroll sideways. 10,000 rows: the rows follow the header in the same frame without being rendered again.</Note>
+    </view>
+  );
+}
+
+export const TableResizable = entry("Table: resizable columns", () => <ResizableTable />, { group: "Components/List and Table", size: [720, 580] });
+
 export const TableLooks = entry("Table: selection look (compare)", () => (
   <Preview>
     <view className="flex flex-col gap-3">

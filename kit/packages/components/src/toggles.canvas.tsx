@@ -5,7 +5,7 @@ import { Switch } from "./switch.tsx";
 import { Checkbox } from "./checkbox.tsx";
 import { RadioGroup } from "./radioGroup.tsx";
 import { SegmentedControl } from "./segmentedControl.tsx";
-import { Text } from "./layout.tsx";
+import { Text } from "./text.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 
 const states: Record<string, { forceState?: ForcedState[]; isDisabled?: boolean }> = {

@@ -1,11 +1,11 @@
 ---
 id: T175
 title: macOS: windows without a title bar, the system's lights where kit puts its own
-status: in-progress
+status: done
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:52Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -40,3 +40,8 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 - 2026-12-18T10:25Z Read by the coordinator: Window.tsx (isAppWindow: the frame fills the window, no drawn lights, a room as wide as the window's own controls), Tasks.tsx (TasksView is a WindowFrame now; the copied strip and card are gone), the core's TitleBar and WindowControls, and the backend's window.rs (the macOS part reads AppKit's button frames and changes nothing of the system). One slip to fix at landing: in elements.ts the new doc comment starts on onPointerMove's line. Waiting for T181's run to land both with one rebuild.
 - 2026-12-18T10:51Z Landed on main as 780eefca (run 50270761045 read on the branch; the merged tree with T181 and today's main type-checked by the coordinator; the comment slip in elements.ts fixed at landing). The Tasks app reopened on the owner's Mac from main after the rebuild: its window report says titleBar hidden, frameless, the system's three buttons at x 16, 36 and 56, 14 wide in a 16-point frame from y 14 (center 22, the large bar's line; start 16, the drawn lights' start); our renderer's picture of the window shows the bar with the room left for them and the title after it. The buttons themselves are the system's and are not in our picture. Still to do: spec 13 section 5 gets the names; the owner is told the three choices the agent made.
 - 2026-12-18T10:52Z The decision is recorded as D96 (decisions/D096, the tracker, spec 13 section 4 with the names).
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as 780eefca, recorded as D96: on macOS the Tasks app has no title bar, the system's buttons at the drawn lights' place. The canvas app keeps its title bar. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

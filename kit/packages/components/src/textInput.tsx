@@ -110,6 +110,17 @@ const Field = tiwi.input`
   }}
 `;
 
+// The placeholder's width, for a field whose width comes from its content (T189): the field
+// measures its text alone, so an empty one had no width but its padding. This copy of the
+// placeholder, in the field's font and padding, is as tall as nothing and never seen; the layout
+// is at least as wide as it, and the field fills the layout. It stays when text is typed, so
+// that the field does not jump narrower with the first character.
+const PlaceholderWidth = tiwi.text`
+  h-0
+  overflow-hidden
+  opacity-0
+`;
+
 const Slot = tiwi.view`
   absolute
   top-0
@@ -175,6 +186,10 @@ export const TextInput: FC<TextInputProps> = props => {
     </Clear>
   ) : trailingGiven;
 
+  const style = fieldStyle(m, !!leading, !!trailing || !!isClearable);
+  // The field's side padding and its 1 pt border, without its height.
+  const placeholderWidthStyle = { size: m.text, lh: m.line, pl: style.pl + 1, pr: style.pr + 1 };
+
   return (
     <Layout>
       <Field
@@ -182,7 +197,7 @@ export const TextInput: FC<TextInputProps> = props => {
         $dim={isInToolbar}
         $invalid={isInvalid}
         $invalidRing={isInvalid ? invalidRing : "accent"}
-        style={fieldStyle(m, !!leading, !!trailing || !!isClearable)}
+        style={style}
         role="textbox"
         aria-label={label}
         aria-invalid={isInvalid}
@@ -207,6 +222,9 @@ export const TextInput: FC<TextInputProps> = props => {
         forceState={forced.forceState}
         testID={testID}
       />
+      {placeholder ? (
+        <PlaceholderWidth style={placeholderWidthStyle} role="none">{placeholder}</PlaceholderWidth>
+      ) : undefined}
       <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
         {leading ? (
           <Slot $side="leading" $off={isDisabled} style={{ abs: [m.pad, 0, null, 0] }}>

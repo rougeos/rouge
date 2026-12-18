@@ -452,7 +452,7 @@ mod linux {
     }
 }
 
-fn cursor(c: ks::Cursor) -> rune::Cursor {
+pub(crate) fn cursor(c: ks::Cursor) -> rune::Cursor {
     use ks::Cursor as C;
     use rune::Cursor as R;
     match c {

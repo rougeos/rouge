@@ -1,11 +1,11 @@
 ---
 id: T180
 title: Icon buttons: the icon in a stronger ink (fewer grays)
-status: in-progress
+status: done
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:36Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ The owner, 2026-12-18: "I'm thinking the icons in iconButtons could be darker (l
 - 2026-12-18T10:18Z kit/t180-2 at c6758e60 (from origin/main): IconButton's base variant and joined members in text-primary at every state; IconButtonInkContext, the 'strong' variant, the Member ink variant and the compare entry removed (the before/after now lives in components.md); folderAndShareIcons' mock icon button follows. Docs: design/components.md (icon button base variant, disabled), design/tokens.md (roles). Disabled: the whole control fades (40% light, 65% dark), so a disabled icon button now equals a disabled text button (primary faded); a disabled segment is tertiary with no fade: light icon 150 vs segment 155 (before 179), dark icon 166 vs segment 122 (before 122). That is the opacity on a different base ink; not adjusted. Pictures, all entries at scale 2, main vs branch: 84 of 236 differ (82 changed plus the removed entry's 2); every differing pixel lies in an icon button or joined group, except in entries where a tree box was not found (Messages' compose button) or a material's blur sees the changed icons (Materials selection and menu-bar entries, the windows try), each checked by eye: icon ink only. Remote: typecheck clean, structure 4/4. Run 50274644610 (started by hand).
 - 2026-12-18T10:34Z Run 50274644610 passed on c6758e60 (kit/t180-2).
 - 2026-12-18T10:36Z The owner's choice landed on main as b1510c5d (run 50274644610 read: arm64 green on the branch; main had the solid-buttons try since, so the coordinator resolved Button.tsx by hand: the try keeps its surface, its own ink rule goes; the merged tree type-checks and passes the structure test). Looked at on the Mac's renderer at scale 2, Files toolbar, light and dark: New Folder in the primary ink; Share, disabled with nothing selected, faded. To show the owner as it is: in dark a disabled icon button (the primary ink at 65%) is close to an enabled one, and no longer matches a disabled segment (166 against 122).
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as 858d0583 (the compare) and b1510c5d (the owner's choice): an icon button's icon is the primary ink at rest. Open for the owner: the other secondary inks beside the buttons; the disabled look in dark. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

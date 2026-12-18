@@ -77,6 +77,7 @@ const Layout = tiwi(Column)`
 `;
 
 const Header = tiwi(Row)`
+  items-center
   gap-2
   h-6
 `;
@@ -89,6 +90,7 @@ const Heading = tiwi.text`
 `;
 
 const Line = tiwi(Row)`
+  items-center
   gap-2
   h-6
 `;
@@ -138,6 +140,7 @@ const Mark = tiwi.view`
 `;
 
 const Legend = tiwi(Row)`
+  items-center
   gap-1.5
   h-5
 `;
