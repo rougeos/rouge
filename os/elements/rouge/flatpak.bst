@@ -1,0 +1,119 @@
+# Flatpak, with our patch (decision D108, specs/03-app-model.md section
+# 4.4): each app's data where FLATPAK_APP_DATA_DIR says (the session sets
+# it to the user's apps/<id>/data), and the system's overrides applied to
+# apps of the user's own installation. Replaces freedesktop-sdk's
+# components/flatpak.bst in the image; nothing of ours or of the image's
+# other freedesktop-sdk elements depends on that one (its portal frontend
+# comes from rouge/xdg-desktop-portal.bst).
+#
+# Adapted from freedesktop-sdk elements/components/flatpak.bst at tag
+# freedesktop-sdk-26.08.6 (MIT License, Copyright the Freedesktop-SDK
+# Developers): the same source, dependencies and options (the system
+# helper and its polkit rules included), built as a manual element with the
+# commands of BuildStream's meson element and freedesktop-sdk's
+# project-wide meson options, so that our project declares no new plugin.
+# Changes: the patch, applied before configuring. At each freedesktop-sdk
+# update, compare with its element and carry the patch to the new version.
+kind: manual
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
+- freedesktop-sdk.bst:components/bison.bst
+- freedesktop-sdk.bst:components/docbook-xsl.bst
+- freedesktop-sdk.bst:components/gettext.bst
+- freedesktop-sdk.bst:components/gobject-introspection.bst
+- freedesktop-sdk.bst:components/libxslt.bst
+- freedesktop-sdk.bst:components/patch.bst
+- freedesktop-sdk.bst:components/python3-pyparsing.bst
+- freedesktop-sdk.bst:components/wayland-protocols.bst
+- freedesktop-sdk.bst:components/xmlto.bst
+
+depends:
+- freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+- freedesktop-sdk.bst:components/appstream.bst
+- freedesktop-sdk.bst:components/bubblewrap.bst
+- freedesktop-sdk.bst:components/curl.bst
+- freedesktop-sdk.bst:components/fuse3.bst
+- freedesktop-sdk.bst:components/gpgme.bst
+- freedesktop-sdk.bst:components/json-glib.bst
+- freedesktop-sdk.bst:components/libarchive.bst
+- freedesktop-sdk.bst:components/libseccomp.bst
+- freedesktop-sdk.bst:components/libxml2.bst
+- freedesktop-sdk.bst:components/ostree.bst
+- freedesktop-sdk.bst:components/polkit.bst
+- freedesktop-sdk.bst:components/systemd-libs.bst
+- freedesktop-sdk.bst:components/xdg-dbus-proxy.bst
+- freedesktop-sdk.bst:components/xorg-lib-xau.bst
+
+sources:
+# freedesktop-sdk's own pin (its elements/include/flatpak.yml).
+- kind: git_repo
+  url: github:flatpak/flatpak.git
+  track: 1.1[02468]*
+  ref: 1.18.6-0-g7a986ba376d9e2fd8857b0afcdf5d171ef733b1f
+- kind: local
+  path: patches/flatpak
+  directory: .rouge-patches
+
+environment:
+  JOBS: '%{max-jobs}'
+  LTOJOBS: '%{max-jobs}'
+
+environment-nocache:
+- JOBS
+- LTOJOBS
+
+variables:
+  build-dir: _builddir
+  # freedesktop-sdk's project-wide meson options (its
+  # include/_private/meson-conf.yml).
+  meson-global: >-
+    --buildtype=plain
+    -Dauto_features=enabled
+    -Db_pie=true
+    -Ddefault_library=shared
+    -Db_lto=true
+    -Db_lto_threads=${LTOJOBS}
+  # freedesktop-sdk's options for its flatpak element.
+  meson-local: >-
+    -Dgtkdoc=disabled
+    -Dsystem_bubblewrap=bwrap
+    -Ddconf=disabled
+    -Dmalcontent=disabled
+    -Dselinux_module=disabled
+    -Dtests=false
+    -Dsystem_dbus_proxy=xdg-dbus-proxy
+
+config:
+  configure-commands:
+  - |
+    for p in .rouge-patches/*.patch; do
+      patch -p1 --no-backup-if-mismatch -i "$p"
+    done
+    rm -r .rouge-patches
+  - |
+    meson setup %{conf-root} %{build-dir} \
+      --prefix=%{prefix} \
+      --bindir=%{bindir} \
+      --sbindir=%{sbindir} \
+      --sysconfdir=%{sysconfdir} \
+      --datadir=%{datadir} \
+      --includedir=%{includedir} \
+      --libdir=%{libdir} \
+      --libexecdir=%{libexecdir} \
+      --localstatedir=%{localstatedir} \
+      --sharedstatedir=%{sharedstatedir} \
+      --mandir=%{mandir} \
+      --infodir=%{infodir} %{meson-global} %{meson-local}
+  build-commands:
+  - ninja -v -j ${JOBS} -C %{build-dir}
+  install-commands:
+  - env DESTDIR="%{install-root}" meson install -C %{build-dir} --no-rebuild
+  # Flatpak's licence files, as freedesktop-sdk's elements install them
+  # (its include/install-extra.yml), under /usr/share/licenses/rouge/flatpak.
+  - |
+    %{install-licenses}
+
+public:
+  cpe:
+    product: flatpak

@@ -12,7 +12,7 @@ on:
   # that every branch can restore from. A work branch that needs builds adds
   # its own name here, on that branch only.
   push:
-    branches: [main]
+    branches: [main, base/flatpak]
     paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -206,7 +206,7 @@ jobs:
         acc=(rouge/accounts.bst test/accounts-test-hook.bst); [ "${ACCOUNTS_SERVICE}" = homed ] && acc=(rouge/accounts-homed.bst)
         own=(rouge/bootc.bst rouge/bootc-config.bst "${acc[@]}" rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst
              rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst test/autologin.bst
-             test/sleep-evidence.bst rouge/crash-logs.bst)
+             test/sleep-evidence.bst rouge/crash-logs.bst rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst)
         # Nvidia's driver (spec 28): rouge-nvidia and the TEST image, x86_64
         # with our kernel only. The images themselves are not cached.
         if [ -n "${NVIDIA_IMAGE:-}" ]; then

@@ -3,8 +3,9 @@
 # Starts from freedesktop-sdk 26.08.6's example desktop (vm/desktop/deps.bst)
 # minus Weston and its config and open-iscsi (no network block storage on
 # a desktop; it enabled units that waited for the network at boot, spec 24
-# section 12), plus bootc. Every freedesktop-sdk element listed here is its
-# own and unmodified, so it comes from its public cache.
+# section 12), plus bootc, and with our own Flatpak and portal frontend in
+# place of its own (rouge/flatpak.bst). Every freedesktop-sdk element listed
+# here is its own and unmodified, so it comes from its public cache.
 kind: stack
 
 depends:
@@ -22,7 +23,6 @@ depends:
 - freedesktop-sdk.bst:components/dracut.bst
 - freedesktop-sdk.bst:components/exfat-progs.bst
 - freedesktop-sdk.bst:components/f2fs-tools.bst
-- freedesktop-sdk.bst:components/flatpak.bst
 - freedesktop-sdk.bst:components/fscrypt.bst
 - freedesktop-sdk.bst:components/fwupd.bst
 - freedesktop-sdk.bst:components/gamemode-daemon.bst
@@ -54,7 +54,6 @@ depends:
 - freedesktop-sdk.bst:components/util-linux-full.bst
 - freedesktop-sdk.bst:components/wireless-regdb-bin.bst
 - freedesktop-sdk.bst:components/wpa-supplicant.bst
-- freedesktop-sdk.bst:components/xdg-desktop-portal.bst
 - freedesktop-sdk.bst:components/xwayland.bst
 - freedesktop-sdk.bst:platform.bst
 - freedesktop-sdk.bst:vm/base-filesystem.bst
@@ -71,6 +70,12 @@ depends:
 - rouge/bootc-config.bst
 # After a kernel stop: restart after 10 s, keep the crash log (D157).
 - rouge/crash-logs.bst
+# Flatpak with our patch (D108), its portal frontend, and how it is set up
+# for installations in the users' folders (spec 03); they replace
+# freedesktop-sdk's components/flatpak.bst and xdg-desktop-portal.bst.
+- rouge/flatpak.bst
+- rouge/flatpak-config.bst
+- rouge/xdg-desktop-portal.bst
 - rouge/machine-area.bst
 - rouge/presets.bst
 

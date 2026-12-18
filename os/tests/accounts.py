@@ -12,7 +12,7 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -157,11 +157,12 @@ class Box:
         self.guest_fresh = False
         self.crash_hits = []
         self.homed_ran = []
+        self.netdev = ""
 
     def vm(self, tpm=None):
         return vmtest.VM(self.disk, self.serial, arch=A.arch, vars_file=self.vars, code=A.code,
                          secure_boot=A.secure, tpm_dir=tpm or self.tpm, memory=A.memory, accel=A.accel,
-                         console_log=self.journal)
+                         console_log=self.journal, netdev_opts=self.netdev)
 
     def boot(self, tpm=None, prepare=True):
         self.v = self.vm(tpm)
@@ -1155,7 +1156,137 @@ def part_p(kind, name):
            or outcome["inconclusive"], note=note)
 
 
-PARTS = {"O": part_o, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+# --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
+
+FG = os.path.join(HERE, "flatpak-guest.py")
+FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
+
+
+def part_fp():
+    """F1 to F3: the session's variables, an install from a small signed
+    repository made in the guest into the user's folder and nothing written
+    outside it, a second user who sees none of it, and a run with our
+    patched Flatpak (D108) under the folder's read-only root. The guest has
+    no outside network (QEMU's restrict=on): no test downloads anything."""
+    b = Box("FP")
+    b.netdev = ",restrict=on"
+    b.boot()
+    b.push(FG, "/run/ag/fg.py")
+    b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
+    b.ag("setup", "u1", "u2")
+    b.ag("prep", "u1", "in")
+    b.ag("prep", "u2", "in")
+    pw = b.state["users"]["u1"]["pw"]
+    rc, out = b.run(f"python3 /run/ag/fg.py all u1 '{pw}' u2 2>/run/ag/fg.err", timeout=1800)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/fg.err", timeout=60)
+        record("F1", "Flatpak tests (harness error)", "-", "error", out[-3000:] + "\n" + err)
+        b.poweroff()
+        return
+    h = "/home/u1"
+    want = {"XDG_CONFIG_HOME": f"{h}/config/xdg/config", "XDG_DATA_HOME": f"{h}/config/xdg/data",
+            "XDG_STATE_HOME": f"{h}/config/xdg/state", "XDG_CACHE_HOME": f"{h}/config/cache",
+            "FLATPAK_USER_DIR": f"{h}/config/cache/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}/data",
+            "GNUPGHOME": f"{h}/config/xdg/data/gnupg", "HISTFILE": f"{h}/config/xdg/state/bash/history"}
+
+    # F1: the session.
+    m = r.get("manager", {})
+    env = m.get("env", {})
+    uid = b.state["users"]["u1"]["uid"]
+    menv_ok = all(env.get(k) == v for k, v in want.items())
+    dirs = env.get("XDG_DATA_DIRS", "").split(":")
+    data_dirs_ok = bool(dirs) and dirs[0] == f"{h}/config/cache/flatpak/exports/share"
+    run_ok = env.get("XDG_RUNTIME_DIR") == f"/run/user/{uid}" and "bus" in env.get("DBUS_SESSION_BUS_ADDRESS", "")
+    pam = r.get("pam", {})
+    penv = pam.get("env", {})
+    pam_ok = pam.get("open_session") == 0 and all(penv.get(k) == v for k, v in want.items())
+    cache = m.get("cache", "")
+    cache_ok = re.match(r"u1 700 256 directory", cache) is not None
+    remotes = m.get("remotes", [1, ""])
+    remotes_ok = remotes[0] == 0 and re.search(r"^flathub\s+https://dl\.flathub\.org/repo/", remotes[1], re.M) is not None
+    key_ok = "same-file-as-fdsdk" in m.get("flathub_key_from_usr", "") and "flathub.trustedkeys.gpg" in m.get("flathub_key_from_usr", "")
+    record("F1", "A signed-in user's session has the folder's variables, a bus, and Flathub",
+           "the user's systemd manager (sign-in through the service) and a PAM session of rouge-signin both have "
+           "XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME under config/xdg, XDG_CACHE_HOME=config/cache, "
+           "FLATPAK_USER_DIR=config/cache/flatpak and FLATPAK_APP_DATA_DIR=apps/{id}/data (spec 04 section 9.3); "
+           "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
+           "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/cache is a subvolume (inode 256) owned by "
+           "the user, 0700; the user's installation has the flathub remote with its key, from the file in /usr, "
+           "added when the session started (with no network)",
+           menv_ok and data_dirs_ok and run_ok and pam_ok and cache_ok and remotes_ok and key_ok,
+           f"manager vars {menv_ok}, data dirs {data_dirs_ok}, runtime/bus {run_ok}, PAM {pam_ok}, "
+           f"cache {cache_ok}, remotes {remotes_ok}, key {key_ok}\n" + json.dumps(m, indent=1)[:5000]
+           + "\nPAM: " + json.dumps(pam, indent=1)[:2500])
+
+    # F2: install; where every byte went; the other user.
+    i = r.get("install", {})
+    o = r.get("other", {})
+    lk = r.get("leaks", {}).get("paths")
+    inst_ok = (i.get("install", [1])[0] == 0 and "org.rouge.Test" in i.get("list", [1, ""])[1]
+               and "/active/files" in i.get("deploy", ""))
+    root_ok = i.get("root_before") == ["apps", "config", "user"] and i.get("root_after") == ["apps", "config", "user"]
+    sys_ok = (i.get("system_installation") == ["/var/lib/flatpak/overrides d", "/var/lib/flatpak/overrides/global l "
+                                                "/usr/share/rouge/flatpak/overrides/global"]
+              and i.get("var_tmp_flatpak_cache") == [])
+    leak_ok = lk == []
+    other_ok = ("org.rouge.Test" not in o.get("list", [0, "org.rouge.Test"])[1] and o.get("info", [0])[0] != 0
+                and o.get("read_folder", [0])[0] != 0 and o.get("read_installation", [0])[0] != 0)
+    record("F2", "An app installs into the user's folder, nothing is written outside it, another user sees nothing",
+           "from a signed repository made in the machine: the app and its runtime install into "
+           "config/cache/flatpak (the user installation); the folder's root is still exactly apps, config, user; "
+           "outside the folder, nothing new or changed in /etc, /var, /tmp, /run or /home (the user's runtime "
+           "directory, which is memory, and the system's own logs and state excepted), the system installation "
+           "holds only the link to the image's override and no /var/tmp/flatpak-cache-*; the second user's own "
+           "installation lists nothing, and they cannot read the first user's folder",
+           inst_ok and root_ok and sys_ok and leak_ok and other_ok,
+           f"install {inst_ok}, root {root_ok}, system installation {sys_ok}, nothing outside {leak_ok}, "
+           f"other user {other_ok}\nwritten outside the folder: {lk}\n" + json.dumps(i, indent=1)[:5000]
+           + "\nother user: " + json.dumps(o, indent=1)[:2000])
+
+    # F3: run with the patch; remove.
+    ru = r.get("run", {})
+    rm = r.get("remove", {})
+    inside = kv_lines(ru.get("run", [1, ""])[1])
+    perms = ru.get("permissions", [1, ""])[1]
+    run_ok = ru.get("run", [1])[0] == 0 and "hello from org.rouge.Test" in ru.get("hello", [1, ""])[1]
+    data_ok = (inside.get("XDG_DATA_HOME") == [f"{h}/apps/org.rouge.Test/data/data"] and inside.get("wrote_data") == ["yes"]
+               and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
+    seen = set(inside.get("visible", []))
+    hidden = set(inside.get("hidden", []))
+    reach_ok = (inside.get("wrote_user") == ["yes"] and {f"{h}/user", f"{h}/apps/org.rouge.Test/data"} <= seen
+                and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
+                and {f"{h}/config/xdg", f"{h}/apps/org.rouge.Test/app.toml", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
+                and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
+                and re.search(r"filesystems=~/user;?$", perms, re.M) is not None and "home" not in perms.replace("~/", ""))
+    root_ok = ru.get("root_after") == ["apps", "config", "user"]
+    rm_ok = (rm.get("uninstall", [1])[0] == 0 and not rm.get("left_files") and "org.rouge.Test" not in rm.get("list", [1, "org.rouge.Test"])[1])
+    record("F3", "The app runs under the folder's read-only root, keeps its data in apps/<id>/data, reaches only ~/user",
+           "with our patched Flatpak (D108): the app runs; its XDG_DATA_HOME is apps/org.rouge.Test/data/data and "
+           "what it writes there lands in the folder, owned by the user; the system's global override, in the "
+           "system installation, applies to the user's installation: the app asked for the whole home folder and "
+           "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
+           "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
+           "file in it); the folder's root is still apps, config, user; removing the app (spec 03 section 9) "
+           "leaves no file that names it (empty directories of the OSTree repository are listed)",
+           run_ok and data_ok and reach_ok and root_ok and rm_ok,
+           f"run {run_ok}, data {data_ok}, reach {reach_ok}, root {root_ok}, removal {rm_ok}\n"
+           + json.dumps(ru, indent=1)[:5000] + "\nremoval: " + json.dumps(rm, indent=1)[:2500])
+    b.crashscan("0")
+    b.poweroff()
+
+
+def kv_lines(text):
+    out = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition("=")
+        if sep:
+            out.setdefault(k.strip(), []).append(v.strip())
+    return out
+
+
+PARTS = {"O": part_o, "FP": part_fp, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1201,8 +1332,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part != "O" else "O", f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part != "O" else None
+            record(f"S-{part}" if part not in ("O", "FP") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

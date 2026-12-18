@@ -1,0 +1,12 @@
+#!/bin/sh
+# Adds to the user's Flatpak installation every remote the image names
+# (/usr/share/rouge/flatpak/remotes/<name>.flatpakrepo, keys included) that
+# it does not have yet (specs/03-app-model.md section 4.1). Run as the user
+# when their session starts (rouge-flatpak-remotes.service). A remote the
+# user changed or removed is left as it is until it is missing.
+set -eu
+for f in /usr/share/rouge/flatpak/remotes/*.flatpakrepo; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f" .flatpakrepo)
+  flatpak remote-add --user --if-not-exists "$name" "$f"
+done

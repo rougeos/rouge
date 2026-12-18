@@ -1,0 +1,27 @@
+#!/bin/sh
+# The session's variables for the user's systemd manager, and so for every
+# user service and everything D-Bus starts for the user (spec 04 section
+# 9.3, spec 03 sections 4.1 and 4.4). The same values as
+# rouge-session-env.conf (PAM): keep the two lists the same. Sorts before
+# Flatpak's 60-flatpak, which reads FLATPAK_USER_DIR from here to put the
+# user's installation's exports on XDG_DATA_DIRS.
+#
+# Only for a user whose home is a folder of ours: /home/<user> holding
+# config/ (not root, not a system user).
+case "${HOME:-}" in
+  /home/?*) ;;
+  *) exit 0 ;;
+esac
+[ -d "$HOME/config/xdg" ] || exit 0
+cat <<VARS
+XDG_CONFIG_HOME=$HOME/config/xdg/config
+XDG_DATA_HOME=$HOME/config/xdg/data
+XDG_STATE_HOME=$HOME/config/xdg/state
+XDG_CACHE_HOME=$HOME/config/cache
+FLATPAK_USER_DIR=$HOME/config/cache/flatpak
+FLATPAK_APP_DATA_DIR=$HOME/apps/{id}/data
+GNUPGHOME=$HOME/config/xdg/data/gnupg
+HISTFILE=$HOME/config/xdg/state/bash/history
+PYTHON_HISTORY=$HOME/config/xdg/state/python/history
+SQLITE_HISTORY=$HOME/config/xdg/state/sqlite/history
+VARS
