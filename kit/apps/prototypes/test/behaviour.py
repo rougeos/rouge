@@ -1914,6 +1914,139 @@ def app_grid():
         a.stop()
 
 
+def combined_checks(a):
+    """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
+    5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
+    selected until a key moves (Return opens nothing); Down enters the grid, the arrows move over
+    it as drawn, Up from its top row gives the selection back; typing shows the quick launcher's
+    results in place of the grid, their first row selected, Up and Down moving in them, Left and
+    Right moving the caret; Return opens the row on screen; Escape clears the text, back to the
+    grid, then closes; a group opens and Escape closes it first; a press outside leaves; the roles
+    and names say a dialog, a search field, a grid of apps and a list of results."""
+    sel = lambda: [n.get("id") for n in walk(node(a, "cl-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])] if node(a, "cl-grid") else None
+    has_field = lambda: "cl-field" in focused(a)
+
+    def options():
+        r = node(a, "cl-results")
+        return [(n.get("id"), n.get("label"), "selected" in (n.get("states") or [])) for n in walk(r) if n.get("role") == "option"] if r else []
+
+    def chosen():
+        return next((o[1] for o in options() if o[2]), None)
+
+    def reopen():
+        a.action("test-reopen")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.1)
+
+    check("combined.focus-on-open", wait_for(has_field), focused(a))
+    d, field, grid = node(a, "cl"), node(a, "cl-field"), node(a, "cl-grid")
+    cells = [n.get("label") for n in walk(grid) if n.get("role") == "button"]
+    check("combined.a11y", d.get("role") == "dialog" and d.get("label") == "Launcher" and field.get("role") == "textbox" and field.get("label") == "Search"
+          and grid.get("role") == "grid" and grid.get("label") == "Apps" and len(cells) == 20 and cells[:2] == ["Files", "Settings"],
+          {"dialog": [d.get("role"), d.get("label")], "field": [field.get("role"), field.get("label")], "grid": [grid.get("role"), grid.get("label")], "cells": cells[:2]})
+    check("combined.nothing-selected", sel() == [], sel())
+    key("Return")
+    settle()
+    check("combined.return-on-nothing-opens-nothing", out(a, "cl-open") == "true" and out(a, "cl-opened") == "", [out(a, "cl-open"), out(a, "cl-opened")])
+
+    # Down enters the grid; Right, Down, Up, Up: as drawn (Photos under Settings, 5 a row), then the field.
+    seen = []
+    for k in ("Down", "Right", "Down", "Up", "Up"):
+        key(k)
+        settle()
+        seen.append(sel())
+    check("combined.arrows", seen == [["cl-grid-files"], ["cl-grid-settings"], ["cl-grid-photos"], ["cl-grid-settings"], []] and has_field(), [seen, focused(a)])
+    b0, b1 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("cl-grid-settings", "cl-grid-photos"))
+    check("combined.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5, {"settings": b0, "photos": b1})
+    key("Down")
+    key("Return")
+    settle()
+    check("combined.return-opens-selected", out(a, "cl-opened") == "Files|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # Typing: the results in place of the grid; one character finds apps only.
+    reopen()
+    check("combined.focus-on-reopen", wait_for(has_field), focused(a))
+    typed("m")
+    settle()
+    one = options()
+    check("combined.one-character-apps-only", len(one) > 0 and all(str(o[0]).startswith("cl-results-app-") for o in one) and not node(a, "cl-grid"),
+          [o[0] for o in one])
+    typed("a")
+    rows = wait_for(lambda: len(options()) > 2 and options())
+    names = [o[1] for o in rows or []]
+    lst = node(a, "cl-results")
+    check("combined.typing-shows-results", lst.get("role") == "listbox" and lst.get("label") == "Results" and names[:2] == ["Mail", "Maps"]
+          and any("." in str(n) for n in names[2:]) and chosen() == "Mail", [lst.get("role"), lst.get("label"), names[:6], chosen()])
+    key("Left")
+    settle()
+    check("combined.left-is-the-carets", chosen() == "Mail" and node(a, "cl-field").get("value") == "ma" and has_field(), [chosen(), node(a, "cl-field").get("value")])
+    key("Down")
+    settle()
+    check("combined.down-moves-in-results", chosen() == "Maps" and has_field(), [chosen(), focused(a)])
+    key("Return")
+    settle()
+    check("combined.return-opens-shown", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # Escape: the text first (back to the grid, nothing selected), then the launcher.
+    reopen()
+    wait_for(has_field)
+    typed("ca")
+    settle()
+    key("Escape")
+    settle()
+    first = [node(a, "cl-field").get("value"), out(a, "cl-open"), sel(), bool(node(a, "cl-results"))]
+    key("Escape")
+    settle()
+    check("combined.escape-clears-then-closes", first[0] in ("", None) and first[1] == "true" and first[2] == [] and not first[3] and out(a, "cl-open") == "false",
+          [first, out(a, "cl-open")])
+
+    # A group: Page Down to the second page, End to the group, Return opens it, Escape closes it first.
+    reopen()
+    wait_for(has_field)
+    key("Next")
+    settle()
+    page2 = [n.get("label") for n in walk(node(a, "cl-grid")) if n.get("role") == "button"]
+    key("End")
+    key("Return")
+    settle()
+    f = node(a, "cl-folder")
+    inner = [n.get("label") for n in walk(node(a, "cl-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
+    check("combined.page-down-turns", len(page2) == 14 and sel() == ["cl-grid-folder-utilities"], [len(page2), sel()])
+    check("combined.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
+    key("Escape")
+    settle()
+    check("combined.escape-closes-the-group-first", not node(a, "cl-folder") and out(a, "cl-open") == "true", [bool(node(a, "cl-folder")), out(a, "cl-open")])
+
+    # The pointer: a press on an app opens it; a press outside the panel leaves.
+    reopen()
+    click(a, "cl-grid-maps")
+    settle()
+    check("combined.press-opens", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+    reopen()
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 24), int(o["y"] + 800))
+    pointer("click")
+    time.sleep(0.3)
+    settle()
+    check("combined.press-outside-leaves", out(a, "cl-open") == "false" and out(a, "cl-opened") == "Maps|open", [out(a, "cl-open"), out(a, "cl-opened")])
+
+
+def combined():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "combined.mjs"), size="1200x860")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        combined_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -1925,6 +2058,7 @@ def main():
     overlay()
     app_grid()
     launcher()
+    combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

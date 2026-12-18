@@ -29,6 +29,9 @@ interface LauncherFieldProps {
    *  an input's `autoFocus` does not move the focus to a field mounted after the window's first
    *  frame); the pictures' do not. */
   readonly shouldAutoFocus?: boolean;
+  /** The keys given to `onKey` before the field's editing; LAUNCHER_KEYS unless a host takes more
+   *  (the combined launcher takes the grid's while the field is empty, T219). */
+  readonly keys?: readonly string[];
   readonly testID: string;
   readonly onChangeText: (text: string) => void;
   readonly onKey: (e: KeyDownEvent) => void;
@@ -95,7 +98,7 @@ const Input = tiwi.input`
 //
 
 export const LauncherField: FC<LauncherFieldProps> = props => {
-  const { design, value, label, shouldAutoFocus, testID, onChangeText, onKey } = props;
+  const { design, value, label, shouldAutoFocus, keys = LAUNCHER_KEYS, testID, onChangeText, onKey } = props;
   const input = useRef<HostNode>(null);
   useLayoutEffect(() => {
     if (shouldAutoFocus && input.current) {
@@ -112,7 +115,7 @@ export const LauncherField: FC<LauncherFieldProps> = props => {
         aria-label={label}
         placeholder={label}
         value={value}
-        keys={LAUNCHER_KEYS}
+        keys={keys}
         testID={testID}
         $design={design}
         onChangeText={onChangeText}
