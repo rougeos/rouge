@@ -27,10 +27,12 @@ import sys
 # Run order within a group matters: B0 records the baseline that E1 and T10
 # compare with, so B0 comes first in its group, before them.
 GROUPS = {
-    "boot": ["B0", "S1", "E1", "T10", "U1"],                # plus the image B disk
-    "product": ["P0", "PN"],                                 # the product images only, no TEST disk
-    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # about 1000 s
-    "tamper-2": ["T3", "T7", "T5", "T6", "SL1", "SL2", "SL3"],  # plus the sealing determinism check
+    # Seconds of tests and whole job in base run 50204125586 (task T084),
+    # before SL1 and SL2 moved from tamper-2 to boot to even the jobs out.
+    "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2"],  # plus the image B disk; 342 s + 274 s
+    "product": ["P0", "PN"],                                 # the product images only, no TEST disk; 157 s, job 793 s
+    "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
+    "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
