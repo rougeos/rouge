@@ -1,13 +1,13 @@
 # 32. The guarantees to the user: what the base system provides
 
-Status: **a proposed design, not built; the eight questions it put to the owner are answered ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md), section 7). Where sections 1 to 6 differ from those answers, the answers hold** (2026-12-18, tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by a delegated agent and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. The questions in section 7 are open: the owner's are in the owner's inbox on task T114.
+Status: **a proposed design, not built; the eight questions it put to the owner are answered ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md), section 7), and sections 1 to 6 and 8 were brought in line with those answers on 2026-12-18** (tasks T114 and T113). The five guarantees themselves are decided by the owner (D84 to D88, kept in [15-desktop-guarantees.md](15-desktop-guarantees.md)). Everything below is a proposal written by delegated agents and read by the OS coordinator, who checked on the lab desktop that seatd and logind are both active, that systemd-oomd is active, that gamemode's user service is enabled, and that the image's security modules are `lockdown,capability,landlock,selinux,bpf,ima`. Claims marked ASSUMED are not checked. What is still open is in section 7: the coordinator's questions, and new questions for the owner that the answers raised.
 
 
 Design for tasks T114 and T113. Read-only design, 2026-12-17/18. Not a decision: what is proposed here is for the OS coordinator, and the questions in section 7 are for the owner or the coordinator.
 
-Marks: **CHECKED** (with where), **ASSUMED** (not checked; to check in the step named). "Image" means `os/elements/rouge/system.bst` at commit 3dd7a63 with freedesktop-sdk 26.08.6 (junction ref `c5c56baf`, matched by the local checkout `build/fdsdk-src`, `git describe` = `freedesktop-sdk-26.08.6`). "Units report" means the CI report `enabled-units-rouge-x86_64.txt` from run 50008435163 (under the gitignored `build/perf-review/`).
+Marks: **CHECKED** (with where), **ASSUMED** (not checked; to check in the step named). "Image" means `os/elements/rouge/system.bst` at commit 3dd7a63 with freedesktop-sdk 26.08.6 (junction ref `c5c56baf`, matched by the local checkout `build/fdsdk-src`, `git describe` = `freedesktop-sdk-26.08.6`). "Units report" means the CI report `enabled-units-rouge-x86_64.txt` from run 50008435163 (under the gitignored `build/perf-review/`). Upstream pages marked "read 2026-12-18" were read at their latest published version, not at the version in the image.
 
-The owner's words, quoted from the records: D84 "they can NEVER get stuck in an app"; D85 "A user can never be surprised of 'oh there were 10 apps starting at login and running in the background'"; D86 "A single app should never be able to crash or take over the DE. The DE itself always takes priority"; D87 "An app should never be able to silently listen without the user seeing it in some way"; D88 "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app." No reasons beyond these are given here for the owner's decisions.
+The owner's words, quoted from the records: D84 "they can NEVER get stuck in an app"; D85 "A user can never be surprised of 'oh there were 10 apps starting at login and running in the background'"; D86 "A single app should never be able to crash or take over the DE. The DE itself always takes priority"; D87 "An app should never be able to silently listen without the user seeing it in some way"; D88 "We should never present dialogs like X port is already in use or Y file is in use and cant be deleted without also naming the responsible app." The owner's answers on how they are kept are quoted in section 7 (D173). No reasons beyond these are given here for the owner's decisions.
 
 ---
 
@@ -31,7 +31,7 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 | util-linux 2.42 with `lsfd`, `lslocks` | Yes, by the element's rules (orphans included) | CHECKED `components/util-linux.bst` (include-orphans, excludes only libs and vm-tools), `_private/util-linux-base.bst:181`; not checked in a file listing |
 | `ss` (iproute2, sock_diag) | Yes | CHECKED `system.bst:32` |
 | `fuser`/`lsof` (psmisc, lsof) | No element in freedesktop-sdk | CHECKED `ls elements/components` (no psmisc, no lsof) |
-| fanotify, BPF LSM, sched_ext | Built in the kernel config | CHECKED `fdsdk-config.sh:1642-1643, 2384-2385`. Whether `bpf` is in the active LSM list: ASSUMED not (not checked) |
+| fanotify, BPF LSM, sched_ext | Built in the kernel config | CHECKED `fdsdk-config.sh:1642-1643, 2384-2385`. `bpf` is in the active LSM list on the lab desktop (the coordinator's check, status line above) |
 | snd-aloop, snd-dummy, uhid (for tests) | Modules | CHECKED `fdsdk-config.sh:1037, 1056, 1334` |
 | A desktop session (compositor, shell) | No | CHECKED task brief; spec 02 |
 
@@ -39,7 +39,7 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 
 ## 1. The central piece: "who is this?" and "who holds this?"
 
-All five lean on one thing: turning a process into **a subject the user knows**. D85 needs it for the indicator, D86 to know what to slow or end, D87 to name who records, D88 to name who holds, D84 to know what is in front.
+All five lean on one thing: turning a process into **a subject the user knows**. D85 needs it for the indicator, D86 to know what to pause and list, D87 to name who records, D88 to name who holds, D84 to know what is in front.
 
 ### 1.1 The rule: the cgroup names the subject
 
@@ -57,9 +57,9 @@ Every process the user can meet sits in a cgroup whose name says what it is. Thi
 
 Why the cgroup and not the process name: a process cannot leave its cgroup without the service manager's help, and sandboxed apps cannot reach the service manager (Flatpak filters the session bus; CHECKED spec 03 line 55). Host-side user processes are all ours, because there is no host terminal (CHECKED vision pillar 6, `00-vision.md:16`). So the name is trustworthy enough. Flatpak Next plans the same thing upstream as a `systemd-appd` service (CHECKED spec 03 line 96, itself marking its status unverified); our interface should be easy to put on top of it later.
 
-### 1.2 The interface: one small service, `rouge-who`
+### 1.2 The interface: one small service for the system, `rouge-who`
 
-A system service, socket-activated, running as root with only `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (needed to read other users' and services' `/proc/<pid>/fd`). Varlink on `/run/rouge/who.socket`, like the account service's userdb socket (spec 26 section 9). A Rust client crate is the library everyone links; a small command `who-holds` wraps it. Two calls:
+A system service, socket-activated, running as root with only `CAP_SYS_PTRACE` and `CAP_DAC_READ_SEARCH` (needed to read other users' and services' `/proc/<pid>/fd`). Varlink on `/run/rouge/who.socket`, like the account service's userdb socket (spec 26 section 9). A Rust client crate is the library the system's own parts link; a small command `who-holds` wraps it for our services, tools and tests. Two calls:
 
 ```
 Identify(pid | pidfd)                       -> Subject
@@ -78,7 +78,7 @@ Subject = {
 }
 Holder = { subject, how: "open" | "mapped" | "working folder" | "listening" | "connected"
                          | "lock (shared|exclusive)" | "mounted" | "inhibits sleep|shutdown",
-           pids: [...] }   # pids only for the caller's own processes
+           pids: [...] }   # pids only of the same user's processes; none for other users
 ```
 
 How each target is answered, all with what Linux has:
@@ -86,20 +86,27 @@ How each target is answered, all with what Linux has:
 - **File or folder:** walk `/proc/*/fd`, `/proc/*/map_files`, `cwd` and `root`, match `(st_dev, st_ino)` (what `lsfd` does; CHECKED `lsfd` is in the image, above). A folder also matches any fd beneath it. Files opened through the document portal show the portal as holder; the service then looks the path up in the document store and searches for fds on `/run/user/<uid>/doc/<id>/...` to find the real app (ASSUMED feasible; few cases, since apps reach `~/user` directly, D26).
 - **Mount point or disk (eject):** the same walk under the mount, plus mounts held in other mount namespaces (`/proc/*/mountinfo`). The account service already does this at sign-out and names the holders (CHECKED spec 26 line 194, "they are named in each sign-out's log line and reply, `holders`"): share that code.
 - **Port:** `NETLINK_SOCK_DIAG` (`inet_diag`) gives the socket's inode and owner for a port (CHECKED `ss` uses it and is in the image), then the fd walk maps the inode to processes. Flatpak apps share the host's network namespace (CHECKED spec 03 line 84), so their sockets are visible. A rootless container's published port is held on the host by its `pasta` process (ASSUMED); its cgroup or envd maps it to the environment.
-- **Device:** the fd walk by `st_rdev`. For sound and camera devices the holder is usually PipeWire; the service then asks the capture monitor (section 4.2) which client uses that device, so the answer is the app, not "PipeWire".
+- **Device:** the fd walk by `st_rdev`. For sound and camera devices held by PipeWire, the service asks the capture monitor (section 4.2) which client uses that device, so the answer is the app, not "PipeWire". A device an app opened itself (section 4.3) is found by the walk directly.
 - **Lock:** `/proc/locks` gives PID and inode for POSIX and flock locks (what `lslocks` reads); OFD locks show PID -1 there, so the fd walk finds the holder (ASSUMED from the kernel's documented behaviour).
 - **Sleep and shutdown blockers:** logind's inhibitor list carries a PID with a "who" string the caller wrote (ASSUMED from logind's D-Bus documentation, not fetched): the service names the subject from the PID, not from that string.
 
-**Who may ask what** (from `SO_PEERCRED`, as spec 26 section 18.4 proposes for the account service):
+**Who may ask (D173, O6: the service is for the system).** The owner: "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs." So:
 
-- A user's host processes (the shell, the file manager, our tools): full answers about that user's own processes; system services by name; other users' processes only as "another person on this computer".
-- A sandboxed app (the app framework's T111 path): name and icon only, and only for a target the app itself can see or was just refused. Exposure to apps is an owner question (O6).
-- Environments (the terminal's "command line", agents): through envd, which proxies a reduced answer (coordinator question C4).
-- System services (logs): full answers; they write the subject's `name` and `id` into their log line.
+| Caller | Allowed? | What it gets |
+| --- | --- | --- |
+| The desktop: processes in the caller's own `session.slice` (compositor, shell, our portal backends) | Yes | Full answers about the same user's processes; system services by name; another user's processes only as "another person on this computer" |
+| Our own system apps (the Files app among them, named in D173), as listed by the build (the same list as D85's exemption, section 3.1) | Yes | The same as the desktop |
+| System services (logs, the account service) | Yes | Full answers; they write the subject's `name` and `id` into their log line |
+| A sandboxed app, whatever its permissions | No | Nothing. No interface tells an app about other apps. It keeps what Linux gives it today: the error code, and inside its sandbox a view of its own processes only (CHECKED spec 03 line 55, "no view of host processes") |
+| Environments (the terminal's command line, agents) | Open | Coordinator question C4 |
 
-**When there is no app to name (Q203):** the service never returns just "busy". It returns one of:
+How the caller is checked, on each connection: the service reads the peer's credentials from the socket (`SO_PEERCRED`: uid and PID; `SO_PEERPIDFD` to hold the process while checking, ASSUMED available in our kernel) and the peer's cgroup from `/proc/<pid>/cgroup`, and applies the rule of section 1.1. A caller in `system.slice` or with uid 0 is a system service. A caller in the same user's `session.slice` is the desktop. A caller in an app scope is accepted only if the scope is a host app's (`app-<id>-...`, never `app-flatpak-...`) and the id is on the image's list of system apps; only host processes can make such a scope, and every host user process is ours (section 1.1). Everything else is refused. Belt and braces: the socket is not mounted into any sandbox (ASSUMED: Flatpak does not expose `/run/rouge`; check in step 3).
 
-| kind | What the message says (proposed wording, for the owner, O7) |
+**How an app's error still ends in a message that names the holder.** An app that is refused (`EBUSY`, `EADDRINUSE`, `EAGAIN` on a lock) cannot be told who holds the thing. Proposed: the app framework's standard error dialog (T111) does not draw that message itself. It hands the target, as the app sees it (a path in its sandbox, a port), to a call in our portal backend, which runs in `session.slice`; the backend maps the path to the host's, asks `Holders`, and the shell draws the message, naming the holder. The app gets back only that the message was shown and the user's choice (try again, cancel), never the holder. Nothing the app learns is new: it already knew from the error that something holds the thing. D173 notes that "the framework's error dialogs must allow for" this. Apps not built on our framework show their own messages, which the desktop cannot rewrite (below).
+
+**When there is no app to name (Q203).** The service never returns just "busy". Plain names for system parts are decided (D173, O7); the wording below is proposed:
+
+| kind | What the message says |
 | --- | --- |
 | `desktop` | "The desktop is using it" plus the part ("the sound service", "the file manager's preview") |
 | `system` | "A system service is using it: Printing (cups)". Names come from a small table shipped in the image for every unit we ship (we ship all units: no package manager), falling back to the unit's `Description=` |
@@ -109,9 +116,11 @@ How each target is answered, all with what Linux has:
 | `gone` | "It was in use a moment ago and is free now: try again" |
 | `unknown` | "Could not find what is using it" plus `detail` (executable and PID), never empty |
 
-**What it deliberately does not do:** no notification stream (the indicators read their own sources, sections 3 and 4, and call `Identify` to name); no killing or freezing (the shell and systemd do that); no history; no reading of application-level lock files (`.~lock.*#`, browser profile locks), which are the app's own business; no network-namespace walking beyond the host's and envd's answer; no caching of answers (each call walks `/proc` at that moment; cost to measure, ASSUMED tens of milliseconds on a desktop).
+The technical detail sits behind "more information" (D173, O7).
 
-**What it cannot fix:** a third-party program's own message ("Address already in use" from a tool in a container, a GTK app's dialog). The desktop cannot rewrite those (CHECKED as the desktop coordinator's reading in D88). What we can do: every message our own code shows goes through `Holders`; our command-line tools add the line; our services log it.
+**What it deliberately does not do:** no notification stream (the indicators read their own sources, sections 3 and 4, and call `Identify` to name); no killing or freezing (the shell, the memory guard and systemd do that); no history; no reading of application-level lock files (`.~lock.*#`, browser profile locks), which are the app's own business; no network-namespace walking beyond the host's and envd's answer; no caching of answers (each call walks `/proc` at that moment; cost to measure, ASSUMED tens of milliseconds on a desktop).
+
+**What it cannot fix:** a third-party program's own message ("Address already in use" from a tool in a container, a GTK app's dialog). The desktop cannot rewrite those (CHECKED as the desktop coordinator's reading in D88). What we can do: every message the system and our framework show goes through `Holders`; our command-line tools add the line; our services log it.
 
 Note on Linux semantics, for the Q203 list of cases: deleting or renaming an open file **succeeds** on Linux, so "file in use, can't delete" mostly does not arise. The real cases are: eject or unmount (`EBUSY`), a port (`EADDRINUSE`), an exclusive device (`EBUSY`), a file lock (`EAGAIN`), a document an app marks as open elsewhere, and sleep or shutdown held by an inhibitor. (ASSUMED from POSIX and kernel behaviour; uncontroversial.)
 
@@ -125,32 +134,58 @@ Proposed, all from systemd's standard slices (CHECKED upstream unit files fetche
 
 ```
 user.slice
- └ user-UID.slice                         MemoryLow= (protects the session's reserve)
+ └ user-UID.slice                         MemoryMin= (carries the session's reserve down, 2.2)
     ├ user@UID.service  (user manager)     Delegate= + io; OOMScoreAdjust lower (system drop-in)
-    │  ├ session.slice                     CPUWeight=1000, IOWeight=1000, MemoryMin=<measured>, not oomd-managed
+    │  ├ session.slice                     CPUWeight=1000, IOWeight=1000, MemoryMin=<measured>, never paused or ended
     │  │   compositor.service, shell.service, portal frontend + our backends,
-    │  │   pipewire, wireplumber, the user bus, capture-monitor, rouge-who client side
-    │  ├ app.slice                         CPUWeight=100, ManagedOOMMemoryPressure=kill
+    │  │   pipewire, wireplumber, the user bus, capture monitor, memory guard
+    │  ├ app.slice                         CPUWeight=100; paused as a whole by the memory guard (2.2)
     │  │   app-flatpak-<id>-<n>.scope      one per app instance; memory.oom.group=1
     │  └ background.slice                  CPUWeight=30 (our deferred jobs: indexing, thumbnails)
-    └ envd's environments (agents, dev)    CPUWeight below app.slice, MemoryHigh/Max, TasksMax,
-                                           ManagedOOMMemoryPressure=kill (spec 05 line 158)
+    └ envd's environments (agents, dev)    CPUWeight below app.slice, MemoryHigh/Max, TasksMax
+                                           (spec 05 line 158); under memory pressure: open (2.2)
 ```
 
-- The compositor and shell are user services in `session.slice`, with `Restart=on-failure` and a watchdog (section 5). This is what the desktop side needs first (step 1 of section 10).
+- The compositor and shell are user services in `session.slice`, with `Restart=on-failure` and a watchdog (section 5). This is what the desktop side needs first (step 1 of section 8).
 - The compositor asks rtkit for real-time priority on its input and display thread (rtkit CHECKED enabled; that mutter does this: ASSUMED). A user service cannot be given capabilities, so rtkit is the route.
 - `memory.min` protects only if every ancestor also carries protection, so `user-UID.slice` and `user@UID.service` get it by system drop-ins (ASSUMED from the cgroup v2 documentation).
 - The user manager delegates `pids memory cpu` by default, not `io` (ASSUMED from `user@.service` upstream; check). `IOWeight` in user units needs `io` added.
 - `IOWeight` only works with the BFQ scheduler or the `io.cost` controller; NVMe usually runs `none`, where weights do nothing (ASSUMED). So I/O priority needs either BFQ or `io.cost` set up: measure first (C6).
 
-### 2.2 Under memory pressure (ties to T085 and T086)
+### 2.2 When memory runs out (D173, O3; ties to T085 and T086)
 
-Order, proposed:
+The owner's answer: "We pause apps and open a dialog to ask the user what to kill, like on macOS." So in the normal path no part of the system chooses an app and ends it by itself: apps are paused and the user chooses. Proposed order:
 
 1. **zram absorbs** (T085: a zram device, `zswap` off, swappiness chosen from measurement). Disk swap behind it later (T086, D165). systemd-oomd's own manual: swap is "highly recommended"; without it "the system can livelock sooner" (CHECKED man page fetched 2026-12-17).
-2. **systemd-oomd ends one whole app** when pressure in `app.slice` or an environment's slice stays above a limit. Only descendants of units set to `kill` are candidates (CHECKED same man page), so nothing in `session.slice` can ever be chosen. Within that, oomd picks by its own ranking (not stated on the page; ASSUMED "most reclaim"). To make agents and windowless apps go first, envd's slices get a lower limit than `app.slice`; whether `ManagedOOMPreference=avoid` works on user-owned cgroups (to protect the app in front) is ASSUMED not, to check.
-3. **The kernel's OOM killer** is the last resort. The session's processes get a lower `oom_score_adj` than apps: a system drop-in lowers `user@.service`'s value, and the launcher raises each app's (raising is allowed to a user; lowering is not; ASSUMED from kernel rules).
-4. **The user is told.** A kill by oomd ends the app's scope; the shell sees the unit end (user manager's D-Bus) and says "<App> was closed because the computer ran out of memory". How the shell knows it was oomd (unit result `oom-kill` or oomd's journal entry) is ASSUMED, to check. Whether to ask first is owner question O3.
+2. **A memory guard pauses the apps** when memory is about to run out (below).
+3. **The desktop asks the user** what to quit, in a dialog drawn by the shell, from memory set aside for it.
+4. **The kernel's OOM killer stays underneath** as the last resort, for the case where the guard acts too late or not at all. The session's processes get a lower `oom_score_adj` than apps: a system drop-in lowers `user@.service`'s value, and the launcher raises each app's (raising is allowed to a user; lowering is not; ASSUMED from kernel rules). When the kernel ends an app, the shell says so after the fact: the scope's result is `oom-kill`, and the user manager's journal tells the kernel's kill from oomd's (CHECKED in a VM by T085, recorded on branch base/memory, not yet on main).
+
+**Why not systemd-oomd.** oomd's only action is to choose a cgroup and "send `SIGKILL` to all processes in it"; it has no pause and no hook before a kill, and its dry-run mode only logs (CHECKED `systemd-oomd.service(8)`, read 2026-12-18). `ManagedOOMSwap=` and `ManagedOOMMemoryPressure=` take only `auto` or `kill` (CHECKED `systemd.resource-control(5)`, read 2026-12-18). So oomd cannot be the normal path under D173. What becomes of the oomd settings T085 has built on branch base/memory (`ManagedOOMSwap=kill` and `ManagedOOMMemoryPressure=kill` at 30% for 10 s on `app.slice`) is coordinator question C9.
+
+**What detects the pressure.** Proposed: a small user service of ours in `session.slice`, the memory guard, watching the same two signals oomd uses, at limits set to act before oomd's or the kernel's would:
+
+- Pressure stall information (PSI) triggers on `app.slice`'s `memory.pressure`, on each environment's slice, and on `/proc/pressure/memory`. A trigger is a line `some|full <stall µs> <window µs>` written to the file, then `poll()` waits for `POLLPRI`; windows from 500 ms to 10 s; an unprivileged process may create one only with a window that is a multiple of 2 s; per-cgroup files work the same as the system-wide ones (CHECKED kernel `accounting/psi`, read 2026-12-18). That the user's delegated `memory.pressure` files can be opened for writing by the user's own service: ASSUMED.
+- Memory and swap in use, read at each trigger and on a slow timer, the counterpart of oomd's swap rule. Starting values from T085's measurements (oomd's swap rule at 90% of memory and swap ended a runaway app 18 to 42 s in; a pressure rule of 30% for 10 s on `app.slice` told thrashing from healthy overcommit, with a thin margin; T085 log): the guard must act earlier than both, to be tuned by measurement.
+
+A user service, not a system one, because the apps, the freezer controls it uses and the dialog all belong to the user's session. With two people signed in, which user's apps are paused under pressure that is global is open (C12).
+
+**How apps are paused.** The cgroup freezer: writing `1` to `cgroup.freeze` freezes a cgroup and all its descendants, and `cgroup.events` reports `frozen 1` (CHECKED kernel `admin-guide/cgroup-v2`, read 2026-12-18). Proposed through the user manager rather than the file, so the manager knows the state: `systemctl --user freeze` uses the cgroup freezer, needs the unified hierarchy, exists since systemd 246, and the manager thaws a unit before running a job on it, such as a stop (CHECKED `systemctl(1)`, read 2026-12-18). Whether the manager accepts freeze on a slice, or the guard must freeze each app scope: ASSUMED either works, check. What is paused: every app scope in `app.slice`, apps with only a status icon and our own system apps included. Not paused: `session.slice` (the desktop, the portals, PipeWire, the guard), system services. Environments: open, below.
+
+What pausing does: a paused app stops allocating and stops pulling its pages back in, so the pressure that comes from apps stops. It frees no memory by itself; its pages become cold, and reclaim can move them to zram, which leaves room for the desktop (ASSUMED; measure with T085's workload). A paused app can still be ended: "Processes in the frozen cgroup can be killed by a fatal signal" (CHECKED cgroup-v2). Consequences to state plainly: sound or a call in progress in an app stops while the dialog is up; the compositor must go on drawing a paused app's last frame without waiting on it (kit, T109, which already requires that the compositor never block on an app).
+
+**Memory set aside for the desktop and the dialog.** `MemoryMin=` on `session.slice` and on every ancestor (`user@UID.service`, `user-UID.slice`): within it, a cgroup's memory "won't be reclaimed under any conditions"; `memory.low` is weaker and may still be reclaimed (CHECKED cgroup-v2); "for a protection to be effective, it is generally required to set a corresponding allocation on all ancestors" (CHECKED `systemd.resource-control(5)`). Size: the desktop's working set with the dialog drawn, measured once there is a desktop (T085 left it unset on branch base/memory for that reason). The reserve keeps the desktop's own pages; the dialog's new allocations still need free memory, which comes from reclaiming paused apps into zram. If zram is also full, only the kernel's OOM killer is left. So the guard's limit on swap in use is the lever that matters: it must act while zram still has room (ASSUMED; measure).
+
+**What the dialog needs from the base system.** An interface of the guard on the user bus, read by the shell (the dialog is kit's to build, with T109 or a task of its own):
+
+- An event "memory is short, apps are paused", with the list: each subject (`Identify`), its memory (the scope's `memory.current` plus `memory.swap.current`, ASSUMED file names), and whether it has a window or a status icon (section 3.1's view).
+- `End(subject)`: stop the subject's scopes through the user manager (thawed first by the manager, CHECKED above), or `cgroup.kill`; then wait until the memory is returned.
+- `Resume()`: thaw the rest once pressure has fallen below a lower limit than the one that paused them (proposed, so that the machine does not pause again at once). If pressure comes back, the guard pauses again and the dialog asks again.
+- The guard logs each pause, each choice and each end, with the subject's name.
+
+**Things with no window (agents, development environments).** The owner's answer does not single them out (D173); it is open, new for the owner (N1, section 7). Note that spec 05 line 161 says today "systemd-oomd kills agent environments before any session", written before D173.
+
+**When the user does not answer.** Open, new for the owner (N2, section 7): the dialog may be up while no one is at the computer, or the screen locked.
 
 ### 2.3 What the base system cannot guarantee
 
@@ -164,11 +199,15 @@ Order, proposed:
 | Attack | Holds against it |
 | --- | --- |
 | Spins all cores | `cpu.weight` session 1000 vs apps 100; rtkit for the compositor's thread |
-| Leaks memory / fork bomb | `memory.min` on the session; oomd ends the app; `TasksMax` on app scopes (proposed: a `app.slice` drop-in) |
+| Leaks memory / fork bomb | The memory guard pauses apps and the user chooses (2.2); `memory.min` on the session; the kernel's OOM killer underneath; `TasksMax` on app scopes (proposed: a `app.slice` drop-in) |
 | Floods the disk | `io.cost` or BFQ weights (to set up, C6) |
 | Hogs the GPU | Partly: context priority where the driver has it (2.3) |
-| Grabs the keyboard below the compositor (`EVIOCGRAB` on `/dev/input`) or injects input (`/dev/uinput`) | Only if the app has `--device=all` or `--device=input`: denied by the sandbox policy (section 4.3, O1), and optionally by a BPF LSM rule (section 5) |
+| Grabs the keyboard, mouse or touchpad below the compositor (`EVIOCGRAB` on `/dev/input`) | No user process can open them, whatever its sandbox permissions: they carry no `uaccess` rule (section 5) |
+| Grabs a game controller it was allowed | Possible: the compositor then gets nothing from that controller until the app ends (section 5) |
+| Injects input (`/dev/uinput`) | Not reachable by a user process today (no `uaccess` rule); whether an app may be allowed it is N3. Injected input cannot stop the real keyboard reaching the compositor (section 5) |
+| Takes a USB keyboard from its driver through raw USB | Not if the USB permission never covers input-class devices (section 5; ASSUMED) |
 | Raises its own priority | gamemode (review, C5); rtkit's per-user limits (ASSUMED) |
+| Stops the desktop from answering | The watchdog ends and restarts it after a deadline (section 5); the desktop is built not to stall (T109) |
 | Wayland floods, frozen client, grabs | Compositor's part (kit, T109) |
 
 ---
@@ -179,72 +218,109 @@ Order, proposed:
 
 **Refined by the owner (2026-12-17, recorded in [D85](../decisions/D085-no-app-runs-in-the-background-unseen.md)):** "The 'nothing runs unseen' rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So our own system apps are left out of the background list and need no indicator, though the table in section 1.1 gives them app scopes like any other app. Proposed by the OS coordinator, not decided: "our own system apps" are the programs that ship inside the verified OS image, and nothing a user installs can be one; the list is then a fact of the image (their app ids, written by the build), not something an app can claim. Whether every first-party app in the image is exempt or only a named few (the owner named the Files app) is open under Q200. The other four guarantees still hold for them.
 
-"Running in the background" = **a subject with live processes and no mapped window**, after a grace period (the portal frontend waits one extra pass, 5 s, before acting; CHECKED `background.c` at 1.22.1, fetched 2026-12-17). Subjects are the ones of section 1: an app (all instances), an environment (agents and dev environments), and nothing else (the desktop's own services are not "apps").
+**Decided (D173, O5):** "Yes, but only if it shows a status icon." An app may keep running with no window only while it shows a status icon. An app with neither a window nor a status icon, after the grace period, is ended: proposed, a stop of its scope through the user manager (the app is asked to quit, then killed after a few seconds). Our own system apps are exempt as above.
+
+"Running in the background" = **a subject with live processes and no mapped window**, after a grace period (the portal frontend waits one extra pass, 5 s, before acting; CHECKED `background.c` at 1.22.1, fetched 2026-12-17). Subjects are the ones of section 1: an app (all instances), an environment (agents and dev environments), and nothing else (the desktop's own services are not "apps"). The status-icon rule is for apps; environments are shown under the agent manager.
 
 Sources:
 
 - **Processes:** the user manager's units under `app.slice` (D-Bus `org.freedesktop.systemd1` on the user bus, `UnitNew`/`UnitRemoved`), named through `Identify`. This catches every way an app can start, D-Bus activation included, since `flatpak run` always makes its scope (ASSUMED; test it).
 - **Environments:** envd's `List()` (spec 05 section 5).
 - **Windows:** the compositor's own window table, keyed by app id. For Flatpak apps the compositor knows the id from the Wayland security context Flatpak attaches (ASSUMED that Flatpak 1.18 sets `wp_security_context_v1` when offered; check).
+- **Status icons:** the items registered with our status-icon watcher on the user bus, run by the shell in `session.slice`; each item's bus connection gives a PID, named through `Identify`, never by the name the app gives itself. That Flatpak apps reach the watcher when their manifest asks to talk to it (`org.kde.StatusNotifierWatcher`): ASSUMED, check.
 
-The **source of truth the shell's indicator reads** is a small session service (or a module of the shell) that joins those three; the shell draws it. The portal frontend already computes a narrower version for Flatpak only (it lists instances, asks our backend's `GetAppState` which apps have windows, publishes `BackgroundApps`, and SIGKILLs an app whose background permission is "no"; CHECKED `background.c` 1.22.1). We write that backend (spec 03 line 28), so its answers come from the same compositor table; the portal's kill decides policy, and our list decides what is shown.
+The **source of truth the shell's indicator reads** is a small session service (or a module of the shell) that joins those four; the shell draws it, and the same service ends an app that has neither a window nor a status icon. The portal frontend already computes a narrower version for Flatpak only (it lists instances, asks our backend's `GetAppState` which apps have windows, publishes `BackgroundApps`, and SIGKILLs an app whose background permission is "no"; CHECKED `background.c` 1.22.1). We write that backend (spec 03 line 28), so its answers come from the same compositor table. The portal's kill applies only to the permission "no"; the status-icon rule is ours to enforce, in the session service.
+
+Open, with Q200 (D173): whose icon counts, the app's own item in the menu bar or the system's indicator of background apps; and whether showing one needs a permission. Also open: an app started by D-Bus activation to answer one call, with no window and no icon, is ended after the grace period like any other; whether that is too short for such work is to be seen in the tests (step 6).
 
 ### 3.2 What starts at sign-in, and who may make it happen
+
+**Decided (D173, O4):** "Yes. API for that, system dialog, default no."
 
 Ways something could start at sign-in, and what holds:
 
 | Way | Today | Proposed |
 | --- | --- | --- |
-| Background portal `RequestBackground(autostart=true)` | Writes `$XDG_CONFIG_HOME/autostart/<id>.desktop` with `X-XDP-Autostart=<id>` (CHECKED `background.c` 1.22.1), i.e. `~/config/xdg/config/autostart/` (CHECKED spec 03 line 158) | The only way. Our Background backend asks the user at that moment (O4) |
-| systemd's XDG autostart generator | Runs those files only if the session starts `xdg-desktop-autostart.target` (CHECKED systemd.io) | Do **not** start that target. A session step reads the autostart folder, shows the list, and starts only entries carrying `X-XDP-Autostart` that match an installed app; anything else is shown as "not started: unknown" |
+| Background portal `RequestBackground(autostart=true)` | Writes `$XDG_CONFIG_HOME/autostart/<id>.desktop` with `X-XDP-Autostart=<id>` (CHECKED `background.c` 1.22.1), i.e. `~/config/xdg/config/autostart/` (CHECKED spec 03 line 158) | The only way (the "API" of D173). Our Background backend shows the system's dialog at that moment, with "no" as the default |
+| systemd's XDG autostart generator | Runs those files only if the session starts `xdg-desktop-autostart.target` (CHECKED systemd.io) | Do **not** start that target. A session step reads the autostart folder, shows the list, and starts only entries carrying `X-XDP-Autostart` that match an installed app the user said yes to; anything else is shown as "not started: unknown" |
 | User systemd units in `~/config/xdg/config/systemd/user` | A standard user unit path (ASSUMED) | Apps cannot write there (`~/config` is not in the sandbox, CHECKED spec 03 section 5); agents cannot either (vision). A sign-in check lists any unit found there in the same list |
 | envd restarting environments that were running | Yes, by design (CHECKED spec 05 line 172) | Shown in the same list, under the agent manager |
 | D-Bus activation by another app | Possible for exported names | Not "at sign-in", but it starts an app unseen: caught by 3.1 as background |
 
-Who allows it: the user, per app, through the Background portal's permission (stored in the portal permission store, spec 03 section 5). Owner question O4 is whether that may default to yes under the first-launch dialog (D143) or must be asked at the moment.
+Who allows it: the user, per app, at the moment the app asks, in the system's dialog; "no" is the default. The answer is kept in the portal permission store (spec 03 section 5), and Settings lists every app allowed to start at sign-in, where the user can change it (D173's reading). It is not one of the lines of the first-launch dialog (D143).
 
 ---
 
 ## 4. D87: the camera and the microphone
 
-### 4.1 The path that makes use visible
+### 4.1 The paths to a camera and a microphone
 
-- **Camera:** apps get it only through the Camera portal, which hands back a PipeWire connection where "the camera nodes are available" (CHECKED portal docs fetched 2026-12-17). PipeWire reaches the device through libcamera or V4L2 (CHECKED libcamera enabled). No app opens `/dev/video*`.
-- **Microphone:** there is no microphone portal (CHECKED: none in the portal docs; spec 03 line 85 "a microphone portal is planned"). Apps reach it through the PulseAudio socket (served by pipewire-pulse) or the PipeWire socket. Both end in the PipeWire graph. No app opens `/dev/snd/pcm*c`.
+- **Camera, the usual path:** the Camera portal, which hands back a PipeWire connection where "the camera nodes are available" (CHECKED portal docs fetched 2026-12-17). PipeWire reaches the device through libcamera or V4L2 (CHECKED libcamera enabled).
+- **Microphone, the usual path:** there is no microphone portal (CHECKED: none in the portal docs; spec 03 line 85 "a microphone portal is planned"). Apps reach it through the PulseAudio socket (served by pipewire-pulse) or the PipeWire socket. Both end in the PipeWire graph.
 - **Bluetooth headsets** go through PipeWire's BlueZ plugin (CHECKED `pipewire-daemon.bst:12-13`).
+- **Directly (D173, O1):** an app that asked for device access and was allowed it may open `/dev/video*`, `/dev/snd/*` or a raw USB camera itself, without passing PipeWire. Section 4.3 says what that permission gives.
 
-### 4.2 The indicator's source of truth: the capture monitor
+### 4.2 The indicator's source of truth: two required sources
 
-A small user service in `session.slice`, watching the PipeWire registry (or a WirePlumber Lua script: WirePlumber is built with Lua, CHECKED `wireplumber.bst:25`):
+The capture monitor is a small user service in `session.slice` that joins two sources and publishes, on the user bus, the list `{subject, device kind: camera|microphone, since}`. The shell's indicator (T110) reads only this. Since D173 both sources are required: the graph alone no longer sees every use.
+
+**Source 1, the PipeWire graph** (or a WirePlumber Lua script: WirePlumber is built with Lua, CHECKED `wireplumber.bst:25`):
 
 - "In use" = a stream node (`Stream/Input/Audio` or `Stream/Input/Video`) that is running and linked to a capture source (`Audio/Source`, `Video/Source`); monitors of outputs are not the microphone (ASSUMED media classes; check against 1.6.11).
 - The client is named by the PID PipeWire's server records from the socket's peer credentials (`pipewire.sec.pid`; ASSUMED property name, not on the module-access page fetched today), then `Identify`. Never by the client's self-declared `application.name`. PipeWire marks direct Flatpak clients with `pipewire.sec.flatpak` and `pipewire.access.portal.app_id` (CHECKED docs.pipewire.org module-access, fetched 2026-12-17). For clients through pipewire-pulse, that the PID is recorded per client: ASSUMED, to check first (C3).
-- It publishes, on the user bus, the list `{subject, device kind: camera|microphone, since}`. The shell's indicator (T110) reads only this.
 
-**Backstop, so the guarantee does not rest on every path going through PipeWire:** a root service marks every capture device node with fanotify (`/dev/video*`, `/dev/snd/pcmC*D*c`, and USB video-class devices under `/dev/bus/usb`) and reads ALSA's per-substream status (`/proc/asound/card*/pcm*c/sub*/status`, which carries the owner PID; ASSUMED from kernel source). Any opener other than the session's PipeWire is reported to the capture monitor with its subject, and the indicator shows it. fanotify is built (CHECKED); marking device inodes on devtmpfs is ASSUMED to work, to prove first.
+**Source 2, the device watch.** A root service, because fanotify needs privilege (ASSUMED `CAP_SYS_ADMIN`, from the man page, not read today). What it watches:
 
-### 4.3 What the sandbox must deny
+- Video devices: `/dev/video*`. Any process of the signed-in user can open them: video4linux nodes carry the `uaccess` tag (CHECKED systemd's `rules.d/70-uaccess.rules.in`, main branch, read 2026-12-18; not re-read at 261.5).
+- ALSA capture devices: `/dev/snd/pcmC*D*c` (sound nodes carry `uaccess`, CHECKED same file).
+- Raw USB devices of the video and audio classes under `/dev/bus/usb`, for apps allowed raw USB (Flatpak's `--device=usb` or its USB portal, CHECKED Flatpak docs, read 2026-12-18).
 
-- `--device=all` for every app (20% of Flathub apps ask for it, CHECKED spec 03 line 73): it gives `/dev/video*`, `/dev/snd`, `/dev/input`, `/dev/uinput` and raw USB. A global override cancels it, keeping `--device=dri` (whether a device negation in the global override cancels an app's own request, as it does for filesystems: ASSUMED, test like spec 03's proof step 3).
-- `--device=input` and `--device=usb` the same, for D84 (grabs) and raw USB cameras.
-- `--allow=bluetooth` (raw Bluetooth sockets could open a headset's audio link outside PipeWire; ASSUMED).
-- What breaks: apps that read the camera only through V4L2 (some video-call apps), games that read controllers through evdev, Steam. That is owner question O1.
-- The microphone alone must be blockable (D143, CHECKED spec 03 line 182): a WirePlumber rule per app on capture nodes does it, on the same graph the monitor reads.
+With which facility: fanotify marks on each node for open and close events, which carry the PID of the process that acted; nodes that appear later (a camera plugged in) are marked when udev announces them. fanotify is built (CHECKED); that marks on device nodes in devtmpfs deliver these events is ASSUMED, to prove first. If they do not, the same events come from a BPF LSM program on file open (the `bpf` LSM is active on the lab desktop, status line). For ALSA, each capture substream's status file in `/proc/asound/card*/pcm*c/sub*/status` gives `state:` and `owner_pid` (CHECKED kernel `sound/core/pcm.c`, master, read 2026-12-18). On each event, the fd walk of section 1.2 (by `st_rdev`) confirms who holds the node now, which covers a descriptor inherited by a child or passed to another process.
+
+What it can attribute (the rule of section 1.1): the holder's cgroup names the subject. An app scope gives the app. An environment's slice gives the environment, not which program inside it. `system.slice` gives the system service by name. Another user's slice gives "another person on this computer". The session's own PipeWire is left to source 1, which names its client.
+
+What it cannot say, and what is ASSUMED:
+
+- For ALSA, "in use" is `state: RUNNING`, so a node opened only to read its capabilities is not shown. For video nodes the kernel offers no general event when streaming starts (ASSUMED), so a video node is shown from open to close: an app that only lists cameras may make the indicator show briefly. To measure; the shell may smooth it.
+- A raw USB camera opened through libusb is shown from open to close; whether it streams cannot be seen (ASSUMED).
+- A raw Bluetooth socket (`--allow=bluetooth`) can open a headset's audio link with no device node (ASSUMED): if the user allows Bluetooth to an app, the indicator cannot see that link (4.4).
+
+### 4.3 What the sandbox gives and denies: what was asked for and allowed (D173, O1)
+
+**Decided:** "App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before." So an app gets a device only when its manifest asks for it (or it asks later, D143's single second request) and the user did not block it. Everything else is denied.
+
+- **Mechanism:** the store writes each app's overrides from `~/apps/<id>/app.toml` (spec 03 section 4.2). A device the user blocked becomes a negation in that app's override. That a device negation in an override cancels the manifest's own request, as it does for filesystems: ASSUMED, test like spec 03's proof step 3.
+- **Flatpak's device switches are coarse:** `dri`, `kvm`, `shm`, `input` ("Input devices as exposed in `/dev/input`. This includes game controllers", since 1.15.6), `usb` (raw USB, since 1.15.11; with `--usb=` filters and a USB portal that asks the user per device) and `all` ("All devices, including all of the above except `shm`", which is how apps reach webcams) (CHECKED Flatpak sandbox-permissions docs, read 2026-12-18). There is no switch for the camera alone or the sound devices alone. So a first-launch dialog that offers "camera" and "microphone" as separate lines cannot honour them for an app that asks `--device=all` without work of ours: coordinator question C11, with Q141.
+- **The microphone alone must be blockable** (D143, CHECKED spec 03 line 182): on the usual path, a WirePlumber rule per app on capture nodes, on the same graph the monitor reads. For an app allowed devices directly, also no `/dev/snd` capture nodes in its sandbox (part of C11).
+- **Input devices:** `--device=input` exposes `/dev/input`, but which nodes an app can open is decided by the device's permissions, not the sandbox: only game controllers (and 3D mice through hidraw) carry `uaccess` (CHECKED `70-uaccess.rules.in`); keyboards, mice and touchpads do not. Section 5 draws the consequence. `/dev/uinput` has no `uaccess` rule either (CHECKED same file), so no app can create a virtual input device unless we add a rule: new question N3.
+- **Bluetooth:** `--allow=bluetooth` is one more permission the user allows or blocks; the gap above follows from allowing it.
+- **What now works that the earlier proposal broke:** apps that read the camera only through V4L2 (some video-call apps), games that read controllers through evdev, and Steam, as far as its controller support needs only `/dev/input` (its other needs, `uinput` and hidraw rules: N3; ASSUMED from common practice, not read).
 
 ### 4.4 What remains outside
 
-- An environment given a capture device by envd: envd never passes one by default; if the user grants it, the backstop names the environment.
+- An environment given a capture device by envd: envd never passes one by default; if the user grants it, the device watch names the environment.
 - A root process: out of reach in principle; ours only, and none of ours capture.
-- Screen capture: the compositor makes every captured frame, so it is its own source of truth (kit); location goes through geoclue (only its library is in the image, CHECKED portal deps). Whether they get the same indicator is owner question O8.
+- A raw Bluetooth audio link opened by an app allowed Bluetooth (4.2).
+- **Screen recording and location get the same indicator (decided, D173, O8).** Screen capture: the compositor makes every captured frame, so it is its own source of truth (kit). Location goes through geoclue, of which only the library is in the image (CHECKED portal deps): the service must be added before location exists at all; the indicator's source would be geoclue's list of clients or the Location portal's sessions (ASSUMED, not read). Both are published in the same list as the camera and microphone.
 
 ---
 
 ## 5. D84: what the base system adds beyond the compositor
 
-The compositor handles the reserved action first (kit, T107). The base system covers the case where the compositor itself is the problem:
+The compositor handles the reserved action first (kit, T107). The base system covers two cases: the compositor itself has stopped, and an app holds input devices itself.
 
-1. **A compositor watchdog.** The compositor is a user service with `WatchdogSec=` and pings from its main loop; it reports its input thread's heartbeat separately. systemd restarts it if it stops pinging. Restarting a Wayland compositor ends the session's windows (apps lose their connection; ASSUMED no session-recovery support in our compositor). When to restart is owner question O2.
-2. **An escape listener below the compositor.** A small root service reads the keyboards' evdev nodes without grabbing them. When the reserved action is held for a long press **and** the compositor's heartbeat is stale, it restarts the compositor (and the shell); otherwise it does nothing (the compositor handles the action). This works while the kernel and the input drivers run. It does not work if something grabs the keyboard exclusively (`EVIOCGRAB`): hence section 4.3's denial and, optionally, a BPF LSM rule allowing `EVIOCGRAB` and `/dev/uinput` only to the compositor and this service (BPF LSM built, CHECKED; whether it can be made active under our lockdown and LSM list: ASSUMED, C8).
+1. **The watchdog: a stalled desktop is ended and restarted automatically (D173, O2).** The owner: "It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline." No key is held; this is a last resort, and the means of keeping D84 is a desktop that does not stall (T107, T109).
+   - **Mechanism, proposed:** the compositor is a user service of `Type=notify` with `WatchdogSec=<deadline>`, and sends `WATCHDOG=1` only when its input thread and its frame loop have both turned over since the last ping (kit's contract, T107 and T109). When a ping is missed, systemd places the service "in a failed state", ends it with `SIGABRT` (or the signal in `WatchdogSignal=`), and `Restart=on-failure` (or `on-watchdog`) starts it again; the deadline reaches the process as `WATCHDOG_USEC`; `NotifyAccess=` is set to `main` implicitly (CHECKED `systemd.service(5)`, read 2026-12-18). The page says nothing either way about user units: that the watchdog works the same in the user manager is ASSUMED, to check first with a stand-in in a VM (step 7). The shell, a client of the compositor, is bound to it and restarts with it (proposed). A restart loop needs a limit (`StartLimitBurst=`) and a last state; proposed, the session ends to the sign-in screen (C10).
+   - **The deadline (open, D173):** how long, and how a stall is told from a slow moment. It must be longer than the longest legitimate pause of the input thread (a display mode change, a GPU reset, waking from sleep) and short enough that the user does not reach for the power button. Proposed: measure the input thread's longest pause over the desktop's test suites and real use, then set the deadline well above it. Whether the compositor may change it at run time (`WATCHDOG_USEC=` through `sd_notify`) is ASSUMED, `sd_notify(3)` not read.
+   - **Do apps survive the restart?** Assume not. A Wayland client loses its connection when the compositor exits, and most toolkits then end the app (ASSUMED as general behaviour). KDE has worked on letting Qt apps reconnect to a restarted compositor: bug reports show Qt apps logging "Attempting wayland reconnect" after kwin_wayland crashed, and some clients still failing ([KDE bug 429087](https://bugs.kde.org/show_bug.cgi?id=429087), [KDE bug 503070](https://bugs.kde.org/show_bug.cgi?id=503070), read 2026-12-18); no general guarantee is documented. Our framework's apps could be built to reconnect (kit's choice); apps on other toolkits will close. That cost is why the owner's first sentence matters most.
+   - **The escape listener of the earlier proposal** (a root service reading the keyboard that restarted the compositor while the reserved action was held) is no longer needed for the restart. Whether to keep a long press that restarts before the deadline is C10.
+2. **An app that holds input devices itself (D173, O1).** What the base system can do, and what it cannot:
+   - **Keyboards, mice, touchpads, touch screens:** no user process can open them, whatever its sandbox permissions, because they carry no `uaccess` rule (CHECKED `70-uaccess.rules.in`); their nodes are owned by root and the `input` group (ASSUMED from udev's default rules, not read). The compositor gets its descriptors from logind, which opens them itself (ASSUMED, logind's `TakeDevice`). So an app cannot grab them, and the reserved action on the keyboard, the touchpad and the touch screen stays the compositor's. This holds only while no user is in the `input` group: the account service must never add one (ASSUMED, check spec 26).
+   - **Game controllers:** they carry `uaccess` (CHECKED), so an app allowed `input` can open one and take an exclusive grab. Once a grab is set, other readers of that device get no events (CHECKED `drivers/input/evdev.c`, `evdev_events`, read 2026-12-18), and `EVIOCREVOKE` acts only on the caller's own descriptor (CHECKED same file), so nothing short of ending the app lifts another process's grab. If the way back is given a controller button (Q99), an app can block that button on that controller; the keyboard's and touchpad's action still works. A BPF LSM rule that refuses `EVIOCGRAB` to apps might close this (ASSUMED possible, C8), at the cost of games that grab on purpose.
+   - **Devices that report both as a controller and as a keyboard** (some controllers with a keyboard interface): if udev marks such a node as a joystick, it gets `uaccess` and its keys could be grabbed. ASSUMED to exist; check udev's input classification.
+   - **Virtual input (`/dev/uinput`):** no app can reach it today (no `uaccess` rule, CHECKED). If an app is allowed it (N3), it can inject events, including the reserved action (harmless to D84) and keys typed into other apps (a security matter beyond D84), but it cannot stop the real keyboard's events from reaching the compositor.
+   - **hidraw:** only 3D mice carry `uaccess` (CHECKED). An app reading a keyboard's hidraw node could see keystrokes but not stop them (ASSUMED); no rule gives it one.
+   - **Raw USB:** an app with write access to a USB keyboard's node could detach the kernel's driver and take the keyboard away (ASSUMED from usbfs). Proposed: the USB permission's filter never covers input-class devices, and the USB portal never offers them (C11).
 3. **Not a secure attention key.** Linux's SysRq-K kills everything on the current console, which is the compositor and so the session; most laptops have no SysRq key; it is a recovery tool, not "back to the desktop". Leave the SysRq setting as it is (value not checked).
 4. **Honestly out of reach:** a kernel hang, a wedged GPU display engine, a firmware stall, a root process. After a kernel stop the machine restarts in 10 s (D157).
 
@@ -256,11 +332,11 @@ Virtual machines and remote desktops cannot pass the reserved action through (CH
 
 | Guarantee | In every build, in a VM, without a desktop | Only with the compositor (kit, or the lab) |
 | --- | --- | --- |
-| D88 | A test Flatpak from the signed repository made inside the test (as T091's tests do, CHECKED T091 log 23:49Z) opens a file, binds a port, takes flock/POSIX/OFD locks and holds a mount busy; `who-holds` must name the app for each; also a system service holder, a second user's holder, a holder that exits mid-query (`gone`), a rootless Podman container's published port; a sandboxed caller gets name and icon only | The file manager's eject and the framework's dialog (T111) |
-| D85 | A windowless test Flatpak is listed as background within the grace period; an app started by D-Bus activation is listed; `RequestBackground(autostart)` writes the file and it appears in the sign-in list; a planted autostart file without `X-XDP-Autostart` and a planted user unit are shown as unknown and not started | Indicator shows; closing the last window moves the app to the indicator (T108) |
-| D86 | Layout check (weights, `memory.min`, oomd watching `app.slice`, `oomctl`); a memory hog app in a small VM with zram: oomd ends the hog's scope, a stand-in `session.slice` service survives and its wake-up latency stays under a bound; a CPU hog on every core with the same latency bound; a fork bomb stops at `TasksMax` | Frame times under hostile apps (T109); GPU hog per driver on the lab |
-| D87 | PipeWire with a virtual source (`snd-aloop`/`snd-dummy`, CHECKED as modules) and a test app recording through the pulse socket and through PipeWire: monitor names it; a root test process opening the ALSA capture node directly: backstop names it; an app whose manifest asks `--device=all` sees no `/dev/video*`, `/dev/snd`, `/dev/input` inside | Indicator within a frame or two, over a full-screen app (T110) |
-| D84 | A stand-in "compositor" unit is frozen (`SIGSTOP`); the long press injected through `uhid` (root test): the stand-in is restarted within the bound; not restarted when alive; a sandboxed app cannot open `/dev/input` or `/dev/uinput` | The action over full screen, locked pointer, grab and a frozen app (T107); a frozen real compositor in QEMU |
+| D88 | A test Flatpak from the signed repository made inside the test (as T091's tests do, CHECKED T091 log 23:49Z) opens a file, binds a port, takes flock/POSIX/OFD locks and holds a mount busy; `who-holds`, called as a system service and as a stand-in session process, must name the app for each; also a system service holder, a second user's holder, a holder that exits mid-query (`gone`), a rootless Podman container's published port. A sandboxed app cannot reach the socket, and a process in an app scope that is not a system app is refused | The file manager's eject; the framework's error dialog shown by the system with the holder named, the app told nothing (T111) |
+| D85 | A windowless test Flatpak with no status icon is ended after the grace period; one with a status icon is kept and listed; an app started by D-Bus activation is listed; `RequestBackground(autostart)` with the dialog answered "no" (and with no answer) writes nothing that starts at sign-in, and with "yes" appears in the sign-in list; a planted autostart file without `X-XDP-Autostart` and a planted user unit are shown as unknown and not started | Indicator shows; closing the last window of an app with a status icon moves it to the indicator (T108) |
+| D86 | Layout check (weights, `memory.min` on the session and its ancestors); a memory hog app in a small VM with zram: the guard pauses `app.slice` before oomd or the kernel would act, publishes the list with each app's memory, a stand-in `session.slice` service keeps its wake-up latency under a bound while paused, `End` of the hog returns its memory, `Resume` thaws the rest; the behaviour with no answer and for environments as N1 and N2 decide; with the guard stopped, the kernel's OOM killer still ends the hog and not the stand-in; a CPU hog on every core with the same latency bound; a fork bomb stops at `TasksMax` | Frame times under hostile apps (T109); the dialog drawn while apps are paused; GPU hog per driver on the lab |
+| D87 | PipeWire with a virtual source (`snd-aloop`/`snd-dummy`, CHECKED as modules) and a test app recording through the pulse socket and through PipeWire: the monitor names it. A test Flatpak allowed devices opens the ALSA capture node directly and a video node (a virtual video device module: whether one is built is not checked): the device watch names the app; one that only opens a capture node without starting it is not shown. An app whose device access the user blocked sees no `/dev/video*`, `/dev/snd` or `/dev/input` inside | Indicator within a frame or two, over a full-screen app (T110) |
+| D84 | A stand-in "compositor" unit with `WatchdogSec=` is frozen (`SIGSTOP`): the user manager ends and restarts it after the deadline, with no key; not restarted while it pings; a restart loop stops at the limit (C10). A test Flatpak allowed `input` opens a controller made with `uhid` but not a keyboard or mouse made with `uhid`, and cannot open `/dev/uinput` | The action over full screen, locked pointer, grab and a frozen app (T107); a frozen real compositor in QEMU; a game holding a grabbed controller |
 
 All rows in the first column fit the existing QEMU test suites (D14) and need no lab time.
 
@@ -270,41 +346,52 @@ All rows in the first column fit the existing QEMU test suites (D14) and need no
 
 ### For the owner: answered on 2026-12-18 (D173)
 
-The questions as they were put, with their options, are in the record ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md)). The answers, in the owner's words, and what each changes in this design (the second is the coordinator's reading):
+The questions as they were put, with their options, are in the record ([D173](../decisions/D173-how-the-guarantees-are-kept-eight-choices.md)). The answers, in the owner's words, and where this design carries each:
 
-- **O1, devices (D84, D86, D87).** "App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before." So there is no blanket denial of devices (section 4.3): the sandbox denies what an app did not ask for or the user blocked. The watch on the devices themselves (section 4.2's backstop) becomes required, because an app may hold a camera or a sound device without passing the services; and the way back to the desktop (section 5) must hold while an app reads input devices itself.
-- **O2, a stalled desktop (D84).** "It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline." So the watchdog of section 5 acts by itself, with no key held. Open: the deadline, and whether apps survive the restart.
-- **O3, out of memory (D86).** "We pause apps and open a dialog to ask the user what to kill, like on macOS." So section 2.2 changes: systemd-oomd does not choose and end an app; apps are paused and the desktop asks. The desktop and that dialog need memory that apps cannot take. Open: things with no window (agents, environments), and no answer from the user.
-- **O4, starting at sign-in (D85).** "Yes. API for that, system dialog, default no." As proposed in section 3.2.
-- **O5, running with no window (D85).** "Yes, but only if it shows a status icon." An app with neither a window nor a status icon is ended (section 3.1). Open, with Q200: whose icon that is, the app's own or the system's indicator.
-- **O6, who holds a thing (D88).** "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs." So `Holders` (section 1.2) answers the system only: the desktop's dialogs and our own system apps. No interface tells a sandboxed app about other apps.
-- **O7, plain names for system parts (D88).** "Yes."
-- **O8, the indicator for screen recording and location (D87).** "Yes."
+- **O1, devices (D84, D86, D87).** "App will be able to open devices based on the permissions they've requested and that were allowed to them in the initial popup on first open and/or on device-specific request later on, like we discussed before." Sections 4.3 (what the sandbox gives), 4.2 (the device watch, now required) and 5 item 2 (input devices an app holds).
+- **O2, a stalled desktop (D84).** "It is paramount that we build the desktop in a way that this doesn't happen. But yes if it DOES happen we should automatically kill it and restart it after a deadline." Section 5 item 1.
+- **O3, out of memory (D86).** "We pause apps and open a dialog to ask the user what to kill, like on macOS." Section 2.2.
+- **O4, starting at sign-in (D85).** "Yes. API for that, system dialog, default no." Section 3.2.
+- **O5, running with no window (D85).** "Yes, but only if it shows a status icon." Section 3.1; whose icon is open with Q200.
+- **O6, who holds a thing (D88).** "Not more than linux allows today. What I had in mind was more that the system should know so that it can provide this info in system errors/dialogs." Section 1.2.
+- **O7, plain names for system parts (D88).** "Yes." Section 1.2.
+- **O8, the indicator for screen recording and location (D87).** "Yes." Section 4.4.
+
+### New, for the owner (raised by the answers; not answered here)
+
+- **N1, out of memory, things with no window (D86).** Agents and development environments, which the answer to O3 does not single out. Options: (a) paused with the apps and listed in the same dialog; (b) left running within their own memory limits (spec 05), so an environment that runs out is handled inside it and never counts toward the dialog; (c) paused, and ended first without asking.
+- **N2, out of memory, no answer (D86).** The dialog is up and no one answers (the user is away, the screen is locked). Options: (a) apps stay paused until the user answers, with the kernel's OOM killer underneath; (b) after a deadline, the app using the most memory is ended and the user told; (c) after a deadline, apps are thawed and the kernel decides.
+- **N3, virtual input devices (D84, D143).** Whether an app allowed input devices may also create virtual ones (`/dev/uinput`; Steam's controller support uses it, ASSUMED) and read controllers through hidraw. Options: (a) part of the input permission; (b) a separate line in the first-launch dialog; (c) never.
 
 ### For the coordinator
 
 - **C1:** seatd and logind both enabled: pick logind as the only seat and device owner (device ACLs for the active session follow logind; CHECKED spec 04 line 97 relies on logind ACLs).
 - **C2:** Varlink or D-Bus for `rouge-who` (recommend Varlink, as userdb).
 - **C3:** check first that pipewire-pulse records each client's PID; if not, the microphone path needs a fix before T110.
-- **C4:** how environments (the terminal, agents) ask `who-holds`: through envd, reduced.
+- **C4:** whether environments (the terminal, agents) may ask `rouge-who` at all, and if so through envd with a reduced answer. Under D173 the service is for the system; nothing here decides it.
 - **C5:** gamemode in the image: keep, configure, or drop.
 - **C6:** I/O priority: BFQ or `io.cost`, chosen from a measurement.
 - **C7:** GPU priority per driver: a measurement task on the lab machine (a few minutes per run).
-- **C8:** whether to activate the BPF LSM for the grab and uinput rule.
+- **C8:** whether to activate a BPF LSM rule refusing `EVIOCGRAB` (and `uinput`) to apps, and what games lose by it.
+- **C9:** systemd-oomd under D173. T085 (branch base/memory) sets `ManagedOOMSwap=kill` and `ManagedOOMMemoryPressure=kill` at 30% for 10 s on `app.slice`, which ends an app without asking. Options: (a) remove oomd from `app.slice`, leaving the guard and the kernel; (b) keep it at limits later than the guard's, as a backstop for a guard that fails; (c) keep it only on environments' slices, if N1 chooses (b). The guard and oomd must never act on the same signal at the same limit.
+- **C10:** the restart loop's limit and last state (proposed: end the session to the sign-in screen); and whether to keep a long press of the reserved action that restarts the desktop before the deadline.
+- **C11:** Flatpak's coarse device switches against the dialog's separate lines (with Q141): (a) show `all` as one line, "all devices"; (b) split it into camera, sound, input and USB with a Flatpak patch (we carry one already, D108) or our launch helper; and the USB permission's filter that never covers input-class devices.
+- **C12:** with two people signed in, whose apps the guard pauses when the pressure is global.
 - Q99, Q200 to Q203 renumbering stays as decided in T114.
 
 ---
 
 ## 8. Order of work
 
-1. **Session layout** (no desktop needed): system drop-ins for `user-.slice` and `user@.service`, `session.slice`/`app.slice` drop-ins, oomd on `app.slice`, `TasksMax`; with T085's zram. VM test D86 rows. **The desktop needs this first:** the unit names and slices to install the compositor and shell as user services.
+1. **Session layout** (no desktop needed): system drop-ins for `user-.slice` and `user@.service`, `session.slice`/`app.slice` drop-ins, `TasksMax`; with T085's zram; oomd's place settled first (C9). VM test D86's layout row. **The desktop needs this first:** the unit names and slices to install the compositor and shell as user services.
 2. **`rouge-who`, `Identify` only:** cgroup to subject, names and icons from the user's Flatpak exports. **The desktop needs this second:** the `Subject` shape, to build T108 and T110 against a fake.
-3. **`Holders`** for files, mounts, ports, locks, devices; `who-holds` command; VM test D88 (needs T091's test repository).
-4. **Sandbox device policy** after O1: global override, test D87's sandbox row and D84's.
-5. **Capture monitor** on the PipeWire graph (after C3), then the fanotify/ALSA backstop; VM test D87. Publishes the list T110 reads.
-6. **Running-apps view and autostart list:** user manager + envd + the compositor's window table; our Background backend; the sign-in list instead of `xdg-desktop-autostart.target`. T108 reads it.
-7. **Compositor watchdog contract and escape listener;** VM test D84. T107 depends on the heartbeat contract.
-8. **Measurements:** I/O (C6), GPU per driver (C7), oomd limits with T085.
+3. **`Holders`** for files, mounts, ports, locks, devices; the caller check of section 1.2; `who-holds` command; VM test D88 (needs T091's test repository).
+4. **Memory guard:** PSI triggers, the freeze and the interface the dialog reads; the session's `memory.min` once the desktop's working set is measured; VM test D86's memory rows. Its contract goes to kit for the dialog. N1 and N2 are needed before the behaviour for environments and for no answer is built; the rest is not.
+5. **Sandbox device policy** under O1: per-app overrides from `app.toml`, the device negation test, C11; the input-device checks of section 5 item 2 (no `uaccess` on keyboards, nobody in `input`); VM test D87's sandbox row and D84's device row.
+6. **Capture monitor** on the PipeWire graph (after C3) **and the device watch** (fanotify or BPF, ALSA status, the fd walk); VM test D87. Publishes the list T110 reads.
+7. **Running-apps view and autostart list:** user manager + envd + the compositor's window table + status icons; ending apps with neither; our Background backend with the sign-in dialog; the sign-in list instead of `xdg-desktop-autostart.target`. T108 reads it.
+8. **Compositor watchdog contract:** the user unit's settings, the ping rule, the restart limit (C10); VM test D84's watchdog row, which first checks that the watchdog works in a user unit. T107 depends on the ping contract.
+9. **Measurements:** I/O (C6), GPU per driver (C7), the guard's limits with T085, the watchdog's deadline once there is a desktop.
 
 ---
 
@@ -319,3 +406,17 @@ The questions as they were put, with their options, are in the record ([D173](..
 - GPU context priority per driver; whether Flatpak sets the Wayland security context.
 - The active LSM list and the SysRq setting in the image; gamemode's configuration.
 - Nothing was built or run; no web search used the project's details.
+
+Added with D173 (2026-12-18):
+
+- The systemd watchdog in a user unit; changing the deadline at run time (`sd_notify(3)` not read).
+- Whether apps on any toolkit other than Qt can reconnect to a restarted compositor.
+- The freeze of a slice unit through the user manager; the user's own service creating PSI triggers on delegated `memory.pressure` files; that paused apps' memory moves to zram fast enough for the dialog to draw; `memory.current` and `memory.swap.current` as the dialog's numbers.
+- fanotify's privilege requirement and its events on devtmpfs nodes; a BPF LSM file-open program as the fallback; that no kernel event marks the start of video streaming.
+- The default owner and mode of `/dev/input/event*`, `/dev/uinput` and `/dev/bus/usb` nodes in our image; that logind opens the compositor's input devices; that no user is ever in the `input` group; how udev classifies devices that are both a controller and a keyboard.
+- Detaching a USB keyboard's driver through usbfs; reading keystrokes from hidraw.
+- Raw Bluetooth sockets opening a headset's audio link with no device node.
+- Flatpak apps reaching a status-icon watcher on the user bus; geoclue's client list or the Location portal's sessions as the location indicator's source.
+- What Steam's controller support needs (`uinput`, hidraw rules).
+- `SO_PEERPIDFD` in our kernel; that Flatpak does not expose `/run/rouge` to apps.
+- The `uaccess` rules were read on systemd's main branch, not at 261.5.
