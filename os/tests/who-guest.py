@@ -411,8 +411,13 @@ DISK = f"{WORK}/disk"
 MAPPER_PY = r"""
 import mmap, os, time
 def m(p):
+    # trackfd=False: no copy of the descriptor is kept, so once it is
+    # closed only the mapping holds the file.
     f = open(p, "rb")
-    mm = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
+    try:
+        mm = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ, trackfd=False)
+    except TypeError:
+        mm = mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ)
     f.close()
     return mm
 a = m("%(w)s/disk/snap/f.bin")
@@ -435,7 +440,7 @@ def disks():
     script = f"""set -eux
 img=/var/tmp/who-disk.img
 rm -f $img; truncate -s 320M $img
-printf 'label: gpt\\nsize=220M\\n\\n' | sfdisk -q $img
+printf 'label: gpt\\n,220M\\n,\\n' | sfdisk -q $img
 dev=$(losetup -P --show -f $img)
 udevadm settle || true
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -b ${{dev}}p2 ] && break; sleep 0.5; done
@@ -533,7 +538,9 @@ CHROOT_SH = r"""set -e
 r=$(mktemp -d)
 mount -t tmpfs none $r
 for d in usr run proc dev; do mkdir -p $r/$d; mount --rbind /$d $r/$d; done
-for l in bin sbin lib lib64; do [ -L /$l ] && cp -P /$l $r/$l; done
+for l in bin sbin lib lib64; do
+  if [ -L /$l ]; then cp -P /$l $r/$l; elif [ -d /$l ]; then mkdir -p $r/$l; mount --rbind /$l $r/$l; fi
+done
 case "%(kind)s" in
   fifo) mkfifo $r/.flatpak-info ;;
   link) ln -s /etc/os-release $r/.flatpak-info ;;
@@ -630,7 +637,10 @@ fds = [os.open(p, os.O_RDONLY) for _ in range(150000)]
 maps = []
 fd = os.open(p, os.O_RDONLY)
 for _ in range(30000):
-    maps.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
+    try:
+        maps.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ, trackfd=False))
+    except TypeError:
+        maps.append(mmap.mmap(fd, 4096, prot=mmap.PROT_READ))
 open("%(w)s/many-ready", "w").write(str(len(fds)) + " " + str(len(maps)))
 time.sleep(900)
 """
@@ -705,8 +715,9 @@ def unit():
     rc, pid = sh("systemctl show -P MainPID rouge-who.service")
     res["service_pid"] = pid
     rc, res["ns"] = sh(f"readlink /proc/{pid}/ns/mnt /proc/1/ns/mnt")
-    rc, res["test_mount_ids"] = sh(f"grep -h ' /home/[^ ]*/user/who/mnt ' /proc/1/mountinfo /proc/{pid}/mountinfo | cut -d' ' -f1,5")
-    rc, res["user"] = sh(f"ps -o user=,uid= -p {pid}; grep -E '^Cap(Eff|Prm|Bnd|Amb)' /proc/{pid}/status")
+    rc, res["test_mount_ids_init"] = sh("grep ' /home/[^ ]*/user/who/mnt ' /proc/1/mountinfo | cut -d' ' -f1,5")
+    rc, res["test_mount_ids_service"] = sh(f"grep ' /home/[^ ]*/user/who/mnt ' /proc/{pid}/mountinfo | cut -d' ' -f1,5")
+    rc, res["user"] = sh(f"stat -c %U /proc/{pid}; grep -E '^(Uid|Cap(Eff|Prm|Bnd|Amb))' /proc/{pid}/status")
     rc, res["protect"] = sh("systemctl show -P ProtectSystem -P ProtectHome -P DevicePolicy -P SystemCallFilter rouge-who.service | cut -c1-300")
     # The system units that run as a user other than root, today.
     units = set()

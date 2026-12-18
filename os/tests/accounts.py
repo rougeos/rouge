@@ -1770,9 +1770,10 @@ def part_w():
 
     u = r.get("unit", {})
     nsl = (u.get("ns") or "").split()
-    mids = [l.split()[0] for l in (u.get("test_mount_ids") or "").splitlines() if l.split()]
+    mi = {l.split()[0] for l in (u.get("test_mount_ids_init") or "").splitlines() if l.split()}
+    ms = {l.split()[0] for l in (u.get("test_mount_ids_service") or "").splitlines() if l.split()}
     own_ns = len(nsl) == 2 and nsl[0] != nsl[1]
-    ids_differ = len(mids) == 2 and mids[0] != mids[1]
+    ids_differ = bool(mi) and bool(ms) and not (mi & ms)
     as_user = (u.get("user") or "").startswith("rouge-who")
     record("W16", "The service: a user of its own, a mount namespace of its own, and lookups in the host's",
            "rouge-who runs as rouge-who with CAP_SYS_PTRACE and CAP_DAC_READ_SEARCH only, ProtectSystem=strict, "
