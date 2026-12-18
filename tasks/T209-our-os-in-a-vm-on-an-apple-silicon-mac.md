@@ -1,11 +1,11 @@
 ---
 id: T209
 title: Our OS in a VM on an Apple Silicon Mac, with a screen
-status: queued
+status: in-progress
 owner: mac vm agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:41Z
+updated: 2026-12-18T22:43Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Brick 2 of the plan (specs/os-plan.md): the desktop is developed on Apple Silico
 - [ ] The test compositor and a client draw on the VM's screen (picture kept); the graphics VM test runs on aarch64 in CI or the reason it cannot is written
 - [ ] Steps for UTM written and tried as far as can be without opening a window; what is untried is said
 - [ ] Checked by the coordinator and merged
+
+## Log
+
+- 2026-12-18T22:43Z started

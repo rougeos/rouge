@@ -1,11 +1,11 @@
 ---
 id: T208
 title: A signed-in user's graphical session: the place where the desktop runs
-status: queued
+status: in-progress
 owner: session agent
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:41Z
+updated: 2026-12-18T22:43Z
 ---
 
 ## Goal
@@ -18,3 +18,8 @@ Brick 1 of the plan (specs/os-plan.md): the desktop needs a place to run. Today 
 - [ ] In the TEST image, one command after sign-in starts the user's graphical session with the test compositor running as the user; a second one ends it; sign-out ends it
 - [ ] A VM test in every build: a user signs in, the session starts, a client and a Flatpak app draw in it as that user with nothing opened by hand
 - [ ] Checked by the coordinator on the lab desktop (Nvidia) and merged
+
+## Log
+
+- 2026-12-18T22:42Z started
+- 2026-12-18T22:43Z started
