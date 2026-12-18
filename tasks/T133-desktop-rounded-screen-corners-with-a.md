@@ -5,7 +5,7 @@ status: in-progress
 owner: desktop look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T04:38Z
+updated: 2026-12-18T04:52Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ The owner, 2026-12-18: "I'd think that I'd like to try the look of for the deskt
 - 2026-12-18T03:02Z Landed on main (c8b9028) on run 50211297599, read by the coordinator (16 of 16). No Rust change. The owner's canvas reloaded it (136 entries, healthy); the entry rendered from main on the Mac's renderer at its default and looked at: the desktop is as before with the three switches under it (Screen corners: Square, 10, 16, 22; Top bar: items clear the curve, on the corner's centre, floating strip; Case: windows, in the corners, filling with own corners, filling with the screen's). The rounded states looked at in the agent's pictures from the Linux renderer (16 pt with the bar's items clearing the curve; the 22 pt corner magnified: a continuous curve, the first item clear of it). Open questions for the compositor are in kit/docs/screen-corners.md. The global-menu-bar entry does not have the switch yet (T125 is in that bar). Main's run is read before this is marked done.
 - 2026-12-18T04:38Z The owner, 2026-12-18, after trying it in the canvas: "That's not bad. I think we might do it by default on some laptops, especially on macs that already have their top corners rounded." And two more options to add: "A more rounded floating strip (like our rounded variants of select: fully rounded but still with curvature continuity)." and "Black menu bar, the wallpaper under and windows are clipped in a rounded area." Not a decision yet ("might"): recorded as the direction in kit/docs/screen-corners.md with the two options. Also owed: the same switch on the Desktop prototype's global-menu-bar entry, which is where the owner first looked for it; it was left off because T125 was in that bar, and T125 is landing.
 - 2026-12-18T04:38Z Follow-up from the owner: two more top-bar options (a fully rounded floating strip; a black bar with the desktop rounded under it) and the switch on the Desktop prototype's entry. Branch kit/t133b from origin/kit/land39.
+- 2026-12-18T04:52Z Waited about 8 minutes for land39's workflow build to have the native module for pictures (no local compile).
