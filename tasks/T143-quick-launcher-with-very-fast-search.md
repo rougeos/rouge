@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T05:17Z
+updated: 2026-12-18T05:18Z
 ---
 
 ## Goal
@@ -23,3 +23,4 @@ The desktop has a quick launcher with very fast search (D174): one key opens it,
 
 - 2026-12-18T05:17Z assigned: kit coordinator
 - 2026-12-18T05:17Z Taken by the kit coordinator from the OS coordinator, who recorded D174. Queued behind the work in flight (the look, the drag delay, menus, cursors); it starts with the design the first item asks for, and needs the command system (T094) and a text field with results list that already exist in the component library.
+- 2026-12-18T05:18Z The owner, the same day: "Haven't decided yet if we'll go more for a spotlight type thing, or more of a gnome type UI." So the form is open (Q168): a panel over the current screen, or an overview of the whole screen with search in it. The goal's "one key opens it" is the coordinator's wording, not a choice of form
