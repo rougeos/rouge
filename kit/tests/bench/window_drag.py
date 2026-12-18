@@ -88,7 +88,10 @@ def main():
         # What the window recorded itself of the same gesture (the `drags` request,
         # docs/protocol.md, "Drag delay"), to compare with the measure above, made from outside.
         time.sleep(0.3)
-        d = a.inspect.call("drags")
+        try:
+            d = a.inspect.call("drags")
+        except Exception:  # a window from before the record (T135)
+            d = {}
         g = d.get("last") or {}
         out["recorded"] = {"clock": d.get("clock"), "inputs": g.get("inputs"), "shown": g.get("shown"), "merged": g.get("merged"),
                            "delay_ms": g.get("delay"), "display_time": g.get("displayTime"),
