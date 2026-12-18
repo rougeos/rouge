@@ -32,15 +32,17 @@ interface AppListLauncherProps {
 // Style.
 //
 
-const Backdrop = tiwi(Column)`
+// The press area that leaves: under the plate, its sibling, so that a press on the plate between
+// its parts does not leave.
+const Backdrop = tiwi.view`
   absolute
   inset-0
-  items-center
-  justify-end
-  pb-[76px]
 `;
 
 const Plate = tiwi(Column)`
+  absolute
+  bottom-[76px]
+  start-[360px]
   w-[720px]
   h-[560px]
   gap-3
@@ -74,9 +76,6 @@ const Main = tiwi(Column)`
 //
 // Component.
 //
-
-/** A press on the plate between its parts stays on it: only outside it leaves. */
-const keep = () => {};
 
 export const AppListLauncher: FC<AppListLauncherProps> = props => {
   const { set, initialQuery = "", testID, onOpen, onClose } = props;
@@ -113,8 +112,9 @@ export const AppListLauncher: FC<AppListLauncherProps> = props => {
   };
 
   return (
-    <Backdrop role="none" focusable={false} testID={`${testID}-backdrop`} onPress={onClose}>
-      <Plate role="dialog" aria-label={strings.apps} focusable={false} testID={testID} onPress={keep}>
+    <>
+      <Backdrop role="none" focusable={false} testID={`${testID}-backdrop`} onPress={onClose} />
+      <Plate role="dialog" aria-label={strings.apps} focusable={false} testID={testID}>
         <TextInput
           label={strings.searchApps}
           placeholder={strings.search}
@@ -158,6 +158,6 @@ export const AppListLauncher: FC<AppListLauncherProps> = props => {
           </Main>
         </Body>
       </Plate>
-    </Backdrop>
+    </>
   );
 };

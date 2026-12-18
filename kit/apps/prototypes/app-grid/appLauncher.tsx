@@ -80,8 +80,9 @@ interface AppLauncherProps {
 // Style.
 //
 
-// The press area that leaves: the whole screen in A, under the menu bar in C, an invisible one
-// around B's plate.
+// The press area that leaves: the whole screen in A, under the menu bar in C (both hold the
+// launcher, so that a press on their empty space leaves), an invisible one under B's plate (a
+// sibling, so that a press on the plate between its parts does not leave).
 const Backdrop = tiwi.view`
   absolute
   start-0
@@ -101,8 +102,6 @@ const Backdrop = tiwi.view`
       `,
       panel: `
         top-0
-        justify-end
-        pb-[76px]
       `,
       overview: `
         top-7
@@ -123,6 +122,9 @@ const Plate = tiwi(Column)`
         gap-10
       `,
       panel: `
+        absolute
+        bottom-[76px]
+        start-[448px]
         w-[544px]
         gap-4
         p-4
@@ -153,6 +155,7 @@ const FieldBox = tiwi.view`
 
 // What takes the keyboard: the grid and its pages, focused when the launcher opens.
 const Keys = tiwi(Column)`
+  relative
   items-center
 
   ${{
@@ -193,9 +196,6 @@ const EmptyHint = tiwi.text`
 // Component.
 //
 
-/** A press on B's plate between its parts stays on it: only outside it leaves. */
-const keep = () => {};
-
 export const AppLauncher: FC<AppLauncherProps> = props => {
   const { design, set, showsPointer, initialQuery = "", initialSelected = 0, initialFolder, testID, onOpen, onClose } = props;
   const shape = SHAPE[design];
@@ -211,6 +211,7 @@ export const AppLauncher: FC<AppLauncherProps> = props => {
   const folderItem = folderId === undefined ? undefined : set.items.find(i => i.kind === "folder" && i.folder.id === folderId);
   const folder = folderItem?.kind === "folder" ? folderItem.folder : undefined;
   const isFiltering = query.trim() !== "";
+  const area = { w: shape.columns * CELL[shape.size].w + (shape.columns - 1) * shape.gap[0], h: shape.rows * CELL[shape.size].h + (shape.rows - 1) * shape.gap[1] };
 
   // The keyboard's place, in the frame the launcher appears in.
   useLayoutEffect(() => {
@@ -277,71 +278,80 @@ export const AppLauncher: FC<AppLauncherProps> = props => {
     }
   };
 
-  return (
-    <Backdrop role="none" focusable={false} testID={`${testID}-backdrop`} onPress={onClose} $design={design}>
-      <Plate
-        role="dialog"
-        aria-label={strings.apps}
-        focusable={false}
-        testID={testID}
-        onPress={design === "panel" ? keep : undefined}
-        $design={design}
-      >
-        <FieldBox role="none" $design={design}>
-          <TextInput
-            label={strings.searchApps}
-            placeholder={design === "overview" ? strings.typeToSearch : strings.search}
-            value={query}
-            leading={search}
-            isClearable
-            size={design === "panel" ? "regular" : "large"}
-            testID={`${testID}-search`}
-            onChange={filter}
-            onSubmit={() => activate(at)}
-            onCancel={escape}
-          />
-        </FieldBox>
-        <Keys ref={keys} role="group" focusable keys={KEYS} onKeyDown={onKey} testID={`${testID}-keys`} $design={design}>
-          {design === "overview" && isFiltering && items.length > 0 ? <Heading role="heading">{strings.appResults}</Heading> : null}
-          {items.length === 0 ? (
-            <Empty role="none" style={{ w: grid.columns * CELL[shape.size].w + (grid.columns - 1) * shape.gap[0], h: grid.rows * CELL[shape.size].h + (grid.rows - 1) * shape.gap[1] }} testID={`${testID}-empty`}>
-              <EmptyTitle>{strings.noMatch(query)}</EmptyTitle>
-              {design === "overview" ? <EmptyHint>{strings.noMatchHint}</EmptyHint> : null}
-            </Empty>
-          ) : (
-            <AppGrid
-              items={items}
-              columns={shape.columns}
-              rows={shape.rows}
-              size={shape.size}
-              gap={shape.gap}
-              page={page}
-              selected={folder ? -1 : at}
-              showsPointer={showsPointer}
-              testID={`${testID}-grid`}
-              onOpen={activate}
-            />
-          )}
-          <PageDots page={page} count={pageCount(grid)} testID={`${testID}-pages`} onPage={p => setSelected(p * shape.columns * shape.rows)} />
-        </Keys>
-      </Plate>
-      {folder ? (
-        <FolderPanel
-          folder={folder}
-          size={shape.size}
-          columns={shape.folderColumns}
-          selected={inFolder}
-          showsPointer={showsPointer}
-          testID={`${testID}-folder`}
-          onOpen={i => {
-            const app = folder.apps[i];
-            if (app) {
-              onOpen(app);
-            }
-          }}
-          onClose={() => setFolderId(undefined)}
+  const plate = (
+    <Plate
+      role="dialog"
+      aria-label={strings.apps}
+      focusable={false}
+      testID={testID}
+      $design={design}
+    >
+      <FieldBox role="none" $design={design}>
+        <TextInput
+          label={strings.searchApps}
+          placeholder={design === "overview" ? strings.typeToSearch : strings.search}
+          value={query}
+          leading={search}
+          isClearable
+          size={design === "panel" ? "regular" : "large"}
+          testID={`${testID}-search`}
+          onChange={filter}
+          onSubmit={() => activate(at)}
+          onCancel={escape}
         />
-      ) : null}
+      </FieldBox>
+      <Keys ref={keys} role="group" focusable keys={KEYS} onKeyDown={onKey} testID={`${testID}-keys`} $design={design}>
+        {design === "overview" && isFiltering && items.length > 0 ? <Heading role="heading">{strings.appResults}</Heading> : null}
+        {items.length === 0 ? (
+          <Empty role="none" style={{ w: area.w, h: area.h }} testID={`${testID}-empty`}>
+            <EmptyTitle>{strings.noMatch(query)}</EmptyTitle>
+            {design === "overview" ? <EmptyHint>{strings.noMatchHint}</EmptyHint> : null}
+          </Empty>
+        ) : (
+          <AppGrid
+            items={items}
+            columns={shape.columns}
+            rows={shape.rows}
+            size={shape.size}
+            gap={shape.gap}
+            page={page}
+            selected={folder ? -1 : at}
+            showsPointer={showsPointer}
+            testID={`${testID}-grid`}
+            onOpen={activate}
+          />
+        )}
+        {folder ? (
+          <FolderPanel
+            folder={folder}
+            size={shape.size}
+            columns={shape.folderColumns}
+            selected={inFolder}
+            area={area}
+            showsPointer={showsPointer}
+            testID={`${testID}-folder`}
+            onOpen={i => {
+              const app = folder.apps[i];
+              if (app) {
+                onOpen(app);
+              }
+            }}
+            onClose={() => setFolderId(undefined)}
+          />
+        ) : null}
+        <PageDots page={page} count={pageCount(grid)} testID={`${testID}-pages`} onPage={p => setSelected(p * shape.columns * shape.rows)} />
+      </Keys>
+    </Plate>
+  );
+
+  return design === "panel" ? (
+    <>
+      <Backdrop role="none" focusable={false} testID={`${testID}-backdrop`} onPress={onClose} $design={design} />
+      {plate}
+    </>
+  ) : (
+    <Backdrop role="none" focusable={false} testID={`${testID}-backdrop`} onPress={onClose} $design={design}>
+      {plate}
     </Backdrop>
   );
 };

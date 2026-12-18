@@ -1737,20 +1737,21 @@ def app_grid_checks(a):
           and names[:3] == ["Files", "Settings", "Browser"] and names[-1] == "Utilities, folder, 9 apps"
           and node(a, "ag").get("role") == "dialog" and node(a, "ag").get("label") == "Apps",
           {"grid": [grid.get("role"), grid.get("label")], "rows": len(rows), "names": names[:3] + names[-1:], "dialog": [node(a, "ag").get("role"), node(a, "ag").get("label")]})
-    check("app-grid.opens-with-a-place", sel() == ["ag-files"] and "ag-keys" in focused(a), [sel(), focused(a)])
+    check("app-grid.opens-with-a-place", sel() == ["ag-grid-files"] and "ag-keys" in focused(a), [sel(), focused(a)])
 
-    # Right, Down, Left, Up: across a row and down a column, as the picture lays them out.
+    # Right, Down, Left, Up: across a row and down a column, as the picture lays them out (Videos is
+    # under Settings, 7 a row).
     seen = []
-    for k, want in (("Right", "ag-settings"), ("Down", "ag-notes"), ("Left", "ag-photos"), ("Up", "ag-files")):
+    for k, want in (("Right", "ag-grid-settings"), ("Down", "ag-grid-videos"), ("Left", "ag-grid-notes"), ("Up", "ag-grid-files")):
         key(k)
         seen.append((k, sel()))
-    check("app-grid.arrows", [s for _, s in seen] == [["ag-settings"], ["ag-notes"], ["ag-photos"], ["ag-files"]], seen)
-    b0, b1, b2 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("ag-settings", "ag-notes", "ag-photos"))
+    check("app-grid.arrows", [s for _, s in seen] == [["ag-grid-settings"], ["ag-grid-videos"], ["ag-grid-notes"], ["ag-grid-files"]], seen)
+    b0, b1, b2 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("ag-grid-settings", "ag-grid-videos", "ag-grid-notes"))
     check("app-grid.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5 and abs(b2[1] - b1[1]) < 0.5 and b2[0] + b2[2] <= b1[0] + 0.5,
-          {"settings": b0, "notes": b1, "photos": b2})
+          {"settings": b0, "videos": b1, "notes": b2})
     for _ in range(5):
         key("Down")
-    check("app-grid.down-stops-at-the-last-row", sel() == ["ag-solitaire"], sel())
+    check("app-grid.down-stops-at-the-last-row", sel() == ["ag-grid-solitaire"], sel())
 
     # Return opens the selected app, and the launcher goes.
     key("Return")
@@ -1763,7 +1764,7 @@ def app_grid_checks(a):
     typed("ma")
     a.inspect.idle(5)
     names = [n.get("label") for n in walk(node(a, "ag-grid")) if n.get("role") == "button"]
-    check("app-grid.typing-filters", names == ["Mail", "Maps"] and sel() == ["ag-mail"] and node(a, "ag-search").get("value") == "ma",
+    check("app-grid.typing-filters", names == ["Mail", "Maps"] and sel() == ["ag-grid-mail"] and node(a, "ag-search").get("value") == "ma",
           [names, sel(), node(a, "ag-search").get("value")])
     key("Right")
     key("Return")
@@ -1778,7 +1779,7 @@ def app_grid_checks(a):
     first = [node(a, "ag-search").get("value"), out(a, "ag-open"), sel()]
     key("Escape")
     a.inspect.idle(5)
-    check("app-grid.escape-clears-then-leaves", first[0] in ("", None) and first[1] == "true" and first[2] == ["ag-files"] and out(a, "ag-open") == "false",
+    check("app-grid.escape-clears-then-leaves", first[0] in ("", None) and first[1] == "true" and first[2] == ["ag-grid-files"] and out(a, "ag-open") == "false",
           [first, out(a, "ag-open")])
 
     # A group: End reaches it, Return opens it with its first app selected, Escape closes it.
@@ -1791,7 +1792,7 @@ def app_grid_checks(a):
     check("app-grid.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
     key("Escape")
     a.inspect.idle(5)
-    check("app-grid.escape-closes-the-group-first", not node(a, "ag-folder") and out(a, "ag-open") == "true" and sel() == ["ag-folder-utilities"],
+    check("app-grid.escape-closes-the-group-first", not node(a, "ag-folder") and out(a, "ag-open") == "true" and sel() == ["ag-grid-folder-utilities"],
           [bool(node(a, "ag-folder")), out(a, "ag-open"), sel()])
     key("Escape")
     a.inspect.idle(5)
