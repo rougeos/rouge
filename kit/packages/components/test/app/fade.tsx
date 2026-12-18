@@ -14,64 +14,222 @@
 //   fd-win      a unified window, 260 by 300, with a faded sidebar beside the content panel
 //               (fd-win-panel fills the panel); fd-win-flat the same window without the fade,
 //               its pane padded 4 points at the top as an app's is today (T167).
+import type { FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { Sidebar, WindowContent, WindowFrame, type SidebarSection } from "../../src/index.ts";
+
+//
+// Constants.
+//
 
 const SECTIONS: SidebarSection[] = Array.from({ length: 6 }, (_, s) => ({
   id: `s${s}`, title: `Section ${s + 1}`,
   items: Array.from({ length: 8 }, (_, i) => ({ id: `r${s}-${i}`, label: `Row ${s + 1}.${i + 1}` })),
 }));
 
-function Win({ fade, testID }: { fade: boolean; testID: string }) {
-  return (
-    <WindowFrame title="Window" layout="unified" width={260} height={300} testID={testID}>
-      <view role="none" className="flex flex-row w-full h-full min-h-0">
-        <view role="none" className={fade ? "flex flex-col w-[150px] shrink-0 h-full" : "flex flex-col w-[150px] shrink-0 h-full pt-1"}>
-          <Sidebar label="Window" sections={SECTIONS} scrollFade={fade} testID={`${testID}-sidebar`} />
-        </view>
-        <WindowContent><view role="group" testID={`${testID}-panel`} className="w-full h-full" /></WindowContent>
-      </view>
-    </WindowFrame>
-  );
+//
+// Props.
+//
+
+interface WinProps {
+  readonly hasFade: boolean;
+  readonly testID: string;
 }
 
-function App() {
+//
+// Style.
+//
+
+const WinBody = tiwi.view`
+  flex
+  flex-row
+  w-full
+  h-full
+  min-h-0
+`;
+
+const SidebarPane = tiwi.view`
+  flex
+  flex-col
+  w-[150px]
+  shrink-0
+  h-full
+  ${{ padded: "pt-1" }}
+`;
+
+const Panel = tiwi.view`
+  w-full
+  h-full
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-row
+  gap-6
+  p-6
+  bg-white
+  w-full
+  h-full
+`;
+
+const Stack = tiwi.view`
+  flex
+  flex-col
+  gap-6
+`;
+
+const Line = tiwi.view`
+  flex
+  flex-row
+  gap-6
+`;
+
+const TallFade = tiwi.scroll`
+  w-[120px]
+  h-[400px]
+  shrink-0
+  scroll-fade
+`;
+
+const ShortFade = tiwi.scroll`
+  w-[120px]
+  h-[250px]
+  shrink-0
+  scroll-fade
+`;
+
+const FitsFade = tiwi.scroll`
+  w-[120px]
+  h-[200px]
+  shrink-0
+  scroll-fade
+`;
+
+const CustomFade = tiwi.scroll`
+  w-[120px]
+  h-[400px]
+  shrink-0
+  scroll-fade
+  scroll-fade-e-6
+  scroll-fade-min-e-0.5
+  scroll-fade-reveal-e-12
+`;
+
+const PlainScroll = tiwi.scroll`
+  w-[120px]
+  h-[400px]
+  shrink-0
+`;
+
+const ZeroFade = tiwi.scroll`
+  w-[120px]
+  h-[200px]
+  shrink-0
+  scroll-fade
+  scroll-fade-min-0
+`;
+
+const InsetFade = tiwi.scroll`
+  w-[120px]
+  h-[200px]
+  shrink-0
+  scroll-fade
+  scroll-fade-inset-e-4
+`;
+
+const Sideways = tiwi.scroll`
+  w-[300px]
+  h-[60px]
+  shrink-0
+  scroll-fade
+`;
+
+const TallContent = tiwi.view`
+  w-full
+  h-[2000px]
+  shrink-0
+  bg-black
+`;
+
+const FittingContent = tiwi.view`
+  w-full
+  h-[200px]
+  shrink-0
+  bg-black
+`;
+
+const WideContent = tiwi.view`
+  w-[1500px]
+  h-full
+  shrink-0
+  bg-black
+`;
+
+const SidebarBox = tiwi.view`
+  flex
+  flex-col
+  w-[220px]
+  h-[420px]
+  shrink-0
+  bg-surface-1
+`;
+
+//
+// Component.
+//
+
+const Win: FC<WinProps> = props => {
+  const { hasFade, testID } = props;
   return (
-    <view className="flex flex-row gap-6 p-6 bg-white w-full h-full">
-      <view className="flex flex-col gap-6">
-        <scroll testID="fd-tall" className="w-[120px] h-[400px] shrink-0 scroll-fade"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-      </view>
-      <view className="flex flex-col gap-6">
-        <scroll testID="fd-short" className="w-[120px] h-[250px] shrink-0 scroll-fade"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-        <scroll testID="fd-fits" className="w-[120px] h-[200px] shrink-0 scroll-fade"><view className="w-full h-[200px] shrink-0 bg-black" /></scroll>
-      </view>
-      <view className="flex flex-col gap-6">
-        <scroll testID="fd-custom" className="w-[120px] h-[400px] shrink-0 scroll-fade scroll-fade-e-6 scroll-fade-min-e-0.5 scroll-fade-reveal-e-12"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-      </view>
-      <view className="flex flex-col gap-6">
-        <scroll testID="fd-plain" className="w-[120px] h-[400px] shrink-0"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-        <scroll testID="fd-zero" className="w-[120px] h-[200px] shrink-0 scroll-fade scroll-fade-min-0"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-        <scroll testID="fd-inset" className="w-[120px] h-[200px] shrink-0 scroll-fade scroll-fade-inset-e-4"><view className="w-full h-[2000px] shrink-0 bg-black" /></scroll>
-      </view>
-      <view className="flex flex-col gap-6">
-        <view className="flex flex-row gap-6">
-          <view className="flex flex-col gap-6">
-            <scroll testID="fd-x" horizontal className="w-[300px] h-[60px] shrink-0 scroll-fade"><view className="w-[1500px] h-full shrink-0 bg-black" /></scroll>
-            <view className="flex flex-col w-[220px] h-[420px] shrink-0 bg-surface-1">
-              <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" scrollFade testID="fd-sidebar" />
-            </view>
-          </view>
-          <view className="flex flex-col w-[220px] h-[420px] shrink-0 bg-surface-1">
-            <Sidebar label="Flat" sections={SECTIONS} defaultSelected="r0-2" testID="fd-flat" />
-          </view>
-        </view>
-        <view className="flex flex-row gap-6">
-          <Win fade testID="fd-win" />
-          <Win fade={false} testID="fd-win-flat" />
-        </view>
-      </view>
-    </view>
+    <WindowFrame title="Window" layout="unified" width={260} height={300} testID={testID}>
+      <WinBody role="none">
+        <SidebarPane role="none" $padded={!hasFade}>
+          <Sidebar label="Window" sections={SECTIONS} scrollFade={hasFade} testID={`${testID}-sidebar`} />
+        </SidebarPane>
+        <WindowContent><Panel role="group" testID={`${testID}-panel`} /></WindowContent>
+      </WinBody>
+    </WindowFrame>
   );
-}
+};
+
+const App: FC = () => {
+  return (
+    <Page>
+      <Stack>
+        <TallFade testID="fd-tall"><TallContent /></TallFade>
+      </Stack>
+      <Stack>
+        <ShortFade testID="fd-short"><TallContent /></ShortFade>
+        <FitsFade testID="fd-fits"><FittingContent /></FitsFade>
+      </Stack>
+      <Stack>
+        <CustomFade testID="fd-custom"><TallContent /></CustomFade>
+      </Stack>
+      <Stack>
+        <PlainScroll testID="fd-plain"><TallContent /></PlainScroll>
+        <ZeroFade testID="fd-zero"><TallContent /></ZeroFade>
+        <InsetFade testID="fd-inset"><TallContent /></InsetFade>
+      </Stack>
+      <Stack>
+        <Line>
+          <Stack>
+            <Sideways testID="fd-x" horizontal><WideContent /></Sideways>
+            <SidebarBox>
+              <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" scrollFade testID="fd-sidebar" />
+            </SidebarBox>
+          </Stack>
+          <SidebarBox>
+            <Sidebar label="Flat" sections={SECTIONS} defaultSelected="r0-2" testID="fd-flat" />
+          </SidebarBox>
+        </Line>
+        <Line>
+          <Win hasFade testID="fd-win" />
+          <Win hasFade={false} testID="fd-win-flat" />
+        </Line>
+      </Stack>
+    </Page>
+  );
+};
 
 render(<App />);

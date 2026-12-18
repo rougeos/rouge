@@ -5,24 +5,71 @@
 // line, one after "H ", one on a blank line, which must be the same. And a text area of several
 // lines (a paragraph that wraps, a blank line, a last line) for the selection over several lines,
 // and one whose first line mixes directions (several boxes on one line).
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { TextArea, TextInput } from "../../src/index.ts";
 
-function Field({ id, size, text = "H " }: { id: string; size: "small" | "regular" | "large"; text?: string }) {
-  const [v, setV] = useState(text);
-  return <view className="w-40"><TextInput testID={id} label={size} value={v} onChange={setV} size={size} /></view>;
+//
+// Props.
+//
+
+interface FieldProps {
+  readonly id: string;
+  readonly size: "small" | "regular" | "large";
+  readonly text?: string;
 }
 
-function Area({ id, text, lines = 2 }: { id: string; text: string; lines?: number }) {
-  const [v, setV] = useState(text);
-  return <view className="w-40"><TextArea testID={id} label="area" value={v} onChange={setV} minLines={lines} maxLines={lines} /></view>;
+interface AreaProps {
+  readonly id: string;
+  readonly text: string;
+  readonly lines?: number;
 }
 
-function App() {
+//
+// Style.
+//
+
+const FieldBox = tiwi.view`
+  w-40
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-row
+  gap-4
+  p-6
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const Stack = tiwi.view`
+  flex
+  flex-col
+  gap-4
+`;
+
+//
+// Component.
+//
+
+const Field: FC<FieldProps> = props => {
+  const { id, size, text = "H " } = props;
+  const [v, setV] = useState(text);
+  return <FieldBox><TextInput testID={id} label={size} value={v} onChange={setV} size={size} /></FieldBox>;
+};
+
+const Area: FC<AreaProps> = props => {
+  const { id, text, lines = 2 } = props;
+  const [v, setV] = useState(text);
+  return <FieldBox><TextArea testID={id} label="area" value={v} onChange={setV} minLines={lines} maxLines={lines} /></FieldBox>;
+};
+
+const App: FC = () => {
   return (
-    <view className="flex flex-row gap-4 p-6 bg-surface-1 w-full h-full">
-      <view className="flex flex-col gap-4">
+    <Page>
+      <Stack>
         <Field id="f-small" size="small" />
         <Field id="f-regular" size="regular" />
         <Field id="f-large" size="large" />
@@ -30,13 +77,13 @@ function App() {
         <Area id="f-area" text="H " />
         <Area id="f-area2" text={"H\nH "} />
         <Area id="f-blank" text={"H\n"} />
-      </view>
-      <view className="flex flex-col gap-4">
+      </Stack>
+      <Stack>
         <Area id="f-multi" text={"H the first line wraps onto a second\n\nH last"} lines={4} />
         <Area id="f-bidi" text={"H ab \u05d0\u05d1\u05d2 \u05d3\u05d4 cd wraps onto a second line"} lines={2} />
-      </view>
-    </view>
+      </Stack>
+    </Page>
   );
-}
+};
 
 render(<App />);

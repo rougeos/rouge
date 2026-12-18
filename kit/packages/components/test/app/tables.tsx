@@ -1,12 +1,23 @@
 // The list and the table under test (test/behaviour.py, table_checks): each with a readout of its
 // selection and sort, driven with real pointer and keyboard input and read through the inspect
 // interface.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { fileText, folder } from "@rouge-kit/icons";
 import { List, Table, type ListItem, type TableColumn, type TableSort } from "../../src/index.ts";
 
+//
+// Types.
+//
+
 interface Row { id: string; name: string; size: number; locked?: boolean }
+interface Doc { id: string; name: string; modified: string; size: number; kind: string }
+
+//
+// Constants.
+//
+
 const NAMES = ["Apple", "Banana", "Cherry", "Charlie", "Date", "Elder", "Fig", "Grape", "Hazel", "Invoice"];
 const rows = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, name: `${NAMES[i % 10]} ${i}`, size: (i * 37) % 900, locked: n < 100 && i === 4 }));
 const COLUMNS: TableColumn<Row>[] = [
@@ -16,7 +27,6 @@ const COLUMNS: TableColumn<Row>[] = [
 // Four columns over 10,000 rows (T191): a press on a middle header hides the two separators
 // beside it and leaves the third; the first three are resizable, their widths held here and shown
 // in `out-widths`; Kind takes what is left.
-interface Doc { id: string; name: string; modified: string; size: number; kind: string }
 const DOCS: Doc[] = Array.from({ length: 10000 }, (_, i) => ({ id: `d${i}`, name: `${NAMES[i % 10]} ${i}`, modified: `Dec ${(i % 28) + 1}, 2026`, size: (i * 53) % 900, kind: i % 3 ? "Document" : "Folder" }));
 const WIDTHS = { name: 150, modified: 130, size: 80 };
 const docColumns = (w: typeof WIDTHS): TableColumn<Doc>[] => [
@@ -33,11 +43,89 @@ const ITEMS: ListItem[] = [
   { id: "d", title: "Delta", icon: fileText },
 ];
 
-function Out({ id, v }: { id: string; v: unknown }) {
-  return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly v: unknown;
 }
 
-function App() {
+//
+// Style.
+//
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  p-6
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const Line = tiwi.view`
+  flex
+  flex-row
+  gap-6
+`;
+
+const TablePane = tiwi.view`
+  flex
+  flex-col
+  w-[300px]
+  h-[300px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const Side = tiwi.view`
+  flex
+  flex-col
+  gap-4
+`;
+
+const ListPane = tiwi.view`
+  flex
+  flex-col
+  w-[200px]
+  h-[140px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const WidePane = tiwi.view`
+  flex
+  flex-col
+  w-[560px]
+  h-[240px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const RemountButton = tiwi.view`
+  px-2
+  py-1
+  bg-fill-2
+  rounded-md
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, v } = props;
+  return <Readout testID={id} role="status" aria-label={`${id}=${String(v)}`}>{`${id}=${String(v)}`}</Readout>;
+};
+
+const App: FC = () => {
   const base = useMemo(() => rows(30), []);
   const long = useMemo(() => rows(10000), []);
   const [sel, setSel] = useState<string[]>([]);
@@ -54,40 +142,40 @@ function App() {
   const [widths, setWidths] = useState(WIDTHS);
   const [mount, setMount] = useState(0);
   return (
-    <view className="flex flex-col gap-6 p-6 bg-surface-1 w-full h-full">
-      <view className="flex flex-row gap-6">
-        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+    <Page>
+      <Line>
+        <TablePane>
           <Table testID="t" label="Files" rows={sorted} rowKey={(r) => r.id} columns={COLUMNS} isDisabled={(r) => !!r.locked}
             onSelectionChange={setSel} sort={sort ?? undefined} onSort={setSort} />
-        </view>
-        <view className="flex flex-col w-[300px] h-[300px] bg-surface-2 rounded-lg">
+        </TablePane>
+        <TablePane>
           <Table testID="tl" label="Many" rows={long} rowKey={(r) => r.id} columns={COLUMNS} onSelectionChange={setLongSel} />
-        </view>
-        <view className="flex flex-col gap-4">
-          <view className="flex flex-col w-[200px] h-[140px] bg-surface-2 rounded-lg">
+        </TablePane>
+        <Side>
+          <ListPane>
             <List testID="l" label="Things" items={ITEMS} onSelectionChange={setLsel} />
-          </view>
+          </ListPane>
           <Out id="out-tsel" v={sel.join(",")} />
           <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
           <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
           <Out id="out-lsel" v={lsel.join(",")} />
-        </view>
-      </view>
-      <view className="flex flex-row gap-6">
-        <view className="flex flex-col w-[560px] h-[240px] bg-surface-2 rounded-lg">
+        </Side>
+      </Line>
+      <Line>
+        <WidePane>
           <Table key={mount} testID="r" label="Documents" rows={DOCS} rowKey={(d) => d.id} columns={docColumns(widths)} sort={docSort ?? undefined} onSort={setDocSort}
             onColumnResize={(column, width) => setWidths((w) => ({ ...w, [column]: width }))} />
-        </view>
-        <view className="flex flex-col gap-4">
+        </WidePane>
+        <Side>
           <Out id="out-docsort" v={docSort ? `${docSort.column}:${docSort.direction}` : ""} />
           <Out id="out-widths" v={`${widths.name},${widths.modified},${widths.size}`} />
-          <view testID="remount" role="button" aria-label="Remount" className="px-2 py-1 bg-fill-2 rounded-md" onPress={() => setMount((m) => m + 1)}>
-            <text className="text-xs">Remount</text>
-          </view>
-        </view>
-      </view>
-    </view>
+          <RemountButton testID="remount" role="button" aria-label="Remount" onPress={() => setMount((m) => m + 1)}>
+            <Readout>Remount</Readout>
+          </RemountButton>
+        </Side>
+      </Line>
+    </Page>
   );
-}
+};
 
 render(<App />);

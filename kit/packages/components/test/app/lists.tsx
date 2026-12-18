@@ -6,15 +6,26 @@
 //
 // Rows are named by key: `<kind>-<key>` (test ids), "Item 7" or "New 2" (accessible names), so
 // the check can tell a row drawn in its own place from a row drawn with another's content.
-import { useState } from "react";
+import { useState, type FC, type ReactNode } from "react";
 import { render, TemplateList, VirtualList } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { fileText } from "@rouge-kit/icons";
 import { List, Sidebar, Table, type ListItem, type SidebarSection, type TableColumn } from "../../src/index.ts";
 
-const N = 40;
-const H = 28;
+//
+// Types.
+//
+
 /** Two groups: the first 20 rows, and the rest. A flat list shows them one after the other. */
 interface Data { a: string[]; b: string[]; added: number }
+interface Rec { key: string; name: string; head: boolean }
+
+//
+// Constants.
+//
+
+const N = 40;
+const H = 28;
 const initial = (): Data => ({
   a: Array.from({ length: N / 2 }, (_, i) => `i${i}`),
   b: Array.from({ length: N / 2 }, (_, i) => `i${i + N / 2}`),
@@ -56,7 +67,6 @@ const OPS: Record<string, (d: Data) => Data> = {
   },
 };
 
-interface Rec { key: string; name: string; head: boolean }
 const records = (d: Data): Rec[] => [
   { key: "ga", name: "Group A", head: true }, ...d.a.map((k) => ({ key: k, name: name(k), head: false })),
   { key: "gb", name: "Group B", head: true }, ...d.b.map((k) => ({ key: k, name: name(k), head: false })),
@@ -64,11 +74,120 @@ const records = (d: Data): Rec[] => [
 
 const COLUMNS: TableColumn<{ key: string }>[] = [{ id: "name", title: "Name", value: (r) => name(r.key) }];
 
-function Box({ children }: { children: React.ReactNode }) {
-  return <view className="flex flex-col w-[170px] h-[260px] bg-surface-2 rounded-lg">{children}</view>;
+//
+// Props.
+//
+
+interface BoxProps {
+  readonly children: ReactNode;
 }
 
-function Lists({ d, k }: { d: Data; k: number }) {
+interface ListsProps {
+  readonly d: Data;
+  readonly k: number;
+}
+
+//
+// Style.
+//
+
+const BoxView = tiwi.view`
+  flex
+  flex-col
+  w-[170px]
+  h-[260px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const Boxes = tiwi.view`
+  flex
+  flex-row
+  gap-3
+`;
+
+const Scroller = tiwi.scroll`
+  grow
+  min-h-0
+  w-full
+`;
+
+const Rows = tiwi.view`
+  flex
+  flex-col
+  w-full
+`;
+
+const RowText = tiwi.text`
+  w-full
+  px-2
+  text-sm
+`;
+
+const MovingRow = tiwi.view`
+  w-full
+  px-2
+  enter-fade
+  exit-fade
+`;
+
+const RowLabel = tiwi.text`
+  text-sm
+`;
+
+const OpButton = tiwi.view`
+  px-1
+  text-xs
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-3
+  p-4
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const Parent = tiwi.view`
+  flex
+  flex-col
+`;
+
+const Ops = tiwi.view`
+  flex
+  flex-row
+  gap-2
+`;
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const Virtual = tiwi(VirtualList<string>)`
+  grow
+  min-h-0
+  w-full
+`;
+
+const Template = tiwi(TemplateList<Rec>)`
+  grow
+  min-h-0
+  w-full
+`;
+
+//
+// Component.
+//
+
+const Box: FC<BoxProps> = props => {
+  const { children } = props;
+  return <BoxView>{children}</BoxView>;
+};
+
+const Lists: FC<ListsProps> = props => {
+  const { d, k } = props;
   const flat = [...d.a, ...d.b];
   const items: ListItem[] = flat.map((x) => ({ id: x, title: name(x), icon: fileText }));
   const sections: SidebarSection[] = [
@@ -76,25 +195,25 @@ function Lists({ d, k }: { d: Data; k: number }) {
     { id: "gb", title: "Group B", items: d.b.map((x) => ({ id: x, label: name(x), icon: fileText })) },
   ];
   return (
-    <view className="flex flex-row gap-3">
+    <Boxes>
       <Box>
         {/* Plain keyed children of a scrolling view, in two groups. */}
-        <scroll key={`plain-${k}`} testID="plain-scroll" className="grow min-h-0 w-full">
-          <view className="flex flex-col w-full">
+        <Scroller key={`plain-${k}`} testID="plain-scroll">
+          <Rows>
             {records(d).map((r) => (
-              <text key={r.key} testID={`plain-${r.key}`} aria-label={r.name} className="w-full px-2 text-sm" style={{ h: H, shrink: 0 }}>{r.name}</text>
+              <RowText key={r.key} testID={`plain-${r.key}`} aria-label={r.name} style={{ h: H, shrink: 0 }}>{r.name}</RowText>
             ))}
-          </view>
-        </scroll>
+          </Rows>
+        </Scroller>
       </Box>
       <Box>
-        <VirtualList key={`virt-${k}`} testID="virt" className="grow min-h-0 w-full" items={flat} rowHeight={H} getKey={(x) => x}
-          renderRow={(x) => <text testID={`virt-${x}`} aria-label={name(x)} className="w-full px-2 text-sm" style={{ h: H }}>{name(x)}</text>} />
+        <Virtual key={`virt-${k}`} testID="virt" items={flat} rowHeight={H} getKey={(x) => x}
+          renderRow={(x) => <RowText testID={`virt-${x}`} aria-label={name(x)} style={{ h: H }}>{name(x)}</RowText>} />
       </Box>
       <Box>
         {/* The template list, with the group headers as rows. */}
-        <TemplateList key={`tmpl-${k}`} testID="tmpl" className="grow min-h-0 w-full" items={records(d)} keyField="key" rowHeight={H}
-          row={(r) => <text testID={`tmpl-${r.key}`} aria-label={r.name} className="w-full px-2 text-sm" style={{ h: H }}>{r.name}</text>} />
+        <Template key={`tmpl-${k}`} testID="tmpl" items={records(d)} keyField="key" rowHeight={H}
+          row={(r) => <RowText testID={`tmpl-${r.key}`} aria-label={r.name} style={{ h: H }}>{r.name}</RowText>} />
       </Box>
       <Box><List key={`list-${k}`} testID="list" label="List" items={items} /></Box>
       <Box><Table key={`table-${k}`} testID="table" label="Table" rows={flat.map((x) => ({ key: x }))} rowKey={(r) => r.key} columns={COLUMNS} /></Box>
@@ -102,44 +221,44 @@ function Lists({ d, k }: { d: Data; k: number }) {
       <Box>
         {/* The control: rows that ask for motion (they move on layout and fade in and out), so
             the check is seen to catch what it looks for. */}
-        <scroll key={`ctrl-${k}`} testID="ctrl-scroll" className="grow min-h-0 w-full">
-          <view className="flex flex-col w-full">
+        <Scroller key={`ctrl-${k}`} testID="ctrl-scroll">
+          <Rows>
             {records(d).map((r) => (
-              <view key={r.key} testID={`ctrl-${r.key}`} aria-label={r.name} layout className="w-full px-2 enter-fade exit-fade" style={{ h: H, shrink: 0 }}>
-                <text className="text-sm">{r.name}</text>
-              </view>
+              <MovingRow key={r.key} testID={`ctrl-${r.key}`} aria-label={r.name} layout style={{ h: H, shrink: 0 }}>
+                <RowLabel>{r.name}</RowLabel>
+              </MovingRow>
             ))}
-          </view>
-        </scroll>
+          </Rows>
+        </Scroller>
       </Box>
-    </view>
+    </Boxes>
   );
-}
+};
 
-function App() {
+const App: FC = () => {
   const [d, setD] = useState(initial);
   // `remount`: the lists' parent is replaced (a new key above them); `rekey`: each list's own key.
   const [parent, setParent] = useState(0);
   const [own, setOwn] = useState(0);
   const [done, setDone] = useState("");
   const op = (name: string, f: () => void) => (
-    <view key={name} testID={`do-${name}`} role="button" aria-label={name} focusable={false} className="px-1 text-xs"
-      onPress={() => { f(); setDone(name); }}><text>{name}</text></view>
+    <OpButton key={name} testID={`do-${name}`} role="button" aria-label={name} focusable={false}
+      onPress={() => { f(); setDone(name); }}><text>{name}</text></OpButton>
   );
   return (
-    <view className="flex flex-col gap-3 p-4 bg-surface-1 w-full h-full">
-      <view key={`parent-${parent}`} className="flex flex-col">
+    <Page>
+      <Parent key={`parent-${parent}`}>
         <Lists d={d} k={own} />
-      </view>
-      <view className="flex flex-row gap-2">
+      </Parent>
+      <Ops>
         {Object.entries(OPS).map(([n, f]) => op(n, () => setD(f)))}
         {op("remount", () => setParent((p) => p + 1))}
         {op("rekey", () => setOwn((p) => p + 1))}
         {op("reset", () => setD(initial()))}
-        <text testID="out-done" role="status" aria-label={`done=${done}`} className="text-xs">{`done=${done}`}</text>
-      </view>
-    </view>
+        <Readout testID="out-done" role="status" aria-label={`done=${done}`}>{`done=${done}`}</Readout>
+      </Ops>
+    </Page>
   );
-}
+};
 
 render(<App />);

@@ -1,34 +1,14 @@
 // Every component file in kit/ is written to the one structure (kit/docs/component-style.md, D94):
 // the rules a machine can judge, stated exactly in component-structure.mjs, hold for every `.tsx`
-// file of kit/ but the ones listed below.
+// file of kit/ but the ones out of scope below.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { analyze, componentFiles, kit } from "./component-structure.mjs";
+import { analyze, componentFiles } from "./component-structure.mjs";
 
 // Not judged, because they exercise class strings, spreads and odd shapes on purpose: Tiwi's own
 // tests (packages/style/test/), the fixture the two style resolvers are compared on
 // (tests/style-conformance/) and the renderer's conformance apps (tests/conformance/).
 const OUT_OF_SCOPE = [/^packages\/style\/test\//, /^tests\/style-conformance\//, /^tests\/conformance\//];
-
-// The files not converted yet (task T161). This list only shrinks: a file comes off it in the
-// change that converts it, and nothing is added to it. A listed file that passes fails the test,
-// so that the list cannot go stale.
-const NOT_CONVERTED = new Set([
-  "packages/canvas/src/Variants.tsx",
-  // Also the pressable() helper and its spread, open for the owner (component-style.md).
-  "packages/components/test/app/caret.tsx",
-  "packages/components/test/app/desktop.tsx",
-  "packages/components/test/app/fade.tsx",
-  "packages/components/test/app/lists.tsx",
-  "packages/components/test/app/main.tsx",
-  "packages/components/test/app/menus.tsx",
-  "packages/components/test/app/tables.tsx",
-  "packages/components/test/perf/main.tsx",
-  "tests/bench/onepass/main.tsx",
-  "tests/bench/threads/main.tsx",
-]);
 
 // Breaks of a rule that were measured to cost too much to follow, each with its reason: the file,
 // the problems it may have (as the check words them, without the line), and exactly how many. A
@@ -52,20 +32,14 @@ function unexcused(f, problems) {
   return excused === m.count ? rest : [...rest, `measured exception: ${excused} of "${m.problem}", ${m.count} expected (update MEASURED)`];
 }
 
-test("every component file follows the structure, or is listed as not converted yet", () => {
+test("every component file follows the structure", () => {
   const bad = [];
   for (const f of componentFiles()) {
-    if (OUT_OF_SCOPE.some((r) => r.test(f)) || NOT_CONVERTED.has(f)) continue;
+    if (OUT_OF_SCOPE.some((r) => r.test(f))) continue;
     const problems = unexcused(f, analyze(f).problems);
     if (problems.length) bad.push(`${f}\n  ${problems.join("\n  ")}`);
   }
   assert.deepEqual(bad, [], `component files that break the structure (kit/docs/component-style.md):\n${bad.join("\n")}`);
-});
-
-test("the list of files not converted yet holds only files that exist and still break a rule", () => {
-  const stale = [...NOT_CONVERTED].flatMap((f) => !existsSync(join(kit, f)) ? [`${f}: moved or removed: update or drop this line`]
-    : !analyze(f).problems.length ? [`${f}: converted: drop this line`] : []);
-  assert.deepEqual(stale, [], `NOT_CONVERTED is out of date:\n${stale.join("\n")}`);
 });
 
 // The rules themselves, on small files.

@@ -1,9 +1,14 @@
 // The desktop pieces under test (test/behaviour.py, desktop_checks): each with a readout of what
 // it did, driven with real pointer and keyboard input and read through the inspect interface.
-import { useState } from "react";
+import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, ellipsis, fileText, folder, house, inbox, panelLeft, share, star, trash } from "@rouge-kit/icons";
 import { Button, IconButton, JoinedButtons, SearchField, Sidebar, Slider, Toolbar, ToolbarGroup, ToolbarSpace, ToolbarTitle, WindowFrame, type SidebarSection } from "../../src/index.ts";
+
+//
+// Constants.
+//
 
 const SECTIONS: SidebarSection[] = [
   { id: "fav", title: "Favorites", items: [
@@ -22,11 +27,91 @@ const SECTIONS: SidebarSection[] = [
 ];
 const LONG: SidebarSection[] = [{ id: "all", title: "All", items: Array.from({ length: 2000 }, (_, i) => ({ id: `n${i}`, label: `Note ${i + 1}`, icon: fileText })) }];
 
-function Out({ id, v }: { id: string; v: unknown }) {
-  return <text testID={id} role="status" aria-label={`${id}=${String(v)}`} className="text-xs">{`${id}=${String(v)}`}</text>;
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly v: unknown;
 }
 
-function App() {
+//
+// Style.
+//
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-4
+  p-6
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const SearchBox = tiwi.view`
+  w-[180px]
+`;
+
+const Panes = tiwi.view`
+  flex
+  flex-row
+  gap-6
+`;
+
+const PlacesPane = tiwi.view`
+  flex
+  flex-col
+  w-[220px]
+  h-[360px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const NotesPane = tiwi.view`
+  flex
+  flex-col
+  w-[220px]
+  h-[300px]
+  bg-surface-2
+  rounded-lg
+`;
+
+const Readouts = tiwi.view`
+  flex
+  flex-col
+`;
+
+const Gap = tiwi.view`
+  h-2
+`;
+
+const LastRow = tiwi.view`
+  flex
+  flex-row
+  items-center
+  gap-3
+`;
+
+const SliderBox = tiwi.view`
+  w-[218px]
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, v } = props;
+  return <Readout testID={id} role="status" aria-label={`${id}=${String(v)}`}>{`${id}=${String(v)}`}</Readout>;
+};
+
+const App: FC = () => {
   const [sel, setSel] = useState("home");
   const [open, setOpen] = useState<string[]>([]);
   const [act, setAct] = useState("");
@@ -43,7 +128,7 @@ function App() {
   const [fs, setFs] = useState(50);
   const [fsEnd, setFsEnd] = useState(0);
   return (
-    <view className="flex flex-col gap-4 p-6 bg-surface-1 w-full h-full">
+    <Page>
     <WindowFrame testID="win" title="Files" width={760} height={60} toolbar={
       <Toolbar label="Files" testID="tb">
         <ToolbarGroup label="Navigation"><IconButton testID="tb-sidebar" icon={panelLeft} label="Sidebar" onPress={() => setToggles((n) => n + 1)} /></ToolbarGroup>
@@ -55,18 +140,18 @@ function App() {
         </JoinedButtons>
         <ToolbarTitle title="Files" subtitle="3 Items" testID="tb-title" />
         <ToolbarSpace />
-        <view className="w-[180px]"><SearchField testID="find" variant="light" value={q} onChange={setQ} onSubmit={setFound} /></view>
+        <SearchBox><SearchField testID="find" variant="light" value={q} onChange={setQ} onSubmit={setFound} /></SearchBox>
       </Toolbar>
     } />
-    <view className="flex flex-row gap-6">
-      <view className="flex flex-col w-[220px] h-[360px] bg-surface-2 rounded-lg">
+    <Panes>
+      <PlacesPane>
         <Sidebar testID="sb" label="Places" sections={SECTIONS} selected={sel} onSelect={setSel} expanded={open} onExpandedChange={setOpen}
           actions={[{ id: "more", label: "More", icon: ellipsis }]} onAction={(r, x) => setAct(`${r}:${x}`)} />
-      </view>
-      <view className="flex flex-col w-[220px] h-[300px] bg-surface-2 rounded-lg">
+      </PlacesPane>
+      <NotesPane>
         <Sidebar testID="long" label="Notes" sections={LONG} selected={long} onSelect={setLong} />
-      </view>
-      <view className="flex flex-col">
+      </NotesPane>
+      <Readouts>
         <Out id="out-sb" v={sel} />
         <Out id="out-open" v={open.join(",")} />
         <Out id="out-act" v={act} />
@@ -81,18 +166,18 @@ function App() {
           <Button testID="jc-2" onPress={() => setJoined((j) => j + "2")}>Larger</Button>
         </JoinedButtons>
         {/* T157: separators beside a member that is on (a toggle, a popup open). */}
-        <view className="h-2" />
+        <Gap />
         <JoinedButtons label="View" size="small" testID="jd">
           <IconButton testID="jd-0" icon={star} label="Favorite" isChecked={dOn} onPress={() => setDOn((v) => !v)} />
           <IconButton testID="jd-1" icon={ellipsis} label="More" popup="menu" isOpen={dOpen} onPress={() => setDOpen((v) => !v)} />
           <IconButton testID="jd-2" icon={share} label="Share" />
         </JoinedButtons>
-      </view>
-    </view>
+      </Readouts>
+    </Panes>
     {/* A row of its own, below everything else, so that it moves nothing above it. */}
-    <view className="flex flex-row items-center gap-3">
-      <view className="w-[218px]"><Slider testID="fs" label="Follows" shouldFollowPointer min={0} max={100} value={fs}
-        onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></view>
+    <LastRow>
+      <SliderBox><Slider testID="fs" label="Follows" shouldFollowPointer min={0} max={100} value={fs}
+        onChange={(v) => { const end = Date.now() + 40; while (Date.now() < end) { /* busy */ } setFs(v); }} onChangeEnd={() => setFsEnd((n) => n + 1)} /></SliderBox>
       <Out id="out-fs" v={fs} />
       <Out id="out-fs-end" v={fsEnd} />
       {/* A title with no subtitle, for the toolbar_title checks (T166); at the end of the last row, so that it moves nothing above it. */}
@@ -102,9 +187,9 @@ function App() {
           <ToolbarTitle title="Notes" testID="tb2-title" />
         </Toolbar>
       } />
-    </view>
-    </view>
+    </LastRow>
+    </Page>
   );
-}
+};
 
 render(<App />);
