@@ -5,17 +5,28 @@ status: in-progress
 owner: app grid agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:04Z
+updated: 2026-12-18T23:05Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 The owner, 2026-12-18: "In the same way that you started explorations for system overlays, let's also start explorations for: - Notifications + notification center (let's consider multiple options, the one on the right like macOS, but also the one on the middle like Gnome). Feel free to look at more OSes for inspirations. - Spotlight-like launcher. - App launcher (app-grid type launcher)." This task is the third item: the launcher that shows the installed apps as a grid of icons (macOS's Launchpad and its replacement, GNOME's app grid in its overview, iPadOS's App Library, Windows 11's Start, ChromeOS's launcher, and others worth reading): full screen or a panel, pages or one scrolling list, folders or categories, search in it or not, how it is opened and left, how it relates to the dock and to the quick launcher (T143; the owner has not decided between a Spotlight kind and a GNOME kind, where the grid and the search are one surface). Candidates with made-up apps in the canvas, for the owner to choose.
 
+## Choice
+
+Which app grid launcher? Four candidates are in the canvas under Prototypes / Desktop: 'Desktop: app grid launcher (compare)' is live (switches for the design, the number of apps, open or closed, and a pointer highlight), and 21 more entries show each case. The research is kit/design/app-grid.md. In all of them the first app is selected when it opens, the arrows, Return and typing work, Escape or a press outside leaves, nothing animates, and a tile does not change under the pointer unless the Pointer switch is on. Not built yet, and yours to say if you want them: folders made by the user and arranging apps by hand (today the system's apps come first, then alphabetical, with one system-made Utilities group); one scrolling grid in place of pages; which key opens it.
+
+1. C, an overview where the search field and the grid are one surface, as GNOME (the agent's pick if the quick launcher takes the GNOME form)
+2. A, full screen over a blurred desktop, as Launchpad (the agent's pick if the quick launcher is Spotlight-like)
+3. B, a panel over the dock, as Windows 11's Start
+4. D, a categorized list in a panel, as KDE's Kickoff
+
 ## Done when
 
 - [x] A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
-- [ ] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
+- [x] Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
 - [ ] The chosen design built as a shell piece in the desktop prototype, opened and left by the keyboard and the pointer; what it needs from the base system listed for the OS coordinator
 
 ## Log
@@ -31,3 +42,6 @@ The owner, 2026-12-18: "In the same way that you started explorations for system
 - 2026-12-18T23:04Z checked: A written comparison of how the main systems do it, in kit/design, with what each gets right and wrong and what the candidates take from them
 - 2026-12-18T23:04Z Workflow run 50404493049 at 60b23e58 passed (arm64: build, unit and pictures, conformance, both behaviour shards, the shard guard; x86_64 and macOS not asked for). The 14 app_grid checks pass there. Its pictures of the 22 entries were read, light and dark, after two fixes found in the earlier run's (C's material, D's sidebar) and one more (B's and D's plates 8 pt clear of the dock). Correction to an earlier line: the pointer checks were added at 7a? read: at the commit after 661474cd. Item 2 is ready for the coordinator's look; the inbox question's text is in the report. Recommendation: C, the overview with the quick launcher's field, if T143 takes the GNOME form; A if Spotlight. Done here; branch kit/t204 for review.
 - 2026-12-18T23:04Z Correction to the two earlier lines that name the pointer checks' commit: they landed in the commit after 661474cd on kit/t204 and are in every run since.
+- 2026-12-18T23:05Z Candidates landed on main as 9bb4ff06 (run 50404493049 read: 7 arm64 jobs green; merged tree type-checked; one made-up app word replaced by the coordinator before landing, 'Painter', since the first collided with a name that is kept out of the repository). The owner's canvas took the 22 entries with no restart (healthy, 184 entries). The coordinator looked at the Mac renderer's pictures of A, B, C and D with the everyday set, light and dark: names legible, the grid and the plates clear of the dock and the menu bar, the first app selected. The question is in the owner's inbox.
+- 2026-12-18T23:05Z checked: Candidates in the canvas under Prototypes / Desktop, over the desktop prototype, with made-up apps (a few, about 40, about 150): at least a full-screen grid, a panel from the dock, and an overview where the grid and the search field are one surface; folders or groups shown; light and dark; one inbox question for the owner
+- 2026-12-18T23:05Z asked: Which app grid launcher? Four candidates are in the canvas under Prototypes / Desktop: 'Desktop: app grid launcher (compare)' is live (switches for the design, the number of apps, open or closed, and a pointer highlight), and 21 more entries show each case. The research is kit/design/app-grid.md. In all of them the first app is selected when it opens, the arrows, Return and typing work, Escape or a press outside leaves, nothing animates, and a tile does not change under the pointer unless the Pointer switch is on. Not built yet, and yours to say if you want them: folders made by the user and arranging apps by hand (today the system's apps come first, then alphabetical, with one system-made Utilities group); one scrolling grid in place of pages; which key opens it. (1: C, an overview where the search field and the grid are one surface, as GNOME (the agent's pick if the quick launcher takes the GNOME form); 2: A, full screen over a blurred desktop, as Launchpad (the agent's pick if the quick launcher is Spotlight-like); 3: B, a panel over the dock, as Windows 11's Start; 4: D, a categorized list in a panel, as KDE's Kickoff)
