@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T11:25Z
+updated: 2026-12-18T11:42Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The owner, 2026-12-18: "Table feedback: 1. Pressed header should hide separators
 - 2026-12-18T11:22Z checked: A table's columns can be made resizable: a column is dragged by its header's trailing separator, with a minimum and an optional maximum width; the widths are given by the app and every change is reported to it (the table stores nothing between runs); the resize cursor; keyboard and accessibility for it proposed; a canvas entry and checks (a drag changes the width by the drag's distance, the minimum holds, the other columns keep their widths, 10,000 rows stay smooth)
 - 2026-12-18T11:22Z checked: In the Files window, the columns other than the icon and the name are drawn in a slightly lighter ink than the name, in rows at rest and in a selected row in a way that still reads, light and dark; the ink is one of our tokens, named in the report
 - 2026-12-18T11:25Z Merged origin/main into kit/t191 (f4fcae97): Props keeps main's moves_window and window_controls and the cursor; the resizable-columns entry is now a framed table like its neighbours. What the canvas's forced press would need to hide the separators: the canvas's state op sets review overrides (kit_core::overrides), which change the pressed header's own style, but the adjacent-active registration in backend-rune view.rs reads each neighbouring group's press from its props' force list (props.forced().press), which the overrides never touch. Either view.rs reads the neighbour's forced press through the overrides as well (h.overrides, the same lookup effective_style makes, a few lines and no change to group_press.rs), or the canvas sets the force prop instead of an override. The first is the smaller and keeps the canvas as it is; a live press already hides them.
+- 2026-12-18T11:42Z Merged branch checked: remote run of typecheck, kit-core tests, behaviour parts tables, table-columns and prototypes (216 PASS, 0 failed; resize frame times over 10,000 rows p50 2.65 ms, p95 5.44 ms, max 5.91 ms) and conformance scroll-bar (scroll-bar.corner.table-long-list passes): all pass. Canvas shots of the framed resizable entry at scale 2, light and dark: header and its separators inside the frame, corners clean. Workflow run 50285281311 on f4fcae97 with x86_64 and macOS: passed; every arm64 job and macOS succeed; on x86_64 everything succeeds but conformance, whose one failure is canvas.switch on the examples' LongLists entry (6.1 frames to switch), which T191 does not touch. Scratch branches kit/t191-wip, kit/t191-c2 and kit/t191-c4 deleted. Ready for the coordinator to land.
