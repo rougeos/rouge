@@ -2816,11 +2816,17 @@ def churn(user, seed):
             if e.errno != errno.ENOSPC:
                 r["failed"] = f"fill: {e}"
             r["full_at"] = n
+        # A folder already full refuses the creation itself (ENOSPC from
+        # creat(), allowed above): then there is no file to remove, and that
+        # is not a failure (the full run 50307769052 failed its round 12 on
+        # this, with nothing wrong in the folder).
         try:
             os.unlink(f"{base}/fill{seed}")
-            os.sync()
+        except FileNotFoundError:
+            r["fill_not_created"] = True
         except OSError as e:
-            r["failed"] = f"unlink: {e}"
+            r["failed"] = r["failed"] or f"unlink: {e}"
+        os.sync()
         return r
     a = as_user(user, f)
     return a.get("res") if a.get("ok") else {"failed": a.get("error")}
