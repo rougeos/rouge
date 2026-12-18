@@ -23,8 +23,8 @@ test("every icon in the manifest is exported, typed by whether it has a filled t
 });
 
 test("overrides replace Lucide's drawing", () => {
-  for (const name of ["plus", "x", "message-circle", "share", "folder"]) assert.equal(manifest.icons[name].outline.from, "override", name);
-  for (const name of ["message-circle", "share", "folder"]) assert.equal(manifest.icons[name].filled.from, "override", name);
+  for (const name of ["plus", "x", "message-circle", "share", "folder", "folder-plus"]) assert.equal(manifest.icons[name].outline.from, "override", name);
+  for (const name of ["message-circle", "share", "folder", "folder-plus"]) assert.equal(manifest.icons[name].filled.from, "override", name);
   const plus = readFileSync(join(here, "..", "..", "..", "design", "icons", "overrides", "plus.svg"), "utf8");
   assert.equal(exported.get("plus").o, svgToPath(plus, "plus.svg"));
 });
@@ -139,10 +139,18 @@ test("share's box is on the folder's lines, and its twin matches its outline", (
 });
 
 // The folder (T179), after the reference app's taller folder: Lucide's folder with its body one
-// unit taller. Its ink runs from 2 to 22 (centre lines 3 to 21), as wide as Lucide's (1 to 23),
+// unit taller. Its ink runs from 2 to 22 (center lines 3 to 21), as wide as Lucide's (1 to 23),
 // and its filled twin covers the outline's footprint.
-test("the folder is one unit taller than Lucide's, and its twin matches it", () => {
-  const o = inkBox(exported.get("folder").o, 2), f = inkBox(exported.get("folder").f);
-  [1, 2, 23, 22].forEach((v, k) => assert.ok(Math.abs(o[k] - v) <= 0.01, `folder outline ink ${o}`));
-  o.forEach((v, k) => assert.ok(Math.abs(v - f[k]) <= 0.05, `folder filled ${f} against outline ${o}`));
+// The new folder (folder-plus) takes the same taller body, so that it stands on the folder's and
+// the share's bottom line in a toolbar; its plus is centered in the taller body (13.5).
+test("the folder and the new folder are one unit taller than Lucide's, and their twins match them", () => {
+  for (const name of ["folder", "folder-plus"]) {
+    const o = inkBox(exported.get(name).o, 2), f = inkBox(exported.get(name).f);
+    [1, 2, 23, 22].forEach((v, k) => assert.ok(Math.abs(o[k] - v) <= 0.01, `${name} outline ink ${o}`));
+    o.forEach((v, k) => assert.ok(Math.abs(v - f[k]) <= 0.05, `${name} filled ${f} against outline ${o}`));
+  }
+  const plus = exported.get("folder-plus").o, body = exported.get("folder").o;
+  assert.ok(plus.endsWith(body), "folder-plus is drawn on the folder's body");
+  const cross = inkBox(plus.slice(0, plus.length - body.length).trim(), 2);
+  assert.ok(Math.abs((cross[1] + cross[3]) / 2 - 13.5) <= 0.01 && Math.abs((cross[0] + cross[2]) / 2 - 12) <= 0.01, `folder-plus plus ink ${cross}`);
 });

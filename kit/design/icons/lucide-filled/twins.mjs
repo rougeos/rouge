@@ -319,6 +319,10 @@ export const own = {
     note: 'After the reference app\'s taller folder (T179): Lucide\'s folder with its body one unit taller, the bottom line at 21 instead of 20, the tab unchanged; filled whole, as the twin of Lucide\'s folder.',
     steps: [fill('M20 21a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z')],
   },
+  'folder-plus': {
+    note: 'The new folder, on the taller folder (T179): the reference app\'s taller folder is itself a folder with a plus. The body is the folder\'s, its bottom line at 21; the plus is Lucide\'s, moved down half a unit to stay centered in the taller body (13.5, between the body\'s top at 6 and its bottom at 21); filled whole with the plus cut out, as the twin of Lucide\'s folder-plus.',
+    steps: [fill('M20 21a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Z'), cut('M12 10.5v6M9 13.5h6')],
+  },
   share: {
     note: 'Our share (T132, redrawn in T139 and T179): a box open at the top with an arrow rising out of it. The box is held to the folder\'s lines (its bottom on the taller folder\'s bottom, 21; its top at 8, 2 below the folder body\'s top) and is 14 wide (5 to 19), so that it is close to square, 14 by 13 on its centre lines; the arrow may pass the folder\'s top (its tip at 2). The box is filled and the shaft stands in a slot 6 units wide, as in the twin of Lucide\'s share, so the gap each side of the shaft is 2 units; the slot\'s round bottom keeps the same 2 units below the shaft\'s end (13), and leaves 6 units of fill under it.',
     steps: [fill(rect(5, 8, 14, 13, 2)), hole('M9 6V13A3 3 0 0 0 15 13V6Z'), stroke('M12 2v11'), stroke('M9 5l3-3l3 3')],
