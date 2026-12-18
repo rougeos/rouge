@@ -1652,6 +1652,11 @@ def main_window():
         # sounds" example).
         cb_ = bounds(a, "switch-c")
         check("switch.label-shown-in-content-sized-row", bool(cb_) and cb_[2] >= 38 + 40, cb_)
+        # An empty text input with a placeholder, its width from its content (a column in a row),
+        # is as wide as its placeholder (T189): 107 pt for "Untitled report"; it was 22 pt, its
+        # padding and one letter.
+        fc = bounds(a, "field-c")
+        check("field.empty-as-wide-as-placeholder", bool(fc) and fc[2] >= 100, fc)
         check("a11y.radio-checked", "checked" in node(a, "radios-a").get("states", []) and "checked" not in node(a, "radios-b").get("states", []),
               [node(a, "radios-a").get("states"), node(a, "radios-b").get("states")])
 
