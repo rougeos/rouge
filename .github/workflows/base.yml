@@ -64,9 +64,14 @@ defaults:
     shell: bash
 
 # A new push cancels the run in progress on a branch, but never on main:
-# every change to main gets a complete run.
+# every change to main gets a complete run. Runs on main do not wait for
+# one another either (the group is the commit there): on 2026-12-18 a merge
+# waited 52 minutes for the run of the merge before it to finish, and the
+# next one 35. Two runs at once share nothing but GitHub's cache, whose
+# entries are named by tree or by run, and the moving tag `lab`, which
+# lab.yml moves only for the newest commit.
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
