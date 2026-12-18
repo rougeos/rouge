@@ -5,7 +5,7 @@ status: in-progress
 owner: reorganization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:11Z
+updated: 2026-12-18T21:39Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 - 2026-12-18T20:58Z The retry fix is proven on main's run 50379403715 (on c08ee0e1): passed, both architectures.
 - 2026-12-18T21:04Z Run 50384411324 on c8e8e4aa passed, all 15 jobs (arm64 and x86_64). That is the image-absent path: no prepared image for the new tag d11954fb8a1bb4fe, so every job installed. The fonts were fetched during the container's set-up ('fonts: 0 s', '1 s'), and the box image jobs published d11954fb8a1bb4fe-<arch>[-rust] with the fonts in /opt/kit-fonts. The coordinator approved the workflow change with a retention of 1 day. Pushed dd8db074: the pack step fetches the missing crates and cuts the git database to the locked commit, the kit-cargo-<arch> upload (1 day, compression 0, only if the file exists), its download in unit-pictures only (continue-on-error, 5 min), fetch.sh in the x86_64 list, and docs/ci.md.
 - 2026-12-18T21:11Z Run 50388138758 (dd8db074): both build jobs failed in the cargo-offline stage. cargo tree printed a blank line, which my awk took for a crate named '-', and the stage's exit failed the build. Fixed: only 'name vX' lines are counted, and the pack runs as a process of its own, whose failure leaves no file and exits 0 (checked locally with no rustc on the path: message, exit 0). Pushed.
+- 2026-12-18T21:32Z Run 50389262975 (25c2cc9f) passed, all jobs. Every Linux job started from the new prepared image d11954fb8a1bb4fe, and every test job printed 'fonts from the set-up (/opt/kit-fonts)', with no font download. The pack stage failed safely ('kit-macros-0.0.1 is not in the build's cargo home': a path crate marked (proc-macro) got through the filter), so it made no file and no kit-cargo artifact. The unit jobs' download said 'Artifact not found', continued, and cargo fetched as before. That is the proof of the cargo fallback path. Fixed: lines with a source in parentheses are dropped (fef159c8, pushed). Waiting for its run, the offline proof.
+- 2026-12-18T21:39Z Owner's decision, D97 (asked 'Can we vendor the fonts in repo to avoid downloading?', answered 'Yes'): the three font files and their license texts are committed under kit/fonts/files, and nothing downloads them. It replaces the fonts-in-the-image part of this task; the cargo part goes on. The agent has the change of plan; the record and the spec line are on main.
