@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T19:02Z
+updated: 2026-12-18T19:42Z
 ---
 
 ## Goal
@@ -14,10 +14,12 @@ Main's run 50361012610 (on stage 13 of T161) failed with nothing failing: the fi
 
 ## Done when
 
-- [ ] The guard is raised; a run on main passes with it
+- [x] The guard is raised; a run on main passes with it
 - [ ] The time of that run is in the performance review's list, with what it is spent on
 
 ## Log
 
 - 2026-12-18T19:02Z started
 - 2026-12-18T19:02Z The guard raised from 300 s to 900 s on main as bfef74d2, committed by the coordinator directly (one line, test tooling; main's own run is its proof). The other guards read from the same failed log: the prototypes' run took 183 s of its 300.
+- 2026-12-18T19:42Z checked: The guard is raised; a run on main passes with it
+- 2026-12-18T19:42Z Main's run 50367476540 (on 6c78c4d1, with the guard at 900 s) passed, both architectures. Left for the weekly performance review: where the 295 s of that run go.
