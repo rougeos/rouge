@@ -20,3 +20,4 @@ Main's run 50373841161 failed in five jobs on both architectures with no check r
 ## Log
 
 - 2026-12-18T20:13Z started
+- 2026-12-18T20:13Z The retry fix is on main as c08ee0e1, committed by the coordinator directly (one line; main's own run is its proof). The failed jobs of run 50373841161 were started again. Read from one failed job's log (unit and pictures, arm64): 'curl: (7) Failed to connect to github.com port 443 after 26 ms', setup failed (exit 7) after 4 s, 0 checks run.
