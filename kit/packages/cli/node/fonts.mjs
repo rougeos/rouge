@@ -49,7 +49,7 @@ export function describeFonts() {
 export function fontsProblem(what = "this run") {
   const missing = missingFonts();
   if (!missing.length) return null;
-  return `${what}: the framework's font files are missing from kit/fonts/files (${missing.join(", ")}): they are committed there, so the checkout is broken or incomplete; restore them with `git checkout -- kit/fonts/files`. Without them text is drawn with the renderer's default font, so pictures and measurements would not match another machine's.`;
+  return `${what}: the framework's font files are missing from kit/fonts/files (${missing.join(", ")}): they are committed there, so the checkout is broken or incomplete; restore them with "git checkout -- kit/fonts/files". Without them text is drawn with the renderer's default font, so pictures and measurements would not match another machine's.`;
 }
 
 /** For what draws to be measured: stop, naming the missing files, if a font file is missing. */
@@ -63,7 +63,7 @@ export function requireFonts(what = "this run") {
 /** For an app: one line when a role falls back to the renderer's default font. */
 export function warnMissingFonts() {
   const missing = missingFonts();
-  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (they are committed: the checkout is incomplete; `git checkout -- kit/fonts/files` restores them)`);
+  if (missing.length) console.error(`kit: ${missing.join(", ")} not found in kit/fonts/files; text uses the renderer's default font (they are committed: the checkout is incomplete; "git checkout -- kit/fonts/files" restores them)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
