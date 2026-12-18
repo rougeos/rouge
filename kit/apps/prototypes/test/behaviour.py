@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find, centre, pointer  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures  # noqa: E402
 import rings  # noqa: E402
 
@@ -454,6 +454,99 @@ def messages():
         a.stop()
 
 
+def files_layout_checks(a):
+    """The window's top (T126): the toolbar's controls as far from the bar's top and bottom as the
+    last one is from the window's end edge (the toolbar inset, 8), the lights centred on them; the
+    table filling the content card from its top, its header edge to edge, and a press on a corner
+    header filling the cell up to the card's rounded corner and no further."""
+    b = lambda id: bounds(a, id)
+    win, back, search = b("files"), b("files-back"), b("files-search")
+    close, table, header = b("files-close"), b("files-table"), b("files-table-header")
+    hn, hk = b("files-table-h-name"), b("files-table-h-kind")
+    if not all([win, back, search, close, table, header, hn, hk]):
+        check("files.layout.found", False, [win, back, search, close, table, header, hn, hk])
+        return
+    # The content card has no role, so it is not in the tree: its edges are found on the window's
+    # own rendering, scanning from inside the table outwards (up from its middle, and towards the
+    # window's end edge) for the first pixel of the window's background (the bar's, right of the
+    # search field).
+    from PIL import Image
+    import tempfile
+    full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    im = Image.open(full).convert("RGB")
+    at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
+    d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
+    bg = at(win[0] + win[2] - 4, back[1] + back[3] / 2)
+    mx = table[0] + table[2] / 2
+    # A pixel is the card's unless it is the background (the card's hairline, drawn on its first
+    # device pixel at scale 1, is the card's).
+    card_px = lambda c: d(c, bg) > 6
+    y = table[1] + 6
+    while y > win[1] and card_px(at(mx, y - 1)):
+        y -= 1
+    x = table[0] + table[2] - 10
+    while x < win[0] + win[2] - 1 and card_px(at(x + 1, table[1] + 100)):
+        x += 1
+    card = [table[0], y, x + 1 - table[0], table[3]]
+    top = back[1] - win[1]
+    below = card[1] - (back[1] + back[3])
+    side = win[0] + win[2] - (search[0] + search[2])
+    same_row = all(abs(b(i)[1] - back[1]) < 0.01 and abs(b(i)[3] - back[3]) < 0.01 for i in ("files-forward", "files-view", "files-new-folder", "files-search"))
+    check("files.layout.toolbar-spaces-equal", abs(top - 8) < 0.01 and abs(below - 8) < 0.01 and abs(side - 8) < 0.01 and same_row
+          and abs(win[0] + win[2] - (card[0] + card[2]) - 8) < 0.01,
+          {"above": top, "below": below, "end side": side, "card end inset": win[0] + win[2] - (card[0] + card[2]), "same row": same_row})
+    cx, cy = close[0] + close[2] / 2 - win[0], close[1] + close[3] / 2 - win[1]
+    mid = back[1] + back[3] / 2 - win[1]
+    check("files.layout.lights-centred", abs(cy - mid) < 0.01 and abs(cx - cy) < 0.01, {"close centre": [cx, cy], "controls' centre": mid})
+    check("files.layout.table-at-top", abs(table[1] - card[1]) < 0.01 and abs(header[1] - card[1]) < 0.01,
+          {"card": card, "table": table, "header": header})
+    check("files.layout.header-edge-to-edge", abs(hn[0] - table[0]) < 0.01 and abs(hk[0] + hk[2] - (card[0] + card[2])) < 0.01
+          and abs(header[0] - card[0]) < 0.01 and abs(header[2] - card[2]) < 0.01, {"card": card, "name": hn, "kind": hk})
+
+    # A press held on each top corner header: a picture of the corner from the window's own
+    # rendering, the pointer then dragged off so that nothing sorts.
+    o = window_rect(a.p.pid)
+    d = tempfile.mkdtemp(prefix="kit-t126-")
+    for name, cell, corner in (("name", hn, "start"), ("kind", hk, "end")):
+        r = [int(cell[0]) - 4, int(cell[1]) - 4, int(cell[2]) + 8, int(cell[3]) + 8]
+        rest_p = os.path.join(d, f"{name}-rest.png")
+        a.inspect.call("snapshot", path=rest_p, rect=r)
+        x, y = o["x"] + cell[0] + cell[2] / 2, o["y"] + cell[1] + cell[3] / 2
+        pointer("move", int(x), int(y))
+        pointer("down")
+        time.sleep(0.25)
+        a.inspect.idle(5)
+        down_p = os.path.join(d, f"{name}-down.png")
+        a.inspect.call("snapshot", path=down_p, rect=r)
+        pointer("move", int(x), int(y) + 200)
+        time.sleep(0.1)
+        pointer("up")
+        time.sleep(0.3)
+        rest, down = Image.open(rest_p).convert("RGB"), Image.open(down_p).convert("RGB")
+        sx, sy = rest.width / r[2], rest.height / r[3]
+        px = lambda im, X, Y: im.getpixel((min(im.width - 1, int((X - r[0]) * sx)), min(im.height - 1, int((Y - r[1]) * sy))))
+        diff = lambda c, e: max(abs(c[i] - e[i]) for i in range(3))
+        # Inside the cell, by its edges: pressed (differs from rest) all round; just outside it, not.
+        # On the card's sides the first pixel is the card's hairline, drawn over what the card
+        # holds: the press is looked for on the pixel next to it.
+        x0, x1, y0, y1 = cell[0], cell[0] + cell[2], cell[1], cell[1] + cell[3]
+        inner = [((x0 + x1) / 2, y0 + 1.5), ((x0 + x1) / 2, y1 - 0.5), (x0 + (1.5 if corner == "start" else 0.5), (y0 + y1) / 2), (x1 - (1.5 if corner == "end" else 0.5), (y0 + y1) / 2)]
+        outer = [((x0 + x1) / 2, y1 + 1.5)] + ([(x1 + 1.5, (y0 + y1) / 2)] if corner == "start" else [(x0 - 1.5, (y0 + y1) / 2)])
+        pressed_in = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in inner]
+        pressed_out = [diff(px(down, X, Y), px(rest, X, Y)) for X, Y in outer]
+        check(f"files.layout.header-press-fills-cell.{name}", all(v >= 4 for v in pressed_in) and all(v <= 1 for v in pressed_out),
+              {"inside, by each edge": pressed_in, "outside": pressed_out})
+        # The corner: the outermost pixel of the card's rounded corner shows the window's background
+        # (as at rest), while the pixel 10 pt along the top edge, under the hairline, is pressed.
+        cxp = x0 + 0.5 if corner == "start" else x1 - 0.5
+        along = x0 + 10 if corner == "start" else x1 - 10
+        bg = px(rest, cxp, y0 - 2)
+        check(f"files.layout.header-press-clipped-to-corner.{name}", diff(px(down, cxp, y0 + 0.5), bg) <= 3 and diff(px(down, along, y0 + 1.5), px(rest, along, y0 + 1.5)) >= 4,
+              {"corner pixel pressed": px(down, cxp, y0 + 0.5), "window background": bg, "10 pt along, pressed": px(down, along, y0 + 1.5), "at rest": px(rest, along, y0 + 1.5)})
+    check("files.layout.header-press-sorts-nothing", "ascending" in (node(a, "files-table-h-name").get("states") or []), node(a, "files-table-h-name").get("states"))
+
+
 def files():
     a = App(bundle=os.path.join(HERE, "app", "dist", "files.mjs"), size="1000x600", env={"KIT_WATCH_DRAWN": "files"})
     try:
@@ -461,6 +554,7 @@ def files():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
+        files_layout_checks(a)
         files_checks(a)
         rings.no_ring_on_press(a, check, [x for x in ["files-sidebar-documents", first_row(a, "files-table"), "files-table-h-name", "files-back", "files-path-1"] if x and node(a, x)])
     finally:
@@ -633,7 +727,8 @@ def materials_checks(a):
         # On the title bar's empty stretch, in screen pixels (scale 1): Files' middle; Messages'
         # end part, which Files (in front, where it starts) does not cover.
         b, o = place(id), window_rect(a.p.pid)
-        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 12)
+        # 4 pt down: above the toolbar's controls, inside the 8 pt toolbar inset (T126).
+        return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 4)
 
     def raw(*cmd):
         with open(os.path.join(SESSION, "vinput"), "w") as f:

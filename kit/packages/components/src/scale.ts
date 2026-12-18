@@ -98,11 +98,16 @@ export const ScaleContext = createContext<Scale>(SCALE);
  *  that they're the same size as the sidebar rows"). */
 export const TOOLBAR_SIZE: ControlSize = "large";
 
-/** A control's size: the one given, or the default for where it is (TOOLBAR_SIZE in a toolbar,
- *  DEFAULT_SIZE elsewhere). */
+/** The size of the controls in the toolbar of the window this is in: set by WindowFrame
+ *  (`toolbarSize`, TOOLBAR_SIZE by default), which sizes its bar from it. */
+export const ToolbarSizeContext = createContext<ControlSize>(TOOLBAR_SIZE);
+
+/** A control's size: the one given, or the default for where it is (the window's toolbar size
+ *  in a toolbar, DEFAULT_SIZE elsewhere). */
 export function useControlSize(size?: ControlSize): ControlSize {
   const inToolbar = useContext(InToolbar);
-  return size ?? (inToolbar ? TOOLBAR_SIZE : DEFAULT_SIZE);
+  const toolbarSize = useContext(ToolbarSizeContext);
+  return size ?? (inToolbar ? toolbarSize : DEFAULT_SIZE);
 }
 
 /** The metrics of a control of `size` under the scale in effect. */

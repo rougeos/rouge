@@ -54,6 +54,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **States:** rest, hover, pressed, open (looks pressed), keyboard focus (ring), disabled (faded, no hover). No loading state in the reference (see open points).
 - **Behaviour and accessibility:** as the button base.
 - **Groups:** a button group is a row with 8 px gaps; a toolbar group is a non-shrinking row with 4 px gaps.
+- **Joined buttons (ours, not in the reference; T126):** several buttons or icon buttons in one shape (the standard button's fill-2, the control's height and corner), each member its own button and Tab stop, abutting a 1 pt line-2 separator half the control's height, centred, between members only. A member's press fills its own part only (fill-3 in light, fill-2 in dark over the shape: the standalone pressed fill-4), the first and last taking the shape's outer corners; the keyboard ring is inside the member; a disabled member fades its ink only; a member may be a toggle. The separator stays beside a pressed member (the core gives no style for a sibling's press). `JoinedButtons` in `packages/components/src/Button.tsx`.
 
 ## 3. Icon button
 
@@ -289,7 +290,7 @@ These are built in the reference's feature code from the same parts, generically
 - **Popover:** a floating panel anchored to a trigger, with the `shadow-floating` lift, radius 14, opaque `surface-1`; in one place it morphs its size and corner shape between a collapsed pill and an expanded panel over 300 ms.
 - **Combobox list:** a search field above a bordered, virtualised list (8 rows of 28 px visible), with highlighted (`fill-2`) and selected (`fill-3`) rows, inline loading, error with retry, and empty messages.
 - **Option list (single choice):** full-width option rows with a transparent border, accent-tinted on hover (`accent` at 20%; dark 40%) and press (30%; dark 60%).
-- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar.
+- **Toolbar and tab bar:** frosted rows that content scrolls under, 5 px padding, 4 px gaps; the tab strip scrolls horizontally with edge fades and no scroll bar. Ours, a window's toolbar (T126): 8 pt above and below its controls and between the last one and the window's end edge (the bar is the controls' height + 16: 44 pt with large controls); tables fill their content area with no outer margin, the header edge to edge (`Table.tsx`).
 - **Scroll edge treatments:** an edge fade (content masked to transparent at the edges, the fade growing as you scroll away from an edge) for translucent backgrounds, and a glaze (an overlay gradient to the surface colour, pinned to the scroll port, that leaves pinned controls unfaded) for opaque ones.
 
 ## Proposed build order

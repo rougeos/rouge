@@ -16,6 +16,14 @@
 // ladder); the selection's look as the sidebar's (`fill` by default, `accent` the macOS look),
 // both put to the owner in compare entries, as are alternating rows and the row height.
 //
+// Its edges (owner, 2026-12-18, T126: "the table should go all the way to the top and not have
+// margin"): a table fills its area with no outer margin. Its header runs edge to edge, the 10 pt
+// that line the titles up with the cells' text being the first and last header cells' own
+// padding, so a press on a corner header fills the corner; the rows keep the selection's 10 pt
+// inset (measured, above). In a rounded area (the unified window's card) the area's clip rounds
+// the header's corners; `framed` gives a table set in a page its own edge: a hairline, the
+// surface, and the 10 pt corner clipping what it holds.
+//
 // Built on the template list: the row is written once and the core builds it for every record,
 // so 10,000 rows scroll with no JavaScript work. A record changes only when its row's selection
 // does; the columns are fixed for the table's life (the row is captured at the first render).
@@ -81,6 +89,10 @@ export interface TableProps<T> {
   label: string;
   /** Shown when there are no rows. */
   emptyText?: string;
+  /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
+   *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
+   *  table fills its area edge to edge (a window's content card), the area's edge its own. */
+  framed?: boolean;
   /** When its rows fit, a drag still stretches the table and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a table with nothing to scroll does not move. */
   bounce?: boolean;
@@ -133,9 +145,20 @@ interface Rec {
 // The focus ring (keyboard only) runs inside the table's edge.
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
-const Rows = tiwi.view`flex flex-col min-h-0 grow rounded-lg corner-continuous ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" } }}`;
-const Header = tiwi.view`flex flex-row shrink-0 w-full px-2.5 border-b border-line-1`;
-const HeaderCell = tiwi.view`flex flex-row items-center h-full min-w-0 ps-2 text-secondary active:bg-fill-2 inactive:text-tertiary`;
+const Rows = tiwi.view`
+  flex flex-col min-h-0 grow rounded-lg corner-continuous
+  ${{ ring: { row: "group", list: "focus-visible:ring-2 ring-focus-ring ring-inset" }, framed: "bg-surface-1 border-hairline border-line-1 overflow-hidden" }}
+`;
+// Edge to edge: no padding of its own. The titles keep in line with the cells' text (the rows'
+// 10 pt inset and the cell's 8): the first cell starts its title 18 in, the last ends 10 further
+// in, so a press on either fills its corner of the table.
+const Header = tiwi.view`flex flex-row shrink-0 w-full border-b border-line-1`;
+const HeaderCell = tiwi.view`
+  flex flex-row items-center h-full min-w-0 text-secondary active:bg-fill-2 inactive:text-tertiary
+  ${{ start: { first: "ps-[18px]", other: "ps-2" }, end: "pe-2.5" }}
+`;
+// The table's edge inset beside the first and last header cells (the rows' Outer padding).
+const EDGE = 10;
 const HeaderTitle = tiwi.text`grow min-w-0 truncate`;
 const HeaderTitleEnd = tiwi.text`grow min-w-0 truncate text-end`;
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
@@ -183,14 +206,14 @@ const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const CellText = tiwi.text`grow min-w-0 truncate`;
 const CellNumber = tiwi.text`grow min-w-0 truncate text-end tabular-nums`;
 
-function widthStyle(c: TableColumn<unknown>) {
-  return c.width != null ? { w: c.width, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
+function widthStyle(c: TableColumn<unknown>, extra = 0) {
+  return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
 
 export function Table<T>({
   rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, onSelectionChange, sort, onSort,
   size = DEFAULT_SIZE, rowHeight: rowHeightProp, alternating = false, look = "fill", label, emptyText = defaultStrings.noItems,
-  bounce = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
+  bounce = false, framed = false, className, testID = "table", forceState, onOpen, onKeyDown, autoFocus, reveal, contentKey, focusRing = "row",
 }: TableProps<T>) {
   const forced = useForced(forceState);
   // In the unified window's card, the list may reach the card's rounded corners, which are not
@@ -276,6 +299,7 @@ export function Table<T>({
     <Rows
       ref={s.wrapRef}
       $ring={focusRing}
+      $framed={framed}
       className={className}
       role="grid"
       aria-label={label}
@@ -293,6 +317,7 @@ export function Table<T>({
           const sorted = sort?.column === c.id ? sort.direction : undefined;
           const ind = indicator(c);
           const Title = c.numeric ? HeaderTitleEnd : HeaderTitle;
+          const first = i === 0, last = i === cols.length - 1;
           return (
             <HeaderCell
               key={c.id}
@@ -302,7 +327,9 @@ export function Table<T>({
               testID={`${testID}-h-${c.id}`}
               focusable={false}
               onPress={c.sortable && onSort ? () => pressHeader(c) : undefined}
-              style={widthStyle(c)}
+              $start={first ? "first" : "other"}
+              $end={last}
+              style={widthStyle(c, (first ? EDGE : 0) + (last ? EDGE : 0))}
             >
               {c.numeric ? <Indicator role="none" className="me-1">{ind ? <icon glyph={ind} stroke={2} style={INDICATOR} /> : null}</Indicator> : null}
               <Title style={HEADER_TEXT}>{c.title}</Title>
@@ -310,7 +337,7 @@ export function Table<T>({
               {/* A number's title ends where the numbers do, 8 pt before the column's end; a text
                   column's indicator ink about 6 pt before it (measured). */}
               <view role="none" className={c.numeric ? "w-[7px] shrink-0" : "w-[3px] shrink-0"} />
-              {i < cols.length - 1 ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
+              {!last ? <Separator role="none" /> : <view role="none" className="w-px shrink-0" />}
             </HeaderCell>
           );
         })}
