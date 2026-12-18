@@ -1,0 +1,115 @@
+# Environment variables
+
+Every environment variable the framework's code, tools and checks read, by what it is for. The
+names carry the framework's working name (`KIT_`); they change once, with the name (Q79). Where a
+variable has a default, it is given; a variable a script sets for a child process is listed under
+the part that reads it.
+
+Read this page before adding a variable: prefer a flag or a request where one exists, put a new
+variable in the right group here in the same change, and never name the renderer in it (the
+`RUNE_*` group at the end is the renderer's own, set by some of our scripts; a framework name for
+them is proposed under T123, not decided).
+
+## An app at run time
+
+Read by the launcher (`packages/react/node`), the native module (`crates/node-host`), the core or
+the backend, whatever the app.
+
+| Variable | Read by | What it does |
+| --- | --- | --- |
+| `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
+| `KIT_THREAD` | `packages/react/node/launch.mjs` | Where a production bundle's JavaScript runs: `worker` (the default, D76) or `interface` (`docs/threads.md`). `kit-react start --interface`, `--worker` and `--single` choose the same way. Dev mode always uses a worker. |
+| `KIT_TITLE` | `launch.mjs` | The window's title. Default `kit`. |
+| `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). Unset: no socket. |
+| `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` | `crates/core/src/backend.rs` (`Fonts::from_env`) | The interface and code fonts, each a list of font files separated by `:`. The launcher fills them from `fonts/files/` (`fonts/fetch.sh`) when unset. |
+| `KIT_PLATFORM_TEXT`, `KIT_PLATFORM_MENUS` | `crates/core/src/backend.rs` (`PlatformBehavior::from_env`) | `own` (the default: as on our OS) or `platform` (the host platform's glyph rasterization; its native menus). |
+| `KIT_SCROLL_PHYSICS` | `crates/core/src/backend.rs` | `mac-list` (the default, D62 as refined) or `renderer` (the renderer's own feel, for comparison). |
+| `KIT_BUSY_MS` | `crates/backend-rune/src/busy.rs` | How long the app may not answer before the window is drawn busy. Default 1000 ms (`docs/threads.md`). |
+| `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
+| `KIT_VLIST_MAX` | `packages/react/src/VirtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
+| `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
+| `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
+| `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
+
+## Diagnostics and measurements
+
+None of these changes what an app does; each makes it log or record something, or keeps an old
+behavior for comparison.
+
+| Variable | Read by | What it does |
+| --- | --- | --- |
+| `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
+| `KIT_DEBUG_DB` | `packages/live-query` | Logs each check of a watched database for writes by other processes. |
+| `KIT_TRACE` | `reconciler.ts` | Each batch carries a `trace` of what led to it, for the list measurements (`docs/lists.md`). |
+| `KIT_HERE_TRACE` | `crates/node-host/src/here.rs`, `launch.mjs` | Logs the interface-thread model's turns of Node's event loop. |
+| `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
+| `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
+| `KIT_VLIST_AHEAD` | `VirtualList.tsx` | `fixed`: the proof's fixed 20 rows rendered ahead, for comparison. |
+| `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
+| `KIT_WATCH_DRAWN` | `crates/backend-rune/src/rows.rs`, set by the behaviour checks | Test ids (a trailing `*` matches a prefix) whose paint each drawn frame records while recording, for the checks on drawn frames. |
+| `KIT_SCROLL_RECORD`, `KIT_SCROLL_RECORD_KEYS` | `crates/backend-rune/src/scroll_record.rs` | Record every scroll event and drawn offset to a file, for the listed test ids (`docs/scrolling.md`). |
+| `KIT_SURFACE_COPY` | `crates/backend-rune/src/surface.rs` | `1`: copy each surface frame (a web page's) into a buffer of our own, for measurement. |
+| `KIT_WEB_DEBUG` | `crates/web-cef` | Logs the first 40 engine diagnostics of a run. |
+
+## The canvas
+
+Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the canvas app
+(`apps/canvas`); a person sets only `KIT_CANVAS_SESSION`, now and then.
+
+| Variable | What it does |
+| --- | --- |
+| `KIT_CANVAS_MODE` | `snapshot` or `agent`; unset, the interactive canvas. |
+| `KIT_CANVAS_FOLDERS` | The folders whose `*.canvas.tsx` files are shown (JSON). |
+| `KIT_CANVAS_ONLY` | In a snapshot run, the entries to render (patterns against "group/title" or id). |
+| `KIT_CANVAS_STATE` | The file that keeps the canvas's settings between starts. |
+| `KIT_CANVAS_DARK` | `1`: the system is dark (the first value only, before any setting is kept). |
+| `KIT_CANVAS_CONTROL` | `off`: no agent control server (the canvas's own checks). |
+| `KIT_CANVAS_RUN` | The folder of session records and sockets. Default `$XDG_RUNTIME_DIR/kit-canvas`, else a folder in `/tmp`. |
+| `KIT_CANVAS_SESSION` | Which running canvas a client talks to: a record's name or a socket path. |
+| `KIT_CANVAS_SESSION_NAME`, `KIT_CANVAS_SESSION_DIR`, `KIT_CANVAS_SWAY_PID` | Set for a headless session by `packages/canvas/node/control/session.mjs`. |
+| `KIT_CANVAS_OUT`, `KIT_CANVAS_BASELINES` | Where the control server writes pictures and keeps baselines. Default under `tests/results/canvas-control`. |
+| `KIT_CANVAS_SWITCH_LOG`, `KIT_CANVAS_SWITCH_LOG_CAP` | Record each entry switch's timings to a file (capped, default 1 MB); development mode only. |
+
+## Checks, benchmarks and their tools
+
+| Variable | Read by | What it does |
+| --- | --- | --- |
+| `KIT_NODE` | `tests/lib/kitapp.py`, `apps/canvas/test/*.py` | The `node` to run apps with. Default: `node` on `PATH`. |
+| `KIT_VINPUT` | `tests/lib/session.sh` | The virtual pointer. Default `target/release/vinput`. |
+| `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/`. |
+| `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
+| `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
+| `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |
+| `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
+| `KIT_MAC_LIST_FLICK` | `tests/lib/mac_list.py` | The first flick speed tried. Default 3. |
+| `KIT_SCROLL_TRACE` | `tests/conformance/run.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
+| `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/run.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
+| `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |
+| `KIT_RESULTS` | `tests/style-conformance/run.sh` | Its output folder. |
+| `KIT_SCROLLREF`, `KIT_SCROLLREF_ROWS` | `tests/bench/scrollref` | The scrolling reference app's layout and rows. |
+| `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
+| `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
+| `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
+| `KIT_BOX_IMAGE` | `tests/ci/box.sh` | The container image. Default Fedora 44. |
+| `KIT_IN_BOX` | `tests/ci/box.sh` | `1`: already inside the container (the remote machine), run here. |
+| `KIT_REMOTE_HOST`, `KIT_REMOTE_ROOT`, `KIT_REMOTE_SESSION` | `tests/tools/remote` | The remote machine, its checkout and its session. Kept in the gitignored `build/remote.env` of the main checkout, never in tracked files (`docs/remote.md`). |
+
+## Building
+
+| Variable | Read by | What it does |
+| --- | --- | --- |
+| `KIT_ADDON_LOCKED` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/build-mac` | Set while a build holds the native module's lock, so a nested call does not wait on itself. |
+| `KIT_MAC_BUILD` | `apps/canvas/dev/mac-env.sh` | The root of the Mac's build state. Default under the repository's `build/`. |
+| `KIT_RUNE_PATCH` | `apps/canvas/dev/build-mac` | Build the Mac canvas against a local checkout of the renderer's fork instead of the pinned revision. |
+
+## The renderer's own variables, set by our scripts
+
+These belong to the renderer, not to the framework, and appear outside `crates/backend-rune`
+today: in the canvas package, the test library, the conformance suite and the dev scripts.
+
+| Variable | Set by | What it does |
+| --- | --- | --- |
+| `RUNE_CPU_FIRST` | `packages/canvas/node/snapshot.mjs`, `control/session.mjs`, `tests/lib/kitapp.py`, the canvas's tests and dev scripts, `packages/components/test/perf.sh` | `only`: paint on the CPU (headless runs and checks); `off`: the GPU; unset: the renderer's choice. |
+| `RUNE_GPU_BACKEND` | `apps/canvas/dev/guest-canvas.sh` | `gl`: OpenGL in the VM. |
+| `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/run.py` | Open the window without taking focus. |
+| `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/run.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |

@@ -1,0 +1,68 @@
+# kit's documents
+
+Every document about the framework, by kind. A **reference** describes the code as it is and is
+kept current with it; a **how-to** says how to do something; a **record** is a dated account of a
+measurement or an experiment and is not kept current; a **proposal** is a design still open.
+Decisions are not kept here: they are in the repository's `decisions/` and the specs
+(`specs/13-app-framework.md` for the framework).
+
+A new document goes under the heading of its kind (records in `records/`, proposals in
+`proposals/`) and gets a line here in the same change.
+
+## Reference
+
+| Document | What it covers | The code it describes |
+| --- | --- | --- |
+| [protocol.md](protocol.md) | The protocol between an interface and the core: operations, batches, props, events, requests, motion | `crates/core/src/protocol.rs`, `props.rs`, `motion.rs`; `packages/react/src/reconciler.ts` |
+| [backend.md](backend.md) | Where the line between the core and the renderer runs, what a backend provides, the inspect interface, how Rune is used | `crates/core/src/backend.rs`, `inspect.rs`, `review.rs`; `crates/backend-rune`; `crates/node-host` |
+| [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/react/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
+| [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/VirtualList.tsx`, `TemplateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
+| [overlays.md](overlays.md) | The primitives under menus, popovers, tooltips and dialogs | `crates/core/src/overlay.rs`, `crates/backend-rune/src/overlay.rs` |
+| [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
+| [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
+| [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
+| [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control` |
+| [environment.md](environment.md) | Every environment variable, by group | the whole tree |
+
+Package and crate references live beside their code: `packages/style/README.md` (styling and the
+class compiler), `packages/components/README.md` (the component library),
+`packages/icons/README.md` (the icon set), `crates/kit-macros/README.md` (`tiwi!`),
+`packages/style/vendor/README.md` (Tiwi, vendored), `patches/rune/README.md` (each patch we carry
+on the renderer, and how the fork is rebased).
+
+## How-to
+
+| Document | For |
+| --- | --- |
+| [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
+| [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
+| [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
+| [../apps/canvas/AGENTS.md](../apps/canvas/AGENTS.md) | Agents: looking at, measuring and adjusting any part of a canvas entry |
+| [../README.md](../README.md) | Setting up, building, running the demo, running the checks; where things go |
+
+## Records
+
+Dated accounts, kept for their numbers and their reasoning; not updated when the code moves on.
+
+| Document | Of |
+| --- | --- |
+| [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
+| [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
+| [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
+
+`threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
+reference; the parts dated in their text are records.
+
+## Proposals
+
+| Document | Open question |
+| --- | --- |
+| [proposals/localization.md](proposals/localization.md) | How the framework meets D75 (Q86). Its sections 2 and 15 describe the code as it was when it was written (2026-12-15). |
+
+## The design language
+
+In [`../design/`](../design/README.md): the character of the look and the owner's decisions
+(`README.md`), the tokens (`theme.css`, read by both style resolvers and the core, and
+`tokens.md`), each component's anatomy and behavior (`components.md`), the inventory, the gaps
+measured on 2026-12-15 (`gaps.md`, a record), the icon research and the sources of our filled
+twins (`icons/`), and the cursor research (`cursors.md`, `cursors/`).

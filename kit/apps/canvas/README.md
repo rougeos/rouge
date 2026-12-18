@@ -200,7 +200,7 @@ Options:
 - `--scale 2`: draws at twice the pixel density.
 - `--keep`: keeps the bundle and the log.
 
-Timing: the canvas's own 18 entries take 8 s in all. An entry takes 25 to 160 ms for both images. An entry that never stops moving costs 6 s, because it waits for idle and then gives up.
+Timing (measured 2026-12-15, when the canvas had 18 entries of its own): 8 s in all. An entry takes 25 to 160 ms for both images. An entry that never stops moving costs 6 s, because it waits for idle and then gives up.
 
 Tests:
 
@@ -286,10 +286,9 @@ The launcher (`packages/react/node/launch.mjs`) passes them to every app through
 ## Not done
 
 - The "image" background is a stand-in made of gradients and blurred shapes; there is no image element yet.
-- Continuous corners are not exposed by the style compiler; the Radii entry notes it.
-- Classes the compiler does not support, which the canvas avoids:
-  - per-side borders (`border-t`, `border-b`, `border-r`): separators are views 1 px wide or high instead;
-  - `min-w-full`.
+- The Radii entry's note says continuous corners are not exposed by the style compiler; they are now (`corner-continuous`), and the note is to be corrected with the entry.
+- The canvas's own entries draw separators as views 1 px wide or high, from before per-side borders (`border-t`, `border-b`) were supported.
+- `min-w-full` is not supported by the compiler; the canvas avoids it.
 - The demo's task row is not exported, so it is shown inside the Tasks screen and not alone.
 - In the VM, the Vulkan path needs the proposed renderer patch, and the earlier OpenGL panic is not explained (see "Rendering in the VM").
 - Snapshots run on Linux and macOS (see "On the Mac, natively").

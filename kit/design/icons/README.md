@@ -2,7 +2,7 @@
 
 Lucide is to be replaced (D62): it has no filled icons, and its icons do not sit consistently next to each other, which is why the reference app redrew several of them. The owner picks the new set from a comparison (Q81). This folder holds that comparison in prose and the scripts that produced its numbers. The visual comparison is a single HTML page built by the same scripts (see "Rerunning"); it is not committed.
 
-Status: research, 2026-12-15. Nothing here is decided. The owner has since narrowed the choice to Lucide with our own filled twins or Tabler (see "Lucide with our fills, and Tabler").
+Status: research, 2026-12-15, kept as a record. The owner has since decided (D68): Lucide, with filled twins we draw ourselves and our own overrides, shipped as `@rouge-kit/icons` (`kit/packages/icons`). The rest of this page is the comparison that led there.
 
 ## What was compared
 

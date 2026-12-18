@@ -58,7 +58,7 @@ that. The conformance group `assistive` turns it on for its own windows: the acc
 lines named `.assistive` (`canvas.switch.assistive`, `canvas.first-visit.<entry>.assistive`; the
 same first visits without the suffix come from `canvas.switch`). A REPORT line is a measurement
 kept for comparison and judged by nobody; the job's summary lists them. What the difference is
-made of: [accessibility-cost.md](accessibility-cost.md).
+made of: [records/accessibility-cost.md](records/accessibility-cost.md).
 
 The six test jobs start together when the build ends. arm64 (`ubuntu-24.04-arm`) is the
 reference. x86_64 (`ubuntu-24.04`) runs the same jobs and reports, but its failures do not fail
