@@ -5,7 +5,7 @@ status: in-progress
 owner: component structure agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:46Z
+updated: 2026-12-18T10:47Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ The owner, 2026-12-18, on reading the code examples: "Neither of the code exampl
 - 2026-12-18T10:06Z Stage 4: remote build machine still unreachable ('the machine cannot be reached' from kit/tests/tools/remote status); checks run on the local build machine through the lock. Converted slider.tsx, icon.tsx, shortcut.tsx (renamed from Slider/Icon/Shortcut.tsx). Renamed props: Slider ticksOnly->shouldSnapToTicks, disabled->isDisabled, follow->shouldFollowPointer; Icon filled->isFilled. formatShortcut, shortcutKeys, currentPlatform are exported from shortcut-notation.ts directly. Shortcut keeps plain tiwi.view arranging elements (Row gains min-w-0 and changes in stage 5).
 - 2026-12-18T10:29Z Stage 4 pushed: kit/t161-4 at bfc01cf5 (bf686d01 plus a merge of origin/main). Local build machine: pictures 632/632, 626 identical; the differences are the icon example's code text (filled -> isFilled) and two motion entries (loops, popup in and out) that also differ between two renders of main. Trees 316, the same 5 differ. tsc clean, components unit 31/31 (structure check now allows a component's own className forwarded whole), canvas examples 8/8, behaviour main and desktop pass; switch part passes on main and on the branch (a first run under load failed three timing checks). Run 50276349806.
 - 2026-12-18T10:46Z Stage 4: run 50276349806 on kit/t161-4 (bfc01cf5) passed, arm64, all 7 jobs. Ready for the coordinator to land. Next: stage 5 (layout) once this lands.
+- 2026-12-18T10:47Z Stage 4 landed on main as 7287593d (run 50276349806 read: arm64 green; main had four landings since, so the coordinator type-checked the merged tree and ran the structure test: clean, 4 of 4; no import by the old file names, no old prop name left). Stage 5 (Row and Column) is next, from main as it is now.

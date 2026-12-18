@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll fade agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:19Z
+updated: 2026-12-18T10:48Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The owner, 2026-12-18, on the scroll fade page after T167 (with a magnified pict
 - 2026-12-18T09:48Z Remote machine (run 20261218-093957-c5c8 on 4175c943): backend scroll_bar tests, tsc, style tests, conformance scroll-bar (all PASS, bar-under 44 to the bottom edge, bar-round 14.5 as before), bounce, Messages and List bar checks pass. Merged origin/main; pushed 7ec30d34 for the workflow run.
 - 2026-12-18T10:11Z Workflow run 50269714518 on 7ec30d34 passed (build, unit-pictures, conformance, behaviour 1 and 2, macOS compile; x86_64 not run, nothing architecture-specific changed). Ready for the coordinator.
 - 2026-12-18T10:19Z Coordinator's follow-up: an end clipped by a frame's rounded corner keeps the corner clearance. The backend sets the bar's track at build, before layout, so it cannot tell whether a clipping ancestor's corner meets the area's: the clearance is written where the frame is known (the table when framed or in the window's card, bottom only, 4.5; the materials entry, 6.5 both ends); the entries' tables are now framed tables. New check scroll-bar.corner.* (knob end at the clearance, its coverage at the end equal to the middle's). Merged origin/main.
+- 2026-12-18T10:48Z Frame corners: pushed 9177b7ef (merged origin/main first), run 50279382187. Build machine: scroll-bar conformance all pass, scroll-bar.corner.mat-bar-scroller tip 6.0 from bottom, tip differs from mid-track by 0.10; table-long-list 4.0, 0.0. With the fix taken out both fail (2.0 / 0.50 and 0.0 / 0.25).
