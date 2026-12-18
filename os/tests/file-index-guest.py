@@ -54,7 +54,9 @@ def as_user(user, argv, slice_=None, scope=None, timeout=600):
     if scope:
         cmd = ["systemd-run", "--user", "--scope", "--quiet", f"--unit={scope}", "--slice=app.slice", "--"] + argv
     else:
-        cmd = ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect"]
+        # A description of its own, so that the command line (paths of
+        # the user's files) is not written to the journal.
+        cmd = ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--description=file index test"]
         if slice_:
             cmd.append(f"--slice={slice_}")
         cmd += ["--"] + argv
@@ -116,7 +118,9 @@ def wait_ready(user, seconds=120):
     last = {}
     while time.time() - t0 < seconds:
         last = desktop(user, "status")
-        if (last.get("parameters") or {}).get("ready"):
+        p = last.get("parameters") or {}
+        # Ready, and the first catch-up done (it says how changes are followed).
+        if p.get("ready") and p.get("catchups", 0) >= 1:
             break
         time.sleep(0.5)
     last["waited_s"] = round(time.time() - t0, 1)
@@ -143,7 +147,8 @@ SUBVOL = r"""
 import fcntl, os, struct, sys
 parent, name = sys.argv[1], sys.argv[2].encode()
 fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
-args = struct.pack("q4088s", 0, name)
+# A mutable buffer: fcntl.ioctl refuses bytes longer than 1024.
+args = bytearray(struct.pack("q4088s", 0, name))
 fcntl.ioctl(fd, (1 << 30) | (4096 << 16) | (0x94 << 8) | 14, args)
 """
 
