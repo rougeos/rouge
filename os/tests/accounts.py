@@ -335,6 +335,35 @@ def std_counts(evs, crashes):
 
 # --- the ordinary path ---------------------------------------------------------
 
+# O29 (T188): the disk the machine is given for it, and the bounds. Before
+# T188, in this VM: the space step 22.7 s, the sign-in 24.3 s, the sign-out
+# 9.0 s; after: 0.39, 1.5 and 0.2 to 0.45 s (spec 26 section 10, "Pieces").
+# The bounds are about eight times the fixed code's, for a loaded runner.
+LARGE_DISK = 1 << 40
+LARGE_BOUNDS = {"space": 3.0, "signin": 10.0, "signout": 10.0, "rebalance": 3.0, "leak_mib": 64}
+
+
+def large_ok(ld):
+    rounds = ld.get("rounds") or []
+    if len(rounds) != 2 or (ld.get("grow") or {}).get("partition_bytes", 0) < LARGE_DISK // 2:
+        return False
+    num = lambda d, k: d.get(k) if isinstance(d.get(k), (int, float)) else 99
+    for r in rounds:
+        si, so = r.get("signin") or {}, r.get("signout") or {}
+        if not (si.get("ok") and so.get("ok") and so.get("outcome") == "closed"):
+            return False
+        # Grown to most of the partition: the space step really set it aside.
+        if num(si, "fs_size") < LARGE_DISK // 2:
+            return False
+        if not (num(si, "space_seconds") < LARGE_BOUNDS["space"] and num(si, "seconds") < LARGE_BOUNDS["signin"]):
+            return False
+        if (r.get("space_after_signin") or {}).get("machine_level") != "ok" or r.get("rebalances"):
+            return False
+        if not (num(so, "seconds") < LARGE_BOUNDS["signout"] and num(so, "rebalance_seconds") < LARGE_BOUNDS["rebalance"]):
+            return False
+    beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
+    return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -667,6 +696,23 @@ def part_o():
            and len(nr.get("slots_after") or []) == 2 and nr.get("intent_after") is False
            and (nr.get("repair_again") or [True])[0] is False,
            json.dumps(nr, indent=1))
+
+    # T188: on a large disk, setting a folder's space aside must stay cheap.
+    # The machine's disk made 1 TB (its overlay, sparse; the base disk is
+    # untouched), booted again, the users' partition grown to it in the
+    # guest. Last in this part: nothing after it depends on the disk's size.
+    b.poweroff()
+    sh("qemu-img", "resize", "-q", b.disk, str(LARGE_DISK))
+    b.boot()
+    ld = b.ag("largedisk", "u29", timeout=1200)["result"]
+    record("O29", "Sign-in and sign-out stay quick on a 1 TB partition (T188)",
+           f"the users' partition grown to about 1 TB and an account made on it (its image the whole partition); two rounds of sign-in, 12 s signed in, an 8 MiB write, sign-out: "
+           f"the sign-in's space step under {LARGE_BOUNDS['space']} s and the whole sign-in under {LARGE_BOUNDS['signin']} s; "
+           f"the machine not below its reserve right after it; no rebalance in the next 12 s (nothing changed); "
+           f"the sign-out under {LARGE_BOUNDS['signout']} s, the rebalance after it under {LARGE_BOUNDS['rebalance']} s; "
+           f"what the partition holds beyond the image grows by less than {LARGE_BOUNDS['leak_mib']} MiB from the first "
+           f"sign-out to the second (no leak)",
+           large_ok(ld), json.dumps(ld, indent=1))
 
     crashes = b.crash_hits + b.console_crashes()
     ran = b.homed_ran

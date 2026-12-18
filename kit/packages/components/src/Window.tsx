@@ -142,8 +142,9 @@ export function useWindowLayout(): WindowLayout {
 }
 
 /** Whether this is inside the unified layout's rounded card: a list that may reach the card's
- *  corners keeps its scroll bar clear of them (`scroll-bar-inset-y-[1.5px]` for the card's 10 px
- *  corner, docs/scrolling.md, "The corner's clearance"), as Table does. */
+ *  corners keeps its scroll bar clear of them at the ends that meet them (4.5 pt for the card's
+ *  10 px corner, docs/scrolling.md, "The corner's clearance"; the table, under its header, at its
+ *  bottom only: `scroll-bar-inset-b-[4.5px]`). */
 export function useInWindowCard(): boolean {
   return useContext(CardContext);
 }

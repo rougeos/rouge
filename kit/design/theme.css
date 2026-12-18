@@ -121,7 +121,7 @@
   --scroll-bar-width: 6px;            /* the thumb */
   --scroll-bar-width-hover: 11px;     /* the thumb and track under the pointer */
   --scroll-bar-edge: 3px;             /* from the edge it runs along */
-  --scroll-bar-inset: 3px;            /* the track from each end */
+  --scroll-bar-inset: 3px;            /* the track from an end with a rounded corner (none without: T176) */
   --scroll-bar-min-length: 26px;
   --scroll-bar-hold: 550ms;           /* shown after the last scroll event (a trackpad's: the fingers lifting) */
   --scroll-bar-hold-glide: 700ms;     /* after a glide's content stops moving */

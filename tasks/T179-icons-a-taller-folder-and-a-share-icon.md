@@ -1,11 +1,11 @@
 ---
 id: T179
 title: Icons: a taller folder, and a share icon whose box is less rectangular
-status: in-progress
+status: done
 owner: share icon agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:17Z
+updated: 2026-12-18T11:41Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ The owner, 2026-12-18: "I'm still not a big fan of the share icon. The box is to
 - 2026-12-18T10:03Z README-only push (4e6932f3) started no run (Markdown alone is filtered); 647417b4 with a one-line note change started run 50271951513.
 - 2026-12-18T10:17Z Run 50271951513 on 647417b4 (kit/t179-2): passed: run 50271951513 on 647417b4e6 (p. Finished; ready for the coordinator's review.
 - 2026-12-18T10:17Z The follow-up landed on main as 79e7549c (run 50271951513 read: arm64 green): folder-plus on the taller folder's body, the plus at 13.5. The Files toolbar's magnified picture read by the coordinator: New Folder and Share end on one line. Measured and not applied: a half-unit shift would make the bottom line crisp at 16 pt but hurts 14 and 20 pt; the plus at 13 or 14 would be crisp at 16 pt at scale 1 but half a unit off center. Open for the owner: folder-open, and whether crispness at 16 pt at scale 1 matters enough to snap there.
+- 2026-12-18T11:41Z done
+
+## Result
+
+Landed as 7c5e5850 and 79e7549c: the taller folder, the share icon with a squarer box, folder-plus on the same body. Open for the owner: folder-open; crispness at 16 pt at scale 1. Main's run 50282002598 on bd9d6227 read by the coordinator: all 12 jobs green, arm64 and x86_64 (build, unit and pictures, conformance, both behaviour shards) and the macOS compile.

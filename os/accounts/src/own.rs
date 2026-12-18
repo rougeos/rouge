@@ -435,7 +435,13 @@ fn signout_locked(name: &str) -> R {
     // lock is free within 15 s, otherwise at the space manager's next tick
     // (the reply does not wait without limit on another user's resize; the
     // key has left already).
+    let t2 = Instant::now();
     let given = space::rebalance_within(std::time::Duration::from_secs(15));
+    let rebalanced_in = t2.elapsed().as_secs_f64();
+    // The close's own time: the close without the shrink inside it (until
+    // T188 this field was the time after the close, which is the rebalance
+    // now reported on its own).
+    let closing = ((t1 - ts).as_secs_f64() - shrink["seconds"].as_f64().unwrap_or(0.0)).max(0.0);
     if let Some(r) = &c.retired {
         eprintln!("{name:?}: signed out; the mapping was still held ({}) and is retired as {r}", c.holders.as_deref().unwrap_or("-"));
     }
@@ -450,7 +456,8 @@ fn signout_locked(name: &str) -> R {
     });
     let outcome = if c.data_may_be_lost { "closed_data_may_be_lost" } else { "closed" };
     Ok(json!({"already": false, "outcome": outcome, "end_programs_seconds": ended, "processes_signalled": signalled,
-              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": t1.elapsed().as_secs_f64(), "seconds": t0.elapsed().as_secs_f64(),
+              "space_seconds": (t1 - ts).as_secs_f64(), "deactivate_seconds": closing, "rebalance_seconds": rebalanced_in,
+              "seconds": t0.elapsed().as_secs_f64(),
               "shrink": shrink, "image_allocated": image_allocated, "rebalanced": given,
               "shut_down": c.shut_down, "flushed": c.flushed, "data_may_be_lost": c.data_may_be_lost, "warning": warning,
               "flush_error": c.flush_error, "not_shut_down": c.not_shut_down, "detached": c.detached, "retired": c.retired, "holders": c.holders}))
