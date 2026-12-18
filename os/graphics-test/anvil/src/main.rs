@@ -1,6 +1,6 @@
 //! Smithay's anvil with only its udev backend: the same start as anvil's
 //! own main.rs (smithay/anvil/src/main.rs), without the other backends.
-//! Run as `anvil --tty-udev`, from a VT with a seat (seatd).
+//! Run as `anvil --tty-udev`, from a VT with a seat (a logind session; rouge-test-graphics).
 
 fn main() {
     if let Ok(env_filter) = tracing_subscriber::EnvFilter::try_from_default_env() {

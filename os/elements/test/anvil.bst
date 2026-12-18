@@ -11,7 +11,9 @@
 # libdisplay-info: the Rust bindings Smithay uses accept only versions
 # below 0.4, and freedesktop-sdk has 0.4.0; anvil only read the screen's
 # make, model and serial number with it, and logs "Unknown" instead.
-# Started by rouge-test-graphics (test/graphics-helper.bst). Never in the
+# Started by rouge-test-graphics (test/graphics-helper.bst) in a logind
+# session of its own, through libseat's logind backend. libseat also brings
+# seatd's program and unit, which nothing enables (T140). Never in the
 # product image.
 kind: manual
 

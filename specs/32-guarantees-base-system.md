@@ -25,8 +25,8 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 | Portal frontend 1.22.1 (Camera, Background, ScreenCast...) | Yes; no backend of ours yet | CHECKED `system.bst:57`; version `_private/xdg-desktop-portal-base.bst:64` |
 | Flatpak 1.18.6, bubblewrap 0.13.1, xdg-dbus-proxy | Yes (our patched Flatpak on branch base/flatpak, T091) | CHECKED `system.bst:25`; `bubblewrap.bst:23`; T091 log 2026-12-18T00:15Z |
 | rtkit (real-time priority on request) | Enabled | CHECKED units report line 25 |
-| seatd | Enabled, beside logind | CHECKED units report line 26; `system.bst:66` |
-| gamemode daemon | Enabled as a user service | CHECKED `system.bst:28`; units report line 71 |
+| seatd | Not in the product image on branch base/seatd (T140): logind only; the TEST image keeps libseat for its compositor, seatd not enabled | spec 24 section 12.10 |
+| gamemode daemon | Not in the image on branch base/seatd (T140); `libgamemode` stays (fdsdk `platform.bst`) | spec 24 section 12.10 |
 | sudo | In the image | CHECKED `system.bst:46` |
 | util-linux 2.42 with `lsfd`, `lslocks` | Yes, by the element's rules (orphans included) | CHECKED `components/util-linux.bst` (include-orphans, excludes only libs and vm-tools), `_private/util-linux-base.bst:181`; not checked in a file listing |
 | `ss` (iproute2, sock_diag) | Yes | CHECKED `system.bst:32` |
