@@ -80,6 +80,35 @@ g = G(); g.finger(ramp(-400, 800, "x"), hold=0.2); save("horizontal", g, layout=
 g = G(); g.finger(ramp(-200, 600, "x"), hold=0.2); save("nested-inner-x", g, layout="nested", at="inner")
 g = G(); g.finger(ramp(-300, 600), hold=0.2); save("nested-inner-y", g, layout="nested", at="inner")
 g = G(); g.finger([(-6, -3)] * 40, hold=0.2); save("nested-diagonal", g, layout="nested", at="inner")
+# A view that scrolls both ways (akref --both, with or without --free; T134), from the middle of
+# its grid ("start": [x, y]): a diagonal drag, a drag that starts vertical and turns horizontal,
+# the same two lifted in motion, and a diagonal flick that reaches the left edge while it still
+# moves down the grid.
+
+
+def ramp2(tx, ty, speed):
+    """A straight move of (tx, ty) points at `speed` pt/s along it, eased in over 50 ms."""
+    n = max(1, round((tx * tx + ty * ty) ** 0.5 / (speed * DT)))
+    f = [min(1, (i + 1) / 6) for i in range(n)]
+    k = 1 / sum(f)
+    return list(zip(whole([tx * k * v for v in f]), whole([ty * k * v for v in f])))
+
+
+def curve(n1, n2, v):
+    """n1 steps straight up the grid at v points a step, then n2 steps turning to the left."""
+    import math
+    out = [(0.0, -v)] * n1
+    for i in range(n2):
+        a = math.pi / 2 * (i + 1) / n2
+        out.append((-v * math.sin(a), -v * math.cos(a)))
+    return list(zip(whole([d[0] for d in out]), whole([d[1] for d in out])))
+
+
+g = G(); g.finger([(-6, -3)] * 40, hold=0.2); save("xy-diagonal", g, start=[1500, 1500], layout="both")
+g = G(); g.finger(curve(25, 25, 5), hold=0.2); save("xy-curve", g, start=[1500, 1500], layout="both")
+g = G(); g.finger(ramp2(-200, -100, 2000)); g.momentum(-30, -15); save("xy-diagonal-flick", g, start=[1500, 1500], layout="both")
+g = G(); g.finger(curve(12, 12, 14)); g.momentum(-28, 0); save("xy-curve-flick", g, start=[1500, 1500], layout="both")
+g = G(); g.finger(ramp2(160, -160, 2000)); g.momentum(24, -24); save("xy-edge-flick", g, start=[150, 1500], layout="both")
 g = G()
 for _ in range(1):
     g.add(0, -1, line=True)
