@@ -1,0 +1,440 @@
+//! The values a style holds: colours, lengths, edges, insets, the layout keywords, gradients,
+//! motion, shadows, corners, borders and rings, each with how it is read from the wire.
+
+use super::*;
+
+/// An sRGB colour with straight alpha, 8 bits per channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8,
+}
+
+impl Color {
+    pub const fn rgb(rgb: u32) -> Color {
+        Color { r: (rgb >> 16) as u8, g: (rgb >> 8) as u8, b: rgb as u8, a: 255 }
+    }
+
+    /// What a colour the core cannot read becomes: loud on purpose.
+    pub const INVALID: Color = Color::rgb(0xff00ff);
+    pub const WHITE: Color = Color::rgb(0xffffff);
+    pub const BLACK: Color = Color::rgb(0x000000);
+
+    /// `#rgb`, `#rrggbb` or `#rrggbbaa`.
+    pub fn parse_hex(s: &str) -> Option<Color> {
+        let h = s.strip_prefix('#')?;
+        if !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let p = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+        match h.len() {
+            3 => {
+                let q = |i: usize| u8::from_str_radix(h.get(i..i + 1)?, 16).ok().map(|v| v * 17);
+                Some(Color { r: q(0)?, g: q(1)?, b: q(2)?, a: 255 })
+            }
+            6 => Some(Color { r: p(0)?, g: p(2)?, b: p(4)?, a: 255 }),
+            8 => Some(Color { r: p(0)?, g: p(2)?, b: p(4)?, a: p(6)? }),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Color {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        Ok(Color::parse_hex(&s).unwrap_or(Color::INVALID))
+    }
+}
+
+/// A colour that may differ between light and dark appearance.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(untagged)]
+pub enum ColorValue {
+    Fixed(Color),
+    LightDark { l: Color, d: Color },
+}
+
+impl ColorValue {
+    pub fn resolve(&self, dark: bool) -> Color {
+        match *self {
+            ColorValue::Fixed(c) => c,
+            ColorValue::LightDark { l, d } => if dark { d } else { l },
+        }
+    }
+}
+
+/// A width or height, minimum or maximum.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Length {
+    /// Points.
+    Points(f32),
+    /// The parent's full size.
+    Full,
+    /// The content's size.
+    Fit,
+    /// No size of its own: what layout gives it (for a minimum or maximum, no limit). Written
+    /// to undo an earlier size (`md:h-auto`, `max-w-none`). JSON `"auto"`.
+    Auto,
+    /// A fraction of the parent's size (0 to 1).
+    Fraction(f32),
+    /// Relative to the window: `width` and `height` are fractions of the window's width and
+    /// height, and `points` is added (`calc(100vw - 2rem)` is `{width: 1, points: -32}`). The
+    /// core turns it into points when it resolves a style ([`Style::resolve`]). JSON:
+    /// `{"vw": 1, "vh": 0, "pt": -32}`, each part optional.
+    Window { width: f32, height: f32, points: f32 },
+    /// A value the core does not understand: no effect.
+    Unknown,
+}
+
+impl Length {
+    /// A window-relative length in points, for a window of this size; others unchanged.
+    pub fn in_window(self, width: f32, height: f32) -> Length {
+        match self {
+            Length::Window { width: fw, height: fh, points } => Length::Points(fw * width + fh * height + points),
+            l => l,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Length {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Win {
+            #[serde(default)]
+            vw: f32,
+            #[serde(default)]
+            vh: f32,
+            #[serde(default)]
+            pt: f32,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            N(f32),
+            S(String),
+            W(Win),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::N(n) => Length::Points(n),
+            Raw::W(w) => Length::Window { width: w.vw, height: w.vh, points: w.pt },
+            Raw::S(s) if s == "full" => Length::Full,
+            Raw::S(s) if s == "fit" => Length::Fit,
+            Raw::S(s) if s == "auto" => Length::Auto,
+            Raw::S(s) => match s.strip_suffix('%').and_then(|p| p.parse::<f32>().ok()) {
+                Some(p) => Length::Fraction(p / 100.0),
+                None => Length::Unknown,
+            },
+        })
+    }
+}
+
+/// One edge of an out-of-flow element's placement: points from the parent's edge, or a
+/// fraction of the parent's size (JSON `"50%"`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Points(f32),
+    Fraction(f32),
+}
+
+impl<'de> Deserialize<'de> for Edge {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            N(f32),
+            S(String),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::N(n) => Edge::Points(n),
+            Raw::S(s) => Edge::Fraction(s.strip_suffix('%').and_then(|p| p.parse::<f32>().ok()).map(|p| p / 100.0).unwrap_or(0.0)),
+        })
+    }
+}
+
+/// The point an element's transforms turn and scale about, as fractions of its own size: CSS's
+/// `transform-origin`. JSON: one or two keywords (`"top"`, `"bottom"`, `"center"`, `"start"`,
+/// `"end"`, `"left"`, `"right"`), percentages (`"50% 0%"`), or a mix (`"center top"`, `"top 25%"`),
+/// as CSS reads them (one keyword names the other axis's centre; with two plain values the first
+/// is across). `start` and `end` are the left and right edges until right-to-left layout is
+/// mapped (Q86). A value that cannot be read is the centre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TransformOrigin(pub [f32; 2]);
+
+impl TransformOrigin {
+    pub const CENTER: TransformOrigin = TransformOrigin([0.5, 0.5]);
+
+    pub fn parse(s: &str) -> Option<TransformOrigin> {
+        // Each word: an axis it must be on (if a keyword names one) and a fraction.
+        let word = |w: &str| -> Option<(Option<bool>, f32)> {
+            Some(match w {
+                "left" | "start" => (Some(true), 0.0),
+                "right" | "end" => (Some(true), 1.0),
+                "top" => (Some(false), 0.0),
+                "bottom" => (Some(false), 1.0),
+                "center" => (None, 0.5),
+                _ => (None, w.strip_suffix('%')?.parse::<f32>().ok().filter(|v| v.is_finite())? / 100.0),
+            })
+        };
+        let words: Vec<_> = s.split_whitespace().map(word).collect::<Option<_>>()?;
+        match words.as_slice() {
+            [(axis, v)] => Some(match axis {
+                Some(false) => TransformOrigin([0.5, *v]),
+                _ => TransformOrigin([*v, 0.5]),
+            }),
+            // Two words: a vertical keyword first is read the other way round ("top 25%").
+            [(Some(false), a), (b_axis, b)] if *b_axis != Some(false) => Some(TransformOrigin([*b, *a])),
+            [(a_axis, a), (b_axis, b)] if *a_axis != Some(false) && *b_axis != Some(true) => Some(TransformOrigin([*a, *b])),
+            _ => None,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for TransformOrigin {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = serde_json::Value::deserialize(d)?;
+        Ok(v.as_str().and_then(TransformOrigin::parse).unwrap_or(TransformOrigin::CENTER))
+    }
+}
+
+/// Where an out-of-flow element is placed in its parent: each edge pinned (`Some`) or free.
+/// Pinning two opposite edges stretches the element between them. JSON: `[left, top]` or
+/// `[left, top, right, bottom]`, with `null` for a free edge; `false` puts the element back
+/// in the flow (`md:static`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Insets {
+    pub left: Option<Edge>,
+    pub top: Option<Edge>,
+    pub right: Option<Edge>,
+    pub bottom: Option<Edge>,
+    /// In the flow after all: the edges are ignored.
+    pub in_flow: bool,
+}
+
+impl<'de> Deserialize<'de> for Insets {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Flag(bool),
+            Edges(Vec<Option<Edge>>),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Flag(placed) => Insets { left: None, top: None, right: None, bottom: None, in_flow: !placed },
+            Raw::Edges(v) => {
+                let at = |i: usize| v.get(i).copied().flatten();
+                Insets { left: at(0), top: at(1), right: at(2), bottom: at(3), in_flow: false }
+            }
+        })
+    }
+}
+
+impl Insets {
+    /// The common case, left and top in points and the other edges free.
+    pub fn left_top(&self) -> Option<[f32; 2]> {
+        match (self.left, self.top, self.right, self.bottom, self.in_flow) {
+            (Some(Edge::Points(l)), Some(Edge::Points(t)), None, None, false) => Some([l, t]),
+            _ => None,
+        }
+    }
+}
+
+/// Main-axis direction of a box's children.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    Row,
+    #[serde(other)]
+    Column,
+}
+
+/// Cross-axis alignment of children (`items`); unknown values stretch.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AlignItems {
+    Start,
+    Center,
+    End,
+    Baseline,
+    #[serde(other)]
+    Stretch,
+}
+
+/// Main-axis distribution of children; unknown values pack at the start.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Justify {
+    Center,
+    End,
+    Between,
+    Around,
+    Evenly,
+    #[serde(other)]
+    Start,
+}
+
+/// A child's own cross-axis alignment; unknown values follow the parent.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AlignSelf {
+    Start,
+    Center,
+    End,
+    Baseline,
+    Stretch,
+    #[serde(other)]
+    Auto,
+}
+
+/// Horizontal alignment of text; `right` is `end`.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    Center,
+    #[serde(alias = "right")]
+    End,
+    #[serde(other)]
+    Start,
+}
+
+/// A linear gradient: an angle in degrees, CSS convention (0 = to the top, 90 = to the right),
+/// and stops at positions from 0 to 1. A gradient toward a corner (`to bottom right`) also names
+/// the corner: CSS takes its angle from the box's proportions, perpendicular to the line through
+/// the two neighbouring corners, and `angle` is then the one for a square.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Gradient {
+    #[serde(rename = "a")]
+    pub angle: f32,
+    /// The corner of a `to <corner>` gradient: x 1 toward the right or -1 the left, y 1 toward
+    /// the bottom or -1 the top.
+    #[serde(rename = "c", default)]
+    pub corner: Option<[f32; 2]>,
+    #[serde(rename = "s")]
+    pub stops: Vec<(f32, ColorValue)>,
+}
+
+/// The curve that animates changes of layout and paint: a duration in seconds, and either a
+/// spring's bounce (0 = critically damped; CSS curves that settle inside 0..1 compile to bounce
+/// 0) or a CSS cubic Bézier's control points `[x1, y1, x2, y2]`, played exactly over the
+/// duration (a curve that leaves 0..1, such as an overshoot; `motion::Curve::Ease`).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    #[serde(rename = "d")]
+    pub duration: f32,
+    #[serde(rename = "b", default)]
+    pub bounce: f32,
+    #[serde(rename = "e", default)]
+    pub bezier: Option<[f32; 4]>,
+}
+
+/// A tween: a duration in seconds and a CSS cubic Bézier's control points `[x1, y1, x2, y2]`.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Tween {
+    #[serde(rename = "d")]
+    pub duration: f32,
+    #[serde(rename = "e")]
+    pub bezier: [f32; 4],
+}
+
+/// A transition played when an element mounts (`enter`) or unmounts (`exit`).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Transition {
+    Fade,
+    Scale,
+    SlideUp,
+    SlideDown,
+    SlideLeft,
+    SlideRight,
+    /// The new element pushes the old one out, along the reading direction.
+    Push,
+    Blur,
+    #[serde(other)]
+    Unknown,
+}
+
+/// A loop the renderer runs by itself, with no work from the interface per frame.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Loop {
+    #[serde(rename = "k")]
+    pub kind: LoopKind,
+    /// Period in seconds.
+    #[serde(rename = "p", default = "one")]
+    pub period: f64,
+    /// For `slide`: travel, as fractions of the element's own width and height.
+    #[serde(default)]
+    pub to: Option<[f32; 2]>,
+}
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LoopKind {
+    /// One full turn per period.
+    Spin,
+    /// Opacity down to half and back.
+    Pulse,
+    /// Scale up by a quarter and back.
+    Ping,
+    /// Up by a quarter of the element's height and back.
+    Bounce,
+    /// Back and forth by `to`.
+    #[serde(other)]
+    Slide,
+}
+
+/// A shadow: offsets, blur radius (as CSS gives it: twice the Gaussian's standard deviation)
+/// and spread in points, its colour, and whether it is drawn inside the element's edge. JSON:
+/// `[x, y, blur, spread, colour]`, with a sixth element `true` for an inner shadow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: ColorValue,
+    pub inset: bool,
+}
+
+impl<'de> Deserialize<'de> for Shadow {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Inner(f32, f32, f32, f32, ColorValue, bool),
+            Outer(f32, f32, f32, f32, ColorValue),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Inner(x, y, blur, spread, color, inset) => Shadow { x, y, blur, spread, color, inset },
+            Raw::Outer(x, y, blur, spread, color) => Shadow { x, y, blur, spread, color, inset: false },
+        })
+    }
+}
+
+/// How rounded corners are drawn.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CornerCurve {
+    /// A quarter circle, as CSS draws `border-radius`.
+    Circular,
+    /// A curve that eases into the straight edges (continuous curvature), as macOS draws its
+    /// rounded rectangles.
+    Continuous,
+}
+
+/// How a border's line is drawn.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BorderStyle {
+    Solid,
+    /// Dashes three times as long as the border is wide, with gaps of the same length.
+    Dashed,
+}
+
+/// A ring: width, offset from the edge (points) and colour. At rest it draws as a border; under
+/// `focus` it is the focus ring.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Ring(pub f32, pub f32, pub ColorValue);
