@@ -54,7 +54,6 @@ const NOT_CONVERTED = new Set([
   "apps/prototypes/materials/materials.canvas.tsx",
   "apps/prototypes/messages/Messages.tsx",
   "apps/prototypes/messages/messages.canvas.tsx",
-  "apps/prototypes/sidebar-fade/sidebar-fade.canvas.tsx",
   "apps/prototypes/test/app/corners.tsx",
   "apps/prototypes/test/app/desktop.tsx",
   "apps/prototypes/test/app/files.tsx",
@@ -69,7 +68,6 @@ const NOT_CONVERTED = new Set([
   "apps/tasks/src/Tasks.tsx",
   "apps/tasks/src/main.tsx",
   "apps/tasks/src/tasks.canvas.tsx",
-  "apps/web-demo/src/App.tsx",
   "packages/canvas/src/Variants.tsx",
   "packages/components/src/Button.canvas.tsx",
   // Also the pressable() helper and its spread, open for the owner (component-style.md).
