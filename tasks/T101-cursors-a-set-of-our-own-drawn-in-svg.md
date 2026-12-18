@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-18T05:15Z
+updated: 2026-12-18T05:16Z
 parent: T093
 ---
 
@@ -61,3 +61,4 @@ The owner found the open cursor sets outdated beside macOS's (2026-12-17) and as
 - 2026-12-18T05:13Z The owner, on the coordinator's brief for round 8: "I didn't ask for the circle to be moved." The brief had invited the agent to place the disc again; corrected: round 8 removes the tail and changes nothing else (the disc stays at round 7's position and size). The coordinator's mistake: adding a change the owner had not asked for to something they had just reviewed.
 - 2026-12-18T05:14Z Round 8, owner on round 7: "For the cursors: when there's a circle, remove the pointer's tail." Then, correcting the brief: "I didn't ask for the circle to be moved." Done on kit/t101 (985546bd): the six pointers with a sign (and the neutral not-allowed alternate on the page) draw the plain arrow's head without its tail; disc, tip, hot spot and 28 x 40 box exactly as round 7. A trial that moved the disc 3 pt up the axis was dropped before anything was built from it. Left as is: about 2 pt of ground between the head's underside and the disc's ring. Page rebuilt with a round-8 section.
 - 2026-12-18T05:15Z Round 8 reviewed by the coordinator (the enlarged row looked at; the page's text scanned) and the private review page updated: the pointers that carry a disc draw the head alone, the disc exactly where round 7 had it. What it leaves, shown as it is: about 3 pt between the head's black underside and the disc's colour, about 1 pt of bare ground between their white edges on a light ground; the reference's disc sits closer to its arrow. For the owner to say.
+- 2026-12-18T05:16Z The owner, 2026-12-18: "Also for our cursors: I'm not sure I love the big white outline around every single one. There should be a rule for when it's needed and when it's not. The macOS and windows hand pointers don't have an outside and they work tell. So maybe the outline is only when the middle is primarily black?" Round 9: the rule written (the white outer edge only where a shape's outermost ink is dark; a white body inside a black line gets none), every kind classified, the set redrawn to it with nothing else changed, the undecided kinds (coloured discs, the spinner) shown both ways.
