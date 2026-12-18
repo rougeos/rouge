@@ -5,7 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:38Z
+updated: 2026-12-18T02:42Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ The owner, 2026-12-18: "The general visuals, even with the transparency, is too 
 - 2026-12-18T02:22Z Waiting on a build-machine slot for snapshots (all three heavy slots held by other agents' builds, about 5 minutes so far).
 - 2026-12-18T02:33Z Options in place (defaults unchanged): window materials D (lighter), E (backdrop's color), F (accent tint), G (white wash, vivid) beside Today/A/B/C, each with its legibility in the canvas; selection switches (Today, Gray, Accent with the ink of higher contrast, Tint; the sidebar separate) on the desktop example, Files and Messages, through a context read by Table, List and Sidebar; tokens accent-ink and accent-tint; selected-row contrast test passes for every accent (tint rows take primary ink for secondary text). Dark window shadow made the default: outline 1px black 60%, contact 0 2 6 black 40%, ambient 0 24 72 black 60% (inactive 50%, 0 1 3 30%, 0 12 36 42%); measured 12 pt under the edge on a #1e1e1e backdrop 11 levels darker (before 8), on a mid gray 41 (before 26.5); light identical to before. New picture check shadows-window.mjs passes at scale 1 and 2.
 - 2026-12-18T02:38Z Committed d69922c on kit/t127 and pushed; prototypes behaviour passed on the build machine (looks.defaults, looks.material-switches, looks.selection-switches, looks.sidebar-switches, and every existing check); the workflow run is next. Pictures under build/t127/ (after/, before/, shots/, proposals/).
+- 2026-12-18T02:42Z Frame cost of the dark shadow (window_drag.py --dark, CPU painter, build machine loaded by other agents, load 4.4 to 9.6): frame encode median per run, new shadow 133, 175, 178, 165, 105, 119 ms; old shadow 129, 132, 132, 133, 109, 109 ms (the last three pairs interleaved: 165/133, 105/109, 119/109). Update 2.8 to 4.9 ms either way. Not settled under this load: at most about 10 to 15% more per frame while dragging in dark, possibly nothing; worth a rerun on a quiet machine. Light is unchanged by construction (same classes).

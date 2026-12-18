@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:18Z
+updated: 2026-12-18T02:42Z
 ---
 
 ## Goal
@@ -14,8 +14,8 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 
 ## Done when
 
-- [ ] The share icon is our drawing, outline and filled twin, generated into the icon package; its bottom line and top are level with the folder icons'
-- [ ] A canvas entry shows the old icon, the new one and the alternates at toolbar sizes beside the folder icons
+- [x] The share icon is our drawing, outline and filled twin, generated into the icon package; its bottom line and top are level with the folder icons'
+- [x] A canvas entry shows the old icon, the new one and the alternates at toolbar sizes beside the folder icons
 - [ ] The workflow run read by the coordinator; landed on main; looked at in a picture from the Mac's renderer
 
 ## Log
@@ -24,3 +24,6 @@ The owner, 2026-12-18, after the coordinator explained why Lucide's share sits o
 - 2026-12-18T02:14Z Rendered candidate A and three variants (shaft to 14, narrower box) beside folder-plus and download at 14-20 px, scale 1 and 2, light and dark, with CanvasKit in a Linux build machine. Chose A with the shaft shortened to y 14: the filled twin keeps 4 units of fill under the slot instead of 3, and the arrow sits 4 units into the box.
 - 2026-12-18T02:17Z Pushed kit/t132 (f4e48b3): overrides/share.svg (our outline), overrides/share.filled.svg constructed in twins.mjs 'own' and written by build.mjs, generator rerun (index.ts: 1 line, manifest: the share entry), icons test measures share against folder (passes in a Linux build machine), canvas entry ShareIcon.canvas.tsx.
 - 2026-12-18T02:18Z Pictures of main (before) downloaded from main's newest workflow run; waiting on the branch's workflow run for the after pictures and the new canvas entry's pictures.
+- 2026-12-18T02:42Z Workflow run 50208169236 on f4e48b3 passed: 16 of 16 jobs green (arm64 and x86_64 build, unit, pictures, conformance, behaviour 1-3; behaviour check; macOS). Pictures from that run (the new canvas entry light and dark at scale 1 and 2, the Files toolbar before (main) and after) are in the main checkout's build/t132/pictures. The new share sits on the folder's lines; it reads a little smaller and lighter than folder-plus (18 units wide in ink against the folder's 22). Work finished, ready for the coordinator's review.
+- 2026-12-18T02:42Z checked: The share icon is our drawing, outline and filled twin, generated into the icon package; its bottom line and top are level with the folder icons'
+- 2026-12-18T02:42Z checked: A canvas entry shows the old icon, the new one and the alternates at toolbar sizes beside the folder icons
