@@ -2,10 +2,10 @@
 id: T137
 title: Menus: press, drag and release in one gesture
 status: queued
-owner: unassigned
+owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T03:57Z
+updated: 2026-12-18T04:26Z
 parent: T125
 ---
 
@@ -19,3 +19,7 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 - [ ] The same for a select and for a menu button
 - [ ] A check for each in the behaviour suite; the existing menu checks unchanged
 - [ ] The workflow run read by the coordinator; landed on main
+
+## Log
+
+- 2026-12-18T04:26Z assigned: kit coordinator
