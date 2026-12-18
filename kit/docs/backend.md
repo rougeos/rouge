@@ -94,14 +94,11 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 | `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
-<<<<<<< HEAD
-| `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
-=======
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
 | `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
 | `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
->>>>>>> origin/main
+| `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
 | `{"op":"unsettled"}` | Every element drawn in the last frame that is not at rest: entering, leaving, or with any change playing (one drawn invisible or of no size is left out: it shows nothing). Each with `id` (else the backend's key), `path`, `opacity` as drawn, `bounds`, and `target` when it differs. The first-frame checks sample it (`tests/lib/frames.py`). |
 
 **Review requests** (`crates/core/src/review.rs`), for tools that look at, measure and adjust an

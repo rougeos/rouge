@@ -287,8 +287,8 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |
 | `{"op":"appearance","dark":true\|false\|null}` | Test only: overrides the light or dark appearance (`null` follows the system). Stands in for the desktop's colour-scheme signal. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
-| `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
+| `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 
 ### Drag delay
 

@@ -1,11 +1,11 @@
 ---
 id: T119
 title: Pointer moves of a drag are merged when the app is behind
-status: in-progress
+status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T02:35Z
+updated: 2026-12-18T03:39Z
 parent: T115
 ---
 
@@ -17,7 +17,7 @@ Found in T115: while an element is dragged, every pointer move is sent to the ap
 
 - [x] With the app answering 40 ms late, a drag trails by about one answer, not by a growing queue; measured with the drag bench before and after.
 - [x] Down, up and cancel are never merged or reordered, and the final position is exact; a check holds each.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -30,3 +30,9 @@ Found in T115: while an element is dragged, every pointer move is sent to the ap
 - 2026-12-18T02:35Z checked: With the app answering 40 ms late, a drag trails by about one answer, not by a growing queue; measured with the drag bench before and after.
 - 2026-12-18T02:35Z checked: Down, up and cancel are never merged or reordered, and the final position is exact; a check holds each.
 - 2026-12-18T02:35Z Landed on main (f9fcaa3) on run 50208022180, read by the coordinator (16 of 16 jobs passed) on the tree before the reorganization's first stages; the owner's canvas restarted on it (healthy, 135 entries). Main's own run on the landed tree is read before this is marked done.
+- 2026-12-18T03:39Z checked: Checked by the coordinator and on main.
+- 2026-12-18T03:39Z done
+
+## Result
+
+On main since f9fcaa3. Moves, pointer and scroll events are merged per element when the app is behind; press, release and cancel are never merged or reordered. With an app answering 40 ms late, a drag trails by about 70 ms instead of 660. Main's run 50211631209 on the tree with it passed and was read by the coordinator; the owner's canvas runs it.
