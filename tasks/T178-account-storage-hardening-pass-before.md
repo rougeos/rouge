@@ -2,7 +2,7 @@
 id: T178
 title: Account storage: hardening pass before the first release
 status: queued
-owner: unassigned
+owner: os coordinator
 area: os
 created: 2026-12-18
 updated: 2026-12-18T09:08Z
@@ -22,3 +22,7 @@ The account service's folder storage (D155, on main since 2026-12-18) was merged
 - [ ] Free space is read again after a partial growth; a shrink that ran out of time says so; a commit that fails is not followed by a read of free space as if it had passed
 - [ ] The user's folder is mounted noatime (asked by the file index, T144)
 - [ ] Reviewed by an outside harness, merged, and checked on the lab machine
+
+## Log
+
+- 2026-12-18T09:08Z assigned: os coordinator

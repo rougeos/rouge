@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T09:06Z
+updated: 2026-12-18T09:09Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -27,8 +27,8 @@ Lean: 1
 ## Done when
 
 - [x] Stage 1: folders made and opened at a bounded size; a full disk gives 'disk full' at the write, nothing lost (new Part C)
-- [ ] System reserve, and the free-space numbers the desktop will show
-- [ ] Space divided between signed-in users; given back at sign-out within a time limit
+- [x] System reserve, and the free-space numbers the desktop will show
+- [x] Space divided between signed-in users; given back at sign-out within a time limit
 - [x] Old sparse folders open and are brought under the rule
 - [x] No account can reach another account's folder (D158), tested
 - [ ] Full stress run passes; reviewed and merged to main; checked on the lab desktop
@@ -79,3 +79,7 @@ Lean: 1
 - 2026-12-18T08:08Z Round 6 tests: new root tests pass (no_trim_reaches_an_open_folder; each_check_of_rule_3_stops_the_punch; a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path: holder found, mapping retired in 7.7 s). Removing each rule-3 check (resize, commit, punch) makes the rule-3 test fail. Unit tests 76 pass.
 - 2026-12-18T08:18Z Round 6: spec 26 section 10 'What is assumed' (A1-A5) and the spec/comment fixes written; root suites: space::root 21/21 (the old-sparse-image test rerun after its image is punched directly), folder:: 7/7, unit 76; builds with only earlier warnings. Committed cae38dc6, merged with main as 02e2fef3, pushed.
 - 2026-12-18T09:06Z Round 6: base run 50255460272 on 02e2fef3 completed success. Ready for the coordinator's reading.
+- 2026-12-18T09:08Z Merged into main by the coordinator (822bee3b) after reading the last round's diff (the mapping opened with no discard flag; flush threads counted per folder and never unmounted under; holders matched on the parsed mount source; the unit's KillMode written out) and its run (50255460272, green in every job, 45.9 min). No further outside review before the merge, as said; what the sixth review listed and this round did not take is T178, with an outside review before the first release. D155's record has an As built section. Still open here: the owner's answer on the trim's cost, the full (not short) stress run, and the check on the lab machine
+- 2026-12-18T09:08Z checked: System reserve, and the free-space numbers the desktop will show
+- 2026-12-18T09:08Z checked: Space divided between signed-in users; given back at sign-out within a time limit
+- 2026-12-18T09:09Z Branch base/accounts-space deleted on GitHub (it had no commit main lacks) with its three cache entries (4.7 GB) and its worktree
