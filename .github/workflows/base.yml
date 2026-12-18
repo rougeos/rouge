@@ -194,15 +194,11 @@ jobs:
       id: build
       run: |
         t0=$(date +%s)
-        images="oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-}"
-        # Everything but the images themselves, one element at a time as
-        # buildstream.conf says (a kernel build takes all the memory there
-        # is); then the images, which are mostly disk and one processor
-        # each, composed side by side (task T084).
-        sudo -E $BST build --deps build $images rouge/seal-tools.bst
-        t1=$(date +%s)
-        sudo -E $BST --builders 4 build $images rouge/seal-tools.bst
-        echo "compose_seconds=$(( $(date +%s) - t1 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        # One element at a time (buildstream.conf). Composing the three
+        # images side by side was tried (task T084, base run 50188942226):
+        # on x86_64 each took 17 to 18 minutes instead of 3.5, so 18 in all
+        # instead of about 11; on aarch64 two took 5.5 instead of 7.
+        sudo -E $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
     # so some of its elements are built here from source (spec 08 section
