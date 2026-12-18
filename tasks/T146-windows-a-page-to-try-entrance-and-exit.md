@@ -5,7 +5,7 @@ status: in-progress
 owner: window animation agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T07:31Z
+updated: 2026-12-18T07:44Z
 ---
 
 ## Goal
@@ -51,3 +51,4 @@ The research could not find the iOS effect you describe (a subtle 3D arrival, to
 - 2026-12-18T07:14Z Workflow run 50244415832 (dispatched, e27d469): pictures passed on arm64; behaviour-1 failed only on turn-back, which judged per-sample steps and the runner samples 4 times less often. Now judged by speed over 50 ms spans (remote: 0.87 a second in scale, 412 pt a second in place against limits 3 and 1500). Earlier run 50239207087's failures were the panel past the stage (pictures) and the held-center check assuming the tilt is drawn (behaviour-1); both fixed. New run 50246472442 on 9ad2c0c-or-later.
 - 2026-12-18T07:14Z Correction: the new run 50246472442 is on 76b23ae.
 - 2026-12-18T07:31Z Run 50246472442 on 76b23ae: build, unit, pictures, conformance (arm64), behaviour-1 and behaviour-2 pass on both architectures, window-motion included (tilt and stretch print GAP T156). One failure: behaviour-3 arm64, materials.follow-first-frame [30, 3, []], a check from main's drag-following work that this branch does not touch; it passed on x86_64 in the same run. Not investigated. Finished on my side; coordinator to read and land.
+- 2026-12-18T07:44Z Merged origin/main (de3d8a0): resolved core/src/style.rs (the merge list keeps the scroll fade's fields and the new transform fields), behaviour.sh and behaviour-shards (every part kept; windows in shard 1 beside switch and fade), docs/README.md (both sides' rows). windows.canvas.tsx added to the component structure check's not-converted list. Build machine: cargo test kit-core, kit-style-resolve, kit-macros all ok; style package tests 34 pass; style conformance pass; component-structure 4 pass; unit 8 pass; typecheck pass; windows part pass (tilt and stretch GAP T156). Pushed; run 50250445783.

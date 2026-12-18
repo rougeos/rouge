@@ -5,7 +5,7 @@ status: in-progress
 owner: accounts agent
 area: os
 created: 2026-12-17
-updated: 2026-12-18T06:39Z
+updated: 2026-12-18T07:44Z
 ---
 
 ## Goal
@@ -58,3 +58,4 @@ Change the account service so that a user's folder is never larger than the disk
 - 2026-12-18T05:35Z Round 5: merged origin/main; spec 26 section 10 rewritten first ("The cut", four rules). Deleted: the sign-out trim, allocated_again, wait_moving, others_hold (statx on other processes' descriptors), mount_of, activity and the stall rule, Job::wait's past extension, the stray reaper and stderr threads. Added: exclusive_op/quiet checks, one close protocol (folder::close_with), F1-F9 items. Unit tests 73 pass; root tests running.
 - 2026-12-18T06:14Z Round 5 measurements: C1 cost (root test measure_trim_cost, 8 GiB partition, write 4 GiB, delete 3 GiB, sign out): with the trim (6ba5a8a code) 1116/1110 MiB still allocated after sign-out; without it, after this round's shrink fixes (a commit before reading free space, ladder never below the target, empty-chunk removal via BTRFS_IOC_SYNC after an ENOSPC), 1957 MiB: about 840 MiB held until the next sign-in. New root tests pass: a_close_never_runs_under_our_own_step, an_unreaped_program_holds_the_close_until_it_ends, an_operation_under_way_stops_resizes_punches_and_adoption, a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly, an_open_folder_never_has_holes, a_stop_between_pieces_ends_the_allocation_there. Seen flaky on the build machine: a /dev/dm-0 node removed by udev under a new mapping (no_space_leaks_over_cycles), and a libcryptsetup keyring entry still listed right after a held close (kernel key GC is asynchronous); both passed on rerun.
 - 2026-12-18T06:39Z Round 5 committed (ddf9c74, merged with main as 7779113) and pushed to base/accounts-space. The five new root tests that exercise the cut fail on 6ba5a8a (ported in a scratch worktree, since removed): a_close_never_runs_under_our_own_step (old sign-out Ok past the ceiling), a_long_flush_past_the_ceiling_fails_the_sign_out_cleanly (old waited 119 s), an_open_folder_never_has_holes (old had holes before the unmount), an_operation_under_way_stops_resizes_punches_and_adoption (old adopted under a running resize), an_unreaped_program_holds_the_close_until_it_ends (old closed with its program still alive). On this round's code: unit 73 pass, space::root all pass (two seen flaky on the build machine's udev and dmesg ring, fixed in the tests), folder:: 7/7, builds clean. Waiting for the base run.
+- 2026-12-18T07:44Z Base run 50241766627 on 7779113 (round 5): all jobs green. Round 5 ready for review.
