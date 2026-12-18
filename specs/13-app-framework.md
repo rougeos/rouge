@@ -111,6 +111,7 @@ Why this and not fine-grained signals where components run once: the owner asked
 
 ## 7. Styling (D57, D65; proof done, spec 02 section 10.29)
 
+- **Every component is written to one structure (D94, owner, 2026-12-18):** a props section, a style section and a component section, in that order; every element's look a named Tiwi component and never a class string in the JSX; booleans as predicates; one component a file; the same three parts in Rust with `tiwi!` as the style. The rules are in `kit/docs/component-style.md`; the library, the apps, the prototypes and the code examples are being converted to them (T161).
 - A component is declared once with its classes and its variants: `tiwi.view` with a template string in TypeScript, the `tiwi!` macro with ordinary string literals in Rust. Variants become typed props in TypeScript and real enums and methods in Rust.
 - Class strings are resolved when the app is built: to style constants in TypeScript (Tailwind's own engine resolves each class, a table of ours maps the result to our style properties), and to direct calls in Rust (a resolver of ours for the same classes). Nothing parses classes when the app runs. A shared test runs the same classes through both.
 - **TypeScript uses Tiwi itself** with a small patch (its class merge becomes a parameter; a new entry point exports its builder), carried until it goes upstream (D65). Our package depends on it and adds the build step.
