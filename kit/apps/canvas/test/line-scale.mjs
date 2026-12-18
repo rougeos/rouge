@@ -59,30 +59,38 @@ try {
           await c.open(e.id, { scale, lines, appearance: "light" });
         } catch (err) { console.log(`REPORT line-scale.entry ${e.title}: could not open (${err.message})`); break; }
         const all = (await c.measure("entry", { ink: false }).catch(() => null))?.text ?? [];
-        const controls = [];
+        // Each text's innermost fixed control, from the tree; the control's box from `find`.
+        const owner = new Map();
+        const walk = (ns, ctl) => {
+          for (const n of ns ?? []) {
+            const here = FIXED.includes(n.role) ? { id: n.id, role: n.role } : ctl;
+            if (here) owner.set(n.id, here);
+            walk(n.children, here);
+          }
+        };
+        walk(await c.tree());
+        const boxes = new Map();
         for (const role of FIXED) {
           const f = await c.find(`role=${role}`).catch(() => null);
-          for (const a of f?.all ?? []) controls.push({ role, id: a.id, box: a.points });
+          for (const a of f?.all ?? []) boxes.set(a.id, a.points);
         }
-        seen[lines] = { texts: new Map(all.map((t) => [t.id, t])), controls };
+        seen[lines] = { texts: new Map(all.map((t) => [t.id, t])), owner, boxes };
       }
       if (!seen.ours || !seen.macos) continue;
-      // 2. Each control's own text: the innermost control holding the text's baseline.
-      const inside = (t, ctl) => ctl.filter((k) => t.baseline >= k.box[1] && t.baseline <= k.box[1] + k.box[3]).sort((a, b) => a.box[3] - b.box[3])[0];
-      const macControls = new Map(seen.macos.controls.map((k) => [k.id, k]));
+      // 2. Each control's own text, against the control's top.
       let checked = 0, moved = 0, offGrid = 0;
       for (const [id, t] of seen.ours.texts) {
-        const k = inside(t, seen.ours.controls);
-        const km = k && macControls.get(k.id);
+        const k = seen.ours.owner.get(id);
+        const box = k && seen.ours.boxes.get(k.id), boxMac = k && seen.macos.boxes.get(k.id);
         const tm = seen.macos.texts.get(id);
-        if (!k || !km || !tm || k.box[3] !== km.box[3]) continue;
+        if (!k || !box || !boxMac || !tm || box[3] !== boxMac[3]) continue;
         checked++;
-        const dOurs = (t.baseline - k.box[1]) * scale, dMac = (tm.baseline - km.box[1]) * scale;
+        const dOurs = (t.baseline - box[1]) * scale, dMac = (tm.baseline - boxMac[1]) * scale;
         const lost = t.baselineOnPixelGrid && !tm.baselineOnPixelGrid;
         if (Math.abs(dOurs - dMac) > 0.01 || lost) {
           if (Math.abs(dOurs - dMac) > 0.01) moved++;
           if (lost) offGrid++;
-          console.log(`REPORT line-scale.control @${scale} ${e.title} ${k.role}#${k.id} text#${id}: baseline ${r2(dOurs)} px from the top in ours, ${r2(dMac)} in macOS's (${t.font?.line_height} -> ${tm.font?.line_height} pt line, ${k.box[3]} pt high)${lost ? ", off the pixel grid" : ""}`);
+          console.log(`REPORT line-scale.control @${scale} ${e.title} ${k.role}#${k.id} text#${id}: baseline ${r2(dOurs)} px from the top in ours, ${r2(dMac)} in macOS's (${t.font?.line_height} -> ${tm.font?.line_height} pt line, ${box[3]} pt high)${lost ? ", off the pixel grid" : ""}`);
         }
       }
       console.log(`${moved || offGrid ? "REPORT" : "PASS"} line-scale.controls @${scale} ${e.title}: ${checked} control texts, ${moved} moved, ${offGrid} left the pixel grid`);
