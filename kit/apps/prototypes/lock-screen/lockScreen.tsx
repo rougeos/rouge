@@ -10,7 +10,7 @@
 // goes to the field (on B's clock it brings the field, the key typed in it); Left and Right, while
 // the field is empty, choose the person before or after; Return submits; Escape clears the field,
 // then goes back (to the clock in B, to the row with nobody chosen in A, to the first person in C).
-// Every person is also a button. Choosing a person gives a fresh, empty, focused field. The power
+// Every person is also a button, and Tab reaches the row, where the arrows move among them. Choosing a person gives a fresh, empty, focused field. The power
 // menu is at the bottom end in every state, so nobody is stuck. Nothing of a session behind the
 // screen is shown, only that one is open ("Signed in"). No entrance or exit motion: each state
 // appears whole in its first frame.
@@ -234,14 +234,6 @@ export const LockScreen: FC<LockScreenProps> = props => {
       aria-label={strings.lockScreen}
       testID={testID}
       style={{ w, h }}
-      keys={text === "" && !isUnlocked && check !== "checking" ? ["ArrowLeft", "ArrowRight"] : []}
-      onKeyDown={e => {
-        if (isAtRest && design === "b") {
-          setIsAtRest(false);
-          return;
-        }
-        choose(chosen + (e.key === "ArrowLeft" ? -1 : 1));
-      }}
     >
       <LockBackground kind={background} w={w} h={h} color={color ?? user.color} speed={speed} density={density} isFrozen={isFrozen} />
       {showsClock ? (
@@ -286,6 +278,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
             onChange={change}
             onSubmit={submit}
             onCancel={cancel}
+            onArrow={k => (isAtRest && design === "b" ? setIsAtRest(false) : choose(chosen + (k === "ArrowLeft" ? -1 : 1)))}
           />
         </Place>
       )}

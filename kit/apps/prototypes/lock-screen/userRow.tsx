@@ -91,7 +91,7 @@ export const UserRow: FC<UserRowProps> = props => {
   const shown = users.slice(win.start, win.start + win.count);
 
   return (
-    <Layout role="group" aria-label={strings.users} testID="lock-users">
+    <Layout role="group" aria-label={strings.users} focusGroup testID="lock-users">
       {win.before > 0 ? <MoreTile count={win.before} size={size} testID="lock-more-before" onPress={() => onChoose(win.start - 1)} /> : null}
       {shown.map((u, i) => (
         <UserTile key={u.id} user={u} size={size} isChosen={chosen === win.start + i} isEqual={chosen === undefined} testID={`lock-user-${u.id}`} onPress={() => onChoose(win.start + i)} />

@@ -32,6 +32,8 @@ interface SecretFieldProps {
   readonly onChange: (text: string) => void;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
+  /** Left or Right while the field is empty: the person before or after. */
+  readonly onArrow: (key: "ArrowLeft" | "ArrowRight") => void;
 }
 
 //
@@ -71,7 +73,7 @@ const MessageText = tiwi.text`
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel } = props;
+  const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
   const isClosed = check === "checking" || check === "locked";
   const message = check === "checking" ? strings.checking : check === "refused" ? strings.refused : check === "locked" ? strings.tooMany(wait) : isCapsLockOn ? strings.capsLock : "";
 
@@ -92,6 +94,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
           onChange={onChange}
           onSubmit={onSubmit}
           onCancel={onCancel}
+          onEmptyArrow={isClosed ? undefined : onArrow}
         />
       </FieldRow>
       <Message role="status" aria-label={message} testID="lock-message">

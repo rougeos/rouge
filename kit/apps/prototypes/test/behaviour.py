@@ -1737,7 +1737,12 @@ def lock_checks(a):
             time.sleep(0.15)
         return node(a, "lock-message")
 
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
     f = field()
+    print("lock field node:", json.dumps(f, ensure_ascii=False)[:400], flush=True)
     check("lock.field-named", f.get("role") == "textbox" and f.get("label") == "Password for Ada Brennan", [f.get("role"), f.get("label")])
     check("lock.field-focused", "lock-field" in focused(a), focused(a))
     people = {"ada": "Ada Brennan, signed in", "tomas": "Tomás Ruiz", "mei": "Mei Tanaka, signed in"}
