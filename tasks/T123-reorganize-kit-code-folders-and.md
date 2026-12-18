@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T20:23Z
+updated: 2026-12-18T20:34Z
 ---
 
 ## Goal
@@ -96,3 +96,4 @@ The owner, 2026-12-18: "The project is growing in size. Let's have a background 
 - 2026-12-18T20:05Z Stage 8: forced-failure run 50374645822 (b0c16204, TEMPORARY commit in frames.py marking each watch's second sample bad when keep=True) failed as forced: first-frame.entries 0 passed, 112 failed; every other job green. The job's logs artifact kit-logs-conformance-ARM64 holds first-frame-failures/01..05, each with bad.png, previous.png, settled.png (1280x800) and sample.json; the settled picture opened shows the entry. So the path still works from tests/conformance. Reverted (05520ad6, no difference from f39ac2c3), merged origin/main (only task logs since the base; no conflict in run.py), pushed for the final run.
 - 2026-12-18T20:13Z Main's run 50373841161 on stage 9's Rust part failed in five jobs before any check ran (the fonts' download refused: T202, not this change); the failed jobs were started again.
 - 2026-12-18T20:23Z Stage 8 final run 50378011823 on 4e735160: conformance job passed. Its verdict lines against main's run 50367476540 (6c78c4d1): 220 and 220 (212 PASS, 7 REPORT, 1 KNOWN in both), the same names in the same order, diff empty; '0 failed' in both. The three behaviour jobs failed at actions/checkout, before any check ran (a GitHub fault, not the change); re-running the failed jobs.
+- 2026-12-18T20:34Z Stage 9's Rust part is proven on main's run 50373841161 (on 4484f5a1), second attempt of its five jobs that had lost the network: passed, both architectures and the macOS compile.
