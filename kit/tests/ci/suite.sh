@@ -25,6 +25,9 @@ unit)
   stage typecheck "npm run typecheck" || failed=1
   stage cargo-test "cargo test -p kit-core -p kit-style-resolve -p kit-macros" || failed=1
   stage npm-test "npm test" || failed=1
+  # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
+  stage style-conformance "bash tests/style-conformance/run.sh" || failed=1
+  stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
   ;;
 behaviour)
@@ -53,6 +56,8 @@ pictures)
     bash packages/components/test/snapshots.sh /src/build/ci-pictures' || failed=1
   stage restart "bash apps/canvas/test/restart.sh" || failed=1
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
+  # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
+  stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
 conformance)
   setup

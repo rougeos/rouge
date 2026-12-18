@@ -7,7 +7,7 @@
     kit/tests/tools/ci pictures [BRANCH] DIR    downloads the pictures (arm64) of the newest finished
                                                 run to build/DIR
 
-BRANCH defaults to the current branch. Polls no faster than every 30 seconds (the API's rate
+BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run (kit/docs/ci.md).
 """
 import json, os, re, subprocess, sys, time
