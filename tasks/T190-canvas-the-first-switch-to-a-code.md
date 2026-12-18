@@ -5,7 +5,7 @@ status: in-progress
 owner: canvas agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:12Z
+updated: 2026-12-18T10:16Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ Main's run 50269128083 (a451ef62, 2026-12-18) failed its arm64 conformance job o
 ## Log
 
 - 2026-12-18T10:12Z started
+- 2026-12-18T10:16Z Measured on the remote machine (18 cores, idle; 3 runs of 2 rounds each, tests/bench/switch.py on apps/canvas as canvas.switch runs it): nothing late; worst 3.07 frames. The code example pages are the slowest switches: SmallApp 46 ms (React render 23 ms, commit 4 ms, 2497 ops, 199 KB), Table 40 ms (render 24 ms), LongLists 39 ms (commit+apply 17 ms, 875 KB), against 24 to 34 ms for ordinary entries (render 10 to 12 ms). Repeat visits cost the same as first ones (SmallApp r1 2.84 frames, render 25 ms): it is the cost of every visit, not a first-visit cost. Tokenizing is cached at module level already; the render is the elements: one text element per token, a row view per line, each token its own paragraph. Trying: one paragraph per line (inline runs, T169) with colored tokens as runs and plain text bare. Before/after measured pinned to 4 cores (a runner's count).
