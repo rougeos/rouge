@@ -30,6 +30,29 @@ fn decodes_what_the_compiler_emits() {
 }
 
 #[test]
+fn decodes_a_turn_with_perspective_and_merges_it() {
+    // An inline style's 3D turn (T146): degrees, the perspective distance in points, the origin
+    // as CSS's transform-origin.
+    let mut s = style(json!({"rotateX": -8, "rotateY": 2, "perspective": 1600, "transformOrigin": "top", "scale": 0.96}));
+    assert_eq!((s.rotate_x, s.rotate_y, s.perspective), (Some(-8.0), Some(2.0), Some(1600.0)));
+    assert_eq!(s.transform_origin, Some(TransformOrigin([0.5, 0.0])));
+    s.merge(&style(json!({"rotateX": 0})));
+    assert_eq!((s.rotate_x, s.perspective, s.transform_origin), (Some(0.0), Some(1600.0), Some(TransformOrigin([0.5, 0.0]))));
+    let o = |v: &str| style(json!({"transformOrigin": v})).transform_origin.unwrap().0;
+    assert_eq!(o("bottom"), [0.5, 1.0]);
+    assert_eq!(o("center"), [0.5, 0.5]);
+    assert_eq!(o("start"), [0.0, 0.5]);
+    assert_eq!(o("center top"), [0.5, 0.0]);
+    assert_eq!(o("top end"), [1.0, 0.0]);
+    assert_eq!(o("top 25%"), [0.25, 0.0]);
+    assert_eq!(o("25% 100%"), [0.25, 1.0]);
+    assert_eq!(o("sideways"), [0.5, 0.5]);
+    assert_eq!(o("top bottom"), [0.5, 0.5]);
+    let t = style(json!({"scaleY": 0.9}));
+    assert_eq!((t.scale_x, t.scale_y), (None, Some(0.9)));
+}
+
+#[test]
 fn unknown_values_fall_back_as_documented() {
     let s = style(json!({"dir":"col","items":"weird","justify":"?","self":"?","align":"right","w":"50%","h":"tall","enter":"warp","fill":"nope"}));
     assert_eq!(s.dir, Some(Direction::Column));

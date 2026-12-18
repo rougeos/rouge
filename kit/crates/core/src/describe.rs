@@ -136,10 +136,13 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(b) = s.bstyle {
         put("borderStyle", json!(if b == BorderStyle::Dashed { "dashed" } else { "solid" }));
     }
-    for (k, v) in [("opacity", s.opacity), ("blur", s.blur), ("backdropBlur", s.bblur), ("backdropSaturate", s.bsat), ("rotate", s.rot), ("scale", s.scale)] {
+    for (k, v) in [("opacity", s.opacity), ("blur", s.blur), ("backdropBlur", s.bblur), ("backdropSaturate", s.bsat), ("rotate", s.rot), ("rotateX", s.rotate_x), ("rotateY", s.rotate_y), ("perspective", s.perspective), ("scale", s.scale), ("scaleX", s.scale_x), ("scaleY", s.scale_y)] {
         if let Some(x) = v {
             put(k, json!(x));
         }
+    }
+    if let Some(o) = s.transform_origin {
+        put("transformOrigin", json!(o.0));
     }
     if let Some(sh) = &s.shadow {
         put("shadows", json!(sh.iter().map(|x| json!({"x": x.x, "y": x.y, "blur": x.blur, "spread": x.spread, "color": color(&x.color, dark), "inset": x.inset})).collect::<Vec<_>>()));
