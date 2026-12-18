@@ -26,8 +26,10 @@
 //   `framed`), not a predicate: its name does not begin with one of PREDICATE's verbs followed by
 //   a capital. The prop that drives it carries the predicate (`$selected={isSelected}`).
 // - spreads: no `{...x}` in JSX and no `...rest` in an object pattern of a function's parameter or
-//   of a declaration from `props`. One exception, open for the owner: the result of the
-//   `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it).
+//   of a declaration from `props`. Two exceptions, one question open for the owner: the result
+//   of the `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it), and so
+//   may a menu's trigger props, a parameter of the function given as `trigger` or `title`
+//   (`trigger={(t) => <Button {...t}>…}`).
 // - static parts: no `Name.Part = …` and no `Object.assign(Name, …)`.
 // - exports: the exported components of a file are one component named after the file (in lower
 //   camel case: `iconButton.tsx` exports `IconButton`; `.canvas` in the name is left out of the
@@ -163,6 +165,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   const propsTypes = []; // { name, optional: [field names] }
   const exportedNames = new Set();
   const pressableHolders = new Set();
+  const triggerScopes = []; // { name, start, end }: a menu's trigger props, spread where they are given
   for (const raw of program.body) {
     const exported = raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration";
     const st = exported ? raw.declaration : raw;
@@ -274,10 +277,17 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
       else if (forwarded) { /* allowed */ }
       else if (plain === undefined || classCount(plain) > 1) { counts.classStrings++; flag("class strings", n.start, plain === undefined ? "a computed className" : `${classCount(plain)} classes in className`); }
     }
+    // A menu's trigger props: the parameters of a function given as `trigger` or `title` (the walk
+    // visits the attribute before what it holds).
+    if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && ["trigger", "title"].includes(n.name.name)) {
+      const f = n.value?.type === "JSXExpressionContainer" ? n.value.expression : undefined;
+      if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end });
+    }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {
       const a = unwrap(n.expression ?? n.argument);
       const fromPressable = (a.type === "CallExpression" && calleeName(a.callee) === "pressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
-      if (!fromPressable) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
+      const fromTrigger = a.type === "Identifier" && triggerScopes.some((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end);
+      if (!fromPressable && !fromTrigger) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
     }
     if (n.type === "ObjectPattern" && n.properties.some((p) => p.type === "RestElement")) {
       const isParam = parent && /Function/.test(parent.type) && parent.params?.includes(n);

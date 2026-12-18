@@ -13,7 +13,7 @@ import {
   Button, ButtonSurfaceContext, Column, IconButton, JoinedButtons, Preview, Row, SegmentedControl, WindowChromeContext,
   type ButtonSurface, type ControlSize, type ForcedState,
 } from "@rouge-kit/components";
-import { Files } from "../files/Files.tsx";
+import { Files } from "../files/files.tsx";
 import { FIXTURE, NOW } from "../files/fixture.ts";
 import { chromeMaterial } from "./desktop.tsx";
 import { Poster } from "./material.tsx";

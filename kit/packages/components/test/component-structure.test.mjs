@@ -24,10 +24,6 @@ const NOT_CONVERTED = new Set([
   "apps/canvas/entries/tokens.canvas.tsx",
   "apps/canvas/examples/examples.canvas.tsx",
   "apps/canvas/examples/page.tsx",
-  // menus.tsx renamed (T162): its one spread is the menu's render prop, `trigger={(props) =>
-  // <Button {...props}>…}`, the only way to give a menu its button today; open for the owner on
-  // the examples' Overview page.
-  "apps/canvas/examples/tsx/editMenus.tsx",
   "apps/canvas/src/Agent.tsx",
   "apps/canvas/src/Canvas.tsx",
   "apps/canvas/src/Snapshot.tsx",
@@ -44,8 +40,6 @@ const NOT_CONVERTED = new Set([
   "apps/prototypes/desktop/Desktop.tsx",
   "apps/prototypes/desktop/desktop.canvas.tsx",
   "apps/prototypes/desktop/screen-corners.tsx",
-  "apps/prototypes/files/Files.tsx",
-  "apps/prototypes/files/files.canvas.tsx",
   "apps/prototypes/materials/blur-test.canvas.tsx",
   "apps/prototypes/materials/corners.tsx",
   "apps/prototypes/materials/desktop.tsx",
@@ -227,6 +221,9 @@ test("each rule catches what it names", () => {
   const generic = GOOD + "\nfunction SwitchRowListBody<T>(props: { readonly items: T[] }) { return <Label />; }\n";
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody) as typeof SwitchRowListBody;\n"), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody);\n"), ["shape"]);
+  // A menu's trigger props may be spread where they are given (the same open question), and only there.
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t}>A</Button>} />")), []);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button>A</Button>} /><Button {...t}>B</Button>")), ["spreads"]);
   // The pressable helper's host props may be spread (open for the owner).
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);

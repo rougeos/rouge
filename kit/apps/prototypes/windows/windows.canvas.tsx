@@ -25,7 +25,7 @@ import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { addKeyListener, instantly, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, RadioGroup, SegmentedControl, Slider, Switch, WindowChromeContext } from "@rouge-kit/components";
-import { Files } from "../files/Files.tsx";
+import { Files } from "../files/files.tsx";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { Poster, POPUP, material } from "../materials/material.tsx";
 import { chromeMaterial } from "../materials/desktop.tsx";
@@ -110,7 +110,7 @@ function AnimatedWindow({ pose, sy, opacity, springs, perspective, paint }: { po
           <view testID="wa-zoom" style={{ scale: pose.scale, transformOrigin: pivot }} spring={clampSpring(springs.zoom)}>
             <view testID="wa-tilt" style={{ rotateX: pose.rotx, perspective, transformOrigin: pivot, scaleY: sy }} spring={clampSpring(springs.tilt)}>
               <WindowChromeContext.Provider value={{ material: paint }}>
-                <Files width={WIN.w} height={WIN.h} active testID="wa-files" />
+                <Files width={WIN.w} height={WIN.h} isActive testID="wa-files" />
               </WindowChromeContext.Provider>
             </view>
           </view>
