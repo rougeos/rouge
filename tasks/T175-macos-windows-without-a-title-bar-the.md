@@ -5,7 +5,7 @@ status: in-progress
 owner: apps agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T10:08Z
+updated: 2026-12-18T10:11Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ The owner, 2026-12-18: "On macOS, let's adopt the style without titlebar, and po
 - 2026-12-18T09:56Z checked: The canvas app is left as it is, with a note of what adopting the same would take; docs updated; written to kit/docs/component-style.md
 - 2026-12-18T09:56Z Done-when 1 to 5 checked: the new test component appWindow.tsx and the new Window prop follow component-style.md (the structure test passed in the unit suite); nothing needed adding to the doc itself. Canvas left as it is; what adopting would take is in my report. Not verified: right-to-left (the backend reads the buttons as AppKit places them and the holder sits at the start edge, but no RTL run was made), the inactive window (the system grays its own buttons; the app bar has no inactive look of its own), leaving full screen (the bar the pointer reveals at the top does not show for synthetic input in the VM).
 - 2026-12-18T10:08Z Run 50270761045 on 4f5af25c passed: build, unit-pictures, conformance, behaviour 1 and 2, macOS compile (arm64). Finished on my side; for the coordinator to read, land and reopen the Tasks app.
+- 2026-12-18T10:11Z Run 50270761045 read (arm64 and the macOS compile green), on a branch whose base is before today's pin move. Merges cleanly onto main; no old text field prop on the merged tree; structure test 4 of 4. It changes the protocol between the script and the native module, so it lands with the canvas stopped and a rebuild: held to land together with T181's pin move, one stop for both. The Mac build is the first compile of its backend code at the new pin.
