@@ -93,7 +93,6 @@ const NOT_CONVERTED = new Set([
   "packages/components/src/fields.canvas.tsx",
   "packages/components/src/menus.tsx",
   "packages/components/src/overlays.canvas.tsx",
-  "packages/components/src/overlays.tsx",
   "packages/components/src/preview.tsx",
   "packages/components/src/toggles.canvas.tsx",
   "packages/components/test/app/caret.tsx",

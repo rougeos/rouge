@@ -34,7 +34,7 @@ export const DeleteConfirmation: FC = () => {
           title="Delete “Report”?"
           description="This cannot be undone."
           confirmLabel="Delete"
-          destructive
+          isDestructive
           onConfirm={() => {
             setDeleted(deleted + 1);
             setIsOpen(false);
