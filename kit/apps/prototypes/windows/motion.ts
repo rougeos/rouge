@@ -6,7 +6,7 @@
 // A window is drawn through four nested elements, each with its own spring:
 //   fade   — opacity
 //   travel — an offset (a rise, or the way from the dock icon)
-//   zoom   — a scale (from the dock icon's size), about the same edge as the tilt, or the centre
+//   zoom   — a scale (from the dock icon's size), about the same edge as the tilt, or the center
 //   tilt   — a turn about the horizontal axis with perspective, or a vertical stretch, about the
 //            top or bottom edge
 // so that the tilt can settle more slowly than the travel and the zoom ("Top first": the window
@@ -111,7 +111,7 @@ export const DEFAULTS: Record<Kind, { open: Side; close: Side }> = {
 
 /** Where a window opens from: the dock icon below it; its own place (a slightly smaller card
  *  whose top edge is just below the window's, so the top edge has a short way to go and the
- *  bottom edge a long one); or a small card at the screen's centre (a launcher's result: the top
+ *  bottom edge a long one); or a small card at the screen's center (a launcher's result: the top
  *  edge goes up and the bottom edge down, as on the phone). */
 export type Origin = "dock" | "place" | "center";
 export const ORIGINS: { value: Origin; label: string }[] = [
@@ -144,7 +144,7 @@ export interface Pose {
    *  away), and a vertical scale (the stretch), about its top or bottom edge. */
   rotx: number;
   sy: number;
-  /** The edge the zoom and the tilt turn about (the middle of it), or the centre. */
+  /** The edge the zoom and the tilt turn about (the middle of it), or the center. */
   pivot: "top" | "bottom" | "center";
 }
 
@@ -157,10 +157,10 @@ export interface Geometry {
   /** The window's size. */
   w: number;
   h: number;
-  /** The dock icon's centre minus the window's centre, and its size. */
+  /** The dock icon's center minus the window's center, and its size. */
   dock: [number, number];
   icon: number;
-  /** The screen's centre minus the window's centre (Center of the screen); the dock's if not
+  /** The screen's center minus the window's center (Center of the screen); the dock's if not
    *  given. */
   center?: [number, number];
 }
@@ -230,16 +230,16 @@ export function plan(s: Settings, dir: Direction, g: Geometry): Plan {
   }
 }
 
-/** A pose out of (or into) its origin: the offset that puts the shrunk window's centre on the
- *  origin's centre, given its pivot, scale and stretch, plus the pose's own offset. */
+/** A pose out of (or into) its origin: the offset that puts the shrunk window's center on the
+ *  origin's center, given its pivot, scale and stretch, plus the pose's own offset. */
 function fromOrigin(g: Geometry, from: Origin, p: Pose): Pose {
   const py = p.pivot === "top" ? 0 : p.pivot === "bottom" ? 1 : 0.5;
-  // The shrunk window's centre, from the window's centre at rest.
-  const centre = (py - 0.5) * g.h * (1 - p.scale * p.sy);
+  // The shrunk window's center, from the window's center at rest.
+  const center = (py - 0.5) * g.h * (1 - p.scale * p.sy);
   const o: [number, number] = from === "dock" ? g.dock
     : from === "center" ? (g.center ?? g.dock)
     : [0, PLACE_DROP - 0.5 * g.h * (1 - p.scale * p.sy)];
-  return { ...p, dx: o[0] + p.dx, dy: o[1] - centre + p.dy };
+  return { ...p, dx: o[0] + p.dx, dy: o[1] - center + p.dy };
 }
 
 /** Where a window turned back during its opening goes: the opening's start, invisible (Glide
