@@ -223,10 +223,10 @@ edges until right-to-left layout is mapped). In an animated batch `scale`, `rot`
 `rotateX` and `rotateY` move on the element's curve like its other changes; `scaleX`, `scaleY`,
 `perspective` and `transformOrigin` land at once. An element turned about X or Y, or scaled along
 one axis, is drawn into a layer of its own and composited as a projected quad (hit testing follows
-the projection). One gap, found 2026-12-18 and not yet understood: on Linux without a GPU (the
-software painter, in the renderer's pictures that every check uses) `rotateX`, `rotateY`,
-`rot`, `scaleX` and `scaleY` are taken into the element's bounds but not drawn; uniform `scale`,
-`off` and `opacity` are. Frame costs and the details are in
+the projection). The GPU painter draws them (checked on macOS, 2026-12-18). One gap, T156: the
+software painter (Linux without a GPU, and so the workflow's pictures and checks) takes `rotateX`,
+`rotateY`, `rot`, `scaleX` and `scaleY` into the element's bounds but does not draw them; uniform
+`scale`, `off` and `opacity` it draws. Frame costs and the measurements are in
 `docs/proposals/window-animations.md`, section 7.
 
 ### Bindings on the drawing thread

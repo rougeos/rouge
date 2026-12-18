@@ -337,15 +337,33 @@ the travel and the fade, not a tilted or stretched window.
   opaque. The GPU painter was not measured (no GPU on the build machines).
 
 **What is not drawn on Linux without a GPU** (found 2026-12-18, build machine and remote, the
-renderer at the pinned commit). The core decodes `rotateX` and the others, and the renderer takes
-them into an element's bounds (a 720 by 390 window under `rotate-12` reports a 785 by 531 box),
-but the picture is not transformed: neither `rotateX` and `rotateY`, nor the existing `rot`
-(the `rotate-*` classes), nor `scaleX` and `scaleY`, on any element. Uniform `scale`, `off` and
-`opacity` are drawn. Seen in the renderer's own pictures (the snapshot every check and every
-picture of the framework uses) with the software painter. Whether the GPU painter draws them was
-not checked. Until this is understood, the pictures under the build folder show the zoom and the
-travel of every animation but not the tilt or the stretch, and the behaviour check's `tilt-drawn`
-fails.
+renderer at the pinned commit; task T156). The core decodes `rotateX` and the others, and the
+renderer takes them into an element's bounds (a 720 by 390 window under `rotate-12` reports a 785
+by 531 box), but the software painter's picture is not transformed: neither `rotateX` and
+`rotateY`, nor the existing `rot` (the `rotate-*` classes), nor `scaleX` and `scaleY`, on any
+element. Uniform `scale`, `off` and `opacity` are drawn. **So the workflow's pictures and checks
+show the zoom, the travel and the opacity only**; its `tilt-drawn` and `stretch-drawn` checks
+print GAP (T156) there instead of failing.
+
+**On the GPU painter the tilt and the stretch are drawn**, proved by hand on 2026-12-18 in the
+macOS test VM (Metal), from this branch, with off-screen pictures of the held poses drawn whole
+(opacity 1). Edges in points (the window's at rest: top 64, bottom 454, 720 wide); widths are
+measured 12 pt in from each edge, inside the rounded corners, so the measured ratio sits a little
+nearer 1 than the model's ratio at the edges:
+
+| Held pose | Drawn: top, bottom | Model: top, bottom | Drawn bottom/top width | Model |
+| --- | --- | --- | --- | --- |
+| Glide, 12°, at 0 | 64.0, 421.5 | 64.0, 421.3 | 0.941 | 0.937 |
+| Top first (tilt), 6°, at 0.2 | 270.0, 486.5 | 269.9, 486.4 | 0.980 | 0.979 |
+| Top first (tilt), 6°, at 0.5 | 81.0, 455.0 | 80.7, 455.3 | 0.996 | 0.996 |
+| Top first (stretch), at 0.3 | 167.5, 486.5 | 167.4, 486.6 | 1.000 | 1.000 |
+| Top first (stretch), at 0.5 | 81.0, 464.5 | 80.7, 464.7 | 1.000 | 1.000 |
+| A 400 by 200 box, `rotateX: -40`, perspective 1000, about its top | 100.0, 236.0 | 100.0, 235.8 | 0.907 | 0.886 at the edge |
+| A 400 by 200 box, `scaleY: 0.5` about its top | 100.0, 200.0 | 100.0, 200.0 | 1.000 | 1.000 |
+
+At the start of an opening ("Top first" at 0, the icon's size) the card is too small to measure
+a width ratio; its edges are where the model puts them (509 and 534, against 509 and 534). The
+existing `rot` was drawn too (`rotate-12`).
 
 **Geometry**: the behaviour check (`apps/prototypes/test/window-motion.mjs`, the part `windows`)
 finds the window's top and bottom edges in the renderer's picture at held points and compares them

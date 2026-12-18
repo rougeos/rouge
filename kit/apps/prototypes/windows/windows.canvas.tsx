@@ -361,7 +361,7 @@ export const WindowAnimations = entry("Windows: opening and closing (try)", () =
       </Panel>
     </view>
   );
-}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 820], padding: 24, background: "sunken", db: FILES, now: NOW });
+}, { group: GROUP, size: [24 + DESK_W + 16 + PANEL_W + 24, 980], padding: 24, background: "sunken", db: FILES, now: NOW });
 
 const KIND_NOTES: Record<Kind, string> = {
   none: "None: the window appears whole and is gone at once, as today.",
