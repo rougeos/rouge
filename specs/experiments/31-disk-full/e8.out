@@ -1,0 +1,43 @@
+--- made at 1 GiB, grown to 1 TB: device size 1048576 MiB; chunks (place on the device, length, type):
+   at 13 MiB, 8 MiB, DATA|single
+   at 21 MiB, 8 MiB, SYSTEM|DUP
+   at 37 MiB, 51.1875 MiB, METADATA|DUP
+   Data, single: total=8388608, used=0
+   System, DUP: total=8388608, used=16384
+   Metadata, DUP: total=53673984, used=163840
+   GlobalReserve, single: total=6029312, used=0
+shrink to 256M: ok (.005333168 s)
+--- after the first shrink: device size 256 MiB; chunks (place on the device, length, type):
+   at 13 MiB, 8 MiB, DATA|single
+   at 21 MiB, 8 MiB, SYSTEM|DUP
+   at 37 MiB, 51.1875 MiB, METADATA|DUP
+   Data, single: total=8388608, used=8388608
+   System, DUP: total=8388608, used=16384
+   Metadata, DUP: total=53673984, used=163840
+   GlobalReserve, single: total=6029312, used=0
+--- grown again, 24 MiB and 300 files written: device size 1048576 MiB; chunks (place on the device, length, type):
+   at 13 MiB, 8 MiB, DATA|single
+   at 21 MiB, 8 MiB, SYSTEM|DUP
+   at 37 MiB, 51.1875 MiB, METADATA|DUP
+   at 139.375 MiB, 1024 MiB, DATA|single
+   Data, single: total=1082130432, used=33554432
+   System, DUP: total=8388608, used=16384
+   Metadata, DUP: total=53673984, used=360448
+   GlobalReserve, single: total=6029312, used=0
+the device's bytes in chunks (DEV_INFO): 1150.38 MiB
+shrink to 264M: No space left on device (.017693838 s)
+shrink to 512M: No space left on device (.015366253 s)
+shrink to 1G: No space left on device (.014473544 s)
+shrink to 1151M: No space left on device (.015580837 s)
+shrink to 1164M: ok (.003325584 s)
+--- after the second shrink: device size 1164 MiB; chunks (place on the device, length, type):
+   at 13 MiB, 8 MiB, DATA|single
+   at 21 MiB, 8 MiB, SYSTEM|DUP
+   at 37 MiB, 51.1875 MiB, METADATA|DUP
+   at 139.375 MiB, 1024 MiB, DATA|single
+   Data, single: total=1082130432, used=33554432
+   System, DUP: total=8388608, used=16384
+   Metadata, DUP: total=53673984, used=360448
+   GlobalReserve, single: total=6029312, used=0
+shrink to 264M: No space left on device (.018055588 s)
+shrink to 512M: No space left on device (.014679586 s)
