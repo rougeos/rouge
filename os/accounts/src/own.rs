@@ -693,8 +693,10 @@ fn reconcile() -> R {
         }
         // An open folder (the service was restarted): watched again, and
         // every block of its file system allocated (a sign-out cut after
-        // its trim leaves holes in an open folder).
-        if mounts::is_mounted(&home) && !space::is_registered(name) {
+        // its trim leaves holes in an open folder). Never one whose close
+        // was begun and could not be finished (review 4, finding 5):
+        // `adopt` refuses it, and it is left to the next sign-in or start-up.
+        if mounts::is_mounted(&home) && !space::is_registered(name) && !folder::is_closing(name).unwrap_or(true) {
             match adopt(name, None) {
                 Ok(n) => done.push(format!("{name}: open, watched for space ({} MiB allocated)", n >> 20)),
                 Err(e) => done.push(format!("{name}: open, not watched for space: {e}")),

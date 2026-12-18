@@ -1761,8 +1761,10 @@ def cmd_signoutfail(user):
     forgotten, shrunk and trimmed must not leave it open, unwatched and with
     holes. (a) The close fails (test hook "signout-space 1"): the folder
     stays open, watched, wholly allocated (rule_gap 0). (b) The close fails
-    and so does that re-adoption (step 2): the folder is left unwatched; the
-    next sign-in finds it open, gives it its space again and watches it."""
+    and so does that re-adoption (step 2): the folder is left unwatched, but
+    the failed sign-out has allocated its holes again (review 4, finding 7);
+    the next sign-in finds it open, with nothing left to allocate, and
+    watches it."""
     res = {}
     cmd_prep(user, "in")
     if not is_open(user):
