@@ -5,7 +5,7 @@ status: in-progress
 owner: status items agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:02Z
+updated: 2026-12-18T22:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -45,3 +45,4 @@ The menu bar's status items: how should they work? The inventory is kit/design/s
 - 2026-12-18T12:21Z asked: The menu bar's status items: how should they work? The inventory is kit/design/status-items.md (20 candidates, each with what macOS, Windows and GNOME show and what we would show). In every option the camera, microphone, screen and location indicator, the background-apps indicator and the clock are always there, and nothing changes on hover. (1: Classic Mac (recommended): each item opens its own menu. By default network, sound, battery, Bluetooth and the clock, plus the input source when you have two. The clock opens the calendar, notifications and Do Not Disturb. Brightness, accessibility and the like are items you add in Settings. Lock, sleep, restart and shut down go in a system menu at the bar's start, like the Apple menu.; 2: Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.; 3: One gathered panel, as Windows 11 and GNOME: network, sound and battery are one button that opens a panel of toggles and sliders, with the power commands in it. The clock opens the calendar and notifications.; 4: Build the first two in the canvas with made-up state, and choose by looking.)
 - 2026-12-18T12:59Z The base system's part of the status items is the OS coordinator's T197.
 - 2026-12-18T21:02Z From the OS coordinator, for whoever builds the shell's in-use messages and indicators (spec 32 section 1, the 'who holds this?' service, still on its branch): a holder's 'how' gains the value 'unexamined', a program the service could not examine and that may hold the thing. The shell words it as 'could not check X', never as a certain holder; a call that could not look at all fails and never answers 'nothing'. Also on T197.
+- 2026-12-18T22:43Z From the OS coordinator, replacing the earlier note here: the 'who holds this?' service is parked and in no image (the owner meant D88 as a principle for dialogs, not a service); it will come back as a library a system app runs with the user's own rights, probably in the desktop layer. The 'unexamined' value is to be forgotten.

@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T22:42Z
+updated: 2026-12-18T22:43Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ The owner, 2026-12-18, on the change of T181: "You've fixed the text selection h
 - 2026-12-18T22:40Z Started (selection agent). Branch kit/t207. A field's line goes in the control scale as fieldLine (15, 16, 17 pt at 12, 13, 14 pt text); buttons, labels and menus keep line. caret_height.py extended first, on the old line, to read each text area line's box against its caret and the selection's bands, with four- and five-line areas at small and large too; remote run 20261218-224019-3d4a measures the old line at scales 1 and 2 before the change.
 - 2026-12-18T22:42Z Change of plan from the owner (via the coordinator): 'Could we match the macOS line heights at a same given font size?' and 'ANd revert the carret/selection changes, so that they again match line height.' Now: fields' line 15/16/17 (scale fieldLine, kept); in kit, the caret is again the line box (T048's baseline hanging off) and a line's highlight is again its line box (selection_follows no longer asked for); renderer untouched. caret_height.py to hold caret and highlight against the line box.
 - 2026-12-18T22:42Z The owner, 2026-12-18, after the table of our line heights against macOS: "Could we match the macOS line heights at a same given font size?" and "ANd revert the carret/selection changes, so that they again match line height." So the caret and the highlight go back to being the line box (what T048 and T181 turned on is turned off in the backend; the renderer keeps the abilities, unused), and the fields' line is the font's own. The agent has the change. Matching macOS's line heights for all text is T208.
+- 2026-12-18T22:43Z Built per the new plan on kit/t207 (9eaa0492, [skip ci]): scale.ts gains one field, fieldLine (small 15, regular 16, large 17); TextInput, TextArea (and so SearchField) use it; --caret-extent is 1 (the whole line box; 'font' still works); the backend no longer asks for selection_follows; renderer untouched. caret_height.py now judges the caret against the line box (it held it to AppKit's 12/13/14 + 3 about the baseline, within half a point, before) and gains per-line checks in four/five-line areas at all three sizes. Remote run 20261218-224336-08bc measures at scales 1 and 2.
