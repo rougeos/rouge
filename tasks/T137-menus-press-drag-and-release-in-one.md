@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T06:38Z
+updated: 2026-12-18T06:50Z
 parent: T125
 ---
 
@@ -15,9 +15,9 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 
 ## Done when
 
-- [ ] Press on a menu-bar title, drag, release on an item: the item is chosen; release outside: the menu closes (or stays open after a quick click, as on a Mac: the rule written down and checked)
-- [ ] The same for a select and for a menu button
-- [ ] A check for each in the behaviour suite; the existing menu checks unchanged
+- [x] Press on a menu-bar title, drag, release on an item: the item is chosen; release outside: the menu closes (or stays open after a quick click, as on a Mac: the rule written down and checked)
+- [x] The same for a select and for a menu button
+- [x] A check for each in the behaviour suite; the existing menu checks unchanged
 - [ ] The workflow run read by the coordinator; landed on main
 
 ## Log
@@ -28,3 +28,7 @@ On a Mac a menu can be used in one gesture: press a title in the menu bar, drag 
 - 2026-12-18T06:16Z Remote run 20261218-061627 started to read the gesture checks' lines (the run before passed typecheck and main, menus and desktop with 0 failures).
 - 2026-12-18T06:19Z Remote run 20261218-061627 at 1a367b25: all gesture checks pass (menu bar: press-drag-release, across titles, triangle into a submenu, slow click stays, release on a disabled row stays, back on the title stays, release away closes; menu button: press-drag-release, triangle into a submenu, straight down hands over; select: press-drag-release, click stays; context menu: triangle and straight down, without a held press), with every existing menu check. Merged origin/main (clean); pushed for the final workflow run.
 - 2026-12-18T06:38Z Run 50239108478 at f7702bef (with origin/main merged): every job passed but behaviour-3 arm64, on materials.follow-first-frame (T135's new timing check: 30 moves, 3 frames drawn where it wants 4; the materials app has no menus; x86_64 passed it; main passed at 77fef2d4). Re-running the failed jobs once.
+- 2026-12-18T06:50Z Run 50239108478 at f7702bef (origin/main merged): passed on the re-run of the failed jobs; behaviour-3 arm64 passed materials.follow-first-frame the second time (a timing check from T135, flaky on a loaded runner: 3 frames drawn where it wants 4 the first time). Ready for the coordinator. Not built: a context menu in one gesture (it opens on the secondary button's release; needs a track of that button). Not verified: the feel with a real pointer (the owner's), and that AppKit's release rules match ours exactly (taken from how AppKit's menus behave, not measured in the VM).
+- 2026-12-18T06:50Z checked: Press on a menu-bar title, drag, release on an item: the item is chosen; release outside: the menu closes (or stays open after a quick click, as on a Mac: the rule written down and checked)
+- 2026-12-18T06:50Z checked: The same for a select and for a menu button
+- 2026-12-18T06:50Z checked: A check for each in the behaviour suite; the existing menu checks unchanged
